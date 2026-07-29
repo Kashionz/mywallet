@@ -1,0 +1,367 @@
+"""MyWallet 後端服務。
+
+啟動：python main.py
+預設監聽 http://127.0.0.1:8756（可在 config.ini 調整）
+
+行情來源：富邦新一代 API 為主，永豐金 Shioaji 為備援。
+"""
+
+from __future__ import annotations
+
+import sys
+import threading
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import Body, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+import fx
+import portfolio
+import settings
+from fubon_client import resolve_cert_path
+from market_data import MarketDataHub
+
+if sys.platform == "win32":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
+CFG = settings.load()
+HUB = MarketDataHub(CFG)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    threading.Thread(target=_auto_login, daemon=True, name="market-login").start()
+    yield
+    HUB.fubon.logout()
+    HUB.sinopac.logout()
+
+
+app = FastAPI(title="MyWallet API", version="1.1.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# --------------------------------------------------------------------------
+# 共用
+# --------------------------------------------------------------------------
+
+
+def _reload_config() -> None:
+    global CFG
+    CFG = settings.load()
+    HUB.apply_config(CFG)
+
+
+def _rates() -> dict[str, Any]:
+    return fx.get_rates(CFG.fallback_jpy_twd, CFG.fallback_usd_twd, CFG.fx_cache_minutes)
+
+
+def _snapshot() -> dict[str, Any]:
+    data = portfolio.load()
+    symbols = sorted({str(s.get("symbol")) for s in data.get("stocks", []) if s.get("symbol")})
+    quotes = HUB.quotes(symbols)
+    rate_info = _rates()
+
+    conn = HUB.status()
+
+    # 永豐有流量上限，實際生效的間隔會比設定值長，回報真實值給前端顯示
+    effective = CFG.refresh_seconds
+    if conn["activeProvider"] == settings.PROVIDER_SINOPAC:
+        effective = max(effective, HUB.sinopac.cache_seconds)
+
+    result = portfolio.compute(data, quotes, rate_info["rates"])
+    result["fx"] = rate_info
+    result["connection"] = conn
+    result["refreshSeconds"] = effective
+    return result
+
+
+def _login_fubon() -> tuple[bool, str]:
+    if not CFG.has_fubon_credentials:
+        return False, "尚未設定富邦帳號"
+    return HUB.fubon.login(CFG.account_id, CFG.password, CFG.cert_path, CFG.cert_password)
+
+
+def _login_sinopac() -> tuple[bool, str]:
+    if not CFG.has_sinopac_credentials:
+        return False, "尚未設定永豐 API Key"
+    return HUB.sinopac.login(
+        CFG.sinopac_api_key, CFG.sinopac_secret_key, CFG.sinopac_simulation
+    )
+
+
+def _auto_login() -> None:
+    """依設定的模式自動登入。auto 模式下富邦失敗才會去登永豐。"""
+    if not CFG.auto_login:
+        return
+
+    mode = CFG.provider
+    want_fubon = mode in (settings.PROVIDER_AUTO, settings.PROVIDER_FUBON)
+    want_sinopac = mode == settings.PROVIDER_SINOPAC
+
+    fubon_ok = False
+    if want_fubon and CFG.fubon_auto_login and CFG.has_fubon_credentials:
+        fubon_ok, msg = _login_fubon()
+        print(f"[mywallet] 富邦自動登入{'成功' if fubon_ok else '失敗'}：{msg}")
+
+    # auto 模式：富邦沒成功就把永豐掛上來當備援
+    if mode == settings.PROVIDER_AUTO and not fubon_ok:
+        want_sinopac = True
+
+    if want_sinopac and CFG.sinopac_auto_login and CFG.has_sinopac_credentials:
+        ok, msg = _login_sinopac()
+        print(f"[mywallet] 永豐自動登入{'成功' if ok else '失敗'}：{msg}")
+
+
+# --------------------------------------------------------------------------
+# 一般
+# --------------------------------------------------------------------------
+
+
+@app.get("/api/health")
+def health() -> dict[str, Any]:
+    return {"ok": True, "service": "mywallet", "version": "1.1.0"}
+
+
+@app.get("/api/status")
+def status() -> dict[str, Any]:
+    st = HUB.status()
+    st["settings"] = {
+        "refreshSeconds": CFG.refresh_seconds,
+        "fubon": {
+            "hasCredentials": CFG.has_fubon_credentials,
+            "accountId": CFG.account_id,
+            "certPath": CFG.cert_path,
+            "resolvedCertPath": resolve_cert_path(CFG.cert_path),
+            "autoLogin": CFG.fubon_auto_login,
+        },
+        "sinopac": {
+            "hasCredentials": CFG.has_sinopac_credentials,
+            "apiKeyMasked": _mask(CFG.sinopac_api_key),
+            "simulation": CFG.sinopac_simulation,
+            "autoLogin": CFG.sinopac_auto_login,
+        },
+    }
+    return st
+
+
+def _mask(value: str) -> str:
+    if not value:
+        return ""
+    if len(value) <= 8:
+        return value[:2] + "…"
+    return f"{value[:4]}…{value[-4:]}"
+
+
+@app.post("/api/settings/refresh")
+def set_refresh(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """調整自動更新間隔（秒）。下限 15 秒是為了守住永豐的流量限制。"""
+    try:
+        seconds = int(float(body.get("seconds")))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="seconds 必須是數字")
+
+    seconds = max(15, min(seconds, 86400))
+    settings.save_section("app", {"refresh_seconds": seconds})
+    _reload_config()
+    HUB.clear_cache()
+    return _snapshot()
+
+
+@app.post("/api/provider")
+def set_provider(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    provider = settings.save_provider(str(body.get("provider") or ""))
+    _reload_config()
+    HUB.set_provider(provider)
+    HUB.clear_cache()
+    return _snapshot()
+
+
+# --------------------------------------------------------------------------
+# 券商連線
+# --------------------------------------------------------------------------
+
+
+@app.post("/api/providers/fubon/login")
+def login_fubon(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    account_id = str(body.get("accountId") or CFG.account_id)
+    password = str(body.get("password") or CFG.password)
+    cert_path = str(body.get("certPath") or CFG.cert_path)
+    cert_password = str(
+        body.get("certPassword") if body.get("certPassword") is not None else CFG.cert_password
+    )
+
+    if body.get("save"):
+        settings.save_credentials(account_id, password, cert_path, cert_password)
+        _reload_config()
+
+    ok, msg = HUB.fubon.login(account_id, password, cert_path, cert_password)
+    return {"ok": ok, "message": msg, **HUB.status()}
+
+
+@app.post("/api/providers/sinopac/login")
+def login_sinopac(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    api_key = str(body.get("apiKey") or CFG.sinopac_api_key)
+    secret_key = str(body.get("secretKey") or CFG.sinopac_secret_key)
+    simulation = bool(
+        body.get("simulation") if body.get("simulation") is not None else CFG.sinopac_simulation
+    )
+
+    if body.get("save"):
+        settings.save_sinopac(api_key, secret_key, simulation)
+        _reload_config()
+
+    ok, msg = HUB.sinopac.login(api_key, secret_key, simulation)
+    return {"ok": ok, "message": msg, **HUB.status()}
+
+
+@app.post("/api/providers/{name}/logout")
+def logout_provider(name: str) -> dict[str, Any]:
+    if name not in ("fubon", "sinopac"):
+        raise HTTPException(status_code=404, detail="未知的行情來源")
+    HUB.client(name).logout()
+    return {"ok": True, **HUB.status()}
+
+
+# 舊路徑保留，等同富邦登入／登出
+@app.post("/api/login")
+def login_legacy(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    return login_fubon(body)
+
+
+@app.post("/api/logout")
+def logout_legacy() -> dict[str, Any]:
+    return logout_provider("fubon")
+
+
+# --------------------------------------------------------------------------
+# 資料
+# --------------------------------------------------------------------------
+
+
+@app.get("/api/snapshot")
+def snapshot() -> dict[str, Any]:
+    return _snapshot()
+
+
+@app.post("/api/refresh")
+def refresh() -> dict[str, Any]:
+    HUB.clear_cache()
+    return _snapshot()
+
+
+@app.get("/api/quote/{symbol}")
+def quote(symbol: str) -> dict[str, Any]:
+    q = HUB.quotes([symbol]).get(symbol.strip())
+    if q is None:
+        raise HTTPException(status_code=404, detail="取不到報價（可能尚未登入或代碼有誤）")
+    return q
+
+
+@app.get("/api/holdings")
+def holdings() -> dict[str, Any]:
+    return portfolio.load()
+
+
+# --------------------------------------------------------------------------
+# 持股 CRUD
+# --------------------------------------------------------------------------
+
+
+@app.post("/api/stocks")
+def create_stock(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    item = portfolio.normalize_stock(body)
+    if not item["symbol"]:
+        raise HTTPException(status_code=400, detail="股票代碼不可空白")
+    portfolio.mutate(lambda d: d["stocks"].append(item))
+    return _snapshot()
+
+
+@app.put("/api/stocks/{stock_id}")
+def update_stock(stock_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    item = portfolio.normalize_stock(body, existing_id=stock_id)
+    if not item["symbol"]:
+        raise HTTPException(status_code=400, detail="股票代碼不可空白")
+
+    found = {"hit": False}
+
+    def apply(d: dict[str, Any]) -> None:
+        for i, s in enumerate(d["stocks"]):
+            if s.get("id") == stock_id:
+                d["stocks"][i] = item
+                found["hit"] = True
+                return
+
+    portfolio.mutate(apply)
+    if not found["hit"]:
+        raise HTTPException(status_code=404, detail="找不到該持股")
+    HUB.clear_cache()
+    return _snapshot()
+
+
+@app.delete("/api/stocks/{stock_id}")
+def delete_stock(stock_id: str) -> dict[str, Any]:
+    portfolio.mutate(
+        lambda d: d.__setitem__("stocks", [s for s in d["stocks"] if s.get("id") != stock_id])
+    )
+    return _snapshot()
+
+
+# --------------------------------------------------------------------------
+# 現金 CRUD
+# --------------------------------------------------------------------------
+
+
+@app.post("/api/cash")
+def create_cash(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    item = portfolio.normalize_cash(body)
+    if not item["institution"]:
+        raise HTTPException(status_code=400, detail="帳戶名稱不可空白")
+    portfolio.mutate(lambda d: d["cash"].append(item))
+    return _snapshot()
+
+
+@app.put("/api/cash/{cash_id}")
+def update_cash(cash_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    item = portfolio.normalize_cash(body, existing_id=cash_id)
+    found = {"hit": False}
+
+    def apply(d: dict[str, Any]) -> None:
+        for i, c in enumerate(d["cash"]):
+            if c.get("id") == cash_id:
+                d["cash"][i] = item
+                found["hit"] = True
+                return
+
+    portfolio.mutate(apply)
+    if not found["hit"]:
+        raise HTTPException(status_code=404, detail="找不到該帳戶")
+    return _snapshot()
+
+
+@app.delete("/api/cash/{cash_id}")
+def delete_cash(cash_id: str) -> dict[str, Any]:
+    portfolio.mutate(
+        lambda d: d.__setitem__("cash", [c for c in d["cash"] if c.get("id") != cash_id])
+    )
+    return _snapshot()
+
+
+# --------------------------------------------------------------------------
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    print(f"[mywallet] 後端啟動於 http://{CFG.host}:{CFG.port}")
+    uvicorn.run(app, host=CFG.host, port=CFG.port, log_level="warning")

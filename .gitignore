@@ -1,0 +1,17 @@
+node_modules/
+dist/
+src-tauri/target/
+# Tauri 建置時自動產生
+src-tauri/gen/schemas/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 內含帳密、API 金鑰與個人持倉，請勿上傳
+backend/config.ini
+backend/data/portfolio.json
+
+# 但範本要進版控
+!backend/config.example.ini
+!backend/data/portfolio.example.json

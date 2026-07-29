@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "stocks": [
+    {
+      "id": "stk-2330",
+      "symbol": "2330",
+      "name": "台積電",
+      "market": "TSE",
+      "dividends": 0,
+      "lots": [
+        { "id": "lot-2330-1", "shares": 2000, "cost": 900, "note": "2 張" },
+        { "id": "lot-2330-2", "shares": 1000, "cost": 880, "note": "1 張" }
+      ]
+    }
+  ],
+  "cash": [
+    { "id": "cash-twd", "institution": "某某銀行", "currency": "TWD", "amount": 100000 },
+    { "id": "cash-jpy", "institution": "某某銀行", "currency": "JPY", "amount": 50000 }
+  ]
+}

@@ -1,0 +1,178 @@
+"""config.ini 讀寫。"""
+
+from __future__ import annotations
+
+import configparser
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+BASE_DIR = Path(__file__).resolve().parent
+CONFIG_PATH = BASE_DIR / "config.ini"
+EXAMPLE_PATH = BASE_DIR / "config.example.ini"
+
+# 行情來源模式
+PROVIDER_AUTO = "auto"
+PROVIDER_FUBON = "fubon"
+PROVIDER_SINOPAC = "sinopac"
+VALID_PROVIDERS = (PROVIDER_AUTO, PROVIDER_FUBON, PROVIDER_SINOPAC)
+
+DEFAULTS: dict[str, dict[str, str]] = {
+    "fubon": {
+        "account_id": "",
+        "password": "",
+        "cert_path": "",
+        "cert_password": "",
+        "auto_login": "true",
+    },
+    "sinopac": {
+        "api_key": "",
+        "secret_key": "",
+        "simulation": "false",
+        "auto_login": "true",
+    },
+    "app": {
+        "host": "127.0.0.1",
+        "port": "8756",
+        "refresh_seconds": "10",
+        "provider": PROVIDER_AUTO,
+        "auto_login": "true",
+    },
+    "fx": {
+        "jpy_twd": "0.213",
+        "usd_twd": "32.0",
+        "cache_minutes": "30",
+    },
+}
+
+
+@dataclass
+class Settings:
+    # 富邦
+    account_id: str
+    password: str
+    cert_path: str
+    cert_password: str
+    fubon_auto_login: bool
+    # 永豐
+    sinopac_api_key: str
+    sinopac_secret_key: str
+    sinopac_simulation: bool
+    sinopac_auto_login: bool
+    # 一般
+    host: str
+    port: int
+    refresh_seconds: int
+    provider: str
+    auto_login: bool
+    # 匯率
+    fallback_jpy_twd: float
+    fallback_usd_twd: float
+    fx_cache_minutes: int
+
+    @property
+    def has_fubon_credentials(self) -> bool:
+        return bool(self.account_id and self.password and self.cert_path)
+
+    @property
+    def has_sinopac_credentials(self) -> bool:
+        return bool(self.sinopac_api_key and self.sinopac_secret_key)
+
+
+def _parser() -> configparser.ConfigParser:
+    # interpolation=None：密碼中若含 '%' 不會被誤判為變數語法
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.optionxform = str  # type: ignore[assignment]
+    cp.read_dict(DEFAULTS)
+    if CONFIG_PATH.exists():
+        cp.read(CONFIG_PATH, encoding="utf-8")
+    elif EXAMPLE_PATH.exists():
+        cp.read(EXAMPLE_PATH, encoding="utf-8")
+    return cp
+
+
+def _as_bool(raw: str) -> bool:
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _as_num(raw: str, fallback: float) -> float:
+    try:
+        return float(str(raw).strip())
+    except (TypeError, ValueError):
+        return fallback
+
+
+def load() -> Settings:
+    cp = _parser()
+    f, s, a, x = cp["fubon"], cp["sinopac"], cp["app"], cp["fx"]
+
+    provider = a.get("provider", PROVIDER_AUTO).strip().lower()
+    if provider not in VALID_PROVIDERS:
+        provider = PROVIDER_AUTO
+
+    return Settings(
+        account_id=f.get("account_id", "").strip(),
+        password=f.get("password", "").strip(),
+        cert_path=f.get("cert_path", "").strip(),
+        cert_password=f.get("cert_password", ""),
+        fubon_auto_login=_as_bool(f.get("auto_login", "true")),
+        sinopac_api_key=s.get("api_key", "").strip(),
+        sinopac_secret_key=s.get("secret_key", "").strip(),
+        sinopac_simulation=_as_bool(s.get("simulation", "false")),
+        sinopac_auto_login=_as_bool(s.get("auto_login", "true")),
+        host=a.get("host", "127.0.0.1").strip(),
+        port=int(_as_num(a.get("port", "8756"), 8756)),
+        refresh_seconds=max(3, int(_as_num(a.get("refresh_seconds", "10"), 10))),
+        provider=provider,
+        auto_login=_as_bool(a.get("auto_login", "true")),
+        fallback_jpy_twd=_as_num(x.get("jpy_twd", "0.213"), 0.213),
+        fallback_usd_twd=_as_num(x.get("usd_twd", "32.0"), 32.0),
+        fx_cache_minutes=int(_as_num(x.get("cache_minutes", "30"), 30)),
+    )
+
+
+def save_section(section: str, values: dict[str, Any]) -> None:
+    """只更新指定區塊的指定欄位，其餘設定原樣保留。"""
+    cp = _parser()
+    if section not in cp:
+        cp.add_section(section)
+    for key, value in values.items():
+        if value is None:
+            continue
+        if isinstance(value, bool):
+            value = "true" if value else "false"
+        cp[section][key] = str(value)
+    with CONFIG_PATH.open("w", encoding="utf-8") as fh:
+        cp.write(fh)
+
+
+def save_credentials(
+    account_id: str,
+    password: str,
+    cert_path: str,
+    cert_password: str,
+) -> None:
+    save_section(
+        "fubon",
+        {
+            "account_id": account_id,
+            "password": password,
+            "cert_path": cert_path,
+            "cert_password": cert_password,
+        },
+    )
+
+
+def save_sinopac(api_key: str, secret_key: str, simulation: bool | None = None) -> None:
+    values: dict[str, Any] = {"api_key": api_key, "secret_key": secret_key}
+    if simulation is not None:
+        values["simulation"] = simulation
+    save_section("sinopac", values)
+
+
+def save_provider(provider: str) -> str:
+    provider = (provider or "").strip().lower()
+    if provider not in VALID_PROVIDERS:
+        provider = PROVIDER_AUTO
+    save_section("app", {"provider": provider})
+    return provider

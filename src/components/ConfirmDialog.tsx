@@ -1,0 +1,70 @@
+import { useState } from 'react';
+import * as AlertDialog from 'radix-ui/alert-dialog';
+
+interface Props {
+  title: string;
+  body: string;
+  confirmLabel?: string;
+  onCancel: () => void;
+  onConfirm: () => Promise<void> | void;
+}
+
+/**
+ * 破壞性操作的確認框。
+ *
+ * 用 AlertDialog 而非 Dialog：語意是 role="alertdialog"，且刻意不支援
+ * 點背景關閉 —— 刪除這種不可復原的動作應該要明確選擇。
+ */
+export default function ConfirmDialog({
+  title,
+  body,
+  confirmLabel = '確定刪除',
+  onCancel,
+  onConfirm,
+}: Props) {
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <AlertDialog.Root
+      open
+      onOpenChange={(next) => {
+        if (!next && !busy) onCancel();
+      }}
+    >
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="overlay" />
+        <AlertDialog.Content className="modal" style={{ maxWidth: 380 }}>
+          <AlertDialog.Title asChild>
+            <h3>{title}</h3>
+          </AlertDialog.Title>
+          <AlertDialog.Description asChild>
+            <p className="hint">{body}</p>
+          </AlertDialog.Description>
+
+          <div className="modal-actions">
+            <span className="grow" />
+            <AlertDialog.Cancel asChild>
+              <button className="btn" disabled={busy}>
+                取消
+              </button>
+            </AlertDialog.Cancel>
+            <button
+              className="btn primary"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await onConfirm();
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? '處理中…' : confirmLabel}
+            </button>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+}

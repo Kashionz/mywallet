@@ -1,0 +1,247 @@
+"""富邦新一代 API（Fubon Neo）連線與報價封裝。
+
+SDK 未安裝或登入失敗時，不會讓服務崩潰；狀態會透過 status() 回報給前端。
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+CERT_SUFFIXES = (".pfx", ".p12", ".pem", ".cer", ".crt")
+
+
+def resolve_cert_path(raw: str) -> str:
+    """憑證欄位可填資料夾或檔案；填資料夾時自動找出裡面的憑證檔。"""
+    if not raw:
+        return ""
+    p = Path(raw)
+    if p.is_file():
+        return str(p)
+    if p.is_dir():
+        for suffix in CERT_SUFFIXES:
+            found = sorted(p.glob(f"*{suffix}"))
+            if found:
+                return str(found[0])
+        # 找不到已知副檔名時，退而求其次挑資料夾內唯一的檔案
+        files = [f for f in sorted(p.iterdir()) if f.is_file()]
+        if len(files) == 1:
+            return str(files[0])
+    return str(p)
+
+
+class FubonClient:
+    """Thread-safe 的 SDK 包裝，含報價快取。"""
+
+    name = "fubon"
+    label = "富邦"
+
+    def __init__(self, cache_seconds: int = 10) -> None:
+        self._lock = threading.RLock()
+        self._sdk: Any = None
+        self._rest: Any = None
+        self._accounts: list[str] = []
+        self._logged_in = False
+        self._message = "尚未登入"
+        self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self.cache_seconds = cache_seconds
+
+    # ---------- 狀態 ----------
+
+    @staticmethod
+    def sdk_available() -> bool:
+        try:
+            import fubon_neo  # noqa: F401
+        except Exception:
+            return False
+        return True
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "provider": self.name,
+            "label": self.label,
+            "sdk_installed": self.sdk_available(),
+            "logged_in": self._logged_in,
+            "message": self._message,
+            "accounts": list(self._accounts),
+        }
+
+    # ---------- 登入／登出 ----------
+
+    def login(
+        self,
+        account_id: str,
+        password: str,
+        cert_path: str,
+        cert_password: str = "",
+    ) -> tuple[bool, str]:
+        with self._lock:
+            if not account_id or not password:
+                self._message = "尚未設定帳號或密碼"
+                return False, self._message
+
+            try:
+                from fubon_neo.sdk import FubonSDK
+            except Exception as exc:  # SDK 未安裝
+                self._logged_in = False
+                self._message = (
+                    "尚未安裝 fubon_neo SDK，請至富邦 API 官網下載 wheel 後 "
+                    f"pip install（{exc}）"
+                )
+                return False, self._message
+
+            resolved = resolve_cert_path(cert_path)
+            if resolved and not Path(resolved).exists():
+                self._message = f"找不到憑證檔：{resolved}"
+                return False, self._message
+
+            try:
+                self._logout_locked()
+                sdk = FubonSDK()
+                res = sdk.login(account_id, password, resolved, cert_password or "")
+            except Exception as exc:
+                self._logged_in = False
+                self._message = f"登入時發生例外：{exc}"
+                return False, self._message
+
+            if not getattr(res, "is_success", False):
+                self._logged_in = False
+                self._message = str(getattr(res, "message", None) or "登入失敗")
+                return False, self._message
+
+            self._sdk = sdk
+            self._accounts = self._extract_accounts(getattr(res, "data", None))
+
+            ok, msg = self._init_realtime_locked()
+            self._logged_in = True
+            self._message = "登入成功" if ok else f"登入成功，但行情初始化失敗：{msg}"
+            self._cache.clear()
+            return True, self._message
+
+    def _init_realtime_locked(self) -> tuple[bool, str]:
+        try:
+            try:
+                self._sdk.init_realtime()
+            except TypeError:
+                # 部分版本需要指定連線模式
+                from fubon_neo.sdk import Mode  # type: ignore
+
+                self._sdk.init_realtime(Mode.Normal)
+            self._rest = self._sdk.marketdata.rest_client.stock
+            return True, "ok"
+        except Exception as exc:
+            self._rest = None
+            return False, str(exc)
+
+    @staticmethod
+    def _extract_accounts(data: Any) -> list[str]:
+        if not data:
+            return []
+        items = data if isinstance(data, (list, tuple)) else [data]
+        out: list[str] = []
+        for it in items:
+            acc = getattr(it, "account", None) or getattr(it, "account_id", None)
+            branch = getattr(it, "branch_no", "") or ""
+            if acc:
+                out.append(f"{branch}-{acc}" if branch else str(acc))
+        return out
+
+    def logout(self) -> None:
+        with self._lock:
+            self._logout_locked()
+            self._message = "已登出"
+
+    def _logout_locked(self) -> None:
+        if self._sdk is not None:
+            try:
+                self._sdk.logout()
+            except Exception:
+                pass
+        self._sdk = None
+        self._rest = None
+        self._accounts = []
+        self._logged_in = False
+        self._cache.clear()
+
+    # ---------- 報價 ----------
+
+    def clear_cache(self) -> None:
+        with self._lock:
+            self._cache.clear()
+
+    def quotes(self, symbols: list[str]) -> dict[str, dict[str, Any] | None]:
+        """批次查詢；富邦是逐檔 REST，這裡只是包一層方便與永豐介面一致。"""
+        return {str(s): self.quote(str(s)) for s in symbols}
+
+    def quote(self, symbol: str) -> dict[str, Any] | None:
+        """回傳個股報價，失敗回 None。結果依 cache_seconds 快取。"""
+        symbol = str(symbol).strip()
+        if not symbol:
+            return None
+
+        now = time.time()
+        with self._lock:
+            hit = self._cache.get(symbol)
+            if hit and now - hit[0] < self.cache_seconds:
+                return hit[1]
+            rest = self._rest
+
+        if rest is None:
+            return None
+
+        try:
+            raw = rest.intraday.quote(symbol=symbol)
+        except Exception:
+            return None
+
+        parsed = self._parse_quote(raw)
+        if parsed is None:
+            return None
+
+        with self._lock:
+            self._cache[symbol] = (now, parsed)
+        return parsed
+
+    @staticmethod
+    def _parse_quote(raw: Any) -> dict[str, Any] | None:
+        if raw is None:
+            return None
+        d = raw if isinstance(raw, dict) else getattr(raw, "__dict__", None)
+        if not isinstance(d, dict) or d.get("message"):
+            return None
+
+        def num(*keys: str) -> float | None:
+            for k in keys:
+                v = d.get(k)
+                if isinstance(v, (int, float)):
+                    return float(v)
+            return None
+
+        price = num("lastPrice", "closePrice", "previousClose", "referencePrice")
+        if price is None:
+            return None
+
+        prev = num("previousClose", "referencePrice")
+        change = num("change")
+        change_pct = num("changePercent")
+        if change is None and prev:
+            change = price - prev
+        if change_pct is None and prev:
+            change_pct = (price - prev) / prev * 100 if prev else None
+
+        return {
+            "symbol": d.get("symbol"),
+            "name": d.get("name"),
+            "price": price,
+            "previousClose": prev,
+            "change": change,
+            "changePercent": change_pct,
+            "openPrice": num("openPrice"),
+            "highPrice": num("highPrice"),
+            "lowPrice": num("lowPrice"),
+            "isClose": bool(d.get("isClose", False)),
+            "date": d.get("date"),
+            "updatedAt": time.time(),
+        }

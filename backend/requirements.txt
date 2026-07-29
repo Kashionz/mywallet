@@ -1,0 +1,11 @@
+# pip install -r requirements.txt
+fastapi>=0.115
+uvicorn>=0.32
+requests>=2.32
+
+# 永豐金證券 Shioaji API（備援行情來源）
+shioaji>=1.2
+
+# 富邦新一代 API SDK 不在 PyPI 上，需自官網下載對應作業系統的 wheel 後安裝：
+#   https://www.fbs.com.tw/TradeAPI/docs/download/download-sdk/
+#   pip install fubon_neo-<版本>-cp37-abi3-win_amd64.whl
