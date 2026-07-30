@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { StockRow } from '../types';
-import { money, pct, price, sheetLabel, signed, trendClass } from '../format';
+import { money, pct, pctParen, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
 
 interface Props {
@@ -171,7 +171,8 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
                         <div>
                           <dt>實收損益</dt>
                           <dd className={trendClass(r.netUnrealized)}>
-                            {signed(r.netUnrealized)} · {pct(r.netUnrealizedPct)}
+                            {signed(r.netUnrealized)}{' '}
+                            <span className="pct-in">{pctParen(r.netUnrealizedPct)}</span>
                           </dd>
                         </div>
                       </dl>

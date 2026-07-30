@@ -609,6 +609,20 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+/* 跟在金額後面的括號百分比。金額是主角，% 是註解，所以用 em 相對降一級字 ——
+   放在 23px 的卡片數字裡或 14.5px 的合計列裡都會自動配合。 */
+.pct-in {
+  font-size: 0.76em;
+  font-weight: 550;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+/* 本來就已經是小字的地方不再縮，不然會小到看不清 */
+.panel-head .sub .pct-in {
+  font-size: 1em;
+}
+
 .up {
   color: var(--up);
 }

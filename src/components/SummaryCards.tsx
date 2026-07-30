@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Totals } from '../types';
-import { money, pct, signed, trendClass } from '../format';
+import { money, pctParen, signed, trendClass } from '../format';
 import { loadIncludeDividends, saveIncludeDividends } from '../prefs';
 
 interface Props {
@@ -40,17 +40,17 @@ export default function SummaryCards({ t }: Props) {
             含息
           </button>
         </div>
-        <div className={`v ${trendClass(value)}`}>{signed(value)}</div>
-        <div className={`s ${trendClass(ratio)}`}>
-          {pct(ratio)}
-          {withDividends && <span className="muted"> · 股利 {money(t.dividends)}</span>}
+        <div className={`v ${trendClass(value)}`}>
+          {signed(value)} <span className="pct-in">{pctParen(ratio)}</span>
         </div>
+        {withDividends && <div className="s muted">股利 {money(t.dividends)}</div>}
       </div>
 
       <div className="card">
         <div className="k">今日損益</div>
-        <div className={`v ${trendClass(t.dayPl)}`}>{signed(t.dayPl)}</div>
-        <div className={`s ${trendClass(t.dayPl)}`}>{pct(t.dayPlPct)}</div>
+        <div className={`v ${trendClass(t.dayPl)}`}>
+          {signed(t.dayPl)} <span className="pct-in">{pctParen(t.dayPlPct)}</span>
+        </div>
       </div>
 
       <div className="card">

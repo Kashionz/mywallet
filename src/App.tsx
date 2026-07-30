@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import type { CashRow, Page, Snapshot, StockRow } from './types';
-import { money, pct, signed, trendClass } from './format';
+import { money, pctParen, signed, trendClass } from './format';
 import { loadPage, loadSidebarCollapsed, savePage, saveSidebarCollapsed } from './prefs';
 import Sidebar from './components/Sidebar';
 import SummaryCards from './components/SummaryCards';
@@ -249,7 +249,8 @@ export default function App() {
                 <div>
                   <dt>實收損益</dt>
                   <dd className={trendClass(totals.netUnrealized)}>
-                    {signed(totals.netUnrealized)} · {pct(totals.netUnrealizedPct)}
+                    {signed(totals.netUnrealized)}{' '}
+                    <span className="pct-in">{pctParen(totals.netUnrealizedPct)}</span>
                   </dd>
                 </div>
               </dl>

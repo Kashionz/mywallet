@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import type { History, HistoryPoint } from '../types';
-import { money, pct, signed, trendClass } from '../format';
+import { money, pct, pctParen, signed, trendClass } from '../format';
 
 const RANGES = [
   { days: 30, label: '30 天' },
@@ -145,7 +145,7 @@ export default function HistoryChart({ version }: Props) {
         <h2>淨值走勢</h2>
         {stats && series.length > 1 && (
           <span className={`sub ${trendClass(stats.change)}`}>
-            {signed(stats.change)} {pct(stats.changePct)}
+            {signed(stats.change)} <span className="pct-in">{pctParen(stats.changePct)}</span>
           </span>
         )}
         <span className="grow" />
@@ -294,7 +294,8 @@ export default function HistoryChart({ version }: Props) {
               <div>
                 <dt>區間報酬</dt>
                 <dd className={trendClass(stats.change)}>
-                  {signed(stats.change)} · {pct(stats.changePct)}
+                  {signed(stats.change)}{' '}
+                  <span className="pct-in">{pctParen(stats.changePct)}</span>
                 </dd>
               </div>
               <div>

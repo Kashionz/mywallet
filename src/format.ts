@@ -27,6 +27,17 @@ export const pct = (n: number | null | undefined): string => {
   return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}%`;
 };
 
+/**
+ * 附在金額後面的括號百分比，例如 `(+8.82%)`。
+ *
+ * 損益的主角是金額，百分比是註解，所以用括號括起來並搭配 `.pct-in` 降一級字。
+ * 沒有數值時回傳空字串，讓呼叫端什麼都不用畫。
+ */
+export const pctParen = (n: number | null | undefined): string => {
+  if (n === null || n === undefined || Number.isNaN(n)) return '';
+  return `(${pct(n)})`;
+};
+
 /** 台股習慣：漲紅、跌綠 */
 export const trendClass = (n: number | null | undefined): string => {
   if (n === null || n === undefined || Number.isNaN(n) || Math.abs(n) < 1e-9) return 'flat';
