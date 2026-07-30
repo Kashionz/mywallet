@@ -2,7 +2,15 @@ export interface Lot {
   id?: string;
   shares: number;
   cost: number;
+  /** 這批在哪家券商。空字串代表未指定，同步時會被保護不動。 */
+  broker?: string;
   note?: string;
+}
+
+export interface BrokerOption {
+  code: string;
+  label: string;
+  hasApi: boolean;
 }
 
 export interface RawStock {
@@ -141,6 +149,7 @@ export interface Snapshot {
   allocation: Slice[];
   cashByCurrency: { currency: string; twdValue: number; percent: number }[];
   holdingAllocation: Slice[];
+  brokerAllocation: (Slice & { hasApi: boolean })[];
   rebalance: Rebalance;
   totals: Totals;
   fees: { discount: number; minFee: number };
@@ -171,7 +180,7 @@ export interface History {
   changePct: number | null;
 }
 
-export type SyncAction = 'add' | 'update' | 'same' | 'local-only';
+export type SyncAction = 'add' | 'update' | 'same' | 'local-only' | 'untagged';
 
 export interface SyncItem {
   symbol: string;
@@ -179,20 +188,23 @@ export interface SyncItem {
   action: SyncAction;
   local: { shares: number; avgCost: number } | null;
   broker: { shares: number; avgCost: number } | null;
+  /** 這檔在其他券商的股數，僅供參考，同步不會動到 */
+  otherShares: number;
+  /** 尚未標記券商的股數，有值就會擋住同步 */
+  untaggedShares: number;
   dividends: number | null;
-  shrinks?: boolean;
-  sharesDelta?: number;
 }
 
 export interface SyncPlan {
   ok: boolean;
   provider: ProviderName;
+  providerLabel?: string;
   error?: string;
   items: SyncItem[];
   counts: Partial<Record<SyncAction, number>>;
   actionable: string[];
   recommended?: string[];
-  hasShrinking?: boolean;
+  needsTagging?: string[];
   balance?: { ok: boolean; currency?: string; amount?: number | null; error?: string };
   unmapped?: unknown[];
 }

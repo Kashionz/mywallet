@@ -10,10 +10,11 @@ interface Props {
 }
 
 const ACTION: Record<SyncAction, { label: string; hint: string }> = {
-  add: { label: '新增', hint: '券商有、這裡沒有' },
-  update: { label: '更新', hint: '股數或成本不一致' },
+  untagged: { label: '待標記', hint: '有批次還沒指定券商，先去編輯持股標上券商才能同步' },
+  add: { label: '新增', hint: '這家券商有、這裡還沒記' },
+  update: { label: '更新', hint: '這家券商的股數或成本與記錄不一致' },
   same: { label: '一致', hint: '不需處理' },
-  'local-only': { label: '僅本地', hint: '券商查不到，可能在別家券商' },
+  'local-only': { label: '已無部位', hint: '這裡標了這家券商，但券商查不到，可能已賣出' },
 };
 
 export default function SyncModal({ onClose, onApplied }: Props) {
@@ -83,7 +84,7 @@ export default function SyncModal({ onClose, onApplied }: Props) {
       footer={
         <>
           <span className="footer-note">
-            券商只提供加權平均成本，套用後該檔的分批明細會收合成單一部位（加權平均不變）
+            只會替換 {plan?.providerLabel ?? '該券商'} 的批次，其他券商與手動維護的部位不受影響
           </span>
           <span className="grow" />
           <button className="btn" onClick={onClose} disabled={busy}>
@@ -119,12 +120,12 @@ export default function SyncModal({ onClose, onApplied }: Props) {
 
       {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
 
-      {plan?.hasShrinking && (
+      {plan?.needsTagging && plan.needsTagging.length > 0 && (
         <div className="notice err">
-          <strong>注意：有項目的券商股數比這裡記的少。</strong>
+          <strong>有批次還沒指定券商，這些項目暫時無法同步。</strong>
           <br />
-          通常代表這檔分散在多家券商，而這裡記的是跨券商總和 —— 套用下去資產會憑空縮水。
-          這類項目已預設不勾選，請確認後再自行決定。
+          請先到「編輯持股」把每一筆批次標上券商（{plan.needsTagging.join('、')}）。
+          在標記完成前直接套用會被當成新增，造成重複計算。
         </div>
       )}
 
@@ -144,8 +145,8 @@ export default function SyncModal({ onClose, onApplied }: Props) {
               <th style={{ width: 30 }} />
               <th>商品</th>
               <th>狀態</th>
-              <th>目前</th>
-              <th>券商</th>
+              <th>這裡記的</th>
+              <th>券商回報</th>
             </tr>
           </thead>
           <tbody>
@@ -172,15 +173,15 @@ export default function SyncModal({ onClose, onApplied }: Props) {
                   </td>
                   <td>
                     <span
-                      className={`tag${it.shrinks ? ' warn' : ''}`}
+                      className={`tag${it.action === 'untagged' ? ' warn' : ''}`}
                       style={{ marginLeft: 0 }}
-                      title={it.shrinks ? '券商股數比本地少，套用會讓資產縮水' : ACTION[it.action].hint}
+                      title={ACTION[it.action].hint}
                     >
                       {ACTION[it.action].label}
                     </span>
-                    {it.shrinks && (
-                      <div style={{ fontSize: 10, color: 'var(--up)', marginTop: 2 }}>
-                        會少 {Math.abs(it.sharesDelta ?? 0).toLocaleString('zh-TW')} 股
+                    {it.otherShares > 0 && (
+                      <div style={{ fontSize: 10, color: 'var(--ink-3)', marginTop: 2 }}>
+                        別家 {it.otherShares.toLocaleString('zh-TW')} 股
                       </div>
                     )}
                   </td>

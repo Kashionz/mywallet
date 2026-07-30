@@ -1,4 +1,5 @@
 import type {
+  BrokerOption,
   History,
   ProviderMode,
   ProviderName,
@@ -65,6 +66,7 @@ export const api = {
   snapshot: () => request<Snapshot>('/api/snapshot'),
   refresh: () => request<Snapshot>('/api/refresh', { method: 'POST' }),
   history: (days = 0) => request<History>(`/api/history?days=${days}`),
+  brokers: () => request<{ suggestions: BrokerOption[] }>('/api/brokers'),
 
   setProvider: (provider: ProviderMode) =>
     request<Snapshot>('/api/provider', json({ provider }, 'POST')),

@@ -327,6 +327,7 @@ def sync_apply(provider: str, body: dict[str, Any] = Body(...)) -> dict[str, Any
     outcome = sync.apply_plan(
         res.get("positions") or [],
         [str(s) for s in symbols],
+        provider,
         import_dividends=bool(body.get("importDividends")),
     )
     HUB.clear_cache()
@@ -353,6 +354,19 @@ def debug_sinopac_positions() -> dict[str, Any]:
 def get_history(days: int = 0) -> dict[str, Any]:
     """資產淨值歷史。days=0 代表全部。"""
     return history.load(days if days > 0 else None)
+
+
+@app.get("/api/brokers")
+def broker_options() -> dict[str, Any]:
+    """給前端下拉建議用。使用者仍可自行輸入清單外的券商。"""
+    import brokers
+
+    return {
+        "suggestions": [
+            {"code": c, "label": brokers.label(c), "hasApi": brokers.has_api(c)}
+            for c in brokers.SUGGESTIONS
+        ]
+    }
 
 
 @app.get("/api/holdings")

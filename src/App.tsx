@@ -30,7 +30,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(0);
-  const [mode, setMode] = useState<'class' | 'holding'>('class');
+  const [mode, setMode] = useState<'class' | 'holding' | 'broker'>('class');
   const [showHistory, setShowHistory] = useState(loadShowHistory);
   const [modal, setModal] = useState<Pending>(null);
   const timer = useRef<number | null>(null);
@@ -104,7 +104,13 @@ export default function App() {
         : '未安裝 SDK';
 
   const totals = snap?.totals;
-  const slices = snap ? (mode === 'class' ? snap.allocation : snap.holdingAllocation) : [];
+  const slices = snap
+    ? mode === 'class'
+      ? snap.allocation
+      : mode === 'broker'
+        ? snap.brokerAllocation
+        : snap.holdingAllocation
+    : [];
 
   const ask = (title: string, body: string, run: () => Promise<void>) =>
     setModal({ kind: 'confirm', title, body, run });
@@ -189,6 +195,9 @@ export default function App() {
                 </button>
                 <button className={mode === 'holding' ? 'on' : ''} onClick={() => setMode('holding')}>
                   個別
+                </button>
+                <button className={mode === 'broker' ? 'on' : ''} onClick={() => setMode('broker')}>
+                  券商
                 </button>
               </div>
             </div>

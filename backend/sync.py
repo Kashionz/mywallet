@@ -1,13 +1,20 @@
 """券商庫存與本地持倉的比對與套用。
 
-刻意不做「自動覆蓋」：先算出差異清單給使用者確認，套用時只動被勾選的項目。
-理由是這個 App 同時管理多家券商與四個現金帳戶，盲目同步會把手動維護的部位刷掉。
+核心原則：**同步只碰「屬於該券商」的批次。**
+
+持股常常分散在多家券商，而其中只有部分提供 API（目前是富邦與永豐）。每一筆 lot
+都帶 broker 標記，比對時只看該券商的批次、套用時也只替換該券商的批次，國泰、元大
+這類手動維護的部位完全不受影響。
+
+未標記券商的批次（broker 為空）視為「來源不明」，一律不參與同步，並且會提醒使用者
+先去標記 —— 否則券商回報的部位會被當成新增，造成重複計算。
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+import brokers
 import portfolio
 
 # 股數／成本的容許誤差，避免浮點數雜訊被當成差異
@@ -15,16 +22,33 @@ SHARE_TOLERANCE = 0.5
 COST_TOLERANCE = 0.005
 
 
-def _local_summary(stock: dict[str, Any]) -> tuple[float, float]:
-    lots = stock.get("lots") or []
+def _split_lots(stock: dict[str, Any], provider: str) -> tuple[list[dict], list[dict], list[dict]]:
+    """把一檔的批次拆成「該券商的」「未標記的」「其他券商的」。"""
+    mine: list[dict] = []
+    untagged: list[dict] = []
+    others: list[dict] = []
+
+    for lot in stock.get("lots") or []:
+        code = brokers.normalize(lot.get("broker"))
+        if code == provider:
+            mine.append(lot)
+        elif not code:
+            untagged.append(lot)
+        else:
+            others.append(lot)
+
+    return mine, untagged, others
+
+
+def _summarize(lots: list[dict[str, Any]]) -> tuple[float, float]:
     shares = sum(float(l.get("shares") or 0) for l in lots)
     cost_value = sum(float(l.get("shares") or 0) * float(l.get("cost") or 0) for l in lots)
-    avg = cost_value / shares if shares else 0.0
-    return shares, avg
+    return shares, (cost_value / shares if shares else 0.0)
 
 
 def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]:
-    """比對券商庫存與 portfolio.json，回傳每一檔的差異。"""
+    """比對券商庫存與本地「該券商的批次」，回傳差異。"""
+    provider = brokers.normalize(provider)
     data = portfolio.load()
     local = {str(s.get("symbol")): s for s in data.get("stocks", []) if s.get("symbol")}
 
@@ -41,47 +65,50 @@ def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]
         broker_cost = float(p.get("avgCost") or 0)
         existing = local.get(symbol)
 
-        if existing is None:
-            items.append(
-                {
-                    "symbol": symbol,
-                    "name": p.get("name") or symbol,
-                    "action": "add",
-                    "local": None,
-                    "broker": {"shares": broker_shares, "avgCost": broker_cost},
-                    "dividends": p.get("dividends"),
-                }
-            )
+        mine, untagged, others = _split_lots(existing, provider) if existing else ([], [], [])
+        mine_shares, mine_avg = _summarize(mine)
+        other_shares, _ = _summarize(others)
+        untagged_shares, _ = _summarize(untagged)
+
+        base = {
+            "symbol": symbol,
+            "name": (existing.get("name") if existing else None) or p.get("name") or symbol,
+            "broker": {"shares": broker_shares, "avgCost": broker_cost},
+            "otherShares": other_shares,
+            "untaggedShares": untagged_shares,
+            "dividends": p.get("dividends"),
+        }
+
+        # 有未標記的批次就先別動 —— 那些可能就是這家券商的部位，
+        # 直接新增會變成重複計算
+        if untagged:
+            items.append({**base, "action": "untagged", "local": None})
             continue
 
-        cur_shares, cur_avg = _local_summary(existing)
+        if not mine:
+            items.append({**base, "action": "add", "local": None})
+            continue
+
         same = (
-            abs(cur_shares - broker_shares) <= SHARE_TOLERANCE
-            and abs(cur_avg - broker_cost) <= COST_TOLERANCE
+            abs(mine_shares - broker_shares) <= SHARE_TOLERANCE
+            and abs(mine_avg - broker_cost) <= COST_TOLERANCE
         )
-
-        # 券商股數比本地少，很可能代表這檔分散在多家券商，本地記的是總和。
-        # 這種情況套用下去會讓資產憑空縮水，必須標出來且預設不勾選。
-        shrinks = broker_shares < cur_shares - SHARE_TOLERANCE
-
         items.append(
             {
-                "symbol": symbol,
-                "name": existing.get("name") or p.get("name") or symbol,
+                **base,
                 "action": "same" if same else "update",
-                "local": {"shares": cur_shares, "avgCost": round(cur_avg, 4)},
-                "broker": {"shares": broker_shares, "avgCost": broker_cost},
-                "dividends": p.get("dividends"),
-                "shrinks": shrinks,
-                "sharesDelta": round(broker_shares - cur_shares, 2),
+                "local": {"shares": mine_shares, "avgCost": round(mine_avg, 4)},
             }
         )
 
-    # 本地有、券商沒有的，只提示不處理 —— 可能是別家券商的部位
+    # 本地標了這家券商、但券商查不到 → 可能已賣出，或標記有誤
     for symbol, s in local.items():
         if symbol in seen:
             continue
-        shares, avg = _local_summary(s)
+        mine, _, _ = _split_lots(s, provider)
+        if not mine:
+            continue  # 這檔跟這家券商無關，不必出現在清單裡
+        shares, avg = _summarize(mine)
         items.append(
             {
                 "symbol": symbol,
@@ -89,45 +116,47 @@ def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]
                 "action": "local-only",
                 "local": {"shares": shares, "avgCost": round(avg, 4)},
                 "broker": None,
+                "otherShares": 0.0,
+                "untaggedShares": 0.0,
                 "dividends": None,
             }
         )
 
-    order = {"add": 0, "update": 1, "local-only": 2, "same": 3}
+    order = {"untagged": 0, "add": 1, "update": 2, "local-only": 3, "same": 4}
     items.sort(key=lambda x: (order.get(x["action"], 9), x["symbol"]))
 
     counts: dict[str, int] = {}
     for it in items:
         counts[it["action"]] = counts.get(it["action"], 0) + 1
 
+    actionable = [it["symbol"] for it in items if it["action"] in ("add", "update")]
     return {
         "provider": provider,
+        "providerLabel": brokers.label(provider),
         "items": items,
         "counts": counts,
-        "actionable": [it["symbol"] for it in items if it["action"] in ("add", "update")],
-        # 預設只勾「新增」與「不會讓股數變少的更新」，縮水的要使用者自己決定
-        "recommended": [
-            it["symbol"]
-            for it in items
-            if it["action"] == "add" or (it["action"] == "update" and not it.get("shrinks"))
-        ],
-        "hasShrinking": any(it.get("shrinks") for it in items),
+        "actionable": actionable,
+        "recommended": actionable,
+        "needsTagging": [it["symbol"] for it in items if it["action"] == "untagged"],
     }
 
 
 def apply_plan(
     positions: list[dict[str, Any]],
     symbols: list[str],
+    provider: str,
     import_dividends: bool = False,
 ) -> dict[str, Any]:
-    """把選定的代碼套用成本地持倉。
+    """把選定的代碼套用成本地持倉，只替換該券商的批次。
 
-    券商只提供加權平均成本，所以會把該檔的 lots 換成單一筆平均成本部位；
-    加權平均相同，所有市值與損益數字不會變，只是分批明細會被收合。
+    券商只提供加權平均成本，所以該券商的批次會收合成單一筆；其他券商與未標記的
+    批次原樣保留。
     """
+    provider = brokers.normalize(provider)
     wanted = {str(s) for s in symbols}
     by_symbol = {str(p.get("symbol")): p for p in positions if p.get("symbol")}
     changed: list[str] = []
+    skipped: list[str] = []
 
     def mutate(data: dict[str, Any]) -> None:
         stocks: list[dict[str, Any]] = data.setdefault("stocks", [])
@@ -147,12 +176,20 @@ def apply_plan(
                 "id": portfolio.new_id("lot"),
                 "shares": shares,
                 "cost": cost,
+                "broker": provider,
                 "note": "券商同步",
             }
 
             if symbol in index:
                 target = stocks[index[symbol]]
-                target["lots"] = [lot]
+                mine, untagged, others = _split_lots(target, provider)
+
+                # 有未標記批次就跳過，避免重複計算
+                if untagged:
+                    skipped.append(symbol)
+                    continue
+
+                target["lots"] = others + [lot]
                 if p.get("name") and not target.get("name"):
                     target["name"] = p["name"]
                 if import_dividends and isinstance(p.get("dividends"), (int, float)):
@@ -176,4 +213,4 @@ def apply_plan(
             changed.append(symbol)
 
     portfolio.mutate(mutate)
-    return {"applied": changed, "count": len(changed)}
+    return {"applied": changed, "count": len(changed), "skipped": skipped}

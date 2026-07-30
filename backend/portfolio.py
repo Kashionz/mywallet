@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+import brokers
 import fees
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -100,6 +101,8 @@ def normalize_stock(payload: dict[str, Any], existing_id: str | None = None) -> 
                 "id": str(raw.get("id") or new_id("lot")),
                 "shares": shares,
                 "cost": cost,
+                # 這批在哪家券商。空字串代表未指定，同步時會被保護不動。
+                "broker": brokers.normalize(raw.get("broker")),
                 "note": str(raw.get("note") or ""),
             }
         )
@@ -215,6 +218,7 @@ def compute(
     stock_cost_value = 0.0
     stock_dividends = 0.0
     stock_net_proceeds = 0.0
+    by_broker: dict[str, float] = {}
 
     for s in data.get("stocks", []):
         lots = s.get("lots") or []
@@ -239,6 +243,11 @@ def compute(
         stock_cost_value += cost_value
         stock_dividends += dividends
         stock_net_proceeds += costs["net"]
+
+        # 依券商累計市值，未標記的歸到空字串（介面顯示「未指定」）
+        for lot in lots:
+            code = brokers.normalize(lot.get("broker"))
+            by_broker[code] = by_broker.get(code, 0.0) + float(lot.get("shares") or 0) * effective
 
         stocks.append(
             {
@@ -357,6 +366,29 @@ def compute(
                 "percent": _pct(c["twdValue"], total),
             }
             for c in cash
+        ],
+        # 台股按券商分佈；現金各帳戶也一起放進來，才是完整的「錢在哪裡」
+        "brokerAllocation": [
+            {
+                "key": f"broker-{code or 'none'}",
+                "label": brokers.label(code),
+                "value": round(value, 2),
+                "percent": _pct(value, total),
+                "hasApi": brokers.has_api(code),
+            }
+            for code, value in sorted(by_broker.items(), key=lambda kv: -kv[1])
+            if value > 0
+        ]
+        + [
+            {
+                "key": f'cash-{c["id"]}',
+                "label": f'{c["institution"]}（現金）',
+                "value": c["twdValue"],
+                "percent": _pct(c["twdValue"], total),
+                "hasApi": False,
+            }
+            for c in cash
+            if c["twdValue"] > 0
         ],
         "rebalance": _rebalance(data.get("targets"), stock_market_value, cash_total_twd, total),
         "totals": {

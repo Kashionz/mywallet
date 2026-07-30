@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import type { Lot, StockRow } from '../types';
+import { useEffect, useState } from 'react';
+import { api } from '../api';
+import type { BrokerOption, Lot, StockRow } from '../types';
 import { money, price } from '../format';
 import Modal from './Modal';
 
@@ -8,7 +9,7 @@ interface DraftLot {
   sheets: string;
   odd: string;
   cost: string;
-  note: string;
+  broker: string;
 }
 
 const toDraft = (lots: Lot[]): DraftLot[] =>
@@ -17,7 +18,7 @@ const toDraft = (lots: Lot[]): DraftLot[] =>
     sheets: String(Math.floor((l.shares || 0) / 1000)),
     odd: String(Math.round((l.shares || 0) % 1000)),
     cost: String(l.cost ?? ''),
-    note: l.note ?? '',
+    broker: l.broker ?? '',
   }));
 
 const num = (v: string): number => {
@@ -39,6 +40,14 @@ export default function StockModal({ row, onClose, onSave }: Props) {
   const [lots, setLots] = useState<DraftLot[]>(toDraft(row?.lots ?? []));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [options, setOptions] = useState<BrokerOption[]>([]);
+
+  useEffect(() => {
+    void api
+      .brokers()
+      .then((r) => setOptions(r.suggestions))
+      .catch(() => setOptions([]));
+  }, []);
 
   const patch = (key: string, field: keyof DraftLot, value: string) =>
     setLots((prev) => prev.map((l) => (l.key === key ? { ...l, [field]: value } : l)));
@@ -64,7 +73,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
         .map((l) => ({
           shares: num(l.sheets) * 1000 + num(l.odd),
           cost: num(l.cost),
-          note: l.note.trim(),
+          broker: l.broker.trim(),
         }))
         .filter((l) => l.shares > 0),
     };
@@ -100,6 +109,12 @@ export default function StockModal({ row, onClose, onSave }: Props) {
       }
     >
       {err && <div className="notice err">{err}</div>}
+
+      <datalist id="broker-options">
+        {options.map((o) => (
+          <option key={o.code} value={o.label} />
+        ))}
+      </datalist>
 
       <div className="field-row">
         <div className="field">
@@ -144,7 +159,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
           <span>張數</span>
           <span>零股</span>
           <span>成本價</span>
-          <span>備註</span>
+          <span>券商</span>
           <span />
         </div>
         {lots.map((l) => (
@@ -165,9 +180,10 @@ export default function StockModal({ row, onClose, onSave }: Props) {
               inputMode="decimal"
             />
             <input
-              value={l.note}
-              onChange={(e) => patch(l.key, 'note', e.target.value)}
-              placeholder="選填"
+              value={l.broker}
+              onChange={(e) => patch(l.key, 'broker', e.target.value)}
+              placeholder="未指定"
+              list="broker-options"
             />
             <button
               className="btn ghost icon"
@@ -184,7 +200,13 @@ export default function StockModal({ row, onClose, onSave }: Props) {
           onClick={() =>
             setLots((p) => [
               ...p,
-              { key: Math.random().toString(36).slice(2, 9), sheets: '1', odd: '0', cost: '', note: '' },
+              {
+                key: Math.random().toString(36).slice(2, 9),
+                sheets: '1',
+                odd: '0',
+                cost: '',
+                broker: '',
+              },
             ])
           }
         >
