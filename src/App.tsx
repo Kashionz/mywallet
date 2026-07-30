@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import type { CashRow, Page, Snapshot, StockRow } from './types';
-import { money } from './format';
+import { money, pct, signed, trendClass } from './format';
 import { loadPage, loadSidebarCollapsed, savePage, saveSidebarCollapsed } from './prefs';
 import Sidebar from './components/Sidebar';
 import SummaryCards from './components/SummaryCards';
@@ -227,6 +227,33 @@ export default function App() {
                 })
               }
             />
+
+            {totals && (snap?.stocks.length ?? 0) > 0 && (
+              <dl className="stat-strip">
+                <div>
+                  <dt>投入成本</dt>
+                  <dd>{money(totals.stockCostValue)}</dd>
+                </div>
+                <div>
+                  <dt>市值</dt>
+                  <dd>{money(totals.stockMarketValue)}</dd>
+                </div>
+                <div>
+                  <dt>賣出費用</dt>
+                  <dd>−{money(totals.sellCosts)}</dd>
+                </div>
+                <div>
+                  <dt>全部賣出實收</dt>
+                  <dd>{money(totals.netProceeds)}</dd>
+                </div>
+                <div>
+                  <dt>實收損益</dt>
+                  <dd className={trendClass(totals.netUnrealized)}>
+                    {signed(totals.netUnrealized)} · {pct(totals.netUnrealizedPct)}
+                  </dd>
+                </div>
+              </dl>
+            )}
           </section>
         )}
 

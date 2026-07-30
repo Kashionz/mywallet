@@ -84,11 +84,14 @@ button {
   overflow: hidden;
 }
 
+/* 內容給一個 1180px 的寬度上限：視窗拉很寬時表格不會被攤成一片空白，
+   多出來的空間變成左右邊界。用 padding 而不是包一層 max-width 的容器，
+   捲軸才會留在視窗邊緣。 */
 .scroll {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  padding: 22px 26px 32px;
+  padding: 22px max(26px, calc((100% - 1180px) / 2)) 32px;
 }
 
 /* ---------- 捲軸：全站統一，細、無軌道、只在需要時看得見 ---------- */
@@ -899,6 +902,197 @@ tr:hover .row-actions {
   font-size: 12.5px;
 }
 
+/* ---------- 展開的批次明細 ---------- */
+
+.sym-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.row-toggle {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-left: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-4);
+  transition: transform 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.row-toggle svg {
+  width: 13px;
+  height: 13px;
+}
+
+.row-toggle:hover {
+  background: rgba(60, 60, 67, 0.08);
+  color: var(--ink-2);
+}
+
+.row-toggle[aria-expanded='true'] {
+  transform: rotate(90deg);
+  color: var(--ink-2);
+}
+
+.row-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.detail-row > td {
+  padding: 0 4px 14px;
+  border-bottom: 1px solid rgba(60, 60, 67, 0.06);
+}
+
+.detail-row:hover {
+  background: transparent;
+}
+
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 22px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid var(--stroke);
+}
+
+@media (max-width: 860px) {
+  .detail {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+.detail-block h4 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  letter-spacing: 0.4px;
+}
+
+.mini {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.mini th {
+  text-align: right;
+  font-weight: 550;
+  font-size: 10.5px;
+  color: var(--ink-4);
+  padding: 0 8px 6px;
+  white-space: nowrap;
+}
+
+.mini td {
+  text-align: right;
+  padding: 6px 8px;
+  border-top: 1px solid rgba(60, 60, 67, 0.06);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mini th:first-child,
+.mini td:first-child {
+  text-align: left;
+  padding-left: 0;
+  white-space: normal;
+}
+
+.mini th:last-child,
+.mini td:last-child {
+  padding-right: 0;
+}
+
+.mini .note {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+/* 標籤－數值對照清單，賣出試算這類「一行一項」的區塊用 */
+.kv-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.kv-list > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.kv-list dt {
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.kv-list dd {
+  margin: 0 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kv-list > div.strong {
+  margin-top: 4px;
+  padding-top: 7px;
+  border-top: 1px solid var(--stroke);
+}
+
+.kv-list > div.strong dt {
+  color: var(--ink-2);
+  font-weight: 550;
+}
+
+.kv-list > div.strong dd {
+  font-size: 14px;
+  font-weight: 660;
+}
+
+/* 面板底部的一排數字，補上表格沒有的合計資訊 */
+.stat-strip {
+  margin: 14px 0 0;
+  padding-top: 13px;
+  border-top: 1px solid var(--stroke);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+}
+
+.stat-strip > div {
+  min-width: 0;
+}
+
+.stat-strip dt {
+  font-size: 10.5px;
+  color: var(--ink-3);
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.stat-strip dd {
+  margin: 3px 0 0;
+  font-size: 14.5px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
 /* ---------- 淨值走勢圖 ---------- */
 
 .chart {
@@ -908,6 +1102,42 @@ tr:hover .row-actions {
 .chart svg {
   display: block;
   cursor: crosshair;
+}
+
+.chart-legend {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-legend .ln {
+  width: 14px;
+  height: 0;
+  flex: none;
+  border-top-width: 2px;
+  border-top-style: solid;
+}
+
+.chart-legend .ln.total {
+  border-top-color: var(--accent);
+}
+
+.chart-legend .ln.cost {
+  border-top-style: dashed;
+  border-top-color: var(--ink-4);
+}
+
+.chart-readout .s b {
+  font-weight: 620;
+  margin-left: 2px;
 }
 
 .chart-axis {
