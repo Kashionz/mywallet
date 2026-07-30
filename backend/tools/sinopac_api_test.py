@@ -43,6 +43,14 @@ if sys.platform == "win32":
         pass
 
 
+def safe_logout(api) -> None:
+    """下單失敗時 session 可能已經半死，logout 會再丟一個無關的例外，這裡吞掉。"""
+    try:
+        api.logout()
+    except Exception:
+        pass
+
+
 def hr(title: str = "") -> None:
     print("\n" + "─" * 62)
     if title:
@@ -104,7 +112,9 @@ def place_stock_order(api) -> bool:
         return False
 
     # 用永豐金自己（2890）當測試標的，限價 28 元、1 張
-    contract = api.Contracts.Stocks.TSE.TSE2890
+    # shioaji 1.7 起 api.Contracts 已 deprecated，改用 api.contracts
+    holder = getattr(api, "contracts", None) or api.Contracts
+    contract = holder.Stocks["2890"]
     order = sj.StockOrder(
         action=sj.Action.Buy,
         price=28,
@@ -123,6 +133,15 @@ def place_stock_order(api) -> bool:
         trade = api.place_order(contract, order)
     except Exception as exc:
         print(f"✗ 下單失敗：{type(exc).__name__}: {exc}")
+        if "permission" in str(exc).lower() or "401" in str(exc):
+            print()
+            print("   這是 API Key 權限不足，不是程式問題。")
+            print("   到 API 管理頁面確認這把 Key 有勾「交易」：")
+            print("   https://www.sinotrade.com.tw/newweb/PythonAPIKey/")
+            print()
+            print("   四個權限建議全勾：行情/資料、帳務、交易、正式環境。")
+            print("   若不能改權限就重新建一把 —— Secret Key 只在建立時顯示一次，")
+            print("   拿到後要填回 backend/config.ini 的 [sinopac]。")
         return False
 
     status = getattr(trade.status, "status", None)
@@ -161,7 +180,7 @@ def main() -> int:
             print("   · 還沒做下單測試（跑 --order）")
             print("   · 審核還沒完成（約 5 分鐘）")
             print("   · 簽署時間晚於測試時間 → 需重做一次測試")
-        api.logout()
+        safe_logout(api)
         return 0
 
     hr("步驟 0：環境與時段檢查")
@@ -182,7 +201,7 @@ def main() -> int:
         print()
         print("注意：下單測試會在「模擬模式」送出一筆委託，不是真實交易、")
         print("      不會成交也不會動到你的錢，但這是永豐要求的測試項目。")
-        api.logout()
+        safe_logout(api)
         return 0
 
     hr("步驟 2：證券下單測試（模擬模式）")
@@ -203,7 +222,7 @@ def main() -> int:
         print("下單測試沒有通過，請依上面的錯誤訊息修正後重試。")
         print("最常見原因是 API Key 沒有開通「交易」權限。")
 
-    api.logout()
+    safe_logout(api)
     return 0 if ok else 1
 
 
