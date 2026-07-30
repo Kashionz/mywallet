@@ -32,6 +32,8 @@ TRADE_KIND_LABEL = {0: "現股", 3: "資買", 4: "券賣", 6: "借券"}
 
 DEFAULT_TIMEOUT = 15.0
 
+BASE_DIR = Path(__file__).resolve().parent
+
 
 class YuantaClient:
     """Thread-safe 的元大 SPARK API 包裝（僅帳務）。"""
@@ -64,7 +66,13 @@ class YuantaClient:
         if self._sdk_loaded:
             return True, "ok"
 
+        # 相對路徑以 backend/ 為基準；os.add_dll_directory 只接受絕對路徑
         folder = Path(sdk_path).expanduser()
+        if not folder.is_absolute():
+            folder = (BASE_DIR / folder).resolve()
+        else:
+            folder = folder.resolve()
+
         if not folder.is_dir():
             return False, f"找不到 SDK 目錄：{folder}"
         if not (folder / "YuantaSparkAPI.dll").exists():
