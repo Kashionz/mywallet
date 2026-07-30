@@ -112,9 +112,19 @@ def place_stock_order(api) -> bool:
         return False
 
     # 用永豐金自己（2890）當測試標的，限價 28 元、1 張
-    # shioaji 1.7 起 api.Contracts 已 deprecated，改用 api.contracts
-    holder = getattr(api, "contracts", None) or api.Contracts
-    contract = holder.Stocks["2890"]
+    #
+    # 1.7 起 api.Contracts 會噴 DeprecationWarning，但新的 api.contracts.get()
+    # 只回 BaseContract（沒有 name / exchange），place_order 不吃。
+    # 官方測試文件用的也是 api.Contracts.Stocks，所以維持舊路徑、只把警告靜音。
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        contract = api.Contracts.Stocks["2890"]
+
+    if contract is None:
+        print("✗ 找不到 2890 的商品檔，商品檔可能還沒下載完")
+        return False
     order = sj.StockOrder(
         action=sj.Action.Buy,
         price=28,
