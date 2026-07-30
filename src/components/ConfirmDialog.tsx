@@ -13,7 +13,7 @@ interface Props {
  * 破壞性操作的確認框。
  *
  * 用 AlertDialog 而非 Dialog：語意是 role="alertdialog"，且刻意不支援
- * 點背景關閉 —— 刪除這種不可復原的動作應該要明確選擇。
+ * 點背景關閉 —— 刪除這種不可復原的動作應該要明確選擇，所以這裡也不放右上角的 X。
  */
 export default function ConfirmDialog({
   title,
@@ -34,14 +34,18 @@ export default function ConfirmDialog({
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="overlay" />
         <AlertDialog.Content className="modal" style={{ maxWidth: 380 }}>
-          <AlertDialog.Title asChild>
-            <h3>{title}</h3>
-          </AlertDialog.Title>
-          <AlertDialog.Description asChild>
-            <p className="hint">{body}</p>
-          </AlertDialog.Description>
+          <header className="modal-head">
+            <div className="modal-head-text">
+              <AlertDialog.Title asChild>
+                <h3>{title}</h3>
+              </AlertDialog.Title>
+              <AlertDialog.Description asChild>
+                <p className="hint">{body}</p>
+              </AlertDialog.Description>
+            </div>
+          </header>
 
-          <div className="modal-actions">
+          <footer className="modal-actions">
             <span className="grow" />
             <AlertDialog.Cancel asChild>
               <button className="btn" disabled={busy}>
@@ -62,7 +66,7 @@ export default function ConfirmDialog({
             >
               {busy ? '處理中…' : confirmLabel}
             </button>
-          </div>
+          </footer>
         </AlertDialog.Content>
       </AlertDialog.Portal>
     </AlertDialog.Root>

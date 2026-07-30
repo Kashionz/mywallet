@@ -87,6 +87,17 @@ export default function StockModal({ row, onClose, onSave }: Props) {
       title={row ? '編輯持股' : '新增持股'}
       description="可分批輸入不同成本的部位，系統會自動加權平均。1 張 = 1000 股。"
       onClose={onClose}
+      footer={
+        <>
+          <span className="grow" />
+          <button className="btn" onClick={onClose} disabled={busy}>
+            取消
+          </button>
+          <button className="btn primary" onClick={submit} disabled={busy}>
+            {busy ? '儲存中…' : '儲存'}
+          </button>
+        </>
+      }
     >
       {err && <div className="notice err">{err}</div>}
 
@@ -194,15 +205,6 @@ export default function StockModal({ row, onClose, onSave }: Props) {
         </span>
       </div>
 
-      <div className="modal-actions">
-        <span className="grow" />
-        <button className="btn" onClick={onClose} disabled={busy}>
-          取消
-        </button>
-        <button className="btn primary" onClick={submit} disabled={busy}>
-          {busy ? '儲存中…' : '儲存'}
-        </button>
-      </div>
     </Modal>
   );
 }

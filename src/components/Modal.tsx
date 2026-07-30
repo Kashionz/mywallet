@@ -8,6 +8,10 @@ interface Props {
   /** 標題下方的說明文字；省略時仍會提供給螢幕閱讀器使用的隱藏描述 */
   description?: string;
   maxWidth?: number;
+  /** 固定高度（px）。給定時視窗不隨內容伸縮，超出的部分由內容區自己捲動 */
+  height?: number;
+  /** 底部操作列，會被固定在視窗底部不隨內容捲動 */
+  footer?: ReactNode;
   onClose: () => void;
   children: ReactNode;
 }
@@ -21,9 +25,17 @@ interface Props {
  * - 背景鎖捲動
  * - role="dialog" / aria-modal / aria-labelledby 等語意
  *
- * 樣式完全沿用既有的 .overlay 與 .modal，外觀不變。
+ * 版面固定為「標題列 / 內容區 / 操作列」三段，標題列右上永遠有關閉的 X。
  */
-export default function Modal({ title, description, maxWidth, onClose, children }: Props) {
+export default function Modal({
+  title,
+  description,
+  maxWidth,
+  height,
+  footer,
+  onClose,
+  children,
+}: Props) {
   return (
     <Dialog.Root
       open
@@ -35,24 +47,39 @@ export default function Modal({ title, description, maxWidth, onClose, children 
         <Dialog.Overlay className="overlay" />
         <Dialog.Content
           className="modal"
-          style={maxWidth ? { maxWidth } : undefined}
+          style={{
+            ...(maxWidth ? { maxWidth } : null),
+            ...(height ? { height } : null),
+          }}
           aria-describedby={description ? undefined : 'modal-desc'}
         >
-          <Dialog.Title asChild>
-            <h3>{title}</h3>
-          </Dialog.Title>
+          <header className="modal-head">
+            <div className="modal-head-text">
+              <Dialog.Title asChild>
+                <h3>{title}</h3>
+              </Dialog.Title>
 
-          {description ? (
-            <Dialog.Description asChild>
-              <p className="hint">{description}</p>
-            </Dialog.Description>
-          ) : (
-            <VisuallyHidden.Root>
-              <Dialog.Description id="modal-desc">{title}</Dialog.Description>
-            </VisuallyHidden.Root>
-          )}
+              {description ? (
+                <Dialog.Description asChild>
+                  <p className="hint">{description}</p>
+                </Dialog.Description>
+              ) : (
+                <VisuallyHidden.Root>
+                  <Dialog.Description id="modal-desc">{title}</Dialog.Description>
+                </VisuallyHidden.Root>
+              )}
+            </div>
 
-          {children}
+            <Dialog.Close asChild>
+              <button className="modal-close" aria-label="關閉">
+                ✕
+              </button>
+            </Dialog.Close>
+          </header>
+
+          <div className="modal-body">{children}</div>
+
+          {footer && <footer className="modal-actions">{footer}</footer>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

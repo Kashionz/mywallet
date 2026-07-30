@@ -48,6 +48,17 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
       description="外幣會依即時匯率換算成台幣計入總資產。"
       maxWidth={440}
       onClose={onClose}
+      footer={
+        <>
+          <span className="grow" />
+          <button className="btn" onClick={onClose} disabled={busy}>
+            取消
+          </button>
+          <button className="btn primary" onClick={submit} disabled={busy}>
+            {busy ? '儲存中…' : '儲存'}
+          </button>
+        </>
+      }
     >
       {err && <div className="notice err">{err}</div>}
 
@@ -90,15 +101,6 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
         </div>
       )}
 
-      <div className="modal-actions">
-        <span className="grow" />
-        <button className="btn" onClick={onClose} disabled={busy}>
-          取消
-        </button>
-        <button className="btn primary" onClick={submit} disabled={busy}>
-          {busy ? '儲存中…' : '儲存'}
-        </button>
-      </div>
     </Modal>
   );
 }

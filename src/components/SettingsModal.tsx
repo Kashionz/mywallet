@@ -25,7 +25,7 @@ const MODES: { value: ProviderMode; label: string; hint: string }[] = [
   { value: 'sinopac', label: '只用永豐', hint: '只向永豐 Shioaji 取價' },
 ];
 
-const INTERVALS = [15, 60, 300, 900, 1800, 3600];
+const INTERVALS = [900, 1800, 3600];
 
 function StatusRows({ p }: { p?: ProviderStatus }) {
   return (
@@ -176,7 +176,27 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
       title="設定"
       description="連線、外觀與更新頻率。所有變更立即生效。"
       maxWidth={760}
+      height={600}
       onClose={onClose}
+      footer={
+        onConnection ? (
+          <>
+            <button
+              className="btn danger"
+              onClick={doLogout}
+              disabled={busy || !current?.logged_in}
+            >
+              登出
+            </button>
+            <span className="grow" />
+            <button className="btn primary" onClick={doLogin} disabled={busy}>
+              {busy ? '連線中…' : '登入 / 重新連線'}
+            </button>
+          </>
+        ) : (
+          <span className="footer-note">變更已即時生效並自動儲存</span>
+        )
+      }
     >
       {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
 
@@ -379,12 +399,7 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
             ))}
           </div>
 
-          <div className="notice info" style={{ marginTop: 16 }}>
-            永豐的 snapshots 是請求式查詢且有每日流量上限，官方不建議高頻輪詢，因此下限為 15
-            秒，且所有持股會併成單一請求送出。
-          </div>
-
-          <div className="kv">
+          <div className="kv" style={{ marginTop: 18 }}>
             <span>目前間隔</span>
             <span>{interval ? `每 ${intervalLabel(interval)}` : '—'}</span>
           </div>
@@ -399,22 +414,6 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
         </Tabs.Content>
       </Tabs.Root>
 
-      <div className="modal-actions">
-        {onConnection && (
-          <button className="btn danger" onClick={doLogout} disabled={busy || !current?.logged_in}>
-            登出
-          </button>
-        )}
-        <span className="grow" />
-        <button className="btn" onClick={onClose} disabled={busy}>
-          關閉
-        </button>
-        {onConnection && (
-          <button className="btn primary" onClick={doLogin} disabled={busy}>
-            {busy ? '連線中…' : '登入 / 重新連線'}
-          </button>
-        )}
-      </div>
     </Modal>
   );
 }
