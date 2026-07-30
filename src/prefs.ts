@@ -5,6 +5,7 @@
  */
 
 const KEY_DIVIDENDS = 'mywallet.includeDividends';
+const KEY_HISTORY = 'mywallet.showHistory';
 
 function read(key: string, fallback: boolean): boolean {
   try {
@@ -26,3 +27,7 @@ function write(key: string, value: boolean): void {
 /** 損益是否含已領股利。預設不含，與券商對帳單的呈現一致。 */
 export const loadIncludeDividends = (): boolean => read(KEY_DIVIDENDS, false);
 export const saveIncludeDividends = (value: boolean): void => write(KEY_DIVIDENDS, value);
+
+/** 淨值走勢圖是否展開。預設收起，需要時才佔版面。 */
+export const loadShowHistory = (): boolean => read(KEY_HISTORY, false);
+export const saveShowHistory = (value: boolean): void => write(KEY_HISTORY, value);

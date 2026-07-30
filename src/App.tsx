@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import type { CashRow, Snapshot, StockRow } from './types';
 import { money, timeAgo } from './format';
+import { loadShowHistory, saveShowHistory } from './prefs';
 import SummaryCards from './components/SummaryCards';
 import AllocationDonut from './components/AllocationDonut';
 import StockTable from './components/StockTable';
@@ -30,6 +31,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(0);
   const [mode, setMode] = useState<'class' | 'holding'>('class');
+  const [showHistory, setShowHistory] = useState(loadShowHistory);
   const [modal, setModal] = useState<Pending>(null);
   const timer = useRef<number | null>(null);
 
@@ -162,9 +164,19 @@ export default function App() {
           </div>
         )}
 
-        {totals && <SummaryCards t={totals} />}
+        {totals && (
+          <SummaryCards
+            t={totals}
+            showHistory={showHistory}
+            onToggleHistory={() => {
+              const next = !showHistory;
+              setShowHistory(next);
+              saveShowHistory(next);
+            }}
+          />
+        )}
 
-        <HistoryChart version={Math.floor(updatedAt)} />
+        {showHistory && <HistoryChart version={Math.floor(updatedAt)} />}
 
         <div className="grid-2">
           <section className="glass panel">

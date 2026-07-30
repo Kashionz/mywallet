@@ -3,7 +3,13 @@ import type { Totals } from '../types';
 import { money, pct, signed, trendClass } from '../format';
 import { loadIncludeDividends, saveIncludeDividends } from '../prefs';
 
-export default function SummaryCards({ t }: { t: Totals }) {
+interface Props {
+  t: Totals;
+  showHistory: boolean;
+  onToggleHistory: () => void;
+}
+
+export default function SummaryCards({ t, showHistory, onToggleHistory }: Props) {
   // 只影響這張卡的顯示基準，存這台電腦
   const [withDividends, setWithDividends] = useState(loadIncludeDividends);
 
@@ -19,7 +25,18 @@ export default function SummaryCards({ t }: { t: Totals }) {
   return (
     <div className="cards">
       <div className="card">
-        <div className="k">總資產</div>
+        <div className="k">
+          總資產
+          <button
+            className="card-toggle"
+            aria-pressed={showHistory}
+            aria-expanded={showHistory}
+            title={showHistory ? '收起淨值走勢' : '展開淨值走勢'}
+            onClick={onToggleHistory}
+          >
+            走勢
+          </button>
+        </div>
         <div className="v">{money(t.total)}</div>
         <div className="s">台股 {money(t.stockMarketValue)} ／ 現金 {money(t.cashTwd)}</div>
       </div>
