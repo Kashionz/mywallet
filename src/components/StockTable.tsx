@@ -45,14 +45,7 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
             </td>
             <td>{sheetLabel(r.shares)}</td>
             <td>{price(r.avgCost)}</td>
-            <td style={{ fontWeight: 600 }}>
-              {price(r.price)}
-              {r.hasLivePrice && r.priceSourceLabel && (
-                <div style={{ fontSize: 10, color: 'var(--ink-3)', fontWeight: 400 }}>
-                  {r.priceSourceLabel}
-                </div>
-              )}
-            </td>
+            <td style={{ fontWeight: 600 }}>{price(r.price)}</td>
             <td className={trendClass(r.change)}>
               {r.change === null ? '—' : `${r.change > 0 ? '+' : ''}${r.change.toFixed(2)}`}
               <div style={{ fontSize: 10.5, opacity: 0.8 }}>{pct(r.changePercent)}</div>
