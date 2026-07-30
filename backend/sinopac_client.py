@@ -15,6 +15,25 @@ from typing import Any
 # 永豐官方建議不要高頻輪詢 snapshots，這裡設一個保底的快取秒數
 MIN_CACHE_SECONDS = 15
 
+# 永豐帳務 API 的兩種擋門，錯誤字串很長且像壞掉，這裡換成人看得懂的說明
+NOT_SIGNED_HINT = (
+    "永豐帳號尚未通過 API 測試，帳務類 API（庫存、餘額）不會開放。"
+    "測試需要在模擬模式送出一筆委託，因此 API Key 必須具備「交易」權限。"
+    "若不打算開放交易權限，永豐就只能作為行情來源使用。"
+)
+NO_PERMISSION_HINT = (
+    "這把 API Key 沒有「帳務」權限。可到永豐 API 管理頁面重新建立一把並勾選帳務。"
+)
+
+
+def _friendly_error(exc: Exception) -> str:
+    text = str(exc)
+    if "406" in text or "Account Not Acceptable" in text:
+        return NOT_SIGNED_HINT
+    if "401" in text or "permission" in text.lower():
+        return NO_PERMISSION_HINT
+    return f"{type(exc).__name__}: {text}"
+
 
 class SinopacClient:
     """Thread-safe 的 Shioaji 包裝，含批次報價快取。"""
@@ -170,7 +189,7 @@ class SinopacClient:
                 return {"ok": False, "positions": [], "error": "沒有可用的證券帳戶"}
             raw = api.list_positions(account, unit=Unit.Share)
         except Exception as exc:
-            return {"ok": False, "positions": [], "error": f"{type(exc).__name__}: {exc}"}
+            return {"ok": False, "positions": [], "error": _friendly_error(exc)}
 
         out: list[dict[str, Any]] = []
         for p in raw or []:
@@ -218,7 +237,7 @@ class SinopacClient:
         try:
             bal = api.account_balance()
         except Exception as exc:
-            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            return {"ok": False, "error": _friendly_error(exc)}
 
         amount = getattr(bal, "acc_balance", None)
         if amount is None and isinstance(bal, (list, tuple)) and bal:

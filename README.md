@@ -245,8 +245,17 @@ Tauri 會依序用 `python` / `python3` / `py -3` 找直譯器，並解析出真
 **盤後看到的價格是收盤價**
 是正常的。`intraday.quote` 盤後回傳當日收盤，`isClose` 為 true。
 
-**券商同步顯示「Account Not Acceptable」（HTTP 406）**
-帳號還沒完成 API 簽署。行情查詢不受影響，但庫存、餘額這類帳務 API 會被擋。要向券商完成簽署與測試流程才會開通。
+**永豐的券商同步一直說「尚未通過 API 測試」**
+永豐把帳務類 API（庫存、餘額）鎖在 `signed=True` 之後，而 `signed` 只能靠「模擬模式送出一筆委託」的測試報告觸發 —— 也就是說 **API Key 必須具備「交易」權限**，即使你完全不打算下單。
+
+如果不想開放交易權限，永豐就只能當行情來源用（備援報價完全不受影響）。想開通的話：
+
+1. 到 [簽署中心](https://www.sinotrade.com.tw/newweb/signCenter/S_openAPI/) 完成證券 API 簽署（**必須早於**測試時間）
+2. 到 [API 管理頁面](https://www.sinotrade.com.tw/newweb/PythonAPIKey/) 確認 Key 有勾「交易」與「帳務」
+3. 平日 08:00–20:00 執行 `python backend/tools/sinopac_api_test.py --order`
+4. 等約 5 分鐘後 `python backend/tools/sinopac_api_test.py --check`
+
+> T4 測試不需要完成 —— 官方文件明載，僅使用 shioaji 者不必做 T4 測試。
 
 **券商同步查到的庫存是空的**
 代表這檔不是在該券商買的。同步只會列出該券商查到的部位，其他券商的持股會標成「僅本地」而不做任何處理。
