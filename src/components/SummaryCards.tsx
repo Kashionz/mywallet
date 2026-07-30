@@ -37,16 +37,9 @@ export default function SummaryCards({ t }: { t: Totals }) {
           </button>
         </div>
         <div className={`v ${trendClass(value)}`}>{signed(value)}</div>
-        <div className="s">
-          <span className={trendClass(ratio)}>{pct(ratio)}</span>
-          {withDividends ? (
-            <> · 其中股利 {money(t.dividends)}</>
-          ) : (
-            <>
-              {' · 扣費後 '}
-              <span className={trendClass(t.netUnrealized)}>{signed(t.netUnrealized)}</span>
-            </>
-          )}
+        <div className={`s ${trendClass(ratio)}`}>
+          {pct(ratio)}
+          {withDividends && <span className="muted"> · 股利 {money(t.dividends)}</span>}
         </div>
       </div>
 

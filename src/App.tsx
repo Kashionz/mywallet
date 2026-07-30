@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import type { CashRow, Snapshot, StockRow } from './types';
-import { intervalLabel, money, timeAgo } from './format';
+import { money, timeAgo } from './format';
 import SummaryCards from './components/SummaryCards';
 import AllocationDonut from './components/AllocationDonut';
 import StockTable from './components/StockTable';
@@ -114,10 +114,7 @@ export default function App() {
           <div className="brand-mark" />
           <div>
             <h1>資產配置</h1>
-            <p>
-              {updatedAt ? `更新於 ${timeAgo(updatedAt)}` : '載入中…'}
-              {snap && ` · 每 ${intervalLabel(snap.refreshSeconds)}自動更新`}
-            </p>
+            <p>{updatedAt ? `更新於 ${timeAgo(updatedAt)}` : '載入中…'}</p>
           </div>
         </div>
 
@@ -213,11 +210,9 @@ export default function App() {
           </section>
         </div>
 
-        {snap && totals && (
+        {snap && (
           <RebalancePanel
             rebalance={snap.rebalance}
-            totals={totals}
-            feeDiscount={snap.fees.discount}
             onEdit={() => setModal({ kind: 'targets' })}
           />
         )}
@@ -226,9 +221,8 @@ export default function App() {
           <div className="panel-head">
             <h2>現金帳戶</h2>
             <span className="sub">
-              合計 {money(totals?.cashTwd ?? 0)} · 匯率來源{' '}
-              {snap?.fx.source === 'online' ? '即時' : '備援設定'}
-              {snap?.fx.rates.JPY ? ` · JPY ${snap.fx.rates.JPY.toFixed(4)}` : ''}
+              合計 {money(totals?.cashTwd ?? 0)}
+              {snap?.fx.source === 'fallback' && ' · 匯率為備援值'}
             </span>
             <span className="grow" />
             <button className="btn primary" onClick={() => setModal({ kind: 'cash', row: null })}>

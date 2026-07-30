@@ -1,10 +1,8 @@
-import type { Rebalance, Totals } from '../types';
-import { money, pct, signed } from '../format';
+import type { Rebalance } from '../types';
+import { money, pct } from '../format';
 
 interface Props {
   rebalance: Rebalance;
-  totals: Totals;
-  feeDiscount: number;
   onEdit: () => void;
 }
 
@@ -14,7 +12,7 @@ const ACTION_LABEL = {
   hold: '已達標',
 } as const;
 
-export default function RebalancePanel({ rebalance, totals, feeDiscount, onEdit }: Props) {
+export default function RebalancePanel({ rebalance, onEdit }: Props) {
   if (!rebalance.enabled) {
     return (
       <section className="glass panel">
@@ -37,11 +35,8 @@ export default function RebalancePanel({ rebalance, totals, feeDiscount, onEdit 
       <div className="panel-head">
         <h2>目標配置</h2>
         <span className="sub">
-          目標 台股 {rebalance.targets.stock.toFixed(0)}% ／ 現金{' '}
-          {rebalance.targets.cash.toFixed(0)}%
-          {rebalance.balanced
-            ? ` · 已在 ±${rebalance.band}% 容許範圍內`
-            : ` · 容許偏離 ±${rebalance.band}%`}
+          目標 {rebalance.targets.stock.toFixed(0)} / {rebalance.targets.cash.toFixed(0)}
+          {rebalance.balanced && ' · 已達標'}
         </span>
         <span className="grow" />
         <button className="btn" onClick={onEdit}>
@@ -87,20 +82,6 @@ export default function RebalancePanel({ rebalance, totals, feeDiscount, onEdit 
         ))}
       </div>
 
-      <div className="target-foot">
-        <div className="kv">
-          <span>台股若現在全部賣出（手續費 {(feeDiscount * 10).toFixed(1)} 折 + 證交稅）</span>
-          <span>
-            實收 {money(totals.netProceeds)}　交易成本 {money(totals.sellCosts)}
-          </span>
-        </div>
-        <div className="kv">
-          <span>扣掉交易成本後的未實現損益</span>
-          <span className={totals.netUnrealized > 0 ? 'up' : totals.netUnrealized < 0 ? 'down' : ''}>
-            {signed(totals.netUnrealized)}　{pct(totals.netUnrealizedPct)}
-          </span>
-        </div>
-      </div>
     </section>
   );
 }

@@ -96,11 +96,8 @@ export default function HistoryChart({ version }: Props) {
       <div className="panel-head">
         <h2>淨值走勢</h2>
         {data && data.count > 1 && data.change !== null && (
-          <span className="sub">
-            {data.firstDate} 起 {data.count} 筆 ·{' '}
-            <span className={trendClass(data.change)}>
-              {signed(data.change)} {pct(data.changePct)}
-            </span>
+          <span className={`sub ${trendClass(data.change)}`}>
+            {signed(data.change)} {pct(data.changePct)}
           </span>
         )}
         <span className="grow" />
@@ -199,28 +196,12 @@ export default function HistoryChart({ version }: Props) {
 
           <div className="chart-axis">
             <span>{points[0]?.date}</span>
-            <span className="mid">{money(geom.min)} ～ {money(geom.max)}</span>
             <span>{last?.date}</span>
           </div>
 
           <div className="chart-readout">
-            {focused ? (
-              <>
-                <span className="d">{focused.date}</span>
-                <span className="v">{money(focused.total)}</span>
-                {typeof focused.stockMarketValue === 'number' && (
-                  <span className="s">
-                    台股 {money(focused.stockMarketValue)} ／ 現金 {money(focused.cashTwd)}
-                  </span>
-                )}
-              </>
-            ) : (
-              <>
-                <span className="d">最新 {last?.date}</span>
-                <span className="v">{money(last?.total)}</span>
-                <span className="s">游標移到圖上可看每日數字</span>
-              </>
-            )}
+            <span className="d">{focused?.date ?? last?.date}</span>
+            <span className="v">{money((focused ?? last)?.total)}</span>
           </div>
         </div>
       )}

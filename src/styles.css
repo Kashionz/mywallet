@@ -715,8 +715,8 @@ tr:hover .row-actions {
   font-variant-numeric: tabular-nums;
 }
 
-.chart-axis .mid {
-  color: var(--ink-4);
+.muted {
+  color: var(--ink-3);
 }
 
 .chart-readout {

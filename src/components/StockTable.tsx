@@ -36,7 +36,6 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
                 <span className="n">
                   {r.name}
                   {!r.hasLivePrice && <span className="tag warn">無報價</span>}
-                  {r.dividends > 0 && <span className="tag">息 {money(r.dividends)}</span>}
                 </span>
                 <span className="c">{r.symbol}</span>
               </div>
