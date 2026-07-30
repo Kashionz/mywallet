@@ -81,14 +81,14 @@ button {
 .app {
   height: 100%;
   display: flex;
-  flex-direction: column;
   overflow: hidden;
 }
 
 .scroll {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
-  padding: 0 26px 32px;
+  padding: 22px 26px 32px;
 }
 
 /* ---------- 捲軸：全站統一，細、無軌道、只在需要時看得見 ---------- */
@@ -136,88 +136,269 @@ button {
   box-shadow: var(--shadow), var(--shadow-inset);
 }
 
-/* ---------- 標題列 ---------- */
+/* ---------- 左側導覽欄 ---------- */
 
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
+.sidebar {
+  --side-w: 216px;
+  width: var(--side-w);
+  flex: none;
   display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 18px 26px 14px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 12px 14px;
   background: rgba(255, 255, 255, 0.5);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
-  border-bottom: 1px solid var(--stroke);
+  border-right: 1px solid var(--stroke);
+  overflow: hidden;
+  transition: width 0.18s ease;
+}
+
+.sidebar[data-collapsed] {
+  --side-w: 64px;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+/* 收合時整排文字一起消失，只留 40px 的圖示格 */
+.sidebar[data-collapsed] .brand-text,
+.sidebar[data-collapsed] .side-total,
+.sidebar[data-collapsed] .side-item .t,
+.sidebar[data-collapsed] .side-item .badge,
+.sidebar[data-collapsed] .side-conn .t,
+.sidebar[data-collapsed] .side-stamp {
+  display: none;
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 10px;
+  min-width: 0;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
+  flex: 1;
 }
 
 .brand-mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
   background: var(--accent);
   flex: none;
 }
 
+.brand-text {
+  min-width: 0;
+}
+
 .brand h1 {
   margin: 0;
-  font-size: 17px;
+  font-size: 14.5px;
   font-weight: 650;
   letter-spacing: 0.2px;
+  white-space: nowrap;
 }
 
 .brand p {
   margin: 1px 0 0;
-  font-size: 11.5px;
-  color: var(--ink-3);
-}
-
-.topbar-spacer {
-  flex: 1;
-}
-
-.topbar-total {
-  text-align: right;
-  margin-right: 4px;
-}
-
-.topbar-total .label {
   font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.side-collapse {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-3);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.side-collapse svg {
+  width: 16px;
+  height: 16px;
+}
+
+.side-collapse:hover {
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--ink);
+}
+
+.side-total {
+  padding: 0 5px 14px;
+  min-width: 0;
+}
+
+.side-total .label {
+  font-size: 10.5px;
   color: var(--ink-3);
   letter-spacing: 0.4px;
 }
 
-.topbar-total .value {
-  font-size: 21px;
+.side-total .value {
+  margin-top: 2px;
+  font-size: 22px;
   font-weight: 680;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.3px;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+}
+
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 導覽項與底部的動作鈕共用同一個外觀，收合後就是一排整齊的圖示 */
+.side-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.side-item .ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  opacity: 0.8;
+}
+
+.side-item .t {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.side-item .badge {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  background: rgba(60, 60, 67, 0.07);
+  border-radius: 99px;
+  padding: 1px 6px;
+}
+
+.side-item:hover {
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--ink);
+}
+
+.side-item:hover .ico {
+  opacity: 1;
+}
+
+.side-item[aria-current='page'] {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(35, 45, 90, 0.12);
+}
+
+.side-item[aria-current='page'] .ico {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.side-item[aria-current='page'] .badge {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.side-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.side-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.side-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--stroke);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side-conn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 10px;
+  margin-bottom: 2px;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ink-3);
+  min-width: 0;
+}
+
+/* 收合後只剩狀態燈，把它挪到圖示欄的中線上 */
+.sidebar[data-collapsed] .side-conn {
+  justify-content: center;
+  padding: 0;
+}
+
+.side-conn .dot {
+  flex: none;
+  margin-left: 5px;
+}
+
+.sidebar[data-collapsed] .side-conn .dot {
+  margin-left: 0;
+}
+
+.side-conn .t {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.side-conn.live {
+  color: var(--ink-2);
+}
+
+.side-stamp {
+  margin: 6px 0 0;
+  padding: 0 10px;
+  font-size: 10.5px;
+  color: var(--ink-4);
+  white-space: nowrap;
 }
 
 /* ---------- 小元件 ---------- */
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 99px;
-  font-size: 12px;
-  font-weight: 550;
-  border: 1px solid var(--hairline);
-  background: var(--glass-strong);
-  color: var(--ink-2);
-  white-space: nowrap;
-}
 
 .dot {
   /* 一定要 inline-block：span 預設是 inline，寬高會被忽略，
@@ -315,7 +496,7 @@ button {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(178px, 1fr));
   gap: 14px;
-  margin: 20px 0 16px;
+  margin: 0 0 16px;
 }
 
 .card {
@@ -446,6 +627,31 @@ button {
   flex-direction: column;
   align-items: center;
   gap: 16px;
+}
+
+/* 總覽頁的圓環面板是整排寬的，圓環擺左邊、圖例攤在右邊才不會留一大片空白 */
+.panel-donut .donut-wrap {
+  flex-direction: row;
+  align-items: center;
+  gap: 32px;
+  padding: 4px 8px 2px;
+}
+
+.panel-donut .donut {
+  flex: none;
+}
+
+.panel-donut .legend {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .panel-donut .donut-wrap {
+    flex-direction: column;
+    gap: 16px;
+    padding: 0;
+  }
 }
 
 .donut {
@@ -1327,7 +1533,7 @@ select:focus {
   padding: 11px 15px;
   border-radius: var(--r-md);
   font-size: 12.5px;
-  margin-top: 18px;
+  margin-bottom: 16px;
   background: rgba(255, 159, 10, 0.14);
   border: 1px solid rgba(255, 159, 10, 0.28);
   color: #8a5000;
@@ -1345,6 +1551,7 @@ select:focus {
 
 .spin {
   display: inline-block;
+  transform-origin: center;
   animation: spin 0.9s linear infinite;
 }
 

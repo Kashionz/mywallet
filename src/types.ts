@@ -237,3 +237,6 @@ export interface StatusResponse extends Connection {
     };
   };
 }
+
+/** 側邊欄的分頁。 */
+export type Page = 'overview' | 'stocks' | 'cash' | 'targets' | 'history';

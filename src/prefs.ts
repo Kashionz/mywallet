@@ -4,9 +4,13 @@
  * 主題色系在 theme.ts 自己管，這裡放其他顯示相關的開關。
  */
 
+import type { Page } from './types';
+
 const KEY_DIVIDENDS = 'mywallet.includeDividends';
-const KEY_HISTORY = 'mywallet.showHistory';
-const KEY_TARGETS = 'mywallet.showTargets';
+const KEY_PAGE = 'mywallet.page';
+const KEY_COLLAPSED = 'mywallet.sidebarCollapsed';
+
+const PAGES: readonly Page[] = ['overview', 'stocks', 'cash', 'targets', 'history'];
 
 function read(key: string, fallback: boolean): boolean {
   try {
@@ -29,10 +33,24 @@ function write(key: string, value: boolean): void {
 export const loadIncludeDividends = (): boolean => read(KEY_DIVIDENDS, false);
 export const saveIncludeDividends = (value: boolean): void => write(KEY_DIVIDENDS, value);
 
-/** 淨值走勢圖是否展開。預設收起，需要時才佔版面。 */
-export const loadShowHistory = (): boolean => read(KEY_HISTORY, false);
-export const saveShowHistory = (value: boolean): void => write(KEY_HISTORY, value);
+/** 側邊欄是否收合成圖示條。 */
+export const loadSidebarCollapsed = (): boolean => read(KEY_COLLAPSED, false);
+export const saveSidebarCollapsed = (value: boolean): void => write(KEY_COLLAPSED, value);
 
-/** 目標配置面板是否展開。預設收起。 */
-export const loadShowTargets = (): boolean => read(KEY_TARGETS, false);
-export const saveShowTargets = (value: boolean): void => write(KEY_TARGETS, value);
+/** 上次看的分頁，下次開 App 直接回到那裡。 */
+export function loadPage(): Page {
+  try {
+    const v = localStorage.getItem(KEY_PAGE);
+    return PAGES.includes(v as Page) ? (v as Page) : 'overview';
+  } catch {
+    return 'overview';
+  }
+}
+
+export function savePage(value: Page): void {
+  try {
+    localStorage.setItem(KEY_PAGE, value);
+  } catch {
+    /* 忽略 */
+  }
+}

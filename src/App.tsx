@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
-import type { CashRow, Snapshot, StockRow } from './types';
-import { money, timeAgo } from './format';
-import {
-  loadShowHistory,
-  loadShowTargets,
-  saveShowHistory,
-  saveShowTargets,
-} from './prefs';
+import type { CashRow, Page, Snapshot, StockRow } from './types';
+import { money } from './format';
+import { loadPage, loadSidebarCollapsed, savePage, saveSidebarCollapsed } from './prefs';
+import Sidebar from './components/Sidebar';
 import SummaryCards from './components/SummaryCards';
 import AllocationDonut from './components/AllocationDonut';
 import StockTable from './components/StockTable';
@@ -36,8 +32,9 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(0);
   const [mode, setMode] = useState<'class' | 'holding' | 'broker'>('class');
-  const [showHistory, setShowHistory] = useState(loadShowHistory);
-  const [showTargets, setShowTargets] = useState(loadShowTargets);
+  const [page, setPage] = useState<Page>(loadPage);
+  const [collapsed, setCollapsed] = useState(loadSidebarCollapsed);
+  const [narrow, setNarrow] = useState(false);
   const [modal, setModal] = useState<Pending>(null);
   const timer = useRef<number | null>(null);
 
@@ -59,6 +56,20 @@ export default function App() {
   useEffect(() => {
     void pull();
   }, [pull]);
+
+  // 視窗太窄就強制收合，記住的展開狀態留著，拉寬後自己回來
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1040px)');
+    const sync = () => setNarrow(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  const goto = (next: Page) => {
+    setPage(next);
+    savePage(next);
+  };
 
   const activeProvider = snap?.connection.activeProvider ?? null;
 
@@ -101,7 +112,7 @@ export default function App() {
   const anySdk = Boolean(
     conn && (conn.providers.fubon.sdk_installed || conn.providers.sinopac.sdk_installed),
   );
-  const dotClass = live ? 'live' : anySdk ? 'warn' : 'off';
+  const connState: 'live' | 'warn' | 'off' = live ? 'live' : anySdk ? 'warn' : 'off';
   const connLabel =
     live && conn && active
       ? `${conn.providers[active].label}行情`
@@ -123,39 +134,28 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark" />
-          <div>
-            <h1>資產配置</h1>
-            <p>{updatedAt ? `更新於 ${timeAgo(updatedAt)}` : '載入中…'}</p>
-          </div>
-        </div>
+      <Sidebar
+        page={page}
+        onPage={goto}
+        collapsed={narrow || collapsed}
+        canToggle={!narrow}
+        onToggleCollapse={() => {
+          const next = !collapsed;
+          setCollapsed(next);
+          saveSidebarCollapsed(next);
+        }}
+        total={totals?.total ?? 0}
+        updatedAt={updatedAt}
+        connLabel={connLabel}
+        connState={connState}
+        connTitle={conn?.message ?? ''}
+        busy={busy}
+        onRefresh={manualRefresh}
+        onSettings={() => setModal({ kind: 'settings' })}
+        counts={{ stocks: snap?.stocks.length ?? 0, cash: snap?.cash.length ?? 0 }}
+      />
 
-        <span className="topbar-spacer" />
-
-        <div className="topbar-total">
-          <div className="label">總資產 TWD</div>
-          <div className="value">{money(totals?.total ?? 0)}</div>
-        </div>
-
-        <span className="pill" title={conn?.message ?? ''}>
-          <span className={`dot ${dotClass}`} />
-          {connLabel}
-        </span>
-
-        <button className="btn" onClick={manualRefresh} disabled={busy}>
-          <span className={busy ? 'spin' : ''} style={{ display: 'inline-block' }}>
-            ⟳
-          </span>{' '}
-          更新
-        </button>
-        <button className="btn icon" title="連線設定" onClick={() => setModal({ kind: 'settings' })}>
-          ⚙
-        </button>
-      </header>
-
-      <div className="scroll">
+      <main className="scroll">
         {error && (
           <div className="banner err">
             <span className="grow">{error}</span>
@@ -174,53 +174,35 @@ export default function App() {
           </div>
         )}
 
-        {totals && (
-          <SummaryCards
-            t={totals}
-            showHistory={showHistory}
-            onToggleHistory={() => {
-              const next = !showHistory;
-              setShowHistory(next);
-              saveShowHistory(next);
-            }}
-          />
+        {page === 'overview' && (
+          <>
+            {totals && <SummaryCards t={totals} />}
+
+            <section className="glass panel panel-donut">
+              <div className="panel-head">
+                <h2>資產配置</h2>
+                <span className="grow" />
+                <div className="seg-toggle">
+                  <button className={mode === 'class' ? 'on' : ''} onClick={() => setMode('class')}>
+                    類別
+                  </button>
+                  <button
+                    className={mode === 'holding' ? 'on' : ''}
+                    onClick={() => setMode('holding')}
+                  >
+                    個別
+                  </button>
+                  <button className={mode === 'broker' ? 'on' : ''} onClick={() => setMode('broker')}>
+                    券商
+                  </button>
+                </div>
+              </div>
+              <AllocationDonut slices={slices} total={totals?.total ?? 0} />
+            </section>
+          </>
         )}
 
-        {showHistory && <HistoryChart version={Math.floor(updatedAt)} />}
-
-        <div className="grid-2">
-          <section className="glass panel">
-            <div className="panel-head">
-              <h2>資產配置</h2>
-              <span className="grow" />
-              <div className="seg-toggle">
-                <button className={mode === 'class' ? 'on' : ''} onClick={() => setMode('class')}>
-                  類別
-                </button>
-                <button className={mode === 'holding' ? 'on' : ''} onClick={() => setMode('holding')}>
-                  個別
-                </button>
-                <button className={mode === 'broker' ? 'on' : ''} onClick={() => setMode('broker')}>
-                  券商
-                </button>
-              </div>
-              <button
-                className="card-toggle"
-                aria-pressed={showTargets}
-                aria-expanded={showTargets}
-                title={showTargets ? '收起目標配置' : '展開目標配置'}
-                onClick={() => {
-                  const next = !showTargets;
-                  setShowTargets(next);
-                  saveShowTargets(next);
-                }}
-              >
-                目標
-              </button>
-            </div>
-            <AllocationDonut slices={slices} total={totals?.total ?? 0} />
-          </section>
-
+        {page === 'stocks' && (
           <section className="glass panel">
             <div className="panel-head">
               <h2>台股持股</h2>
@@ -246,39 +228,40 @@ export default function App() {
               }
             />
           </section>
-        </div>
-
-        {snap && showTargets && (
-          <RebalancePanel
-            rebalance={snap.rebalance}
-            onEdit={() => setModal({ kind: 'targets' })}
-          />
         )}
 
-        <section className="glass panel">
-          <div className="panel-head">
-            <h2>現金帳戶</h2>
-            <span className="sub">
-              合計 {money(totals?.cashTwd ?? 0)}
-              {snap?.fx.source === 'fallback' && ' · 匯率為備援值'}
-            </span>
-            <span className="grow" />
-            <button className="btn primary" onClick={() => setModal({ kind: 'cash', row: null })}>
-              ＋ 新增帳戶
-            </button>
-          </div>
-          <CashTable
-            rows={snap?.cash ?? []}
-            total={totals?.total ?? 0}
-            onEdit={(row) => setModal({ kind: 'cash', row })}
-            onDelete={(row) =>
-              ask('刪除帳戶', `確定要刪除「${row.institution} ${row.currency}」嗎？`, async () => {
-                apply(await api.deleteCash(row.id));
-              })
-            }
-          />
-        </section>
-      </div>
+        {page === 'cash' && (
+          <section className="glass panel">
+            <div className="panel-head">
+              <h2>現金帳戶</h2>
+              <span className="sub">
+                合計 {money(totals?.cashTwd ?? 0)}
+                {snap?.fx.source === 'fallback' && ' · 匯率為備援值'}
+              </span>
+              <span className="grow" />
+              <button className="btn primary" onClick={() => setModal({ kind: 'cash', row: null })}>
+                ＋ 新增帳戶
+              </button>
+            </div>
+            <CashTable
+              rows={snap?.cash ?? []}
+              total={totals?.total ?? 0}
+              onEdit={(row) => setModal({ kind: 'cash', row })}
+              onDelete={(row) =>
+                ask('刪除帳戶', `確定要刪除「${row.institution} ${row.currency}」嗎？`, async () => {
+                  apply(await api.deleteCash(row.id));
+                })
+              }
+            />
+          </section>
+        )}
+
+        {page === 'targets' && snap && (
+          <RebalancePanel rebalance={snap.rebalance} onEdit={() => setModal({ kind: 'targets' })} />
+        )}
+
+        {page === 'history' && <HistoryChart version={Math.floor(updatedAt)} />}
+      </main>
 
       {modal?.kind === 'stock' && (
         <StockModal
