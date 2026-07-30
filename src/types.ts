@@ -180,6 +180,8 @@ export interface SyncItem {
   local: { shares: number; avgCost: number } | null;
   broker: { shares: number; avgCost: number } | null;
   dividends: number | null;
+  shrinks?: boolean;
+  sharesDelta?: number;
 }
 
 export interface SyncPlan {
@@ -189,6 +191,8 @@ export interface SyncPlan {
   items: SyncItem[];
   counts: Partial<Record<SyncAction, number>>;
   actionable: string[];
+  recommended?: string[];
+  hasShrinking?: boolean;
   balance?: { ok: boolean; currency?: string; amount?: number | null; error?: string };
   unmapped?: unknown[];
 }

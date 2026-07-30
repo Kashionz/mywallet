@@ -668,6 +668,36 @@ class TestSync(unittest.TestCase):
         self.assertAlmostEqual(item["local"]["avgCost"], 145.2, places=2)
         self.assertAlmostEqual(item["broker"]["avgCost"], 150.0, places=2)
 
+    def test_shrinking_position_is_flagged_and_not_recommended(self) -> None:
+        """券商股數比本地少時要標記出來，且不能出現在預設勾選清單裡。"""
+        import sync
+
+        positions = [
+            # 本地 3231 有 5000 股，券商只有 2000 → 分散在多家券商的典型情況
+            {"symbol": "3231", "shares": 2000, "avgCost": 140.21},
+            # 這檔券商比較多，屬於安全的更新
+            {"symbol": "009816", "shares": 8000, "avgCost": 13.0},
+            {"symbol": "3010", "name": "華立", "shares": 1, "avgCost": 130.0},
+        ]
+        plan = sync.build_plan(positions, "sinopac")
+        by = {i["symbol"]: i for i in plan["items"]}
+
+        self.assertTrue(by["3231"]["shrinks"])
+        self.assertEqual(by["3231"]["sharesDelta"], -3000)
+        self.assertFalse(by["009816"]["shrinks"])
+        self.assertTrue(plan["hasShrinking"])
+
+        # 可同步清單包含全部三檔，但預設勾選要排除會縮水的那檔
+        self.assertEqual(sorted(plan["actionable"]), ["009816", "3010", "3231"])
+        self.assertEqual(sorted(plan["recommended"]), ["009816", "3010"])
+        self.assertNotIn("3231", plan["recommended"])
+
+    def test_no_shrinking_flag_when_all_safe(self) -> None:
+        import sync
+
+        plan = sync.build_plan([{"symbol": "3231", "shares": 5000, "avgCost": 145.2}], "fubon")
+        self.assertFalse(plan["hasShrinking"])
+
     def test_apply_only_touches_selected(self) -> None:
         import sync
 

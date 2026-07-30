@@ -60,6 +60,10 @@ def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]
             and abs(cur_avg - broker_cost) <= COST_TOLERANCE
         )
 
+        # 券商股數比本地少，很可能代表這檔分散在多家券商，本地記的是總和。
+        # 這種情況套用下去會讓資產憑空縮水，必須標出來且預設不勾選。
+        shrinks = broker_shares < cur_shares - SHARE_TOLERANCE
+
         items.append(
             {
                 "symbol": symbol,
@@ -68,6 +72,8 @@ def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]
                 "local": {"shares": cur_shares, "avgCost": round(cur_avg, 4)},
                 "broker": {"shares": broker_shares, "avgCost": broker_cost},
                 "dividends": p.get("dividends"),
+                "shrinks": shrinks,
+                "sharesDelta": round(broker_shares - cur_shares, 2),
             }
         )
 
@@ -99,6 +105,13 @@ def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]
         "items": items,
         "counts": counts,
         "actionable": [it["symbol"] for it in items if it["action"] in ("add", "update")],
+        # 預設只勾「新增」與「不會讓股數變少的更新」，縮水的要使用者自己決定
+        "recommended": [
+            it["symbol"]
+            for it in items
+            if it["action"] == "add" or (it["action"] == "update" and not it.get("shrinks"))
+        ],
+        "hasShrinking": any(it.get("shrinks") for it in items),
     }
 
 

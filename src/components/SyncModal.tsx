@@ -31,7 +31,8 @@ export default function SyncModal({ onClose, onApplied }: Props) {
     try {
       const result = await api.syncPlan(p);
       setPlan(result);
-      setSelected(new Set(result.actionable));
+      // 預設只勾安全的項目；會讓股數變少的要使用者自己決定
+      setSelected(new Set(result.recommended ?? result.actionable));
       setMsg(
         result.ok
           ? result.actionable.length > 0
@@ -118,6 +119,15 @@ export default function SyncModal({ onClose, onApplied }: Props) {
 
       {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
 
+      {plan?.hasShrinking && (
+        <div className="notice err">
+          <strong>注意：有項目的券商股數比這裡記的少。</strong>
+          <br />
+          通常代表這檔分散在多家券商，而這裡記的是跨券商總和 —— 套用下去資產會憑空縮水。
+          這類項目已預設不勾選，請確認後再自行決定。
+        </div>
+      )}
+
       {plan?.balance?.ok && typeof plan.balance.amount === 'number' && (
         <div className="kv">
           <span>該券商交割帳戶餘額</span>
@@ -162,12 +172,17 @@ export default function SyncModal({ onClose, onApplied }: Props) {
                   </td>
                   <td>
                     <span
-                      className="tag"
+                      className={`tag${it.shrinks ? ' warn' : ''}`}
                       style={{ marginLeft: 0 }}
-                      title={ACTION[it.action].hint}
+                      title={it.shrinks ? '券商股數比本地少，套用會讓資產縮水' : ACTION[it.action].hint}
                     >
                       {ACTION[it.action].label}
                     </span>
+                    {it.shrinks && (
+                      <div style={{ fontSize: 10, color: 'var(--up)', marginTop: 2 }}>
+                        會少 {Math.abs(it.sharesDelta ?? 0).toLocaleString('zh-TW')} 股
+                      </div>
+                    )}
                   </td>
                   <td>
                     {it.local ? (
