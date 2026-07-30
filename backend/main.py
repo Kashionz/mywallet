@@ -271,7 +271,7 @@ def login_fubon(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         _reload_config()
 
     ok, msg = HUB.fubon.login(account_id, password, cert_path, cert_password)
-    return {"ok": ok, "message": msg, **HUB.status()}
+    return {**HUB.status(), "ok": ok, "message": msg}
 
 
 @app.post("/api/providers/sinopac/login")
@@ -287,7 +287,7 @@ def login_sinopac(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         _reload_config()
 
     ok, msg = HUB.sinopac.login(api_key, secret_key, simulation)
-    return {"ok": ok, "message": msg, **HUB.status()}
+    return {**HUB.status(), "ok": ok, "message": msg}
 
 
 @app.post("/api/providers/yuanta/login")
@@ -307,7 +307,8 @@ def login_yuanta(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     ok, msg = YUANTA.login(account, password, sdk_path, simulation)
     st = HUB.status()
     st["providers"]["yuanta"] = YUANTA.status()
-    return {"ok": ok, "message": msg, **st}
+    # 自己的 ok/message 必須放在 **st 之後，否則會被 hub 的摘要訊息蓋掉
+    return {**st, "ok": ok, "message": msg}
 
 
 @app.post("/api/providers/{name}/logout")
@@ -315,7 +316,9 @@ def logout_provider(name: str) -> dict[str, Any]:
     if name not in ACCOUNT_PROVIDERS:
         raise HTTPException(status_code=404, detail="未知的券商")
     account_client(name).logout()
-    return {"ok": True, **HUB.status()}
+    st = HUB.status()
+    st["providers"]["yuanta"] = YUANTA.status()
+    return {**st, "ok": True}
 
 
 # 舊路徑保留，等同富邦登入／登出
