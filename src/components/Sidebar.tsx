@@ -74,6 +74,28 @@ const NAV: { id: Page; label: string }[] = [
   { id: 'history', label: '資產走勢' },
 ];
 
+/**
+ * 品牌標記。跟 src-tauri/icons 的 App 圖示同一個圓環造型，但這裡用 SVG 畫，
+ * 所以會跟著主題色走、也不會在高解析度下模糊。
+ */
+function BrandMark() {
+  return (
+    <svg className="mark" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="8.5" fill="var(--accent)" />
+      <circle
+        cx="16"
+        cy="16"
+        r="8.5"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="5"
+        strokeDasharray="25.5 3.2 21.5 3.2"
+        transform="rotate(-90 16 16)"
+      />
+    </svg>
+  );
+}
+
 function Glyph({ page }: { page: Page }) {
   return (
     <svg
@@ -116,26 +138,53 @@ export default function Sidebar({
   return (
     <aside className="sidebar" data-collapsed={collapsed || undefined}>
       <div className="side-head">
-        <div className="brand">
-          <div className="brand-mark" />
-          <div className="brand-text">
-            <h1>MyWallet</h1>
-            <p>資產配置</p>
+        {/* 收合後沒有空間再擺一顆獨立的展開鈕，所以標記本身就是展開鈕：
+            平常顯示圓環，滑過去換成箭頭。 */}
+        {collapsed && canToggle ? (
+          <button
+            className="brand-toggle"
+            onClick={onToggleCollapse}
+            title="展開側邊欄"
+            aria-label="展開側邊欄"
+          >
+            <BrandMark />
+            <svg
+              className="chev"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9.5 6.5 15 12l-5.5 5.5" />
+            </svg>
+          </button>
+        ) : (
+          <div className="brand">
+            <BrandMark />
+            {!collapsed && <h1>MyWallet</h1>}
           </div>
-        </div>
-        {canToggle && (
+        )}
+
+        {!collapsed && canToggle && (
           <button
             className="side-collapse"
             onClick={onToggleCollapse}
-            title={collapsed ? '展開側邊欄' : '收合側邊欄'}
-            aria-label={collapsed ? '展開側邊欄' : '收合側邊欄'}
+            title="收合側邊欄"
+            aria-label="收合側邊欄"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path
-                d={collapsed ? 'M9.5 6.5 15 12l-5.5 5.5' : 'M14.5 6.5 9 12l5.5 5.5'}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M14.5 6.5 9 12l5.5 5.5" />
             </svg>
           </button>
         )}

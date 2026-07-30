@@ -163,14 +163,21 @@ button {
   padding-right: 10px;
 }
 
-/* 收合時整排文字一起消失，只留 40px 的圖示格 */
-.sidebar[data-collapsed] .brand-text,
+/* 收合時整排文字一起消失，只留圖示 */
 .sidebar[data-collapsed] .side-total,
 .sidebar[data-collapsed] .side-item .t,
 .sidebar[data-collapsed] .side-item .badge,
 .sidebar[data-collapsed] .side-conn .t,
 .sidebar[data-collapsed] .side-stamp {
   display: none;
+}
+
+/* 收合後所有圖示對齊同一條中線 */
+.sidebar[data-collapsed] .side-head,
+.sidebar[data-collapsed] .side-item {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .side-head {
@@ -189,16 +196,11 @@ button {
   flex: 1;
 }
 
-.brand-mark {
+.mark {
   width: 28px;
   height: 28px;
-  border-radius: 9px;
-  background: var(--accent);
   flex: none;
-}
-
-.brand-text {
-  min-width: 0;
+  display: block;
 }
 
 .brand h1 {
@@ -209,11 +211,50 @@ button {
   white-space: nowrap;
 }
 
-.brand p {
-  margin: 1px 0 0;
-  font-size: 11px;
-  color: var(--ink-3);
-  white-space: nowrap;
+/* 收合狀態的標記兼展開鈕 */
+.brand-toggle {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+}
+
+.brand-toggle .mark {
+  transition: opacity 0.15s ease;
+}
+
+.brand-toggle .chev {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 19px;
+  height: 19px;
+  color: var(--ink-2);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.brand-toggle:hover {
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.brand-toggle:hover .mark,
+.brand-toggle:focus-visible .mark {
+  opacity: 0;
+}
+
+.brand-toggle:hover .chev,
+.brand-toggle:focus-visible .chev {
+  opacity: 1;
+}
+
+.brand-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .side-collapse {
