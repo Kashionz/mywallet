@@ -9,11 +9,17 @@
 from __future__ import annotations
 
 import threading
-from typing import Any
+import time
+from typing import Any, Callable
 
 import settings
 from fubon_client import FubonClient
 from sinopac_client import SinopacClient
+
+# 重新登入的最短間隔，避免帳號被券商端擋
+RELOGIN_COOLDOWN = 60.0
+
+LoginFn = Callable[[], "tuple[bool, str]"]
 
 
 class MarketDataHub:
@@ -28,6 +34,38 @@ class MarketDataHub:
         self.fubon = fubon or FubonClient(cache_seconds=cfg.refresh_seconds)
         self.sinopac = sinopac or SinopacClient(cache_seconds=cfg.refresh_seconds)
         self.provider = cfg.provider
+
+        # 由 main.py 注入的重新登入函式
+        self._login: dict[str, LoginFn] = {}
+        self._last_attempt: dict[str, float] = {}
+        self._relogins: dict[str, int] = {}
+
+    def set_login_handlers(self, **handlers: LoginFn) -> None:
+        self._login.update(handlers)
+
+    def _try_relogin(self, name: str) -> bool:
+        """視情況重新登入。冷卻期內不重試，避免連續打券商。"""
+        fn = self._login.get(name)
+        if fn is None:
+            return False
+
+        with self._lock:
+            now = time.time()
+            if now - self._last_attempt.get(name, 0.0) < RELOGIN_COOLDOWN:
+                return False
+            self._last_attempt[name] = now
+
+        try:
+            ok, msg = fn()
+        except Exception as exc:
+            print(f"[mywallet] {name} 重新登入時發生例外：{exc}")
+            return False
+
+        if ok:
+            with self._lock:
+                self._relogins[name] = self._relogins.get(name, 0) + 1
+        print(f"[mywallet] {name} 重新登入{'成功' if ok else '失敗'}：{msg}")
+        return ok
 
     # ---------- 設定 ----------
 
@@ -65,6 +103,7 @@ class MarketDataHub:
             # 為了讓 UI 有一個「整體是否連上行情」的簡單旗標
             "logged_in": bool(fubon["logged_in"] or sinopac["logged_in"]),
             "message": self._summary(fubon, sinopac),
+            "relogins": dict(self._relogins),
         }
 
     def _active_provider(self, fubon: dict, sinopac: dict) -> str | None:
@@ -111,12 +150,19 @@ class MarketDataHub:
         for client in self._order():
             if not remaining:
                 break
-            if not client.status()["logged_in"]:
+
+            # 沒登入就試著登入。這同時也讓 auto 模式下的永豐能「按需上線」——
+            # 啟動時富邦成功的話永豐不會登入，等富邦掛了才在這裡補登。
+            if not client.status()["logged_in"] and not self._try_relogin(client.name):
                 continue
-            try:
-                got = client.quotes(remaining)
-            except Exception:
-                continue
+
+            got = self._fetch(client, remaining)
+
+            # 一檔都沒拿到，通常是連線已死（token 過期、被踢掉），重登後再試一次
+            if not any(v and v.get("price") is not None for v in got.values()):
+                if self._try_relogin(client.name):
+                    got = self._fetch(client, remaining)
+
             still: list[str] = []
             for sym in remaining:
                 q = got.get(sym)
@@ -130,3 +176,11 @@ class MarketDataHub:
             remaining = still
 
         return result
+
+    @staticmethod
+    def _fetch(client: Any, symbols: list[str]) -> dict[str, Any]:
+        try:
+            return client.quotes(symbols) or {}
+        except Exception as exc:
+            print(f"[mywallet] {client.name} 取價失敗：{exc}")
+            return {}

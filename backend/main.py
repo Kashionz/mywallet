@@ -17,6 +17,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 import fx
+import history
 import portfolio
 import settings
 from fubon_client import resolve_cert_path
@@ -35,6 +36,8 @@ HUB = MarketDataHub(CFG)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # 讓 hub 在偵測到連線失效時能自己重登
+    HUB.set_login_handlers(fubon=_login_fubon, sinopac=_login_sinopac)
     threading.Thread(target=_auto_login, daemon=True, name="market-login").start()
     yield
     HUB.fubon.logout()
@@ -79,10 +82,19 @@ def _snapshot() -> dict[str, Any]:
     if conn["activeProvider"] == settings.PROVIDER_SINOPAC:
         effective = max(effective, HUB.sinopac.cache_seconds)
 
-    result = portfolio.compute(data, quotes, rate_info["rates"])
+    result = portfolio.compute(
+        data,
+        quotes,
+        rate_info["rates"],
+        fee_discount=CFG.fee_discount,
+        min_fee=CFG.min_fee,
+    )
     result["fx"] = rate_info
+    result["fees"] = {"discount": CFG.fee_discount, "minFee": CFG.min_fee}
     result["connection"] = conn
     result["refreshSeconds"] = effective
+
+    history.record(result)
     return result
 
 
@@ -268,9 +280,23 @@ def quote(symbol: str) -> dict[str, Any]:
     return q
 
 
+@app.get("/api/history")
+def get_history(days: int = 0) -> dict[str, Any]:
+    """資產淨值歷史。days=0 代表全部。"""
+    return history.load(days if days > 0 else None)
+
+
 @app.get("/api/holdings")
 def holdings() -> dict[str, Any]:
     return portfolio.load()
+
+
+@app.post("/api/targets")
+def set_targets(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """設定目標配置比例。兩者皆 0 視為關閉再平衡建議。"""
+    targets = portfolio.normalize_targets(body)
+    portfolio.mutate(lambda d: d.__setitem__("targets", targets))
+    return _snapshot()
 
 
 # --------------------------------------------------------------------------

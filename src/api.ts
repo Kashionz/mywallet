@@ -1,4 +1,5 @@
 import type {
+  History,
   ProviderMode,
   ProviderName,
   RawCash,
@@ -62,12 +63,16 @@ export const api = {
   status: () => request<StatusResponse>('/api/status'),
   snapshot: () => request<Snapshot>('/api/snapshot'),
   refresh: () => request<Snapshot>('/api/refresh', { method: 'POST' }),
+  history: (days = 0) => request<History>(`/api/history?days=${days}`),
 
   setProvider: (provider: ProviderMode) =>
     request<Snapshot>('/api/provider', json({ provider }, 'POST')),
 
   setRefreshSeconds: (seconds: number) =>
     request<Snapshot>('/api/settings/refresh', json({ seconds }, 'POST')),
+
+  setTargets: (targets: { stock: number; cash: number }) =>
+    request<Snapshot>('/api/targets', json(targets, 'POST')),
 
   loginFubon: (payload: {
     accountId?: string;

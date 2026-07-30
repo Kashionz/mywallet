@@ -186,6 +186,12 @@ class FubonClient:
             hit = self._cache.get(symbol)
             if hit and now - hit[0] < self.cache_seconds:
                 return hit[1]
+
+            # 已登入但行情通道還沒建好（登入是背景執行的，可能被搶先呼叫），
+            # 先補建一次就好，不需要整個重新登入
+            if self._rest is None and self._logged_in and self._sdk is not None:
+                self._init_realtime_locked()
+
             rest = self._rest
 
         if rest is None:

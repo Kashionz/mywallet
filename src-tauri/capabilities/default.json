@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "MyWallet 主視窗權限",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "autostart:default", "window-state:default"]
 }

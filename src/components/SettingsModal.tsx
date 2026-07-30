@@ -4,6 +4,7 @@ import { api } from '../api';
 import type { ProviderMode, ProviderName, ProviderStatus, StatusResponse } from '../types';
 import { intervalLabel } from '../format';
 import { THEMES, applyTheme, loadTheme, saveTheme } from '../theme';
+import { getAutostart, setAutostart } from '../tauri';
 import Modal from './Modal';
 
 interface Props {
@@ -60,6 +61,7 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
   const [msg, setMsg] = useState<Msg>(null);
   const [theme, setTheme] = useState(loadTheme);
   const [interval, setIntervalSeconds] = useState<number | null>(null);
+  const [autostart, setAutostartState] = useState<boolean | null>(null);
 
   // 富邦
   const [accountId, setAccountId] = useState('');
@@ -89,7 +91,21 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
 
   useEffect(() => {
     void reload();
+    void getAutostart().then(setAutostartState);
   }, []);
+
+  const toggleAutostart = async (next: boolean) => {
+    const result = await setAutostart(next);
+    if (result === null) {
+      setMsg({ kind: 'err', text: '瀏覽器模式無法設定開機啟動' });
+      return;
+    }
+    setAutostartState(result);
+    setMsg({
+      kind: 'ok',
+      text: result ? '已設定開機時自動啟動' : '已取消開機自動啟動',
+    });
+  };
 
   const pickTheme = (id: string) => {
     setTheme(id);
@@ -398,6 +414,23 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
               </button>
             ))}
           </div>
+
+          <h4 style={{ marginTop: 22 }}>背景常駐</h4>
+          <p className="pane-hint">
+            按視窗右上角的 X 會收到系統匣繼續在背景更新；要真正結束請用系統匣選單的「結束
+            MyWallet」。
+          </p>
+
+          {autostart !== null && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={autostart}
+                onChange={(e) => void toggleAutostart(e.target.checked)}
+              />
+              開機時自動啟動
+            </label>
+          )}
 
           <div className="kv" style={{ marginTop: 18 }}>
             <span>目前間隔</span>

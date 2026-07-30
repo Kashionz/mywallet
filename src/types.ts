@@ -42,6 +42,12 @@ export interface StockRow {
   isClose: boolean | null;
   quoteDate: string | null;
   marketValue: number;
+  sellFee: number;
+  sellTax: number;
+  netProceeds: number;
+  netUnrealized: number;
+  netUnrealizedPct: number;
+  isEtf: boolean;
   unrealized: number;
   unrealizedPct: number;
   dividends: number;
@@ -67,11 +73,39 @@ export interface Slice {
   percent: number;
 }
 
+export type RebalanceAction = 'hold' | 'reduce' | 'add';
+
+export interface RebalanceRow {
+  key: 'stock' | 'cash';
+  label: string;
+  current: number;
+  currentPct: number;
+  targetPct: number;
+  targetValue: number;
+  drift: number;
+  driftPct: number;
+  action: RebalanceAction;
+  amount: number;
+}
+
+export interface Rebalance {
+  enabled: boolean;
+  band: number;
+  targets: { stock: number; cash: number };
+  rows: RebalanceRow[];
+  balanced?: boolean;
+}
+
 export interface Totals {
   total: number;
   stockMarketValue: number;
   stockCostValue: number;
   cashTwd: number;
+  netProceeds: number;
+  netTotal: number;
+  sellCosts: number;
+  netUnrealized: number;
+  netUnrealizedPct: number;
   unrealized: number;
   unrealizedPct: number;
   dividends: number;
@@ -107,10 +141,34 @@ export interface Snapshot {
   allocation: Slice[];
   cashByCurrency: { currency: string; twdValue: number; percent: number }[];
   holdingAllocation: Slice[];
+  rebalance: Rebalance;
   totals: Totals;
+  fees: { discount: number; minFee: number };
   fx: { rates: Record<string, number>; source: 'online' | 'fallback'; updatedAt: number };
   connection: Connection;
   refreshSeconds: number;
+}
+
+export interface HistoryPoint {
+  date: string;
+  ts?: number;
+  source?: string;
+  total: number | null;
+  stockMarketValue?: number | null;
+  stockCostValue?: number | null;
+  cashTwd?: number | null;
+  unrealized?: number | null;
+  netUnrealized?: number | null;
+  dividends?: number | null;
+}
+
+export interface History {
+  points: HistoryPoint[];
+  count: number;
+  firstDate: string | null;
+  lastDate: string | null;
+  change: number | null;
+  changePct: number | null;
 }
 
 export interface StatusResponse extends Connection {

@@ -3,17 +3,48 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 
-use tauri::{Manager, RunEvent};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri_plugin_autostart::ManagerExt;
 
 const BACKEND_PORT: u16 = 8756;
 
 /// 保存後端行程，App 結束時一併關閉
 struct BackendProcess(Mutex<Option<Child>>);
 
+/// 使用者是否真的要結束（而不是只把視窗收到系統匣）
+struct Quitting(Mutex<bool>);
+
 /// 前端用來取得後端位址
 #[tauri::command]
 fn backend_base_url() -> String {
     format!("http://127.0.0.1:{BACKEND_PORT}")
+}
+
+#[tauri::command]
+fn autostart_enabled(app: AppHandle) -> bool {
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let manager = app.autolaunch();
+    let result = if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+    result.map_err(|e| e.to_string())?;
+    Ok(manager.is_enabled().unwrap_or(enabled))
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
 }
 
 /// 判斷 port 是否已被佔用（代表後端已在跑，例如開發時手動啟動）
@@ -125,14 +156,19 @@ fn locate_backend(app: &tauri::AppHandle) -> Option<PathBuf> {
         candidates.push(PathBuf::from(p));
     }
 
-    // 2. 打包後的 resource 目錄
+    // 2. 開發模式：專案原始碼的 backend/
+    //
+    //    這個要排在 resource_dir 前面。Tauri 會把 backend/ 當資源複製到
+    //    target/debug/backend/，若先找到那份複本，使用者在 App 裡改的持倉與
+    //    設定就會寫進 target/ 底下，並在下次建置時被覆蓋掉。
+    //    打包後的機器上沒有 CARGO_MANIFEST_DIR 這個路徑，會自然跳到第 3 項。
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    candidates.push(manifest.join("..").join("backend").join("main.py"));
+
+    // 3. 打包後的 resource 目錄
     if let Ok(dir) = app.path().resource_dir() {
         candidates.push(dir.join("backend").join("main.py"));
     }
-
-    // 3. 開發模式：src-tauri/../backend
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    candidates.push(manifest.join("..").join("backend").join("main.py"));
 
     // 4. 執行檔旁邊
     if let Ok(exe) = std::env::current_exe() {
@@ -190,19 +226,88 @@ fn spawn_backend(app: &tauri::AppHandle) -> Option<Child> {
     }
 }
 
+/// 建立系統匣圖示與選單
+fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "show", "顯示視窗", true, None::<&str>)?;
+    let refresh = MenuItem::with_id(app, "refresh", "立即更新", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "結束 MyWallet", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &refresh, &quit])?;
+
+    TrayIconBuilder::with_id("main-tray")
+        .icon(app.default_window_icon().unwrap().clone())
+        .tooltip("MyWallet · 資產配置")
+        .menu(&menu)
+        // 左鍵點圖示直接開視窗，不要跳選單
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "show" => show_main_window(app),
+            "refresh" => {
+                show_main_window(app);
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.eval("window.dispatchEvent(new Event('mywallet:refresh'))");
+                }
+            }
+            "quit" => {
+                *app.state::<Quitting>().0.lock().unwrap() = true;
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        })
+        .build(app)?;
+
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .manage(BackendProcess(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![backend_base_url])
+        .manage(Quitting(Mutex::new(false)))
+        .invoke_handler(tauri::generate_handler![
+            backend_base_url,
+            autostart_enabled,
+            set_autostart
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
+
             let child = spawn_backend(&handle);
             if let Some(c) = child {
                 let state = app.state::<BackendProcess>();
                 *state.0.lock().unwrap() = Some(c);
             }
+
+            if let Err(e) = setup_tray(&handle) {
+                eprintln!("[mywallet] 系統匣建立失敗：{e}");
+            }
+
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // 按右上角的 X 只收到系統匣，真正結束要走系統匣選單的「結束」
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let app = window.app_handle();
+                let quitting = *app.state::<Quitting>().0.lock().unwrap();
+                if !quitting {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .build(tauri::generate_context!())
         .expect("Tauri 初始化失敗")

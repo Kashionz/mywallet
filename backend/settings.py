@@ -38,6 +38,10 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "provider": PROVIDER_AUTO,
         "auto_login": "true",
     },
+    "fees": {
+        "discount": "0.6",
+        "min_fee": "20",
+    },
     "fx": {
         "jpy_twd": "0.213",
         "usd_twd": "32.0",
@@ -65,6 +69,9 @@ class Settings:
     refresh_seconds: int
     provider: str
     auto_login: bool
+    # 交易成本
+    fee_discount: float
+    min_fee: float
     # 匯率
     fallback_jpy_twd: float
     fallback_usd_twd: float
@@ -104,7 +111,7 @@ def _as_num(raw: str, fallback: float) -> float:
 
 def load() -> Settings:
     cp = _parser()
-    f, s, a, x = cp["fubon"], cp["sinopac"], cp["app"], cp["fx"]
+    f, s, a, x, c = cp["fubon"], cp["sinopac"], cp["app"], cp["fx"], cp["fees"]
 
     provider = a.get("provider", PROVIDER_AUTO).strip().lower()
     if provider not in VALID_PROVIDERS:
@@ -125,6 +132,8 @@ def load() -> Settings:
         refresh_seconds=max(3, int(_as_num(a.get("refresh_seconds", "10"), 10))),
         provider=provider,
         auto_login=_as_bool(a.get("auto_login", "true")),
+        fee_discount=max(0.1, min(1.0, _as_num(c.get("discount", "0.6"), 0.6))),
+        min_fee=max(0.0, _as_num(c.get("min_fee", "20"), 20.0)),
         fallback_jpy_twd=_as_num(x.get("jpy_twd", "0.213"), 0.213),
         fallback_usd_twd=_as_num(x.get("usd_twd", "32.0"), 32.0),
         fx_cache_minutes=int(_as_num(x.get("cache_minutes", "30"), 30)),

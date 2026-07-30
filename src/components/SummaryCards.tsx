@@ -13,7 +13,11 @@ export default function SummaryCards({ t }: { t: Totals }) {
       <div className="card">
         <div className="k">未實現損益</div>
         <div className={`v ${trendClass(t.unrealized)}`}>{signed(t.unrealized)}</div>
-        <div className={`s ${trendClass(t.unrealized)}`}>{pct(t.unrealizedPct)}</div>
+        <div className="s">
+          <span className={trendClass(t.unrealized)}>{pct(t.unrealizedPct)}</span>
+          {' · 扣費後 '}
+          <span className={trendClass(t.netUnrealized)}>{signed(t.netUnrealized)}</span>
+        </div>
       </div>
 
       <div className="card">

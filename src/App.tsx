@@ -10,11 +10,15 @@ import StockModal from './components/StockModal';
 import CashModal from './components/CashModal';
 import SettingsModal from './components/SettingsModal';
 import ConfirmDialog from './components/ConfirmDialog';
+import RebalancePanel from './components/RebalancePanel';
+import HistoryChart from './components/HistoryChart';
+import TargetsModal from './components/TargetsModal';
 
 type Pending =
   | { kind: 'stock'; row: StockRow | null }
   | { kind: 'cash'; row: CashRow | null }
   | { kind: 'settings' }
+  | { kind: 'targets' }
   | { kind: 'confirm'; title: string; body: string; run: () => Promise<void> }
   | null;
 
@@ -59,6 +63,13 @@ export default function App() {
       if (timer.current) window.clearInterval(timer.current);
     };
   }, [snap, snap?.refreshSeconds, activeProvider, pull]);
+
+  // 系統匣選單的「立即更新」會在視窗裡派這個事件
+  useEffect(() => {
+    const onTrayRefresh = () => void pull(true);
+    window.addEventListener('mywallet:refresh', onTrayRefresh);
+    return () => window.removeEventListener('mywallet:refresh', onTrayRefresh);
+  }, [pull]);
 
   // 間隔拉長到 30 分鐘後，「更新於 X 前」不能只在抓到新資料時才重算，
   // 這裡每 30 秒空跑一次 render 讓相對時間保持正確
@@ -154,6 +165,8 @@ export default function App() {
 
         {totals && <SummaryCards t={totals} />}
 
+        <HistoryChart version={Math.floor(updatedAt)} />
+
         <div className="grid-2">
           <section className="glass panel">
             <div className="panel-head">
@@ -194,6 +207,15 @@ export default function App() {
             />
           </section>
         </div>
+
+        {snap && totals && (
+          <RebalancePanel
+            rebalance={snap.rebalance}
+            totals={totals}
+            feeDiscount={snap.fees.discount}
+            onEdit={() => setModal({ kind: 'targets' })}
+          />
+        )}
 
         <section className="glass panel">
           <div className="panel-head">
@@ -245,6 +267,18 @@ export default function App() {
               ? await api.updateCash(modal.row.id, payload)
               : await api.createCash(payload);
             apply(next);
+            setModal(null);
+          }}
+        />
+      )}
+
+      {modal?.kind === 'targets' && snap && (
+        <TargetsModal
+          rebalance={snap.rebalance}
+          total={snap.totals.total}
+          onClose={() => setModal(null)}
+          onSave={async (targets) => {
+            apply(await api.setTargets(targets));
             setModal(null);
           }}
         />

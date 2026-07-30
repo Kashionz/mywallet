@@ -3,15 +3,29 @@
 from __future__ import annotations
 
 import json
+import shutil
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+import fees
+
 BASE_DIR = Path(__file__).resolve().parent
 DATA_PATH = BASE_DIR / "data" / "portfolio.json"
+BACKUP_DIR = BASE_DIR / "data" / "backups"
+KEEP_BACKUPS = 20
 
-EMPTY: dict[str, Any] = {"version": 1, "stocks": [], "cash": []}
+EMPTY: dict[str, Any] = {
+    "version": 1,
+    "stocks": [],
+    "cash": [],
+    "targets": {"stock": 0, "cash": 0},
+}
+
+# 偏離目標多少（佔總資產的百分點）才提出調整建議
+REBALANCE_BAND = 1.0
 
 _lock = threading.RLock()
 
@@ -36,12 +50,30 @@ def load() -> dict[str, Any]:
     data.setdefault("version", 1)
     data.setdefault("stocks", [])
     data.setdefault("cash", [])
+    data.setdefault("targets", {"stock": 0, "cash": 0})
     return data
+
+
+def _backup_locked() -> None:
+    """寫入前先把現有檔案留一份，只保留最新的 KEEP_BACKUPS 份。"""
+    if not DATA_PATH.exists():
+        return
+    try:
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        shutil.copy2(DATA_PATH, BACKUP_DIR / f"portfolio-{stamp}.json")
+
+        old = sorted(BACKUP_DIR.glob("portfolio-*.json"))
+        for path in old[:-KEEP_BACKUPS]:
+            path.unlink(missing_ok=True)
+    except OSError:
+        pass  # 備份失敗不該阻擋存檔
 
 
 def save(data: dict[str, Any]) -> dict[str, Any]:
     with _lock:
         DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _backup_locked()
         tmp = DATA_PATH.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(DATA_PATH)
@@ -81,6 +113,18 @@ def normalize_stock(payload: dict[str, Any], existing_id: str | None = None) -> 
     }
 
 
+def normalize_targets(payload: dict[str, Any]) -> dict[str, float]:
+    """目標比例。兩者都是 0 代表未設定，介面會顯示提示而不給建議。"""
+
+    def pct(key: str) -> float:
+        try:
+            return max(0.0, min(100.0, float(payload.get(key) or 0)))
+        except (TypeError, ValueError):
+            return 0.0
+
+    return {"stock": round(pct("stock"), 2), "cash": round(pct("cash"), 2)}
+
+
 def normalize_cash(payload: dict[str, Any], existing_id: str | None = None) -> dict[str, Any]:
     return {
         "id": existing_id or str(payload.get("id") or new_id("cash")),
@@ -100,10 +144,69 @@ def _pct(part: float, whole: float) -> float:
     return round(part / whole * 100, 2) if whole else 0.0
 
 
+def _rebalance(
+    targets: dict[str, Any] | None,
+    stock_value: float,
+    cash_value: float,
+    total: float,
+) -> dict[str, Any]:
+    """算出各類別偏離目標多少，以及要買賣多少才能回到目標。"""
+    t = normalize_targets(targets or {})
+    weight = t["stock"] + t["cash"]
+
+    if weight <= 0 or total <= 0:
+        return {"enabled": False, "band": REBALANCE_BAND, "targets": t, "rows": []}
+
+    # 允許使用者只填「台股 70」這種寫法，內部自動補成 100
+    scale = 100.0 / weight
+    plan = [
+        ("stock", "台股", stock_value, t["stock"] * scale),
+        ("cash", "現金", cash_value, t["cash"] * scale),
+    ]
+
+    rows: list[dict[str, Any]] = []
+    for key, label, current, target_pct in plan:
+        target_value = total * target_pct / 100
+        drift = current - target_value
+        drift_pct = _pct(drift, total)
+
+        if abs(drift_pct) < REBALANCE_BAND:
+            action = "hold"
+        elif drift > 0:
+            action = "reduce"
+        else:
+            action = "add"
+
+        rows.append(
+            {
+                "key": key,
+                "label": label,
+                "current": round(current, 2),
+                "currentPct": _pct(current, total),
+                "targetPct": round(target_pct, 2),
+                "targetValue": round(target_value, 2),
+                "drift": round(drift, 2),
+                "driftPct": drift_pct,
+                "action": action,
+                "amount": round(abs(drift), 2),
+            }
+        )
+
+    return {
+        "enabled": True,
+        "band": REBALANCE_BAND,
+        "targets": {"stock": round(t["stock"] * scale, 2), "cash": round(t["cash"] * scale, 2)},
+        "rows": rows,
+        "balanced": all(r["action"] == "hold" for r in rows),
+    }
+
+
 def compute(
     data: dict[str, Any],
     quotes: dict[str, dict[str, Any] | None],
     rates: dict[str, float],
+    fee_discount: float = 1.0,
+    min_fee: float = 20.0,
 ) -> dict[str, Any]:
     """把原始持倉 + 報價 + 匯率算成前端要顯示的完整快照。"""
 
@@ -111,6 +214,7 @@ def compute(
     stock_market_value = 0.0
     stock_cost_value = 0.0
     stock_dividends = 0.0
+    stock_net_proceeds = 0.0
 
     for s in data.get("stocks", []):
         lots = s.get("lots") or []
@@ -128,9 +232,13 @@ def compute(
         unrealized = market_value - cost_value
         dividends = float(s.get("dividends") or 0)
 
+        # 若現在全部賣出，扣掉手續費與證交稅之後實際能拿回多少
+        costs = fees.sell_costs(market_value, str(s.get("symbol") or ""), fee_discount, min_fee)
+
         stock_market_value += market_value
         stock_cost_value += cost_value
         stock_dividends += dividends
+        stock_net_proceeds += costs["net"]
 
         stocks.append(
             {
@@ -157,6 +265,12 @@ def compute(
                 "isClose": q.get("isClose") if q else None,
                 "quoteDate": q.get("date") if q else None,
                 "marketValue": round(market_value, 2),
+                "sellFee": costs["fee"],
+                "sellTax": costs["tax"],
+                "netProceeds": costs["net"],
+                "netUnrealized": round(costs["net"] - cost_value, 2),
+                "netUnrealizedPct": _pct(costs["net"] - cost_value, cost_value),
+                "isEtf": fees.is_etf(str(s.get("symbol") or "")),
                 "unrealized": round(unrealized, 2),
                 "unrealizedPct": _pct(unrealized, cost_value),
                 "dividends": round(dividends, 2),
@@ -244,11 +358,17 @@ def compute(
             }
             for c in cash
         ],
+        "rebalance": _rebalance(data.get("targets"), stock_market_value, cash_total_twd, total),
         "totals": {
             "total": round(total, 2),
             "stockMarketValue": round(stock_market_value, 2),
             "stockCostValue": round(stock_cost_value, 2),
             "cashTwd": round(cash_total_twd, 2),
+            "netProceeds": round(stock_net_proceeds, 2),
+            "netTotal": round(stock_net_proceeds + cash_total_twd, 2),
+            "sellCosts": round(stock_market_value - stock_net_proceeds, 2),
+            "netUnrealized": round(stock_net_proceeds - stock_cost_value, 2),
+            "netUnrealizedPct": _pct(stock_net_proceeds - stock_cost_value, stock_cost_value),
             "unrealized": round(unrealized_total, 2),
             "unrealizedPct": _pct(unrealized_total, stock_cost_value),
             "dividends": round(stock_dividends, 2),
