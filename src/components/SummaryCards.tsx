@@ -1,21 +1,20 @@
+import { useState } from 'react';
 import type { Totals } from '../types';
 import { money, pct, signed, trendClass } from '../format';
+import { loadIncludeDividends, saveIncludeDividends } from '../prefs';
 
-interface Props {
-  t: Totals;
-  /** 損益是否含已領股利 */
-  withDividends: boolean;
-}
+export default function SummaryCards({ t }: { t: Totals }) {
+  // 只影響這張卡的顯示基準，存這台電腦
+  const [withDividends, setWithDividends] = useState(loadIncludeDividends);
 
-export default function SummaryCards({ t, withDividends }: Props) {
-  // 含息模式下，主要顯示的是含息損益，未實現退到後面那張卡
-  const primary = withDividends
-    ? { label: '含息損益', value: t.totalPl, pct: t.totalPlPct }
-    : { label: '未實現損益', value: t.unrealized, pct: t.unrealizedPct };
+  const toggle = () => {
+    const next = !withDividends;
+    setWithDividends(next);
+    saveIncludeDividends(next);
+  };
 
-  const secondary = withDividends
-    ? { label: '未實現損益', value: t.unrealized, pct: t.unrealizedPct }
-    : { label: '含息總報酬', value: t.totalPl, pct: t.totalPlPct };
+  const value = withDividends ? t.totalPl : t.unrealized;
+  const ratio = withDividends ? t.totalPlPct : t.unrealizedPct;
 
   return (
     <div className="cards">
@@ -26,15 +25,22 @@ export default function SummaryCards({ t, withDividends }: Props) {
       </div>
 
       <div className="card">
-        <div className="k">{primary.label}</div>
-        <div className={`v ${trendClass(primary.value)}`}>{signed(primary.value)}</div>
+        <div className="k">
+          {withDividends ? '含息報酬' : '未實現損益'}
+          <button
+            className="card-toggle"
+            aria-pressed={withDividends}
+            title={withDividends ? '切回不含息的未實現損益' : '切換為含已領股利的報酬'}
+            onClick={toggle}
+          >
+            含息
+          </button>
+        </div>
+        <div className={`v ${trendClass(value)}`}>{signed(value)}</div>
         <div className="s">
-          <span className={trendClass(primary.pct)}>{pct(primary.pct)}</span>
+          <span className={trendClass(ratio)}>{pct(ratio)}</span>
           {withDividends ? (
-            <>
-              {' · 其中股利 '}
-              {money(t.dividends)}
-            </>
+            <> · 其中股利 {money(t.dividends)}</>
           ) : (
             <>
               {' · 扣費後 '}
@@ -48,18 +54,6 @@ export default function SummaryCards({ t, withDividends }: Props) {
         <div className="k">今日損益</div>
         <div className={`v ${trendClass(t.dayPl)}`}>{signed(t.dayPl)}</div>
         <div className={`s ${trendClass(t.dayPl)}`}>{pct(t.dayPlPct)}</div>
-      </div>
-
-      <div className="card">
-        <div className="k">{secondary.label}</div>
-        <div className={`v ${trendClass(secondary.value)}`}>{signed(secondary.value)}</div>
-        <div className="s">
-          {withDividends ? (
-            <span className={trendClass(secondary.pct)}>{pct(secondary.pct)}</span>
-          ) : (
-            <>已領股利 {money(t.dividends)}</>
-          )}
-        </div>
       </div>
 
       <div className="card">
