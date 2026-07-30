@@ -6,6 +6,7 @@ import type {
   RawStock,
   Snapshot,
   StatusResponse,
+  SyncPlan,
 } from './types';
 
 const FALLBACK_BASE = 'http://127.0.0.1:8756';
@@ -73,6 +74,13 @@ export const api = {
 
   setTargets: (targets: { stock: number; cash: number }) =>
     request<Snapshot>('/api/targets', json(targets, 'POST')),
+
+  syncPlan: (provider: ProviderName) => request<SyncPlan>(`/api/sync/${provider}/plan`),
+  syncApply: (provider: ProviderName, symbols: string[], importDividends: boolean) =>
+    request<Snapshot>(
+      `/api/sync/${provider}/apply`,
+      json({ symbols, importDividends }, 'POST'),
+    ),
 
   loginFubon: (payload: {
     accountId?: string;

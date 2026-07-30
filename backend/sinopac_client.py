@@ -149,6 +149,88 @@ class SinopacClient:
         self._cache.clear()
         self._contract_cache.clear()
 
+    # ---------- 帳務 ----------
+
+    def positions(self) -> dict[str, Any]:
+        """券商庫存。回傳 {'ok':bool, 'positions':[...], 'error':str}
+
+        以「股」為單位查詢（Unit.Share），`price` 是每股平均成本。
+        每筆再用 list_position_detail 取分批明細，順便把 ex_dividends 加總起來。
+        """
+        with self._lock:
+            api = self._api
+            if api is None:
+                return {"ok": False, "positions": [], "error": "尚未登入永豐"}
+
+        try:
+            from shioaji import Unit
+
+            account = api.stock_account
+            if account is None:
+                return {"ok": False, "positions": [], "error": "沒有可用的證券帳戶"}
+            raw = api.list_positions(account, unit=Unit.Share)
+        except Exception as exc:
+            return {"ok": False, "positions": [], "error": f"{type(exc).__name__}: {exc}"}
+
+        out: list[dict[str, Any]] = []
+        for p in raw or []:
+            code = str(getattr(p, "code", "") or "")
+            shares = float(getattr(p, "quantity", 0) or 0)
+            if not code or shares <= 0:
+                continue
+
+            avg_cost = float(getattr(p, "price", 0) or 0)
+            contract = self._contract(code) if api is not None else None
+
+            item: dict[str, Any] = {
+                "symbol": code,
+                "name": getattr(contract, "name", None),
+                "shares": shares,
+                "avgCost": round(avg_cost, 4),
+                "costValue": round(shares * avg_cost, 2),
+                "lastPrice": float(getattr(p, "last_price", 0) or 0) or None,
+                "pnl": float(getattr(p, "pnl", 0) or 0),
+                "dividends": None,
+                "detailCount": 0,
+            }
+
+            # 明細是加值資訊，抓不到就算了，不要讓整個同步失敗
+            try:
+                details = api.list_position_detail(account, detail_id=getattr(p, "id", 0))
+                div = 0.0
+                for d in details or []:
+                    div += float(getattr(d, "ex_dividends", 0) or 0)
+                item["dividends"] = round(div, 2)
+                item["detailCount"] = len(details or [])
+            except Exception:
+                pass
+
+            out.append(item)
+
+        return {"ok": True, "positions": out, "error": ""}
+
+    def bank_balance(self) -> dict[str, Any]:
+        """永豐交割帳戶餘額。"""
+        with self._lock:
+            api = self._api
+            if api is None:
+                return {"ok": False, "error": "尚未登入永豐"}
+        try:
+            bal = api.account_balance()
+        except Exception as exc:
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+        amount = getattr(bal, "acc_balance", None)
+        if amount is None and isinstance(bal, (list, tuple)) and bal:
+            amount = getattr(bal[0], "acc_balance", None)
+
+        return {
+            "ok": amount is not None,
+            "currency": "TWD",
+            "amount": float(amount) if isinstance(amount, (int, float)) else None,
+            "error": "" if amount is not None else "回傳中找不到 acc_balance",
+        }
+
     # ---------- 報價 ----------
 
     def clear_cache(self) -> None:

@@ -20,6 +20,7 @@ import fx
 import history
 import portfolio
 import settings
+import sync
 from fubon_client import resolve_cert_path
 from market_data import MarketDataHub
 
@@ -278,6 +279,74 @@ def quote(symbol: str) -> dict[str, Any]:
     if q is None:
         raise HTTPException(status_code=404, detail="取不到報價（可能尚未登入或代碼有誤）")
     return q
+
+
+@app.get("/api/sync/{provider}/plan")
+def sync_plan(provider: str) -> dict[str, Any]:
+    """抓券商庫存並與本地持倉比對，只回傳差異，不做任何修改。"""
+    if provider not in ("fubon", "sinopac"):
+        raise HTTPException(status_code=404, detail="未知的券商")
+
+    HUB.ensure_logged_in(provider)
+    res = HUB.client(provider).positions()
+    if not res.get("ok"):
+        return {
+            "ok": False,
+            "provider": provider,
+            "error": res.get("error") or "查詢庫存失敗",
+            "items": [],
+            "counts": {},
+            "actionable": [],
+        }
+
+    positions = res.get("positions") or []
+    plan = sync.build_plan(positions, provider)
+    plan["ok"] = True
+    plan["positions"] = positions
+    plan["balance"] = HUB.client(provider).bank_balance()
+    if res.get("unmapped"):
+        plan["unmapped"] = res["unmapped"]
+    return plan
+
+
+@app.post("/api/sync/{provider}/apply")
+def sync_apply(provider: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """套用選定的代碼。前端要把 plan 拿到的 symbols 傳回來。"""
+    if provider not in ("fubon", "sinopac"):
+        raise HTTPException(status_code=404, detail="未知的券商")
+
+    symbols = body.get("symbols")
+    if not isinstance(symbols, list) or not symbols:
+        raise HTTPException(status_code=400, detail="沒有選擇要同步的項目")
+
+    HUB.ensure_logged_in(provider)
+    res = HUB.client(provider).positions()
+    if not res.get("ok"):
+        raise HTTPException(status_code=502, detail=res.get("error") or "查詢庫存失敗")
+
+    outcome = sync.apply_plan(
+        res.get("positions") or [],
+        [str(s) for s in symbols],
+        import_dividends=bool(body.get("importDividends")),
+    )
+    HUB.clear_cache()
+    snap = _snapshot()
+    snap["syncResult"] = outcome
+    return snap
+
+
+@app.get("/api/debug/fubon/{kind}")
+def debug_fubon(kind: str) -> dict[str, Any]:
+    """診斷用：dump 富邦帳務 API 的原始回傳，方便確認欄位格式。僅限本機。"""
+    allowed = {"inventories", "unrealized_gains_and_loses", "bank_remain"}
+    if kind not in allowed:
+        raise HTTPException(status_code=400, detail=f"kind 只能是 {sorted(allowed)}")
+    return HUB.fubon.raw_accounting(kind)
+
+
+@app.get("/api/debug/sinopac/positions")
+def debug_sinopac_positions() -> dict[str, Any]:
+    return {"positions": HUB.sinopac.positions(), "balance": HUB.sinopac.bank_balance()}
 
 
 @app.get("/api/history")

@@ -594,6 +594,136 @@ class TestBackup(unittest.TestCase):
         self.assertLessEqual(len(left), portfolio.KEEP_BACKUPS)
 
 
+class TestSync(unittest.TestCase):
+    def setUp(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.orig_data = portfolio.DATA_PATH
+        self.orig_backup = portfolio.BACKUP_DIR
+        portfolio.DATA_PATH = root / "portfolio.json"
+        portfolio.BACKUP_DIR = root / "backups"
+
+        portfolio.save(
+            {
+                "version": 1,
+                "targets": {"stock": 0, "cash": 0},
+                "cash": [],
+                "stocks": [
+                    {
+                        "id": "s1",
+                        "symbol": "3231",
+                        "name": "緯創",
+                        "market": "TSE",
+                        "dividends": 26913,
+                        "lots": [
+                            {"shares": 2000, "cost": 145.5},
+                            {"shares": 3000, "cost": 145.0},
+                        ],
+                    },
+                    {
+                        "id": "s2",
+                        "symbol": "009816",
+                        "name": "凱基台灣TOP50",
+                        "market": "TSE",
+                        "dividends": 0,
+                        "lots": [{"shares": 7000, "cost": 13.63}],
+                    },
+                ],
+            }
+        )
+
+    def tearDown(self) -> None:
+        portfolio.DATA_PATH = self.orig_data
+        portfolio.BACKUP_DIR = self.orig_backup
+        self.tmp.cleanup()
+
+    def test_plan_classifies_each_symbol(self) -> None:
+        import sync
+
+        # 3231 股數相同、均價相同 → same
+        # 2330 券商有、本地沒有 → add
+        # 009816 沒出現在券商 → local-only
+        positions = [
+            {"symbol": "3231", "shares": 5000, "avgCost": 145.2},
+            {"symbol": "2330", "name": "台積電", "shares": 1000, "avgCost": 900.0},
+        ]
+        plan = sync.build_plan(positions, "sinopac")
+        by = {i["symbol"]: i for i in plan["items"]}
+
+        self.assertEqual(by["3231"]["action"], "same")
+        self.assertEqual(by["2330"]["action"], "add")
+        self.assertEqual(by["009816"]["action"], "local-only")
+        self.assertEqual(sorted(plan["actionable"]), ["2330"])
+
+    def test_plan_flags_cost_difference(self) -> None:
+        import sync
+
+        positions = [{"symbol": "3231", "shares": 5000, "avgCost": 150.0}]
+        plan = sync.build_plan(positions, "fubon")
+        item = next(i for i in plan["items"] if i["symbol"] == "3231")
+        self.assertEqual(item["action"], "update")
+        self.assertAlmostEqual(item["local"]["avgCost"], 145.2, places=2)
+        self.assertAlmostEqual(item["broker"]["avgCost"], 150.0, places=2)
+
+    def test_apply_only_touches_selected(self) -> None:
+        import sync
+
+        positions = [
+            {"symbol": "3231", "shares": 6000, "avgCost": 150.0},
+            {"symbol": "2330", "name": "台積電", "shares": 1000, "avgCost": 900.0},
+        ]
+        out = sync.apply_plan(positions, ["2330"])
+        self.assertEqual(out["applied"], ["2330"])
+
+        data = portfolio.load()
+        by = {s["symbol"]: s for s in data["stocks"]}
+        # 新增進來了
+        self.assertIn("2330", by)
+        self.assertAlmostEqual(by["2330"]["lots"][0]["cost"], 900.0, places=2)
+        # 沒被選的 3231 保持原樣（兩筆 lots）
+        self.assertEqual(len(by["3231"]["lots"]), 2)
+
+    def test_apply_collapses_lots_but_keeps_weighted_average(self) -> None:
+        import sync
+
+        positions = [{"symbol": "3231", "shares": 5000, "avgCost": 145.2}]
+        sync.apply_plan(positions, ["3231"])
+
+        s = next(x for x in portfolio.load()["stocks"] if x["symbol"] == "3231")
+        self.assertEqual(len(s["lots"]), 1, "分批會被收合成單一平均成本部位")
+        self.assertAlmostEqual(s["lots"][0]["shares"], 5000, places=2)
+        self.assertAlmostEqual(s["lots"][0]["cost"], 145.2, places=4)
+        # 股利不該被動到（沒開 importDividends）
+        self.assertAlmostEqual(s["dividends"], 26913, places=2)
+
+    def test_apply_can_import_dividends(self) -> None:
+        import sync
+
+        positions = [{"symbol": "3231", "shares": 5000, "avgCost": 145.2, "dividends": 30000}]
+        sync.apply_plan(positions, ["3231"], import_dividends=True)
+        s = next(x for x in portfolio.load()["stocks"] if x["symbol"] == "3231")
+        self.assertAlmostEqual(s["dividends"], 30000, places=2)
+
+    def test_apply_ignores_unknown_symbols(self) -> None:
+        import sync
+
+        before = len(portfolio.load()["stocks"])
+        out = sync.apply_plan([], ["9999"])
+        self.assertEqual(out["count"], 0)
+        self.assertEqual(len(portfolio.load()["stocks"]), before)
+
+    def test_empty_broker_positions_marks_everything_local_only(self) -> None:
+        import sync
+
+        plan = sync.build_plan([], "fubon")
+        self.assertEqual(plan["actionable"], [])
+        self.assertTrue(all(i["action"] == "local-only" for i in plan["items"]))
+        self.assertEqual(plan["counts"].get("local-only"), 2)
+
+
 class TestSinopacRateGuard(unittest.TestCase):
     def test_cache_seconds_floor(self) -> None:
         c = SinopacClient(cache_seconds=3)

@@ -43,6 +43,13 @@ class MarketDataHub:
     def set_login_handlers(self, **handlers: LoginFn) -> None:
         self._login.update(handlers)
 
+    def ensure_logged_in(self, name: str) -> bool:
+        """需要帳務資料時用：沒連線就試著登入一次。"""
+        client = self.client(name)
+        if client.status()["logged_in"]:
+            return True
+        return self._try_relogin(name)
+
     def _try_relogin(self, name: str) -> bool:
         """視情況重新登入。冷卻期內不重試，避免連續打券商。"""
         fn = self._login.get(name)

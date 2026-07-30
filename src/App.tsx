@@ -13,12 +13,14 @@ import ConfirmDialog from './components/ConfirmDialog';
 import RebalancePanel from './components/RebalancePanel';
 import HistoryChart from './components/HistoryChart';
 import TargetsModal from './components/TargetsModal';
+import SyncModal from './components/SyncModal';
 
 type Pending =
   | { kind: 'stock'; row: StockRow | null }
   | { kind: 'cash'; row: CashRow | null }
   | { kind: 'settings' }
   | { kind: 'targets' }
+  | { kind: 'sync' }
   | { kind: 'confirm'; title: string; body: string; run: () => Promise<void> }
   | null;
 
@@ -191,6 +193,9 @@ export default function App() {
                 {snap?.stocks.length ?? 0} 檔 · 市值 {money(totals?.stockMarketValue ?? 0)}
               </span>
               <span className="grow" />
+              <button className="btn" onClick={() => setModal({ kind: 'sync' })}>
+                ⇅ 券商同步
+              </button>
               <button className="btn primary" onClick={() => setModal({ kind: 'stock', row: null })}>
                 ＋ 新增持股
               </button>
@@ -282,6 +287,10 @@ export default function App() {
             setModal(null);
           }}
         />
+      )}
+
+      {modal?.kind === 'sync' && (
+        <SyncModal onClose={() => setModal(null)} onApplied={(next) => apply(next)} />
       )}
 
       {modal?.kind === 'settings' && (

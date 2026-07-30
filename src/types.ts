@@ -171,6 +171,28 @@ export interface History {
   changePct: number | null;
 }
 
+export type SyncAction = 'add' | 'update' | 'same' | 'local-only';
+
+export interface SyncItem {
+  symbol: string;
+  name: string;
+  action: SyncAction;
+  local: { shares: number; avgCost: number } | null;
+  broker: { shares: number; avgCost: number } | null;
+  dividends: number | null;
+}
+
+export interface SyncPlan {
+  ok: boolean;
+  provider: ProviderName;
+  error?: string;
+  items: SyncItem[];
+  counts: Partial<Record<SyncAction, number>>;
+  actionable: string[];
+  balance?: { ok: boolean; currency?: string; amount?: number | null; error?: string };
+  unmapped?: unknown[];
+}
+
 export interface StatusResponse extends Connection {
   settings: {
     refreshSeconds: number;
