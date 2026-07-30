@@ -227,6 +227,12 @@ cd backend && python -m unittest test_portfolio -v
 npm run typecheck
 ```
 
+### 開發時的熱重載
+
+前端由 Vite 熱更新。後端在 `npm run app`（debug 建置）下會帶 `MYWALLET_RELOAD=1`，uvicorn 會監看 `backend/*.py` 自動重啟 —— 改 Python 不需要重建整個 App。
+
+> 若用 `start-backend.bat` 手動啟動後端，記得自己設 `set MYWALLET_RELOAD=1`，否則改完 Python 要重啟才生效。
+
 ---
 
 ## 七、常見問題

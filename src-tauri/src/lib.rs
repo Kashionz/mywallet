@@ -137,6 +137,29 @@ fn shell_command(script: &str) -> Command {
     cmd
 }
 
+/// 關掉整個行程樹。
+///
+/// 開發模式的 uvicorn 會另外 fork 一個重載子行程，只 kill 父行程會留下孤兒
+/// 繼續佔住 8756，下次開 App 就會「沿用現有後端」跑到舊程式碼。
+#[cfg(windows)]
+fn kill_tree(pid: u32) {
+    let mut cmd = Command::new("taskkill");
+    cmd.args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    no_window(&mut cmd);
+    let _ = cmd.status();
+}
+
+#[cfg(not(windows))]
+fn kill_tree(pid: u32) {
+    let mut cmd = Command::new("pkill");
+    cmd.args(["-P", &pid.to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let _ = cmd.status();
+}
+
 #[cfg(windows)]
 fn no_window(cmd: &mut Command) {
     use std::os::windows::process::CommandExt;
@@ -210,6 +233,8 @@ fn spawn_backend(app: &tauri::AppHandle) -> Option<Child> {
         .current_dir(&workdir)
         .env("PYTHONUNBUFFERED", "1")
         .env("PYTHONIOENCODING", "utf-8")
+        // 開發模式讓後端自己監看 .py 變更並重啟，改 Python 不必重建整個 App
+        .env("MYWALLET_RELOAD", if cfg!(debug_assertions) { "1" } else { "0" })
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
     no_window(&mut cmd);
@@ -317,6 +342,7 @@ pub fn run() {
                 // 先把 child 取出來，讓 MutexGuard 在這一行結束時就釋放
                 let child = state.0.lock().unwrap().take();
                 if let Some(mut c) = child {
+                    kill_tree(c.id());
                     let _ = c.kill();
                     let _ = c.wait();
                 }

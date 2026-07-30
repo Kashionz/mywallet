@@ -546,7 +546,20 @@ def delete_cash(cash_id: str) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
+    import os
+
     import uvicorn
 
-    print(f"[mywallet] 後端啟動於 http://{CFG.host}:{CFG.port}")
-    uvicorn.run(app, host=CFG.host, port=CFG.port, log_level="warning")
+    # 開發時設 MYWALLET_RELOAD=1，改 .py 就自動重啟後端，
+    # 不必為了讓 Python 生效而重建整個 Tauri App
+    reload = os.environ.get("MYWALLET_RELOAD") == "1"
+    print(f"[mywallet] 後端啟動於 http://{CFG.host}:{CFG.port}" + ("（自動重載）" if reload else ""))
+
+    uvicorn.run(
+        "main:app" if reload else app,
+        host=CFG.host,
+        port=CFG.port,
+        log_level="warning",
+        reload=reload,
+        reload_dirs=[str(settings.BASE_DIR)] if reload else None,
+    )
