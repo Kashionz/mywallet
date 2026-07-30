@@ -10,7 +10,7 @@ interface Props {
 
 export default function CashTable({ rows, total, onEdit, onDelete }: Props) {
   if (rows.length === 0) {
-    return <div className="empty">還沒有現金帳戶，點右上角「新增帳戶」開始建立。</div>;
+    return <div className="empty">還沒有現金帳戶，點右上角「新增帳戶」。</div>;
   }
 
   return (

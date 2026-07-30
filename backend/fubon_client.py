@@ -140,10 +140,7 @@ class FubonClient:
                 from fubon_neo.sdk import FubonSDK
             except Exception as exc:  # SDK 未安裝
                 self._logged_in = False
-                self._message = (
-                    "尚未安裝 fubon_neo SDK，請至富邦 API 官網下載 wheel 後 "
-                    f"pip install（{exc}）"
-                )
+                self._message = "未安裝 fubon_neo，請至富邦官網下載 wheel 安裝"
                 return False, self._message
 
             resolved = resolve_cert_path(cert_path)
@@ -157,7 +154,7 @@ class FubonClient:
                 res = sdk.login(account_id, password, resolved, cert_password or "")
             except Exception as exc:
                 self._logged_in = False
-                self._message = f"登入時發生例外：{exc}"
+                self._message = f"登入失敗：{exc}"
                 return False, self._message
 
             if not getattr(res, "is_success", False):
@@ -176,7 +173,7 @@ class FubonClient:
 
             ok, msg = self._init_realtime_locked()
             self._logged_in = True
-            self._message = "登入成功" if ok else f"登入成功，但行情初始化失敗：{msg}"
+            self._message = "登入成功" if ok else f"已登入，行情初始化失敗：{msg}"
             self._cache.clear()
             return True, self._message
 

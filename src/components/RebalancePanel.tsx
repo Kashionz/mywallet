@@ -23,9 +23,7 @@ export default function RebalancePanel({ rebalance, onEdit }: Props) {
             設定目標
           </button>
         </div>
-        <div className="empty">
-          設定台股與現金的目標比例後，這裡會顯示偏離多少、以及要買賣多少才能回到目標。
-        </div>
+        <div className="empty">設定目標比例後，這裡會顯示偏離與需買賣的金額。</div>
       </section>
     );
   }

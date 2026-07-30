@@ -81,9 +81,9 @@ class YuantaClient:
                 env=env,
             )
         except subprocess.TimeoutExpired:
-            return {"ok": False, "error": f"元大子行程逾時（{TIMEOUT:.0f} 秒）"}
+            return {"ok": False, "error": f"元大查詢逾時（{TIMEOUT:.0f} 秒）"}
         except Exception as exc:
-            return {"ok": False, "error": f"啟動元大子行程失敗：{type(exc).__name__}: {exc}"}
+            return {"ok": False, "error": f"元大子行程無法啟動：{exc}"}
 
         # SDK 的雜訊都在 stderr，結果是 stdout 的最後一行 JSON
         payload: dict[str, Any] | None = None
@@ -100,7 +100,7 @@ class YuantaClient:
         if payload is None:
             tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-3:]
             detail = " / ".join(t.strip() for t in tail) or "沒有輸出"
-            return {"ok": False, "error": f"元大子行程沒有回傳結果：{detail}"}
+            return {"ok": False, "error": f"元大無回應：{detail}"}
 
         return payload
 

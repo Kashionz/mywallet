@@ -10,7 +10,7 @@ interface Props {
 
 export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
   if (rows.length === 0) {
-    return <div className="empty">還沒有任何持股，點右上角「新增持股」開始建立。</div>;
+    return <div className="empty">還沒有持股，點右上角「新增持股」。</div>;
   }
 
   return (

@@ -16,14 +16,8 @@ from typing import Any
 MIN_CACHE_SECONDS = 15
 
 # 永豐帳務 API 的兩種擋門，錯誤字串很長且像壞掉，這裡換成人看得懂的說明
-NOT_SIGNED_HINT = (
-    "永豐帳號尚未通過 API 測試，帳務類 API（庫存、餘額）不會開放。"
-    "測試需要在模擬模式送出一筆委託，因此 API Key 必須具備「交易」權限。"
-    "若不打算開放交易權限，永豐就只能作為行情來源使用。"
-)
-NO_PERMISSION_HINT = (
-    "這把 API Key 沒有「帳務」權限。可到永豐 API 管理頁面重新建立一把並勾選帳務。"
-)
+NOT_SIGNED_HINT = "永豐帳號未通過 API 測試，帳務查詢不開放"
+NO_PERMISSION_HINT = "這把 API Key 沒有帳務權限"
 
 
 def _friendly_error(exc: Exception) -> str:
@@ -98,7 +92,7 @@ class SinopacClient:
                 import shioaji as sj
             except Exception as exc:
                 self._logged_in = False
-                self._message = f"尚未安裝 shioaji 套件，請執行 pip install shioaji（{exc}）"
+                self._message = "未安裝 shioaji，請執行 pip install shioaji"
                 return False, self._message
 
             try:
@@ -117,7 +111,7 @@ class SinopacClient:
             self._contract_cache.clear()
 
             ok, note = self._wait_contracts_locked()
-            self._message = "登入成功" if ok else f"登入成功，但商品檔載入異常：{note}"
+            self._message = "登入成功" if ok else f"已登入，商品檔異常：{note}"
             return True, self._message
 
     def _wait_contracts_locked(self, timeout: float = 30.0) -> tuple[bool, str]:

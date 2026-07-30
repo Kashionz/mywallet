@@ -43,11 +43,7 @@ LONG_TRADE_KINDS = {0, 3}
 TRADE_KIND_LABEL = {0: "現股", 3: "資買", 4: "券賣", 6: "借券"}
 
 LOGIN_HINTS = {
-    "0112": (
-        "。這代表帳號連得上但沒有 API 使用權限 —— 元大的開通有三步："
-        "簽署風險預告書 → 用官方 API 測試軟體完成測試並上傳 → "
-        "聯繫營業員協助開通。第三步一定要營業員操作，請確認是否已完成。"
-    ),
+    "0112": "，請向營業員確認 API 是否已開通",
 }
 
 _results: dict[str, Any] = {}
@@ -86,7 +82,7 @@ def _wait(key: str, call, timeout: float = 20.0) -> tuple[Any, str]:
         return None, f"{type(exc).__name__}: {exc}"
     if not ev.wait(timeout):
         tail = " / ".join(_system[-4:])
-        return None, f"等待 {key} 回應逾時（{timeout:.0f} 秒）" + (f"（SDK：{tail}）" if tail else "")
+        return None, f"{key} 逾時（{timeout:.0f} 秒）" + (f"：{tail}" if tail else "")
     return _results.get(key), ""
 
 
@@ -96,7 +92,7 @@ def _connect(cfg) -> tuple[Any, str, str]:
     if not folder.is_absolute():
         folder = (BASE_DIR / folder).resolve()
     if not (folder / "YuantaSparkAPI.dll").exists():
-        return None, "", f"{folder} 裡沒有 YuantaSparkAPI.dll"
+        return None, "", f"找不到 YuantaSparkAPI.dll：{folder}"
 
     try:
         from pythonnet import load
@@ -114,7 +110,7 @@ def _connect(cfg) -> tuple[Any, str, str]:
             enumLogType,
         )
     except Exception as exc:
-        return None, "", f"載入 SDK 失敗（是否已安裝 .NET 8 與 pythonnet？）：{exc}"
+        return None, "", f"載入 SDK 失敗，請確認已安裝 .NET 8：{exc}"
 
     account = cfg.yuanta_account.strip().upper()
     api = YuantaSparkAPITrader()
@@ -255,7 +251,7 @@ def main() -> int:
     if not cfg.has_yuanta_credentials:
         print(
             json.dumps(
-                {"ok": False, "error": "尚未設定元大帳號、密碼或 SDK 路徑"}, ensure_ascii=False
+                {"ok": False, "error": "元大帳號、密碼或 SDK 路徑未設定"}, ensure_ascii=False
             )
         )
         return 1

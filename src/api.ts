@@ -40,7 +40,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
     });
   } catch {
-    throw new ApiError('無法連線到後端服務，請確認 Python 後端已啟動');
+    throw new ApiError('無法連線到後端，請確認後端已啟動');
   }
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;

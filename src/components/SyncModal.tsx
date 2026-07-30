@@ -77,15 +77,13 @@ export default function SyncModal({ onClose, onApplied }: Props) {
   return (
     <Modal
       title="從券商同步庫存"
-      description="先比對差異再套用，只會處理你勾選的項目。其他券商的部位與現金帳戶不受影響。"
+      description="先比對再套用，只處理勾選的項目。"
       maxWidth={720}
       height={560}
       onClose={onClose}
       footer={
         <>
-          <span className="footer-note">
-            只會替換 {plan?.providerLabel ?? '該券商'} 的批次，其他券商與手動維護的部位不受影響
-          </span>
+          <span className="footer-note">只替換 {plan?.providerLabel ?? '該券商'} 的批次</span>
           <span className="grow" />
           <button className="btn" onClick={onClose} disabled={busy}>
             取消
@@ -128,10 +126,7 @@ export default function SyncModal({ onClose, onApplied }: Props) {
 
       {plan?.needsTagging && plan.needsTagging.length > 0 && (
         <div className="notice err">
-          <strong>有批次還沒指定券商，這些項目暫時無法同步。</strong>
-          <br />
-          請先到「編輯持股」把每一筆批次標上券商（{plan.needsTagging.join('、')}）。
-          在標記完成前直接套用會被當成新增，造成重複計算。
+          {plan.needsTagging.join('、')} 有批次未指定券商，請先在編輯持股裡標上券商，否則會重複計算。
         </div>
       )}
 

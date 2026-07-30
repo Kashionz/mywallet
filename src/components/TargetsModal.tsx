@@ -49,7 +49,7 @@ export default function TargetsModal({ rebalance, total, onClose, onSave }: Prop
   return (
     <Modal
       title="目標配置"
-      description="設定台股與現金的目標比例。兩者不必剛好加起來 100，系統會自動換算成百分比。"
+      description="兩者不必加起來 100，會自動換算成百分比。"
       maxWidth={460}
       onClose={onClose}
       footer={

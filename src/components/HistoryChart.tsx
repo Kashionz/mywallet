@@ -117,10 +117,7 @@ export default function HistoryChart({ version }: Props) {
       {err && <div className="notice err">{err}</div>}
 
       {!err && points.length === 0 && (
-        <div className="empty">
-          還沒有歷史資料。每次抓到即時報價就會記錄一筆，同一天只保留最後一筆，
-          明天開始就會看到走勢了。
-        </div>
+        <div className="empty">還沒有歷史資料，每天記錄一筆，明天開始會看到走勢。</div>
       )}
 
       {!err && points.length > 0 && geom && (

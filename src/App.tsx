@@ -167,9 +167,7 @@ export default function App() {
 
         {!error && snap && !live && (
           <div className="banner">
-            <span className="grow">
-              兩家券商都尚未連上（{conn?.message}）。目前以成本價估算市值，任一家登入後即會顯示即時報價。
-            </span>
+            <span className="grow">尚未連上行情，以成本價估算中。{conn?.message}</span>
             <button className="btn" onClick={() => setModal({ kind: 'settings' })}>
               前往設定
             </button>

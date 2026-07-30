@@ -259,9 +259,7 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
         {/* ---------------- 行情連線 ---------------- */}
         <Tabs.Content className="settings-pane" value="connection">
           <h4>行情連線</h4>
-          <p className="pane-hint">
-            兩家券商都可以連。富邦帳號還沒開通或憑證過期時，永豐會自動接手供應報價。
-          </p>
+          <p className="pane-hint">主要來源失效時會自動改用備援。</p>
 
           <div className="field">
             <label id="provider-mode-label">行情來源</label>
@@ -321,10 +319,7 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
           {tab === 'yuanta' ? (
             <>
               <StatusRows p={status?.providers.yuanta} />
-              <div className="notice info">
-                元大只用於帳務查詢（庫存、餘額），不取行情也不下單。需先安裝 .NET 8 與
-                pythonnet，並完成元大的 API 簽署、測試上傳與營業員開通。
-              </div>
+              <div className="notice info">元大僅用於庫存查詢，不取行情也不下單。</div>
               <div className="field">
                 <label>帳號（S + 分公司代號 4 碼 + 帳號 7 碼）</label>
                 <input
@@ -420,9 +415,7 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
         {/* ---------------- 外觀 ---------------- */}
         <Tabs.Content className="settings-pane" value="appearance">
           <h4>主題色系</h4>
-          <p className="pane-hint">
-            換色只影響強調色、背景底色與圓環色盤，磨砂玻璃的質感不變。選擇會記在這台電腦上。
-          </p>
+          <p className="pane-hint">只影響強調色、背景與圓環色盤。</p>
 
           <div className="theme-grid">
             {THEMES.map((t) => (
@@ -446,16 +439,14 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
           </div>
 
           <div className="notice info" style={{ marginTop: 16, marginBottom: 0 }}>
-            漲紅跌綠不受主題影響 —— 損益顏色是讀數據的關鍵，固定沿用台股習慣。
+            漲紅跌綠固定不變。
           </div>
         </Tabs.Content>
 
         {/* ---------------- 更新與資料 ---------------- */}
         <Tabs.Content className="settings-pane" value="updates">
           <h4>自動更新間隔</h4>
-          <p className="pane-hint">
-            間隔同時也是報價快取時間。隨時可按右上角的「更新」立即抓取，不受間隔限制。
-          </p>
+          <p className="pane-hint">按右上角的「更新」可隨時立即抓取。</p>
 
           <div className="interval-grid">
             {INTERVALS.map((s) => (
@@ -471,10 +462,7 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
           </div>
 
           <h4 style={{ marginTop: 22 }}>背景常駐</h4>
-          <p className="pane-hint">
-            按視窗右上角的 X 會收到系統匣繼續在背景更新；要真正結束請用系統匣選單的「結束
-            MyWallet」。
-          </p>
+          <p className="pane-hint">按 X 會收到系統匣繼續更新，結束請用系統匣選單。</p>
 
           {autostart !== null && (
             <label className="check">
