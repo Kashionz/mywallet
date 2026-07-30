@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import type { CashRow, Snapshot, StockRow } from './types';
 import { money, timeAgo } from './format';
-import { loadShowHistory, saveShowHistory } from './prefs';
+import {
+  loadShowHistory,
+  loadShowTargets,
+  saveShowHistory,
+  saveShowTargets,
+} from './prefs';
 import SummaryCards from './components/SummaryCards';
 import AllocationDonut from './components/AllocationDonut';
 import StockTable from './components/StockTable';
@@ -32,6 +37,7 @@ export default function App() {
   const [updatedAt, setUpdatedAt] = useState(0);
   const [mode, setMode] = useState<'class' | 'holding' | 'broker'>('class');
   const [showHistory, setShowHistory] = useState(loadShowHistory);
+  const [showTargets, setShowTargets] = useState(loadShowTargets);
   const [modal, setModal] = useState<Pending>(null);
   const timer = useRef<number | null>(null);
 
@@ -200,6 +206,19 @@ export default function App() {
                   券商
                 </button>
               </div>
+              <button
+                className="card-toggle"
+                aria-pressed={showTargets}
+                aria-expanded={showTargets}
+                title={showTargets ? '收起目標配置' : '展開目標配置'}
+                onClick={() => {
+                  const next = !showTargets;
+                  setShowTargets(next);
+                  saveShowTargets(next);
+                }}
+              >
+                目標
+              </button>
             </div>
             <AllocationDonut slices={slices} total={totals?.total ?? 0} />
           </section>
@@ -231,7 +250,7 @@ export default function App() {
           </section>
         </div>
 
-        {snap && (
+        {snap && showTargets && (
           <RebalancePanel
             rebalance={snap.rebalance}
             onEdit={() => setModal({ kind: 'targets' })}

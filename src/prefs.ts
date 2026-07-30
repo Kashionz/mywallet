@@ -6,6 +6,7 @@
 
 const KEY_DIVIDENDS = 'mywallet.includeDividends';
 const KEY_HISTORY = 'mywallet.showHistory';
+const KEY_TARGETS = 'mywallet.showTargets';
 
 function read(key: string, fallback: boolean): boolean {
   try {
@@ -31,3 +32,7 @@ export const saveIncludeDividends = (value: boolean): void => write(KEY_DIVIDEND
 /** 淨值走勢圖是否展開。預設收起，需要時才佔版面。 */
 export const loadShowHistory = (): boolean => read(KEY_HISTORY, false);
 export const saveShowHistory = (value: boolean): void => write(KEY_HISTORY, value);
+
+/** 目標配置面板是否展開。預設收起。 */
+export const loadShowTargets = (): boolean => read(KEY_TARGETS, false);
+export const saveShowTargets = (value: boolean): void => write(KEY_TARGETS, value);
