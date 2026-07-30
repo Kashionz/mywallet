@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import type { ProviderName, Snapshot, SyncAction, SyncPlan } from '../types';
+import type { AccountProvider, Snapshot, SyncAction, SyncPlan } from '../types';
 import { money, price, sheetLabel } from '../format';
 import Modal from './Modal';
 
@@ -18,14 +18,14 @@ const ACTION: Record<SyncAction, { label: string; hint: string }> = {
 };
 
 export default function SyncModal({ onClose, onApplied }: Props) {
-  const [provider, setProvider] = useState<ProviderName>('fubon');
+  const [provider, setProvider] = useState<AccountProvider>('sinopac');
   const [plan, setPlan] = useState<SyncPlan | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [importDividends, setImportDividends] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
 
-  const load = async (p: ProviderName) => {
+  const load = async (p: AccountProvider) => {
     setBusy(true);
     setPlan(null);
     setMsg({ kind: 'info', text: '正在查詢券商庫存…' });
@@ -103,16 +103,22 @@ export default function SyncModal({ onClose, onApplied }: Props) {
       <div className="field">
         <label>來源券商</label>
         <div className="seg-toggle" style={{ width: '100%' }}>
-          {(['fubon', 'sinopac'] as ProviderName[]).map((p) => (
+          {(
+            [
+              { code: 'sinopac', label: '永豐' },
+              { code: 'yuanta', label: '元大' },
+              { code: 'fubon', label: '富邦' },
+            ] as { code: AccountProvider; label: string }[]
+          ).map((p) => (
             <button
-              key={p}
-              className={provider === p ? 'on' : ''}
+              key={p.code}
+              className={provider === p.code ? 'on' : ''}
               style={{ flex: 1 }}
               disabled={busy}
-              aria-pressed={provider === p}
-              onClick={() => setProvider(p)}
+              aria-pressed={provider === p.code}
+              onClick={() => setProvider(p.code)}
             >
-              {p === 'fubon' ? '富邦新一代' : '永豐 Shioaji'}
+              {p.label}
             </button>
           ))}
         </div>

@@ -38,6 +38,13 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "provider": PROVIDER_AUTO,
         "auto_login": "true",
     },
+    "yuanta": {
+        "account": "",
+        "password": "",
+        "sdk_path": "",
+        "simulation": "false",
+        "auto_login": "false",
+    },
     "fees": {
         "discount": "0.6",
         "min_fee": "20",
@@ -69,6 +76,12 @@ class Settings:
     refresh_seconds: int
     provider: str
     auto_login: bool
+    # 元大（僅帳務，不取行情）
+    yuanta_account: str
+    yuanta_password: str
+    yuanta_sdk_path: str
+    yuanta_simulation: bool
+    yuanta_auto_login: bool
     # 交易成本
     fee_discount: float
     min_fee: float
@@ -84,6 +97,10 @@ class Settings:
     @property
     def has_sinopac_credentials(self) -> bool:
         return bool(self.sinopac_api_key and self.sinopac_secret_key)
+
+    @property
+    def has_yuanta_credentials(self) -> bool:
+        return bool(self.yuanta_account and self.yuanta_password and self.yuanta_sdk_path)
 
 
 def _parser() -> configparser.ConfigParser:
@@ -112,6 +129,7 @@ def _as_num(raw: str, fallback: float) -> float:
 def load() -> Settings:
     cp = _parser()
     f, s, a, x, c = cp["fubon"], cp["sinopac"], cp["app"], cp["fx"], cp["fees"]
+    y = cp["yuanta"]
 
     provider = a.get("provider", PROVIDER_AUTO).strip().lower()
     if provider not in VALID_PROVIDERS:
@@ -132,6 +150,11 @@ def load() -> Settings:
         refresh_seconds=max(3, int(_as_num(a.get("refresh_seconds", "10"), 10))),
         provider=provider,
         auto_login=_as_bool(a.get("auto_login", "true")),
+        yuanta_account=y.get("account", "").strip().upper(),
+        yuanta_password=y.get("password", "").strip(),
+        yuanta_sdk_path=y.get("sdk_path", "").strip(),
+        yuanta_simulation=_as_bool(y.get("simulation", "false")),
+        yuanta_auto_login=_as_bool(y.get("auto_login", "false")),
         fee_discount=max(0.1, min(1.0, _as_num(c.get("discount", "0.6"), 0.6))),
         min_fee=max(0.0, _as_num(c.get("min_fee", "20"), 20.0)),
         fallback_jpy_twd=_as_num(x.get("jpy_twd", "0.213"), 0.213),
@@ -177,6 +200,22 @@ def save_sinopac(api_key: str, secret_key: str, simulation: bool | None = None) 
     if simulation is not None:
         values["simulation"] = simulation
     save_section("sinopac", values)
+
+
+def save_yuanta(
+    account: str,
+    password: str,
+    sdk_path: str,
+    simulation: bool | None = None,
+) -> None:
+    values: dict[str, Any] = {
+        "account": account,
+        "password": password,
+        "sdk_path": sdk_path,
+    }
+    if simulation is not None:
+        values["simulation"] = simulation
+    save_section("yuanta", values)
 
 
 def save_provider(provider: str) -> str:

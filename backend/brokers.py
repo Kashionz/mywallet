@@ -11,8 +11,11 @@ from __future__ import annotations
 
 from typing import Any
 
-# 有 API 可自動同步的券商
-API_PROVIDERS = ("fubon", "sinopac")
+# 有 API 可自動同步庫存的券商
+API_PROVIDERS = ("fubon", "sinopac", "yuanta")
+
+# 其中同時也能提供行情的（元大只接帳務，不取行情）
+QUOTE_PROVIDERS = ("fubon", "sinopac")
 
 # 常見寫法都收斂到同一個代號，避免「永豐」和「永豐金」被當成兩家
 ALIASES: dict[str, str] = {
@@ -46,7 +49,7 @@ LABELS: dict[str, str] = {
 }
 
 # 前端下拉建議用；使用者仍可自行輸入其他名稱
-SUGGESTIONS = ("sinopac", "cathay", "yuanta", "fubon", "kgi")
+SUGGESTIONS = ("sinopac", "yuanta", "cathay", "fubon", "kgi")
 
 
 def normalize(value: Any) -> str:
@@ -67,4 +70,10 @@ def label(code: str) -> str:
 
 
 def has_api(code: str) -> bool:
+    """能否自動同步庫存。"""
     return code in API_PROVIDERS
+
+
+def has_quotes(code: str) -> bool:
+    """能否提供行情報價。"""
+    return code in QUOTE_PROVIDERS

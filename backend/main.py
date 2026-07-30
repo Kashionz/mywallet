@@ -23,6 +23,7 @@ import settings
 import sync
 from fubon_client import resolve_cert_path
 from market_data import MarketDataHub
+from yuanta_client import YuantaClient
 
 if sys.platform == "win32":
     try:
@@ -34,6 +35,19 @@ if sys.platform == "win32":
 CFG = settings.load()
 HUB = MarketDataHub(CFG)
 
+# 元大只提供帳務（庫存、餘額），不參與行情，所以不放進 MarketDataHub
+YUANTA = YuantaClient()
+
+
+def account_client(name: str):
+    """能查庫存的券商用戶端。行情用 HUB，帳務走這裡。"""
+    if name == "yuanta":
+        return YUANTA
+    return HUB.client(name)
+
+
+ACCOUNT_PROVIDERS = ("fubon", "sinopac", "yuanta")
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -43,6 +57,7 @@ async def lifespan(_app: FastAPI):
     yield
     HUB.fubon.logout()
     HUB.sinopac.logout()
+    YUANTA.logout()
 
 
 app = FastAPI(title="MyWallet API", version="1.1.0", lifespan=lifespan)
@@ -105,6 +120,29 @@ def _login_fubon() -> tuple[bool, str]:
     return HUB.fubon.login(CFG.account_id, CFG.password, CFG.cert_path, CFG.cert_password)
 
 
+def _ensure_account_login(provider: str) -> bool:
+    """要查帳務時才登入。元大不在 HUB 裡，所以獨立處理。"""
+    if provider == "yuanta":
+        if YUANTA.status()["logged_in"]:
+            return True
+        ok, msg = _login_yuanta()
+        if not ok:
+            print(f"[mywallet] 元大登入失敗：{msg}")
+        return ok
+    return HUB.ensure_logged_in(provider)
+
+
+def _login_yuanta() -> tuple[bool, str]:
+    if not CFG.has_yuanta_credentials:
+        return False, "尚未設定元大帳號、密碼或 SDK 路徑"
+    return YUANTA.login(
+        CFG.yuanta_account,
+        CFG.yuanta_password,
+        CFG.yuanta_sdk_path,
+        CFG.yuanta_simulation,
+    )
+
+
 def _login_sinopac() -> tuple[bool, str]:
     if not CFG.has_sinopac_credentials:
         return False, "尚未設定永豐 API Key"
@@ -135,6 +173,11 @@ def _auto_login() -> None:
         ok, msg = _login_sinopac()
         print(f"[mywallet] 永豐自動登入{'成功' if ok else '失敗'}：{msg}")
 
+    # 元大只做帳務，預設不自動登入（會在 process 內啟動 .NET CLR，按需再開）
+    if CFG.yuanta_auto_login and CFG.has_yuanta_credentials:
+        ok, msg = _login_yuanta()
+        print(f"[mywallet] 元大自動登入{'成功' if ok else '失敗'}：{msg}")
+
 
 # --------------------------------------------------------------------------
 # 一般
@@ -164,7 +207,16 @@ def status() -> dict[str, Any]:
             "simulation": CFG.sinopac_simulation,
             "autoLogin": CFG.sinopac_auto_login,
         },
+        "yuanta": {
+            "hasCredentials": CFG.has_yuanta_credentials,
+            "account": CFG.yuanta_account,
+            "sdkPath": CFG.yuanta_sdk_path,
+            "simulation": CFG.yuanta_simulation,
+            "autoLogin": CFG.yuanta_auto_login,
+        },
     }
+    # 元大只做帳務，狀態單獨掛在 providers 底下給設定面板用
+    st["providers"]["yuanta"] = YUANTA.status()
     return st
 
 
@@ -238,11 +290,31 @@ def login_sinopac(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     return {"ok": ok, "message": msg, **HUB.status()}
 
 
+@app.post("/api/providers/yuanta/login")
+def login_yuanta(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    """元大只用於帳務查詢，不取行情也不下單。"""
+    account = str(body.get("account") or CFG.yuanta_account)
+    password = str(body.get("password") or CFG.yuanta_password)
+    sdk_path = str(body.get("sdkPath") or CFG.yuanta_sdk_path)
+    simulation = bool(
+        body.get("simulation") if body.get("simulation") is not None else CFG.yuanta_simulation
+    )
+
+    if body.get("save"):
+        settings.save_yuanta(account, password, sdk_path, simulation)
+        _reload_config()
+
+    ok, msg = YUANTA.login(account, password, sdk_path, simulation)
+    st = HUB.status()
+    st["providers"]["yuanta"] = YUANTA.status()
+    return {"ok": ok, "message": msg, **st}
+
+
 @app.post("/api/providers/{name}/logout")
 def logout_provider(name: str) -> dict[str, Any]:
-    if name not in ("fubon", "sinopac"):
-        raise HTTPException(status_code=404, detail="未知的行情來源")
-    HUB.client(name).logout()
+    if name not in ACCOUNT_PROVIDERS:
+        raise HTTPException(status_code=404, detail="未知的券商")
+    account_client(name).logout()
     return {"ok": True, **HUB.status()}
 
 
@@ -284,11 +356,12 @@ def quote(symbol: str) -> dict[str, Any]:
 @app.get("/api/sync/{provider}/plan")
 def sync_plan(provider: str) -> dict[str, Any]:
     """抓券商庫存並與本地持倉比對，只回傳差異，不做任何修改。"""
-    if provider not in ("fubon", "sinopac"):
+    if provider not in ACCOUNT_PROVIDERS:
         raise HTTPException(status_code=404, detail="未知的券商")
 
-    HUB.ensure_logged_in(provider)
-    res = HUB.client(provider).positions()
+    _ensure_account_login(provider)
+    client = account_client(provider)
+    res = client.positions()
     if not res.get("ok"):
         return {
             "ok": False,
@@ -303,7 +376,7 @@ def sync_plan(provider: str) -> dict[str, Any]:
     plan = sync.build_plan(positions, provider)
     plan["ok"] = True
     plan["positions"] = positions
-    plan["balance"] = HUB.client(provider).bank_balance()
+    plan["balance"] = client.bank_balance()
     if res.get("unmapped"):
         plan["unmapped"] = res["unmapped"]
     return plan
@@ -312,15 +385,15 @@ def sync_plan(provider: str) -> dict[str, Any]:
 @app.post("/api/sync/{provider}/apply")
 def sync_apply(provider: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     """套用選定的代碼。前端要把 plan 拿到的 symbols 傳回來。"""
-    if provider not in ("fubon", "sinopac"):
+    if provider not in ACCOUNT_PROVIDERS:
         raise HTTPException(status_code=404, detail="未知的券商")
 
     symbols = body.get("symbols")
     if not isinstance(symbols, list) or not symbols:
         raise HTTPException(status_code=400, detail="沒有選擇要同步的項目")
 
-    HUB.ensure_logged_in(provider)
-    res = HUB.client(provider).positions()
+    _ensure_account_login(provider)
+    res = account_client(provider).positions()
     if not res.get("ok"):
         raise HTTPException(status_code=502, detail=res.get("error") or "查詢庫存失敗")
 

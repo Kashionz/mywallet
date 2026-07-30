@@ -123,11 +123,14 @@ export interface Totals {
   dayPlPct: number;
 }
 
+/** 能提供行情的券商 */
 export type ProviderName = 'fubon' | 'sinopac';
 export type ProviderMode = 'auto' | ProviderName;
+/** 能查帳務（庫存、餘額）的券商。元大只做帳務，不取行情。 */
+export type AccountProvider = ProviderName | 'yuanta';
 
 export interface ProviderStatus {
-  provider: ProviderName;
+  provider: AccountProvider;
   label: string;
   sdk_installed: boolean;
   logged_in: boolean;
@@ -138,7 +141,7 @@ export interface ProviderStatus {
 export interface Connection {
   provider: ProviderMode;
   activeProvider: ProviderName | null;
-  providers: Record<ProviderName, ProviderStatus>;
+  providers: Record<ProviderName, ProviderStatus> & { yuanta?: ProviderStatus };
   logged_in: boolean;
   message: string;
 }
@@ -197,7 +200,7 @@ export interface SyncItem {
 
 export interface SyncPlan {
   ok: boolean;
-  provider: ProviderName;
+  provider: AccountProvider;
   providerLabel?: string;
   error?: string;
   items: SyncItem[];
@@ -222,6 +225,13 @@ export interface StatusResponse extends Connection {
     sinopac: {
       hasCredentials: boolean;
       apiKeyMasked: string;
+      simulation: boolean;
+      autoLogin: boolean;
+    };
+    yuanta: {
+      hasCredentials: boolean;
+      account: string;
+      sdkPath: string;
       simulation: boolean;
       autoLogin: boolean;
     };

@@ -1,8 +1,8 @@
 import type {
+  AccountProvider,
   BrokerOption,
   History,
   ProviderMode,
-  ProviderName,
   RawCash,
   RawStock,
   Snapshot,
@@ -77,8 +77,8 @@ export const api = {
   setTargets: (targets: { stock: number; cash: number }) =>
     request<Snapshot>('/api/targets', json(targets, 'POST')),
 
-  syncPlan: (provider: ProviderName) => request<SyncPlan>(`/api/sync/${provider}/plan`),
-  syncApply: (provider: ProviderName, symbols: string[], importDividends: boolean) =>
+  syncPlan: (provider: AccountProvider) => request<SyncPlan>(`/api/sync/${provider}/plan`),
+  syncApply: (provider: AccountProvider, symbols: string[], importDividends: boolean) =>
     request<Snapshot>(
       `/api/sync/${provider}/apply`,
       json({ symbols, importDividends }, 'POST'),
@@ -107,7 +107,19 @@ export const api = {
       json(payload, 'POST'),
     ),
 
-  logoutProvider: (name: ProviderName) =>
+  loginYuanta: (payload: {
+    account?: string;
+    password?: string;
+    sdkPath?: string;
+    simulation?: boolean;
+    save?: boolean;
+  }) =>
+    request<{ ok: boolean; message: string }>(
+      '/api/providers/yuanta/login',
+      json(payload, 'POST'),
+    ),
+
+  logoutProvider: (name: AccountProvider) =>
     request<{ ok: boolean }>(`/api/providers/${name}/logout`, { method: 'POST' }),
 
   createStock: (s: Partial<RawStock>) => request<Snapshot>('/api/stocks', json(s, 'POST')),

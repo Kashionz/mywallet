@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import * as Tabs from 'radix-ui/tabs';
 import { api } from '../api';
-import type { ProviderMode, ProviderName, ProviderStatus, StatusResponse } from '../types';
+import type {
+  AccountProvider,
+  ProviderMode,
+  ProviderStatus,
+  StatusResponse,
+} from '../types';
 import { intervalLabel } from '../format';
 import { THEMES, applyTheme, loadTheme, saveTheme } from '../theme';
 import { getAutostart, setAutostart } from '../tauri';
@@ -56,7 +61,7 @@ function StatusRows({ p }: { p?: ProviderStatus }) {
 export default function SettingsModal({ onClose, onChanged }: Props) {
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [section, setSection] = useState<string>('connection');
-  const [tab, setTab] = useState<ProviderName>('fubon');
+  const [tab, setTab] = useState<AccountProvider>('sinopac');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [theme, setTheme] = useState(loadTheme);
@@ -74,6 +79,11 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
   const [secretKey, setSecretKey] = useState('');
   const [simulation, setSimulation] = useState(false);
 
+  // 元大（僅帳務）
+  const [yAccount, setYAccount] = useState('');
+  const [yPassword, setYPassword] = useState('');
+  const [ySdkPath, setYSdkPath] = useState('');
+
   const [save, setSave] = useState(true);
 
   const reload = async () => {
@@ -83,6 +93,8 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
       setAccountId(s.settings.fubon.accountId);
       setCertPath(s.settings.fubon.certPath);
       setSimulation(s.settings.sinopac.simulation);
+      setYAccount(s.settings.yuanta.account);
+      setYSdkPath(s.settings.yuanta.sdkPath);
       setIntervalSeconds(s.settings.refreshSeconds);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '讀取狀態失敗' });
@@ -145,7 +157,14 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
     setMsg({ kind: 'info', text: '連線中，可能需要幾秒…' });
     try {
       const r =
-        tab === 'fubon'
+        tab === 'yuanta'
+          ? await api.loginYuanta({
+              account: yAccount,
+              password: yPassword || undefined,
+              sdkPath: ySdkPath,
+              save,
+            })
+          : tab === 'fubon'
           ? await api.loginFubon({
               accountId,
               password: password || undefined,
@@ -162,6 +181,7 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
       setMsg({ kind: r.ok ? 'ok' : 'err', text: r.message });
       setPassword('');
       setSecretKey('');
+      setYPassword('');
       await reload();
       onChanged();
     } catch (e) {
@@ -273,26 +293,61 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
           </div>
 
           <div className="seg-toggle" style={{ width: '100%', marginBottom: 14 }}>
-            {(['fubon', 'sinopac'] as ProviderName[]).map((name) => {
-              const st = status?.providers[name];
+            {(
+              [
+                { code: 'sinopac', label: '永豐' },
+                { code: 'yuanta', label: '元大' },
+                { code: 'fubon', label: '富邦' },
+              ] as { code: AccountProvider; label: string }[]
+            ).map(({ code, label }) => {
+              const st = status?.providers[code];
               return (
                 <button
-                  key={name}
-                  className={tab === name ? 'on' : ''}
+                  key={code}
+                  className={tab === code ? 'on' : ''}
                   style={{ flex: 1 }}
-                  aria-pressed={tab === name}
-                  onClick={() => setTab(name)}
+                  aria-pressed={tab === code}
+                  onClick={() => setTab(code)}
                 >
                   <span
                     className={`dot ${st?.logged_in ? 'live' : st?.sdk_installed ? 'warn' : 'off'}`}
                   />
-                  {name === 'fubon' ? '富邦新一代' : '永豐 Shioaji'}
+                  {label}
                 </button>
               );
             })}
           </div>
 
-          {tab === 'fubon' ? (
+          {tab === 'yuanta' ? (
+            <>
+              <StatusRows p={status?.providers.yuanta} />
+              <div className="notice info">
+                元大只用於帳務查詢（庫存、餘額），不取行情也不下單。需先安裝 .NET 8 與
+                pythonnet，並完成元大的 API 簽署、測試上傳與營業員開通。
+              </div>
+              <div className="field">
+                <label>帳號（S + 分公司代號 4 碼 + 帳號 7 碼）</label>
+                <input
+                  value={yAccount}
+                  onChange={(e) => setYAccount(e.target.value.toUpperCase())}
+                  placeholder="S12340000001"
+                />
+              </div>
+              <div className="field">
+                <label>密碼（留空則沿用已存的密碼）</label>
+                <input
+                  type="password"
+                  value={yPassword}
+                  onChange={(e) => setYPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+              <div className="field">
+                <label>SDK 目錄（需含 YuantaSparkAPI.dll）</label>
+                <input value={ySdkPath} onChange={(e) => setYSdkPath(e.target.value)} />
+              </div>
+            </>
+          ) : tab === 'fubon' ? (
             <>
               <StatusRows p={status?.providers.fubon} />
               <div className="field">
