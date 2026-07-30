@@ -1,0 +1,28 @@
+/**
+ * 介面偏好設定（存這台電腦，不寫進 config.ini）。
+ *
+ * 主題色系在 theme.ts 自己管，這裡放其他顯示相關的開關。
+ */
+
+const KEY_DIVIDENDS = 'mywallet.includeDividends';
+
+function read(key: string, fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+}
+
+function write(key: string, value: boolean): void {
+  try {
+    localStorage.setItem(key, value ? '1' : '0');
+  } catch {
+    /* WebView 停用儲存時忽略 */
+  }
+}
+
+/** 損益是否含已領股利。預設不含，與券商對帳單的呈現一致。 */
+export const loadIncludeDividends = (): boolean => read(KEY_DIVIDENDS, false);
+export const saveIncludeDividends = (value: boolean): void => write(KEY_DIVIDENDS, value);

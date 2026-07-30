@@ -1,7 +1,22 @@
 import type { Totals } from '../types';
 import { money, pct, signed, trendClass } from '../format';
 
-export default function SummaryCards({ t }: { t: Totals }) {
+interface Props {
+  t: Totals;
+  /** 損益是否含已領股利 */
+  withDividends: boolean;
+}
+
+export default function SummaryCards({ t, withDividends }: Props) {
+  // 含息模式下，主要顯示的是含息損益，未實現退到後面那張卡
+  const primary = withDividends
+    ? { label: '含息損益', value: t.totalPl, pct: t.totalPlPct }
+    : { label: '未實現損益', value: t.unrealized, pct: t.unrealizedPct };
+
+  const secondary = withDividends
+    ? { label: '未實現損益', value: t.unrealized, pct: t.unrealizedPct }
+    : { label: '含息總報酬', value: t.totalPl, pct: t.totalPlPct };
+
   return (
     <div className="cards">
       <div className="card">
@@ -11,12 +26,21 @@ export default function SummaryCards({ t }: { t: Totals }) {
       </div>
 
       <div className="card">
-        <div className="k">未實現損益</div>
-        <div className={`v ${trendClass(t.unrealized)}`}>{signed(t.unrealized)}</div>
+        <div className="k">{primary.label}</div>
+        <div className={`v ${trendClass(primary.value)}`}>{signed(primary.value)}</div>
         <div className="s">
-          <span className={trendClass(t.unrealized)}>{pct(t.unrealizedPct)}</span>
-          {' · 扣費後 '}
-          <span className={trendClass(t.netUnrealized)}>{signed(t.netUnrealized)}</span>
+          <span className={trendClass(primary.pct)}>{pct(primary.pct)}</span>
+          {withDividends ? (
+            <>
+              {' · 其中股利 '}
+              {money(t.dividends)}
+            </>
+          ) : (
+            <>
+              {' · 扣費後 '}
+              <span className={trendClass(t.netUnrealized)}>{signed(t.netUnrealized)}</span>
+            </>
+          )}
         </div>
       </div>
 
@@ -27,9 +51,15 @@ export default function SummaryCards({ t }: { t: Totals }) {
       </div>
 
       <div className="card">
-        <div className="k">含息總報酬</div>
-        <div className={`v ${trendClass(t.totalPl)}`}>{signed(t.totalPl)}</div>
-        <div className="s">已領股利 {money(t.dividends)}</div>
+        <div className="k">{secondary.label}</div>
+        <div className={`v ${trendClass(secondary.value)}`}>{signed(secondary.value)}</div>
+        <div className="s">
+          {withDividends ? (
+            <span className={trendClass(secondary.pct)}>{pct(secondary.pct)}</span>
+          ) : (
+            <>已領股利 {money(t.dividends)}</>
+          )}
+        </div>
       </div>
 
       <div className="card">

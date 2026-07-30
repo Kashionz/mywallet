@@ -4,11 +4,13 @@ import { money, pct, price, sheetLabel, signed, trendClass } from '../format';
 interface Props {
   rows: StockRow[];
   total: number;
+  /** 損益是否含已領股利 */
+  withDividends: boolean;
   onEdit: (row: StockRow) => void;
   onDelete: (row: StockRow) => void;
 }
 
-export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
+export default function StockTable({ rows, total, withDividends, onEdit, onDelete }: Props) {
   if (rows.length === 0) {
     return <div className="empty">還沒有任何持股，點右上角「新增持股」開始建立。</div>;
   }
@@ -23,7 +25,7 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
           <th>現價</th>
           <th>漲跌</th>
           <th>市值</th>
-          <th>未實現</th>
+          <th>{withDividends ? '含息損益' : '未實現'}</th>
           <th>報酬率</th>
           <th style={{ width: 70 }} />
         </tr>
@@ -59,11 +61,22 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
               <div style={{ fontSize: 10.5, opacity: 0.8 }}>{pct(r.changePercent)}</div>
             </td>
             <td>{money(r.marketValue)}</td>
-            <td className={trendClass(r.unrealized)}>{signed(r.unrealized)}</td>
-            <td className={trendClass(r.unrealizedPct)}>
-              {pct(r.unrealizedPct)}
+            <td className={trendClass(withDividends ? r.totalPl : r.unrealized)}>
+              {signed(withDividends ? r.totalPl : r.unrealized)}
               {r.dividends > 0 && (
-                <div style={{ fontSize: 10.5, opacity: 0.8 }}>含息 {pct(r.totalPlPct)}</div>
+                <div style={{ fontSize: 10.5, opacity: 0.75 }}>
+                  {withDividends
+                    ? `未實現 ${signed(r.unrealized)}`
+                    : `含息 ${signed(r.totalPl)}`}
+                </div>
+              )}
+            </td>
+            <td className={trendClass(withDividends ? r.totalPlPct : r.unrealizedPct)}>
+              {pct(withDividends ? r.totalPlPct : r.unrealizedPct)}
+              {r.dividends > 0 && (
+                <div style={{ fontSize: 10.5, opacity: 0.75 }}>
+                  {withDividends ? `未實現 ${pct(r.unrealizedPct)}` : `含息 ${pct(r.totalPlPct)}`}
+                </div>
               )}
             </td>
             <td>

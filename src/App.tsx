@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import type { CashRow, Snapshot, StockRow } from './types';
 import { intervalLabel, money, timeAgo } from './format';
+import { loadIncludeDividends, saveIncludeDividends } from './prefs';
 import SummaryCards from './components/SummaryCards';
 import AllocationDonut from './components/AllocationDonut';
 import StockTable from './components/StockTable';
@@ -30,6 +31,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(0);
   const [mode, setMode] = useState<'class' | 'holding'>('class');
+  const [withDividends, setWithDividends] = useState(loadIncludeDividends);
   const [modal, setModal] = useState<Pending>(null);
   const timer = useRef<number | null>(null);
 
@@ -128,6 +130,31 @@ export default function App() {
           <div className="value">{money(totals?.total ?? 0)}</div>
         </div>
 
+        <div
+          className="seg-toggle"
+          role="radiogroup"
+          aria-label="損益是否含已領股利"
+          title="切換損益是否計入已領股利"
+        >
+          {[
+            { on: false, label: '不含息' },
+            { on: true, label: '含息' },
+          ].map((opt) => (
+            <button
+              key={opt.label}
+              role="radio"
+              aria-checked={withDividends === opt.on}
+              className={withDividends === opt.on ? 'on' : ''}
+              onClick={() => {
+                setWithDividends(opt.on);
+                saveIncludeDividends(opt.on);
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
         <span className="pill" title={conn?.message ?? ''}>
           <span className={`dot ${dotClass}`} />
           {connLabel}
@@ -165,7 +192,7 @@ export default function App() {
           </div>
         )}
 
-        {totals && <SummaryCards t={totals} />}
+        {totals && <SummaryCards t={totals} withDividends={withDividends} />}
 
         <HistoryChart version={Math.floor(updatedAt)} />
 
@@ -203,6 +230,7 @@ export default function App() {
             <StockTable
               rows={snap?.stocks ?? []}
               total={totals?.total ?? 0}
+              withDividends={withDividends}
               onEdit={(row) => setModal({ kind: 'stock', row })}
               onDelete={(row) =>
                 ask('刪除持股', `確定要刪除「${row.name} ${row.symbol}」嗎？此動作無法復原。`, async () => {
