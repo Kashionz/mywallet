@@ -5,6 +5,7 @@ import { money, pctParen, signed, trendClass } from './format';
 import { loadPage, loadSidebarCollapsed, savePage, saveSidebarCollapsed } from './prefs';
 import Sidebar from './components/Sidebar';
 import SummaryCards from './components/SummaryCards';
+import HoldingsBrief from './components/HoldingsBrief';
 import AllocationDonut from './components/AllocationDonut';
 import StockTable from './components/StockTable';
 import CashTable from './components/CashTable';
@@ -129,6 +130,19 @@ export default function App() {
         : snap.holdingAllocation
     : [];
 
+  // 現金頁的幣別小計。同一幣別可能散在好幾家銀行，這裡併回去看總部位。
+  const currencyTotals = Object.values(
+    (snap?.cash ?? []).reduce<Record<string, { currency: string; amount: number; rate: number }>>(
+      (acc, c) => {
+        const hit = acc[c.currency] ?? { currency: c.currency, amount: 0, rate: c.rate };
+        hit.amount += c.amount;
+        acc[c.currency] = hit;
+        return acc;
+      },
+      {},
+    ),
+  ).sort((a, b) => (a.currency === 'TWD' ? -1 : b.currency === 'TWD' ? 1 : 0));
+
   const ask = (title: string, body: string, run: () => Promise<void>) =>
     setModal({ kind: 'confirm', title, body, run });
 
@@ -178,27 +192,51 @@ export default function App() {
           <>
             {totals && <SummaryCards t={totals} />}
 
-            <section className="glass panel panel-donut">
-              <div className="panel-head">
-                <h2>資產配置</h2>
-                <span className="grow" />
-                <div className="seg-toggle">
-                  <button className={mode === 'class' ? 'on' : ''} onClick={() => setMode('class')}>
-                    類別
-                  </button>
-                  <button
-                    className={mode === 'holding' ? 'on' : ''}
-                    onClick={() => setMode('holding')}
-                  >
-                    個別
-                  </button>
-                  <button className={mode === 'broker' ? 'on' : ''} onClick={() => setMode('broker')}>
-                    券商
-                  </button>
+            {/* 儀表板：一頁看完全局，細節各自留在對應的分頁 */}
+            <div className="grid-2">
+              <section className="glass panel">
+                <div className="panel-head">
+                  <h2>資產配置</h2>
+                  <span className="grow" />
+                  <div className="seg-toggle">
+                    <button className={mode === 'class' ? 'on' : ''} onClick={() => setMode('class')}>
+                      類別
+                    </button>
+                    <button
+                      className={mode === 'holding' ? 'on' : ''}
+                      onClick={() => setMode('holding')}
+                    >
+                      個別
+                    </button>
+                    <button
+                      className={mode === 'broker' ? 'on' : ''}
+                      onClick={() => setMode('broker')}
+                    >
+                      券商
+                    </button>
+                  </div>
                 </div>
-              </div>
-              <AllocationDonut slices={slices} total={totals?.total ?? 0} />
-            </section>
+                <AllocationDonut slices={slices} total={totals?.total ?? 0} />
+              </section>
+
+              <HistoryChart version={Math.floor(updatedAt)} compact />
+            </div>
+
+            <div className="grid-2 even">
+              <HoldingsBrief
+                rows={snap?.stocks ?? []}
+                total={totals?.total ?? 0}
+                onOpen={() => goto('stocks')}
+              />
+
+              {snap && (
+                <RebalancePanel
+                  rebalance={snap.rebalance}
+                  onEdit={() => setModal({ kind: 'targets' })}
+                  compact
+                />
+              )}
+            </div>
           </>
         )}
 
@@ -281,6 +319,30 @@ export default function App() {
                 })
               }
             />
+
+            {totals && (snap?.cash.length ?? 0) > 0 && (
+              <dl className="stat-strip">
+                <div>
+                  <dt>合計 TWD</dt>
+                  <dd>{money(totals.cashTwd)}</dd>
+                </div>
+                {currencyTotals.map((c) => (
+                  <div key={c.currency}>
+                    <dt>
+                      {c.currency}
+                      {c.currency !== 'TWD' && ` · ${c.rate.toFixed(3)}`}
+                    </dt>
+                    <dd>{money(c.amount)}</dd>
+                  </div>
+                ))}
+                <div>
+                  <dt>佔總資產</dt>
+                  <dd>
+                    {totals.total > 0 ? ((totals.cashTwd / totals.total) * 100).toFixed(1) : '0.0'}%
+                  </dd>
+                </div>
+              </dl>
+            )}
           </section>
         )}
 

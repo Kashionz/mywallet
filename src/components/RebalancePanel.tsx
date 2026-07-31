@@ -4,6 +4,8 @@ import { money, pct } from '../format';
 interface Props {
   rebalance: Rebalance;
   onEdit: () => void;
+  /** 總覽的半寬格子用：每列改成堆疊排版，橫排會擠不下 */
+  compact?: boolean;
 }
 
 const ACTION_LABEL = {
@@ -12,7 +14,7 @@ const ACTION_LABEL = {
   hold: '已達標',
 } as const;
 
-export default function RebalancePanel({ rebalance, onEdit }: Props) {
+export default function RebalancePanel({ rebalance, onEdit, compact = false }: Props) {
   if (!rebalance.enabled) {
     return (
       <section className="glass panel">
@@ -42,7 +44,7 @@ export default function RebalancePanel({ rebalance, onEdit }: Props) {
         </button>
       </div>
 
-      <div className="targets">
+      <div className={`targets${compact ? ' compact' : ''}`}>
         {rebalance.rows.map((r) => (
           <div className="target-row" key={r.key}>
             <div className="target-label">

@@ -639,14 +639,37 @@ button {
 
 .grid-2 {
   display: grid;
-  grid-template-columns: 340px 1fr;
+  grid-template-columns: 380px minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
+}
+
+/* 兩邊等寬的版本，給總覽下半排用 */
+.grid-2.even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* 同一排的面板高度對齊，不然右邊比左邊矮一截會很明顯 */
+.grid-2 > * {
+  margin-bottom: 0;
+}
+
+.grid-2 {
+  margin-bottom: 16px;
 }
 
 @media (max-width: 1120px) {
-  .grid-2 {
+  .grid-2,
+  .grid-2.even {
     grid-template-columns: 1fr;
+  }
+
+  .grid-2 > * {
+    margin-bottom: 16px;
+  }
+
+  .grid-2 {
+    margin-bottom: 0;
   }
 }
 
@@ -957,6 +980,95 @@ tr:hover .row-actions {
   font-size: 12.5px;
 }
 
+/* ---------- 總覽的持股概覽 ---------- */
+
+.brief {
+  display: flex;
+  flex-direction: column;
+}
+
+.brief-row {
+  display: grid;
+  grid-template-columns: minmax(88px, 1.1fr) minmax(40px, 0.9fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 2px;
+  border-bottom: 1px solid rgba(60, 60, 67, 0.06);
+  font-size: 12.5px;
+}
+
+.brief-row:last-child {
+  border-bottom: none;
+}
+
+.brief-name {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.brief-name .n {
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brief-name .c {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+  letter-spacing: 0.3px;
+}
+
+.brief-bar {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(120, 120, 128, 0.15);
+  overflow: hidden;
+}
+
+.brief-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+}
+
+.brief-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.brief-value .v {
+  display: block;
+  font-weight: 550;
+}
+
+.brief-value .p {
+  display: block;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  margin-top: 1px;
+}
+
+.brief-pl {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  white-space: nowrap;
+  min-width: 116px;
+}
+
+.brief-more {
+  padding: 9px 2px 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
 /* ---------- 展開的批次明細 ---------- */
 
 .sym-row {
@@ -1257,6 +1369,31 @@ tr:hover .row-actions {
 
 .target-row:last-child {
   border-bottom: none;
+}
+
+/* 半寬格子放不下四個橫排欄位（最小要 592px），改成堆疊：
+   標題與金額同一列，長條與動作各自佔滿一列。 */
+.targets.compact .target-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 9px 12px;
+  padding: 12px 4px;
+}
+
+.targets.compact .target-label {
+  grid-area: 1 / 1;
+}
+
+.targets.compact .target-amounts {
+  grid-area: 1 / 2;
+}
+
+.targets.compact .target-bar {
+  grid-area: 2 / 1 / 3 / 3;
+}
+
+.targets.compact .target-action {
+  grid-area: 3 / 1 / 4 / 3;
+  justify-content: flex-start;
 }
 
 .target-label {

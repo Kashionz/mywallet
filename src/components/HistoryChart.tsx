@@ -18,6 +18,8 @@ const PAD = { top: 14, right: 8, bottom: 22, left: 8 };
 interface Props {
   /** 每次抓到新快照就換一次，用來觸發重新載入 */
   version: number;
+  /** 總覽的儀表板格子用：圖矮一點、不放區間統計，避免壓過旁邊的面板 */
+  compact?: boolean;
 }
 
 interface Datum {
@@ -27,7 +29,7 @@ interface Datum {
   cost: number | null;
 }
 
-export default function HistoryChart({ version }: Props) {
+export default function HistoryChart({ version, compact = false }: Props) {
   const [days, setDays] = useState<number>(90);
   const [data, setData] = useState<History | null>(null);
   const [err, setErr] = useState('');
@@ -185,7 +187,7 @@ export default function HistoryChart({ version }: Props) {
             ref={svgRef}
             viewBox={`0 0 ${W} ${H}`}
             width="100%"
-            height={H}
+            height={compact ? 150 : H}
             preserveAspectRatio="none"
             onMouseMove={onMove}
             onMouseLeave={() => setHover(null)}
@@ -289,7 +291,7 @@ export default function HistoryChart({ version }: Props) {
             )}
           </div>
 
-          {stats && (
+          {stats && !compact && (
             <dl className="stat-strip">
               <div>
                 <dt>區間報酬</dt>
