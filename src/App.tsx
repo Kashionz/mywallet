@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import type { CashRow, Page, Snapshot, StockRow } from './types';
-import { money, pctParen, signed, trendClass } from './format';
+import { money } from './format';
 import { loadPage, loadSidebarCollapsed, savePage, saveSidebarCollapsed } from './prefs';
 import Sidebar from './components/Sidebar';
 import SummaryCards from './components/SummaryCards';
 import HoldingsBrief from './components/HoldingsBrief';
+import BrokerBreakdown from './components/BrokerBreakdown';
+import SellEstimate from './components/SellEstimate';
+import RebalanceSim from './components/RebalanceSim';
 import AllocationDonut from './components/AllocationDonut';
 import StockTable from './components/StockTable';
 import CashTable from './components/CashTable';
@@ -266,34 +269,17 @@ export default function App() {
               }
             />
 
-            {totals && (snap?.stocks.length ?? 0) > 0 && (
-              <dl className="stat-strip">
-                <div>
-                  <dt>投入成本</dt>
-                  <dd>{money(totals.stockCostValue)}</dd>
-                </div>
-                <div>
-                  <dt>市值</dt>
-                  <dd>{money(totals.stockMarketValue)}</dd>
-                </div>
-                <div>
-                  <dt>賣出費用</dt>
-                  <dd>−{money(totals.sellCosts)}</dd>
-                </div>
-                <div>
-                  <dt>全部賣出實收</dt>
-                  <dd>{money(totals.netProceeds)}</dd>
-                </div>
-                <div>
-                  <dt>實收損益</dt>
-                  <dd className={trendClass(totals.netUnrealized)}>
-                    {signed(totals.netUnrealized)}{' '}
-                    <span className="pct-in">{pctParen(totals.netUnrealizedPct)}</span>
-                  </dd>
-                </div>
-              </dl>
-            )}
           </section>
+        )}
+
+        {page === 'stocks' && totals && (snap?.stocks.length ?? 0) > 0 && (
+          <div className="grid-2 even">
+            <BrokerBreakdown
+              rows={snap?.stocks ?? []}
+              onSync={() => setModal({ kind: 'sync' })}
+            />
+            <SellEstimate t={totals} rows={snap?.stocks ?? []} />
+          </div>
         )}
 
         {page === 'cash' && (
@@ -347,7 +333,27 @@ export default function App() {
         )}
 
         {page === 'targets' && snap && (
-          <RebalancePanel rebalance={snap.rebalance} onEdit={() => setModal({ kind: 'targets' })} />
+          <>
+            <RebalancePanel
+              rebalance={snap.rebalance}
+              onEdit={() => setModal({ kind: 'targets' })}
+            />
+
+            <div className="grid-2 even">
+              <RebalanceSim
+                rebalance={snap.rebalance}
+                stockValue={snap.totals.stockMarketValue}
+                cashTwd={snap.totals.cashTwd}
+              />
+              <section className="glass panel panel-donut">
+                <div className="panel-head">
+                  <h2>目前配置</h2>
+                  <span className="sub">實際比重</span>
+                </div>
+                <AllocationDonut slices={snap.allocation} total={snap.totals.total} />
+              </section>
+            </div>
+          </>
         )}
 
         {page === 'history' && <HistoryChart version={Math.floor(updatedAt)} />}
