@@ -201,6 +201,7 @@ cache_minutes = 30
 
 - **未實現損益卡右上的「含息」** 可切換要不要把已領股利算進報酬。預設不含，與券商對帳單一致。
 - **批次明細**列出每一批在哪家券商、幾股、成本多少、佔本檔幾成。
+- **報價**區塊寫明這檔的現價是哪家券商的即時報價、還是取不到報價時用平均成本估的。現價底下也有一行小字標同一件事 —— 這個差別會整個改變損益的意義。
 - **全部賣出試算**把手續費、證交稅算進去，給你實收淨額與實收損益 —— 帳面獲利和真正落袋的金額不一樣。
 - **成本基準線**是「股票以成本計 ＋ 現金」，跟總資產線的落差就是未實現損益。
 
@@ -218,6 +219,14 @@ cache_minutes = 30
 
 > **未標記券商的批次不會參與同步。**
 > 這是刻意的保護：如果一筆批次沒標券商，程式無法判斷它是不是該券商的部位，直接套用會被當成新增而重複計算。這種情況同步清單會標「待標記」並擋住，請先到「編輯持股」把批次標上券商。
+
+**「已無部位」** 是指這裡標了某家券商、但那家券商查不到的持股 —— 通常代表已經賣掉了。這是同步流程裡唯一會**減少**持倉的動作，所以它跟其他項目分開處理：
+
+- 預設**一個都不勾**，不會出現在建議清單裡。
+- 勾選後套用會先跳確認框，逐檔列出要刪掉多少股、哪些是整檔移除、會一併失去多少累計股利。
+- 只會拿掉**那家券商**的批次。同一檔在別家券商的部位會留著，整檔也不會消失。
+- 送出前會再跟券商核對一次，如果這時候券商又查得到了就不會刪。
+- 存檔前照樣會備份到 `backend/data/backups/`，刪錯了可以復原。
 
 ---
 
@@ -344,10 +353,13 @@ mywallet/
 │       ├── Sidebar.tsx       左側導覽欄、logo、收合
 │       ├── SummaryCards.tsx  四張摘要卡
 │       ├── AllocationDonut.tsx / HistoryChart.tsx   手繪 SVG，無圖表套件
-│       ├── StockTable.tsx    持股表、批次明細、賣出試算
+│       ├── StockTable.tsx    持股表、批次明細、報價來源、賣出試算
 │       ├── CashTable.tsx / RebalancePanel.tsx
 │       └── Modal.tsx 等      Radix Dialog 封裝
 ├── src-tauri/                Tauri 殼層：拉起後端、系統匣、開機自啟
+├── docs/
+│   └── cloud-sync-design.md  雲端同步與 Google 登入的設計文件
+├── cloud/                    雲端服務（開發中，見下方）
 └── backend/
     ├── main.py               FastAPI 路由
     ├── settings.py           config.ini 讀寫
@@ -358,12 +370,12 @@ mywallet/
     ├── yuanta_worker.py      元大 SDK 隔離在子行程（事件式 .NET SDK）
     ├── brokers.py            券商代碼正規化與能力判斷
     ├── portfolio.py          持倉存取、損益、再平衡、備份
-    ├── sync.py               庫存比對與套用（按券商）
+    ├── sync.py               庫存比對與套用（按券商）、已無部位的移除
     ├── fees.py               手續費與證交稅
     ├── history.py            每日淨值（JSONL）
     ├── fx.py                 匯率
     ├── tools/sinopac_api_test.py   永豐 API 測試流程 CLI
-    └── test_portfolio.py     53 個單元測試
+    └── test_portfolio.py     62 個單元測試
 ```
 
 ### 測試
@@ -371,9 +383,30 @@ mywallet/
 ```bat
 cd backend && python -m unittest test_portfolio -v
 npm run typecheck
+cd cloud    && python -m unittest test_auth -v
 ```
 
 想深入改程式的話，`CLAUDE.md` 有架構決策、不變條件與踩過的坑。
+
+---
+
+## 八、雲端同步（開發中）
+
+為了能從另一台電腦查看與管理，`cloud/` 是一個獨立的 FastAPI 服務，用 Google 帳號登入。
+完整設計見 [`docs/cloud-sync-design.md`](docs/cloud-sync-design.md)，部署步驟見 [`cloud/README.md`](cloud/README.md)。
+
+**目前只完成第一階段：身分**（Google 登入、單一 email 白名單、健康檢查）。持股與現金的
+同步、券商指令佇列還沒做，本機版完全不受影響。
+
+兩條不會改變的原則：
+
+> **憑證與密碼永遠不離開你自己那台電腦。** 雲端服務不安裝任何券商 SDK，
+> `config.ini` 與 `.pfx` 都不同步、不上傳。
+
+> **券商連線只能從持有憑證的機器發出。** 遠端要同步時是下一個指令到佇列，由本機
+> 執行後回報結果 —— 所以那台電腦必須開著。
+
+本機版可以用 `config.ini` 的 `[cloud] enabled = false` 完全關掉雲端功能，行為與現在一致。
 
 ---
 

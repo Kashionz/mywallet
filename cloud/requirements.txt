@@ -1,0 +1,16 @@
+# 雲端服務的相依。
+#
+# 這裡**不會**出現任何券商 SDK（fubon_neo / shioaji / pythonnet）。
+# 券商連線只能從持有憑證的那台機器發出，雲端不該有能力碰到它們。
+
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+
+# 資料庫
+sqlalchemy[asyncio]==2.0.36
+asyncpg==0.30.0
+
+# Google OAuth
+authlib==1.4.0
+httpx==0.28.1
+itsdangerous==2.2.0

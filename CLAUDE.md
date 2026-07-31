@@ -18,6 +18,10 @@ Tauri 殼層 (Rust)  ──spawn──▶  Python 後端 (FastAPI, 127.0.0.1:875
 - 後端是**唯一**的資料來源與計算處，前端只負責顯示與格式化。
 - 沒有資料庫。持倉是 `backend/data/portfolio.json`，歷史是 JSONL，設定是 `config.ini`。
 
+另外有一個**還在開發中**的第四層 `cloud/`：獨立的 FastAPI + Postgres 服務，讓使用者從別台電腦用 Google 帳號登入查看。目前只做完身分那一段，本機版完全不依賴它。設計見 `docs/cloud-sync-design.md`。
+
+改 `cloud/` 之前先讀那份文件，尤其這兩條：**雲端不安裝任何券商 SDK**（`requirements.txt` 不得出現 `fubon_neo` / `shioaji` / `pythonnet`），以及**券商連線只能從本機發出**（遠端只能下指令進佇列）。
+
 ## 常用指令
 
 ```bat
@@ -29,9 +33,10 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 cd backend && python -m unittest test_portfolio -v
+cd cloud   && python -m unittest test_auth -v      :: 雲端服務（開發中）
 ```
 
-改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` 一定要跑 Python 測試。
+改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` 一定要跑 Python 測試。動到 `cloud/` 要跑 `test_auth`（它用 SQLite，不需要 Postgres）。
 
 ---
 
@@ -58,6 +63,10 @@ cd backend && python -m unittest test_portfolio -v
 原因：同一檔股票可能分散在多家券商，而 `portfolio.json` 記的是跨券商總量。早期版本直接用券商回報的股數覆蓋，導致 009816 從 7000 股被改成 335 股。
 
 **未標記券商的 lot 一律擋住不同步**（`action = "untagged"`），因為無法判斷它是不是該券商的部位，套用會被當成新增而重複計算。
+
+**移除走獨立的參數。** `local-only`（本地標了這家、券商查不到）是唯一會減少持倉的路徑，所以它用 `apply_plan(remove_symbols=...)`，不跟 `symbols` 共用。就算前端把整份 `actionable` 送回來也刪不掉任何東西。四道保險：不進 `recommended`、與 `symbols` 衝突時以不刪為準、套用當下券商又查得到就不刪、有未標記批次就整檔改標 `untagged`（因為 apply 反正會略過，給勾選框只會讓人以為刪掉了）。
+
+沒有 API 的券商連 `apply_plan` 都會 `raise ValueError` —— 國泰、凱基不該有任何自動路徑碰到它們的 lot。
 
 ### 4. 憑證密碼用本機驗證，不要試登入
 
@@ -95,6 +104,8 @@ def account_client(name: str):
 行情走 `MarketDataHub`，帳務走 `account_client()`。把元大塞進 hub 會壞事。
 
 沒有 API 的券商（國泰、凱基…）一樣可以標在 lot 上，只是靠手動維護。`brokers.py` 對認不出的名稱**原樣保留**，不要「清理」掉。
+
+元大在 `API_PROVIDERS` 裡（程式碼就緒），但帳號的 API 登入目前是壞的，見下面「元大登入」。
 
 ---
 
@@ -212,6 +223,33 @@ return {"ok": ok, "message": msg, **HUB.status()}   # 錯，message 會被 hub �
 
 機器層級的 `NODE_ENV=production` 讓 `npm install` 略過 devDependencies，tauri CLI / vite / typescript 全沒了。根目錄 `.npmrc` 寫 `include=dev` 蓋掉，**不要刪**。
 
+### 永豐的 ex_dividends 是累計數，日期是買進日
+
+**做股利功能前一定要先知道這件事。** `list_position_detail` 的每筆明細都有 `ex_dividends`，看起來像配息紀錄，其實是**這批持股至今的累計除息**；而同一列的 `date` 是**買進日期**，不是除息日。
+
+拿它去畫「配息月份分佈」的話，畫出來的其實是買進月份分佈；年度彙總也會把多年份的股利全算進買進那一年。**這個坑我踩過一次**，做出來的圖表看起來很正常，數字卻是錯的。
+
+正確做法是把這種列標成「累計、無日期」，不要塞進任何年度或月份，只計入個股彙總與總計 —— 硬湊一個「未知」分組只會產生一根沒有標籤的柱子，還讓人以為那是某段真實期間。
+
+順帶一提，這也表示**已賣出部位的股利查不到**（明細掛在現有持股上）。這是資料來源的限制，不是程式的問題，UI 上要講出來。
+
+`positions()` 目前只取了 `ex_dividends` 一個欄位，但那包明細其實還有 `date`（買進日）／`price`／`quantity`／`fee`／`pnl` —— 要做交易紀錄回填的話，資料就在那裡。
+
+### 券商欄位名沒有文件，所以用候選鍵
+
+`fubon_client.py` 的 `_pick_num` / `_pick_str` 是候選鍵逐一嘗試。兩個規則：
+
+- 金額類欄位要小心「第一個候選鍵是 0」的情況。券商可能同時有 `ex_dividends: 0` 與 `dividend_amount: 500`，取到 0 就會把整筆當成沒有值而靜靜丟掉。
+- 對不上的整筆丟進 `unmapped` 並且**顯示在畫面上**。寧可讓使用者看到「有 3 筆沒被計入」，也不要默默少算。
+
+### 元大登入：錯誤是用空的 strIndex 回來的
+
+`yuanta_worker.py` 的 `_on_response` 有三種輸入：`intMark == 0` 是系統訊息；`intMark != 0` 且 `strIndex` 有值是查詢結果；**`intMark != 0` 但 `strIndex` 是空的，那是錯誤字串**（登入失敗就走這條，`dwIndex=100000`）。
+
+早期版本把第三種直接 `return` 丟掉，於是使用者只會看到「Login 逾時（20 秒）」，看不到真正的原因。現在會即時回報並提早結束。
+
+2026/07 的實況：帳號本身可正常登入（SDK log 有 16 次 `Login SendSuccess: True`），但 07/31 上午營業員異動後開始 `LoginPfx Msg:Login Failed`。憑證序號、有效期、帳號格式、密碼都查過沒問題，是元大伺服器端的狀態。SDK 自己的 log 在 `C:\Yuanta\YuantaSparkAPI\Log\`，**排查登入問題先看那裡**，裡面的 TrackNo 可以讓元大追伺服器紀錄。
+
 ### 永豐流量限制
 
 `snapshots` 是請求式查詢且有每日上限，官方不建議高頻輪詢。走永豐時最短間隔夾在 15 秒，且所有持股併成單一請求。不要為了「即時」把間隔調小。
@@ -233,9 +271,10 @@ return {"ok": ok, "message": msg, **HUB.status()}   # 錯，message 會被 hub �
 
 ## 還沒做的事
 
-- **已實現損益**：富邦與永豐都有 `realized_gains_and_loses`，尚未接。
-- **交割款提醒**：兩家都有 `query_settlement`，做成 T+2 應收付提醒。
-- **股利明細**：目前只有一個累計數字，拆成明細才能算殖利率與配息月份分佈。
+- **已實現損益與股利**：做過一版又整個拿掉了（2026/07）。拿掉的原因不是程式有問題，是**資料撐不起一個分頁** —— 富邦沒有股利 API，永豐只給累計數且沒有除息日（見上面那個坑），實際跑出來只有 3 檔、一個沒有時間軸的總額，畫面上大半篇幅在解釋數字為什麼不完整。
+  要重做的話，先確認資料源夠不夠：富邦的 `accounting.realized_gains_and_loses` 是存在且可呼叫的（回傳 0 筆代表區間內沒平倉），永豐是 `list_profit_loss`；股利則需要另尋來源。元大的 `GetHisRealizedGainLoss` 也在 SDK 裡，但登入還是壞的。
+- **交割款提醒**：兩家都有 `query_settlement`（元大是 `GetStkTransactionOutlay`），做成 T+2 應收付提醒。`bank_remain` / `account_balance` 目前只取了餘額一個數字，其他交割欄位都丟掉了。
 - **交易紀錄**（買賣日期與價格）：資料模型最大的缺口。有了它才能算持有天數、年化報酬與真正的加權平均成本。工作量也最大。
-- **元大 API 權限**：帳號的 `0112` 尚未開通，程式碼這端已就緒，等營業員開權限。
+  值得注意的是永豐的 `list_position_detail` **已經**回傳每批的買進日期、成交價與費用，只是 `positions()` 目前只取了 `ex_dividends`。要做半自動回填的話，資料就在那裡。
+- **元大 API**：登入目前是壞的（見上面「元大登入」），不是程式問題。修好之後 `YuantaClient` 可以再補 `GetUserPermission`（直接查權限，不用再猜 `0112`）與 `GetHisRealizedGainLoss`。
 - **WebSocket 推播**：`fubon_client.py` 保留了 `sdk.marketdata.websocket_client.stock`，可改寫成訂閱式取代輪詢。

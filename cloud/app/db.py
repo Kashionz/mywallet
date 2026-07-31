@@ -1,0 +1,65 @@
+"""資料庫連線。
+
+Postgres 是正式環境；SQLite 只給沙盒／單元測試用，靠 models.py 的 JSON variant
+支援。兩邊共用同一份 SQLAlchemy 模型，schema 不會分岔。
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+
+from .config import get_settings
+from .models import Base
+
+_engine: AsyncEngine | None = None
+_session_factory: async_sessionmaker[AsyncSession] | None = None
+
+
+def engine() -> AsyncEngine:
+    global _engine
+    if _engine is None:
+        url = get_settings().normalized_database_url
+        if not url:
+            raise RuntimeError("DATABASE_URL 未設定")
+
+        # SQLite 用 NullPool，給它連線池參數會直接 TypeError
+        opts: dict[str, object] = {"echo": False}
+        if not url.startswith("sqlite"):
+            # 單人使用，連線數壓低就好；Fly.io 的 Postgres 上限不高
+            opts.update(pool_size=5, max_overflow=5, pool_pre_ping=True)
+
+        _engine = create_async_engine(url, **opts)
+    return _engine
+
+
+def session_factory() -> async_sessionmaker[AsyncSession]:
+    global _session_factory
+    if _session_factory is None:
+        _session_factory = async_sessionmaker(engine(), expire_on_commit=False)
+    return _session_factory
+
+
+async def get_session() -> AsyncIterator[AsyncSession]:
+    """FastAPI 的 dependency。"""
+    async with session_factory()() as session:
+        yield session
+
+
+async def create_all() -> None:
+    """建表。
+
+    單人自用的規模用 `create_all` 就夠了，不引進 Alembic —— 多一套遷移工具
+    要維護，而這個 schema 不會頻繁變動。真的要改欄位時再手寫 SQL。
+    """
+    async with engine().begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+
+async def dispose() -> None:
+    global _engine, _session_factory
+    if _engine is not None:
+        await _engine.dispose()
+    _engine = None
+    _session_factory = None

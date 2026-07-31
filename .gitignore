@@ -23,6 +23,12 @@ backend/data/backups/
 # 券商 SDK（元大 SPARK 自帶完整 .NET runtime，上百 MB，不進版控）
 backend/vendor/
 
+# 雲端服務的機密：OAuth client secret、session 簽章金鑰、資料庫連線字串
+cloud/.env
+cloud/*.db
+cloud/.fly/
+
 # 但範本要進版控
 !backend/config.example.ini
 !backend/data/portfolio.example.json
+!cloud/.env.example
