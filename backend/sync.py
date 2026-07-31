@@ -8,6 +8,10 @@
 
 未標記券商的批次（broker 為空）視為「來源不明」，一律不參與同步，並且會提醒使用者
 先去標記 —— 否則券商回報的部位會被當成新增，造成重複計算。
+
+`local-only`（本地標了這家券商、但券商查不到）是**唯一會減少持倉的路徑**，所以它走
+獨立的參數 `remove_symbols`，不跟 add/update 共用 `symbols`。這樣即使前端把整份
+`actionable` 送回來，也不可能誤刪任何東西。
 """
 
 from __future__ import annotations
@@ -105,20 +109,36 @@ def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]
     for symbol, s in local.items():
         if symbol in seen:
             continue
-        mine, _, _ = _split_lots(s, provider)
+        mine, untagged, others = _split_lots(s, provider)
         if not mine:
             continue  # 這檔跟這家券商無關，不必出現在清單裡
         shares, avg = _summarize(mine)
+        other_shares, _ = _summarize(others)
+        untagged_shares, _ = _summarize(untagged)
+        base = {
+            "symbol": symbol,
+            "name": s.get("name") or symbol,
+            "local": {"shares": shares, "avgCost": round(avg, 4)},
+            "broker": None,
+            "otherShares": other_shares,
+            "untaggedShares": untagged_shares,
+            "dividends": None,
+        }
+
+        # 有未標記批次時 apply 會直接略過，所以這裡就標成待標記，不要給一個
+        # 勾了也不會發生任何事的選項
+        if untagged:
+            items.append({**base, "action": "untagged"})
+            continue
+
         items.append(
             {
-                "symbol": symbol,
-                "name": s.get("name") or symbol,
+                **base,
                 "action": "local-only",
-                "local": {"shares": shares, "avgCost": round(avg, 4)},
-                "broker": None,
-                "otherShares": 0.0,
-                "untaggedShares": 0.0,
-                "dividends": None,
+                # 移除這家券商的批次之後，整檔會不會空掉（空了就會連同股票一起刪）
+                "removesStock": not others,
+                # 整檔一起刪的話，這個累計股利數字也會跟著消失，要讓使用者看到
+                "stockDividends": float(s.get("dividends") or 0),
             }
         )
 
@@ -130,6 +150,9 @@ def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]
         counts[it["action"]] = counts.get(it["action"], 0) + 1
 
     actionable = [it["symbol"] for it in items if it["action"] in ("add", "update")]
+    # local-only 刻意不放進 actionable / recommended：它走獨立的移除流程，
+    # 預設一個都不勾，必須使用者自己選並二次確認。
+    removable = [it["symbol"] for it in items if it["action"] == "local-only"]
     return {
         "provider": provider,
         "providerLabel": brokers.label(provider),
@@ -137,6 +160,7 @@ def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]
         "counts": counts,
         "actionable": actionable,
         "recommended": actionable,
+        "removable": removable,
         "needsTagging": [it["symbol"] for it in items if it["action"] == "untagged"],
     }
 
@@ -146,17 +170,28 @@ def apply_plan(
     symbols: list[str],
     provider: str,
     import_dividends: bool = False,
+    remove_symbols: list[str] | None = None,
 ) -> dict[str, Any]:
     """把選定的代碼套用成本地持倉，只替換該券商的批次。
 
     券商只提供加權平均成本，所以該券商的批次會收合成單一筆；其他券商與未標記的
     批次原樣保留。
+
+    `remove_symbols` 是獨立的移除清單（對應 plan 的 `local-only`），只會拿掉該券商的
+    批次。跟 `symbols` 重疊的一律忽略移除，以新增／更新為準。
     """
     provider = brokers.normalize(provider)
+    if not brokers.has_api(provider):
+        raise ValueError(f"{brokers.label(provider)} 沒有 API，不能自動同步")
+
     wanted = {str(s) for s in symbols}
     by_symbol = {str(p.get("symbol")): p for p in positions if p.get("symbol")}
+    # 同一檔不可能既要更新又要移除；真的同時出現時以「不刪」為安全側。
+    # 也再擋一次「券商這次查得到」的情況 —— plan 是稍早算的，中間可能已經變了。
+    to_remove = {str(s) for s in (remove_symbols or [])} - wanted - set(by_symbol)
     changed: list[str] = []
     skipped: list[str] = []
+    removed: list[dict[str, Any]] = []
 
     def mutate(data: dict[str, Any]) -> None:
         stocks: list[dict[str, Any]] = data.setdefault("stocks", [])
@@ -212,5 +247,47 @@ def apply_plan(
 
             changed.append(symbol)
 
+        # ── 移除：只拿掉「這家券商」的批次 ───────────────────────────
+        # 券商查不到但本地有，通常代表已賣出。其他券商與未標記的批次一律保留。
+        emptied: list[int] = []
+        for symbol in sorted(to_remove):
+            i = index.get(symbol)
+            if i is None:
+                continue
+            target = stocks[i]
+            mine, untagged, others = _split_lots(target, provider)
+            if not mine:
+                continue  # 沒有這家券商的批次，沒什麼好刪的
+
+            # 未標記批次可能就是這家的部位，判斷不了就別動（與新增路徑同一條規則）
+            if untagged:
+                skipped.append(symbol)
+                continue
+
+            shares, avg = _summarize(mine)
+            target["lots"] = others
+            entry = {
+                "symbol": symbol,
+                "name": target.get("name") or symbol,
+                "shares": shares,
+                "avgCost": round(avg, 4),
+                "removedStock": False,
+            }
+            if not others:
+                # 這家券商是唯一持有者 → 整檔移除，累計股利也會一併消失
+                entry["removedStock"] = True
+                entry["dividends"] = float(target.get("dividends") or 0)
+                emptied.append(i)
+            removed.append(entry)
+
+        for i in sorted(emptied, reverse=True):
+            stocks.pop(i)
+
     portfolio.mutate(mutate)
-    return {"applied": changed, "count": len(changed), "skipped": skipped}
+    return {
+        "applied": changed,
+        "count": len(changed),
+        "skipped": skipped,
+        "removed": removed,
+        "removedCount": len(removed),
+    }

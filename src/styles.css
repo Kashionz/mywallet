@@ -10,6 +10,7 @@
 
   --up: #d7263d;      /* 台股：漲紅 */
   --down: #0f9d58;    /* 台股：跌綠 */
+  --warn: #a15c00;    /* 提醒用的琥珀，與 .tag.warn 同色。不隨主題變 */
   /* 以下由 theme.ts 在執行期覆寫，這裡是預設的「靛藍」 */
   --accent: #5e81f4;
   --accent-hover: #4d72ee;
@@ -1264,12 +1265,31 @@ tr:hover .row-actions {
   --detail-row: 29px;
 
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: 30px;
-  padding: 14px 16px;
+  /* 批次明細（表格）＋ 報價 ＋ 賣出試算（兩個清單） */
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.85fr) minmax(0, 1fr);
+  gap: 24px;
+  /* 下方留白比上方少：最後一列本身就是 29px 高、文字置中，天生自帶約 7px 的
+     視覺留白，而最上面的 h4 沒有。上下都給 14px 的話，看起來會是上 14 下 21。 */
+  padding: 14px 16px 6px;
   border-radius: var(--r-md);
   background: rgba(255, 255, 255, 0.5);
   border: 1px solid var(--stroke);
+}
+
+/* 視窗窄的時候三欄會擠在一起，讓報價與試算掉到第二列 */
+@media (max-width: 1120px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .detail > .detail-block:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 需要提醒但還不到錯誤的文字（例如「以成本價估算」） */
+.warn-text {
+  color: var(--warn);
 }
 
 @media (max-width: 860px) {
@@ -1371,13 +1391,12 @@ tr:hover .row-actions {
   font-size: 12.5px;
 }
 
-/* 展開明細裡的版本：跟左欄的表格對齊 —— 先空出一格表頭高度，
-   再讓每一列跟表格列同高，往下才不會愈走愈開。
+/* 展開明細裡的版本：每一列跟表格列同高（--detail-row），列高一致就不會愈走愈開。
 
-   高度用 padding 不用 margin：相鄰的 margin 會跟 h4 的 margin-bottom
-   合併（取大的那個），空出來的就不是一整格表頭高度。 */
+   這裡**刻意不**再空出一格表頭高度去跟左欄的資料列對齊。那樣做會在「報價」與
+   「全部賣出試算」的標題底下各留一個 28px 的空洞，而它們本來就沒有表頭可填。
+   三欄的資料彼此無關，硬對齊換來兩個洞並不划算，內容直接接在標題下面比較乾淨。 */
 .detail .kv-list {
-  padding-top: var(--detail-head);
   gap: 0;
 }
 
@@ -1387,10 +1406,16 @@ tr:hover .row-actions {
   padding: 0;
 }
 
+/* 展開明細裡的分隔列只畫線，不吃額外的 padding。
+
+   這裡的每一列是 min-height + align-items:center，而 box-sizing 是 border-box
+   —— 多給 8px 的 padding-top 不會把列撐高，只會把文字往下擠 4px，於是「實收淨額」
+   之後的每一列都跟旁邊兩欄差半格。獨立面板的 .kv-list 不受影響，那裡沒有要跟
+   任何東西對齊。 */
 .detail .kv-list > div.strong,
 .detail .kv-list > div.sep {
   margin-top: 0;
-  padding-top: 8px;
+  padding-top: 0;
 }
 
 .kv-list > div.strong dt {

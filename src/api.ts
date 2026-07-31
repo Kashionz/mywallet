@@ -66,6 +66,7 @@ export const api = {
   snapshot: () => request<Snapshot>('/api/snapshot'),
   refresh: () => request<Snapshot>('/api/refresh', { method: 'POST' }),
   history: (days = 0) => request<History>(`/api/history?days=${days}`),
+
   brokers: () => request<{ suggestions: BrokerOption[] }>('/api/brokers'),
 
   setProvider: (provider: ProviderMode) =>
@@ -78,10 +79,19 @@ export const api = {
     request<Snapshot>('/api/targets', json(targets, 'POST')),
 
   syncPlan: (provider: AccountProvider) => request<SyncPlan>(`/api/sync/${provider}/plan`),
-  syncApply: (provider: AccountProvider, symbols: string[], importDividends: boolean) =>
+  /**
+   * removeSymbols 走獨立欄位而非併進 symbols —— 移除是唯一會讓持倉變少的路徑，
+   * 後端也只認這個欄位，這樣就不可能因為前端傳錯而誤刪。
+   */
+  syncApply: (
+    provider: AccountProvider,
+    symbols: string[],
+    importDividends: boolean,
+    removeSymbols: string[] = [],
+  ) =>
     request<Snapshot>(
       `/api/sync/${provider}/apply`,
-      json({ symbols, importDividends }, 'POST'),
+      json({ symbols, importDividends, removeSymbols }, 'POST'),
     ),
 
   loginFubon: (payload: {

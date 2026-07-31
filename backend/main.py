@@ -16,6 +16,7 @@ from typing import Any
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+import brokers
 import fx
 import history
 import portfolio
@@ -392,7 +393,11 @@ def sync_apply(provider: str, body: dict[str, Any] = Body(...)) -> dict[str, Any
         raise HTTPException(status_code=404, detail="未知的券商")
 
     symbols = body.get("symbols")
-    if not isinstance(symbols, list) or not symbols:
+    symbols = [str(s) for s in symbols] if isinstance(symbols, list) else []
+    # 移除走獨立欄位，不跟 symbols 共用，避免誤刪（見 sync.py 的說明）
+    remove_symbols = body.get("removeSymbols")
+    remove_symbols = [str(s) for s in remove_symbols] if isinstance(remove_symbols, list) else []
+    if not symbols and not remove_symbols:
         raise HTTPException(status_code=400, detail="沒有選擇要同步的項目")
 
     _ensure_account_login(provider)
@@ -402,9 +407,10 @@ def sync_apply(provider: str, body: dict[str, Any] = Body(...)) -> dict[str, Any
 
     outcome = sync.apply_plan(
         res.get("positions") or [],
-        [str(s) for s in symbols],
+        symbols,
         provider,
         import_dividends=bool(body.get("importDividends")),
+        remove_symbols=remove_symbols,
     )
     HUB.clear_cache()
     snap = _snapshot()
@@ -435,8 +441,6 @@ def get_history(days: int = 0) -> dict[str, Any]:
 @app.get("/api/brokers")
 def broker_options() -> dict[str, Any]:
     """給前端下拉建議用。使用者仍可自行輸入清單外的券商。"""
-    import brokers
-
     return {
         "suggestions": [
             {"code": c, "label": brokers.label(c), "hasApi": brokers.has_api(c)}

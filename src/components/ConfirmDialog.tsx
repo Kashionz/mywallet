@@ -40,7 +40,10 @@ export default function ConfirmDialog({
                 <h3>{title}</h3>
               </AlertDialog.Title>
               <AlertDialog.Description asChild>
-                <p className="hint">{body}</p>
+                {/* pre-line：讓呼叫端可以用換行逐條列出將被刪除的東西 */}
+                <p className="hint" style={{ whiteSpace: 'pre-line' }}>
+                  {body}
+                </p>
               </AlertDialog.Description>
             </div>
           </header>

@@ -159,6 +159,8 @@ export interface Snapshot {
   fx: { rates: Record<string, number>; source: 'online' | 'fallback'; updatedAt: number };
   connection: Connection;
   refreshSeconds: number;
+  /** 只有從同步端點回來的 snapshot 才有 */
+  syncResult?: SyncResult;
 }
 
 export interface HistoryPoint {
@@ -196,6 +198,10 @@ export interface SyncItem {
   /** 尚未標記券商的股數，有值就會擋住同步 */
   untaggedShares: number;
   dividends: number | null;
+  /** 僅 local-only：移掉這家券商的批次後整檔會不會空掉（空了就連股票一起刪） */
+  removesStock?: boolean;
+  /** 僅 local-only：整檔一起刪時會失去的累計股利 */
+  stockDividends?: number;
 }
 
 export interface SyncPlan {
@@ -205,11 +211,30 @@ export interface SyncPlan {
   error?: string;
   items: SyncItem[];
   counts: Partial<Record<SyncAction, number>>;
+  /** 可新增／更新的代碼 */
   actionable: string[];
   recommended?: string[];
+  /** local-only 的代碼。刻意不進 recommended —— 移除要使用者自己勾。 */
+  removable?: string[];
   needsTagging?: string[];
   balance?: { ok: boolean; currency?: string; amount?: number | null; error?: string };
   unmapped?: unknown[];
+}
+
+/** 套用同步後 `/api/sync/{p}/apply` 夾帶在 snapshot 上的結果。 */
+export interface SyncResult {
+  applied: string[];
+  count: number;
+  skipped: string[];
+  removed: {
+    symbol: string;
+    name: string;
+    shares: number;
+    avgCost: number;
+    removedStock: boolean;
+    dividends?: number;
+  }[];
+  removedCount: number;
 }
 
 export interface StatusResponse extends Connection {

@@ -12,6 +12,26 @@ interface Props {
 
 const COLS = 9;
 
+/** 現價底下那行小字：說明這個價是哪來的。 */
+function quoteCaption(r: StockRow): string {
+  if (!r.hasLivePrice) return '成本價估算';
+  const parts = [r.priceSourceLabel || '即時'];
+  if (r.isClose) parts.push('收盤');
+  return parts.join(' · ');
+}
+
+/** 報價時間戳。券商回的格式不一，能當日期解析就格式化，不行就原樣顯示。 */
+function quoteTime(raw: string | null): string {
+  if (!raw) return '—';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw;
+  // 只有日期沒有時間的（例如 "2026-07-31"）就不要硬湊出 00:00
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw.trim());
+  return dateOnly
+    ? d.toLocaleDateString('zh-TW')
+    : d.toLocaleString('zh-TW', { hour12: false });
+}
+
 export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
   const brokerLabel = useBrokerLabel();
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -72,7 +92,14 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
                   <div className="sym">
                     <span className="n">
                       {r.name}
-                      {!r.hasLivePrice && <span className="tag warn">無報價</span>}
+                      {!r.hasLivePrice && (
+                        <span
+                          className="tag warn"
+                          title="取不到即時報價，現價與市值都是用平均成本估算的"
+                        >
+                          無報價
+                        </span>
+                      )}
                     </span>
                     <span className="c">
                       {r.symbol}
@@ -86,7 +113,20 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
               </td>
               <td>{sheetLabel(r.shares)}</td>
               <td>{price(r.avgCost)}</td>
-              <td style={{ fontWeight: 600 }}>{price(r.price)}</td>
+              <td style={{ fontWeight: 600 }}>
+                {price(r.price)}
+                {/* 現價到底是即時報價還是成本價估算，直接寫在數字底下 ——
+                    這個差別會整個改變損益的意義，藏在 tooltip 裡太容易誤讀 */}
+                <div
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 400,
+                    color: r.hasLivePrice ? 'var(--ink-3)' : 'var(--warn)',
+                  }}
+                >
+                  {quoteCaption(r)}
+                </div>
+              </td>
               <td className={trendClass(r.change)}>
                 {r.change === null ? '—' : `${r.change > 0 ? '+' : ''}${r.change.toFixed(2)}`}
                 <div style={{ fontSize: 10.5, opacity: 0.8 }}>{pct(r.changePercent)}</div>
@@ -147,6 +187,38 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
                           ))}
                         </tbody>
                       </table>
+                    </div>
+
+                    <div className="detail-block">
+                      <h4>報價</h4>
+                      <dl className="kv-list">
+                        <div>
+                          <dt>來源</dt>
+                          <dd className={r.hasLivePrice ? undefined : 'warn-text'}>
+                            {r.hasLivePrice
+                              ? r.priceSourceLabel || r.priceSource
+                              : '無即時報價，以成本價估算'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>狀態</dt>
+                          <dd>
+                            {!r.hasLivePrice ? '—' : r.isClose === null ? '未提供' : r.isClose ? '已收盤' : '盤中'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>昨收</dt>
+                          <dd>{r.previousClose === null ? '—' : price(r.previousClose)}</dd>
+                        </div>
+                        <div>
+                          <dt>報價時間</dt>
+                          <dd>{quoteTime(r.quoteDate)}</dd>
+                        </div>
+                        <div>
+                          <dt>市場</dt>
+                          <dd>{r.market || '—'}</dd>
+                        </div>
+                      </dl>
                     </div>
 
                     <div className="detail-block">

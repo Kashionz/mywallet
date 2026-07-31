@@ -146,6 +146,9 @@ export default function App() {
     ),
   ).sort((a, b) => (a.currency === 'TWD' ? -1 : b.currency === 'TWD' ? 1 : 0));
 
+  // 沒有即時報價的持股：市值是用平均成本推的，損益必然是 0，要講清楚
+  const estimated = (snap?.stocks ?? []).filter((s) => !s.hasLivePrice);
+
   const ask = (title: string, body: string, run: () => Promise<void>) =>
     setModal({ kind: 'confirm', title, body, run });
 
@@ -269,6 +272,13 @@ export default function App() {
               }
             />
 
+            {/* 有幾檔取不到報價要講在前面 —— 這些檔的市值與損益都是估算的 */}
+            {estimated.length > 0 && (
+              <div className="notice info" style={{ marginTop: 12, marginBottom: 0 }}>
+                {estimated.map((s) => s.symbol).join('、')} 取不到即時報價，市值以平均成本估算，
+                未實現損益會顯示為 0。
+              </div>
+            )}
           </section>
         )}
 
@@ -401,7 +411,11 @@ export default function App() {
       )}
 
       {modal?.kind === 'sync' && (
-        <SyncModal onClose={() => setModal(null)} onApplied={(next) => apply(next)} />
+        <SyncModal
+          connection={snap?.connection}
+          onClose={() => setModal(null)}
+          onApplied={(next) => apply(next)}
+        />
       )}
 
       {modal?.kind === 'settings' && (

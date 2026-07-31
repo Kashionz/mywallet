@@ -762,6 +762,136 @@ class TestSync(unittest.TestCase):
         self.assertEqual(item["action"], "local-only")
         self.assertIsNone(item["broker"])
 
+    # ---------- local-only 的移除 ----------
+
+    def test_local_only_never_enters_recommended(self) -> None:
+        """移除是破壞性操作，預設一個都不能被勾起來。"""
+        import sync
+
+        self._seed([{"shares": 2000, "cost": 140.21, "broker": "sinopac"}])
+        plan = sync.build_plan([], "sinopac")
+        self.assertEqual(plan["recommended"], [])
+        self.assertEqual(plan["actionable"], [])
+        self.assertEqual(plan["removable"], ["3231"])
+
+    def test_symbols_alone_cannot_remove(self) -> None:
+        """把 local-only 的代碼塞進 symbols 也刪不掉 —— 移除只認 remove_symbols。"""
+        import sync
+
+        self._seed([{"shares": 2000, "cost": 140.21, "broker": "sinopac"}])
+        out = sync.apply_plan([], ["3231"], "sinopac")
+        self.assertEqual(out["removed"], [])
+        self.assertEqual(len(portfolio.load()["stocks"]), 1)
+
+    def test_remove_drops_only_that_brokers_lots(self) -> None:
+        """永豐賣光、國泰還在 → 只拿掉永豐那筆，整檔要留著。"""
+        import sync
+
+        self._seed(
+            [
+                {"shares": 2000, "cost": 140.21, "broker": "sinopac"},
+                {"shares": 3000, "cost": 147.5, "broker": "cathay"},
+            ]
+        )
+        out = sync.apply_plan([], [], "sinopac", remove_symbols=["3231"])
+
+        self.assertEqual(out["removedCount"], 1)
+        entry = out["removed"][0]
+        self.assertAlmostEqual(entry["shares"], 2000)
+        self.assertFalse(entry["removedStock"])
+
+        s = portfolio.load()["stocks"][0]
+        self.assertEqual(len(s["lots"]), 1)
+        self.assertEqual(s["lots"][0]["broker"], "cathay")
+        self.assertAlmostEqual(s["lots"][0]["shares"], 3000)
+        # 累計股利不該因為少了一家券商就消失
+        self.assertAlmostEqual(s["dividends"], 26913)
+
+    def test_remove_last_broker_drops_whole_stock(self) -> None:
+        import sync
+
+        self._seed([{"shares": 2000, "cost": 140.21, "broker": "sinopac"}])
+        plan = sync.build_plan([], "sinopac")
+        item = plan["items"][0]
+        # plan 要先告訴前端「整檔會消失」以及會一併失去的股利
+        self.assertTrue(item["removesStock"])
+        self.assertAlmostEqual(item["stockDividends"], 26913)
+
+        out = sync.apply_plan([], [], "sinopac", remove_symbols=["3231"])
+        self.assertTrue(out["removed"][0]["removedStock"])
+        self.assertAlmostEqual(out["removed"][0]["dividends"], 26913)
+        self.assertEqual(portfolio.load()["stocks"], [])
+
+    def test_local_only_with_untagged_lots_is_shown_as_untagged(self) -> None:
+        """apply 會略過有未標記批次的檔，所以 plan 就不該給一個勾了沒用的選項。"""
+        import sync
+
+        self._seed(
+            [
+                {"shares": 2000, "cost": 140.21, "broker": "sinopac"},
+                {"shares": 1000, "cost": 150.0},  # 未標記
+            ]
+        )
+        plan = sync.build_plan([], "sinopac")
+        item = plan["items"][0]
+        self.assertEqual(item["action"], "untagged")
+        self.assertEqual(plan["removable"], [])
+        # 也要進待標記警告，使用者才知道要先去補券商
+        self.assertEqual(plan["needsTagging"], ["3231"])
+
+    def test_remove_skips_when_untagged_lots_exist(self) -> None:
+        """未標記的批次可能就是這家的部位，判斷不了就不准刪。"""
+        import sync
+
+        self._seed(
+            [
+                {"shares": 2000, "cost": 140.21, "broker": "sinopac"},
+                {"shares": 1000, "cost": 150.0},  # 未標記
+            ]
+        )
+        out = sync.apply_plan([], [], "sinopac", remove_symbols=["3231"])
+        self.assertEqual(out["removed"], [])
+        self.assertEqual(out["skipped"], ["3231"])
+        self.assertEqual(len(portfolio.load()["stocks"][0]["lots"]), 2)
+
+    def test_remove_ignored_when_broker_reports_it_again(self) -> None:
+        """plan 是稍早算的；套用當下券商又查得到就不該刪。"""
+        import sync
+
+        self._seed([{"shares": 2000, "cost": 140.21, "broker": "sinopac"}])
+        out = sync.apply_plan(
+            [{"symbol": "3231", "shares": 2000, "avgCost": 140.21}],
+            [],
+            "sinopac",
+            remove_symbols=["3231"],
+        )
+        self.assertEqual(out["removed"], [])
+        self.assertEqual(len(portfolio.load()["stocks"]), 1)
+
+    def test_remove_never_touches_brokers_without_api(self) -> None:
+        """國泰、凱基沒有 API，連同步入口都不該存在。"""
+        import sync
+
+        self._seed([{"shares": 3000, "cost": 147.5, "broker": "cathay"}])
+        with self.assertRaises(ValueError):
+            sync.apply_plan([], [], "cathay", remove_symbols=["3231"])
+        self.assertEqual(len(portfolio.load()["stocks"]), 1)
+
+    def test_update_wins_over_remove_on_conflict(self) -> None:
+        """同一檔同時出現在兩份清單時，以不刪為安全側。"""
+        import sync
+
+        self._seed([{"shares": 2000, "cost": 140.21, "broker": "sinopac"}])
+        out = sync.apply_plan(
+            [{"symbol": "3231", "shares": 2500, "avgCost": 141.0}],
+            ["3231"],
+            "sinopac",
+            remove_symbols=["3231"],
+        )
+        self.assertEqual(out["applied"], ["3231"])
+        self.assertEqual(out["removed"], [])
+        self.assertAlmostEqual(portfolio.load()["stocks"][0]["lots"][0]["shares"], 2500)
+
     # ---------- 券商代號正規化 ----------
 
     def test_broker_aliases_normalize(self) -> None:

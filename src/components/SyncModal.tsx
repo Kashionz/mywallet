@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
-import type { AccountProvider, Snapshot, SyncAction, SyncPlan } from '../types';
+import type { AccountProvider, Connection, Snapshot, SyncAction, SyncPlan } from '../types';
 import { money, price, sheetLabel } from '../format';
 import Modal from './Modal';
+import ConfirmDialog from './ConfirmDialog';
 
 interface Props {
+  connection?: Connection;
   onClose: () => void;
   onApplied: (snap: Snapshot) => void;
 }
@@ -17,23 +19,43 @@ const ACTION: Record<SyncAction, { label: string; hint: string }> = {
   'local-only': { label: '已無部位', hint: '這裡標了這家券商，但券商查不到，可能已賣出' },
 };
 
-export default function SyncModal({ onClose, onApplied }: Props) {
-  const [provider, setProvider] = useState<AccountProvider>('sinopac');
+const PROVIDERS: { code: AccountProvider; label: string }[] = [
+  { code: 'sinopac', label: '永豐' },
+  { code: 'yuanta', label: '元大' },
+  { code: 'fubon', label: '富邦' },
+];
+
+export default function SyncModal({ connection, onClose, onApplied }: Props) {
+  // 預設選目前實際登入的那家，沒有的話才退回永豐
+  const [provider, setProvider] = useState<AccountProvider>(() => {
+    const active = connection?.activeProvider;
+    if (active) return active;
+    const up = PROVIDERS.find((p) => connection?.providers?.[p.code]?.logged_in);
+    return up?.code ?? 'sinopac';
+  });
   const [plan, setPlan] = useState<SyncPlan | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [toRemove, setToRemove] = useState<Set<string>>(new Set());
   const [importDividends, setImportDividends] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
 
-  const load = async (p: AccountProvider) => {
+  /**
+   * `keepMsg` 是給「套用完再重新比對」用的：套用結果（移除了幾檔、略過了什麼）
+   * 才是使用者要看的，不能被重新比對的例行訊息蓋掉。
+   */
+  const load = async (p: AccountProvider, keepMsg = false) => {
     setBusy(true);
     setPlan(null);
-    setMsg({ kind: 'info', text: '正在查詢券商庫存…' });
+    if (!keepMsg) setMsg({ kind: 'info', text: '正在查詢券商庫存…' });
     try {
       const result = await api.syncPlan(p);
       setPlan(result);
-      // 預設只勾安全的項目；會讓股數變少的要使用者自己決定
+      // 預設只勾安全的項目；會讓股數變少的（local-only）一律不勾，由使用者自己決定
       setSelected(new Set(result.recommended ?? result.actionable));
+      setToRemove(new Set());
+      if (keepMsg && result.ok) return;
       setMsg(
         result.ok
           ? result.actionable.length > 0
@@ -50,23 +72,49 @@ export default function SyncModal({ onClose, onApplied }: Props) {
 
   useEffect(() => {
     void load(provider);
+    // load 每次 render 都是新的閉包，放進依賴會無限重跑
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider]);
 
-  const toggle = (symbol: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(symbol)) next.delete(symbol);
-      else next.add(symbol);
-      return next;
-    });
+  const toggle = (set: Set<string>, put: (s: Set<string>) => void) => (symbol: string) => {
+    const next = new Set(set);
+    if (next.has(symbol)) next.delete(symbol);
+    else next.add(symbol);
+    put(next);
+  };
 
-  const apply = async () => {
+  // 目前這家券商的狀態一句話。權限沒開／SDK 沒裝的時候，錯誤才不會只藏在 tooltip 裡。
+  const providerNote = useMemo(() => {
+    const st = connection?.providers?.[provider];
+    if (!st) return '';
+    if (!st.sdk_installed) return `${st.label}：SDK 未安裝`;
+    if (!st.logged_in) return `${st.label}：${st.message || '未登入'}`;
+    return '';
+  }, [connection, provider]);
+
+  const removalRows = useMemo(
+    () => (plan?.items ?? []).filter((i) => i.action === 'local-only' && toRemove.has(i.symbol)),
+    [plan, toRemove],
+  );
+
+  const run = async () => {
+    setConfirming(false);
     setBusy(true);
     try {
-      const snap = await api.syncApply(provider, [...selected], importDividends);
+      const snap = await api.syncApply(provider, [...selected], importDividends, [...toRemove]);
       onApplied(snap);
-      setMsg({ kind: 'ok', text: `已同步 ${selected.size} 檔` });
-      await load(provider);
+      const r = snap.syncResult;
+      const parts: string[] = [];
+      if (r?.count) parts.push(`同步 ${r.count} 檔`);
+      if (r?.removedCount) parts.push(`移除 ${r.removedCount} 檔的部位`);
+      if (r?.skipped?.length) parts.push(`略過 ${r.skipped.join('、')}（有未標記批次）`);
+      const skipped = Boolean(r?.skipped?.length);
+      setMsg({
+        kind: skipped ? 'err' : 'ok',
+        text: parts.length ? `已${parts.join('、')}` : '沒有任何變更',
+      });
+      // 保留上面這則結果訊息，不要被重新比對的例行訊息蓋掉
+      await load(provider, true);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '同步失敗' });
     } finally {
@@ -74,159 +122,204 @@ export default function SyncModal({ onClose, onApplied }: Props) {
     }
   };
 
+  // 有東西要刪就先攔下來確認，其他情況直接跑
+  const apply = () => (toRemove.size > 0 ? setConfirming(true) : void run());
+
+  const total = selected.size + toRemove.size;
+
   return (
-    <Modal
-      title="從券商同步庫存"
-      description="先比對再套用，只處理勾選的項目。"
-      maxWidth={720}
-      height={560}
-      onClose={onClose}
-      footer={
-        <>
-          <span className="footer-note">只替換 {plan?.providerLabel ?? '該券商'} 的批次</span>
-          <span className="grow" />
-          <button className="btn" onClick={onClose} disabled={busy}>
-            取消
-          </button>
-          <button
-            className="btn primary"
-            onClick={apply}
-            disabled={busy || selected.size === 0}
-          >
-            {busy ? '處理中…' : `套用 ${selected.size} 檔`}
-          </button>
-        </>
-      }
-    >
-      <div className="field">
-        <label>來源券商</label>
-        <div className="seg-toggle" style={{ width: '100%' }}>
-          {(
-            [
-              { code: 'sinopac', label: '永豐' },
-              { code: 'yuanta', label: '元大' },
-              { code: 'fubon', label: '富邦' },
-            ] as { code: AccountProvider; label: string }[]
-          ).map((p) => (
-            <button
-              key={p.code}
-              className={provider === p.code ? 'on' : ''}
-              style={{ flex: 1 }}
-              disabled={busy}
-              aria-pressed={provider === p.code}
-              onClick={() => setProvider(p.code)}
-            >
-              {p.label}
+    <>
+      <Modal
+        title="從券商同步庫存"
+        description="先比對再套用，只處理勾選的項目。"
+        maxWidth={720}
+        height={560}
+        onClose={onClose}
+        footer={
+          <>
+            <span className="footer-note">只替換 {plan?.providerLabel ?? '該券商'} 的批次</span>
+            <span className="grow" />
+            <button className="btn" onClick={onClose} disabled={busy}>
+              取消
             </button>
-          ))}
-        </div>
-      </div>
-
-      {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
-
-      {plan?.needsTagging && plan.needsTagging.length > 0 && (
-        <div className="notice err">
-          {plan.needsTagging.join('、')} 有批次未指定券商，請先在編輯持股裡標上券商，否則會重複計算。
-        </div>
-      )}
-
-      {plan?.balance?.ok && typeof plan.balance.amount === 'number' && (
-        <div className="kv">
-          <span>該券商交割帳戶餘額</span>
-          <span>
-            {money(plan.balance.amount)} {plan.balance.currency}
-          </span>
-        </div>
-      )}
-
-      {plan && plan.items.length > 0 && (
-        <table className="table" style={{ marginTop: 14 }}>
-          <thead>
-            <tr>
-              <th style={{ width: 30 }} />
-              <th>商品</th>
-              <th>狀態</th>
-              <th>這裡記的</th>
-              <th>券商回報</th>
-            </tr>
-          </thead>
-          <tbody>
-            {plan.items.map((it) => {
-              const actionable = it.action === 'add' || it.action === 'update';
+            <button className="btn primary" onClick={apply} disabled={busy || total === 0}>
+              {busy ? '處理中…' : `套用 ${total} 檔`}
+            </button>
+          </>
+        }
+      >
+        <div className="field">
+          <label>來源券商</label>
+          <div className="seg-toggle" style={{ width: '100%' }}>
+            {PROVIDERS.map((p) => {
+              // 元大的 API 權限尚未開通（0112），SDK 也可能沒裝 —— 兩種都不給點，
+              // 但保留位置，權限開通後不必改介面
+              const st = connection?.providers?.[p.code];
+              const unavailable = st ? !st.sdk_installed : false;
               return (
-                <tr key={it.symbol}>
-                  <td>
-                    {actionable && (
-                      <input
-                        type="checkbox"
-                        checked={selected.has(it.symbol)}
-                        onChange={() => toggle(it.symbol)}
-                        aria-label={`同步 ${it.name}`}
-                        style={{ width: 15, height: 15 }}
-                      />
-                    )}
-                  </td>
-                  <td>
-                    <div className="sym">
-                      <span className="n">{it.name}</span>
-                      <span className="c">{it.symbol}</span>
-                    </div>
-                  </td>
-                  <td>
-                    <span
-                      className={`tag${it.action === 'untagged' ? ' warn' : ''}`}
-                      style={{ marginLeft: 0 }}
-                      title={ACTION[it.action].hint}
-                    >
-                      {ACTION[it.action].label}
-                    </span>
-                    {it.otherShares > 0 && (
-                      <div style={{ fontSize: 10, color: 'var(--ink-3)', marginTop: 2 }}>
-                        別家 {it.otherShares.toLocaleString('zh-TW')} 股
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    {it.local ? (
-                      <>
-                        {sheetLabel(it.local.shares)}
-                        <div style={{ fontSize: 10.5, color: 'var(--ink-3)' }}>
-                          {price(it.local.avgCost)}
-                        </div>
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td>
-                    {it.broker ? (
-                      <>
-                        {sheetLabel(it.broker.shares)}
-                        <div style={{ fontSize: 10.5, color: 'var(--ink-3)' }}>
-                          {price(it.broker.avgCost)}
-                        </div>
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                </tr>
+                <button
+                  key={p.code}
+                  className={provider === p.code ? 'on' : ''}
+                  style={{ flex: 1, opacity: unavailable ? 0.45 : undefined }}
+                  disabled={busy || unavailable}
+                  aria-pressed={provider === p.code}
+                  title={unavailable ? `${p.label}：SDK 未安裝，無法同步` : st?.message}
+                  onClick={() => setProvider(p.code)}
+                >
+                  {p.label}
+                </button>
               );
             })}
-          </tbody>
-        </table>
-      )}
+          </div>
+          <div className="hint" style={{ marginTop: 6 }}>
+            {providerNote ? `${providerNote}　·　` : ''}
+            國泰、凱基等沒有 API 的券商靠手動維護，同步永遠不會動到它們的批次。
+          </div>
+        </div>
 
-      {plan?.items.some((i) => typeof i.dividends === 'number') && (
-        <label className="check" style={{ marginTop: 14 }}>
-          <input
-            type="checkbox"
-            checked={importDividends}
-            onChange={(e) => setImportDividends(e.target.checked)}
-          />
-          一併匯入券商的除息金額（會覆蓋手動填的股利）
-        </label>
+        {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
+
+        {plan?.needsTagging && plan.needsTagging.length > 0 && (
+          <div className="notice err">
+            {plan.needsTagging.join('、')} 有批次未指定券商，請先在編輯持股裡標上券商，否則會重複計算。
+          </div>
+        )}
+
+        {plan?.balance?.ok && typeof plan.balance.amount === 'number' && (
+          <div className="kv">
+            <span>該券商交割帳戶餘額</span>
+            <span>
+              {money(plan.balance.amount)} {plan.balance.currency}
+            </span>
+          </div>
+        )}
+
+        {plan && plan.items.length > 0 && (
+          <table className="table" style={{ marginTop: 14 }}>
+            <thead>
+              <tr>
+                <th style={{ width: 30 }} />
+                <th>商品</th>
+                <th>狀態</th>
+                <th>這裡記的</th>
+                <th>券商回報</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plan.items.map((it) => {
+                const actionable = it.action === 'add' || it.action === 'update';
+                const removable = it.action === 'local-only';
+                const checked = removable ? toRemove.has(it.symbol) : selected.has(it.symbol);
+                const onChange = removable
+                  ? toggle(toRemove, setToRemove)
+                  : toggle(selected, setSelected);
+                return (
+                  <tr key={it.symbol}>
+                    <td>
+                      {(actionable || removable) && (
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => onChange(it.symbol)}
+                          aria-label={`${removable ? '移除' : '同步'} ${it.name}`}
+                          style={{ width: 15, height: 15 }}
+                        />
+                      )}
+                    </td>
+                    <td>
+                      <div className="sym">
+                        <span className="n">{it.name}</span>
+                        <span className="c">{it.symbol}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        className={`tag${
+                          it.action === 'untagged' || removable ? ' warn' : ''
+                        }`}
+                        style={{ marginLeft: 0 }}
+                        title={ACTION[it.action].hint}
+                      >
+                        {ACTION[it.action].label}
+                      </span>
+                      {it.otherShares > 0 && (
+                        <div style={{ fontSize: 10, color: 'var(--ink-3)', marginTop: 2 }}>
+                          別家 {it.otherShares.toLocaleString('zh-TW')} 股
+                        </div>
+                      )}
+                      {removable && (
+                        <div style={{ fontSize: 10, color: 'var(--ink-3)', marginTop: 2 }}>
+                          勾選＝刪除這家的批次
+                          {it.removesStock ? '，整檔會一併移除' : ''}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      {it.local ? (
+                        <>
+                          {sheetLabel(it.local.shares)}
+                          <div style={{ fontSize: 10.5, color: 'var(--ink-3)' }}>
+                            {price(it.local.avgCost)}
+                          </div>
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td>
+                      {it.broker ? (
+                        <>
+                          {sheetLabel(it.broker.shares)}
+                          <div style={{ fontSize: 10.5, color: 'var(--ink-3)' }}>
+                            {price(it.broker.avgCost)}
+                          </div>
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+
+        {plan?.items.some((i) => typeof i.dividends === 'number') && (
+          <label className="check" style={{ marginTop: 14 }}>
+            <input
+              type="checkbox"
+              checked={importDividends}
+              onChange={(e) => setImportDividends(e.target.checked)}
+            />
+            一併匯入券商的除息金額（會覆蓋手動填的股利）
+          </label>
+        )}
+      </Modal>
+
+      {confirming && (
+        <ConfirmDialog
+          title={`移除 ${removalRows.length} 檔的 ${plan?.providerLabel ?? ''}部位`}
+          confirmLabel="確定移除"
+          body={[
+            ...removalRows.map((r) => {
+              const base = `${r.name}（${r.symbol}）${sheetLabel(r.local?.shares ?? 0)}`;
+              if (!r.removesStock) return `${base} —— 只刪這家的批次，別家保留`;
+              const div = r.stockDividends
+                ? `，累計股利 ${money(r.stockDividends)} 也會消失`
+                : '';
+              return `${base} —— 整檔移除${div}`;
+            }),
+            '',
+            selected.size > 0 ? `另有 ${selected.size} 檔會照常新增／更新。` : '',
+            '存檔前會自動備份，可從 data/backups 復原。',
+          ]
+            .filter(Boolean)
+            .join('\n')}
+          onCancel={() => setConfirming(false)}
+          onConfirm={run}
+        />
       )}
-    </Modal>
+    </>
   );
 }
