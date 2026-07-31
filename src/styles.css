@@ -1209,8 +1209,10 @@ tr:hover .row-actions {
   outline-offset: 1px;
 }
 
+/* 上內距原本是 0，明細區塊會直接黏在上一列的分隔線上。上下都留一樣的距離，
+   讓區塊看起來是「掛在這一列底下」而不是被壓在線上。 */
 .detail-row > td {
-  padding: 0 4px 14px;
+  padding: 12px 4px 14px;
   border-bottom: 1px solid rgba(60, 60, 67, 0.06);
 }
 
