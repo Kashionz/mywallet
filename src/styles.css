@@ -1219,9 +1219,14 @@ tr:hover .row-actions {
 }
 
 .detail {
+  /* 左欄是表格、右欄是清單，兩種結構要對得起來，所以把表頭高度與列高
+     抽成變數，兩邊共用。 */
+  --detail-head: 20px;
+  --detail-row: 29px;
+
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: 22px;
+  gap: 30px;
   padding: 14px 16px;
   border-radius: var(--r-md);
   background: rgba(255, 255, 255, 0.5);
@@ -1254,13 +1259,16 @@ tr:hover .row-actions {
   font-weight: 550;
   font-size: 10.5px;
   color: var(--ink-4);
+  /* line-height ＋ padding 剛好等於 --detail-head，右欄靠這個高度補齊 */
+  line-height: 14px;
   padding: 0 8px 6px;
   white-space: nowrap;
 }
 
 .mini td {
+  height: var(--detail-row, 29px);
   text-align: right;
-  padding: 6px 8px;
+  padding: 0 8px;
   border-top: 1px solid rgba(60, 60, 67, 0.06);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1322,6 +1330,28 @@ tr:hover .row-actions {
 .kv-list.lg > div {
   padding: 6px 0;
   font-size: 12.5px;
+}
+
+/* 展開明細裡的版本：跟左欄的表格對齊 —— 先空出一格表頭高度，
+   再讓每一列跟表格列同高，往下才不會愈走愈開。
+
+   高度用 padding 不用 margin：相鄰的 margin 會跟 h4 的 margin-bottom
+   合併（取大的那個），空出來的就不是一整格表頭高度。 */
+.detail .kv-list {
+  padding-top: var(--detail-head);
+  gap: 0;
+}
+
+.detail .kv-list > div {
+  min-height: var(--detail-row);
+  align-items: center;
+  padding: 0;
+}
+
+.detail .kv-list > div.strong,
+.detail .kv-list > div.sep {
+  margin-top: 0;
+  padding-top: 8px;
 }
 
 .kv-list > div.strong dt {
