@@ -218,24 +218,9 @@ export default function Sidebar({
         </span>
 
         <button className="side-item" onClick={onRefresh} disabled={busy} title={collapsed ? '立即更新' : undefined}>
+          {/* 循環箭頭：弧線的終點要正好落在箭頭那一折上，不然看起來會像斷掉的盾牌 */}
           <svg
             className={`ico ${busy ? 'spin' : ''}`}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M20 12a8 8 0 1 1-2.6-5.9" />
-            <path d="M20 4.5V10h-5.5" />
-          </svg>
-          <span className="t">更新</span>
-        </button>
-
-        <button className="side-item" onClick={onSettings} title={collapsed ? '連線設定' : undefined}>
-          <svg
-            className="ico"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -244,8 +229,26 @@ export default function Sidebar({
             strokeLinejoin="round"
             aria-hidden="true"
           >
-            <circle cx="12" cy="12" r="3.2" />
-            <path d="M12 2.8v2.6M12 18.6v2.6M4.5 12H2M22 12h-2.5M6.7 6.7 4.9 4.9M19.1 19.1l-1.8-1.8M17.3 6.7l1.8-1.8M4.9 19.1l1.8-1.8" />
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+            <path d="M21 3v5h-5" />
+          </svg>
+          <span className="t">更新</span>
+        </button>
+
+        <button className="side-item" onClick={onSettings} title={collapsed ? '連線設定' : undefined}>
+          {/* 齒輪。齒要跟外圈連在一起 —— 圓圈加八條分離的放射線畫出來是太陽不是齒輪 */}
+          <svg
+            className="ico"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+            <circle cx="12" cy="12" r="3" />
           </svg>
           <span className="t">設定</span>
         </button>
