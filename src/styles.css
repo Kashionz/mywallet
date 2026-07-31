@@ -196,7 +196,8 @@ button {
   flex: 1;
 }
 
-.mark {
+/* 不要叫 .mark —— 目標配置長條的刻度線也用那個名字，會被這裡的 height 蓋掉 */
+.brand-logo {
   width: 28px;
   height: 28px;
   flex: none;
@@ -223,7 +224,7 @@ button {
   background: transparent;
 }
 
-.brand-toggle .mark {
+.brand-toggle .brand-logo {
   transition: opacity 0.15s ease;
 }
 
@@ -242,8 +243,8 @@ button {
   background: rgba(255, 255, 255, 0.8);
 }
 
-.brand-toggle:hover .mark,
-.brand-toggle:focus-visible .mark {
+.brand-toggle:hover .brand-logo,
+.brand-toggle:focus-visible .brand-logo {
   opacity: 0;
 }
 

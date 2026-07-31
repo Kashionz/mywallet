@@ -80,7 +80,7 @@ const NAV: { id: Page; label: string }[] = [
  */
 function BrandMark() {
   return (
-    <svg className="mark" viewBox="0 0 32 32" aria-hidden="true">
+    <svg className="brand-logo" viewBox="0 0 32 32" aria-hidden="true">
       <rect width="32" height="32" rx="8.5" fill="var(--accent)" />
       <circle
         cx="16"
