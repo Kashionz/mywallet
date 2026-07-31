@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import type { Totals } from '../types';
+import type { StockRow, Totals } from '../types';
 import { money, pctParen, signed, trendClass } from '../format';
 import { loadIncludeDividends, saveIncludeDividends } from '../prefs';
 
 interface Props {
   t: Totals;
+  rows: StockRow[];
 }
 
-export default function SummaryCards({ t }: Props) {
+export default function SummaryCards({ t, rows }: Props) {
   // 只影響這張卡的顯示基準，存這台電腦
   const [withDividends, setWithDividends] = useState(loadIncludeDividends);
 
@@ -19,6 +20,11 @@ export default function SummaryCards({ t }: Props) {
 
   const value = withDividends ? t.totalPl : t.unrealized;
   const ratio = withDividends ? t.totalPlPct : t.unrealizedPct;
+
+  // 今日損益主要是哪一檔造成的。沒有即時報價的檔位 dayPl 是 null，跳過。
+  const mover = rows
+    .filter((r): r is StockRow & { dayPl: number } => typeof r.dayPl === 'number' && r.dayPl !== 0)
+    .sort((a, b) => Math.abs(b.dayPl) - Math.abs(a.dayPl))[0];
 
   return (
     <div className="cards">
@@ -43,13 +49,32 @@ export default function SummaryCards({ t }: Props) {
         <div className={`v ${trendClass(value)}`}>
           {signed(value)} <span className="pct-in">{pctParen(ratio)}</span>
         </div>
-        {withDividends && <div className="s muted">股利 {money(t.dividends)}</div>}
+        <div className="s">
+          {withDividends ? (
+            <>股利 {money(t.dividends)}</>
+          ) : (
+            <>
+              扣費後{' '}
+              <span className={trendClass(t.netUnrealized)}>{signed(t.netUnrealized)}</span>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="card">
         <div className="k">今日損益</div>
         <div className={`v ${trendClass(t.dayPl)}`}>
           {signed(t.dayPl)} <span className="pct-in">{pctParen(t.dayPlPct)}</span>
+        </div>
+        <div className="s">
+          {mover ? (
+            <>
+              主要來自 {mover.name}{' '}
+              <span className={trendClass(mover.dayPl)}>{signed(mover.dayPl)}</span>
+            </>
+          ) : (
+            <>昨收 {money(t.total - t.dayPl)}</>
+          )}
         </div>
       </div>
 

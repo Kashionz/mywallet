@@ -193,7 +193,7 @@ export default function App() {
 
         {page === 'overview' && (
           <>
-            {totals && <SummaryCards t={totals} />}
+            {totals && <SummaryCards t={totals} rows={snap?.stocks ?? []} />}
 
             {/* 儀表板：一頁看完全局，細節各自留在對應的分頁 */}
             <div className="grid-2">
