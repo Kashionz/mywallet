@@ -560,6 +560,9 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 有「含息」小按鈕的那張卡，標題列會被撐成 18px，其他卡只有 15px，
+     底下的數字就跟著低 3px。統一鎖成按鈕的高度，四張卡才會切齊。 */
+  min-height: 18px;
 }
 
 /* 卡片右上角的小切換鈕 */
