@@ -49,6 +49,10 @@ LOGIN_HINTS = {
 _results: dict[str, Any] = {}
 _events: dict[str, threading.Event] = {}
 _system: list[str] = []
+_errors: list[str] = []
+
+# 任何一種回呼進來都會 set，_wait 再自己判斷是結果還是錯誤
+_signal = threading.Event()
 
 
 def _event(key: str) -> threading.Event:
@@ -58,16 +62,33 @@ def _event(key: str) -> threading.Event:
 
 
 def _on_response(int_mark: int, dw_index: int, str_index: str, handle: Any, value: Any) -> None:
+    """SDK 的事件回呼。
+
+    三種東西會從這裡進來：
+    - `intMark == 0`：連線狀態之類的系統訊息。
+    - `intMark != 0` 且 `strIndex` 有值：某支查詢的結果，key 就是 strIndex。
+    - `intMark != 0` 但 `strIndex` 是空的：**錯誤字串**。登入失敗就是走這條
+      （例如 dwIndex=100000「Login 執行異常，登入資料無法取得」）。早期版本直接
+      `return` 把它丟掉，於是使用者只會看到 20 秒逾時，看不到真正的原因。
+    """
     try:
         if int_mark == 0:
             _system.append(str(value)[:200])
             print(f"[yuanta] {value}", file=sys.stderr)
             return
+
         key = str(str_index or "")
         if not key:
+            text = str(value).strip()
+            if text:
+                _errors.append(f"{text[:300]}（代碼 {dw_index}）")
+                print(f"[yuanta] 錯誤：{text}", file=sys.stderr)
+                _signal.set()
             return
+
         _results[key] = value
         _event(key).set()
+        _signal.set()
     except Exception as exc:
         print(f"[yuanta] 回呼失敗：{exc}", file=sys.stderr)
 
@@ -75,15 +96,28 @@ def _on_response(int_mark: int, dw_index: int, str_index: str, handle: Any, valu
 def _wait(key: str, call, timeout: float = 20.0) -> tuple[Any, str]:
     ev = _event(key)
     ev.clear()
+    _signal.clear()
+    _errors.clear()
     _results.pop(key, None)
     try:
         call()
     except Exception as exc:
         return None, f"{type(exc).__name__}: {exc}"
-    if not ev.wait(timeout):
-        tail = " / ".join(_system[-4:])
-        return None, f"{key} 逾時（{timeout:.0f} 秒）" + (f"：{tail}" if tail else "")
-    return _results.get(key), ""
+
+    deadline = time.monotonic() + timeout
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            tail = " / ".join(_system[-4:])
+            return None, f"{key} 逾時（{timeout:.0f} 秒）" + (f"：{tail}" if tail else "")
+        if not _signal.wait(remaining):
+            continue
+        _signal.clear()
+        if ev.is_set():
+            return _results.get(key), ""
+        if _errors:
+            # SDK 直接把失敗原因丟回來了，沒必要再等到逾時
+            return None, _errors[-1]
 
 
 def _connect(cfg) -> tuple[Any, str, str]:
