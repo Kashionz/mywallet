@@ -14,6 +14,22 @@ const FALLBACK_BASE = 'http://127.0.0.1:8756';
 
 let basePromise: Promise<string> | null = null;
 
+/**
+ * 後端位址。**只有兩種模式，沒有第三種。**
+ *
+ * - 桌面版（Tauri）→ 本機後端。連不上就報錯，**不會退到雲端**。
+ * - 瀏覽器版 → 同源的雲端服務（空字串）。`dist/` 由雲端容器自己掛在 `/`。
+ *
+ * 刻意砍掉「桌面版本機連不上就退雲端」那個中間模式：桌面版的 origin 是
+ * `tauri://localhost`，打雲端是跨站，而 session cookie 是 `SameSite=Lax`，
+ * 跨站根本不會送出。要讓它成立就得把 cookie 降成 `None`，而 cookie 只有一份
+ * —— 瀏覽器版也會一起變弱。等於拿整個服務的 CSRF 防線去換一個 fallback。
+ *
+ * 而那個 fallback 換到的是：本機後端掛掉時 agent 也掛了，雲端那份就是同一台
+ * 電腦幾分鐘前的舊快照，而使用者人就坐在那台電腦前面。價值接近零。
+ *
+ * 同源之後 CORS 可以整個關掉，也不需要 VITE_CLOUD_BASE 這個建置期設定。
+ */
 async function resolveBase(): Promise<string> {
   if (!basePromise) {
     basePromise = (async () => {
@@ -22,7 +38,9 @@ async function resolveBase(): Promise<string> {
         const url = await invoke<string>('backend_base_url');
         return url || FALLBACK_BASE;
       } catch {
-        return FALLBACK_BASE;
+        // `npm run dev` 是只跑 Vite、後端自己起的開發模式，仍然指向本機後端。
+        // 正式的瀏覽器版才是同源。
+        return import.meta.env.DEV ? FALLBACK_BASE : '';
       }
     })();
   }
@@ -31,16 +49,26 @@ async function resolveBase(): Promise<string> {
 
 export class ApiError extends Error {}
 
+/** 尚未登入（或 session 過期）。只有雲端會發生，桌面版的本機後端沒有身分。 */
+export class AuthError extends ApiError {}
+
+export const LOGIN_URL = '/auth/login';
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const base = await resolveBase();
   let res: Response;
   try {
     res = await fetch(base + path, {
       headers: { 'Content-Type': 'application/json' },
+      // 雲端靠 session cookie 認身分；同源也要明講，否則預設不帶
+      credentials: 'include',
       ...init,
     });
   } catch {
     throw new ApiError('無法連線到後端，請確認後端已啟動');
+  }
+  if (res.status === 401) {
+    throw new AuthError('尚未登入');
   }
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;

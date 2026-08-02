@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiError } from './api';
+import { api, ApiError, AuthError } from './api';
 import type { CashRow, Page, Snapshot, StockRow } from './types';
-import { money } from './format';
+import { isoStamp, money } from './format';
+import LoginScreen from './components/LoginScreen';
 import { loadPage, loadSidebarCollapsed, savePage, saveSidebarCollapsed } from './prefs';
 import Sidebar from './components/Sidebar';
 import SummaryCards from './components/SummaryCards';
@@ -33,6 +34,8 @@ type Pending =
 export default function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 只有雲端會走到這裡；桌面版直連本機後端，沒有身分這回事
+  const [needLogin, setNeedLogin] = useState(false);
   const [busy, setBusy] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(0);
   const [mode, setMode] = useState<'class' | 'holding' | 'broker'>('class');
@@ -42,19 +45,40 @@ export default function App() {
   const [modal, setModal] = useState<Pending>(null);
   const timer = useRef<number | null>(null);
 
+  // pull 是 useCallback([])，closure 裡的 snap 會是舊的，所以用 ref 帶著
+  const canBrokerRef = useRef(true);
+  // 雲端推送連續失敗超過 30 分鐘 —— 由後端判定，前端只負責顯示那顆紅點
+  const [cloudAlert, setCloudAlert] = useState(false);
+
   const apply = (s: Snapshot) => {
     setSnap(s);
     setError(null);
     setUpdatedAt(Date.now() / 1000);
+    canBrokerRef.current = s.capabilities?.brokerActions ?? true;
   };
 
   const pull = useCallback(async (force = false) => {
     try {
-      apply(force ? await api.refresh() : await api.snapshot());
+      // 雲端沒有 /api/refresh —— 它每次請求都重算，重抓 snapshot 就是最新的。
+      // 「強制更新」在那邊的意思本來就只有「再問一次」。
+      const next =
+        force && canBrokerRef.current ? await api.refresh() : await api.snapshot();
+      apply(next);
+      setNeedLogin(false);
     } catch (e) {
+      if (e instanceof AuthError) {
+        setNeedLogin(true);
+        return;
+      }
       setError(e instanceof ApiError ? e.message : '讀取資料時發生錯誤');
     }
   }, []);
+
+  // 能力由後端宣告，不是前端偵測環境。舊版本機後端不回傳 capabilities，
+  // 視為「什麼都能做」。
+  const canBroker = snap?.capabilities?.brokerActions ?? true;
+  const canEdit = snap?.capabilities?.edit ?? true;
+  const fresh = snap?.freshness;
 
   // 首次載入 + 依後端設定的秒數輪詢
   useEffect(() => {
@@ -95,6 +119,22 @@ export default function App() {
     window.addEventListener('mywallet:refresh', onTrayRefresh);
     return () => window.removeEventListener('mywallet:refresh', onTrayRefresh);
   }, [pull]);
+
+  // 雲端推送的健康狀況。跟持倉無關，所以不跟著 snapshot 走 —— 五分鐘問一次
+  // 就夠了，那顆紅點的門檻本來就是 30 分鐘。
+  useEffect(() => {
+    if (!canBroker) return; // 瀏覽器版沒有 /api/status，也沒有 agent 可言
+    const ask = async () => {
+      try {
+        setCloudAlert(Boolean((await api.status()).cloud?.alert));
+      } catch {
+        /* 這只是指示燈，問不到就當作沒事 */
+      }
+    };
+    void ask();
+    const id = window.setInterval(() => void ask(), 300_000);
+    return () => window.clearInterval(id);
+  }, [canBroker]);
 
   // 間隔拉長到 30 分鐘後，「更新於 X 前」不能只在抓到新資料時才重算，
   // 這裡每 30 秒空跑一次 render 讓相對時間保持正確
@@ -152,6 +192,8 @@ export default function App() {
   const ask = (title: string, body: string, run: () => Promise<void>) =>
     setModal({ kind: 'confirm', title, body, run });
 
+  if (needLogin) return <LoginScreen />;
+
   return (
     <div className="app">
       <Sidebar
@@ -171,7 +213,8 @@ export default function App() {
         connTitle={conn?.message ?? ''}
         busy={busy}
         onRefresh={manualRefresh}
-        onSettings={() => setModal({ kind: 'settings' })}
+        onSettings={canBroker ? () => setModal({ kind: 'settings' }) : undefined}
+        alert={cloudAlert}
         counts={{ stocks: snap?.stocks.length ?? 0, cash: snap?.cash.length ?? 0 }}
       />
 
@@ -185,7 +228,42 @@ export default function App() {
           </div>
         )}
 
-        {!error && snap && !live && (
+        {/* 雲端：新鮮度由伺服器判定，前端只挑文案。
+            三條各自獨立 —— 「數字是估算的」「聯絡不上本機」「匯率是備援值」
+            是三個不同的問題，不該壓成一個 stale 布林。
+
+            刻意沒有「報價很舊」這一條：台股 13:30 收盤，晚上看到 20 小時前的
+            報價是正常的。心跳還在跳就代表本機也拿不到更新的價。 */}
+        {!error && fresh && (
+          <>
+            {fresh.basis === 'cost' && (
+              <div className="banner">
+                <span className="grow">
+                  本機目前沒有行情來源，市值以成本價估算，未實現損益會顯示為 0。
+                </span>
+              </div>
+            )}
+            {fresh.agent === 'offline' && (
+              <div className="banner">
+                <span className="grow">
+                  這台電腦目前沒有開機，數字停在 {isoStamp(fresh.quotesAt)}。
+                </span>
+              </div>
+            )}
+            {fresh.rates === 'fallback' && (
+              <div className="banner">
+                <span className="grow">
+                  匯率為離線備援值，外幣現金僅供參考。
+                  {fresh.missingRates.length > 0 &&
+                    `查不到 ${fresh.missingRates.join('、')} 的匯率，那幾筆以 1:1 計算。`}
+                </span>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* 桌面版：直連本機，沒有新鮮度的問題，但要講「還沒連上行情」 */}
+        {!error && !fresh && snap && !live && (
           <div className="banner">
             <span className="grow">尚未連上行情，以成本價估算中。{conn?.message}</span>
             <button className="btn" onClick={() => setModal({ kind: 'settings' })}>
@@ -238,7 +316,7 @@ export default function App() {
               {snap && (
                 <RebalancePanel
                   rebalance={snap.rebalance}
-                  onEdit={() => setModal({ kind: 'targets' })}
+                  onEdit={canEdit ? () => setModal({ kind: 'targets' }) : undefined}
                   compact
                 />
               )}
@@ -254,21 +332,35 @@ export default function App() {
                 {snap?.stocks.length ?? 0} 檔 · 市值 {money(totals?.stockMarketValue ?? 0)}
               </span>
               <span className="grow" />
-              <button className="btn" onClick={() => setModal({ kind: 'sync' })}>
-                ⇅ 券商同步
-              </button>
-              <button className="btn primary" onClick={() => setModal({ kind: 'stock', row: null })}>
-                ＋ 新增持股
-              </button>
+              {canBroker && (
+                <button className="btn" onClick={() => setModal({ kind: 'sync' })}>
+                  ⇅ 券商同步
+                </button>
+              )}
+              {canEdit && (
+                <button
+                  className="btn primary"
+                  onClick={() => setModal({ kind: 'stock', row: null })}
+                >
+                  ＋ 新增持股
+                </button>
+              )}
             </div>
             <StockTable
               rows={snap?.stocks ?? []}
               total={totals?.total ?? 0}
-              onEdit={(row) => setModal({ kind: 'stock', row })}
-              onDelete={(row) =>
-                ask('刪除持股', `確定要刪除「${row.name} ${row.symbol}」嗎？此動作無法復原。`, async () => {
-                  apply(await api.deleteStock(row.id));
-                })
+              onEdit={canEdit ? (row) => setModal({ kind: 'stock', row }) : undefined}
+              onDelete={
+                canEdit
+                  ? (row) =>
+                      ask(
+                        '刪除持股',
+                        `確定要刪除「${row.name} ${row.symbol}」嗎？此動作無法復原。`,
+                        async () => {
+                          apply(await api.deleteStock(row.id));
+                        },
+                      )
+                  : undefined
               }
             />
 
@@ -286,7 +378,7 @@ export default function App() {
           <div className="grid-2 even">
             <BrokerBreakdown
               rows={snap?.stocks ?? []}
-              onSync={() => setModal({ kind: 'sync' })}
+              onSync={canBroker ? () => setModal({ kind: 'sync' }) : undefined}
             />
             <SellEstimate t={totals} rows={snap?.stocks ?? []} />
           </div>
@@ -301,18 +393,30 @@ export default function App() {
                 {snap?.fx.source === 'fallback' && ' · 匯率為備援值'}
               </span>
               <span className="grow" />
-              <button className="btn primary" onClick={() => setModal({ kind: 'cash', row: null })}>
-                ＋ 新增帳戶
-              </button>
+              {canEdit && (
+                <button
+                  className="btn primary"
+                  onClick={() => setModal({ kind: 'cash', row: null })}
+                >
+                  ＋ 新增帳戶
+                </button>
+              )}
             </div>
             <CashTable
               rows={snap?.cash ?? []}
               total={totals?.total ?? 0}
-              onEdit={(row) => setModal({ kind: 'cash', row })}
-              onDelete={(row) =>
-                ask('刪除帳戶', `確定要刪除「${row.institution} ${row.currency}」嗎？`, async () => {
-                  apply(await api.deleteCash(row.id));
-                })
+              onEdit={canEdit ? (row) => setModal({ kind: 'cash', row }) : undefined}
+              onDelete={
+                canEdit
+                  ? (row) =>
+                      ask(
+                        '刪除帳戶',
+                        `確定要刪除「${row.institution} ${row.currency}」嗎？`,
+                        async () => {
+                          apply(await api.deleteCash(row.id));
+                        },
+                      )
+                  : undefined
               }
             />
 
@@ -346,7 +450,7 @@ export default function App() {
           <>
             <RebalancePanel
               rebalance={snap.rebalance}
-              onEdit={() => setModal({ kind: 'targets' })}
+              onEdit={canEdit ? () => setModal({ kind: 'targets' }) : undefined}
             />
 
             <div className="grid-2 even">

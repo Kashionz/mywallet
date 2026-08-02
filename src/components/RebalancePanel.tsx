@@ -3,7 +3,8 @@ import { money, pct } from '../format';
 
 interface Props {
   rebalance: Rebalance;
-  onEdit: () => void;
+  /** 省略代表唯讀（瀏覽器版），不顯示調整目標的入口 */
+  onEdit?: () => void;
   /** 總覽的半寬格子用：每列改成堆疊排版，橫排會擠不下 */
   compact?: boolean;
 }
@@ -21,11 +22,17 @@ export default function RebalancePanel({ rebalance, onEdit, compact = false }: P
         <div className="panel-head">
           <h2>目標配置</h2>
           <span className="grow" />
-          <button className="btn primary" onClick={onEdit}>
-            設定目標
-          </button>
+          {onEdit && (
+            <button className="btn primary" onClick={onEdit}>
+              設定目標
+            </button>
+          )}
         </div>
-        <div className="empty">設定目標比例後，這裡會顯示偏離與需買賣的金額。</div>
+        <div className="empty">
+          {onEdit
+            ? '設定目標比例後，這裡會顯示偏離與需買賣的金額。'
+            : '尚未設定目標比例。請在桌面版 App 設定。'}
+        </div>
       </section>
     );
   }
@@ -39,9 +46,11 @@ export default function RebalancePanel({ rebalance, onEdit, compact = false }: P
           {rebalance.balanced && ' · 已達標'}
         </span>
         <span className="grow" />
-        <button className="btn" onClick={onEdit}>
-          調整目標
-        </button>
+        {onEdit && (
+          <button className="btn" onClick={onEdit}>
+            調整目標
+          </button>
+        )}
       </div>
 
       <div className={`targets${compact ? ' compact' : ''}`}>

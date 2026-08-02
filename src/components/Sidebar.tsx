@@ -23,7 +23,21 @@ interface Props {
   connTitle: string;
   busy: boolean;
   onRefresh: () => void;
-  onSettings: () => void;
+  /**
+   * 省略代表這個後端沒有可改的設定（瀏覽器版）。
+   *
+   * 設定裡的東西（券商登入、行情來源、更新間隔、費率）全都是改變**本機後端
+   * 行為**的，雲端一項都改不了 —— 留著只會讓人按了發現沒有用。
+   */
+  onSettings?: () => void;
+  /**
+   * 雲端推送連續失敗超過 30 分鐘時，在設定圖示上點一個紅點。
+   *
+   * 安靜重試會吸收掉所有短暫抖動，所以它**幾乎永遠不會亮** —— 而一個幾乎不會
+   * 亮的指示燈，亮起來的時候一定會被看見。這是刻意的：這個架構最大的風險是
+   * 靜默失敗，但天天亮的警告等於沒有警告。
+   */
+  alert?: boolean;
   counts: { stocks: number; cash: number };
 }
 
@@ -127,6 +141,7 @@ export default function Sidebar({
   busy,
   onRefresh,
   onSettings,
+  alert = false,
   counts,
 }: Props) {
   const badge = (id: Page): string => {
@@ -235,7 +250,12 @@ export default function Sidebar({
           <span className="t">更新</span>
         </button>
 
-        <button className="side-item" onClick={onSettings} title={collapsed ? '連線設定' : undefined}>
+        {onSettings && (
+        <button
+          className="side-item"
+          onClick={onSettings}
+          title={alert ? '雲端同步已連續失敗超過 30 分鐘' : collapsed ? '連線設定' : undefined}
+        >
           {/* 齒輪。齒要跟外圈連在一起 —— 圓圈加八條分離的放射線畫出來是太陽不是齒輪 */}
           <svg
             className="ico"
@@ -251,7 +271,9 @@ export default function Sidebar({
             <circle cx="12" cy="12" r="3" />
           </svg>
           <span className="t">設定</span>
+          {alert && <span className="alert-dot" aria-label="雲端同步異常" />}
         </button>
+        )}
 
         <p className="side-stamp">{updatedAt ? `更新於 ${timeAgo(updatedAt)}` : '載入中…'}</p>
       </div>

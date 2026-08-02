@@ -6,11 +6,10 @@ import { useBrokerLabel } from '../brokers';
 interface Props {
   rows: StockRow[];
   total: number;
-  onEdit: (row: StockRow) => void;
-  onDelete: (row: StockRow) => void;
+  /** 省略代表唯讀（瀏覽器版），整個動作欄不會出現 */
+  onEdit?: (row: StockRow) => void;
+  onDelete?: (row: StockRow) => void;
 }
-
-const COLS = 9;
 
 /** 現價底下那行小字：說明這個價是哪來的。 */
 function quoteCaption(r: StockRow): string {
@@ -35,6 +34,8 @@ function quoteTime(raw: string | null): string {
 export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
   const brokerLabel = useBrokerLabel();
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const editable = Boolean(onEdit && onDelete);
+  const cols = editable ? 9 : 8;
 
   const toggle = (id: string) => {
     setOpen((prev) => {
@@ -46,7 +47,11 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
   };
 
   if (rows.length === 0) {
-    return <div className="empty">還沒有持股，點右上角「新增持股」。</div>;
+    return (
+      <div className="empty">
+        {editable ? '還沒有持股，點右上角「新增持股」。' : '還沒有持股。'}
+      </div>
+    );
   }
 
   return (
@@ -61,7 +66,7 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
           <th>市值</th>
           <th>未實現</th>
           <th>報酬率</th>
-          <th style={{ width: 70 }} />
+          {editable && <th style={{ width: 70 }} />}
         </tr>
       </thead>
       <tbody>
@@ -139,21 +144,23 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
                   <div style={{ fontSize: 10.5, opacity: 0.8 }}>含息 {pct(r.totalPlPct)}</div>
                 )}
               </td>
-              <td>
-                <div className="row-actions">
-                  <button className="btn ghost icon" title="編輯" onClick={() => onEdit(r)}>
-                    ✎
-                  </button>
-                  <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
-                    ✕
-                  </button>
-                </div>
-              </td>
+              {editable && (
+                <td>
+                  <div className="row-actions">
+                    <button className="btn ghost icon" title="編輯" onClick={() => onEdit?.(r)}>
+                      ✎
+                    </button>
+                    <button className="btn ghost icon" title="刪除" onClick={() => onDelete?.(r)}>
+                      ✕
+                    </button>
+                  </div>
+                </td>
+              )}
             </tr>,
 
             expanded && (
               <tr key={`${r.id}-detail`} className="detail-row">
-                <td colSpan={COLS}>
+                <td colSpan={cols}>
                   <div className="detail">
                     <div className="detail-block">
                       <h4>批次明細</h4>

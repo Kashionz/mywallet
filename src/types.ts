@@ -146,6 +146,43 @@ export interface Connection {
   message: string;
 }
 
+/**
+ * 資料有多新鮮。**只有雲端會回傳** —— 桌面版直接連本機，沒有「資料可能是舊的」
+ * 這個問題。
+ *
+ * 刻意是四個彼此獨立的事實而不是一個 `stale` 布林：台股 13:30 收盤，晚上十點
+ * 看到「20 小時前的報價」是正常的，那也亮警告的話兩週後就會被無視 —— 而這個
+ * 警告是防止靜默出錯的唯一防線。
+ */
+export interface Freshness {
+  quotesAt: string | null;
+  agentSeenAt: string | null;
+  /** 本機那台電腦還活著嗎。心跳 30 秒一次，超過 2 分鐘沒出現就是 offline */
+  agent: 'online' | 'offline';
+  /** 市值是報價算的，還是沒有行情來源時退回的**成本價估算** */
+  basis: 'quote' | 'cost';
+  /** 匯率是線上取得還是離線備援 */
+  rates: 'live' | 'fallback';
+  /** 完全查不到匯率的幣別 —— 那幾筆會被當成 1.0 換算 */
+  missingRates: string[];
+}
+
+/**
+ * 這個後端能做什麼。**由後端宣告，不是前端偵測環境。**
+ *
+ * 本機有券商 SDK 所以恆為 true，雲端的 requirements.txt 永遠不會有券商 SDK
+ * 所以恆為 false。隱藏 UI 不是安全機制 —— 真正的保證是雲端根本沒有那些端點。
+ */
+export interface Capabilities {
+  /** 能不能同步庫存、登入券商。雲端不安裝任何券商 SDK，所以恆為 false */
+  brokerActions: boolean;
+  /**
+   * 能不能改資料。這一輪遠端唯讀 —— 雲端根本沒有寫入端點，留著編輯按鈕只會
+   * 讓人按了拿到 404。階段 5 開放遠端寫入時把它翻成 true，前端不用改。
+   */
+  edit: boolean;
+}
+
 export interface Snapshot {
   stocks: StockRow[];
   cash: CashRow[];
@@ -161,6 +198,12 @@ export interface Snapshot {
   refreshSeconds: number;
   /** 只有從同步端點回來的 snapshot 才有 */
   syncResult?: SyncResult;
+  /** 樂觀鎖的版本號。階段 5 的寫入要帶著，現在只是先回傳 */
+  version?: number;
+  /** 只有雲端會回傳 */
+  freshness?: Freshness;
+  /** 舊版本機後端不會回傳，視為「可以操作券商」 */
+  capabilities?: Capabilities;
 }
 
 export interface HistoryPoint {
@@ -261,6 +304,25 @@ export interface StatusResponse extends Connection {
       autoLogin: boolean;
     };
   };
+  /** 雲端推送的狀態。舊版後端沒有這個欄位 */
+  cloud?: CloudStatus;
+}
+
+/**
+ * 本機 agent 往雲端推送的狀況。
+ *
+ * 推送失敗**不會**跳錯誤、也不影響任何本機功能，但必須查得到 —— 否則
+ * token 打錯之類的問題會安靜地持續好幾週，直到你人在外面才發現，
+ * 而那時你既看不到原因也修不了。
+ */
+export interface CloudStatus {
+  enabled: boolean;
+  baseUrl: string;
+  /** epoch 秒。從沒成功過就是 null */
+  lastPushAt: number | null;
+  lastError: string;
+  /** 連續失敗超過 30 分鐘。真的亮起來才值得打擾使用者 */
+  alert: boolean;
 }
 
 /** 側邊欄的分頁。 */

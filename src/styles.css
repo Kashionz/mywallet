@@ -348,6 +348,8 @@ button {
   align-items: center;
   gap: 10px;
   width: 100%;
+  /* 警示點是絕對定位的子元素，需要這一層當定位基準 */
+  position: relative;
   overflow: hidden;
   text-align: left;
   border: none;
@@ -2179,4 +2181,70 @@ select:focus {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* ---------- 登入畫面（只有瀏覽器版會看到） ---------- */
+
+.login-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  width: 100%;
+  padding: 24px;
+}
+
+.login-card {
+  width: min(380px, 100%);
+  padding: 34px 30px 28px;
+  text-align: center;
+}
+
+.login-mark {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 14px;
+}
+
+.login-card h1 {
+  font-size: 21px;
+  margin: 0 0 6px;
+}
+
+.login-card .sub {
+  display: block;
+  margin-bottom: 22px;
+}
+
+/* a 元素套 .btn 時沒有按鈕的置中行為，這裡補回來 */
+.login-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 11px 16px;
+  text-decoration: none;
+}
+
+.login-note {
+  margin: 20px 0 0;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+/* 側邊欄設定圖示上的警示點。只在雲端推送連續失敗超過 30 分鐘時出現 ——
+   安靜重試會吸收掉所有短暫抖動，所以它幾乎永遠不會亮。
+
+   **不要用 --up / --down。** 那兩個是台股的漲紅跌綠，是讀數據的關鍵語意；
+   拿 --down 畫警示會得到一顆綠點（台股跌綠），拿 --up 又會讓人以為跟行情
+   有關。這裡用字面紅，跟 .banner.err 同一個色系。 */
+.side-item .alert-dot {
+  position: absolute;
+  top: 7px;
+  left: 25px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff453a;
+  box-shadow: 0 0 0 2px var(--glass-strong);
 }

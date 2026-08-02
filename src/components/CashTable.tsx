@@ -4,13 +4,20 @@ import { money, money2 } from '../format';
 interface Props {
   rows: CashRow[];
   total: number;
-  onEdit: (row: CashRow) => void;
-  onDelete: (row: CashRow) => void;
+  /** 省略代表唯讀（瀏覽器版），整個動作欄不會出現 */
+  onEdit?: (row: CashRow) => void;
+  onDelete?: (row: CashRow) => void;
 }
 
 export default function CashTable({ rows, total, onEdit, onDelete }: Props) {
+  const editable = Boolean(onEdit && onDelete);
+
   if (rows.length === 0) {
-    return <div className="empty">還沒有現金帳戶，點右上角「新增帳戶」。</div>;
+    return (
+      <div className="empty">
+        {editable ? '還沒有現金帳戶，點右上角「新增帳戶」。' : '還沒有現金帳戶。'}
+      </div>
+    );
   }
 
   return (
@@ -23,7 +30,7 @@ export default function CashTable({ rows, total, onEdit, onDelete }: Props) {
           <th>匯率</th>
           <th>台幣價值</th>
           <th>佔比</th>
-          <th style={{ width: 70 }} />
+          {editable && <th style={{ width: 70 }} />}
         </tr>
       </thead>
       <tbody>
@@ -51,16 +58,18 @@ export default function CashTable({ rows, total, onEdit, onDelete }: Props) {
                 <span style={{ width: `${total > 0 ? (r.twdValue / total) * 100 : 0}%` }} />
               </div>
             </td>
-            <td>
-              <div className="row-actions">
-                <button className="btn ghost icon" title="編輯" onClick={() => onEdit(r)}>
-                  ✎
-                </button>
-                <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
-                  ✕
-                </button>
-              </div>
-            </td>
+            {editable && (
+              <td>
+                <div className="row-actions">
+                  <button className="btn ghost icon" title="編輯" onClick={() => onEdit?.(r)}>
+                    ✎
+                  </button>
+                  <button className="btn ghost icon" title="刪除" onClick={() => onDelete?.(r)}>
+                    ✕
+                  </button>
+                </div>
+              </td>
+            )}
           </tr>
         ))}
       </tbody>

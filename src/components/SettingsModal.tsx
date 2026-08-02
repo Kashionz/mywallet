@@ -7,7 +7,7 @@ import type {
   ProviderStatus,
   StatusResponse,
 } from '../types';
-import { intervalLabel } from '../format';
+import { intervalLabel, timeAgo } from '../format';
 import { THEMES, applyTheme, loadTheme, saveTheme } from '../theme';
 import { getAutostart, setAutostart } from '../tauri';
 import Modal from './Modal';
@@ -23,6 +23,7 @@ const SECTIONS = [
   { id: 'connection', icon: '⇄', label: '行情連線' },
   { id: 'appearance', icon: '◑', label: '外觀' },
   { id: 'updates', icon: '⟳', label: '更新與資料' },
+  { id: 'cloud', icon: '☁', label: '雲端同步' },
 ] as const;
 
 const MODES: { value: ProviderMode; label: string; hint: string }[] = [
@@ -206,6 +207,7 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
   const current = status?.providers[tab];
   const mode = status?.provider ?? 'auto';
   const onConnection = section === 'connection';
+  const cloud = status?.cloud;
 
   return (
     <Modal
@@ -487,6 +489,62 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
             <span>持倉資料</span>
             <span>backend／data／portfolio.json</span>
           </div>
+        </Tabs.Content>
+
+        {/* ---------------- 雲端同步 ---------------- */}
+        {/*
+          這一頁只顯示狀態，不提供開關 —— 啟用與 token 都在 config.ini 的
+          [cloud] 段，那裡本來就是機密的存放處。做成表單只會多一條把 token
+          寫進畫面的路徑。
+
+          存在的理由是「安靜重試」的另一半：推送失敗不該打擾你，但必須查得到。
+          否則 token 打錯會安靜地失敗好幾週，等你出門用瀏覽器才發現 ——
+          而且看到的還是「這台電腦沒有開機」這種錯誤的原因。
+        */}
+        <Tabs.Content className="settings-pane" value="cloud">
+          <h4>雲端同步</h4>
+          <p className="pane-hint">
+            把行情與每日淨值推到雲端，讓你從別台電腦用瀏覽器查看。
+            <strong>本機功能完全不依賴它</strong>，推送失敗也不會影響任何東西。
+          </p>
+
+          {!cloud?.enabled ? (
+            <div className="notice info">
+              尚未啟用。在 <code>backend／config.ini</code> 的 <code>[cloud]</code> 段設定
+              <code>enabled</code>、<code>base_url</code> 與 <code>agent_token</code>，
+              重啟後端後生效。服務端的建置見 <code>cloud／README.md</code>。
+            </div>
+          ) : (
+            <>
+              <div className="kv">
+                <span>雲端位址</span>
+                <span>{cloud.baseUrl || '—'}</span>
+              </div>
+              <div className="kv">
+                <span>最後一次成功推送</span>
+                <span>
+                  {cloud.lastPushAt ? `${timeAgo(cloud.lastPushAt)}` : '從未成功'}
+                </span>
+              </div>
+              <div className="kv" style={{ marginBottom: 14 }}>
+                <span>最近一次錯誤</span>
+                <span>{cloud.lastError || '無'}</span>
+              </div>
+
+              {cloud.alert && (
+                <div className="notice warn">
+                  已經連續失敗超過 30 分鐘。遠端看到的數字會停在最後一次成功推送的時間，
+                  而且會顯示成「這台電腦沒有開機」—— 先確認 <code>agent_token</code>
+                  跟雲端的 <code>AGENT_TOKEN_HASH</code> 是同一組。
+                </div>
+              )}
+              {!cloud.alert && cloud.lastError && (
+                <p className="hint">
+                  短暫失敗會自己重試，不用理它。連續失敗超過 30 分鐘才會在設定圖示上出現紅點。
+                </p>
+              )}
+            </>
+          )}
         </Tabs.Content>
       </Tabs.Root>
 

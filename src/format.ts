@@ -71,3 +71,22 @@ export const timeAgo = (ts: number): string => {
   if (diff < 3600) return `${Math.floor(diff / 60)} 分鐘前`;
   return `${Math.floor(diff / 3600)} 小時前`;
 };
+
+/**
+ * 雲端回來的 ISO 時間戳（帶時區）轉成「08/02 13:30」。
+ *
+ * 橫幅上要寫「數字停在什麼時候」，寫相對時間（「3 小時前」）在這裡是錯的 ——
+ * 使用者要判斷的是「那是不是收盤時間」，絕對時刻才回答得了。
+ */
+export const isoStamp = (iso: string | null | undefined): string => {
+  if (!iso) return '未知時間';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '未知時間';
+  return d.toLocaleString('zh-TW', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+};

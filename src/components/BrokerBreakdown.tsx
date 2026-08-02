@@ -12,7 +12,8 @@ import { useBrokerInfo } from '../brokers';
 
 interface Props {
   rows: StockRow[];
-  onSync: () => void;
+  /** 省略代表這個後端不能操作券商（瀏覽器版），不顯示同步入口 */
+  onSync?: () => void;
 }
 
 export default function BrokerBreakdown({ rows, onSync }: Props) {
@@ -45,9 +46,11 @@ export default function BrokerBreakdown({ rows, onSync }: Props) {
         <h2>券商分佈</h2>
         <span className="sub">{slices.length} 家 · 佔股票市值</span>
         <span className="grow" />
-        <button className="btn" onClick={onSync}>
-          ⇅ 同步
-        </button>
+        {onSync && (
+          <button className="btn" onClick={onSync}>
+            ⇅ 同步
+          </button>
+        )}
       </div>
 
       {slices.length === 0 ? (
