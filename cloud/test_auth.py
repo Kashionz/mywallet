@@ -142,6 +142,43 @@ class ConfigTest(unittest.TestCase):
             s = Settings(database_url=given)
             self.assertTrue(s.normalized_database_url.startswith("postgresql+asyncpg://"), given)
 
+    def test_sslmode_is_stripped(self) -> None:
+        """`fly postgres attach` 注入的 URL 帶 ?sslmode=disable，而 asyncpg 不認得它。
+
+        SQLAlchemy 會把 query 原樣當成連線參數丟給驅動，留著就是啟動時
+        `TypeError: connect() got an unexpected keyword argument 'sslmode'`。
+        **這個只在正式環境出現** —— 測試跑 SQLite，根本不會走到這段。
+        """
+        from app.config import Settings
+
+        s = Settings(database_url="postgres://u:p@h.flycast:5432/d?sslmode=disable")
+        self.assertEqual(s.normalized_database_url, "postgresql+asyncpg://u:p@h.flycast:5432/d")
+
+    def test_sslmode_require_becomes_asyncpg_ssl(self) -> None:
+        """要求加密時不能只是拿掉 —— 要翻成 asyncpg 認得的名字。"""
+        from app.config import Settings
+
+        for mode in ("require", "verify-ca", "verify-full"):
+            s = Settings(database_url=f"postgres://u:p@h:5432/d?sslmode={mode}")
+            self.assertTrue(s.normalized_database_url.endswith("?ssl=true"), mode)
+
+    def test_other_libpq_params_are_dropped_but_real_ones_survive(self) -> None:
+        from app.config import Settings
+
+        s = Settings(
+            database_url="postgres://u:p@h:5432/d?sslmode=disable&application_name=x&prepared_statement_cache_size=0"
+        )
+        self.assertEqual(
+            s.normalized_database_url,
+            "postgresql+asyncpg://u:p@h:5432/d?prepared_statement_cache_size=0",
+        )
+
+    def test_sqlite_url_is_untouched(self) -> None:
+        from app.config import Settings
+
+        given = "sqlite+aiosqlite:///./test.db"
+        self.assertEqual(Settings(database_url=given).normalized_database_url, given)
+
     def test_missing_lists_required_vars(self) -> None:
         from app.config import Settings
 

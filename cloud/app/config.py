@@ -14,6 +14,24 @@ def _env(key: str, default: str = "") -> str:
     return os.environ.get(key, default).strip()
 
 
+# libpq／psycopg 認得、但 asyncpg 不認得的連線參數。SQLAlchemy 會把 URL 的
+# query 原樣當成關鍵字參數丟給驅動，留著就是啟動時 TypeError。
+LIBPQ_ONLY_PARAMS = frozenset(
+    {
+        "sslmode",
+        "sslrootcert",
+        "sslcert",
+        "sslkey",
+        "sslpassword",
+        "channel_binding",
+        "target_session_attrs",
+        "connect_timeout",
+        "application_name",
+        "options",
+    }
+)
+
+
 def _bool(key: str, default: bool) -> bool:
     raw = _env(key)
     if not raw:
@@ -73,13 +91,48 @@ class Settings:
         """把常見的 Postgres URL 轉成 SQLAlchemy 的 async 驅動格式。
 
         Fly.io 與 Railway 給的是 `postgres://`，SQLAlchemy 只認 `postgresql+asyncpg://`。
+
+        還要把 **libpq 專屬的 query 參數拿掉**。`fly postgres attach` 注入的
+        `DATABASE_URL` 結尾是 `?sslmode=disable`，而 SQLAlchemy 會把 query 原樣
+        當成連線參數丟給驅動 —— asyncpg 不認得 `sslmode`（那是 libpq／psycopg
+        的名字），服務會在啟動時直接炸：
+
+            TypeError: connect() got an unexpected keyword argument 'sslmode'
+
+        **這個坑踩過一次**，而且只在正式環境出現：測試跑 SQLite，連這段都不會走到。
+
+        `sslmode` 要求加密時翻成 asyncpg 認得的 `ssl=true`；Fly 內部網路走的是
+        私有 WireGuard，attach 給的是 `disable`，那就整個拿掉。
         """
         url = self.database_url
+        if not url:
+            return ""
         if url.startswith("postgres://"):
             url = "postgresql://" + url[len("postgres://") :]
         if url.startswith("postgresql://"):
             url = "postgresql+asyncpg://" + url[len("postgresql://") :]
-        return url
+
+        base, sep, query = url.partition("?")
+        if "+asyncpg" not in base or not sep:
+            return url
+
+        kept: list[str] = []
+        want_ssl = False
+        for part in query.split("&"):
+            if not part:
+                continue
+            key, _, value = part.partition("=")
+            name = key.lower()
+            if name == "sslmode":
+                want_ssl = value.lower() in ("require", "verify-ca", "verify-full")
+                continue
+            if name in LIBPQ_ONLY_PARAMS:
+                continue
+            kept.append(part)
+        if want_ssl:
+            kept.append("ssl=true")
+
+        return base + ("?" + "&".join(kept) if kept else "")
 
     def missing(self) -> list[str]:
         """啟動前檢查：少了哪些必要設定。"""
