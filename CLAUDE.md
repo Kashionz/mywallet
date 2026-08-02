@@ -18,9 +18,11 @@ Tauri 殼層 (Rust)  ──spawn──▶  Python 後端 (FastAPI, 127.0.0.1:875
 - 後端是**唯一**的資料來源與計算處，前端只負責顯示與格式化。
 - 沒有資料庫。持倉是 `backend/data/portfolio.json`，歷史是 JSONL，設定是 `config.ini`。
 
-另外有一個**還在開發中**的第四層 `cloud/`：獨立的 FastAPI + Postgres 服務，讓使用者從別台電腦用 Google 帳號登入查看。目前只做完身分那一段，本機版完全不依賴它。設計見 `docs/cloud-sync-design.md`。
+另外有一個**還在開發中**的第四層 `cloud/`：獨立的 FastAPI + Postgres 服務，讓使用者從別台電腦用 Google 帳號登入查看。程式已做到「遠端唯讀」（身分、agent 推送、遷移工具、唯讀 API、前端兩模式），但**還沒部署上線** —— Fly 上還沒有這個 app。本機版完全不依賴它。設計見 `docs/cloud-sync-design.md`，這一輪的實作決策見 `docs/cloud-stage-2-4-plan.md`。
 
 改 `cloud/` 之前先讀那份文件，尤其這兩條：**雲端不安裝任何券商 SDK**（`requirements.txt` 不得出現 `fubon_neo` / `shioaji` / `pythonnet`），以及**券商連線只能從本機發出**（遠端只能下指令進佇列）。
+
+`portfolio.py` / `fees.py` / `brokers.py` **是跨兩個部署目標共用的**（`Dockerfile` 用 `COPY` 搬進容器，不是複製貼上）。動這三個檔案要跑兩套測試。它們也不能再 import 別的模組 —— 容器裡只有這三個，`cloud/test_snapshot.py` 有一道 import 白名單斷言擋著，因為本機 `sys.path` 什麼都找得到，不擋的話要到部署那一刻才會炸。
 
 ## 常用指令
 
@@ -32,11 +34,13 @@ npm run build        :: typecheck + vite build
 npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
-cd backend && python -m unittest test_portfolio -v
-cd cloud   && python -m unittest test_auth -v      :: 雲端服務（開發中）
+cd backend && python -m unittest test_portfolio test_cloud_agent -v
+cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import -v
 ```
 
-改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` 一定要跑 Python 測試。動到 `cloud/` 要跑 `test_auth`（它用 SQLite，不需要 Postgres）。
+雲端有自己的 venv（`cd cloud && python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt`）。**要用 `.venv/Scripts/python`**，全域的 Python 沒有 fastapi。`requirements-dev.txt` 比 `requirements.txt` 多一個 `aiosqlite`，因為測試跑 SQLite；容器只裝後者。
+
+改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那兩支（用 SQLite，不需要 Postgres）。
 
 ---
 
@@ -218,6 +222,19 @@ return {"ok": ok, "message": msg, **HUB.status()}   # 錯，message 會被 hub �
 ### 永豐帳務需要交易權限
 
 `snapshots` 之外的帳務 API 鎖在 `signed=True`，而 `signed` 只能靠模擬下單測試觸發，所以 API Key **必須有「交易」權限**，即使完全不下單。不想開的話永豐就只當行情備援。
+
+### `.dockerignore` 的樣式不會遞迴
+
+**這個坑我踩過一次。** Docker 的忽略樣式跟 `.gitignore` 語意不同：`.venv/` 只擋 build context **根目錄那一層**，要 `**/.venv/` 才擋得到 `cloud/.venv`。第一版照 `.gitignore` 的直覺寫，`cloud/.venv` 的 68.8MB 整包進了 context，而且 `*.pfx` / `*.p12` 同樣只擋得到根目錄 —— 「機密掃描沒掃到東西」只是因為 repo 裡剛好沒有憑證檔，規則其實是壞的。
+
+`cloud/Dockerfile` 的 build context 是 **repo 根目錄**（要 COPY `backend/` 的三個共用模組），所以部署指令是在 repo 根跑 `fly deploy --config cloud/fly.toml .`。**`.gitignore` 擋不住 Docker**，機密全靠那份 `.dockerignore`。加規則一律用 `**/` 開頭，而且要用量的驗證，不要用讀的：
+
+```bash
+docker build --no-cache --progress=plain \
+  -f <(printf 'FROM alpine:3\nCOPY . /ctx\nRUN du -sh /ctx') .
+```
+
+正常是 1.0MB 左右。
 
 ### NODE_ENV=production 會吃掉 devDependencies
 

@@ -5,8 +5,9 @@
 > **這個服務不碰券商，也不存任何憑證。** `requirements.txt` 裡不會出現任何券商
 > SDK —— 券商連線只能從持有憑證的那台電腦發出。這是刻意的限制，不要為了方便而放寬。
 
-目前是**第一階段：只做身分**。Google 登入、單一 email 白名單、健康檢查。
-持股／現金／指令佇列在後續階段。
+已完成：**身分**（Google 登入、單一 email 白名單、健康檢查）與 **agent 推送**
+（行情快照、每日淨值）。唯讀 API、遷移工具、指令佇列在後續階段，
+見 [`../docs/cloud-stage-2-4-plan.md`](../docs/cloud-stage-2-4-plan.md)。
 
 ---
 
@@ -46,13 +47,46 @@ fly secrets set \
   SESSION_SECRET="$(python -c 'import secrets;print(secrets.token_urlsafe(48))')"
 ```
 
+### agent token
+
+本機 agent 用它推送行情與歷史。**雲端只存 sha256，明文只存在本機的 `config.ini`。**
+沒有任何介面會顯示它 —— 自己在終端機產一次，兩個值各貼一個地方：
+
+```bash
+python -c "import secrets,hashlib;t=secrets.token_urlsafe(32);print('明文:',t);print('雜湊:',hashlib.sha256(t.encode()).hexdigest())"
+
+fly secrets set AGENT_TOKEN_HASH="上面印出來的雜湊"
+```
+
+明文貼進本機 `backend/config.ini` 的 `[cloud] agent_token`。弄丟了就重產一次，
+兩邊一起換 —— 沒有找回明文的方法，這是刻意的。
+
+`AGENT_TOKEN_HASH` 列在啟動檢查的必要項目裡，所以**要先 `fly secrets set` 再
+`fly deploy`**，否則服務會拒絕啟動。少了它 agent 端點會全數 401，而遠端顯示的
+數字會停在最後一次成功推送 —— 那正是「半殘地跑起來」。
+
 自訂網域與憑證：
 
 ```bash
 fly certs add wallet.kashionzarchive.com
 fly certs show wallet.kashionzarchive.com   # 照指示到 DNS 加 A / AAAA / CNAME
-fly deploy
 ```
+
+### 部署指令（注意：在 repo 根執行，不是在 cloud/）
+
+```bash
+cd ..                                    # repo 根
+fly deploy --config cloud/fly.toml .
+```
+
+build context 是 **repo 根目錄**，因為 `Dockerfile` 要 `COPY` 本機 `backend/`
+底下的三個共用模組（`portfolio.py` / `fees.py` / `brokers.py`）—— 雲端與本機用
+同一份計算邏輯，不是複製貼上兩份。在 `cloud/` 底下直接 `fly deploy` 會找不到
+`backend/`，那是預期行為。
+
+context 變大意味著 repo 根的 **`.dockerignore` 是必要的**，不是最佳化：沒有它，
+`node_modules`、`src-tauri/target`（好幾 GB）、以及 `backend/config.ini` 與券商
+log 裡的身分證字號都會被打包進 build context。**`.gitignore` 擋不住 Docker。**
 
 ---
 
@@ -76,10 +110,23 @@ curl -i https://wallet.kashionzarchive.com/api/me         # 應為 401
 ```bash
 cd cloud
 python -m venv .venv && .venv/Scripts/activate     # Windows
-pip install -r requirements.txt
+pip install -r requirements-dev.txt                # 注意是 -dev
 cp .env.example .env        # 填上自己的值，DEV=true
 uvicorn app.main:app --reload --port 8080
 ```
+
+`requirements-dev.txt` 比 `requirements.txt` 多一個 `aiosqlite` —— 測試跑 SQLite
+而不是 Postgres。**容器只裝 `requirements.txt`**，那份不會有測試用的東西。
+
+跑測試：
+
+```bash
+.venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import -v
+```
+
+共用模組（`portfolio.py` / `fees.py` / `brokers.py`）在容器裡靠 `PYTHONPATH=/srv/shared`
+解析，本機直接跑 uvicorn 時由 `app/__init__.py` 把 `../backend` 插進 `sys.path`。
+兩邊是**同一份檔案**，不是複本 —— 不要為了方便在 `cloud/` 底下複製一份。
 
 `DEV=true` 只放寬 session cookie 的 `Secure` 旗標，讓 `http://127.0.0.1` 測得起來。
 **正式環境不要打開。**
@@ -99,6 +146,24 @@ uvicorn app.main:app --reload --port 8080
 | GET | `/auth/callback` | Google 回呼，驗白名單後發 session |
 | POST | `/auth/logout` | 清除 session |
 | GET | `/api/me` | 目前登入者（未登入回 401） |
+| GET | `/api/snapshot` | 與本機形狀完全相同，多 `version` / `freshness` / `capabilities` |
+| GET | `/api/history?days=` | 對齊本機 `history.load()` |
+| GET | `/api/brokers` | 共用 `brokers.py` 的清單 |
+| POST | `/api/agent/heartbeat` | 心跳，每 30 秒一次 |
+| POST | `/api/agent/state` | 整批替換報價與 envelope |
+| POST | `/api/agent/history` | 每日淨值，同一天覆蓋 |
+| POST | `/api/agent/import` | 整份持倉遷移（`prune` 才會刪東西） |
+| GET | `/api/agent/export` | 原始持倉，給 `cloud_migrate --check` 逐筆比對 |
+
+`/api/agent/*` 只認 `Authorization: Bearer <agent token>`，上面那些只認 session
+cookie。**兩個方向都擋**，測試在 `test_agent_auth.py`。
+
+手動戳一下（把 `<TOKEN>` 換成明文）：
+
+```bash
+curl -X POST https://wallet.kashionzarchive.com/api/agent/heartbeat \
+  -H "Authorization: Bearer <TOKEN>"
+```
 
 ---
 
