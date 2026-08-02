@@ -1,5 +1,12 @@
-app = "mywallet-cloud"
-primary_region = "nrt"   # 東京，離台灣最近
+# fly.toml app configuration file for mywallet-cloud
+#
+# 注意：`fly launch` / `fly deploy` 有時會重新產生這個檔案並**洗掉所有註解**。
+# 被洗掉了就從 git 歷史補回來 —— 下面幾條都不是預設值，是有理由的。
+#
+# See https://fly.io/docs/reference/configuration/
+
+app = 'mywallet-cloud'
+primary_region = 'nrt'   # 東京，離台灣最近
 
 [build]
   # 路徑相對 **build context**，而 context 是 repo 根目錄（Dockerfile 要 COPY
@@ -8,33 +15,38 @@ primary_region = "nrt"   # 東京，離台灣最近
   #   fly deploy --config cloud/fly.toml .
   #
   # 在 cloud/ 底下直接 `fly deploy` 會找不到 backend/，這是預期行為。
-  dockerfile = "cloud/Dockerfile"
+  #
+  # 也因此 repo 根的 .dockerignore 是唯一有效的那一份 —— cloud/ 底下若出現
+  # 一個 .dockerignore（flyctl 會自己加），Docker 根本不會讀它。
+  dockerfile = 'cloud/Dockerfile'
 
 [env]
-  BASE_URL = "https://wallet.kashionzarchive.com"
-  # 機密不寫在這裡，一律用 fly secrets set（見 README）
+  BASE_URL = 'https://wallet.kashionzarchive.com'
+  # 機密不寫在這裡，一律用 fly secrets set（見 README）。
   # DEV 不設定＝關閉。正式環境絕對不要打開。
 
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "suspend"
+  auto_stop_machines = 'suspend'
   auto_start_machines = true
-  # 保持一台常駐：本機 agent 會長輪詢指令佇列，冷啟動會讓同步變慢
+  # 保持一台常駐：本機 agent 每 30 秒送一次心跳，冷啟動會讓遠端誤判成離線
   min_machines_running = 1
 
   [http_service.concurrency]
-    type = "requests"
-    soft_limit = 50
+    type = 'requests'
     hard_limit = 100
+    soft_limit = 50
 
-[[http_service.checks]]
-  grace_period = "10s"
-  interval = "30s"
-  method = "GET"
-  timeout = "5s"
-  path = "/api/health"
+  [[http_service.checks]]
+    interval = '30s'
+    timeout = '5s'
+    grace_period = '10s'
+    method = 'GET'
+    path = '/api/health'
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "512mb"
+  size = 'shared-cpu-1x'
+  memory = '512mb'
+  cpus = 1
+  memory_mb = 512
