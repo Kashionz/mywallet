@@ -54,6 +54,15 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "usd_twd": "32.0",
         "cache_minutes": "30",
     },
+    # 雲端同步。預設關閉 —— 本機功能完全不依賴雲端，這是那條退路的實作。
+    #
+    # agent_token 是機密（明文），config.ini 本來就被 .gitignore 擋著。
+    # 雲端只存它的 sha256，弄丟明文就重產一次、兩邊一起換。
+    "cloud": {
+        "enabled": "false",
+        "base_url": "",
+        "agent_token": "",
+    },
 }
 
 
@@ -89,6 +98,15 @@ class Settings:
     fallback_jpy_twd: float
     fallback_usd_twd: float
     fx_cache_minutes: int
+    # 雲端同步
+    cloud_enabled: bool
+    cloud_base_url: str
+    cloud_agent_token: str
+
+    @property
+    def cloud_ready(self) -> bool:
+        """設定齊全到可以推送。三個條件缺一不可，缺了就當成沒開。"""
+        return bool(self.cloud_enabled and self.cloud_base_url and self.cloud_agent_token)
 
     @property
     def has_fubon_credentials(self) -> bool:
@@ -129,7 +147,7 @@ def _as_num(raw: str, fallback: float) -> float:
 def load() -> Settings:
     cp = _parser()
     f, s, a, x, c = cp["fubon"], cp["sinopac"], cp["app"], cp["fx"], cp["fees"]
-    y = cp["yuanta"]
+    y, cl = cp["yuanta"], cp["cloud"]
 
     provider = a.get("provider", PROVIDER_AUTO).strip().lower()
     if provider not in VALID_PROVIDERS:
@@ -160,6 +178,9 @@ def load() -> Settings:
         fallback_jpy_twd=_as_num(x.get("jpy_twd", "0.213"), 0.213),
         fallback_usd_twd=_as_num(x.get("usd_twd", "32.0"), 32.0),
         fx_cache_minutes=int(_as_num(x.get("cache_minutes", "30"), 30)),
+        cloud_enabled=_as_bool(cl.get("enabled", "false")),
+        cloud_base_url=cl.get("base_url", "").strip().rstrip("/"),
+        cloud_agent_token=cl.get("agent_token", "").strip(),
     )
 
 

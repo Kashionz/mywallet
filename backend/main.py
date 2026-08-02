@@ -22,6 +22,7 @@ import history
 import portfolio
 import settings
 import sync
+from cloud_agent import AGENT
 from fubon_client import resolve_cert_path
 from market_data import MarketDataHub
 from yuanta_client import YuantaClient
@@ -55,7 +56,10 @@ async def lifespan(_app: FastAPI):
     # 讓 hub 在偵測到連線失效時能自己重登
     HUB.set_login_handlers(fubon=_login_fubon, sinopac=_login_sinopac)
     threading.Thread(target=_auto_login, daemon=True, name="market-login").start()
+    # [cloud] enabled = false 時這裡什麼都不會起來，本機行為完全不變
+    AGENT.configure(CFG)
     yield
+    AGENT.stop()
     HUB.fubon.logout()
     HUB.sinopac.logout()
     YUANTA.logout()
@@ -80,6 +84,7 @@ def _reload_config() -> None:
     global CFG
     CFG = settings.load()
     HUB.apply_config(CFG)
+    AGENT.configure(CFG)
 
 
 def _rates() -> dict[str, Any]:
@@ -110,8 +115,14 @@ def _snapshot() -> dict[str, Any]:
     result["fees"] = {"discount": CFG.fee_discount, "minFee": CFG.min_fee}
     result["connection"] = conn
     result["refreshSeconds"] = effective
+    # 能力由後端宣告，前端據此決定要不要顯示同步／券商登入的入口。
+    # 本機有券商 SDK 所以恆為 True；雲端的 requirements.txt 永遠不會有券商 SDK
+    # 所以那邊恆為 False。前端不去猜「我跑在哪」。
+    result["capabilities"] = {"brokerActions": True, "edit": True}
 
-    history.record(result)
+    # 推送搭這裡的便車，一次都不會多打券商。offer() 只把最新結果放進單槽暫存，
+    # 實際送出在背景執行緒 —— 雲端慢不能拖慢使用者按下的這一次重新整理。
+    AGENT.offer(result, history.record(result))
     return result
 
 
@@ -218,6 +229,9 @@ def status() -> dict[str, Any]:
     }
     # 元大只做帳務，狀態單獨掛在 providers 底下給設定面板用
     st["providers"]["yuanta"] = YUANTA.status()
+    # 雲端推送的狀態。**不跳錯誤，但要查得到** —— 安靜失敗兩週而使用者毫無所覺
+    # 是這個架構最容易發生的事，見 cloud_agent.py 的說明。
+    st["cloud"] = AGENT.status()
     return st
 
 

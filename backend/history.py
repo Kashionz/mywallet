@@ -71,15 +71,20 @@ def _compact_locked(rows: list[dict[str, Any]]) -> None:
     tmp.replace(DATA_PATH)
 
 
-def record(snapshot: dict[str, Any]) -> None:
-    """從一份 snapshot 取出要留存的欄位並追加一行。"""
+def record(snapshot: dict[str, Any]) -> dict[str, Any] | None:
+    """從一份 snapshot 取出要留存的欄位並追加一行。
+
+    回傳實際寫進去的那一列（沒寫就是 None），讓雲端 agent 可以直接推同一列 ——
+    「什麼時候該記錄」這條規則只實作在這裡一次。在別的地方重判一次的話，本機
+    的走勢圖與雲端的走勢圖遲早會不一樣，而且沒有東西會發現。
+    """
     conn = snapshot.get("connection") or {}
     if not conn.get("activeProvider"):
-        return  # 沒有即時報價就不記錄
+        return None  # 沒有即時報價就不記錄
 
     totals = snapshot.get("totals") or {}
     if not totals.get("total"):
-        return
+        return None
 
     row: dict[str, Any] = {
         "date": date.today().isoformat(),
@@ -96,11 +101,13 @@ def record(snapshot: dict[str, Any]) -> None:
             with DATA_PATH.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         except OSError:
-            return
+            return None
 
         rows = _read_lines()
         if len(rows) > COMPACT_THRESHOLD:
             _compact_locked(_dedupe(rows))
+
+    return row
 
 
 def load(days: int | None = None) -> dict[str, Any]:
