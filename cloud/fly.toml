@@ -2,7 +2,13 @@ app = "mywallet-cloud"
 primary_region = "nrt"   # 東京，離台灣最近
 
 [build]
-  dockerfile = "Dockerfile"
+  # 路徑相對 **build context**，而 context 是 repo 根目錄（Dockerfile 要 COPY
+  # backend/ 底下的三個共用模組）。所以部署指令是在 repo 根執行：
+  #
+  #   fly deploy --config cloud/fly.toml .
+  #
+  # 在 cloud/ 底下直接 `fly deploy` 會找不到 backend/，這是預期行為。
+  dockerfile = "cloud/Dockerfile"
 
 [env]
   BASE_URL = "https://wallet.kashionzarchive.com"

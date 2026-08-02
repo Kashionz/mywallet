@@ -1,0 +1,8 @@
+# 只給本機開發與測試用，**不會進容器**（Dockerfile 只裝 requirements.txt）。
+#
+# 測試跑 SQLite 而不是 Postgres，所以需要 aiosqlite；正式環境永遠是 asyncpg。
+# 兩邊共用同一份 SQLAlchemy 模型，schema 不會分岔。
+
+-r requirements.txt
+
+aiosqlite==0.20.0
