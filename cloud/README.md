@@ -82,7 +82,18 @@ fly deploy --config cloud/fly.toml .
 build context 是 **repo 根目錄**，因為 `Dockerfile` 要 `COPY` 本機 `backend/`
 底下的三個共用模組（`portfolio.py` / `fees.py` / `brokers.py`）—— 雲端與本機用
 同一份計算邏輯，不是複製貼上兩份。在 `cloud/` 底下直接 `fly deploy` 會找不到
-`backend/`，那是預期行為。
+`backend/`，那是預期行為，所以結尾那個 `.` 不能省。
+
+兩個路徑的解析基準**不一樣**，這裡踩過一次：
+
+| 東西 | 相對誰 |
+|---|---|
+| `fly deploy` 的位置參數（build context） | 你執行指令的位置 |
+| `fly.toml` 的 `build.dockerfile` | **`fly.toml` 所在的目錄** |
+
+所以 `fly.toml` 裡要寫 `dockerfile = 'Dockerfile'`（＝`cloud/Dockerfile`）。寫成
+`'cloud/Dockerfile'` 會被解析成 `cloud/cloud/Dockerfile`，`fly deploy` 直接報
+「dockerfile not found」。
 
 context 變大意味著 repo 根的 **`.dockerignore` 是必要的**，不是最佳化：沒有它，
 `node_modules`、`src-tauri/target`（好幾 GB）、以及 `backend/config.ini` 與券商
