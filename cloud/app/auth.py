@@ -81,6 +81,34 @@ async def current_user(
     return user
 
 
+# ── 使用者 ───────────────────────────────────────────────────────────────
+
+
+async def get_or_create_user(session: AsyncSession, email: str) -> User:
+    """取得或建立使用者，連同它的 portfolio 那一列。
+
+    登入與 agent 認證**共用這一段**，確保兩條路徑建出來的形狀完全一致。
+    agent 那邊需要它是因為 `app_user` 原本只在 Google 登入成功時才會出現，
+    而 agent 端點得在使用者第一次用瀏覽器登入之前就能測 —— 否則開發的第一步
+    得先手寫 SQL 造一列，而手造的那列不保證跟真登入造出來的一樣。
+
+    **這個函式不驗白名單，呼叫端負責。** 登入那條路的 email 來自 Google，是
+    外部輸入，必須先擋；agent 那條路的 email 來自 `ALLOWED_EMAIL` 設定，本身
+    就是白名單，沒有東西可擋。
+    """
+    user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    if user is not None:
+        return user
+
+    user = User(email=email)
+    session.add(user)
+    await session.flush()
+    # 每個使用者一份 portfolio，持股／現金都掛在它下面
+    session.add(Portfolio(user_id=user.id))
+    await session.flush()
+    return user
+
+
 # ── 登入流程 ─────────────────────────────────────────────────────────────
 
 
@@ -114,13 +142,7 @@ async def finish_login(request: Request, session: AsyncSession) -> User:
     if email != cfg.allowed_email:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "這個帳號沒有存取權限")
 
-    user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
-    if user is None:
-        user = User(email=email)
-        session.add(user)
-        await session.flush()
-        # 每個使用者一份 portfolio，第二階段的持股／現金都掛在它下面
-        session.add(Portfolio(user_id=user.id))
+    user = await get_or_create_user(session, email)
 
     user.name = str(info.get("name") or "")
     user.picture = str(info.get("picture") or "")

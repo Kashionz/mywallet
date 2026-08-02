@@ -1,7 +1,7 @@
 """MyWallet 雲端服務。
 
-第一階段：只做身分。Google 登入、單一 email 白名單、健康檢查。
-持股／現金／指令佇列在後續階段加上來。
+已完成：身分（Google 登入、單一 email 白名單、健康檢查）、agent 推送。
+唯讀 API 與指令佇列在後續階段加上來。
 
 **這個服務不碰券商，也不存任何憑證。** requirements.txt 裡不會出現任何券商
 SDK，這是刻意的 —— 憑證與密碼永遠只留在使用者自己那台電腦。
@@ -13,18 +13,21 @@ import secrets
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import auth, db
+import brokers  # /srv/shared/brokers.py，與本機同一份
+
+from . import agent_auth, agent_store, auth, db
+from . import snapshot as snapshot_api
 from .config import Settings, get_settings
 from .models import User
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 @asynccontextmanager
@@ -130,3 +133,109 @@ async def me(
         "picture": user.picture,
         "lastLoginAt": user.last_login_at.isoformat() if user.last_login_at else None,
     }
+
+
+# ── 唯讀檢視 ────────────────────────────────────────────────────────────
+#
+# 這一段全部走 session（agent token 進不來），而且**只有讀**。這一輪遠端不能
+# 編輯任何東西 —— 寫入 API 與樂觀鎖是階段 5，先把資料流打通再開寫入口，
+# 衝突處理才有東西可測。
+
+
+@app.get("/api/snapshot")
+async def snapshot(
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    return await snapshot_api.build(session, user.id)
+
+
+@app.get("/api/history")
+async def history(
+    days: int = 0,
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    return await snapshot_api.load_history(session, user.id, days)
+
+
+@app.get("/api/brokers")
+async def broker_options(_: User = Depends(auth.current_user)) -> dict[str, Any]:
+    """給前端下拉建議用。用的是共用的 brokers.py，跟本機同一份清單。"""
+    return {
+        "suggestions": [
+            {"code": c, "label": brokers.label(c), "hasApi": brokers.has_api(c)}
+            for c in brokers.SUGGESTIONS
+        ]
+    }
+
+
+# ── agent 推送 ──────────────────────────────────────────────────────────
+#
+# 這一段全部只認 agent token（Authorization: Bearer），瀏覽器的 session 進不
+# 來；反過來上面那些端點只認 session，agent token 也進不去。兩個方向都有測試。
+#
+# agent 分兩層推送，理由見 docs/cloud-stage-2-4-plan.md：
+#   心跳  每 30 秒，獨立 timer，完全不碰券商 → 回答「本機還活著嗎」
+#   報價  搭本機 _snapshot() 的便車，一次都不會多打券商 → 回答「這個價多舊」
+
+
+@app.post("/api/agent/heartbeat")
+async def agent_heartbeat(
+    user: User = Depends(agent_auth.require_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    seen = await agent_store.touch_heartbeat(session, user.id)
+    return {"ok": True, "agentSeenAt": seen.isoformat()}
+
+
+@app.post("/api/agent/state")
+async def agent_state(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        await agent_store.push_state(session, user.id, body)
+    except agent_store.PayloadError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
+    return {"ok": True}
+
+
+@app.post("/api/agent/history")
+async def agent_history(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        result = await agent_store.push_history(session, user.id, body.get("points") or [])
+    except agent_store.PayloadError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
+    return {"ok": True, **result}
+
+
+@app.post("/api/agent/import")
+async def agent_import(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """整份持倉的遷移入口，由本機的 cloud_migrate 呼叫。
+
+    不帶 `prune` 就只新增與更新，跑幾次都安全。
+    """
+    try:
+        result = await agent_store.import_all(session, user.id, body)
+    except agent_store.PayloadError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
+    return {"ok": True, **result}
+
+
+@app.get("/api/agent/export")
+async def agent_export(
+    user: User = Depends(agent_auth.require_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """原始持倉，給 `cloud_migrate --check` 逐筆比對。不含報價與市值。"""
+    return await agent_store.export_all(session, user.id)

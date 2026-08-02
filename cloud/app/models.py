@@ -129,6 +129,14 @@ class HistoryPoint(Base):
     user_id: Mapped[int] = mapped_column(
         BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True
     )
+    # **這個日期一律由本機決定，雲端不得自算。**
+    #
+    # 本機 history.record() 寫的是 date.today()，也就是台灣時間；這個容器與
+    # Postgres 都是 UTC，快 8 小時。若雲端從 ts 反推日期或用 now() 補預設值，
+    # 每天早上 08:00 之前寫進來的那筆就會被歸到前一天，**蓋掉前一天已經收盤
+    # 的正確淨值**，而且救不回來（本機 jsonl 還是對的，兩邊從此永久不一致）。
+    #
+    # 這個錯只在早上 08:00 前發生，測試大概率遇不到，上線幾週後才會被發現。
     date: Mapped[date] = mapped_column(sa.Date, primary_key=True)
     ts: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     source: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
@@ -139,6 +147,40 @@ class HistoryPoint(Base):
     unrealized: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
     net_unrealized: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
     dividends: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
+
+
+class MarketState(Base):
+    """agent 推上來的行情快照。每個使用者一列，整批替換。
+
+    刻意用單列 JSONB 而不是 quote 表：報價永遠是整批推、整批換，從來不會單獨
+    查一檔，拆成一列一檔只是多一次 join。
+
+    `envelope` 放的是本機 `_snapshot()` 在 `compute()` 輸出之外疊上去的那四個
+    區塊（`fx` / `fees` / `connection` / `refreshSeconds`），**原樣搬、不拆欄**。
+
+    拆成欄位的話這輪會漏掉 `fx.source` 與 `refreshSeconds`，而且下次本機在
+    `_snapshot()` 多疊一個 key 時還是會漏 —— 症狀是遠端某個畫面空白，沒有任何
+    測試會擋。原樣搬讓「本機疊什麼、雲端就有什麼」變成結構保證，不是紀律問題。
+
+    雲端只需要理解其中兩處：`envelope["fx"]["rates"]` 與 `envelope["fees"]`，
+    因為 `compute()` 要吃它們。
+    """
+
+    __tablename__ = "market_state"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True
+    )
+    quotes: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict)
+    envelope: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict)
+
+    # 這批報價的時間。跟 date 一樣由本機決定，agent 送帶時區的 ISO 字串或
+    # epoch 秒數 —— 送不帶時區的字串會被當成 UTC，顯示出來早 8 小時。
+    ts: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+    # 心跳：agent 最後一次出現。這是「本機還活著嗎」的唯一依據，跟報價多舊
+    # 是兩件不同的事 —— 收盤後報價停在 13:30 但心跳還在跳，那是正常的。
+    agent_seen_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
 
 class Job(Base):

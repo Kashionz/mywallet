@@ -1,0 +1,288 @@
+"""從資料庫組出一份跟本機 `/api/snapshot` **形狀完全相同**的 JSON。
+
+```
+DB（stock / lot / cash_account / portfolio.targets）+ market_state
+    → 組成 portfolio.py 認得的 data dict（數值一律明確 float）
+    → portfolio.compute(...)          ← 跟本機同一份 code，不是抄的
+    → 疊回 envelope 的四個區塊
+    → 加上 version / freshness / capabilities
+```
+
+形狀相同是硬要求：前端 `types.ts` 一個字都不用改，桌面版與瀏覽器版共用同一套
+元件。差別只有多出來的那三個欄位。
+
+`portfolio` 與 `brokers` 來自 `/srv/shared`（`Dockerfile` 的 `COPY` + `PYTHONPATH`），
+本機跑測試時由 `_testenv.py` 把 `backend/` 加進 `sys.path`。**兩邊是同一份檔案，
+不是兩份。**
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+import portfolio  # /srv/shared/portfolio.py，與本機同一份
+
+from .agent_store import HISTORY_FIELDS
+from .models import CashAccount, HistoryPoint, MarketState, Portfolio, Stock
+
+# 心跳每 30 秒一次，這個門檻容得下連掉 3 次加網路抖動。
+#
+# 偏短是刻意的：誤報 offline 只是橫幅多顯示一分鐘且會自癒，漏報則是「盯著凍住
+# 的數字以為是活的」—— 那正是整個架構要防的失敗。
+OFFLINE_AFTER = timedelta(minutes=2)
+
+# market_state 還沒有任何東西時（agent 沒推過）也要回得出完整形狀，
+# 否則前端會在還沒踩到資料之前就先炸在 undefined 上。
+ENVELOPE_DEFAULTS: dict[str, Any] = {
+    "fx": {"rates": {"TWD": 1.0}, "source": "fallback", "updatedAt": 0},
+    "fees": {"discount": 1.0, "minFee": 20.0},
+    "connection": {
+        "provider": "auto",
+        "activeProvider": None,
+        "providers": {},
+        "logged_in": False,
+        "message": "尚未收到本機的行情狀態",
+    },
+    "refreshSeconds": 0,
+}
+
+
+def _f(value: Any) -> float:
+    """數值一律明確轉 float。
+
+    `Numeric(18, 4)` 在 Postgres 讀回來是 `Decimal`，SQLite 沒有對應型別會退成
+    `float`。不在這裡收斂的話，**SQLite 的測試永遠綠、正式環境形狀不同** ——
+    而形狀不同正是這一層唯一可能出錯的地方（`compute()` 是共用的，不會分岔）。
+    """
+    return float(value or 0)
+
+
+def _aware(dt: datetime | None) -> datetime | None:
+    """把資料庫讀回來的時間補成帶時區的。
+
+    同樣是 SQLite 與 Postgres 的裂縫：`DateTime(timezone=True)` 在 Postgres 回
+    aware，SQLite 回 naive。我們寫進去的一律是 UTC，所以 naive 就補 UTC。
+
+    不補的話 `now - seen` 會直接 TypeError（naive 與 aware 不能相減）。
+    """
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+# ── 持倉 ─────────────────────────────────────────────────────────────────
+
+
+async def load_data(session, user_id: int) -> dict[str, Any]:
+    """組成 `portfolio.compute()` 認得的 data dict。
+
+    鍵名跟本機 `portfolio.json` 對齊（camelCase / 扁平），不是資料表的 snake_case。
+    """
+    stocks = (
+        (
+            await session.execute(
+                select(Stock)
+                .where(Stock.user_id == user_id)
+                .options(selectinload(Stock.lots))
+                .order_by(Stock.sort_order, Stock.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    cash = (
+        (
+            await session.execute(
+                select(CashAccount)
+                .where(CashAccount.user_id == user_id)
+                .order_by(CashAccount.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    row = await session.get(Portfolio, user_id)
+    targets = (row.targets if row else None) or {}
+
+    return {
+        "stocks": [
+            {
+                "id": s.id,
+                "symbol": s.symbol,
+                "name": s.name,
+                "market": s.market,
+                "dividends": _f(s.dividends),
+                "lots": [
+                    {
+                        "id": lot.id,
+                        "shares": _f(lot.shares),
+                        "cost": _f(lot.cost),
+                        "broker": lot.broker,
+                        "note": lot.note,
+                    }
+                    for lot in s.lots
+                ],
+            }
+            for s in stocks
+        ],
+        "cash": [
+            {
+                "id": c.id,
+                "institution": c.institution,
+                "currency": c.currency,
+                "amount": _f(c.amount),
+                "note": c.note,
+            }
+            for c in cash
+        ],
+        "targets": {"stock": _f(targets.get("stock")), "cash": _f(targets.get("cash"))},
+    }
+
+
+# ── 新鮮度 ───────────────────────────────────────────────────────────────
+
+
+def freshness(
+    state: MarketState | None,
+    currencies: list[str],
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """回傳四個**彼此獨立的事實**，不是一個 `stale` 布林。
+
+    為什麼不是布林：台股 09:00–13:30 收盤，晚上十點看到「20 小時前的報價」是
+    完全正常的。如果那也亮警告，兩週後就會被訓練成無視 —— 而這個警告是整個架構
+    防靜默出錯的唯一防線，被無視等於沒做。
+
+    為什麼不需要台股行事曆：直覺解法是判斷「現在是不是交易時段」，但雲端沒有
+    假日／颱風假／補班日的資料。有了獨立心跳就繞開了整個問題 ——
+    **agent 在線就代表本機也拿不到更新的價**，收盤後報價停在 13:30 而心跳還在
+    跳，那顯示的是收盤價，是對的。stale 的語意因此從「報價舊了」變成
+    「聯絡不上本機」。
+
+    四個事實：
+
+    - `agent`  —— 本機還活著嗎（唯一該警告的狀態）
+    - `basis`  —— 市值是報價算的還是**成本價估算**的。沒有行情來源時
+      `compute()` 會靜靜退回成本價，畫面上市值 ≈ 成本、未實現損益 ≈ 0，
+      看起來完全正常，數字卻沒有市場含義。這比「舊」嚴重。
+    - `rates`  —— 匯率是線上取得還是離線備援。`portfolio.py` 對找不到的幣別
+      會用 `1.0`，一筆 10,000 USD 的現金會被算成 10,000 台幣。
+    - `quotesAt` / `agentSeenAt` —— 原始時間戳，只顯示不警告。
+    """
+    now = now or datetime.now(timezone.utc)
+
+    ts = _aware(state.ts) if state else None
+    seen = _aware(state.agent_seen_at) if state else None
+    env = (state.envelope if state else None) or {}
+    conn = env.get("connection") or {}
+    fx = env.get("fx") or {}
+    rates = fx.get("rates") or {}
+
+    missing = sorted({c for c in currencies if c and c != "TWD" and c not in rates})
+
+    return {
+        "quotesAt": ts.isoformat() if ts else None,
+        "agentSeenAt": seen.isoformat() if seen else None,
+        "agent": "online" if seen is not None and (now - seen) <= OFFLINE_AFTER else "offline",
+        "basis": "quote" if conn.get("activeProvider") else "cost",
+        "rates": "live" if fx.get("source") == "online" and not missing else "fallback",
+        # 哪些幣別會被當成 1.0 —— 讓橫幅講得出具體是哪一筆現金不準
+        "missingRates": missing,
+    }
+
+
+# ── 快照 ─────────────────────────────────────────────────────────────────
+
+
+async def build(session, user_id: int, now: datetime | None = None) -> dict[str, Any]:
+    data = await load_data(session, user_id)
+    state = await session.get(MarketState, user_id)
+
+    env = dict(ENVELOPE_DEFAULTS)
+    env.update((state.envelope if state else None) or {})
+
+    fx = env.get("fx") or ENVELOPE_DEFAULTS["fx"]
+    fees = env.get("fees") or ENVELOPE_DEFAULTS["fees"]
+
+    result = portfolio.compute(
+        data,
+        (state.quotes if state else None) or {},
+        fx.get("rates") or {"TWD": 1.0},
+        fee_discount=float(fees.get("discount") or 1.0),
+        min_fee=float(fees.get("minFee") or 20.0),
+    )
+
+    # envelope 原樣疊回去。**逐欄挑會漏** —— 下次本機在 _snapshot() 多疊一個
+    # key 時，症狀是遠端某個畫面空白而沒有任何測試會擋。
+    result.update(env)
+
+    row = await session.get(Portfolio, user_id)
+    result["version"] = int(row.version) if row else 1
+    result["freshness"] = freshness(state, [c["currency"] for c in data["cash"]], now)
+
+    # 能力由後端宣告，不是前端偵測環境。
+    #
+    # `brokerActions`：雲端的 requirements.txt 永遠不會有券商 SDK，恆為 False。
+    #   階段 6 若真做指令佇列（遠端下指令、本機執行），這裡翻成 True。
+    # `edit`：這一輪遠端唯讀，雲端沒有任何寫入端點，恆為 False。階段 5 開放
+    #   遠端寫入時翻成 True。
+    #
+    # **隱藏 UI 不是安全機制** —— 真正的保證是這個服務根本沒有那些端點。
+    result["capabilities"] = {"brokerActions": False, "edit": False}
+
+    return result
+
+
+# ── 歷史 ─────────────────────────────────────────────────────────────────
+
+
+def _point(row: HistoryPoint) -> dict[str, Any]:
+    ts = _aware(row.ts)
+    point: dict[str, Any] = {
+        "date": row.date.isoformat(),
+        # 本機寫的是 epoch 秒數（history.py 的 round(time.time())），
+        # 前端 types.ts 也宣告成 number。轉回去，形狀才一致。
+        "ts": int(ts.timestamp()) if ts else None,
+        "source": row.source,
+    }
+    for camel, column in HISTORY_FIELDS.items():
+        value = getattr(row, column)
+        point[camel] = None if value is None else round(float(value), 2)
+    return point
+
+
+async def load_history(session, user_id: int, days: int = 0) -> dict[str, Any]:
+    """對齊本機 `history.load()` 的回傳形狀。
+
+    每日一筆是寫入時就保證的（`(user_id, date)` 為鍵），所以這裡不用再去重。
+    本機沒開機的日子沒有資料點 —— 走勢圖直接斷開，不補值也不內插。
+    """
+    stmt = select(HistoryPoint).where(HistoryPoint.user_id == user_id)
+    if days and days > 0:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).date()
+        stmt = stmt.where(HistoryPoint.date >= cutoff)
+
+    rows = (await session.execute(stmt.order_by(HistoryPoint.date))).scalars().all()
+    points = [_point(r) for r in rows]
+
+    first = points[0] if points else None
+    last = points[-1] if points else None
+    change = None
+    change_pct = None
+    if first and last and isinstance(first.get("total"), (int, float)):
+        base = float(first["total"])
+        change = round(float(last["total"]) - base, 2)
+        change_pct = round(change / base * 100, 2) if base else 0.0
+
+    return {
+        "points": points,
+        "count": len(points),
+        "firstDate": first["date"] if first else None,
+        "lastDate": last["date"] if last else None,
+        "change": change,
+        "changePct": change_pct,
+    }

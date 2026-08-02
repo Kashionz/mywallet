@@ -35,6 +35,14 @@ class Settings:
     session_secret: str = field(default_factory=lambda: _env("SESSION_SECRET"))
     session_days: int = field(default_factory=lambda: int(_env("SESSION_DAYS", "30")))
 
+    # ── agent ─────────────────────────────────────────────────────────
+    # 本機 agent 推送行情用的 token，這裡只存 sha256，明文只在本機的
+    # config.ini。跟 session 是兩套完全分離的憑證：agent token 只能打
+    # /api/agent/*，session 不能打 /api/agent/*。
+    #
+    # 產生方式見 cloud/README.md（沒有 UI，自己在終端機產）。
+    agent_token_hash: str = field(default_factory=lambda: _env("AGENT_TOKEN_HASH").lower())
+
     # ── 位址 ──────────────────────────────────────────────────────────
     # OAuth 的 redirect URI 與 CORS 都綁在這個位址上，要跟 Google Cloud
     # Console 裡登記的完全一致（含 https 與結尾不加斜線）。
@@ -81,6 +89,10 @@ class Settings:
             "GOOGLE_CLIENT_SECRET": self.google_client_secret,
             "SESSION_SECRET": self.session_secret,
             "DATABASE_URL": self.database_url,
+            # 少了它，agent 的端點會全數 401，而遠端顯示的數字會停在最後一次
+            # 成功推送 —— 是「半殘地跑起來」的典型，所以列為必要。
+            # 部署順序：先 fly secrets set AGENT_TOKEN_HASH，再 fly deploy。
+            "AGENT_TOKEN_HASH": self.agent_token_hash,
         }
         return [k for k, v in required.items() if not v]
 

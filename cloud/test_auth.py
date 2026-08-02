@@ -5,73 +5,32 @@ Google 的部分用假的 userinfo 取代 —— 我們要驗的是**白名單�
 
 用 SQLite 跑，靠 models.py 的 JSON variant 支援。schema 與正式環境是同一份
 SQLAlchemy 模型，不會分岔。
+
+環境變數集中在 `_testenv`，**要在 import app 之前** —— 理由見那個檔案。
 """
 
 from __future__ import annotations
 
-import os
-import tempfile
 import unittest
-from pathlib import Path
 
-# 設定必須在 import app 之前準備好，config 是 lru_cache 的
-_TMP = tempfile.mkdtemp()
-os.environ.update(
-    ALLOWED_EMAIL="owner@example.com",
-    GOOGLE_CLIENT_ID="test-client-id",
-    GOOGLE_CLIENT_SECRET="test-client-secret",
-    SESSION_SECRET="test-session-secret-not-used-in-production",
-    BASE_URL="http://127.0.0.1:8080",
-    DATABASE_URL="sqlite+aiosqlite:///" + str(Path(_TMP) / "test.db"),
-    DEV="true",
-)
+from _testenv import OWNER, STRANGER, forget_google, reset_db, run, use_google  # noqa: F401
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import auth, db  # noqa: E402
+from app import db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import User  # noqa: E402
-
-
-class FakeGoogle:
-    """假的 authlib client：直接回傳我們指定的 userinfo。"""
-
-    def __init__(self, userinfo: dict | None, error: Exception | None = None):
-        self._userinfo = userinfo
-        self._error = error
-
-    async def authorize_access_token(self, request):
-        if self._error:
-            raise self._error
-        return {"userinfo": self._userinfo}
-
-    async def authorize_redirect(self, request, redirect_uri):
-        from fastapi.responses import RedirectResponse
-
-        return RedirectResponse(f"https://accounts.google.com/o/oauth2/auth?ru={redirect_uri}")
-
-
-class FakeOAuth:
-    def __init__(self, google):
-        self.google = google
-
-
-def use_google(userinfo: dict | None, error: Exception | None = None) -> None:
-    auth._oauth = FakeOAuth(FakeGoogle(userinfo, error))
-
-
-OWNER = {"email": "owner@example.com", "email_verified": True, "name": "Owner"}
-STRANGER = {"email": "someone.else@example.com", "email_verified": True, "name": "Stranger"}
 
 
 class AuthTest(unittest.TestCase):
     def setUp(self) -> None:
         self.client = TestClient(app)
         self.client.__enter__()  # 觸發 lifespan（建表）
+        reset_db()
 
     def tearDown(self) -> None:
         self.client.__exit__(None, None, None)
-        auth._oauth = None
+        forget_google()
 
     async def _users(self) -> list[str]:
         from sqlalchemy import select
@@ -81,9 +40,7 @@ class AuthTest(unittest.TestCase):
             return list(rows)
 
     def users(self) -> list[str]:
-        import asyncio
-
-        return asyncio.get_event_loop().run_until_complete(self._users())
+        return run(self._users())
 
     # ── 基本 ──────────────────────────────────────────────────────────
 
@@ -190,12 +147,12 @@ class ConfigTest(unittest.TestCase):
 
         s = Settings(
             allowed_email="", google_client_id="", google_client_secret="",
-            session_secret="", database_url="",
+            session_secret="", database_url="", agent_token_hash="",
         )
         self.assertEqual(
             set(s.missing()),
             {"ALLOWED_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
-             "SESSION_SECRET", "DATABASE_URL"},
+             "SESSION_SECRET", "DATABASE_URL", "AGENT_TOKEN_HASH"},
         )
 
     def test_redirect_uri_has_no_double_slash(self) -> None:

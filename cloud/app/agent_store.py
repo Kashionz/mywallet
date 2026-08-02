@@ -1,0 +1,436 @@
+"""agent 推上來的東西怎麼寫進資料庫。
+
+兩條規則貫穿這個檔案：
+
+**一、不用 `ON CONFLICT`。** 統一「一次 SELECT 撈回既有的鍵 → 在 Python 裡分
+成新增與更新 → 寫回」。SQLAlchemy 的 upsert 沒有方言中立寫法，
+`postgresql.insert().on_conflict_do_update()` 在 SQLite 上直接炸，寫成
+`if dialect == "postgresql"` 的分支就會變成**測試永遠只走 SQLite 那半邊，
+Postgres 那半邊第一次執行是在正式環境**。
+
+這裡也沒有併發要解 —— 單一使用者、agent 是唯一寫入者、遷移是手動跑的一次性
+動作。階段 5 開放遠端寫入後擋衝突的是 `portfolio.version` 樂觀鎖，也不是 upsert。
+
+**二、時間一律由本機決定。** 見 `models.py` 的 `HistoryPoint.date` 註解。
+這個檔案裡的 `_parse_dt` 會拒絕不帶時區的字串，就是那條防線的實作。
+"""
+
+from __future__ import annotations
+
+from datetime import date as date_cls
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from .models import CashAccount, HistoryPoint, Lot, MarketState, Portfolio, Stock
+
+# 本機 history.py 的 FIELDS 是 camelCase（因為它從 snapshot 的 totals 取值），
+# 資料表是 snake_case。這張表是兩邊唯一的對應處。
+HISTORY_FIELDS: dict[str, str] = {
+    "total": "total",
+    "stockMarketValue": "stock_market_value",
+    "stockCostValue": "stock_cost_value",
+    "cashTwd": "cash_twd",
+    "unrealized": "unrealized",
+    "netUnrealized": "net_unrealized",
+    "dividends": "dividends",
+}
+
+
+class PayloadError(ValueError):
+    """payload 有問題。呼叫端轉成 400，訊息直接給使用者看。"""
+
+
+# ── 型別轉換 ─────────────────────────────────────────────────────────────
+
+
+def _parse_dt(raw: Any) -> datetime | None:
+    """把 agent 送來的時間轉成帶時區的 datetime。
+
+    接受 epoch 秒數（絕對時間，沒有時區歧義）與帶時區的 ISO 字串。
+    **不帶時區的字串一律拒絕** —— Postgres 會把它當成 UTC 存進去，顯示出來
+    早 8 小時，而且不會有任何錯誤訊息。
+    """
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, bool):
+        raise PayloadError("時間欄位的型別不對")
+    if isinstance(raw, (int, float)):
+        return datetime.fromtimestamp(float(raw), tz=timezone.utc)
+
+    text = str(raw).strip()
+    if text.endswith("Z") or text.endswith("z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        raise PayloadError(f"看不懂的時間格式：{raw}")
+    if parsed.tzinfo is None:
+        raise PayloadError(f"時間必須帶時區：{raw}")
+    return parsed
+
+
+def _parse_date(raw: Any) -> date_cls:
+    """歷史紀錄的日期。**必填，不補預設值。**
+
+    這裡不寫 `or date.today()` 是刻意的 —— 那個看似無害的預設值就是
+    「早上 08:00 前蓋掉前一天」那個 bug 的入口。寧可整包 400 退回。
+    """
+    if not raw:
+        raise PayloadError("歷史紀錄缺少 date，雲端不會自己補")
+    try:
+        return date_cls.fromisoformat(str(raw).strip())
+    except ValueError:
+        raise PayloadError(f"看不懂的日期：{raw}")
+
+
+def _num(raw: Any) -> float | None:
+    if raw is None or raw == "":
+        return None
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+# ── 行情快照 ─────────────────────────────────────────────────────────────
+
+
+async def _state_row(session: AsyncSession, user_id: int) -> MarketState:
+    row = await session.get(MarketState, user_id)
+    if row is None:
+        row = MarketState(user_id=user_id, quotes={}, envelope={})
+        session.add(row)
+    return row
+
+
+async def touch_heartbeat(session: AsyncSession, user_id: int) -> datetime:
+    """心跳：只更新 `agent_seen_at`，什麼都不碰。
+
+    刻意不順便帶 `activeProvider` 進來。那個值已經在 `envelope["connection"]`
+    裡，讓心跳也寫一份等於同一個事實有兩個來源，而它們會不一致（心跳每 30 秒，
+    envelope 只在 App 視窗開著時更新）。
+
+    心跳只回答一個問題：**那台電腦還活著嗎。** 報價多舊是另一個問題，由 `ts`
+    回答；數字是不是成本價估算是第三個問題，由 `envelope` 回答。三個分開。
+    """
+    row = await _state_row(session, user_id)
+    now = datetime.now(timezone.utc)
+    row.agent_seen_at = now
+    await session.commit()
+    return now
+
+
+async def push_state(session: AsyncSession, user_id: int, payload: dict[str, Any]) -> None:
+    """整批替換報價與 envelope。推送同時也算一次心跳。"""
+    quotes = payload.get("quotes")
+    envelope = payload.get("envelope")
+    if not isinstance(quotes, dict) or not isinstance(envelope, dict):
+        raise PayloadError("quotes 與 envelope 都必須是物件")
+
+    row = await _state_row(session, user_id)
+    row.quotes = quotes
+    row.envelope = envelope
+    row.ts = _parse_dt(payload.get("ts")) or datetime.now(timezone.utc)
+    row.agent_seen_at = datetime.now(timezone.utc)
+    await session.commit()
+
+
+# ── 歷史 ─────────────────────────────────────────────────────────────────
+
+
+async def push_history(
+    session: AsyncSession, user_id: int, points: list[dict[str, Any]]
+) -> dict[str, int]:
+    result = await _write_history(session, user_id, points)
+    await session.commit()
+    return result
+
+
+async def _write_history(
+    session: AsyncSession, user_id: int, points: list[dict[str, Any]]
+) -> dict[str, int]:
+    """寫入每日淨值。同一天已有紀錄就覆蓋（本機也是保留當天最後一筆）。
+
+    一次 SELECT 撈回這個使用者所有既有的日期，再在 Python 裡分流 —— 兩千筆
+    是一次查詢加一次 flush，不是兩千次來回。
+
+    不 commit，讓匯入可以把持倉與歷史放在同一個交易裡。
+    """
+    if not isinstance(points, list):
+        raise PayloadError("points 必須是陣列")
+
+    existing: dict[date_cls, HistoryPoint] = {
+        row.date: row
+        for row in (
+            await session.execute(select(HistoryPoint).where(HistoryPoint.user_id == user_id))
+        )
+        .scalars()
+        .all()
+    }
+
+    created = 0
+    updated = 0
+    for item in points:
+        if not isinstance(item, dict):
+            raise PayloadError("points 的每一筆都必須是物件")
+
+        day = _parse_date(item.get("date"))
+        row = existing.get(day)
+        if row is None:
+            row = HistoryPoint(user_id=user_id, date=day)
+            session.add(row)
+            existing[day] = row
+            created += 1
+        else:
+            updated += 1
+
+        row.ts = _parse_dt(item.get("ts"))
+        row.source = str(item.get("source") or "")
+        for camel, column in HISTORY_FIELDS.items():
+            setattr(row, column, _num(item.get(camel)))
+
+    await session.flush()
+    return {"created": created, "updated": updated}
+
+
+# ── 遷移：匯入與匯出 ─────────────────────────────────────────────────────
+
+
+async def _load_stocks(session: AsyncSession, user_id: int) -> list[Stock]:
+    return list(
+        (
+            await session.execute(
+                select(Stock)
+                .where(Stock.user_id == user_id)
+                .options(selectinload(Stock.lots))
+                .order_by(Stock.sort_order, Stock.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def import_all(
+    session: AsyncSession, user_id: int, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """把本機整份持倉（與歷史）寫進來。
+
+    **`prune` 是唯一會讓資料變少的路徑，而且要獨立指定。**
+
+    這是照 `sync.py` 的既有原則來的（CLAUDE.md 規則 3）：移除走獨立參數、不跟
+    一般寫入共用。理由一樣 —— 這個專案被靜默覆蓋咬過一次（009816 從 7000 股
+    變 335 股）。不帶 `prune` 的匯入跑幾次都安全，只會新增與更新。
+
+    `stk-` / `lot-` / `cash-` 的 id 原樣沿用本機的，所以重跑是冪等的。
+    """
+    data = payload.get("portfolio")
+    if not isinstance(data, dict):
+        raise PayloadError("portfolio 必須是物件")
+
+    incoming_stocks = data.get("stocks")
+    incoming_cash = data.get("cash")
+    if not isinstance(incoming_stocks, list) or not isinstance(incoming_cash, list):
+        raise PayloadError("portfolio.stocks 與 portfolio.cash 都必須是陣列")
+
+    prune = bool(payload.get("prune"))
+
+    existing = {s.id: s for s in await _load_stocks(session, user_id)}
+    existing_lots = {lot.id: lot for s in existing.values() for lot in s.lots}
+    existing_cash = {
+        c.id: c
+        for c in (
+            await session.execute(select(CashAccount).where(CashAccount.user_id == user_id))
+        )
+        .scalars()
+        .all()
+    }
+
+    seen_stocks: set[str] = set()
+    seen_lots: set[str] = set()
+    seen_cash: set[str] = set()
+
+    for order, raw in enumerate(incoming_stocks):
+        if not isinstance(raw, dict):
+            raise PayloadError("stocks 的每一筆都必須是物件")
+        sid = str(raw.get("id") or "").strip()
+        symbol = str(raw.get("symbol") or "").strip()
+        if not sid or not symbol:
+            raise PayloadError("每一檔都要有 id 與 symbol")
+
+        stock = existing.get(sid)
+        if stock is None:
+            stock = Stock(id=sid, user_id=user_id, symbol=symbol)
+            session.add(stock)
+            existing[sid] = stock
+        seen_stocks.add(sid)
+
+        stock.symbol = symbol
+        stock.name = str(raw.get("name") or "")
+        stock.market = str(raw.get("market") or "TSE")
+        stock.dividends = _num(raw.get("dividends")) or 0.0
+        # 本機的 stocks 是有序陣列，順序靠這個欄位保下來
+        stock.sort_order = order
+
+        for raw_lot in raw.get("lots") or []:
+            if not isinstance(raw_lot, dict):
+                raise PayloadError("lots 的每一筆都必須是物件")
+            lid = str(raw_lot.get("id") or "").strip()
+            if not lid:
+                raise PayloadError(f"{symbol} 有一批 lot 沒有 id")
+
+            lot = existing_lots.get(lid)
+            if lot is None:
+                lot = Lot(id=lid, stock_id=sid)
+                session.add(lot)
+                existing_lots[lid] = lot
+            seen_lots.add(lid)
+
+            lot.stock_id = sid
+            lot.shares = _num(raw_lot.get("shares")) or 0.0
+            lot.cost = _num(raw_lot.get("cost")) or 0.0
+            # broker 空字串＝未指定，同步時會被保護不動（見本機 sync.py）
+            lot.broker = str(raw_lot.get("broker") or "")
+            lot.note = str(raw_lot.get("note") or "")
+
+    for raw in incoming_cash:
+        if not isinstance(raw, dict):
+            raise PayloadError("cash 的每一筆都必須是物件")
+        cid = str(raw.get("id") or "").strip()
+        if not cid:
+            raise PayloadError("每一筆現金都要有 id")
+
+        acct = existing_cash.get(cid)
+        if acct is None:
+            acct = CashAccount(id=cid, user_id=user_id)
+            session.add(acct)
+            existing_cash[cid] = acct
+        seen_cash.add(cid)
+
+        acct.institution = str(raw.get("institution") or "")
+        acct.currency = str(raw.get("currency") or "TWD").upper()
+        acct.amount = _num(raw.get("amount")) or 0.0
+        acct.note = str(raw.get("note") or "")
+
+    targets = data.get("targets")
+    row = await session.get(Portfolio, user_id)
+    if row is None:
+        row = Portfolio(user_id=user_id)
+        session.add(row)
+    if isinstance(targets, dict):
+        row.targets = {
+            "stock": _num(targets.get("stock")) or 0.0,
+            "cash": _num(targets.get("cash")) or 0.0,
+        }
+
+    removed = {"stocks": 0, "lots": 0, "cash": 0}
+    if prune:
+        for sid, stock in list(existing.items()):
+            if sid not in seen_stocks:
+                await session.delete(stock)  # lots 跟著 cascade
+                removed["stocks"] += 1
+                removed["lots"] += len(stock.lots)
+                existing.pop(sid)
+        for lid, lot in list(existing_lots.items()):
+            if lid not in seen_lots and lot.stock_id in existing:
+                await session.delete(lot)
+                removed["lots"] += 1
+        for cid, acct in list(existing_cash.items()):
+            if cid not in seen_cash:
+                await session.delete(acct)
+                removed["cash"] += 1
+
+    history_result = {"created": 0, "updated": 0}
+    points = (payload.get("history") or {}).get("points")
+    if points:
+        history_result = await _write_history(session, user_id, points)
+
+    await session.commit()
+    return {
+        "stocks": len(seen_stocks),
+        "lots": len(seen_lots),
+        "cash": len(seen_cash),
+        "removed": removed,
+        "history": history_result,
+        "pruned": prune,
+    }
+
+
+async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
+    """匯出原始持倉，給 `cloud_migrate --check` 逐筆比對用。
+
+    **刻意不含報價、不含市值。** 遷移要驗證的是「持倉有沒有搬對」，而市值的
+    輸入裡有一個會自己動的變數（報價），拿它當驗收標準只會得到一個時紅時綠、
+    兩週後被關掉的檢查。這裡的每個欄位重跑都是同樣結果。
+    """
+    stocks = await _load_stocks(session, user_id)
+    cash = (
+        (
+            await session.execute(
+                select(CashAccount)
+                .where(CashAccount.user_id == user_id)
+                .order_by(CashAccount.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    row = await session.get(Portfolio, user_id)
+
+    dates = (
+        (
+            await session.execute(
+                select(HistoryPoint.date)
+                .where(HistoryPoint.user_id == user_id)
+                .order_by(HistoryPoint.date)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    return {
+        "stocks": [
+            {
+                "id": s.id,
+                "symbol": s.symbol,
+                "name": s.name,
+                "market": s.market,
+                "dividends": float(s.dividends or 0),
+                "sortOrder": s.sort_order,
+                "lots": [
+                    {
+                        "id": lot.id,
+                        "shares": float(lot.shares or 0),
+                        "cost": float(lot.cost or 0),
+                        "broker": lot.broker,
+                        "note": lot.note,
+                    }
+                    for lot in s.lots
+                ],
+            }
+            for s in stocks
+        ],
+        "cash": [
+            {
+                "id": c.id,
+                "institution": c.institution,
+                "currency": c.currency,
+                "amount": float(c.amount or 0),
+                "note": c.note,
+            }
+            for c in cash
+        ],
+        "targets": (row.targets if row else None) or {"stock": 0, "cash": 0},
+        "version": int(row.version) if row else 1,
+        # 歷史只回摘要 —— 兩千筆逐筆比對沒有意義，日期集合對得起來就夠了
+        "history": {
+            "count": len(dates),
+            "firstDate": dates[0].isoformat() if dates else None,
+            "lastDate": dates[-1].isoformat() if dates else None,
+        },
+    }
