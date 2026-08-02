@@ -142,25 +142,45 @@ class ConfigTest(unittest.TestCase):
             s = Settings(database_url=given)
             self.assertTrue(s.normalized_database_url.startswith("postgresql+asyncpg://"), given)
 
-    def test_sslmode_is_stripped(self) -> None:
-        """`fly postgres attach` 注入的 URL 帶 ?sslmode=disable，而 asyncpg 不認得它。
+    def test_sslmode_is_renamed_not_removed(self) -> None:
+        """`fly postgres attach` 注入的 URL 帶 ?sslmode=disable，而 asyncpg 不認得那個名字。
 
-        SQLAlchemy 會把 query 原樣當成連線參數丟給驅動，留著就是啟動時
-        `TypeError: connect() got an unexpected keyword argument 'sslmode'`。
-        **這個只在正式環境出現** —— 測試跑 SQLite，根本不會走到這段。
+        兩個坑都踩過，而且都只在正式環境出現（測試跑 SQLite，不會走到這段）：
+
+        - 留著 sslmode → `TypeError: connect() got an unexpected keyword
+          argument 'sslmode'`，服務啟動即掛。
+        - 直接刪掉 → asyncpg 預設會先試 TLS，而舊版 Fly Postgres 的內部位址
+          不支援，交握被重置，變成看不出原因的 ConnectionResetError。
+
+        所以是**改名，不是刪除**。
         """
         from app.config import Settings
 
         s = Settings(database_url="postgres://u:p@h.flycast:5432/d?sslmode=disable")
-        self.assertEqual(s.normalized_database_url, "postgresql+asyncpg://u:p@h.flycast:5432/d")
+        self.assertEqual(
+            s.normalized_database_url, "postgresql+asyncpg://u:p@h.flycast:5432/d?ssl=disable"
+        )
 
-    def test_sslmode_require_becomes_asyncpg_ssl(self) -> None:
-        """要求加密時不能只是拿掉 —— 要翻成 asyncpg 認得的名字。"""
+    def test_sslmode_value_is_passed_through_verbatim(self) -> None:
+        """asyncpg 的 ssl 認得的正是 sslmode 那套詞彙，值不用翻譯。
+
+        特別注意 ssl=true / ssl=false 都**不合法** —— asyncpg 只吃這六個字串。
+        """
         from app.config import Settings
 
-        for mode in ("require", "verify-ca", "verify-full"):
+        for mode in ("disable", "allow", "prefer", "require", "verify-ca", "verify-full"):
             s = Settings(database_url=f"postgres://u:p@h:5432/d?sslmode={mode}")
-            self.assertTrue(s.normalized_database_url.endswith("?ssl=true"), mode)
+            self.assertTrue(s.normalized_database_url.endswith(f"?ssl={mode}"), mode)
+
+    def test_asyncpg_accepts_every_value_we_emit(self) -> None:
+        """把上一個測試的假設釘在 asyncpg 自己身上，而不是我們的記憶。"""
+        from asyncpg import connect_utils
+
+        for mode in ("disable", "allow", "prefer", "require", "verify-ca", "verify-full"):
+            connect_utils.SSLMode.parse(mode)  # 不合法會丟例外
+        for bad in ("true", "false", "1", "yes"):
+            with self.assertRaises(Exception, msg=bad):
+                connect_utils.SSLMode.parse(bad)
 
     def test_other_libpq_params_are_dropped_but_real_ones_survive(self) -> None:
         from app.config import Settings
@@ -170,7 +190,7 @@ class ConfigTest(unittest.TestCase):
         )
         self.assertEqual(
             s.normalized_database_url,
-            "postgresql+asyncpg://u:p@h:5432/d?prepared_statement_cache_size=0",
+            "postgresql+asyncpg://u:p@h:5432/d?ssl=disable&prepared_statement_cache_size=0",
         )
 
     def test_sqlite_url_is_untouched(self) -> None:

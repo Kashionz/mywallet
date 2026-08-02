@@ -92,17 +92,26 @@ class Settings:
 
         Fly.io 與 Railway 給的是 `postgres://`，SQLAlchemy 只認 `postgresql+asyncpg://`。
 
-        還要把 **libpq 專屬的 query 參數拿掉**。`fly postgres attach` 注入的
+        還要處理 **libpq 專屬的 query 參數**。`fly postgres attach` 注入的
         `DATABASE_URL` 結尾是 `?sslmode=disable`，而 SQLAlchemy 會把 query 原樣
         當成連線參數丟給驅動 —— asyncpg 不認得 `sslmode`（那是 libpq／psycopg
         的名字），服務會在啟動時直接炸：
 
             TypeError: connect() got an unexpected keyword argument 'sslmode'
 
-        **這個坑踩過一次**，而且只在正式環境出現：測試跑 SQLite，連這段都不會走到。
+        **`sslmode` 要改名成 `ssl`，不能直接刪掉。** 值原樣保留 —— asyncpg 的
+        `ssl` 認得的正是同一套詞彙（disable / allow / prefer / require /
+        verify-ca / verify-full）。
 
-        `sslmode` 要求加密時翻成 asyncpg 認得的 `ssl=true`；Fly 內部網路走的是
-        私有 WireGuard，attach 給的是 `disable`，那就整個拿掉。
+        刪掉會更慘：asyncpg 沒有 ssl 參數時預設會**先試 TLS**，而舊版 Fly
+        Postgres 的內部位址不支援 TLS，交握到一半被重置，症狀變成看不出原因的
+
+            ConnectionResetError  （uvloop/sslproto.pyx _on_handshake_complete）
+
+        另外 `ssl=true` / `ssl=false` 都**不合法** —— asyncpg 只吃上面那六個字串。
+
+        **這兩個坑都只在正式環境出現**：測試跑 SQLite，連這段都不會執行到。
+        所以下面的邏輯是純字串處理，test_auth.py 直接測它，不需要資料庫。
         """
         url = self.database_url
         if not url:
@@ -117,20 +126,18 @@ class Settings:
             return url
 
         kept: list[str] = []
-        want_ssl = False
         for part in query.split("&"):
             if not part:
                 continue
             key, _, value = part.partition("=")
             name = key.lower()
             if name == "sslmode":
-                want_ssl = value.lower() in ("require", "verify-ca", "verify-full")
+                # 只換名字，值原樣 —— asyncpg 的 ssl 認得同一套詞彙
+                kept.append(f"ssl={value}")
                 continue
             if name in LIBPQ_ONLY_PARAMS:
                 continue
             kept.append(part)
-        if want_ssl:
-            kept.append("ssl=true")
 
         return base + ("?" + "&".join(kept) if kept else "")
 
