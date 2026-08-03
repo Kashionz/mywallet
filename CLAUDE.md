@@ -16,7 +16,7 @@ Tauri 殼層 (Rust)  ──spawn──▶  Python 後端 (FastAPI, 127.0.0.1:875
 
 - 前端不直接碰券商 SDK，一律走後端 REST。
 - 後端是**唯一**的資料來源與計算處，前端只負責顯示與格式化。
-- 沒有資料庫。持倉是 `backend/data/portfolio.json`，歷史是 JSONL，設定是 `config.ini`。
+- 沒有資料庫。持倉是 `backend/data/portfolio.json`，淨值歷史與交易紀錄是 JSONL，設定是 `config.ini`。
 
 另外有一個**還在開發中**的第四層 `cloud/`：獨立的 FastAPI + Postgres 服務，讓使用者從別台電腦用 Google 帳號登入查看。程式已做到「遠端唯讀」（身分、agent 推送、遷移工具、唯讀 API、前端兩模式），但**還沒部署上線** —— Fly 上還沒有這個 app。本機版完全不依賴它。設計見 `docs/cloud-sync-design.md`，這一輪的實作決策見 `docs/cloud-stage-2-4-plan.md`。
 
@@ -28,19 +28,21 @@ Tauri 殼層 (Rust)  ──spawn──▶  Python 後端 (FastAPI, 127.0.0.1:875
 
 ```bat
 npm run app          :: 桌面版（Tauri dev，會自動拉起後端，debug 建置帶 MYWALLET_RELOAD=1）
+npm run app:fresh    :: 先收掉還在跑的實例再啟動（撞到 "Port 1420 is already in use" 就用這個）
+npm run app:stop     :: 只收掉，不啟動
 npm run dev          :: 只跑前端 Vite（127.0.0.1:1420），後端要自己起
 npm run typecheck    :: tsc --noEmit
 npm run build        :: typecheck + vite build
 npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
-cd backend && python -m unittest test_portfolio test_cloud_agent -v
+cd backend && python -m unittest test_portfolio test_trades test_cloud_agent -v
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import -v
 ```
 
 雲端有自己的 venv（`cd cloud && python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt`）。**要用 `.venv/Scripts/python`**，全域的 Python 沒有 fastapi。`requirements-dev.txt` 比 `requirements.txt` 多一個 `aiosqlite`，因為測試跑 SQLite；容器只裝後者。
 
-改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那兩支（用 SQLite，不需要 Postgres）。
+改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` / `trades.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那兩支（用 SQLite，不需要 Postgres）。
 
 ---
 
@@ -49,6 +51,8 @@ cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_sn
 ### 1. 不下單
 
 這個 App 只讀不寫。**不要新增任何下單、改單、刪單的程式路徑**，模擬模式也不行。
+
+`trades.py` 是**記帳**，不是下單：使用者手動輸入已經在券商那邊成交的交易，這裡只更新本地的持倉數字。UI 文案也要守住這個區別（用「記錄」不用「賣出」），不要讓人以為按下去會送單。
 
 唯一的例外是 `backend/tools/sinopac_api_test.py --order`，那是永豐開通帳務 API 的必要步驟（永豐把帳務鎖在「已完成下單測試」之後），而且是使用者自己在終端機執行的一次性工具，不由 App 呼叫。**不要代替使用者執行它。**
 
@@ -139,6 +143,26 @@ interface Lot {
 `history.jsonl` 每筆有 `total` / `stockMarketValue` / `stockCostValue` / `cashTwd` / `unrealized` / `netUnrealized` / `dividends`。走勢圖的「成本基準」＝ `stockCostValue + cashTwd`。
 
 台股慣例：手續費 0.1425% × 折扣（不低於 `min_fee`）；證交稅股票 0.3%、ETF 0.1%（以代碼 `00` 開頭判斷）。都在 `fees.py`。
+
+---
+
+## 交易紀錄（`trades.py`）
+
+手動輸入的買賣流水帳，存 `data/trades.jsonl`。**這是除了持股 CRUD 與 `sync.py` 之外，唯一會改動 `portfolio.json` 的地方**，一律走 `portfolio.mutate()` 共用同一把鎖與備份。
+
+三條不變條件，改之前先看懂：
+
+1. **`lot.cost` 存純成交價，手續費不進成本。** 券商回報的 `avgCost` 也是不含費的，兩邊要同一個定義 —— 否則每記一筆買進，下次同步就會被 `sync.py` 判成 `update`，再被券商的數字蓋回去。手續費另記在交易紀錄的 `fee` 欄位。
+2. **賣出一定指定 lot。** 減碼是從某一批扣，不是從總池扣；攤到多批會讓 `lot.broker` 的分佈跟券商實際庫存對不上。整檔只有一批時可以自動帶入，其他情況一律 `raise TradeError`，不要猜。
+3. **刪除紀錄不還原持倉。** 紀錄寫下之後那批 lot 可能已被同步收合、被手動編輯、甚至整檔移除，「反向套用」在那些情況下不是失敗就是安靜地寫錯數字。寧可讓使用者自己去持股頁改一行。UI 的確認框有義務把這件事講出來。
+
+賣光一批就把 lot 移掉（留 0 股的批次會在同步時被誤判）；整檔清空就連 stock 一起移除，跟 `sync.py` 的移除路徑一致 —— 累計已領股利會跟著消失，所以 `record()` 回傳 `lostDividends` 讓前端說出來。
+
+紀錄不可編輯，要修正就刪掉重記。這是刻意的：就地編輯一筆已經套用到持倉的紀錄，等於要反推它當初做了什麼。
+
+`portfolio.py` **不 import 這裡**，依賴是單向的 —— 那個檔案會被複製進雲端容器，而雲端沒有 `trades.py`。前端的交易紀錄頁對端點 404 要能優雅退場（雲端唯讀模式沒有這些端點）。
+
+費用試算走後端的 `/api/trades/preview`，不要在前端複製一份 0.1425% 的公式 —— 費率在 `config.ini`，只有後端知道。
 
 ---
 
@@ -291,7 +315,7 @@ docker build --no-cache --progress=plain \
 - **已實現損益與股利**：做過一版又整個拿掉了（2026/07）。拿掉的原因不是程式有問題，是**資料撐不起一個分頁** —— 富邦沒有股利 API，永豐只給累計數且沒有除息日（見上面那個坑），實際跑出來只有 3 檔、一個沒有時間軸的總額，畫面上大半篇幅在解釋數字為什麼不完整。
   要重做的話，先確認資料源夠不夠：富邦的 `accounting.realized_gains_and_loses` 是存在且可呼叫的（回傳 0 筆代表區間內沒平倉），永豐是 `list_profit_loss`；股利則需要另尋來源。元大的 `GetHisRealizedGainLoss` 也在 SDK 裡，但登入還是壞的。
 - **交割款提醒**：兩家都有 `query_settlement`（元大是 `GetStkTransactionOutlay`），做成 T+2 應收付提醒。`bank_remain` / `account_balance` 目前只取了餘額一個數字，其他交割欄位都丟掉了。
-- **交易紀錄**（買賣日期與價格）：資料模型最大的缺口。有了它才能算持有天數、年化報酬與真正的加權平均成本。工作量也最大。
-  值得注意的是永豐的 `list_position_detail` **已經**回傳每批的買進日期、成交價與費用，只是 `positions()` 目前只取了 `ex_dividends`。要做半自動回填的話，資料就在那裡。
+- **交易紀錄的自動回填**：手動輸入那一半已經做了（見上面的「交易紀錄」）。缺的是資料來源 —— 永豐的 `list_position_detail` **已經**回傳每批的買進日期、成交價與費用，只是 `positions()` 目前只取了 `ex_dividends`；富邦有 `accounting.realized_gains_and_loses` 可以補到已平倉的部位。做成「列出來讓使用者勾選匯入」就能省掉大部分手動輸入，但只涵蓋得到現有持股。
+  另外，有了買進日期才算得出持有天數與年化報酬，目前 `Lot` 上還是沒有日期欄位（紀錄有，持倉沒有）。
 - **元大 API**：登入目前是壞的（見上面「元大登入」），不是程式問題。修好之後 `YuantaClient` 可以再補 `GetUserPermission`（直接查權限，不用再猜 `0112`）與 `GetHisRealizedGainLoss`。
 - **WebSocket 推播**：`fubon_client.py` 保留了 `sdk.marketdata.websocket_client.stock`，可改寫成訂閱式取代輪詢。

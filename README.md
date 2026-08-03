@@ -185,7 +185,7 @@ cache_minutes = 30
 
 ## 四、介面
 
-左側導覽欄 ＋ 右側單一內容區。導覽欄放總資產、五個分頁、行情狀態、手動更新與設定。
+左側導覽欄 ＋ 右側單一內容區。導覽欄放總資產、六個分頁、行情狀態、手動更新與設定。
 
 點右上箭頭可以收合成只有圖示的窄條；收合後 logo 本身就是展開鈕（滑過去會變成箭頭）。視窗寬度低於 1040px 會自動收起。
 
@@ -195,6 +195,7 @@ cache_minutes = 30
 | **台股持股** | 均價、現價、漲跌、市值、未實現損益、報酬率。每一列可展開看**批次明細**與**全部賣出試算**；底部有合計列 |
 | **現金帳戶** | 各幣別餘額、匯率、台幣價值、佔比 |
 | **目標配置** | 設定台股／現金目標比例，顯示偏離與要買賣多少 |
+| **交易紀錄** | 手動記錄買進與賣出，會同時扣加持倉；累計已實現損益、手續費與證交稅 |
 | **資產走勢** | 每日總資產折線圖，疊上「成本基準」虛線，另有區間報酬／最高／最低／最大回撤 |
 
 幾個值得知道的細節：
@@ -203,6 +204,8 @@ cache_minutes = 30
 - **批次明細**列出每一批在哪家券商、幾股、成本多少、佔本檔幾成。
 - **報價**區塊寫明這檔的現價是哪家券商的即時報價、還是取不到報價時用平均成本估的。現價底下也有一行小字標同一件事 —— 這個差別會整個改變損益的意義。
 - **全部賣出試算**把手續費、證交稅算進去，給你實收淨額與實收損益 —— 帳面獲利和真正落袋的金額不一樣。
+- **記一筆交易**在持股頁與交易紀錄頁都有入口。賣出要指定**從哪一批**扣（整檔只有一批時自動帶入），因為 `lot.broker` 的分佈必須跟券商實際庫存對得上。表單會即時試算費稅與這筆的已實現損益。這只是記帳，**不會對券商下任何單**。
+- **交易紀錄不能編輯**，要修正是刪掉重記；而刪除紀錄**不會還原持倉**，得自己到持股頁調整批次。
 - **成本基準線**是「股票以成本計 ＋ 現金」，跟總資產線的落差就是未實現損益。
 
 配色沿用台股習慣：**漲紅、跌綠**。
@@ -258,9 +261,9 @@ cache_minutes = 30
 
 `broker` 可填代碼（`fubon` / `sinopac` / `yuanta` / `cathay` / `kgi`）或中文（`富邦`、`永豐`、`國泰`…），程式會自己正規化；留空就是「未指定」。
 
-每次存檔前會自動輪替備份到 `backend/data/backups/`（保留 20 份）。每日淨值記在 `backend/data/history.jsonl`。
+每次存檔前會自動輪替備份到 `backend/data/backups/`（保留 20 份）。每日淨值記在 `backend/data/history.jsonl`，交易流水帳記在 `backend/data/trades.jsonl`。
 
-`portfolio.example.json` 是可直接複製的範本。`config.ini`、`portfolio.json`、`history.jsonl`、`backups/` 都在 `.gitignore` 裡。
+`portfolio.example.json` 是可直接複製的範本。`config.ini`、`portfolio.json`、`history.jsonl`、`trades.jsonl`、`backups/` 都在 `.gitignore` 裡。
 
 ---
 
@@ -354,6 +357,7 @@ mywallet/
 │       ├── SummaryCards.tsx  四張摘要卡
 │       ├── AllocationDonut.tsx / HistoryChart.tsx   手繪 SVG，無圖表套件
 │       ├── StockTable.tsx    持股表、批次明細、報價來源、賣出試算
+│       ├── TradesTable.tsx / TradeModal.tsx        交易紀錄與記帳表單
 │       ├── CashTable.tsx / RebalancePanel.tsx
 │       └── Modal.tsx 等      Radix Dialog 封裝
 ├── src-tauri/                Tauri 殼層：拉起後端、系統匣、開機自啟
@@ -372,16 +376,17 @@ mywallet/
     ├── portfolio.py          持倉存取、損益、再平衡、備份
     ├── sync.py               庫存比對與套用（按券商）、已無部位的移除
     ├── fees.py               手續費與證交稅
+    ├── trades.py             交易紀錄（JSONL）＋ 同步扣加持倉
     ├── history.py            每日淨值（JSONL）
     ├── fx.py                 匯率
     ├── tools/sinopac_api_test.py   永豐 API 測試流程 CLI
-    └── test_portfolio.py     62 個單元測試
+    └── test_portfolio.py / test_trades.py   單元測試
 ```
 
 ### 測試
 
 ```bat
-cd backend && python -m unittest test_portfolio -v
+cd backend && python -m unittest test_portfolio test_trades -v
 npm run typecheck
 cd cloud    && python -m unittest test_auth -v
 ```
