@@ -927,6 +927,34 @@ def create_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     return snapshot
 
 
+@app.put("/api/trades/{trade_id}")
+def update_trade(trade_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """編輯交易：反轉舊影響後套用新內容。"""
+    if CFG.cloud_ready:
+        payload = {**body, "version": _resolve_write_version(body)}
+        cloud_res = _cloud_write(f"/api/trades/{trade_id}", "PUT", payload)
+        trade_result = cloud_res.get("tradeResult")
+        HUB.clear_cache()
+        snapshot = _snapshot_after_cloud(cloud_res)
+        if trade_result is not None:
+            snapshot["tradeResult"] = trade_result
+        return snapshot
+
+    try:
+        outcome = trades.update(
+            trade_id, body, fee_discount=CFG.fee_discount, min_fee=CFG.min_fee
+        )
+    except trades.TradeError as exc:
+        # 找不到 → 404；反轉失敗等 → 400
+        code = 404 if "找不到" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+    HUB.clear_cache()
+    snapshot = _snapshot()
+    snapshot["tradeResult"] = outcome
+    return snapshot
+
+
 @app.delete("/api/trades/{trade_id}")
 def remove_trade(trade_id: str) -> dict[str, Any]:
     """只刪紀錄，持倉不動 —— 理由見 trades.delete() 的說明。"""

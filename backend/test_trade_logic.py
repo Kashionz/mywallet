@@ -16,6 +16,8 @@ from trade_logic import (
     filter_sort_trades,
     parse,
     preview_from_data,
+    replace_trade,
+    reverse_trade,
     summarize,
 )
 
@@ -525,6 +527,102 @@ class TestCashSettlement(unittest.TestCase):
         )
         cash = next(c for c in data["cash"] if c["id"] == "cash-twd")
         self.assertEqual(cash["amount"], 50_000)
+
+
+class TestReplaceTrade(unittest.TestCase):
+    def setUp(self) -> None:
+        _id.n = 0
+
+    def test_edit_sell_price_recomputes_and_keeps_id(self) -> None:
+        data = {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [{"id": "lot-a", "shares": 2000, "cost": 100, "broker": "fubon", "note": ""}],
+                )
+            ],
+            "cash": [
+                {
+                    "id": "cash-twd",
+                    "institution": "臺銀",
+                    "currency": "TWD",
+                    "amount": 50_000,
+                    "note": "",
+                }
+            ],
+            "targets": {},
+        }
+        first = apply_to_data(
+            data,
+            {
+                "side": "sell",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 110,
+                "date": "2026-08-01",
+                "lotId": "lot-a",
+                "cashId": "cash-twd",
+            },
+            fee_discount=0.3,
+            min_fee=20,
+            new_id=_id,
+        )
+        old_id = first["trade"]["id"]
+        cash_after_first = next(c for c in data["cash"] if c["id"] == "cash-twd")["amount"]
+
+        out = replace_trade(
+            data,
+            first["trade"],
+            {
+                "side": "sell",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 120,
+                "date": "2026-08-01",
+                "lotId": "lot-a",
+                "cashId": "cash-twd",
+            },
+            fee_discount=0.3,
+            min_fee=20,
+            new_id=_id,
+        )
+        self.assertEqual(out["trade"]["id"], old_id)
+        self.assertEqual(out["trade"]["price"], 120)
+        # 股數仍是 1000（反轉再賣 1000）
+        self.assertEqual(data["stocks"][0]["lots"][0]["shares"], 1000)
+        cash = next(c for c in data["cash"] if c["id"] == "cash-twd")
+        # 現金 = 原始 50k - 舊 net + 新 net，約等於 50k + (new_net - old_net) 從 first 後起算
+        self.assertAlmostEqual(
+            cash["amount"],
+            cash_after_first - first["trade"]["net"] + out["trade"]["net"],
+            places=2,
+        )
+
+    def test_reverse_buy_when_lot_already_sold_fails(self) -> None:
+        data = {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [{"id": "lot-a", "shares": 500, "cost": 100, "broker": "fubon", "note": ""}],
+                )
+            ],
+            "cash": [],
+            "targets": {},
+        }
+        trade = {
+            "id": "trd-1",
+            "side": "buy",
+            "symbol": "2330",
+            "shares": 1000,
+            "price": 100,
+            "net": 100100,
+            "lotId": "lot-a",
+            "stockId": "stk-2330",
+            "cashId": "",
+        }
+        with self.assertRaises(TradeError) as ctx:
+            reverse_trade(data, trade)
+        self.assertIn("反轉失敗", str(ctx.exception))
 
 
 class TestSummarizeAndFilter(unittest.TestCase):

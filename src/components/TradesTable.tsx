@@ -5,23 +5,25 @@ import { useBrokerLabel } from '../brokers';
 /**
  * 交易流水帳。新的在上面。
  *
- * 沒有編輯 —— 紀錄寫下去就不再改，要修正是刪掉重記（見 backend/trades.py）。
- * 所以動作欄只有一顆刪除。
+ * 編輯會反轉舊影響再套用新內容（後端可能因持股已變而拒絕）；
+ * 刪除仍不還原持倉／現金。
  */
 
 interface Props {
   rows: Trade[];
+  onEdit?: (row: Trade) => void;
   /** 省略代表唯讀，整個動作欄不會出現 */
   onDelete?: (row: Trade) => void;
 }
 
-export default function TradesTable({ rows, onDelete }: Props) {
+export default function TradesTable({ rows, onEdit, onDelete }: Props) {
   const brokerLabel = useBrokerLabel();
+  const canAct = Boolean(onEdit || onDelete);
 
   if (rows.length === 0) {
     return (
       <div className="empty">
-        {onDelete ? '還沒有交易紀錄，點右上角「記一筆交易」。' : '還沒有交易紀錄。'}
+        {canAct ? '還沒有交易紀錄，點右上角「記一筆交易」。' : '還沒有交易紀錄。'}
       </div>
     );
   }
@@ -39,7 +41,7 @@ export default function TradesTable({ rows, onDelete }: Props) {
           <th>費用</th>
           <th>實付／實收</th>
           <th>已實現</th>
-          {onDelete && <th style={{ width: 44 }} />}
+          {canAct && <th style={{ width: onEdit && onDelete ? 72 : 44 }} />}
         </tr>
       </thead>
       <tbody>
@@ -90,12 +92,19 @@ export default function TradesTable({ rows, onDelete }: Props) {
                   </>
                 )}
               </td>
-              {onDelete && (
+              {canAct && (
                 <td>
                   <div className="row-actions">
-                    <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
-                      ✕
-                    </button>
+                    {onEdit && (
+                      <button className="btn ghost icon" title="編輯" onClick={() => onEdit(r)}>
+                        ✎
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
+                        ✕
+                      </button>
+                    )}
                   </div>
                 </td>
               )}

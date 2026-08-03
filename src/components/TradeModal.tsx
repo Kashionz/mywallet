@@ -1,22 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
-import type { BrokerOption, CashRow, StockRow, TradePreview } from '../types';
+import type { BrokerOption, CashRow, StockRow, Trade, TradePreview } from '../types';
 import { money, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
 import Modal from './Modal';
 
 /**
- * 記一筆交易。
+ * 記一筆交易（或編輯既有紀錄）。
  *
  * - **賣出一定要選批次。** 減碼是從某一批扣，不是從總池扣。
  * - **費用試算走後端。** 費率在 config.ini。
- * - **可選台幣現金帳戶。** 有選才加減 net（賣出入帳、買進扣款），總資產才會
- *   接近「股票換成現金」；不選則只改持股（舊行為）。
+ * - **可選台幣現金帳戶。** 有選才加減 net。
+ * - **編輯**會先反轉舊影響再套用新內容；持股已被同步改掉時後端會拒絕。
  */
 
 interface Props {
   stocks: StockRow[];
   cash: CashRow[];
+  /** 有值 = 編輯模式，表單預填且儲存走 update */
+  editing?: Trade | null;
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
@@ -32,22 +34,30 @@ const num = (v: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-export default function TradeModal({ stocks, cash, onClose, onSave }: Props) {
+export default function TradeModal({ stocks, cash, editing, onClose, onSave }: Props) {
   const brokerLabel = useBrokerLabel();
-  const [side, setSide] = useState<'buy' | 'sell'>('sell');
-  const [date, setDate] = useState(today);
-  const [symbol, setSymbol] = useState('');
-  const [name, setName] = useState('');
+  const [side, setSide] = useState<'buy' | 'sell'>(editing?.side === 'buy' ? 'buy' : 'sell');
+  const [date, setDate] = useState(editing?.date || today);
+  const [symbol, setSymbol] = useState(editing?.symbol || '');
+  const [name, setName] = useState(editing?.name || '');
   const [market, setMarket] = useState('TSE');
-  const [lotId, setLotId] = useState('');
-  const [sheets, setSheets] = useState('1');
-  const [odd, setOdd] = useState('0');
-  const [priceText, setPriceText] = useState('');
-  const [broker, setBroker] = useState('');
-  const [feeText, setFeeText] = useState('');
-  const [taxText, setTaxText] = useState('');
-  const [note, setNote] = useState('');
-  const [cashId, setCashId] = useState('');
+  const [lotId, setLotId] = useState(editing?.lotId || '');
+  const [sheets, setSheets] = useState(() =>
+    editing ? String(Math.floor(editing.shares / 1000)) : '1',
+  );
+  const [odd, setOdd] = useState(() =>
+    editing ? String(Math.round(editing.shares % 1000)) : '0',
+  );
+  const [priceText, setPriceText] = useState(editing ? String(editing.price) : '');
+  const [broker, setBroker] = useState(editing?.broker || '');
+  const [feeText, setFeeText] = useState(
+    editing && editing.fee != null ? String(editing.fee) : '',
+  );
+  const [taxText, setTaxText] = useState(
+    editing && editing.tax != null ? String(editing.tax) : '',
+  );
+  const [note, setNote] = useState(editing?.note || '');
+  const [cashId, setCashId] = useState(editing?.cashId || '');
   const [options, setOptions] = useState<BrokerOption[]>([]);
   const [pv, setPv] = useState<TradePreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,6 +68,8 @@ export default function TradeModal({ stocks, cash, onClose, onSave }: Props) {
     () => cash.filter((c) => (c.currency || 'TWD').toUpperCase() === 'TWD'),
     [cash],
   );
+
+  const isEdit = Boolean(editing?.id);
 
   useEffect(() => {
     void api
@@ -176,8 +188,12 @@ export default function TradeModal({ stocks, cash, onClose, onSave }: Props) {
 
   return (
     <Modal
-      title="記一筆交易"
-      description="紀錄會扣加持倉；若選了台幣現金帳戶，實收／實付會一併加減，總資產才對得上。不會對券商下單。"
+      title={isEdit ? '編輯交易紀錄' : '記一筆交易'}
+      description={
+        isEdit
+          ? '儲存時會先還原這筆對持股／現金的影響，再套用新內容。若持股已被同步改過，可能無法安全編輯。不會對券商下單。'
+          : '紀錄會扣加持倉；若選了台幣現金帳戶，實收／實付會一併加減。不會對券商下單。'
+      }
       maxWidth={620}
       onClose={onClose}
       footer={
@@ -187,7 +203,7 @@ export default function TradeModal({ stocks, cash, onClose, onSave }: Props) {
             取消
           </button>
           <button className="btn primary" onClick={submit} disabled={busy}>
-            {busy ? '儲存中…' : '記錄'}
+            {busy ? '儲存中…' : isEdit ? '儲存修改' : '記錄'}
           </button>
         </>
       }

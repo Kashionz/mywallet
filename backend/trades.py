@@ -178,6 +178,86 @@ def record(
     }
 
 
+def update(
+    trade_id: str,
+    payload: dict[str, Any],
+    fee_discount: float = 1.0,
+    min_fee: float = 20.0,
+) -> dict[str, Any]:
+    """編輯一筆：反轉舊影響 → 套用新內容 → 覆寫同一 id 的 JSONL 列。
+
+    無法安全反轉時 raise，持倉維持原狀（mutate 內失敗會… 實際上 mutate 仍會
+    save 若 callback 不 raise 到外層。我們在 callback 內 raise TradeError 會被
+    吃掉嗎？下面用 error list 與 box，與 record 相同，失敗時 mutate 仍 save
+    未改 data——前提是 reverse/apply 在 raise 前不改、或 raise 前已改。
+
+    reverse_trade 在驗證通過後才改 data；若 reverse 成功、apply 失敗，data 已
+    被 reverse。為避免半套用，在 callback 裡用 deepcopy 工作，成功才寫回。
+    """
+    trade_logic.parse(payload)
+
+    with _lock:
+        rows = _read_lines()
+        existing = next((r for r in rows if str(r.get("id")) == str(trade_id)), None)
+        if existing is None:
+            raise TradeError("找不到這筆交易紀錄")
+
+    error: list[str] = []
+    box: list[dict[str, Any]] = []
+
+    def apply(data: dict[str, Any]) -> None:
+        try:
+            # 在複本上做 reverse+apply，成功才寫回，避免 apply 失敗留下已反轉狀態
+            import copy
+
+            draft = copy.deepcopy(data)
+            outcome = trade_logic.replace_trade(
+                draft,
+                existing,
+                payload,
+                fee_discount,
+                min_fee,
+                new_id=portfolio.new_id,
+            )
+            data["stocks"] = draft.get("stocks") or []
+            data["cash"] = draft.get("cash") or []
+            if "targets" in draft:
+                data["targets"] = draft["targets"]
+            box.append(outcome)
+        except trade_logic.TradeError as exc:
+            error.append(str(exc))
+
+    portfolio.mutate(apply)
+    if error:
+        raise TradeError(error[0])
+    if not box:
+        raise TradeError("無法更新這筆交易")
+
+    outcome = box[0]
+    new_row = outcome["trade"]
+
+    with _lock:
+        rows = _read_lines()
+        found = False
+        for i, r in enumerate(rows):
+            if str(r.get("id")) == str(trade_id):
+                rows[i] = new_row
+                found = True
+                break
+        if not found:
+            # 持倉已改、紀錄不見了：追加，避免 silently 丟
+            rows.append(new_row)
+        _rewrite_locked(rows)
+
+    return {
+        "trade": new_row,
+        "lotClosed": outcome["lotClosed"],
+        "stockRemoved": outcome["stockRemoved"],
+        "lostDividends": outcome["lostDividends"],
+        "cashDelta": outcome.get("cashDelta") or 0,
+    }
+
+
 def delete(trade_id: str) -> dict[str, Any]:
     """刪掉一筆紀錄。**持倉與現金都不會跟著還原。**
 

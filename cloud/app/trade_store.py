@@ -196,6 +196,89 @@ async def record(
     return result
 
 
+async def update(
+    session: AsyncSession,
+    user_id: int,
+    trade_id: str,
+    body: dict[str, Any],
+) -> dict[str, Any]:
+    """編輯：反轉舊筆 → 套用新筆 → 覆寫同一 id 的 trade 列 → bump version。"""
+    from .version_lock import parse_version
+    from .write_store import sync_cash
+
+    client_version = parse_version(body)
+
+    row = await lock_portfolio(session, user_id)
+    current = int(row.version)
+    if client_version != current:
+        raise VersionConflict("資料已被另一台裝置更新，請重新整理")
+
+    existing_row = await session.get(Trade, trade_id)
+    if existing_row is None or existing_row.user_id != user_id:
+        raise TradeNotFound("找不到這筆交易紀錄")
+
+    existing = trade_to_dict(existing_row)
+    data = await snapshot_api.load_data(session, user_id)
+    discount, min_fee = await _fee_params(session, user_id)
+
+    import copy
+
+    draft = copy.deepcopy(data)
+    outcome = trade_logic.replace_trade(
+        draft,
+        existing,
+        body,
+        discount,
+        min_fee,
+        new_id=_new_id,
+    )
+    data["stocks"] = draft.get("stocks") or []
+    data["cash"] = draft.get("cash") or []
+
+    await sync_stocks(session, user_id, data.get("stocks") or [])
+    await sync_cash(session, user_id, data.get("cash") or [])
+    await session.flush()
+
+    # 覆寫同一列
+    t = outcome["trade"]
+    existing_row.ts = datetime.fromtimestamp(float(t.get("ts") or 0), tz=timezone.utc)
+    existing_row.date = date.fromisoformat(str(t.get("date") or date.today().isoformat()))
+    existing_row.side = str(t.get("side") or "")
+    existing_row.symbol = str(t.get("symbol") or "")
+    existing_row.name = str(t.get("name") or "")
+    existing_row.shares = float(t.get("shares") or 0)
+    existing_row.price = float(t.get("price") or 0)
+    existing_row.amount = float(t.get("amount") or 0)
+    existing_row.fee = float(t.get("fee") or 0)
+    existing_row.tax = float(t.get("tax") or 0)
+    existing_row.net = float(t.get("net") or 0)
+    existing_row.broker = str(t.get("broker") or "")
+    existing_row.note = str(t.get("note") or "")
+    existing_row.stock_id = str(t.get("stockId") or "")
+    existing_row.lot_id = str(t.get("lotId") or "")
+    existing_row.cash_id = str(t.get("cashId") or "")
+    existing_row.cost_basis = (
+        float(t["costBasis"]) if t.get("costBasis") is not None else None
+    )
+    existing_row.realized = (
+        float(t["realized"]) if t.get("realized") is not None else None
+    )
+
+    row.version = current + 1
+    row.updated_at = datetime.now(timezone.utc)
+    await session.commit()
+
+    result = await snapshot_api.build(session, user_id)
+    result["tradeResult"] = {
+        "trade": outcome["trade"],
+        "lotClosed": outcome["lotClosed"],
+        "stockRemoved": outcome["stockRemoved"],
+        "lostDividends": outcome["lostDividends"],
+        "cashDelta": outcome.get("cashDelta") or 0,
+    }
+    return result
+
+
 async def _insert_trade(
     session: AsyncSession,
     user_id: int,

@@ -204,6 +204,8 @@ export const api = {
     request<TradePreview>('/api/trades/preview', json(t, 'POST')),
   createTrade: (t: Record<string, unknown>, version?: number) =>
     request<Snapshot>('/api/trades', json(withVersion({ ...t }, version), 'POST')),
+  updateTrade: (id: string, t: Record<string, unknown>, version?: number) =>
+    request<Snapshot>(`/api/trades/${id}`, json(withVersion({ ...t }, version), 'PUT')),
   deleteTrade: (id: string) =>
     request<{ ok: boolean }>(`/api/trades/${id}`, { method: 'DELETE' }),
 

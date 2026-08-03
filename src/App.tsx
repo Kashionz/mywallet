@@ -30,7 +30,7 @@ type Pending =
   | { kind: 'settings' }
   | { kind: 'targets' }
   | { kind: 'sync' }
-  | { kind: 'trade' }
+  | { kind: 'trade'; row?: Trade | null }
   | { kind: 'confirm'; title: string; body: string; run: () => Promise<void> }
   | null;
 
@@ -575,6 +575,7 @@ export default function App() {
 
             <TradesTable
               rows={trades?.trades ?? []}
+              onEdit={canEdit ? (row: Trade) => setModal({ kind: 'trade', row }) : undefined}
               onDelete={
                 canEdit
                   ? (row: Trade) =>
@@ -582,7 +583,7 @@ export default function App() {
                         '刪除交易紀錄',
                         `確定要刪除 ${row.date}「${row.name} ${row.symbol}」這筆${
                           row.side === 'buy' ? '買進' : '賣出'
-                        }嗎？\n\n持倉與現金都不會跟著還原 —— 如果這筆記錯了，請另外到持股／現金頁調整。`,
+                        }嗎？\n\n持倉與現金都不會跟著還原 —— 記錯請用「編輯」或自行到持股／現金頁調整。`,
                         async () => {
                           try {
                             await api.deleteTrade(row.id);
@@ -704,16 +705,20 @@ export default function App() {
         <TradeModal
           stocks={snap?.stocks ?? []}
           cash={snap?.cash ?? []}
+          editing={modal.row}
           onClose={() => setModal(null)}
           onSave={async (payload) => {
             try {
-              const next = await api.createTrade(payload, snap?.version);
+              const next = modal.row?.id
+                ? await api.updateTrade(modal.row.id, payload, snap?.version)
+                : await api.createTrade(payload, snap?.version);
               apply(next);
 
               // 賣光一批、甚至整檔被移除，都是「按了記錄」的連帶後果。
               // 使用者不會預期記一筆帳會讓某檔從清單上消失，所以要明說。
               const r = next.tradeResult;
               const parts: string[] = [];
+              if (modal.row?.id) parts.push('已更新這筆交易紀錄。');
               if (r?.lotClosed) parts.push('這批已全部賣出，批次已移除。');
               if (r?.stockRemoved) {
                 parts.push(

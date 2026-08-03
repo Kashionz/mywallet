@@ -182,8 +182,9 @@ async def broker_options(_: User = Depends(auth.current_user)) -> dict[str, Any]
 # ── 交易紀錄 ────────────────────────────────────────────────────────────
 #
 # GET / preview：只認 session（瀏覽器）。
-# POST record / DELETE：session **或** agent token（本機 proxy 用 agent）。
-# POST record 必帶 version；衝突 409；成功改持倉並 bump version。
+# POST / PUT record：session **或** agent token（本機 proxy 用 agent）。
+# 必帶 version；衝突 409；成功改持倉並 bump version。
+# PUT = 反轉舊筆再套用新筆（無法安全反轉則 400）。
 # DELETE **不**還原持倉、**不** bump portfolio.version。
 # preview 不寫庫。
 
@@ -224,6 +225,26 @@ async def create_trade(
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except trade_store.MissingVersion as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except trade_logic.TradeError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.put("/api/trades/{trade_id}")
+async def update_trade(
+    trade_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """編輯一筆：反轉舊影響後套用新內容。body 必須帶 version。"""
+    try:
+        return await trade_store.update(session, user.id, trade_id, body)
+    except trade_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except trade_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except trade_store.TradeNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     except trade_logic.TradeError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 

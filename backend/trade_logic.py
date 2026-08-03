@@ -388,6 +388,160 @@ def apply_to_data(
     }
 
 
+def reverse_trade(data: dict[str, Any], trade: dict[str, Any]) -> None:
+    """把一筆**已寫下的**交易對持倉／現金的影響反轉。
+
+    用於編輯：先 reverse 舊筆再 apply 新筆。無法安全反轉時 raise，且應在
+    呼叫端用 deepcopy 保護（本函式在驗證通過後才開始改 data）。
+
+    刪除紀錄**不**走這裡 —— 刪除刻意不還原。
+    """
+    side = str(trade.get("side") or "").strip().lower()
+    if side not in SIDES:
+        raise TradeError("這筆紀錄的買賣別無法辨識，不能安全反轉")
+
+    symbol = str(trade.get("symbol") or "").strip()
+    shares = _num(trade.get("shares"))
+    net = _num(trade.get("net"))
+    lot_id = str(trade.get("lotId") or "")
+    stock_id = str(trade.get("stockId") or "")
+    cash_id = str(trade.get("cashId") or "")
+    name = str(trade.get("name") or symbol)
+    broker = brokers.normalize(trade.get("broker"))
+    cost_basis = trade.get("costBasis")
+    basis = _num(cost_basis if cost_basis is not None else trade.get("price"))
+
+    if shares <= 0:
+        raise TradeError("這筆紀錄的股數異常，不能安全反轉")
+
+    # 反轉賣出要從現金扣回 net：先確認夠不夠，避免持股已還原、現金卻失敗
+    if side == "sell" and cash_id:
+        crow = _find_cash(data, cash_id)
+        if crow is None:
+            raise TradeError("反轉失敗：當初連動的現金帳戶已不存在")
+        currency = str(crow.get("currency") or "TWD").strip().upper() or "TWD"
+        if currency != "TWD":
+            raise TradeError("反轉失敗：連動的現金帳戶不是台幣")
+        if _num(crow.get("amount")) + 1e-9 < net:
+            raise TradeError(
+                f"反轉失敗：現金帳戶餘額不足以扣回當初實收 {net:g} 元。"
+                "請先調現金再編輯。"
+            )
+
+    stocks: list[dict[str, Any]] = data.setdefault("stocks", [])
+
+    if side == "buy":
+        # 反轉買進 = 拿掉當初加的那批股
+        stock = None
+        if stock_id:
+            stock = next((s for s in stocks if str(s.get("id")) == stock_id), None)
+        if stock is None:
+            stock = _find_stock(data, symbol)
+        if stock is None:
+            raise TradeError(
+                f"反轉失敗：持股裡已找不到 {symbol}（可能已被同步或手動移除）。"
+                "請改持股後再編輯，或刪除紀錄後重記。"
+            )
+
+        lot = None
+        if lot_id:
+            lot = next(
+                (x for x in (stock.get("lots") or []) if str(x.get("id")) == lot_id),
+                None,
+            )
+        if lot is None and len(stock.get("lots") or []) == 1:
+            lot = stock["lots"][0]
+        if lot is None:
+            raise TradeError(
+                "反轉失敗：找不到當初買進的批次（可能已被同步收合）。"
+                "請改持股後再編輯，或刪除紀錄後重記。"
+            )
+
+        lot_shares = _num(lot.get("shares"))
+        if lot_shares + 1e-6 < shares:
+            raise TradeError(
+                f"反轉失敗：該批現在只有 {lot_shares:g} 股，少於紀錄的 {shares:g} 股"
+                "（之後可能又賣過）。請先手動調持股。"
+            )
+
+        remaining = round(lot_shares - shares, 6)
+        if remaining <= 1e-6:
+            stock["lots"] = [x for x in (stock.get("lots") or []) if x is not lot]
+        else:
+            lot["shares"] = remaining
+
+        if not (stock.get("lots") or []):
+            data["stocks"] = [s for s in stocks if s is not stock]
+
+        # 反轉買進的扣款 = 把 net 加回現金
+        if cash_id:
+            _apply_cash_delta(data, cash_id, "sell", net)
+        return
+
+    # ── 反轉賣出 = 把股加回去 ────────────────────────────────────────
+    stock = None
+    if stock_id:
+        stock = next((s for s in stocks if str(s.get("id")) == stock_id), None)
+    if stock is None:
+        stock = _find_stock(data, symbol)
+
+    if stock is None:
+        # 當初賣光整檔；用紀錄重建
+        stock = {
+            "id": stock_id or f"stk-{symbol}",
+            "symbol": symbol,
+            "name": name,
+            "market": "TSE",
+            "dividends": 0.0,
+            "lots": [],
+        }
+        stocks.append(stock)
+
+    lot = None
+    if lot_id:
+        lot = next(
+            (x for x in (stock.get("lots") or []) if str(x.get("id")) == lot_id),
+            None,
+        )
+    if lot is None:
+        lot = {
+            "id": lot_id or f"lot-rev-{symbol}",
+            "shares": shares,
+            "cost": basis if basis > 0 else _num(trade.get("price")),
+            "broker": broker,
+            "note": f'反轉還原 {trade.get("date") or ""} 賣出'.strip(),
+        }
+        stock.setdefault("lots", []).append(lot)
+    else:
+        lot["shares"] = round(_num(lot.get("shares")) + shares, 6)
+
+    # 反轉賣出的入帳 = 從現金扣回 net
+    if cash_id:
+        _apply_cash_delta(data, cash_id, "buy", net)
+
+
+def replace_trade(
+    data: dict[str, Any],
+    existing: dict[str, Any],
+    payload: dict[str, Any],
+    fee_discount: float,
+    min_fee: float,
+    *,
+    new_id: NewId,
+) -> dict[str, Any]:
+    """編輯：反轉舊筆 → 套用新筆；新 trade 列沿用舊 id。"""
+    if not existing.get("id"):
+        raise TradeError("找不到要編輯的交易紀錄")
+
+    reverse_trade(data, existing)
+    outcome = apply_to_data(
+        data, payload, fee_discount, min_fee, new_id=new_id
+    )
+    # 保持同一筆流水帳 id；ts 更新為這次修改時間
+    outcome["trade"]["id"] = str(existing["id"])
+    return outcome
+
+
 # --------------------------------------------------------------------------
 # 讀取輔助
 # --------------------------------------------------------------------------
