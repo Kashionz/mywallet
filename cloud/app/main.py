@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import secrets
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.sessions import SessionMiddleware
@@ -63,11 +65,17 @@ app.add_middleware(
     https_only=not _cfg.dev,
 )
 
-# 本機後端的 CORS 是 allow_origins=["*"]，那是因為它只綁 127.0.0.1。
-# 這個服務對外，所以只允許自己的前端，而且要允許帶 cookie。
+# 前端由這個容器自己掛在 `/`（見檔案最後），所以**沒有跨來源請求**，
+# CORS 的允許清單刻意留空 —— 少一個會出錯的地方。
+#
+# 中介層留著不拿掉：留空的清單會讓任何跨來源請求都拿不到 CORS 標頭而被瀏覽器
+# 擋下，這正是我們要的行為；拿掉整個中介層反而讓「這裡是不是忘了設」變成需要
+# 翻歷史才知道的事。
+#
+# 桌面版**不會**打到這裡（它一律連本機後端），所以不需要為 tauri:// 開洞。
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[_cfg.origin],
+    allow_origins=[],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
@@ -239,3 +247,25 @@ async def agent_export(
 ) -> dict[str, Any]:
     """原始持倉，給 `cloud_migrate --check` 逐筆比對。不含報價與市值。"""
     return await agent_store.export_all(session, user.id)
+
+
+# ── 前端 ────────────────────────────────────────────────────────────────
+#
+# **這一段必須放在整個檔案的最後。** Starlette 依註冊順序比對路由，掛在 `/`
+# 的 StaticFiles 會吃掉所有還沒被前面認領的路徑 —— 放前面的話 /api/* 與
+# /auth/* 全部會變成 404。
+#
+# 前端與 API 同源是刻意的：CORS 可以整個關掉、cookie 維持 SameSite=Lax、
+# 不需要 VITE_CLOUD_BASE 這個建置期設定。少三個會出錯的地方。
+#
+# 登入流程會導回 `origin + "/"`，所以少了這一段的症狀是「Google 登入成功、
+# 導回來卻看到 {"detail":"Not Found"}」—— 看起來像登入壞了，其實是沒有畫面。
+_DIST = Path(__file__).resolve().parent.parent / "dist"
+
+if _DIST.is_dir():
+    # html=True：根路徑與目錄請求自動回 index.html
+    app.mount("/", StaticFiles(directory=_DIST, html=True), name="ui")
+else:
+    # 本機只跑 API 時（沒有 npm run build）不掛，不要讓服務起不來。
+    # 正式環境的 dist/ 由 Dockerfile 的 ui 階段建進映像，一定存在。
+    print(f"[cloud] 找不到 {_DIST}，只提供 API（本機開發時正常）")

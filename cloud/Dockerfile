@@ -1,11 +1,34 @@
 # build context 是 **repo 根目錄**，不是 cloud/ ——
 #   fly deploy --config cloud/fly.toml .        （在 repo 根執行）
 #
-# 因為雲端要跟本機共用 portfolio.py / fees.py / brokers.py。所有 COPY 的來源
-# 路徑都相對 repo 根，所以 cloud/ 底下的東西要寫 `cloud/` 前綴。
+# 因為雲端要跟本機共用 portfolio.py / fees.py / brokers.py，而且前端也在這裡
+# 建置。所有 COPY 的來源路徑都相對 repo 根，所以 cloud/ 底下的東西要寫
+# `cloud/` 前綴。
 #
 # 機密由 repo 根的 .dockerignore 擋在 context 之外 —— .gitignore 擋不住 Docker。
 
+# ── 前端 ────────────────────────────────────────────────────────────────
+#
+# **在容器裡建，不要 COPY 本機的 dist/。** COPY 的話會有「部署到幾週前建的
+# 舊畫面」這種靜默錯誤：畫面看起來正常，只是不是你現在的程式碼，而且沒有
+# 任何東西會告訴你。在這裡建就保證映像裡的前端與這次 commit 的原始碼一致。
+#
+# `npm run build` 是 `tsc --noEmit && vite build`，所以型別錯誤會擋下部署。
+FROM node:22-slim AS ui
+
+WORKDIR /ui
+
+# .npmrc 一起帶：這台開發機的系統環境變數設了 NODE_ENV=production，
+# 會讓 npm 略過 devDependencies（vite、typescript 全沒了）。那份設定檔用
+# include=dev 蓋掉它，容器裡帶著也無害。
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci
+
+COPY tsconfig.json vite.config.ts index.html ./
+COPY src ./src
+RUN npm run build
+
+# ── 服務 ────────────────────────────────────────────────────────────────
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -31,6 +54,9 @@ COPY cloud/app ./app
 # import 白名單斷言就是為了在本機提前抓到這件事。
 COPY backend/portfolio.py backend/fees.py backend/brokers.py /srv/shared/
 ENV PYTHONPATH=/srv/shared
+
+# 前端。main.py 會把它掛在 /，所以同源之後 CORS 可以整個關掉。
+COPY --from=ui /ui/dist ./dist
 
 # 不用 root 跑
 RUN useradd --create-home --uid 10001 mywallet
