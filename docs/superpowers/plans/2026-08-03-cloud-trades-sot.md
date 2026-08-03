@@ -1,5 +1,7 @@
 # Cloud Trades + Portfolio SoT Implementation Plan
 
+> **Status:** Tasks 1–10 implemented on `feat/cloud-trades-sot`（程式完成，**未**在此計畫中執行 Fly 部署）。Task 11 = 整合驗證／部署 checklist。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make Postgres the sole source of truth for holdings and trades; enable full trade recording (and stock/cash/target writes) on the cloud browser while local App, when `cloud.enabled=true`, writes via cloud APIs and keeps JSON only as cache.
@@ -570,9 +572,9 @@ git commit -m "feat(cloud): idempotent trades import without re-applying holding
 - Modify: `docs/cloud-stage-2-4-plan.md` or short pointer in design doc status → implemented
 - Spec status line → 實作中／完成
 
-- [ ] **Step 1: Update docs** accurately (no claim of stage 6 job queue)
+- [x] **Step 1: Update docs** accurately (no claim of stage 6 job queue)
 
-- [ ] **Step 2: Commit**
+- [x] **Step 2: Commit**
 
 ```bash
 git commit -m "docs: cloud SoT and remote trade recording"

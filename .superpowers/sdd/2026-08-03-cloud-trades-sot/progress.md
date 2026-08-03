@@ -26,4 +26,19 @@ Task 6: complete (commit fe187e9 — agent pull portfolio/trades; push_state mar
 Task 6: complete (commits db3ba8d..fe187e9, review clean)
 Task 6: minor (deferred): last_push_at naming; backup churn on pull
 
-Task 7: complete (commit adc9bdb — local write proxy when cloud enabled; dual auth on cloud write APIs)
+Task 7: complete (commit b7ebc06 — local write proxy when cloud enabled; dual auth on cloud write APIs)
+
+Task 7: complete (commits fe187e9..b7ebc06)
+
+Task 7: fix round 1/5 (3 addressed, 0 open; commits b7ebc06..07d2c59)
+Task 7: complete (commits fe187e9..07d2c59, review clean)
+
+Task 8: complete (commit 4aa75f7 — frontend version / 409 / restore cloud trades UI)
+
+Task 9: complete (commit 72ba702 — idempotent trades import without re-applying holdings)
+
+Task 8: complete (commits 07d2c59..4aa75f7, review clean)
+
+Task 9: complete (commits 4aa75f7..72ba702, review clean)
+
+Task 10: complete — docs: cloud SoT and remote trade recording (CLAUDE/README/cloud README/spec status; no Fly deploy claimed)

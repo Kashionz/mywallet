@@ -1,13 +1,23 @@
 # MyWallet 雲端服務
 
-讓你從另一台電腦查看與管理資產配置。設計見 [`../docs/cloud-sync-design.md`](../docs/cloud-sync-design.md)。
+讓你從另一台電腦查看與**管理**資產配置。設計見 [`../docs/cloud-sync-design.md`](../docs/cloud-sync-design.md)；
+交易與持倉 SoT 見 [`../docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`](../docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md)。
 
 > **這個服務不碰券商，也不存任何憑證。** `requirements.txt` 裡不會出現任何券商
 > SDK —— 券商連線只能從持有憑證的那台電腦發出。這是刻意的限制，不要為了方便而放寬。
 
-已完成：**身分**（Google 登入、單一 email 白名單、健康檢查）與 **agent 推送**
-（行情快照、每日淨值）。唯讀 API、遷移工具、指令佇列在後續階段，
-見 [`../docs/cloud-stage-2-4-plan.md`](../docs/cloud-stage-2-4-plan.md)。
+**程式狀態：已實作、待部署驗證**（不要假設 Fly 上已有此 app）。
+
+| 能力 | 狀態 |
+|---|---|
+| 身分（Google、email 白名單）、健康檢查 | 已實作 |
+| 持倉／現金／目標／交易（Postgres SoT） | 已實作 |
+| Snapshot 重算、agent 推 market／history、agent 拉 portfolio | 已實作 |
+| 遠端記帳與持股寫入（`version` 樂觀鎖、`capabilities.edit=true`） | 已實作 |
+| 遷移 `cloud_migrate.py`（含交易列 upsert，不 re-apply 持倉） | 已實作 |
+| 遠端觸發券商同步的指令佇列（階段 6） | **未做** |
+
+階段 2–4 決策見 [`../docs/cloud-stage-2-4-plan.md`](../docs/cloud-stage-2-4-plan.md)。
 
 ---
 
@@ -80,9 +90,9 @@ fly deploy --config cloud/fly.toml .
 ```
 
 build context 是 **repo 根目錄**，因為 `Dockerfile` 要 `COPY` 本機 `backend/`
-底下的三個共用模組（`portfolio.py` / `fees.py` / `brokers.py`）—— 雲端與本機用
-同一份計算邏輯，不是複製貼上兩份。在 `cloud/` 底下直接 `fly deploy` 會找不到
-`backend/`，那是預期行為，所以結尾那個 `.` 不能省。
+底下的共用模組（`portfolio.py` / `fees.py` / `brokers.py` / `trade_logic.py`）——
+雲端與本機用同一份計算／記帳邏輯，不是複製貼上兩份。在 `cloud/` 底下直接
+`fly deploy` 會找不到 `backend/`，那是預期行為，所以結尾那個 `.` 不能省。
 
 兩個路徑的解析基準**不一樣**，這裡踩過一次：
 
@@ -132,12 +142,13 @@ uvicorn app.main:app --reload --port 8080
 跑測試：
 
 ```bash
-.venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import -v
+.venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes -v
 ```
 
-共用模組（`portfolio.py` / `fees.py` / `brokers.py`）在容器裡靠 `PYTHONPATH=/srv/shared`
-解析，本機直接跑 uvicorn 時由 `app/__init__.py` 把 `../backend` 插進 `sys.path`。
-兩邊是**同一份檔案**，不是複本 —— 不要為了方便在 `cloud/` 底下複製一份。
+共用模組（`portfolio.py` / `fees.py` / `brokers.py` / `trade_logic.py`）在容器裡靠
+`PYTHONPATH=/srv/shared` 解析，本機直接跑 uvicorn 時由 `app/__init__.py` 把
+`../backend` 插進 `sys.path`。兩邊是**同一份檔案**，不是複本 —— 不要為了方便在
+`cloud/` 底下複製一份。
 
 `DEV=true` 只放寬 session cookie 的 `Secure` 旗標，讓 `http://127.0.0.1` 測得起來。
 **正式環境不要打開。**
@@ -157,17 +168,28 @@ uvicorn app.main:app --reload --port 8080
 | GET | `/auth/callback` | Google 回呼，驗白名單後發 session |
 | POST | `/auth/logout` | 清除 session |
 | GET | `/api/me` | 目前登入者（未登入回 401） |
-| GET | `/api/snapshot` | 與本機形狀完全相同，多 `version` / `freshness` / `capabilities` |
+| GET | `/api/snapshot` | 與本機形狀相同，多 `version` / `freshness` / `capabilities`（`edit: true`） |
 | GET | `/api/history?days=` | 對齊本機 `history.load()` |
 | GET | `/api/brokers` | 共用 `brokers.py` 的清單 |
-| POST | `/api/agent/heartbeat` | 心跳，每 30 秒一次 |
-| POST | `/api/agent/state` | 整批替換報價與 envelope |
+| GET | `/api/trades` | 交易列表 |
+| POST | `/api/trades/preview` | 記帳試算（不寫入） |
+| POST | `/api/trades` | 記帳（扣加持倉；body 含 `version`） |
+| DELETE | `/api/trades/{id}` | 刪除紀錄（**不**還原持倉） |
+| POST | `/api/targets` | 目標比例（`version`） |
+| POST/PUT/DELETE | `/api/stocks…` | 持股 CRUD（`version`） |
+| POST/PUT/DELETE | `/api/cash…` | 現金 CRUD（`version`） |
+| POST | `/api/portfolio/apply` | 券商 sync apply 批次寫入（`version`） |
+| POST | `/api/agent/heartbeat` | 心跳 |
+| POST | `/api/agent/state` | 整批替換報價與 envelope（**不**覆寫持倉） |
 | POST | `/api/agent/history` | 每日淨值，同一天覆蓋 |
-| POST | `/api/agent/import` | 整份持倉遷移（`prune` 才會刪東西） |
-| GET | `/api/agent/export` | 原始持倉，給 `cloud_migrate --check` 逐筆比對 |
+| POST | `/api/agent/import` | 持倉＋可選 `trades` 遷移（交易只 upsert，不 re-apply；`prune` 只動持倉） |
+| GET | `/api/agent/export` | 原始持倉＋交易，給 `cloud_migrate --check` |
+| GET | `/api/agent/portfolio` | agent 拉快取：portfolio + version + trades |
 
-`/api/agent/*` 只認 `Authorization: Bearer <agent token>`，上面那些只認 session
-cookie。**兩個方向都擋**，測試在 `test_agent_auth.py`。
+寫入端點版本不符回 **409**（中文 detail）。`/api/agent/*` 只認
+`Authorization: Bearer <agent token>`；瀏覽器端點認 session cookie。本機 App 在
+`cloud.enabled=true` 時以 agent token 呼叫寫入 API（雙重認證）。**兩個方向都擋**，
+見 `test_agent_auth.py` / `test_writes.py` / `test_trades.py`。
 
 手動戳一下（把 `<TOKEN>` 換成明文）：
 
@@ -178,7 +200,44 @@ curl -X POST https://wallet.kashionzarchive.com/api/agent/heartbeat \
 
 ---
 
-## 六、安全備忘
+## 六、部署後：資料遷移（ops）
+
+服務起來且 agent token 設好之後，在**本機後端目錄**（有 `config.ini` 與
+`data/portfolio.json` / `trades.jsonl` 的那台）跑一次：
+
+```bat
+cd backend
+python tools/cloud_migrate.py --check
+python tools/cloud_migrate.py --push
+python tools/cloud_migrate.py --check
+```
+
+- `--check`：只比對持倉／現金／交易 id，不寫入。
+- `--push`：upsert 持倉與交易；交易**不會**對持倉再跑一次 `apply`（流水帳已反映在 portfolio）。
+- `--push --prune`：額外刪掉雲端多出來的**持倉／現金**；**不 prune 交易**。
+
+然後在本機 `config.ini`：
+
+```ini
+[cloud]
+enabled = true
+base_url = https://wallet.kashionzarchive.com
+agent_token = <明文 token>
+```
+
+重啟本機 App／後端：agent 會推行情、拉 portfolio 快取；本機寫入會 proxy 到雲端。
+
+**尚未部署時不要開 `enabled = true`。** Schema 由服務啟動時的 SQLAlchemy
+`create_all` 建立（含 `trade` 表）；沒有獨立 Alembic 步驟。
+
+首次建置仍須：`fly launch` / Postgres / secrets / Google OAuth / DNS 憑證 ——
+見上方「二、部署」。部署指令（repo 根）：
+
+```bash
+fly deploy --config cloud/fly.toml .
+```
+
+## 七、安全備忘
 
 - 白名單擋在**建立使用者之前**，非白名單帳號不會在資料庫留下任何東西。
 - `current_user` 每次都會重驗一次 email，改掉 `ALLOWED_EMAIL` 後舊 cookie 立刻失效。
@@ -186,3 +245,4 @@ curl -X POST https://wallet.kashionzarchive.com/api/agent/heartbeat \
   本機後端那份 `allow_origins=["*"]` 是因為它只綁 127.0.0.1，不要照抄過來。
 - 缺任何一個必要環境變數，服務會**直接拒絕啟動**而不是半殘地跑 —— 少一個
   `SESSION_SECRET` 就等於 cookie 可以被偽造。
+- 樂觀鎖：持倉／交易寫入必帶 `version`，衝突不自動合併。

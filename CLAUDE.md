@@ -15,14 +15,27 @@ Tauri 殼層 (Rust)  ──spawn──▶  Python 後端 (FastAPI, 127.0.0.1:875
 ```
 
 - 前端不直接碰券商 SDK，一律走後端 REST。
-- 後端是**唯一**的資料來源與計算處，前端只負責顯示與格式化。
-- 沒有資料庫。持倉是 `backend/data/portfolio.json`，淨值歷史與交易紀錄是 JSONL，設定是 `config.ini`。
+- 計算在後端；前端只負責顯示與格式化。
+- **`[cloud] enabled = false`（預設）**：沒有資料庫。持倉是 `backend/data/portfolio.json`，淨值歷史與交易紀錄是 JSONL，設定是 `config.ini` —— 本機 JSON 就是 SoT。
+- **`[cloud] enabled = true`**：Postgres 是持倉與交易的**唯一真實來源**；本機 `portfolio.json` / `trades.jsonl` 降級為離線快取。所有改持倉／記帳寫入**先打雲端**（帶 `version` 樂觀鎖），再刷新本地快取。
 
-另外有一個**還在開發中**的第四層 `cloud/`：獨立的 FastAPI + Postgres 服務，讓使用者從別台電腦用 Google 帳號登入查看。程式已做到「遠端唯讀」（身分、agent 推送、遷移工具、唯讀 API、前端兩模式），但**還沒部署上線** —— Fly 上還沒有這個 app。本機版完全不依賴它。設計見 `docs/cloud-sync-design.md`，這一輪的實作決策見 `docs/cloud-stage-2-4-plan.md`。
+另外有一個第四層 `cloud/`：獨立的 FastAPI + Postgres 服務，用 Google 帳號登入。**程式已實作**（身分、agent 推送／拉取、遷移、snapshot、遠端記帳與持股／現金／目標寫入、`capabilities.edit=true`），但**尚未部署上線驗證** —— 不要假設 Fly 上已有這個 app。本機版在 `enabled=false` 時完全不依賴它。
 
-改 `cloud/` 之前先讀那份文件，尤其這兩條：**雲端不安裝任何券商 SDK**（`requirements.txt` 不得出現 `fubon_neo` / `shioaji` / `pythonnet`），以及**券商連線只能從本機發出**（遠端只能下指令進佇列）。
+設計見 `docs/cloud-sync-design.md`；階段 2–4（唯讀＋agent）決策見 `docs/cloud-stage-2-4-plan.md`；**交易 + 持倉 SoT** 見 `docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`。
 
-`portfolio.py` / `fees.py` / `brokers.py` **是跨兩個部署目標共用的**（`Dockerfile` 用 `COPY` 搬進容器，不是複製貼上）。動這三個檔案要跑兩套測試。它們也不能再 import 別的模組 —— 容器裡只有這三個，`cloud/test_snapshot.py` 有一道 import 白名單斷言擋著，因為本機 `sys.path` 什麼都找得到，不擋的話要到部署那一刻才會炸。
+改 `cloud/` 之前先讀那些文件，尤其這兩條：**雲端不安裝任何券商 SDK**（`requirements.txt` 不得出現 `fubon_neo` / `shioaji` / `pythonnet`），以及**券商連線只能從本機發出**。遠端觸發券商同步的**指令佇列（設計階段 6）還沒做** —— 遠端可以改持倉與記帳，但不能遠端按下「跟券商同步」。
+
+`portfolio.py` / `fees.py` / `brokers.py` / `trade_logic.py` **是跨兩個部署目標共用的**（`Dockerfile` 用 `COPY` 搬進容器，不是複製貼上）。動這幾個檔案要跑兩套測試。它們也不能再 import 別的模組 —— 容器裡只有這幾個，`cloud/test_snapshot.py` 有一道 import 白名單斷言擋著，因為本機 `sys.path` 什麼都找得到，不擋的話要到部署那一刻才會炸。
+
+### 雲端 SoT 行為（`enabled=true` 時）
+
+| 方向 | 行為 |
+|---|---|
+| 本機寫入（持股／現金／目標／記帳／sync apply） | 本機後端 **proxy 到雲端**；409 時不改本地 |
+| Agent 推送 | 只推 `market_state`（報價／envelope）與 history；**不再整包覆蓋** stock/lot/cash |
+| Agent 拉取 | 週期 `GET /api/agent/portfolio`，把持倉＋交易寫回本地 JSON 快取 |
+| 遠端瀏覽器 | session 可記帳、改持倉；`capabilities.edit === true`；寫入必帶 `version` |
+| 遷移 | `python tools/cloud_migrate.py --check` / `--push`；交易列依 id upsert，**不 re-apply 持倉**；`--prune` 只動持倉／現金，不 prune 交易 |
 
 ## 常用指令
 
@@ -36,13 +49,13 @@ npm run build        :: typecheck + vite build
 npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
-cd backend && python -m unittest test_portfolio test_trades test_cloud_agent -v
-cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent -v
+cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes -v
 ```
 
 雲端有自己的 venv（`cd cloud && python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt`）。**要用 `.venv/Scripts/python`**，全域的 Python 沒有 fastapi。`requirements-dev.txt` 比 `requirements.txt` 多一個 `aiosqlite`，因為測試跑 SQLite；容器只裝後者。
 
-改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` / `trades.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那兩支（用 SQLite，不需要 Postgres）。
+改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` / `trades.py` / `trade_logic.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那一套（用 SQLite，不需要 Postgres）。
 
 ---
 
@@ -146,11 +159,17 @@ interface Lot {
 
 ---
 
-## 交易紀錄（`trades.py`）
+## 交易紀錄（`trades.py` / `trade_logic.py`）
 
-手動輸入的買賣流水帳，存 `data/trades.jsonl`。**這是除了持股 CRUD 與 `sync.py` 之外，唯一會改動 `portfolio.json` 的地方**，一律走 `portfolio.mutate()` 共用同一把鎖與備份。
+手動輸入的買賣流水帳。**記帳會同步扣加持倉**，不是只寫流水帳。
 
-三條不變條件，改之前先看懂：
+- **`trade_logic.py`**：純函式（parse / costs / preview / apply），**無檔案與 DB I/O**。本機與雲端共用；容器 `COPY` 它。
+- **`trades.py`**：本機 JSONL 適配器；`cloud.enabled=false` 時走 `portfolio.mutate()`；`enabled=true` 時 **proxy 到雲端**，成功後刷新本地快取。
+- **雲端 `trade_store.py`**：Postgres `trade` 表；session 可 list / preview / record / delete；寫入必帶 `portfolio.version`。
+
+本機 JSON 路徑下，改持倉的入口仍是持股 CRUD、`sync.py`、與記帳——一律走 `portfolio.mutate()` 共用同一把鎖與備份。
+
+三條不變條件（本機與雲端相同），改之前先看懂：
 
 1. **`lot.cost` 存純成交價，手續費不進成本。** 券商回報的 `avgCost` 也是不含費的，兩邊要同一個定義 —— 否則每記一筆買進，下次同步就會被 `sync.py` 判成 `update`，再被券商的數字蓋回去。手續費另記在交易紀錄的 `fee` 欄位。
 2. **賣出一定指定 lot。** 減碼是從某一批扣，不是從總池扣；攤到多批會讓 `lot.broker` 的分佈跟券商實際庫存對不上。整檔只有一批時可以自動帶入，其他情況一律 `raise TradeError`，不要猜。
@@ -160,9 +179,9 @@ interface Lot {
 
 紀錄不可編輯，要修正就刪掉重記。這是刻意的：就地編輯一筆已經套用到持倉的紀錄，等於要反推它當初做了什麼。
 
-`portfolio.py` **不 import 這裡**，依賴是單向的 —— 那個檔案會被複製進雲端容器，而雲端沒有 `trades.py`。前端的交易紀錄頁對端點 404 要能優雅退場（雲端唯讀模式沒有這些端點）。
+`portfolio.py` **不 import `trades` / `trade_logic`**，依賴是單向的 —— 那個檔案會被複製進雲端容器。雲端 snapshot 宣告 `capabilities.edit: true`，前端依此顯示記帳入口；寫入一律帶 `version`，409 要提示使用者重新整理。
 
-費用試算走後端的 `/api/trades/preview`，不要在前端複製一份 0.1425% 的公式 —— 費率在 `config.ini`，只有後端知道。
+費用試算走後端的 `/api/trades/preview`（本機或雲端同一路徑形狀），不要在前端複製一份 0.1425% 的公式 —— 費率在本機 `config.ini`／雲端由 agent 推的 envelope 提供。
 
 ---
 
@@ -251,7 +270,7 @@ return {"ok": ok, "message": msg, **HUB.status()}   # 錯，message 會被 hub �
 
 **這個坑我踩過一次。** Docker 的忽略樣式跟 `.gitignore` 語意不同：`.venv/` 只擋 build context **根目錄那一層**，要 `**/.venv/` 才擋得到 `cloud/.venv`。第一版照 `.gitignore` 的直覺寫，`cloud/.venv` 的 68.8MB 整包進了 context，而且 `*.pfx` / `*.p12` 同樣只擋得到根目錄 —— 「機密掃描沒掃到東西」只是因為 repo 裡剛好沒有憑證檔，規則其實是壞的。
 
-`cloud/Dockerfile` 的 build context 是 **repo 根目錄**（要 COPY `backend/` 的三個共用模組），所以部署指令是在 repo 根跑 `fly deploy --config cloud/fly.toml .`。**`.gitignore` 擋不住 Docker**，機密全靠那份 `.dockerignore`。加規則一律用 `**/` 開頭，而且要用量的驗證，不要用讀的：
+`cloud/Dockerfile` 的 build context 是 **repo 根目錄**（要 COPY `backend/` 的共用模組：`portfolio.py` / `fees.py` / `brokers.py` / `trade_logic.py`），所以部署指令是在 repo 根跑 `fly deploy --config cloud/fly.toml .`。**`.gitignore` 擋不住 Docker**，機密全靠那份 `.dockerignore`。加規則一律用 `**/` 開頭，而且要用量的驗證，不要用讀的：
 
 ```bash
 docker build --no-cache --progress=plain \

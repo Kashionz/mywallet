@@ -362,56 +362,71 @@ mywallet/
 │       └── Modal.tsx 等      Radix Dialog 封裝
 ├── src-tauri/                Tauri 殼層：拉起後端、系統匣、開機自啟
 ├── docs/
-│   └── cloud-sync-design.md  雲端同步與 Google 登入的設計文件
-├── cloud/                    雲端服務（開發中，見下方）
+│   ├── cloud-sync-design.md              雲端同步與 Google 登入
+│   ├── cloud-stage-2-4-plan.md           唯讀＋agent 階段決策
+│   └── superpowers/specs/…cloud-trades-sot-design.md  交易／持倉 SoT
+├── cloud/                    雲端服務（程式完成、待部署，見下方）
 └── backend/
-    ├── main.py               FastAPI 路由
+    ├── main.py               FastAPI 路由（cloud 開時 proxy 寫入）
     ├── settings.py           config.ini 讀寫
     ├── market_data.py        行情調度（富邦優先、永豐備援、自動重連）
     ├── fubon_client.py       富邦 Neo 封裝
     ├── sinopac_client.py     永豐 Shioaji 封裝、批次 snapshots、流量保護
     ├── yuanta_client.py      元大：呼叫下面那支 worker
     ├── yuanta_worker.py      元大 SDK 隔離在子行程（事件式 .NET SDK）
-    ├── brokers.py            券商代碼正規化與能力判斷
-    ├── portfolio.py          持倉存取、損益、再平衡、備份
+    ├── brokers.py            券商代碼正規化與能力判斷（與雲端共用）
+    ├── portfolio.py          持倉存取、損益、再平衡、備份（與雲端共用）
     ├── sync.py               庫存比對與套用（按券商）、已無部位的移除
-    ├── fees.py               手續費與證交稅
-    ├── trades.py             交易紀錄（JSONL）＋ 同步扣加持倉
+    ├── fees.py               手續費與證交稅（與雲端共用）
+    ├── trade_logic.py        記帳純函式（與雲端共用，無 I/O）
+    ├── trades.py             交易紀錄適配器（JSONL 或 proxy 雲端）
+    ├── cloud_agent.py        推行情／拉 portfolio 快取
     ├── history.py            每日淨值（JSONL）
     ├── fx.py                 匯率
+    ├── tools/cloud_migrate.py      持倉＋交易遷移 CLI
     ├── tools/sinopac_api_test.py   永豐 API 測試流程 CLI
-    └── test_portfolio.py / test_trades.py   單元測試
+    └── test_*.py             單元測試
 ```
 
 ### 測試
 
 ```bat
-cd backend && python -m unittest test_portfolio test_trades -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent -v
 npm run typecheck
-cd cloud    && python -m unittest test_auth -v
+cd cloud && .venv\Scripts\python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes -v
 ```
 
 想深入改程式的話，`CLAUDE.md` 有架構決策、不變條件與踩過的坑。
 
 ---
 
-## 八、雲端同步（開發中）
+## 八、雲端同步（程式完成，待部署驗證）
 
-為了能從另一台電腦查看與管理，`cloud/` 是一個獨立的 FastAPI 服務，用 Google 帳號登入。
-完整設計見 [`docs/cloud-sync-design.md`](docs/cloud-sync-design.md)，部署步驟見 [`cloud/README.md`](cloud/README.md)。
+為了能從另一台電腦查看與**管理**，`cloud/` 是一個獨立的 FastAPI + Postgres 服務，用 Google 帳號登入。
+部署步驟見 [`cloud/README.md`](cloud/README.md)；設計見 [`docs/cloud-sync-design.md`](docs/cloud-sync-design.md)；
+交易與持倉 SoT 規格見 [`docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`](docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md)。
 
-**目前只完成第一階段：身分**（Google 登入、單一 email 白名單、健康檢查）。持股與現金的
-同步、券商指令佇列還沒做，本機版完全不受影響。
+**程式狀態（尚未假設已上線 Fly）**：
+
+| 能力 | 狀態 |
+|---|---|
+| Google 登入、email 白名單 | 已實作 |
+| 持倉／現金／目標／交易在 Postgres（雲端 SoT） | 已實作 |
+| 遠端瀏覽器記帳（買進／賣出記錄、試算、刪除紀錄） | 已實作（會同步扣加持倉） |
+| 遠端改持股／現金／目標；寫入帶 `version`，衝突 409 | 已實作 |
+| 本機 `cloud.enabled=true` 時寫入代理到雲端；agent 拉快取 | 已實作 |
+| 遠端觸發券商同步的指令佇列（階段 6） | **未做** |
+| 正式環境部署與資料遷移演練 | **待 ops**（見 `cloud/README.md`） |
+
+`[cloud] enabled = false`（預設）時行為與純本機一致：JSON 仍是 SoT，完全不碰雲端。
 
 兩條不會改變的原則：
 
 > **憑證與密碼永遠不離開你自己那台電腦。** 雲端服務不安裝任何券商 SDK，
 > `config.ini` 與 `.pfx` 都不同步、不上傳。
 
-> **券商連線只能從持有憑證的機器發出。** 遠端要同步時是下一個指令到佇列，由本機
-> 執行後回報結果 —— 所以那台電腦必須開著。
-
-本機版可以用 `config.ini` 的 `[cloud] enabled = false` 完全關掉雲端功能，行為與現在一致。
+> **券商連線只能從持有憑證的機器發出。** 行情與庫存同步仍在本機；遠端指令佇列
+> （按一下「同步」由本機執行）尚未實作 —— 目前遠端可以改數字與記帳，但不能遠端觸發券商 API。
 
 ---
 

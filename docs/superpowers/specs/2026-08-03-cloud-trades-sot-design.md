@@ -1,6 +1,6 @@
 # 雲端交易紀錄 + 持倉唯一真實來源（SoT）
 
-狀態：**設計已確認，待實作計畫**  
+狀態：**實作完成（待部署驗證）**  
 日期：2026-08-03  
 上游：`docs/cloud-sync-design.md`、`docs/cloud-stage-2-4-plan.md`、本機 `backend/trades.py`
 
