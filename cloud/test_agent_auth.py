@@ -1,11 +1,14 @@
 """agent 認證與推送的測試：python -m unittest test_agent_auth -v
 
-重點在**權限矩陣的兩個方向**：agent token 只能打 /api/agent/*，session 不能打
-/api/agent/*。目前這是實作上自然成立的（兩組端點依賴不同的 dependency），但
-「自然成立」會被一次不小心的改動破壞，所以要有測試釘住。
+權限矩陣：
 
-另外釘住兩個會靜默出錯的地方：不帶時區的時間要被拒絕、缺 date 的歷史紀錄不
-補預設值。兩個都是「不擋就會寫進錯的資料而且沒有任何錯誤訊息」。
+- `/api/agent/*`：只認 agent token；session → 401
+- 持倉／交易**寫入**（stocks/cash/targets/trades POST·DELETE/apply）：
+  session **或** agent（本機 proxy）— 見 test_writes / test_trades
+- 其餘 session 讀取端點（snapshot、trades list…）：只認 session；
+  agent token → 401（本檔 `test_agent_token_cannot_reach_session_routes`）
+
+另外釘住：不帶時區的時間要被拒絕、缺 date 的歷史紀錄不補預設值。
 
 用 SQLite 跑，不需要 Postgres。
 """

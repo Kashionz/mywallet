@@ -2,7 +2,7 @@
 
 **Status:** Complete  
 **Branch:** `feat/cloud-trades-sot`  
-**Commit:** `adc9bdb` — `feat: local backend proxies portfolio writes to cloud when enabled`
+**Commit:** `b7ebc06` — `feat: local backend proxies portfolio writes to cloud when enabled`
 
 ## What shipped
 
@@ -71,3 +71,32 @@ Cloud: agent token **can** write stocks/apply/trades; GET trades still 401 for a
 - Frontend must send `version` from snapshot on every write (local injects if missing when cloud proxy runs, but UI should still pass it for cloud browser mode).
 - Map 409 → Chinese toast + refresh.
 - Local DELETE stock/cash now sends JSON body only on the **cloud** hop; local-only path still has no body.
+
+---
+
+## Fix round (review Important findings)
+
+### Finding 1 — refresh must not advance version without holdings
+- `_refresh_cache_after_cloud_write`: pull first; on failure call `_apply_cache_from_cloud_snapshot` (stocks/cash/targets + version → `portfolio.json` + `cloud_meta` together).
+- No longer writes meta version alone.
+- If neither pull nor snapshot apply works → **502** (do not return 200 with stale cache).
+
+### Finding 2 — sync apply in-memory first
+- `sync.apply_plan_to_data(data, …)` mutates a dict **without saving**.
+- Cloud path: `deepcopy(load)` → apply_to_data → POST `/api/portfolio/apply` → refresh only on success.
+- Cloud failure: local files untouched (no restore needed).
+- Local SoT path still uses `apply_plan` → `portfolio.mutate`.
+
+### Finding 3 — cloud-off regression
+- `test_create_stock_does_not_call_cloud_write` asserts `_cloud_write` never called and stock lands in local JSON.
+
+### Also
+- `cloud/test_agent_auth.py` module docstring updated for dual-auth write matrix.
+
+### Tests (fix)
+```bat
+cd backend && python -m unittest test_cloud_proxy test_cloud_agent test_trades test_trade_logic -v
+:: 74 passed (incl. 18 cloud_proxy)
+cd backend && python -m unittest test_portfolio.TestSync -v
+:: sync still green after apply_plan_to_data extract
+```

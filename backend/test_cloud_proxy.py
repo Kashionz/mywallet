@@ -271,5 +271,270 @@ class ProxyEndpointTest(unittest.TestCase):
         self.assertEqual(body, {"version": 4})
 
 
+class CloudOffRegressionTest(unittest.TestCase):
+    """cloud_ready=false 時必須走本地路徑，絕不打 _cloud_write。"""
+
+    def setUp(self) -> None:
+        self._cfg = main.CFG
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self._meta = cloud_agent.META_PATH
+        self._pf = portfolio.DATA_PATH
+        cloud_agent.META_PATH = root / "cloud_meta.json"
+        main.META_PATH = cloud_agent.META_PATH
+        portfolio.DATA_PATH = root / "portfolio.json"
+        portfolio.save(
+            {
+                "version": 1,
+                "stocks": [],
+                "cash": [],
+                "targets": {"stock": 0, "cash": 0},
+            }
+        )
+
+        class Off:
+            cloud_ready = False
+            cloud_enabled = False
+            cloud_base_url = ""
+            cloud_agent_token = ""
+            fee_discount = 0.6
+            min_fee = 20.0
+
+        main.CFG = Off()  # type: ignore[assignment]
+
+    def tearDown(self) -> None:
+        main.CFG = self._cfg
+        cloud_agent.META_PATH = self._meta
+        main.META_PATH = self._meta
+        portfolio.DATA_PATH = self._pf
+        self._tmp.cleanup()
+
+    def test_create_stock_does_not_call_cloud_write(self) -> None:
+        with mock.patch.object(main, "_cloud_write") as write:
+            with mock.patch.object(
+                main,
+                "_snapshot",
+                return_value={"version": 1, "stocks": [{"symbol": "2330"}]},
+            ):
+                out = main.create_stock(
+                    {
+                        "symbol": "2330",
+                        "name": "台積電",
+                        "lots": [{"shares": 1000, "cost": 500, "broker": "fubon"}],
+                    }
+                )
+        write.assert_not_called()
+        self.assertEqual(out["stocks"][0]["symbol"], "2330")
+        saved = portfolio.load()
+        self.assertEqual(len(saved["stocks"]), 1)
+        self.assertEqual(saved["stocks"][0]["symbol"], "2330")
+
+
+class RefreshCacheTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self._meta = cloud_agent.META_PATH
+        self._pf = portfolio.DATA_PATH
+        cloud_agent.META_PATH = root / "cloud_meta.json"
+        main.META_PATH = cloud_agent.META_PATH
+        portfolio.DATA_PATH = root / "portfolio.json"
+        portfolio.save(
+            {
+                "version": 1,
+                "stocks": [
+                    {
+                        "id": "stk-old",
+                        "symbol": "0050",
+                        "name": "舊",
+                        "market": "TSE",
+                        "dividends": 0,
+                        "lots": [{"id": "lot-old", "shares": 100, "cost": 10, "broker": "", "note": ""}],
+                    }
+                ],
+                "cash": [],
+                "targets": {"stock": 0, "cash": 0},
+            }
+        )
+        cloud_agent.META_PATH.write_text(json.dumps({"version": 1}), encoding="utf-8")
+
+    def tearDown(self) -> None:
+        cloud_agent.META_PATH = self._meta
+        main.META_PATH = self._meta
+        portfolio.DATA_PATH = self._pf
+        self._tmp.cleanup()
+
+    def test_pull_success_skips_snapshot_fallback(self) -> None:
+        with mock.patch.object(main.AGENT, "pull_now") as pull:
+            with mock.patch.object(main, "_apply_cache_from_cloud_snapshot") as apply:
+                main._refresh_cache_after_cloud_write(
+                    {"version": 9, "stocks": [{"symbol": "x", "lots": []}]}
+                )
+        pull.assert_called_once()
+        apply.assert_not_called()
+
+    def test_pull_fail_applies_holdings_and_version_together(self) -> None:
+        snap = {
+            "version": 8,
+            "stocks": [
+                {
+                    "id": "stk-1",
+                    "symbol": "2330",
+                    "name": "台積電",
+                    "market": "TSE",
+                    "dividends": 12.5,
+                    "lots": [
+                        {
+                            "id": "lot-1",
+                            "shares": 1000,
+                            "cost": 500,
+                            "broker": "fubon",
+                            "note": "",
+                        }
+                    ],
+                }
+            ],
+            "cash": [
+                {
+                    "id": "cash-1",
+                    "institution": "銀行",
+                    "currency": "TWD",
+                    "amount": 10000,
+                    "note": "",
+                }
+            ],
+            "rebalance": {"enabled": False, "targets": {"stock": 80, "cash": 20}},
+        }
+        with mock.patch.object(main.AGENT, "pull_now", side_effect=RuntimeError("down")):
+            main._refresh_cache_after_cloud_write(snap)
+
+        data = portfolio.load()
+        self.assertEqual(data["version"], 8)
+        self.assertEqual(len(data["stocks"]), 1)
+        self.assertEqual(data["stocks"][0]["symbol"], "2330")
+        self.assertEqual(data["stocks"][0]["lots"][0]["shares"], 1000)
+        self.assertEqual(data["cash"][0]["amount"], 10000)
+        self.assertEqual(data["targets"]["stock"], 80)
+        meta = json.loads(cloud_agent.META_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(meta["version"], 8)
+
+    def test_pull_fail_without_stocks_raises_502_and_keeps_old(self) -> None:
+        with mock.patch.object(main.AGENT, "pull_now", side_effect=RuntimeError("down")):
+            with self.assertRaises(main.HTTPException) as ctx:
+                main._refresh_cache_after_cloud_write({"ok": True, "version": 99})
+        self.assertEqual(ctx.exception.status_code, 502)
+        # 不得只推進 version
+        self.assertEqual(portfolio.load()["version"], 1)
+        self.assertEqual(portfolio.load()["stocks"][0]["symbol"], "0050")
+        meta = json.loads(cloud_agent.META_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(meta["version"], 1)
+
+
+class SyncApplyCloudTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._cfg = main.CFG
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self._meta = cloud_agent.META_PATH
+        self._pf = portfolio.DATA_PATH
+        cloud_agent.META_PATH = root / "cloud_meta.json"
+        main.META_PATH = cloud_agent.META_PATH
+        portfolio.DATA_PATH = root / "portfolio.json"
+        portfolio.save(
+            {
+                "version": 3,
+                "stocks": [],
+                "cash": [{"id": "c1", "institution": "銀", "currency": "TWD", "amount": 1, "note": ""}],
+                "targets": {"stock": 0, "cash": 0},
+            }
+        )
+        cloud_agent.META_PATH.write_text(json.dumps({"version": 3}), encoding="utf-8")
+
+        class Ready:
+            cloud_ready = True
+            cloud_base_url = "https://cloud.example"
+            cloud_agent_token = "tok"
+            cloud_enabled = True
+
+        main.CFG = Ready()  # type: ignore[assignment]
+
+    def tearDown(self) -> None:
+        main.CFG = self._cfg
+        cloud_agent.META_PATH = self._meta
+        main.META_PATH = self._meta
+        portfolio.DATA_PATH = self._pf
+        self._tmp.cleanup()
+
+    def test_sync_apply_posts_post_apply_stocks_without_local_mutate_first(self) -> None:
+        positions = [{"symbol": "2330", "name": "台積電", "shares": 1000, "avgCost": 500}]
+        client = mock.Mock()
+        client.positions.return_value = {"ok": True, "positions": positions}
+
+        cloud_snap = {
+            "version": 4,
+            "stocks": [
+                {
+                    "id": "stk-1",
+                    "symbol": "2330",
+                    "name": "台積電",
+                    "market": "TSE",
+                    "dividends": 0,
+                    "lots": [
+                        {"id": "lot-1", "shares": 1000, "cost": 500, "broker": "fubon", "note": "券商同步"}
+                    ],
+                }
+            ],
+            "cash": [],
+            "rebalance": {"targets": {"stock": 0, "cash": 0}},
+        }
+
+        with mock.patch.object(main, "_ensure_account_login", return_value=True):
+            with mock.patch.object(main, "account_client", return_value=client):
+                with mock.patch.object(main, "_cloud_write", return_value=cloud_snap) as write:
+                    with mock.patch.object(main.AGENT, "pull_now") as pull:
+                        with mock.patch.object(main.HUB, "clear_cache"):
+                            with mock.patch.object(
+                                main,
+                                "_snapshot",
+                                return_value={"version": 4, "syncResult": None},
+                            ):
+                                out = main.sync_apply(
+                                    "fubon",
+                                    {"symbols": ["2330"], "removeSymbols": []},
+                                )
+
+        write.assert_called_once()
+        path, method, body = write.call_args[0]
+        self.assertEqual(path, "/api/portfolio/apply")
+        self.assertEqual(method, "POST")
+        self.assertEqual(body["version"], 3)
+        self.assertEqual(len(body["stocks"]), 1)
+        self.assertEqual(body["stocks"][0]["symbol"], "2330")
+        # 雲端成功前本地應仍是空 stocks（pull 才寫入）；pull 被呼叫
+        pull.assert_called_once()
+        self.assertIn("syncResult", out)
+
+    def test_sync_apply_cloud_failure_leaves_local_unchanged(self) -> None:
+        positions = [{"symbol": "2330", "name": "台積電", "shares": 1000, "avgCost": 500}]
+        client = mock.Mock()
+        client.positions.return_value = {"ok": True, "positions": positions}
+
+        with mock.patch.object(main, "_ensure_account_login", return_value=True):
+            with mock.patch.object(main, "account_client", return_value=client):
+                with mock.patch.object(
+                    main,
+                    "_cloud_write",
+                    side_effect=main.HTTPException(status_code=409, detail="衝突"),
+                ):
+                    with self.assertRaises(main.HTTPException) as ctx:
+                        main.sync_apply("fubon", {"symbols": ["2330"]})
+
+        self.assertEqual(ctx.exception.status_code, 409)
+        # 記憶體套用不得寫檔：本地仍空
+        data = portfolio.load()
+        self.assertEqual(data["stocks"], [])
+        self.assertEqual(data["version"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()

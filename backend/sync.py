@@ -165,20 +165,18 @@ def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]
     }
 
 
-def apply_plan(
+def apply_plan_to_data(
+    data: dict[str, Any],
     positions: list[dict[str, Any]],
     symbols: list[str],
     provider: str,
     import_dividends: bool = False,
     remove_symbols: list[str] | None = None,
 ) -> dict[str, Any]:
-    """把選定的代碼套用成本地持倉，只替換該券商的批次。
+    """把選定的代碼套用到 `data`（就地修改），**不寫檔**。
 
-    券商只提供加權平均成本，所以該券商的批次會收合成單一筆；其他券商與未標記的
-    批次原樣保留。
-
-    `remove_symbols` 是獨立的移除清單（對應 plan 的 `local-only`），只會拿掉該券商的
-    批次。跟 `symbols` 重疊的一律忽略移除，以新增／更新為準。
+    雲端 SoT 路徑：先在記憶體算完 post-apply holdings，POST 成功後才落本地。
+    本機 SoT 路徑：`apply_plan` 包一層 `portfolio.mutate`。
     """
     provider = brokers.normalize(provider)
     if not brokers.has_api(provider):
@@ -193,97 +191,95 @@ def apply_plan(
     skipped: list[str] = []
     removed: list[dict[str, Any]] = []
 
-    def mutate(data: dict[str, Any]) -> None:
-        stocks: list[dict[str, Any]] = data.setdefault("stocks", [])
-        index = {str(s.get("symbol")): i for i, s in enumerate(stocks) if s.get("symbol")}
+    stocks: list[dict[str, Any]] = data.setdefault("stocks", [])
+    index = {str(s.get("symbol")): i for i, s in enumerate(stocks) if s.get("symbol")}
 
-        for symbol in sorted(wanted):
-            p = by_symbol.get(symbol)
-            if p is None:
-                continue
+    for symbol in sorted(wanted):
+        p = by_symbol.get(symbol)
+        if p is None:
+            continue
 
-            shares = float(p.get("shares") or 0)
-            cost = float(p.get("avgCost") or 0)
-            if shares <= 0:
-                continue
+        shares = float(p.get("shares") or 0)
+        cost = float(p.get("avgCost") or 0)
+        if shares <= 0:
+            continue
 
-            lot = {
-                "id": portfolio.new_id("lot"),
-                "shares": shares,
-                "cost": cost,
-                "broker": provider,
-                "note": "券商同步",
-            }
+        lot = {
+            "id": portfolio.new_id("lot"),
+            "shares": shares,
+            "cost": cost,
+            "broker": provider,
+            "note": "券商同步",
+        }
 
-            if symbol in index:
-                target = stocks[index[symbol]]
-                mine, untagged, others = _split_lots(target, provider)
-
-                # 有未標記批次就跳過，避免重複計算
-                if untagged:
-                    skipped.append(symbol)
-                    continue
-
-                target["lots"] = others + [lot]
-                if p.get("name") and not target.get("name"):
-                    target["name"] = p["name"]
-                if import_dividends and isinstance(p.get("dividends"), (int, float)):
-                    target["dividends"] = float(p["dividends"])
-            else:
-                stocks.append(
-                    {
-                        "id": portfolio.new_id("stk"),
-                        "symbol": symbol,
-                        "name": p.get("name") or symbol,
-                        "market": "TSE",
-                        "dividends": (
-                            float(p["dividends"])
-                            if import_dividends and isinstance(p.get("dividends"), (int, float))
-                            else 0.0
-                        ),
-                        "lots": [lot],
-                    }
-                )
-
-            changed.append(symbol)
-
-        # ── 移除：只拿掉「這家券商」的批次 ───────────────────────────
-        # 券商查不到但本地有，通常代表已賣出。其他券商與未標記的批次一律保留。
-        emptied: list[int] = []
-        for symbol in sorted(to_remove):
-            i = index.get(symbol)
-            if i is None:
-                continue
-            target = stocks[i]
+        if symbol in index:
+            target = stocks[index[symbol]]
             mine, untagged, others = _split_lots(target, provider)
-            if not mine:
-                continue  # 沒有這家券商的批次，沒什麼好刪的
 
-            # 未標記批次可能就是這家的部位，判斷不了就別動（與新增路徑同一條規則）
+            # 有未標記批次就跳過，避免重複計算
             if untagged:
                 skipped.append(symbol)
                 continue
 
-            shares, avg = _summarize(mine)
-            target["lots"] = others
-            entry = {
-                "symbol": symbol,
-                "name": target.get("name") or symbol,
-                "shares": shares,
-                "avgCost": round(avg, 4),
-                "removedStock": False,
-            }
-            if not others:
-                # 這家券商是唯一持有者 → 整檔移除，累計股利也會一併消失
-                entry["removedStock"] = True
-                entry["dividends"] = float(target.get("dividends") or 0)
-                emptied.append(i)
-            removed.append(entry)
+            target["lots"] = others + [lot]
+            if p.get("name") and not target.get("name"):
+                target["name"] = p["name"]
+            if import_dividends and isinstance(p.get("dividends"), (int, float)):
+                target["dividends"] = float(p["dividends"])
+        else:
+            stocks.append(
+                {
+                    "id": portfolio.new_id("stk"),
+                    "symbol": symbol,
+                    "name": p.get("name") or symbol,
+                    "market": "TSE",
+                    "dividends": (
+                        float(p["dividends"])
+                        if import_dividends and isinstance(p.get("dividends"), (int, float))
+                        else 0.0
+                    ),
+                    "lots": [lot],
+                }
+            )
 
-        for i in sorted(emptied, reverse=True):
-            stocks.pop(i)
+        changed.append(symbol)
 
-    portfolio.mutate(mutate)
+    # ── 移除：只拿掉「這家券商」的批次 ───────────────────────────
+    # 券商查不到但本地有，通常代表已賣出。其他券商與未標記的批次一律保留。
+    emptied: list[int] = []
+    for symbol in sorted(to_remove):
+        i = index.get(symbol)
+        if i is None:
+            continue
+        target = stocks[i]
+        mine, untagged, others = _split_lots(target, provider)
+        if not mine:
+            continue  # 沒有這家券商的批次，沒什麼好刪的
+
+        # 未標記批次可能就是這家的部位，判斷不了就別動（與新增路徑同一條規則）
+        if untagged:
+            skipped.append(symbol)
+            continue
+
+        shares, avg = _summarize(mine)
+        target["lots"] = others
+        entry = {
+            "symbol": symbol,
+            "name": target.get("name") or symbol,
+            "shares": shares,
+            "avgCost": round(avg, 4),
+            "removedStock": False,
+        }
+        if not others:
+            # 這家券商是唯一持有者 → 整檔移除，累計股利也會一併消失
+            entry["removedStock"] = True
+            entry["dividends"] = float(target.get("dividends") or 0)
+            emptied.append(i)
+        removed.append(entry)
+
+    for i in sorted(emptied, reverse=True):
+        stocks.pop(i)
+
     return {
         "applied": changed,
         "count": len(changed),
@@ -291,3 +287,29 @@ def apply_plan(
         "removed": removed,
         "removedCount": len(removed),
     }
+
+
+def apply_plan(
+    positions: list[dict[str, Any]],
+    symbols: list[str],
+    provider: str,
+    import_dividends: bool = False,
+    remove_symbols: list[str] | None = None,
+) -> dict[str, Any]:
+    """把選定的代碼套用成本地持倉並存檔（本機 SoT / cloud off）。"""
+    box: list[dict[str, Any]] = []
+
+    def mutate(data: dict[str, Any]) -> None:
+        box.append(
+            apply_plan_to_data(
+                data,
+                positions,
+                symbols,
+                provider,
+                import_dividends=import_dividends,
+                remove_symbols=remove_symbols,
+            )
+        )
+
+    portfolio.mutate(mutate)
+    return box[0]

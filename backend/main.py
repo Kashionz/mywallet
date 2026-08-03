@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import sys
 import threading
@@ -194,19 +195,112 @@ def _cloud_write(path: str, method: str, body: dict[str, Any] | None = None) -> 
     return payload
 
 
+def _apply_cache_from_cloud_snapshot(cloud_response: dict[str, Any]) -> None:
+    """從雲端寫入回傳的 snapshot 抽出 holdings + version，寫入本機快取。
+
+    與 agent pull 一樣：portfolio.json 與 cloud_meta 的 version **一起**更新，
+    不允許只推進 version 而持股仍是舊的。
+    """
+    try:
+        version = int(cloud_response["version"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError("雲端回應缺少合法 version") from exc
+
+    if not isinstance(cloud_response.get("stocks"), list):
+        raise RuntimeError("雲端回應缺少 stocks，無法對齊本機快取")
+
+    stocks: list[dict[str, Any]] = []
+    for raw in cloud_response.get("stocks") or []:
+        if not isinstance(raw, dict) or not raw.get("symbol"):
+            continue
+        lots: list[dict[str, Any]] = []
+        for lot in raw.get("lots") or []:
+            if not isinstance(lot, dict):
+                continue
+            shares = float(lot.get("shares") or 0)
+            if shares <= 0:
+                continue
+            lots.append(
+                {
+                    "id": str(lot.get("id") or portfolio.new_id("lot")),
+                    "shares": shares,
+                    "cost": float(lot.get("cost") or 0),
+                    "broker": brokers.normalize(lot.get("broker")),
+                    "note": str(lot.get("note") or ""),
+                }
+            )
+        stocks.append(
+            {
+                "id": str(raw.get("id") or portfolio.new_id("stk")),
+                "symbol": str(raw.get("symbol") or "").strip(),
+                "name": str(raw.get("name") or "").strip(),
+                "market": str(raw.get("market") or "TSE").strip().upper(),
+                "dividends": float(raw.get("dividends") or 0),
+                "lots": lots,
+            }
+        )
+
+    cash: list[dict[str, Any]] = []
+    if isinstance(cloud_response.get("cash"), list):
+        for raw in cloud_response["cash"]:
+            if not isinstance(raw, dict):
+                continue
+            cash.append(
+                {
+                    "id": str(raw.get("id") or portfolio.new_id("cash")),
+                    "institution": str(raw.get("institution") or "").strip(),
+                    "currency": str(raw.get("currency") or "TWD").strip().upper(),
+                    "amount": float(raw.get("amount") or 0),
+                    "note": str(raw.get("note") or ""),
+                }
+            )
+    else:
+        cash = list(portfolio.load().get("cash") or [])
+
+    targets = portfolio.load().get("targets") or {"stock": 0, "cash": 0}
+    reb = cloud_response.get("rebalance")
+    if isinstance(reb, dict) and isinstance(reb.get("targets"), dict):
+        targets = portfolio.normalize_targets(reb["targets"])
+
+    portfolio.save(
+        {
+            "version": version,
+            "stocks": stocks,
+            "cash": cash,
+            "targets": targets,
+        }
+    )
+    _write_cloud_meta_version(version)
+
+
 def _refresh_cache_after_cloud_write(cloud_response: dict[str, Any] | None = None) -> None:
-    """寫入成功後把本機 JSON 快取對齊雲端 SoT。"""
+    """寫入成功後把本機 JSON 快取對齊雲端 SoT。
+
+    優先 pull；失敗時若 response 帶完整 snapshot 就從中套用 holdings+version。
+    **禁止**只更新 version 而留下舊持股。
+    """
     try:
         AGENT.pull_now()
         return
-    except Exception as exc:  # noqa: BLE001 — 拉失敗時至少保住 version
+    except Exception as exc:  # noqa: BLE001
         print(f"[mywallet] 寫入後 pull 快取失敗：{exc}")
 
-    if cloud_response and cloud_response.get("version") is not None:
+    if cloud_response and isinstance(cloud_response.get("stocks"), list):
         try:
-            _write_cloud_meta_version(int(cloud_response["version"]))
-        except (TypeError, ValueError):
-            pass
+            _apply_cache_from_cloud_snapshot(cloud_response)
+            return
+        except Exception as exc:  # noqa: BLE001
+            print(f"[mywallet] 從雲端回應套用快取失敗：{exc}")
+            raise HTTPException(
+                status_code=502,
+                detail="雲端寫入成功但無法更新本機快取，請稍後重新整理",
+            ) from exc
+
+    # 沒有 holdings 形狀（例如 DELETE trade 只回 ok）— 不單獨 bump version
+    raise HTTPException(
+        status_code=502,
+        detail="雲端寫入成功但無法更新本機快取，請稍後重新整理",
+    )
 
 
 def _snapshot_after_cloud(cloud_response: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -537,8 +631,8 @@ def sync_plan(provider: str) -> dict[str, Any]:
 def sync_apply(provider: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     """套用選定的代碼。前端要把 plan 拿到的 symbols 傳回來。
 
-    cloud 就緒時：本機仍算 plan 並先套到本地快取，再把套用後持股
-    POST 到雲端 `/api/portfolio/apply`；雲端失敗則 pull 還原。
+    cloud 就緒時：在記憶體算 post-apply holdings → POST 雲端 → 成功後才刷新
+    本機快取。雲端失敗時本地檔案完全不動。
     """
     if provider not in ACCOUNT_PROVIDERS:
         raise HTTPException(status_code=404, detail="未知的券商")
@@ -556,36 +650,44 @@ def sync_apply(provider: str, body: dict[str, Any] = Body(...)) -> dict[str, Any
     if not res.get("ok"):
         raise HTTPException(status_code=502, detail=res.get("error") or "查詢庫存失敗")
 
-    # 雲端 SoT：先記下 version，套用後把完整 stocks 送上雲端
-    cloud_ver = _cloud_write_version() if CFG.cloud_ready else None
-
-    outcome = sync.apply_plan(
-        res.get("positions") or [],
-        symbols,
-        provider,
-        import_dividends=bool(body.get("importDividends")),
-        remove_symbols=remove_symbols,
-    )
+    positions = res.get("positions") or []
+    import_div = bool(body.get("importDividends"))
 
     if CFG.cloud_ready:
-        post = portfolio.load()
+        # 記憶體套用：雲端成功前不碰 portfolio.json
+        draft = copy.deepcopy(portfolio.load())
         try:
-            cloud_res = _cloud_write(
-                "/api/portfolio/apply",
-                "POST",
-                {
-                    "version": cloud_ver,
-                    "stocks": post.get("stocks") or [],
-                },
+            outcome = sync.apply_plan_to_data(
+                draft,
+                positions,
+                symbols,
+                provider,
+                import_dividends=import_div,
+                remove_symbols=remove_symbols,
             )
-        except HTTPException:
-            # 雲端沒寫成功：把本地快取拉回 SoT，避免本機單方面漂移
-            try:
-                AGENT.pull_now()
-            except Exception as exc:  # noqa: BLE001
-                print(f"[mywallet] sync apply 失敗後 pull 還原也失敗：{exc}")
-            raise
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        cloud_res = _cloud_write(
+            "/api/portfolio/apply",
+            "POST",
+            {
+                "version": _cloud_write_version(),
+                "stocks": draft.get("stocks") or [],
+            },
+        )
         _refresh_cache_after_cloud_write(cloud_res)
+    else:
+        try:
+            outcome = sync.apply_plan(
+                positions,
+                symbols,
+                provider,
+                import_dividends=import_div,
+                remove_symbols=remove_symbols,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     HUB.clear_cache()
     snap = _snapshot()
@@ -816,12 +918,12 @@ def remove_trade(trade_id: str) -> dict[str, Any]:
     """只刪紀錄，持倉不動 —— 理由見 trades.delete() 的說明。"""
     if CFG.cloud_ready:
         cloud_res = _cloud_write(f"/api/trades/{trade_id}", "DELETE", None)
-        # DELETE 不 bump version、不改持倉；仍 pull 一次讓 trades.jsonl 對齊
+        # DELETE 不 bump version、不改持倉；pull 對齊 trades.jsonl。
+        # 失敗時本機只拿掉該列（version / holdings 不變，可安全降級）。
         try:
             AGENT.pull_now()
         except Exception as exc:  # noqa: BLE001
             print(f"[mywallet] 刪交易後 pull 失敗：{exc}")
-            # 降級：至少從本機快取拿掉那一筆
             try:
                 trades.delete(trade_id)
             except trades.TradeError:
