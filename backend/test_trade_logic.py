@@ -388,6 +388,145 @@ class TestParseAndCosts(unittest.TestCase):
         self.assertAlmostEqual(c["fee"], 1425.0, places=2)
 
 
+class TestCashSettlement(unittest.TestCase):
+    def setUp(self) -> None:
+        _id.n = 0
+
+    def _data_with_twd(self, amount: float = 500_000.0) -> dict[str, Any]:
+        return {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [{"id": "lot-a", "shares": 2000, "cost": 100, "broker": "fubon", "note": ""}],
+                )
+            ],
+            "cash": [
+                {
+                    "id": "cash-twd",
+                    "institution": "臺銀",
+                    "currency": "TWD",
+                    "amount": amount,
+                    "note": "",
+                },
+                {
+                    "id": "cash-jpy",
+                    "institution": "國泰",
+                    "currency": "JPY",
+                    "amount": 100_000,
+                    "note": "",
+                },
+            ],
+            "targets": {"stock": 0, "cash": 0},
+        }
+
+    def test_sell_credits_twd_cash(self) -> None:
+        data = self._data_with_twd(10_000)
+        out = apply_to_data(
+            data,
+            {
+                "side": "sell",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 110,
+                "date": "2026-08-03",
+                "lotId": "lot-a",
+                "cashId": "cash-twd",
+            },
+            fee_discount=0.3,
+            min_fee=20,
+            new_id=_id,
+        )
+        net = out["trade"]["net"]
+        self.assertGreater(net, 0)
+        self.assertEqual(out["trade"]["cashId"], "cash-twd")
+        self.assertEqual(out["cashDelta"], round(net, 4))
+        cash = next(c for c in data["cash"] if c["id"] == "cash-twd")
+        self.assertAlmostEqual(cash["amount"], 10_000 + net, places=2)
+        # 持股有扣
+        self.assertEqual(data["stocks"][0]["lots"][0]["shares"], 1000)
+
+    def test_buy_debits_twd_cash(self) -> None:
+        data = self._data_with_twd(200_000)
+        out = apply_to_data(
+            data,
+            {
+                "side": "buy",
+                "symbol": "0050",
+                "shares": 1000,
+                "price": 100,
+                "date": "2026-08-03",
+                "cashId": "cash-twd",
+            },
+            fee_discount=0.3,
+            min_fee=20,
+            new_id=_id,
+        )
+        net = out["trade"]["net"]
+        cash = next(c for c in data["cash"] if c["id"] == "cash-twd")
+        self.assertAlmostEqual(cash["amount"], 200_000 - net, places=2)
+        self.assertEqual(out["cashDelta"], round(-net, 4))
+
+    def test_buy_insufficient_cash_raises_and_touches_nothing(self) -> None:
+        data = self._data_with_twd(100)  # 不夠買 1000*100
+        before = copy.deepcopy(data)
+        with self.assertRaises(TradeError) as ctx:
+            apply_to_data(
+                data,
+                {
+                    "side": "buy",
+                    "symbol": "0050",
+                    "shares": 1000,
+                    "price": 100,
+                    "date": "2026-08-03",
+                    "cashId": "cash-twd",
+                },
+                1.0,
+                20,
+                new_id=_id,
+            )
+        self.assertIn("現金不足", str(ctx.exception))
+        self.assertEqual(data, before)
+
+    def test_jpy_cash_rejected(self) -> None:
+        data = self._data_with_twd()
+        with self.assertRaises(TradeError) as ctx:
+            apply_to_data(
+                data,
+                {
+                    "side": "sell",
+                    "symbol": "2330",
+                    "shares": 1000,
+                    "price": 110,
+                    "date": "2026-08-03",
+                    "lotId": "lot-a",
+                    "cashId": "cash-jpy",
+                },
+                1.0,
+                20,
+                new_id=_id,
+            )
+        self.assertIn("台幣", str(ctx.exception))
+
+    def test_no_cash_id_leaves_cash_alone(self) -> None:
+        data = self._data_with_twd(50_000)
+        apply_to_data(
+            data,
+            {
+                "side": "sell",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 110,
+                "date": "2026-08-03",
+                "lotId": "lot-a",
+            },
+            1.0,
+            20,
+            new_id=_id,
+        )
+        cash = next(c for c in data["cash"] if c["id"] == "cash-twd")
+        self.assertEqual(cash["amount"], 50_000)
+
+
 class TestSummarizeAndFilter(unittest.TestCase):
     def test_filter_sort_newest_first(self) -> None:
         rows = [

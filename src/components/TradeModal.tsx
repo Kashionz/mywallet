@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
-import type { BrokerOption, StockRow, TradePreview } from '../types';
+import type { BrokerOption, CashRow, StockRow, TradePreview } from '../types';
 import { money, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
 import Modal from './Modal';
@@ -8,16 +8,15 @@ import Modal from './Modal';
 /**
  * 記一筆交易。
  *
- * 兩個刻意的設計：
- *
- * - **賣出一定要選批次。** 減碼是從某一批扣，不是從總池扣 —— 攤到多批會讓
- *   `lot.broker` 的分佈跟券商實際庫存對不上。整檔只有一批時自動帶入。
- * - **費用試算走後端。** 費率在 config.ini，只有後端知道；在這裡複製一份
- *   0.1425% 的公式，遲早會跟 fees.py 走鐘。輸入停下來就打一次 preview。
+ * - **賣出一定要選批次。** 減碼是從某一批扣，不是從總池扣。
+ * - **費用試算走後端。** 費率在 config.ini。
+ * - **可選台幣現金帳戶。** 有選才加減 net（賣出入帳、買進扣款），總資產才會
+ *   接近「股票換成現金」；不選則只改持股（舊行為）。
  */
 
 interface Props {
   stocks: StockRow[];
+  cash: CashRow[];
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
@@ -33,7 +32,7 @@ const num = (v: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-export default function TradeModal({ stocks, onClose, onSave }: Props) {
+export default function TradeModal({ stocks, cash, onClose, onSave }: Props) {
   const brokerLabel = useBrokerLabel();
   const [side, setSide] = useState<'buy' | 'sell'>('sell');
   const [date, setDate] = useState(today);
@@ -48,10 +47,17 @@ export default function TradeModal({ stocks, onClose, onSave }: Props) {
   const [feeText, setFeeText] = useState('');
   const [taxText, setTaxText] = useState('');
   const [note, setNote] = useState('');
+  const [cashId, setCashId] = useState('');
   const [options, setOptions] = useState<BrokerOption[]>([]);
   const [pv, setPv] = useState<TradePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+
+  // 成交淨額是台幣，只列出 TWD 帳戶避免誤塞外幣
+  const twdCash = useMemo(
+    () => cash.filter((c) => (c.currency || 'TWD').toUpperCase() === 'TWD'),
+    [cash],
+  );
 
   useEffect(() => {
     void api
@@ -152,6 +158,7 @@ export default function TradeModal({ stocks, onClose, onSave }: Props) {
         shares,
         price: num(priceText),
         lotId,
+        cashId: cashId || undefined,
         broker: broker.trim(),
         note: note.trim(),
         fee: feeText.trim() === '' ? null : num(feeText),
@@ -170,7 +177,7 @@ export default function TradeModal({ stocks, onClose, onSave }: Props) {
   return (
     <Modal
       title="記一筆交易"
-      description="紀錄會同時扣加持倉。這裡只是記帳，不會對券商下任何單。"
+      description="紀錄會扣加持倉；若選了台幣現金帳戶，實收／實付會一併加減，總資產才對得上。不會對券商下單。"
       maxWidth={620}
       onClose={onClose}
       footer={
@@ -325,6 +332,29 @@ export default function TradeModal({ stocks, onClose, onSave }: Props) {
             disabled={!sell}
           />
         </div>
+      </div>
+
+      <div className="field">
+        <label>{sell ? '實收撥入現金帳戶' : '實付從現金帳戶扣款'}</label>
+        <select value={cashId} onChange={(e) => setCashId(e.target.value)}>
+          <option value="">不調整現金（只改持股）</option>
+          {twdCash.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.institution} · TWD {money(c.amount)}
+            </option>
+          ))}
+        </select>
+        {twdCash.length === 0 ? (
+          <p className="hint" style={{ marginTop: 5 }}>
+            目前沒有台幣現金帳戶。若要讓總資產跟著交割款變動，請先到現金頁新增一筆。
+          </p>
+        ) : (
+          <p className="hint" style={{ marginTop: 5 }}>
+            {sell
+              ? '選了才會把實收淨額加進帳戶；不選的話總資產會少掉賣出部位的市值。'
+              : '選了才會從帳戶扣實付總額；餘額不足會拒絕記錄。'}
+          </p>
+        )}
       </div>
 
       {sell && lot && (

@@ -358,6 +358,8 @@ export interface Trade {
   note: string;
   stockId: string;
   lotId: string;
+  /** 記帳時有連動的台幣現金帳戶；空字串 = 當下沒調現金 */
+  cashId?: string;
   costBasis: number | null;
   realized: number | null;
 }
@@ -411,4 +413,6 @@ export interface TradeResult {
   stockRemoved: boolean;
   /** 整檔移除時一併消失的累計已領股利 */
   lostDividends: number;
+  /** 現金變動：賣出為正（入帳）、買進為負（扣款）；0 = 沒選現金帳戶 */
+  cashDelta?: number;
 }

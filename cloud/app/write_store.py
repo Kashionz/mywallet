@@ -206,7 +206,7 @@ async def _persist_data(
 ) -> None:
     """把完整 data dict 寫回 DB（stocks / lots / cash / targets 全量對齊）。"""
     await sync_stocks(session, user_id, data.get("stocks") or [])
-    await _sync_cash(session, user_id, data.get("cash") or [])
+    await sync_cash(session, user_id, data.get("cash") or [])
     targets = data.get("targets") or {}
     portfolio_row.targets = {
         "stock": float(targets.get("stock") or 0),
@@ -304,9 +304,10 @@ async def sync_stocks(
             lot.note = str(raw_lot.get("note") or "")
 
 
-async def _sync_cash(
+async def sync_cash(
     session: AsyncSession, user_id: int, cash: list[Any]
 ) -> None:
+    """出現的 upsert，沒出現的刪掉。trade_store 記帳連動現金時也會呼叫。"""
     existing_rows = (
         (await session.execute(select(CashAccount).where(CashAccount.user_id == user_id)))
         .scalars()

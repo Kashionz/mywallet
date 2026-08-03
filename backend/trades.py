@@ -174,16 +174,17 @@ def record(
         "lotClosed": outcome["lotClosed"],
         "stockRemoved": outcome["stockRemoved"],
         "lostDividends": outcome["lostDividends"],
+        "cashDelta": outcome.get("cashDelta") or 0,
     }
 
 
 def delete(trade_id: str) -> dict[str, Any]:
-    """刪掉一筆紀錄。**持倉不會跟著還原。**
+    """刪掉一筆紀錄。**持倉與現金都不會跟著還原。**
 
     刻意不做自動還原：紀錄寫下之後，那批 lot 可能已經被券商同步收合、被手動
-    編輯過、甚至整檔被移除了，「反向套用」在那些情況下要嘛失敗、要嘛安靜地把
-    股數改成錯的。這個 App 寧可讓使用者自己去持股頁改一行，也不要多一條會在
-    無人察覺時製造錯誤數字的路徑。
+    編輯過、甚至整檔被移除了；連動過的現金也可能已被別筆調整。「反向套用」在
+    那些情況下要嘛失敗、要嘛安靜地把數字改錯。這個 App 寧可讓使用者自己去
+    持股／現金頁改一行，也不要多一條會在無人察覺時製造錯誤數字的路徑。
 
     呼叫端有義務在確認對話框裡把這件事講出來。
     """

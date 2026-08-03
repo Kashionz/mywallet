@@ -8,7 +8,10 @@
 
 1. **lot.cost 存純成交價，不含手續費。**
 2. **賣出一定指定 lot**（整檔只有一批時可自動帶入）。
-3. 刪除紀錄不還原持倉 —— 那條路徑不在這裡。
+3. 刪除紀錄不還原持倉（也不還原現金）—— 那條路徑不在這裡。
+
+可選 **cashId**：有填時，買進從該台幣帳戶扣 `net`、賣出撥入 `net`。
+留空則只改持股（舊行為）。非台幣帳戶拒絕，避免把 TWD 淨額硬塞進外幣。
 
 可 import：`fees`、`brokers`。不可 import：`portfolio`、`trades`。
 """
@@ -85,6 +88,8 @@ def parse(payload: dict[str, Any]) -> dict[str, Any]:
         "broker": brokers.normalize(payload.get("broker")),
         "note": str(payload.get("note") or "").strip(),
         "lotId": str(payload.get("lotId") or "").strip(),
+        # 空字串 = 不調整現金；有值則必須是現有台幣帳戶 id
+        "cashId": str(payload.get("cashId") or "").strip(),
         "name": str(payload.get("name") or "").strip(),
         "market": str(payload.get("market") or "TSE").strip().upper() or "TSE",
         # None 代表「請後端照費率算」，0 是使用者真的要填 0（例如券商優惠）
@@ -122,6 +127,48 @@ def _find_stock(data: dict[str, Any], symbol: str) -> dict[str, Any] | None:
         if str(s.get("symbol")) == symbol:
             return s
     return None
+
+
+def _find_cash(data: dict[str, Any], cash_id: str) -> dict[str, Any] | None:
+    for c in data.get("cash") or []:
+        if str(c.get("id") or "") == cash_id:
+            return c
+    return None
+
+
+def _apply_cash_delta(
+    data: dict[str, Any],
+    cash_id: str,
+    side: str,
+    net: float,
+) -> float:
+    """調整現金帳戶。回傳 signed delta（買進為負、賣出為正）；無 cashId 回 0。
+
+    驗證失敗 raise，且尚未改動 amount。
+    """
+    if not cash_id:
+        return 0.0
+
+    row = _find_cash(data, cash_id)
+    if row is None:
+        raise TradeError("找不到指定的現金帳戶")
+
+    currency = str(row.get("currency") or "TWD").strip().upper() or "TWD"
+    if currency != "TWD":
+        raise TradeError("自動加減現金只支援台幣帳戶（成交淨額是台幣）")
+
+    bal = _num(row.get("amount"))
+    if side == "buy":
+        if bal + 1e-9 < net:
+            raise TradeError(
+                f"現金不足：帳戶餘額 {bal:g} 元，這筆實付 {net:g} 元。"
+                "請換帳戶、先加現金，或選「不調整現金」。"
+            )
+        row["amount"] = round(bal - net, 4)
+        return round(-net, 4)
+
+    row["amount"] = round(bal + net, 4)
+    return round(net, 4)
 
 
 def _pick_lot(stock: dict[str, Any], lot_id: str) -> dict[str, Any]:
@@ -208,8 +255,8 @@ def apply_to_data(
 ) -> dict[str, Any]:
     """把一筆交易套用到 in-memory portfolio data，並回傳完整 trade row。
 
-    會**就地**改動 `data["stocks"]`。失敗時 raise `TradeError` 且不改動 holdings
-    （驗證在動到 lot 之前完成）。
+    會**就地**改動 `data["stocks"]`；若有 `cashId` 也改 `data["cash"]`。
+    失敗時 raise `TradeError`，持股／現金驗證在寫入之前完成。
     """
     parsed = parse(payload)
     c = costs(parsed, fee_discount, min_fee)
@@ -223,6 +270,23 @@ def apply_to_data(
     lost_dividends = 0.0
     name = parsed["name"]
     broker = parsed["broker"]
+    cash_id = parsed["cashId"]
+
+    # 先驗證現金（只讀檢查），通過後再動持股與餘額，避免半套用
+    if cash_id:
+        cash_row = _find_cash(data, cash_id)
+        if cash_row is None:
+            raise TradeError("找不到指定的現金帳戶")
+        currency = str(cash_row.get("currency") or "TWD").strip().upper() or "TWD"
+        if currency != "TWD":
+            raise TradeError("自動加減現金只支援台幣帳戶（成交淨額是台幣）")
+        if parsed["side"] == "buy":
+            bal = _num(cash_row.get("amount"))
+            if bal + 1e-9 < c["net"]:
+                raise TradeError(
+                    f"現金不足：帳戶餘額 {bal:g} 元，這筆實付 {c['net']:g} 元。"
+                    "請換帳戶、先加現金，或選「不調整現金」。"
+                )
 
     stocks: list[dict[str, Any]] = data.setdefault("stocks", [])
     stock = _find_stock(data, parsed["symbol"])
@@ -290,6 +354,8 @@ def apply_to_data(
             lost_dividends = _num(stock.get("dividends"))
             data["stocks"] = [s for s in stocks if s is not stock]
 
+    cash_delta = _apply_cash_delta(data, cash_id, parsed["side"], c["net"])
+
     trade: dict[str, Any] = {
         "id": new_id("trd"),
         "ts": round(time.time()),
@@ -308,6 +374,7 @@ def apply_to_data(
         "note": parsed["note"],
         "stockId": stock_id,
         "lotId": lot_id,
+        "cashId": cash_id,
         "costBasis": cost_basis,
         "realized": realized,
     }
@@ -317,6 +384,7 @@ def apply_to_data(
         "lotClosed": lot_closed,
         "stockRemoved": stock_removed,
         "lostDividends": lost_dividends,
+        "cashDelta": cash_delta,
     }
 
 

@@ -288,6 +288,7 @@ async def _write_trades(
         row.note = str(item.get("note") or "")
         row.stock_id = str(item.get("stockId") or "")
         row.lot_id = str(item.get("lotId") or "")
+        row.cash_id = str(item.get("cashId") or "")
         cb = item.get("costBasis")
         row.cost_basis = _num(cb) if cb is not None and cb != "" else None
         rz = item.get("realized")

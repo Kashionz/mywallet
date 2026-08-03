@@ -239,6 +239,8 @@ class Trade(Base):
     note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
     stock_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
     lot_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    # 可選：記帳時有連動加減的台幣現金帳戶 id（空字串 = 當下沒調現金）
+    cash_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
     cost_basis: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
     realized: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
 

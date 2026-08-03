@@ -66,6 +66,7 @@ def trade_to_dict(row: Trade) -> dict[str, Any]:
         "note": row.note or "",
         "stockId": row.stock_id or "",
         "lotId": row.lot_id or "",
+        "cashId": row.cash_id or "",
         "costBasis": _f(row.cost_basis) if row.cost_basis is not None else None,
         "realized": _f(row.realized) if row.realized is not None else None,
     }
@@ -172,6 +173,10 @@ async def record(
     )
 
     await sync_stocks(session, user_id, data.get("stocks") or [])
+    # 有 cashId 時 apply_to_data 已改 data["cash"]；沒有也全量對齊較安全
+    from .write_store import sync_cash
+
+    await sync_cash(session, user_id, data.get("cash") or [])
     await session.flush()
     await _insert_trade(session, user_id, outcome["trade"])
 
@@ -186,6 +191,7 @@ async def record(
         "lotClosed": outcome["lotClosed"],
         "stockRemoved": outcome["stockRemoved"],
         "lostDividends": outcome["lostDividends"],
+        "cashDelta": outcome.get("cashDelta") or 0,
     }
     return result
 
@@ -223,6 +229,7 @@ async def _insert_trade(
             note=str(trade.get("note") or ""),
             stock_id=str(trade.get("stockId") or ""),
             lot_id=str(trade.get("lotId") or ""),
+            cash_id=str(trade.get("cashId") or ""),
             cost_basis=(
                 float(trade["costBasis"]) if trade.get("costBasis") is not None else None
             ),

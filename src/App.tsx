@@ -582,7 +582,7 @@ export default function App() {
                         '刪除交易紀錄',
                         `確定要刪除 ${row.date}「${row.name} ${row.symbol}」這筆${
                           row.side === 'buy' ? '買進' : '賣出'
-                        }嗎？\n\n持倉不會跟著還原 —— 如果這筆記錯了，請另外到持股頁調整批次。`,
+                        }嗎？\n\n持倉與現金都不會跟著還原 —— 如果這筆記錯了，請另外到持股／現金頁調整。`,
                         async () => {
                           try {
                             await api.deleteTrade(row.id);
@@ -703,6 +703,7 @@ export default function App() {
       {modal?.kind === 'trade' && (
         <TradeModal
           stocks={snap?.stocks ?? []}
+          cash={snap?.cash ?? []}
           onClose={() => setModal(null)}
           onSave={async (payload) => {
             try {
@@ -720,6 +721,13 @@ export default function App() {
                     (r.lostDividends > 0
                       ? `，累計已領股利 ${money(r.lostDividends)} 元也跟著消失。`
                       : '。'),
+                );
+              }
+              if (r?.cashDelta && r.cashDelta !== 0) {
+                parts.push(
+                  r.cashDelta > 0
+                    ? `已將實收 ${money(r.cashDelta)} 撥入選定的現金帳戶。`
+                    : `已從選定的現金帳戶扣除實付 ${money(-r.cashDelta)}。`,
                 );
               }
               setTradeNotice(parts.join(''));
