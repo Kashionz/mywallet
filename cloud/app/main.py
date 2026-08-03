@@ -23,9 +23,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.sessions import SessionMiddleware
 
 import brokers  # /srv/shared/brokers.py，與本機同一份
+import fx_logic  # /srv/shared/fx_logic.py
 import trade_logic  # /srv/shared/trade_logic.py，與本機同一份
 
 from . import agent_auth, agent_store, auth, db
+from . import fx_store
 from . import snapshot as snapshot_api
 from . import trade_store, write_store
 from .config import Settings, get_settings
@@ -259,6 +261,77 @@ async def remove_trade(
     try:
         return await trade_store.delete(session, user.id, trade_id)
     except trade_store.TradeNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+# ── 換匯／轉帳 ──────────────────────────────────────────────────────────
+
+
+@app.get("/api/fx-transfers")
+async def list_fx_transfers(
+    limit: int = 0,
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    return await fx_store.load(session, user.id, limit=limit)
+
+
+@app.post("/api/fx-transfers/preview")
+async def preview_fx(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await fx_store.preview(session, user.id, body)
+    except fx_store.FxError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.post("/api/fx-transfers")
+async def create_fx(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await fx_store.record(session, user.id, body)
+    except fx_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except fx_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except fx_store.FxError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.put("/api/fx-transfers/{transfer_id}")
+async def update_fx(
+    transfer_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await fx_store.update(session, user.id, transfer_id, body)
+    except fx_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except fx_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except fx_store.FxNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except fx_store.FxError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.delete("/api/fx-transfers/{transfer_id}")
+async def remove_fx(
+    transfer_id: str,
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await fx_store.delete(session, user.id, transfer_id)
+    except fx_store.FxNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 

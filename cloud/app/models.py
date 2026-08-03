@@ -248,3 +248,29 @@ class Trade(Base):
         sa.Index("ix_trade_user_date", "user_id", "date"),
         sa.Index("ix_trade_user_symbol", "user_id", "symbol"),
     )
+
+
+class FxTransfer(Base):
+    """一筆換匯／轉帳。對齊本機 `fx_transfers.jsonl`。"""
+
+    __tablename__ = "fx_transfer"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    ts: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    date: Mapped[date] = mapped_column(sa.Date, nullable=False)
+    from_cash_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    to_cash_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    from_institution: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    to_institution: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    from_currency: Mapped[str] = mapped_column(sa.Text, nullable=False, default="TWD")
+    to_currency: Mapped[str] = mapped_column(sa.Text, nullable=False, default="TWD")
+    from_amount: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
+    to_amount: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
+    rate: Mapped[float] = mapped_column(sa.Numeric(18, 8), nullable=False, default=0)
+    is_fx: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=True)
+    note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+
+    __table_args__ = (sa.Index("ix_fx_user_date", "user_id", "date"),)

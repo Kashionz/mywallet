@@ -27,6 +27,7 @@ import history
 import portfolio
 import settings
 import sync
+import fx_transfers
 import trades
 from cloud_agent import AGENT, META_PATH
 from fubon_client import resolve_cert_path
@@ -975,6 +976,82 @@ def remove_trade(trade_id: str) -> dict[str, Any]:
     try:
         return trades.delete(trade_id)
     except trades.TradeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+# --------------------------------------------------------------------------
+# 換匯／轉帳
+# --------------------------------------------------------------------------
+
+
+@app.get("/api/fx-transfers")
+def list_fx_transfers(limit: int = 0) -> dict[str, Any]:
+    return fx_transfers.load(limit=limit)
+
+
+@app.post("/api/fx-transfers/preview")
+def preview_fx_transfer(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        return fx_transfers.preview(body)
+    except fx_transfers.FxError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/fx-transfers")
+def create_fx_transfer(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        payload = {**body, "version": _resolve_write_version(body)}
+        cloud_res = _cloud_write("/api/fx-transfers", "POST", payload)
+        fx_result = cloud_res.get("fxResult")
+        snapshot = _snapshot_after_cloud(cloud_res)
+        if fx_result is not None:
+            snapshot["fxResult"] = fx_result
+        return snapshot
+    try:
+        outcome = fx_transfers.record(body)
+    except fx_transfers.FxError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    snapshot = _snapshot()
+    snapshot["fxResult"] = outcome
+    return snapshot
+
+
+@app.put("/api/fx-transfers/{transfer_id}")
+def update_fx_transfer(transfer_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        payload = {**body, "version": _resolve_write_version(body)}
+        cloud_res = _cloud_write(f"/api/fx-transfers/{transfer_id}", "PUT", payload)
+        fx_result = cloud_res.get("fxResult")
+        snapshot = _snapshot_after_cloud(cloud_res)
+        if fx_result is not None:
+            snapshot["fxResult"] = fx_result
+        return snapshot
+    try:
+        outcome = fx_transfers.update(transfer_id, body)
+    except fx_transfers.FxError as exc:
+        code = 404 if "找不到" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    snapshot = _snapshot()
+    snapshot["fxResult"] = outcome
+    return snapshot
+
+
+@app.delete("/api/fx-transfers/{transfer_id}")
+def remove_fx_transfer(transfer_id: str) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        cloud_res = _cloud_write(f"/api/fx-transfers/{transfer_id}", "DELETE", None)
+        try:
+            AGENT.pull_now()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[mywallet] 刪換匯後 pull 失敗：{exc}")
+            try:
+                fx_transfers.delete(transfer_id)
+            except fx_transfers.FxError:
+                pass
+        return cloud_res if cloud_res else {"ok": True, "removed": transfer_id}
+    try:
+        return fx_transfers.delete(transfer_id)
+    except fx_transfers.FxError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 

@@ -416,3 +416,43 @@ export interface TradeResult {
   /** 現金變動：賣出為正（入帳）、買進為負（扣款）；0 = 沒選現金帳戶 */
   cashDelta?: number;
 }
+
+/** 一筆換匯或同幣轉帳。 */
+export interface FxTransfer {
+  id: string;
+  ts: number;
+  date: string;
+  fromCashId: string;
+  toCashId: string;
+  fromInstitution: string;
+  toInstitution: string;
+  fromCurrency: string;
+  toCurrency: string;
+  fromAmount: number;
+  toAmount: number;
+  /** toAmount / fromAmount */
+  rate: number;
+  isFx: boolean;
+  note: string;
+}
+
+export interface FxTransfersResponse {
+  transfers: FxTransfer[];
+  summary: { count: number; fxCount: number; transferCount: number };
+}
+
+export interface FxPreview {
+  date: string;
+  fromCashId: string;
+  toCashId: string;
+  fromCurrency: string;
+  toCurrency: string;
+  fromAmount: number;
+  toAmount: number;
+  rate: number;
+  isFx: boolean;
+  fromBalance: number;
+  toBalance: number;
+  warning: string;
+  note: string;
+}

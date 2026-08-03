@@ -506,6 +506,9 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         .all()
     )
     trades_payload = await trade_store.load(session, user_id)
+    from . import fx_store as fx_store_mod
+
+    fx_payload = await fx_store_mod.load(session, user_id)
 
     return {
         "stocks": [
@@ -542,6 +545,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         "targets": (row.targets if row else None) or {"stock": 0, "cash": 0},
         "version": int(row.version) if row else 1,
         "trades": trades_payload["trades"],
+        "fxTransfers": fx_payload["transfers"],
         # 歷史只回摘要 —— 兩千筆逐筆比對沒有意義，日期集合對得起來就夠了
         "history": {
             "count": len(dates),
@@ -552,7 +556,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
 
 
 async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str, Any]:
-    """本機 agent 拉快取用的形狀：`portfolio` + `version` + `trades`。
+    """本機 agent 拉快取用的形狀：`portfolio` + `version` + `trades` + `fxTransfers`。
 
     與 `/api/agent/export` 共用同一份資料，只是把 stocks/cash/targets 包進
     `portfolio`，對齊本機 `portfolio.json` 的頂層結構。
@@ -566,4 +570,5 @@ async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str
         },
         "version": raw["version"],
         "trades": raw["trades"],
+        "fxTransfers": raw.get("fxTransfers") or [],
     }

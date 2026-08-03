@@ -10,6 +10,8 @@ import type {
   SyncPlan,
   TradePreview,
   TradesResponse,
+  FxPreview,
+  FxTransfersResponse,
 } from './types';
 
 const FALLBACK_BASE = 'http://127.0.0.1:8756';
@@ -64,12 +66,17 @@ export const LOGIN_URL = '/auth/login';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const base = await resolveBase();
+  // 雲端同源靠 session cookie → include。
+  // 桌面版打 127.0.0.1 時若 credentials=include，瀏覽器／WebView 會拒絕
+  // `Access-Control-Allow-Origin: *`（後端 CORS 設定），整包 fetch 變 TypeError，
+  // 畫面上就只看得到「無法連線到後端」—— 其實後端是活的。
+  const credentials: RequestCredentials =
+    !base || base.startsWith('/') ? 'include' : 'omit';
   let res: Response;
   try {
     res = await fetch(base + path, {
       headers: { 'Content-Type': 'application/json' },
-      // 雲端靠 session cookie 認身分；同源也要明講，否則預設不帶
-      credentials: 'include',
+      credentials,
       ...init,
     });
   } catch {
@@ -208,6 +215,20 @@ export const api = {
     request<Snapshot>(`/api/trades/${id}`, json(withVersion({ ...t }, version), 'PUT')),
   deleteTrade: (id: string) =>
     request<{ ok: boolean }>(`/api/trades/${id}`, { method: 'DELETE' }),
+
+  /**
+   * 換匯／轉帳。會改現金帳戶餘額；delete **不**還原。
+   */
+  fxTransfers: (limit = 0) =>
+    request<FxTransfersResponse>(`/api/fx-transfers?limit=${limit}`),
+  previewFx: (t: Record<string, unknown>) =>
+    request<FxPreview>('/api/fx-transfers/preview', json(t, 'POST')),
+  createFx: (t: Record<string, unknown>, version?: number) =>
+    request<Snapshot>('/api/fx-transfers', json(withVersion({ ...t }, version), 'POST')),
+  updateFx: (id: string, t: Record<string, unknown>, version?: number) =>
+    request<Snapshot>(`/api/fx-transfers/${id}`, json(withVersion({ ...t }, version), 'PUT')),
+  deleteFx: (id: string) =>
+    request<{ ok: boolean }>(`/api/fx-transfers/${id}`, { method: 'DELETE' }),
 
   createCash: (c: Partial<RawCash>, version?: number) =>
     request<Snapshot>('/api/cash', json(withVersion({ ...c }, version), 'POST')),

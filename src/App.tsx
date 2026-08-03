@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, AuthError, ConflictError } from './api';
-import type { CashRow, Page, Snapshot, StockRow, Trade, TradesResponse } from './types';
+import type {
+  CashRow,
+  FxTransfer,
+  FxTransfersResponse,
+  Page,
+  Snapshot,
+  StockRow,
+  Trade,
+  TradesResponse,
+} from './types';
 import { isoStamp, money, signed, trendClass } from './format';
 import LoginScreen from './components/LoginScreen';
 import { loadPage, loadSidebarCollapsed, savePage, saveSidebarCollapsed } from './prefs';
@@ -23,6 +32,8 @@ import TargetsModal from './components/TargetsModal';
 import SyncModal from './components/SyncModal';
 import TradesTable from './components/TradesTable';
 import TradeModal from './components/TradeModal';
+import FxModal from './components/FxModal';
+import FxTable from './components/FxTable';
 
 type Pending =
   | { kind: 'stock'; row: StockRow | null }
@@ -31,6 +42,7 @@ type Pending =
   | { kind: 'targets' }
   | { kind: 'sync' }
   | { kind: 'trade'; row?: Trade | null }
+  | { kind: 'fx'; row?: FxTransfer | null }
   | { kind: 'confirm'; title: string; body: string; run: () => Promise<void> }
   | null;
 
@@ -53,6 +65,9 @@ export default function App() {
   const [tradesErr, setTradesErr] = useState('');
   // 記錄之後的後果（那批賣光了、整檔被移除了）要講出來，不能安靜地發生
   const [tradeNotice, setTradeNotice] = useState('');
+  const [fxList, setFxList] = useState<FxTransfersResponse | null>(null);
+  const [fxErr, setFxErr] = useState('');
+  const [fxNotice, setFxNotice] = useState('');
 
   // pull 是 useCallback([])，closure 裡的 snap 會是舊的，所以用 ref 帶著
   const canBrokerRef = useRef(true);
@@ -109,6 +124,21 @@ export default function App() {
     }
   }, []);
 
+  const pullFx = useCallback(async () => {
+    try {
+      setFxList(await api.fxTransfers());
+      setFxErr('');
+    } catch (e) {
+      setFxList(null);
+      const msg = e instanceof ApiError ? e.message : '讀取換匯紀錄失敗';
+      setFxErr(
+        /not found/i.test(msg)
+          ? '換匯 API 不存在。請用 npm run app:fresh 重啟本機後端。'
+          : msg,
+      );
+    }
+  }, []);
+
   // 首次載入 + 依後端設定的秒數輪詢
   useEffect(() => {
     void pull();
@@ -129,6 +159,9 @@ export default function App() {
   useEffect(() => {
     if (page === 'trades' && hasSnap) void pullTrades();
   }, [page, pullTrades, hasSnap]);
+  useEffect(() => {
+    if (page === 'cash' && hasSnap) void pullFx();
+  }, [page, pullFx, hasSnap]);
 
   const goto = (next: Page) => {
     setPage(next);
@@ -474,6 +507,11 @@ export default function App() {
               </span>
               <span className="grow" />
               {canEdit && (
+                <button className="btn" onClick={() => setModal({ kind: 'fx' })}>
+                  記一筆換匯
+                </button>
+              )}
+              {canEdit && (
                 <button
                   className="btn primary"
                   onClick={() => setModal({ kind: 'cash', row: null })}
@@ -528,6 +566,48 @@ export default function App() {
                 </div>
               </dl>
             )}
+          </section>
+        )}
+
+        {page === 'cash' && (
+          <section className="glass panel" style={{ marginTop: 16 }}>
+            <div className="panel-head">
+              <h2>換匯／轉帳紀錄</h2>
+              <span className="sub">
+                {fxList ? `${fxList.summary.count} 筆` : '手動記錄'}
+              </span>
+              <span className="grow" />
+              {canEdit && (
+                <button className="btn primary" onClick={() => setModal({ kind: 'fx' })}>
+                  ＋ 記一筆換匯
+                </button>
+              )}
+            </div>
+            {fxNotice && <div className="notice info">{fxNotice}</div>}
+            {fxErr && <div className="notice err">{fxErr}</div>}
+            <FxTable
+              rows={fxList?.transfers ?? []}
+              onEdit={canEdit ? (row) => setModal({ kind: 'fx', row }) : undefined}
+              onDelete={
+                canEdit
+                  ? (row) =>
+                      ask(
+                        '刪除換匯紀錄',
+                        `確定刪除 ${row.date}「${row.fromAmount} ${row.fromCurrency} → ${row.toAmount} ${row.toCurrency}」？\n\n現金餘額不會跟著還原。`,
+                        async () => {
+                          try {
+                            await api.deleteFx(row.id);
+                            setFxNotice('');
+                            await pullFx();
+                          } catch (e) {
+                            if (await handleConflict(e)) return;
+                            throw e;
+                          }
+                        },
+                      )
+                  : undefined
+              }
+            />
           </section>
         )}
 
@@ -692,6 +772,29 @@ export default function App() {
           onSave={async (targets) => {
             try {
               apply(await api.setTargets(targets, snap.version));
+              setModal(null);
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal?.kind === 'fx' && (
+        <FxModal
+          cash={snap?.cash ?? []}
+          rates={snap?.fx.rates ?? { TWD: 1 }}
+          editing={modal.row}
+          onClose={() => setModal(null)}
+          onSave={async (payload) => {
+            try {
+              const next = modal.row?.id
+                ? await api.updateFx(modal.row.id, payload, snap?.version)
+                : await api.createFx(payload, snap?.version);
+              apply(next);
+              setFxNotice(modal.row?.id ? '已更新換匯紀錄。' : '已記錄換匯／轉帳，現金餘額已更新。');
+              await pullFx();
               setModal(null);
             } catch (e) {
               if (await handleConflict(e)) return;

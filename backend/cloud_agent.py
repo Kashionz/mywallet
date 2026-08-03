@@ -245,6 +245,7 @@ class CloudAgent:
 
         拆開成獨立方法方便單元測試（不必真的發 HTTP）。
         """
+        import fx_transfers
         import portfolio
         import trades
 
@@ -276,6 +277,13 @@ class CloudAgent:
         if not isinstance(trade_rows, list):
             raise RuntimeError("雲端 portfolio 的 trades 必須是陣列")
         trades.replace_all(trade_rows)
+
+        fx_rows = body.get("fxTransfers")
+        if fx_rows is None:
+            fx_rows = []
+        if not isinstance(fx_rows, list):
+            raise RuntimeError("雲端 portfolio 的 fxTransfers 必須是陣列")
+        fx_transfers.replace_all(fx_rows)
 
         META_PATH.parent.mkdir(parents=True, exist_ok=True)
         tmp = META_PATH.with_suffix(".json.tmp")
