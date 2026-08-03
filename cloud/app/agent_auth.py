@@ -1,17 +1,16 @@
 """本機 agent 的認證。
 
-跟瀏覽器的 session 是**兩套完全分離的憑證**，權限矩陣有兩個方向：
+跟瀏覽器的 session 是**兩套憑證**，權限矩陣：
 
-- agent token **只能**打 `/api/agent/*`
-- session **不能**打 `/api/agent/*`
+- `/api/agent/*`：**只認** agent token；session cookie → 401
+- 持倉／交易**寫入**端點：session **或** agent token 皆可
+  （本機 `cloud.enabled` 時以 agent token proxy 寫入，雲端 SoT）
+- 其餘 session 端點（snapshot、trades list…）：**只認** session
 
-兩個方向都要有測試（`test_agent_auth.py`）。理由是權責分離：瀏覽器那邊是唯讀
-的檢視者，agent 才是唯一的寫入者，任一邊的憑證被偷走都不該順便獲得另一邊的
-能力。
-
-實作上這是自然成立的 —— agent 端點只依賴 `require_agent`（讀 Authorization
-標頭），session 端點只依賴 `auth.current_user`（讀 cookie），兩者沒有交集。
-但「自然成立」會被一次不小心的改動破壞，所以要測。
+兩個方向都要有測試（`test_agent_auth.py` / `test_writes.py` / `test_trades.py`）。
+持倉 SoT 在雲端之後，本機與瀏覽器都是寫入者，所以寫入端點必須同時接受
+agent token；agent 專用推送／拉取仍只認 token，避免 cookie 被偷後能改
+heartbeat 狀態語意以外的 agent 通道。
 """
 
 from __future__ import annotations
@@ -37,6 +36,14 @@ def _bearer(request: Request) -> str:
     return token.strip()
 
 
+def _agent_token_ok(token: str, cfg: Settings) -> bool:
+    if not token or not cfg.agent_token_hash:
+        return False
+    given = hashlib.sha256(token.encode()).hexdigest()
+    # compare_digest：比對耗時不隨「前面對了幾個字元」變化
+    return secrets.compare_digest(given, cfg.agent_token_hash)
+
+
 async def require_agent(
     request: Request,
     session: AsyncSession = Depends(get_session),
@@ -52,12 +59,7 @@ async def require_agent(
     # 設定缺失時也走同一條拒絕路徑。理論上 lifespan 的 missing() 會讓服務
     # 根本啟動不了，這裡是萬一那道檢查被繞過時的退路 —— 空 hash 不能變成
     # 「任何 token 都通過」。
-    if not token or not cfg.agent_token_hash:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "未授權")
-
-    given = hashlib.sha256(token.encode()).hexdigest()
-    # compare_digest：比對耗時不隨「前面對了幾個字元」變化
-    if not secrets.compare_digest(given, cfg.agent_token_hash):
+    if not _agent_token_ok(token, cfg):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "未授權")
 
     # token 是全域的一把，所以 user 是設定裡那個白名單 email。
@@ -66,3 +68,21 @@ async def require_agent(
     user = await auth.get_or_create_user(session, cfg.allowed_email)
     await session.commit()
     return user
+
+
+async def require_session_or_agent(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    cfg: Settings = Depends(get_settings),
+) -> User:
+    """持倉／交易寫入用：session cookie 或 agent Bearer 擇一。
+
+    本機 App 沒有 Google session，只有 config.ini 的 agent_token；
+    遠端瀏覽器只有 session。兩邊都要能記帳／改持倉。
+    """
+    token = _bearer(request)
+    if _agent_token_ok(token, cfg):
+        user = await auth.get_or_create_user(session, cfg.allowed_email)
+        await session.commit()
+        return user
+    return await auth.current_user(request, session, cfg)

@@ -63,7 +63,8 @@ class WritesEndpointTest(unittest.TestCase):
             401,
         )
 
-    def test_agent_token_cannot_write(self) -> None:
+    def test_agent_token_can_write(self) -> None:
+        """本機 proxy 用 agent token 寫入；必須與 session 同等可寫。"""
         r = self.client.post(
             "/api/stocks",
             headers=AGENT_HEADERS,
@@ -75,7 +76,9 @@ class WritesEndpointTest(unittest.TestCase):
                 "lots": [{"shares": 1000, "cost": 500, "broker": "fubon"}],
             },
         )
-        self.assertEqual(r.status_code, 401)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["version"], 2)
+        self.assertEqual(len(r.json()["stocks"]), 1)
 
     # ── stocks ────────────────────────────────────────────────────────
 
@@ -535,13 +538,16 @@ class WritesEndpointTest(unittest.TestCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("stocks", r.json().get("detail", ""))
 
-    def test_apply_agent_token_cannot_write(self) -> None:
+    def test_apply_agent_token_can_write(self) -> None:
+        """本機 sync apply proxy 走 agent token → /api/portfolio/apply。"""
         r = self.client.post(
             "/api/portfolio/apply",
             headers=AGENT_HEADERS,
             json={"version": 1, "stocks": []},
         )
-        self.assertEqual(r.status_code, 401)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["version"], 2)
+        self.assertEqual(r.json()["stocks"], [])
 
     # ── helpers ───────────────────────────────────────────────────────
 

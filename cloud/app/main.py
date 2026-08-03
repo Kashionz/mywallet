@@ -181,7 +181,8 @@ async def broker_options(_: User = Depends(auth.current_user)) -> dict[str, Any]
 
 # ── 交易紀錄 ────────────────────────────────────────────────────────────
 #
-# session 認證（agent token 進不來）。
+# GET / preview：只認 session（瀏覽器）。
+# POST record / DELETE：session **或** agent token（本機 proxy 用 agent）。
 # POST record 必帶 version；衝突 409；成功改持倉並 bump version。
 # DELETE **不**還原持倉、**不** bump portfolio.version。
 # preview 不寫庫。
@@ -213,7 +214,7 @@ async def preview_trade(
 @app.post("/api/trades")
 async def create_trade(
     body: dict[str, Any] = Body(...),
-    user: User = Depends(auth.current_user),
+    user: User = Depends(agent_auth.require_session_or_agent),
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     """記一筆買進或賣出，並同步扣加持倉。body 必須帶當前 portfolio.version。"""
@@ -230,7 +231,7 @@ async def create_trade(
 @app.delete("/api/trades/{trade_id}")
 async def remove_trade(
     trade_id: str,
-    user: User = Depends(auth.current_user),
+    user: User = Depends(agent_auth.require_session_or_agent),
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     """只刪紀錄，持倉不動 —— 理由見本機 trades.delete()。"""
@@ -242,8 +243,9 @@ async def remove_trade(
 
 # ── 持股／現金／目標（寫入） ────────────────────────────────────────────
 #
-# session 認證。每筆 mutation 必帶 version；衝突 409；成功回完整 snapshot。
+# session **或** agent token。每筆 mutation 必帶 version；衝突 409；成功回完整 snapshot。
 # 形狀對齊本機 stocks / cash / targets CRUD，多一個樂觀鎖。
+# 本機 cloud.enabled 時以 agent token proxy 進來。
 
 
 def _write_errors(exc: Exception) -> HTTPException:
@@ -261,7 +263,7 @@ def _write_errors(exc: Exception) -> HTTPException:
 @app.post("/api/targets")
 async def set_targets(
     body: dict[str, Any] = Body(...),
-    user: User = Depends(auth.current_user),
+    user: User = Depends(agent_auth.require_session_or_agent),
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     try:
@@ -273,7 +275,7 @@ async def set_targets(
 @app.post("/api/stocks")
 async def create_stock(
     body: dict[str, Any] = Body(...),
-    user: User = Depends(auth.current_user),
+    user: User = Depends(agent_auth.require_session_or_agent),
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     try:
@@ -291,7 +293,7 @@ async def create_stock(
 async def update_stock(
     stock_id: str,
     body: dict[str, Any] = Body(...),
-    user: User = Depends(auth.current_user),
+    user: User = Depends(agent_auth.require_session_or_agent),
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     try:
@@ -309,7 +311,7 @@ async def update_stock(
 async def delete_stock(
     stock_id: str,
     body: dict[str, Any] = Body(...),
-    user: User = Depends(auth.current_user),
+    user: User = Depends(agent_auth.require_session_or_agent),
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     try:
@@ -321,7 +323,7 @@ async def delete_stock(
 @app.post("/api/cash")
 async def create_cash(
     body: dict[str, Any] = Body(...),
-    user: User = Depends(auth.current_user),
+    user: User = Depends(agent_auth.require_session_or_agent),
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     try:
@@ -339,7 +341,7 @@ async def create_cash(
 async def update_cash(
     cash_id: str,
     body: dict[str, Any] = Body(...),
-    user: User = Depends(auth.current_user),
+    user: User = Depends(agent_auth.require_session_or_agent),
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     try:
@@ -357,7 +359,7 @@ async def update_cash(
 async def delete_cash(
     cash_id: str,
     body: dict[str, Any] = Body(...),
-    user: User = Depends(auth.current_user),
+    user: User = Depends(agent_auth.require_session_or_agent),
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     try:
@@ -369,7 +371,7 @@ async def delete_cash(
 @app.post("/api/portfolio/apply")
 async def apply_portfolio(
     body: dict[str, Any] = Body(...),
-    user: User = Depends(auth.current_user),
+    user: User = Depends(agent_auth.require_session_or_agent),
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     """本機 sync apply 算完後的整包持倉寫入。cash 可選；沒送則現金不動。"""
@@ -386,7 +388,7 @@ async def apply_portfolio(
 # ── agent 推送 ──────────────────────────────────────────────────────────
 #
 # 這一段全部只認 agent token（Authorization: Bearer），瀏覽器的 session 進不
-# 來；反過來上面那些端點只認 session，agent token 也進不去。兩個方向都有測試。
+# 來。持倉寫入見上面 require_session_or_agent（本機 proxy + 瀏覽器 session）。
 #
 # agent 分兩層推送，理由見 docs/cloud-stage-2-4-plan.md：
 #   心跳  每 30 秒，獨立 timer，完全不碰券商 → 回答「本機還活著嗎」

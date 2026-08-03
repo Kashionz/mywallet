@@ -48,30 +48,31 @@ class TradesEndpointTest(unittest.TestCase):
         self.login()
         self.assertEqual(self.client.delete("/api/trades/trd-nope").status_code, 404)
 
-    def test_agent_token_cannot_list_or_delete(self) -> None:
-        """權限矩陣：agent token 只能打 /api/agent/*。"""
+    def test_agent_token_list_still_session_only_but_write_ok(self) -> None:
+        """GET 仍只認 session；POST/DELETE 接受 agent（本機 proxy）。"""
         self.assertEqual(
             self.client.get("/api/trades", headers=AGENT_HEADERS).status_code, 401
         )
+        # 缺列 → 404（已通過 auth），不是 401
         self.assertEqual(
             self.client.delete("/api/trades/trd-x", headers=AGENT_HEADERS).status_code,
-            401,
+            404,
         )
-        self.assertEqual(
-            self.client.post(
-                "/api/trades",
-                headers=AGENT_HEADERS,
-                json={
-                    "version": 1,
-                    "side": "buy",
-                    "symbol": "2330",
-                    "shares": 1,
-                    "price": 1,
-                    "date": "2026-08-01",
-                },
-            ).status_code,
-            401,
+        r = self.client.post(
+            "/api/trades",
+            headers=AGENT_HEADERS,
+            json={
+                "version": 1,
+                "side": "buy",
+                "symbol": "2330",
+                "shares": 1,
+                "price": 100,
+                "date": "2026-08-01",
+            },
         )
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["version"], 2)
+        self.assertIn("tradeResult", r.json())
 
     def test_list_returns_seeded_row_as_camel_case(self) -> None:
         self.login()

@@ -21,4 +21,9 @@ Task 5: complete (commit db3ba8d — portfolio apply + sync_stocks DRY / delete-
 
 Task 5: complete (commits 07699dd..db3ba8d, review clean)
 
-Task 6: complete (commit 858c477 — agent pull portfolio/trades; push_state market-only)
+Task 6: complete (commit fe187e9 — agent pull portfolio/trades; push_state market-only)
+
+Task 6: complete (commits db3ba8d..fe187e9, review clean)
+Task 6: minor (deferred): last_push_at naming; backup churn on pull
+
+Task 7: complete (commit adc9bdb — local write proxy when cloud enabled; dual auth on cloud write APIs)

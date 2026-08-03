@@ -2,7 +2,7 @@
 
 **Status:** Complete  
 **Branch:** `feat/cloud-trades-sot`  
-**Commit:** `858c477` — `feat: agent pulls portfolio and trades cache from cloud SoT`
+**Commit:** `fe187e9` — `feat: agent pulls portfolio and trades cache from cloud SoT`
 
 ## What shipped
 

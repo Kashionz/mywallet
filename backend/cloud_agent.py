@@ -43,7 +43,7 @@
 
 `POST /api/agent/state` **禁止**夾帶或覆寫 stock / lot / cash。
 `offer()` 只組 `quotes` + `envelope` + `ts`；雲端 `push_state` 也只碰
-`MarketState`。持倉變更走雲端寫入 API（本機 proxy 會在 Task 7 接上）。
+`MarketState`。持倉變更走雲端寫入 API（本機 `main.py` 在 cloud.enabled 時 proxy）。
 
 本機定時 `GET /api/agent/portfolio`，把回傳寫進：
 - `data/portfolio.json`（stocks / cash / targets + version）
@@ -178,6 +178,14 @@ class CloudAgent:
                 # 連續失敗夠久才值得在介面上點紅點
                 "alert": bool(failing and time.time() - failing >= ALERT_AFTER_SECONDS),
             }
+
+    def pull_now(self) -> None:
+        """立刻從雲端拉持倉／交易快取（寫入 proxy 成功後刷新用）。
+
+        不要求背景執行緒已啟動：只要 base/token 有值就能拉。
+        失敗直接往外丟，讓呼叫端決定要不要降級。
+        """
+        self._pull_portfolio()
 
     # ── 背景執行緒 ────────────────────────────────────────────────────
 

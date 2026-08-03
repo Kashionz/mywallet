@@ -4,10 +4,14 @@
 預設監聽 http://127.0.0.1:8756（可在 config.ini 調整）
 
 行情來源：富邦新一代 API 為主，永豐金 Shioaji 為備援。
+
+`cloud.enabled=true` 且 token/base 齊全時：持倉／交易寫入先打雲端（SoT），
+成功後再刷新本機 JSON 快取；`cloud.enabled=false` 時行為與純本機相同。
 """
 
 from __future__ import annotations
 
+import json
 import sys
 import threading
 from contextlib import asynccontextmanager
@@ -23,7 +27,7 @@ import portfolio
 import settings
 import sync
 import trades
-from cloud_agent import AGENT
+from cloud_agent import AGENT, META_PATH
 from fubon_client import resolve_cert_path
 from market_data import MarketDataHub
 from yuanta_client import YuantaClient
@@ -92,6 +96,124 @@ def _rates() -> dict[str, Any]:
     return fx.get_rates(CFG.fallback_jpy_twd, CFG.fallback_usd_twd, CFG.fx_cache_minutes)
 
 
+def _cloud_meta_version() -> int | None:
+    """讀 agent pull 寫下的 data/cloud_meta.json；沒有就 None。"""
+    try:
+        if not META_PATH.exists():
+            return None
+        meta = json.loads(META_PATH.read_text(encoding="utf-8"))
+        if not isinstance(meta, dict) or meta.get("version") is None:
+            return None
+        return int(meta["version"])
+    except (OSError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def _write_cloud_meta_version(version: int) -> None:
+    META_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = META_PATH.with_suffix(".json.tmp")
+    tmp.write_text(
+        json.dumps({"version": int(version)}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    tmp.replace(META_PATH)
+
+
+def _cloud_write_version() -> int:
+    """樂觀鎖要用的 version：優先 cloud_meta，其次 portfolio.json。"""
+    ver = _cloud_meta_version()
+    if ver is not None:
+        return ver
+    try:
+        return int(portfolio.load().get("version") or 1)
+    except (TypeError, ValueError):
+        return 1
+
+
+def _cloud_write(path: str, method: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    """把本機寫入轉送到雲端（Bearer agent token）。
+
+    409 / 4xx 轉成 HTTPException，detail 盡量保留雲端的中文訊息。
+    """
+    import requests
+
+    if not CFG.cloud_ready:
+        raise RuntimeError("雲端未就緒")
+
+    url = CFG.cloud_base_url + path
+    headers = {"Authorization": f"Bearer {CFG.cloud_agent_token}"}
+    method_u = method.upper()
+    try:
+        if method_u == "GET":
+            res = requests.get(url, headers=headers, timeout=20)
+        elif method_u == "DELETE":
+            res = requests.delete(url, headers=headers, json=body if body is not None else {}, timeout=20)
+        elif method_u == "PUT":
+            res = requests.put(url, headers=headers, json=body if body is not None else {}, timeout=20)
+        else:
+            res = requests.post(url, headers=headers, json=body if body is not None else {}, timeout=20)
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"連不上雲端：{exc}") from exc
+
+    detail = ""
+    try:
+        payload = res.json() if res.content else None
+    except Exception:
+        payload = None
+        detail = (res.text or "")[:200]
+
+    if isinstance(payload, dict):
+        raw = payload.get("detail")
+        if isinstance(raw, str):
+            detail = raw
+        elif raw is not None:
+            detail = str(raw)
+
+    if res.status_code == 409:
+        raise HTTPException(
+            status_code=409,
+            detail=detail or "資料已被另一台裝置更新，請重新整理",
+        )
+    if res.status_code == 404:
+        raise HTTPException(status_code=404, detail=detail or "找不到資源")
+    if res.status_code == 400:
+        raise HTTPException(status_code=400, detail=detail or "請求無效")
+    if res.status_code == 401:
+        raise HTTPException(
+            status_code=502,
+            detail=detail or "雲端拒絕了 agent token，請確認 config.ini",
+        )
+    if not res.ok:
+        raise HTTPException(
+            status_code=502,
+            detail=detail or f"雲端回 {res.status_code}",
+        )
+
+    if not isinstance(payload, dict):
+        return {}
+    return payload
+
+
+def _refresh_cache_after_cloud_write(cloud_response: dict[str, Any] | None = None) -> None:
+    """寫入成功後把本機 JSON 快取對齊雲端 SoT。"""
+    try:
+        AGENT.pull_now()
+        return
+    except Exception as exc:  # noqa: BLE001 — 拉失敗時至少保住 version
+        print(f"[mywallet] 寫入後 pull 快取失敗：{exc}")
+
+    if cloud_response and cloud_response.get("version") is not None:
+        try:
+            _write_cloud_meta_version(int(cloud_response["version"]))
+        except (TypeError, ValueError):
+            pass
+
+
+def _snapshot_after_cloud(cloud_response: dict[str, Any] | None = None) -> dict[str, Any]:
+    _refresh_cache_after_cloud_write(cloud_response)
+    return _snapshot()
+
+
 def _snapshot() -> dict[str, Any]:
     data = portfolio.load()
     symbols = sorted({str(s.get("symbol")) for s in data.get("stocks", []) if s.get("symbol")})
@@ -120,6 +242,16 @@ def _snapshot() -> dict[str, Any]:
     # 本機有券商 SDK 所以恆為 True；雲端的 requirements.txt 永遠不會有券商 SDK
     # 所以那邊恆為 False。前端不去猜「我跑在哪」。
     result["capabilities"] = {"brokerActions": True, "edit": True}
+
+    # 雲端樂觀鎖 version：agent pull 寫在 cloud_meta.json；沒有就用 portfolio 檔。
+    meta_ver = _cloud_meta_version()
+    if meta_ver is not None:
+        result["version"] = meta_ver
+    else:
+        try:
+            result["version"] = int(data.get("version") or 1)
+        except (TypeError, ValueError):
+            result["version"] = 1
 
     # 推送搭這裡的便車，一次都不會多打券商。offer() 只把最新結果放進單槽暫存，
     # 實際送出在背景執行緒 —— 雲端慢不能拖慢使用者按下的這一次重新整理。
@@ -403,7 +535,11 @@ def sync_plan(provider: str) -> dict[str, Any]:
 
 @app.post("/api/sync/{provider}/apply")
 def sync_apply(provider: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    """套用選定的代碼。前端要把 plan 拿到的 symbols 傳回來。"""
+    """套用選定的代碼。前端要把 plan 拿到的 symbols 傳回來。
+
+    cloud 就緒時：本機仍算 plan 並先套到本地快取，再把套用後持股
+    POST 到雲端 `/api/portfolio/apply`；雲端失敗則 pull 還原。
+    """
     if provider not in ACCOUNT_PROVIDERS:
         raise HTTPException(status_code=404, detail="未知的券商")
 
@@ -420,6 +556,9 @@ def sync_apply(provider: str, body: dict[str, Any] = Body(...)) -> dict[str, Any
     if not res.get("ok"):
         raise HTTPException(status_code=502, detail=res.get("error") or "查詢庫存失敗")
 
+    # 雲端 SoT：先記下 version，套用後把完整 stocks 送上雲端
+    cloud_ver = _cloud_write_version() if CFG.cloud_ready else None
+
     outcome = sync.apply_plan(
         res.get("positions") or [],
         symbols,
@@ -427,6 +566,27 @@ def sync_apply(provider: str, body: dict[str, Any] = Body(...)) -> dict[str, Any
         import_dividends=bool(body.get("importDividends")),
         remove_symbols=remove_symbols,
     )
+
+    if CFG.cloud_ready:
+        post = portfolio.load()
+        try:
+            cloud_res = _cloud_write(
+                "/api/portfolio/apply",
+                "POST",
+                {
+                    "version": cloud_ver,
+                    "stocks": post.get("stocks") or [],
+                },
+            )
+        except HTTPException:
+            # 雲端沒寫成功：把本地快取拉回 SoT，避免本機單方面漂移
+            try:
+                AGENT.pull_now()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[mywallet] sync apply 失敗後 pull 還原也失敗：{exc}")
+            raise
+        _refresh_cache_after_cloud_write(cloud_res)
+
     HUB.clear_cache()
     snap = _snapshot()
     snap["syncResult"] = outcome
@@ -472,6 +632,11 @@ def holdings() -> dict[str, Any]:
 @app.post("/api/targets")
 def set_targets(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     """設定目標配置比例。兩者皆 0 視為關閉再平衡建議。"""
+    if CFG.cloud_ready:
+        payload = {**body, "version": _cloud_write_version()}
+        cloud_res = _cloud_write("/api/targets", "POST", payload)
+        return _snapshot_after_cloud(cloud_res)
+
     targets = portfolio.normalize_targets(body)
     portfolio.mutate(lambda d: d.__setitem__("targets", targets))
     return _snapshot()
@@ -484,6 +649,12 @@ def set_targets(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
 @app.post("/api/stocks")
 def create_stock(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        payload = {**body, "version": _cloud_write_version()}
+        cloud_res = _cloud_write("/api/stocks", "POST", payload)
+        HUB.clear_cache()
+        return _snapshot_after_cloud(cloud_res)
+
     item = portfolio.normalize_stock(body)
     if not item["symbol"]:
         raise HTTPException(status_code=400, detail="股票代碼不可空白")
@@ -493,6 +664,12 @@ def create_stock(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
 @app.put("/api/stocks/{stock_id}")
 def update_stock(stock_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        payload = {**body, "version": _cloud_write_version()}
+        cloud_res = _cloud_write(f"/api/stocks/{stock_id}", "PUT", payload)
+        HUB.clear_cache()
+        return _snapshot_after_cloud(cloud_res)
+
     item = portfolio.normalize_stock(body, existing_id=stock_id)
     if not item["symbol"]:
         raise HTTPException(status_code=400, detail="股票代碼不可空白")
@@ -515,6 +692,15 @@ def update_stock(stock_id: str, body: dict[str, Any] = Body(...)) -> dict[str, A
 
 @app.delete("/api/stocks/{stock_id}")
 def delete_stock(stock_id: str) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        cloud_res = _cloud_write(
+            f"/api/stocks/{stock_id}",
+            "DELETE",
+            {"version": _cloud_write_version()},
+        )
+        HUB.clear_cache()
+        return _snapshot_after_cloud(cloud_res)
+
     portfolio.mutate(
         lambda d: d.__setitem__("stocks", [s for s in d["stocks"] if s.get("id") != stock_id])
     )
@@ -528,6 +714,11 @@ def delete_stock(stock_id: str) -> dict[str, Any]:
 
 @app.post("/api/cash")
 def create_cash(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        payload = {**body, "version": _cloud_write_version()}
+        cloud_res = _cloud_write("/api/cash", "POST", payload)
+        return _snapshot_after_cloud(cloud_res)
+
     item = portfolio.normalize_cash(body)
     if not item["institution"]:
         raise HTTPException(status_code=400, detail="帳戶名稱不可空白")
@@ -537,6 +728,11 @@ def create_cash(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
 @app.put("/api/cash/{cash_id}")
 def update_cash(cash_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        payload = {**body, "version": _cloud_write_version()}
+        cloud_res = _cloud_write(f"/api/cash/{cash_id}", "PUT", payload)
+        return _snapshot_after_cloud(cloud_res)
+
     item = portfolio.normalize_cash(body, existing_id=cash_id)
     found = {"hit": False}
 
@@ -555,6 +751,14 @@ def update_cash(cash_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any
 
 @app.delete("/api/cash/{cash_id}")
 def delete_cash(cash_id: str) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        cloud_res = _cloud_write(
+            f"/api/cash/{cash_id}",
+            "DELETE",
+            {"version": _cloud_write_version()},
+        )
+        return _snapshot_after_cloud(cloud_res)
+
     portfolio.mutate(
         lambda d: d.__setitem__("cash", [c for c in d["cash"] if c.get("id") != cash_id])
     )
@@ -573,7 +777,10 @@ def list_trades(limit: int = 0, symbol: str = "") -> dict[str, Any]:
 
 @app.post("/api/trades/preview")
 def preview_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    """表單的即時試算。費率取自 config.ini，所以計算只實作在後端一次。"""
+    """表單的即時試算。費率取自 config.ini，所以計算只實作在後端一次。
+
+    cloud 模式下也走本機（本機持倉快取 + CFG 費率），延遲較低；真正寫入才 proxy。
+    """
     try:
         return trades.preview(body, fee_discount=CFG.fee_discount, min_fee=CFG.min_fee)
     except trades.TradeError as exc:
@@ -583,6 +790,16 @@ def preview_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 @app.post("/api/trades")
 def create_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     """記一筆買進或賣出，並同步扣加持倉。"""
+    if CFG.cloud_ready:
+        payload = {**body, "version": _cloud_write_version()}
+        cloud_res = _cloud_write("/api/trades", "POST", payload)
+        trade_result = cloud_res.get("tradeResult")
+        HUB.clear_cache()  # 新代碼要重抓報價與名稱
+        snapshot = _snapshot_after_cloud(cloud_res)
+        if trade_result is not None:
+            snapshot["tradeResult"] = trade_result
+        return snapshot
+
     try:
         outcome = trades.record(body, fee_discount=CFG.fee_discount, min_fee=CFG.min_fee)
     except trades.TradeError as exc:
@@ -597,6 +814,20 @@ def create_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 @app.delete("/api/trades/{trade_id}")
 def remove_trade(trade_id: str) -> dict[str, Any]:
     """只刪紀錄，持倉不動 —— 理由見 trades.delete() 的說明。"""
+    if CFG.cloud_ready:
+        cloud_res = _cloud_write(f"/api/trades/{trade_id}", "DELETE", None)
+        # DELETE 不 bump version、不改持倉；仍 pull 一次讓 trades.jsonl 對齊
+        try:
+            AGENT.pull_now()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[mywallet] 刪交易後 pull 失敗：{exc}")
+            # 降級：至少從本機快取拿掉那一筆
+            try:
+                trades.delete(trade_id)
+            except trades.TradeError:
+                pass
+        return cloud_res if cloud_res else {"ok": True, "removed": trade_id}
+
     try:
         return trades.delete(trade_id)
     except trades.TradeError as exc:
