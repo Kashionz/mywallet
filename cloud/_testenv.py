@@ -27,8 +27,12 @@ from pathlib import Path
 # `import market_data`，本機測試照樣全綠，要到部署那一刻容器才炸。
 # `test_snapshot.py` 的 import 白名單斷言就是為了補上這個缺口。
 _BACKEND = Path(__file__).resolve().parent.parent / "backend"
+# append，不要 insert(0)：後者會讓 unittest 在載入 `test_trades` 時先找到
+# backend/test_trades.py，整包雲端 suite 就永遠跑不到 cloud/test_trades.py。
+# cwd（cloud/）仍在 path 最前，測試模組名稱不會被 backend 蓋掉；
+# portfolio / fees / brokers 只在 backend/，append 一樣找得到。
 if str(_BACKEND) not in sys.path:
-    sys.path.insert(0, str(_BACKEND))
+    sys.path.append(str(_BACKEND))
 
 OWNER_EMAIL = "owner@example.com"
 AGENT_TOKEN = "test-agent-token-not-used-in-production"

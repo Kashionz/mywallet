@@ -206,3 +206,43 @@ class Job(Base):
     )
     started_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+
+class Trade(Base):
+    """一筆已記錄的交易。對齊本機 `trades.jsonl` 一列。
+
+    API 層 camelCase（見 `trade_store.trade_to_dict`），資料表 snake_case。
+    `stock_id` / `lot_id` 只是記錄當下的指向，之後 lot 可能被收合 —— 僅稽核，
+    不是 FK（lot 刪掉時 trade 還要在）。
+    `cost_basis` / `realized` 只有賣出才有值，是**記錄當下**那批的成本，之後不重算。
+    """
+
+    __tablename__ = "trade"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    ts: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    # 交易日由客戶端／本機傳入，雲端不用 date.today() 猜（容器是 UTC）
+    date: Mapped[date] = mapped_column(sa.Date, nullable=False)
+    side: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    symbol: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    name: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    shares: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
+    price: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
+    amount: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
+    fee: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
+    tax: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
+    net: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
+    broker: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    stock_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    lot_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    cost_basis: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
+    realized: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
+
+    __table_args__ = (
+        sa.Index("ix_trade_user_date", "user_id", "date"),
+        sa.Index("ix_trade_user_symbol", "user_id", "symbol"),
+    )

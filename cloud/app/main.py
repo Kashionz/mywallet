@@ -26,6 +26,7 @@ import brokers  # /srv/shared/brokers.py，與本機同一份
 
 from . import agent_auth, agent_store, auth, db
 from . import snapshot as snapshot_api
+from . import trade_store
 from .config import Settings, get_settings
 from .models import User
 
@@ -176,6 +177,36 @@ async def broker_options(_: User = Depends(auth.current_user)) -> dict[str, Any]
             for c in brokers.SUGGESTIONS
         ]
     }
+
+
+# ── 交易紀錄 ────────────────────────────────────────────────────────────
+#
+# session 認證（agent token 進不來）。這一輪只有 list / delete；
+# record / preview 與持倉變動在 Task 3。
+# DELETE **不**還原持倉、**不** bump portfolio.version。
+
+
+@app.get("/api/trades")
+async def list_trades(
+    limit: int = 0,
+    symbol: str = "",
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    return await trade_store.load(session, user.id, limit=limit, symbol=symbol)
+
+
+@app.delete("/api/trades/{trade_id}")
+async def remove_trade(
+    trade_id: str,
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """只刪紀錄，持倉不動 —— 理由見本機 trades.delete()。"""
+    try:
+        return await trade_store.delete(session, user.id, trade_id)
+    except trade_store.TradeNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 
 # ── agent 推送 ──────────────────────────────────────────────────────────
