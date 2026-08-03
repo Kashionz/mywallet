@@ -35,3 +35,7 @@ cloud/.fly/
 !backend/config.example.ini
 !backend/data/portfolio.example.json
 !cloud/.env.example
+
+# SDD / agent scratch
+.superpowers/
+
