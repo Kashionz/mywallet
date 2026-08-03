@@ -11,9 +11,9 @@
 fixture 走的是**真正的遷移路徑**（`POST /api/agent/import`），不是另外造一份
 資料 —— 否則測到的就不是實際會發生的事。
 
-另外釘住一個本機測不到、只會在部署那一刻炸的東西：`portfolio.py` 的 import
-白名單。容器裡只有 `portfolio` / `fees` / `brokers` 三個檔案，本機 `sys.path`
-卻什麼都找得到。
+另外釘住一個本機測不到、只會在部署那一刻炸的東西：共用模組的 import
+白名單。容器裡只有 `portfolio` / `fees` / `brokers` / `trade_logic` 四個檔案，
+本機 `sys.path` 卻什麼都找得到。
 """
 
 from __future__ import annotations
@@ -72,12 +72,12 @@ def find_decimals(node, path="") -> list[str]:
 
 
 class SharedModuleTest(unittest.TestCase):
-    """容器裡只有三個檔案，本機卻什麼都找得到 —— 這道斷言補上那個缺口。"""
+    """容器裡只有四個共用檔案，本機卻什麼都找得到 —— 這道斷言補上那個缺口。"""
 
-    # portfolio.py 在容器裡能用到的東西：標準函式庫 + 另外兩個共用模組
+    # 共用模組在容器裡能用到的東西：標準函式庫 + 彼此
     ALLOWED = {
         "json", "shutil", "threading", "time", "uuid", "pathlib", "typing",
-        "__future__", "brokers", "fees",
+        "datetime", "__future__", "brokers", "fees", "trade_logic",
     }
 
     def test_portfolio_imports_nothing_outside_the_container(self) -> None:
@@ -97,8 +97,8 @@ class SharedModuleTest(unittest.TestCase):
             "會在啟動時炸。要嘛把它拿掉，要嘛把那個檔案也加進 Dockerfile 的 COPY 與這份白名單。",
         )
 
-    def test_fees_and_brokers_are_self_contained(self) -> None:
-        for name in ("fees", "brokers"):
+    def test_shared_modules_are_self_contained(self) -> None:
+        for name in ("fees", "brokers", "trade_logic"):
             source = (REPO / "backend" / f"{name}.py").read_text("utf-8")
             found = set()
             for node in ast.walk(ast.parse(source)):
@@ -220,6 +220,7 @@ class SnapshotShapeTest(unittest.TestCase):
         self.assertEqual(body["fx"]["source"], "online")
         self.assertEqual(body["fees"]["discount"], 0.35)
         self.assertFalse(body["capabilities"]["brokerActions"])
+        self.assertTrue(body["capabilities"]["edit"])
 
     def test_envelope_passes_through_unknown_keys(self) -> None:
         """本機哪天在 _snapshot() 多疊一個 key，雲端要自動就有。"""

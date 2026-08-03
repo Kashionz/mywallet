@@ -1,27 +1,40 @@
-"""雲端交易紀錄的讀刪（Task 2）。
+"""雲端交易紀錄：list / preview / record / delete。
 
-`POST` 寫入與持倉變動在 Task 3；這裡只負責：
 - ORM ↔ API camelCase 映射（對齊 `src/types.ts` 的 `Trade`）
 - `GET` 列表 + summary（新的在前；summary 在 limit 截斷前算）
+- `POST` preview：試算，**不寫庫**
+- `POST` record：樂觀鎖 version → `trade_logic.apply_to_data` → 持久化持倉
+  → 插入 trade → bump version → 回完整 snapshot + `tradeResult`
 - `DELETE` 只刪列，**不還原持倉、不 bump portfolio.version**
 
-本階段**不** import `trade_logic`（容器還沒 COPY 它；Task 3 才接）。
-summary 的規則與本機 `trade_logic.summarize` 對齊，避免兩邊數字分岔。
+規則在共用的 `trade_logic`（容器 `/srv/shared/`，本機測試走 `backend/`）。
 """
 
 from __future__ import annotations
 
+import uuid
 from datetime import date, datetime, timezone
 from typing import Any
 
+import trade_logic
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from .models import Trade
+from . import snapshot as snapshot_api
+from .models import Lot, MarketState, Portfolio, Stock, Trade
 
 
 class TradeNotFound(LookupError):
     """找不到這筆交易紀錄。端點轉 404。"""
+
+
+class VersionConflict(Exception):
+    """樂觀鎖失敗。端點轉 409。"""
+
+
+class MissingVersion(ValueError):
+    """POST record 沒帶 version。端點轉 400。"""
 
 
 def _f(value: Any) -> float:
@@ -33,6 +46,11 @@ def _aware(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _new_id(prefix: str) -> str:
+    """與本機 `portfolio.new_id` 同風格：`{prefix}-{8 hex}`。"""
+    return f"{prefix}-{uuid.uuid4().hex[:8]}"
 
 
 def trade_to_dict(row: Trade) -> dict[str, Any]:
@@ -60,46 +78,6 @@ def trade_to_dict(row: Trade) -> dict[str, Any]:
     }
 
 
-def _summarize(rows: list[dict[str, Any]], *, year: str | None = None) -> dict[str, Any]:
-    """與 `trade_logic.summarize` 同形狀；Task 3 可改呼叫共用模組。"""
-    this_year = year if year is not None else str(date.today().year)
-    realized = 0.0
-    realized_ytd = 0.0
-    buy_amount = 0.0
-    sell_amount = 0.0
-    fee_total = 0.0
-    tax_total = 0.0
-    buys = 0
-    sells = 0
-
-    for r in rows:
-        fee_total += _f(r.get("fee"))
-        tax_total += _f(r.get("tax"))
-        if r.get("side") == "buy":
-            buys += 1
-            buy_amount += _f(r.get("amount"))
-            continue
-        sells += 1
-        sell_amount += _f(r.get("amount"))
-        if isinstance(r.get("realized"), (int, float)):
-            realized += float(r["realized"])
-            if str(r.get("date", "")).startswith(this_year):
-                realized_ytd += float(r["realized"])
-
-    return {
-        "count": len(rows),
-        "buys": buys,
-        "sells": sells,
-        "buyAmount": round(buy_amount, 2),
-        "sellAmount": round(sell_amount, 2),
-        "feeTotal": round(fee_total, 2),
-        "taxTotal": round(tax_total, 2),
-        "realized": round(realized, 2),
-        "realizedYtd": round(realized_ytd, 2),
-        "year": this_year,
-    }
-
-
 async def load(
     session: AsyncSession,
     user_id: int,
@@ -117,7 +95,7 @@ async def load(
 
     rows = (await session.execute(q)).scalars().all()
     trades = [trade_to_dict(r) for r in rows]
-    summary = _summarize(trades)
+    summary = trade_logic.summarize(trades)
     if limit and limit > 0:
         trades = trades[:limit]
     return {"trades": trades, "summary": summary}
@@ -138,3 +116,214 @@ async def delete(
     await session.delete(row)
     await session.commit()
     return {"ok": True, "removed": trade_id}
+
+
+# ── 費率 ─────────────────────────────────────────────────────────────────
+
+
+async def _fee_params(session: AsyncSession, user_id: int) -> tuple[float, float]:
+    """從 market_state.envelope['fees'] 取；沒有就用本機預設 1.0 / 20。"""
+    state = await session.get(MarketState, user_id)
+    env = (state.envelope if state else None) or {}
+    fees = env.get("fees") or {}
+    discount = float(fees.get("discount") if fees.get("discount") is not None else 1.0)
+    min_fee = float(fees.get("minFee") if fees.get("minFee") is not None else 20.0)
+    return discount, min_fee
+
+
+# ── 試算 ─────────────────────────────────────────────────────────────────
+
+
+async def preview(
+    session: AsyncSession,
+    user_id: int,
+    body: dict[str, Any],
+) -> dict[str, Any]:
+    """表單即時試算。**不寫入任何東西。**"""
+    data = await snapshot_api.load_data(session, user_id)
+    discount, min_fee = await _fee_params(session, user_id)
+    return trade_logic.preview_from_data(data, body, discount, min_fee)
+
+
+# ── 記帳 ─────────────────────────────────────────────────────────────────
+
+
+async def record(
+    session: AsyncSession,
+    user_id: int,
+    body: dict[str, Any],
+) -> dict[str, Any]:
+    """記一筆交易：樂觀鎖 → 改持倉 → 寫 trade → bump version → 完整 snapshot。
+
+    回傳形狀對齊本機 `POST /api/trades`：snapshot 上再疊 `tradeResult`。
+    """
+    if "version" not in body or body.get("version") is None:
+        raise MissingVersion("缺少 version，請重新整理後再送")
+
+    try:
+        client_version = int(body["version"])
+    except (TypeError, ValueError) as exc:
+        raise MissingVersion("version 必須是整數") from exc
+
+    row = await session.get(Portfolio, user_id)
+    current = int(row.version) if row is not None else 1
+    if client_version != current:
+        raise VersionConflict("資料已被另一台裝置更新，請重新整理")
+
+    if row is None:
+        row = Portfolio(user_id=user_id, version=1)
+        session.add(row)
+        await session.flush()
+
+    data = await snapshot_api.load_data(session, user_id)
+    discount, min_fee = await _fee_params(session, user_id)
+
+    outcome = trade_logic.apply_to_data(
+        data,
+        body,
+        discount,
+        min_fee,
+        new_id=_new_id,
+    )
+
+    await _sync_stocks_from_data(session, user_id, data)
+    await _insert_trade(session, user_id, outcome["trade"])
+
+    row.version = current + 1
+    row.updated_at = datetime.now(timezone.utc)
+
+    await session.commit()
+
+    result = await snapshot_api.build(session, user_id)
+    result["tradeResult"] = {
+        "trade": outcome["trade"],
+        "lotClosed": outcome["lotClosed"],
+        "stockRemoved": outcome["stockRemoved"],
+        "lostDividends": outcome["lostDividends"],
+    }
+    return result
+
+
+async def _sync_stocks_from_data(
+    session: AsyncSession,
+    user_id: int,
+    data: dict[str, Any],
+) -> None:
+    """把 `data["stocks"]` 寫回 DB（新增／更新／刪除）。現金與 targets 不動。
+
+    apply_to_data 已經產出完整 stocks 陣列（含賣光後移除的檔），所以這裡用
+    replace 策略：出現的 upsert，沒出現的刪掉。模式對齊 `agent_store.import_all`
+    的「一次 SELECT → Python 分流」，不用方言相關的 ON CONFLICT。
+    """
+    existing_rows = (
+        (
+            await session.execute(
+                select(Stock)
+                .where(Stock.user_id == user_id)
+                .options(selectinload(Stock.lots))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    existing = {s.id: s for s in existing_rows}
+    existing_lots = {lot.id: lot for s in existing.values() for lot in s.lots}
+
+    seen_stocks: set[str] = set()
+    seen_lots: set[str] = set()
+
+    for order, raw in enumerate(data.get("stocks") or []):
+        if not isinstance(raw, dict):
+            continue
+        sid = str(raw.get("id") or "").strip()
+        symbol = str(raw.get("symbol") or "").strip()
+        if not sid or not symbol:
+            continue
+
+        stock = existing.get(sid)
+        if stock is None:
+            stock = Stock(id=sid, user_id=user_id, symbol=symbol)
+            session.add(stock)
+            existing[sid] = stock
+        seen_stocks.add(sid)
+
+        stock.symbol = symbol
+        stock.name = str(raw.get("name") or "")
+        stock.market = str(raw.get("market") or "TSE")
+        stock.dividends = float(raw.get("dividends") or 0)
+        stock.sort_order = order
+
+        for raw_lot in raw.get("lots") or []:
+            if not isinstance(raw_lot, dict):
+                continue
+            lid = str(raw_lot.get("id") or "").strip()
+            if not lid:
+                continue
+
+            lot = existing_lots.get(lid)
+            if lot is None:
+                lot = Lot(id=lid, stock_id=sid)
+                session.add(lot)
+                existing_lots[lid] = lot
+            seen_lots.add(lid)
+
+            lot.stock_id = sid
+            lot.shares = float(raw_lot.get("shares") or 0)
+            lot.cost = float(raw_lot.get("cost") or 0)
+            lot.broker = str(raw_lot.get("broker") or "")
+            lot.note = str(raw_lot.get("note") or "")
+
+    # 賣光批次／整檔清空：從 DB 拿掉 apply 後已不在 data 裡的列
+    for lid, lot in list(existing_lots.items()):
+        if lid not in seen_lots:
+            await session.delete(lot)
+            existing_lots.pop(lid, None)
+    for sid, stock in list(existing.items()):
+        if sid not in seen_stocks:
+            await session.delete(stock)
+            existing.pop(sid, None)
+
+    await session.flush()
+
+
+async def _insert_trade(
+    session: AsyncSession,
+    user_id: int,
+    trade: dict[str, Any],
+) -> None:
+    """把 apply_to_data 回傳的 trade dict 寫成 ORM 列。"""
+    ts_raw = trade.get("ts")
+    if isinstance(ts_raw, (int, float)):
+        ts = datetime.fromtimestamp(float(ts_raw), tz=timezone.utc)
+    else:
+        ts = datetime.now(timezone.utc)
+
+    day = date.fromisoformat(str(trade.get("date") or date.today().isoformat()))
+
+    session.add(
+        Trade(
+            id=str(trade["id"]),
+            user_id=user_id,
+            ts=ts,
+            date=day,
+            side=str(trade.get("side") or ""),
+            symbol=str(trade.get("symbol") or ""),
+            name=str(trade.get("name") or ""),
+            shares=float(trade.get("shares") or 0),
+            price=float(trade.get("price") or 0),
+            amount=float(trade.get("amount") or 0),
+            fee=float(trade.get("fee") or 0),
+            tax=float(trade.get("tax") or 0),
+            net=float(trade.get("net") or 0),
+            broker=str(trade.get("broker") or ""),
+            note=str(trade.get("note") or ""),
+            stock_id=str(trade.get("stockId") or ""),
+            lot_id=str(trade.get("lotId") or ""),
+            cost_basis=(
+                float(trade["costBasis"]) if trade.get("costBasis") is not None else None
+            ),
+            realized=(
+                float(trade["realized"]) if trade.get("realized") is not None else None
+            ),
+        )
+    )

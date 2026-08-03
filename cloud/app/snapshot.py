@@ -227,12 +227,12 @@ async def build(session, user_id: int, now: datetime | None = None) -> dict[str,
     # 能力由後端宣告，不是前端偵測環境。
     #
     # `brokerActions`：雲端的 requirements.txt 永遠不會有券商 SDK，恆為 False。
-    #   階段 6 若真做指令佇列（遠端下指令、本機執行），這裡翻成 True。
-    # `edit`：這一輪遠端唯讀，雲端沒有任何寫入端點，恆為 False。階段 5 開放
-    #   遠端寫入時翻成 True。
+    #   若真做指令佇列（遠端下指令、本機執行），這裡翻成 True。
+    # `edit`：遠端可記帳／改持倉（帶 portfolio.version 樂觀鎖）。
+    #   券商同步仍只能從本機發出。
     #
-    # **隱藏 UI 不是安全機制** —— 真正的保證是這個服務根本沒有那些端點。
-    result["capabilities"] = {"brokerActions": False, "edit": False}
+    # **隱藏 UI 不是安全機制** —— 沒宣告的能力後端也沒有對應端點。
+    result["capabilities"] = {"brokerActions": False, "edit": True}
 
     return result
 

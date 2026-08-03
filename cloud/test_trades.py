@@ -1,7 +1,10 @@
-"""雲端交易紀錄：list / delete（Task 2，尚無 record / preview）。
+"""雲端交易紀錄：list / preview / record / delete。
 
 形狀對齊本機 `/api/trades` 與 `src/types.ts` 的 `Trade` / `TradesResponse`。
-認證走 session；agent token 進不來。刪除只刪列、不還原持倉、不 bump version。
+認證走 session；agent token 進不來。
+- POST record 必帶 version，衝突 409，成功 bump version 並改持倉
+- DELETE 只刪列、不還原持倉、不 bump version
+- preview 不寫庫
 """
 
 from __future__ import annotations
@@ -54,6 +57,21 @@ class TradesEndpointTest(unittest.TestCase):
             self.client.delete("/api/trades/trd-x", headers=AGENT_HEADERS).status_code,
             401,
         )
+        self.assertEqual(
+            self.client.post(
+                "/api/trades",
+                headers=AGENT_HEADERS,
+                json={
+                    "version": 1,
+                    "side": "buy",
+                    "symbol": "2330",
+                    "shares": 1,
+                    "price": 1,
+                    "date": "2026-08-01",
+                },
+            ).status_code,
+            401,
+        )
 
     def test_list_returns_seeded_row_as_camel_case(self) -> None:
         self.login()
@@ -102,6 +120,120 @@ class TradesEndpointTest(unittest.TestCase):
         body = self.client.get("/api/trades?symbol=0050").json()
         self.assertEqual([t["id"] for t in body["trades"]], ["trd-b"])
         self.assertEqual(body["summary"]["count"], 1)
+
+    # ── Task 3: preview / record + version ─────────────────────────────
+
+    def test_record_buy_requires_version(self) -> None:
+        self.login()
+        r = self.client.post(
+            "/api/trades",
+            json={
+                "side": "buy",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 100,
+                "date": "2026-08-01",
+            },
+        )
+        self.assertIn(r.status_code, (400, 422))
+
+    def test_record_buy_bumps_version_and_lists(self) -> None:
+        self.login()
+        ver = self.client.get("/api/snapshot").json()["version"]
+        r = self.client.post(
+            "/api/trades",
+            json={
+                "version": ver,
+                "side": "buy",
+                "symbol": "0050",
+                "shares": 1000,
+                "price": 100,
+                "date": "2026-08-01",
+                "name": "元大台灣50",
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual(body["version"], ver + 1)
+        self.assertEqual(body["tradeResult"]["trade"]["side"], "buy")
+        # lot.cost 是純成交價，手續費不進成本
+        stock = next(s for s in body["stocks"] if s["symbol"] == "0050")
+        self.assertEqual(stock["lots"][-1]["cost"], 100)
+        # 列表也看得到
+        listed = self.client.get("/api/trades").json()
+        self.assertEqual(listed["summary"]["count"], 1)
+        self.assertEqual(listed["trades"][0]["symbol"], "0050")
+
+    def test_record_version_conflict_409(self) -> None:
+        self.login()
+        r = self.client.post(
+            "/api/trades",
+            json={
+                "version": 999999,
+                "side": "buy",
+                "symbol": "2330",
+                "shares": 1,
+                "price": 1,
+                "date": "2026-08-01",
+            },
+        )
+        self.assertEqual(r.status_code, 409)
+        detail = r.json().get("detail", "")
+        self.assertIn("重新整理", detail)
+
+    def test_preview_does_not_write(self) -> None:
+        self.login()
+        before = self.client.get("/api/trades").json()["summary"]["count"]
+        r = self.client.post(
+            "/api/trades/preview",
+            json={
+                "side": "buy",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 100,
+                "date": "2026-08-01",
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["side"], "buy")
+        self.assertIn("fee", r.json())
+        after = self.client.get("/api/trades").json()["summary"]["count"]
+        self.assertEqual(before, after)
+        # 持倉也不該被改
+        self.assertEqual(self.client.get("/api/snapshot").json()["stocks"], [])
+
+    def test_delete_does_not_revert_holdings(self) -> None:
+        """刪紀錄只刪列：持倉股數與 version 都不動。"""
+        self.login()
+        ver = self.client.get("/api/snapshot").json()["version"]
+        r = self.client.post(
+            "/api/trades",
+            json={
+                "version": ver,
+                "side": "buy",
+                "symbol": "0050",
+                "shares": 1000,
+                "price": 100,
+                "date": "2026-08-01",
+                "name": "元大台灣50",
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        trade_id = body["tradeResult"]["trade"]["id"]
+        stock = next(s for s in body["stocks"] if s["symbol"] == "0050")
+        shares_before = sum(float(lot["shares"]) for lot in stock["lots"])
+        version_after_record = body["version"]
+
+        dr = self.client.delete(f"/api/trades/{trade_id}")
+        self.assertEqual(dr.status_code, 200, dr.text)
+
+        snap = self.client.get("/api/snapshot").json()
+        stock_after = next(s for s in snap["stocks"] if s["symbol"] == "0050")
+        shares_after = sum(float(lot["shares"]) for lot in stock_after["lots"])
+        self.assertEqual(shares_before, shares_after)
+        self.assertEqual(snap["version"], version_after_record)
+        self.assertEqual(self.client.get("/api/trades").json()["trades"], [])
 
     async def _user_id(self) -> int:
         async with db.session_factory()() as s:

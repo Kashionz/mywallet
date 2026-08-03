@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.sessions import SessionMiddleware
 
 import brokers  # /srv/shared/brokers.py，與本機同一份
+import trade_logic  # /srv/shared/trade_logic.py，與本機同一份
 
 from . import agent_auth, agent_store, auth, db
 from . import snapshot as snapshot_api
@@ -144,11 +145,10 @@ async def me(
     }
 
 
-# ── 唯讀檢視 ────────────────────────────────────────────────────────────
+# ── 快照與唯讀 ──────────────────────────────────────────────────────────
 #
-# 這一段全部走 session（agent token 進不來），而且**只有讀**。這一輪遠端不能
-# 編輯任何東西 —— 寫入 API 與樂觀鎖是階段 5，先把資料流打通再開寫入口，
-# 衝突處理才有東西可測。
+# 這一段全部走 session（agent token 進不來）。snapshot / history / brokers
+# 是讀；交易紀錄的寫入見下方「交易紀錄」。
 
 
 @app.get("/api/snapshot")
@@ -181,9 +181,10 @@ async def broker_options(_: User = Depends(auth.current_user)) -> dict[str, Any]
 
 # ── 交易紀錄 ────────────────────────────────────────────────────────────
 #
-# session 認證（agent token 進不來）。這一輪只有 list / delete；
-# record / preview 與持倉變動在 Task 3。
+# session 認證（agent token 進不來）。
+# POST record 必帶 version；衝突 409；成功改持倉並 bump version。
 # DELETE **不**還原持倉、**不** bump portfolio.version。
+# preview 不寫庫。
 
 
 @app.get("/api/trades")
@@ -194,6 +195,36 @@ async def list_trades(
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     return await trade_store.load(session, user.id, limit=limit, symbol=symbol)
+
+
+@app.post("/api/trades/preview")
+async def preview_trade(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """表單即時試算。費率取自 agent 推上的 envelope，沒有就用預設。"""
+    try:
+        return await trade_store.preview(session, user.id, body)
+    except trade_logic.TradeError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.post("/api/trades")
+async def create_trade(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """記一筆買進或賣出，並同步扣加持倉。body 必須帶當前 portfolio.version。"""
+    try:
+        return await trade_store.record(session, user.id, body)
+    except trade_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except trade_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except trade_logic.TradeError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
 
 @app.delete("/api/trades/{trade_id}")
