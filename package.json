@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "app": "tauri dev",
+    "app:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File stop-app.ps1",
+    "app:fresh": "npm run app:stop && npm run app",
     "app:build": "tauri build"
   },
   "dependencies": {
