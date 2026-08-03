@@ -137,6 +137,15 @@ export default function App() {
     if (page === 'trades' && hasSnap) void pullTrades();
   }, [page, pullTrades, hasSnap]);
 
+  // 雲端沒有交易紀錄：導覽會藏起來，若 localStorage 還記著 trades 就導回總覽，
+  // 不要讓人卡在一頁只顯示錯誤的畫面。
+  useEffect(() => {
+    if (hasSnap && !canEdit && page === 'trades') {
+      setPage('overview');
+      savePage('overview');
+    }
+  }, [hasSnap, canEdit, page]);
+
   const goto = (next: Page) => {
     setPage(next);
     savePage(next);
@@ -277,6 +286,7 @@ export default function App() {
         onSettings={canBroker ? () => setModal({ kind: 'settings' }) : undefined}
         alert={cloudAlert}
         counts={{ stocks: snap?.stocks.length ?? 0, cash: snap?.cash.length ?? 0 }}
+        hidePages={canEdit ? [] : ['trades']}
       />
 
       <main className="scroll">
@@ -553,7 +563,9 @@ export default function App() {
             </div>
 
             {tradeNotice && <div className="notice info">{tradeNotice}</div>}
-            {tradesErr && <div className="notice err">{tradesErr}</div>}
+            {tradesErr && (
+              <div className={`notice ${canEdit ? 'err' : 'info'}`}>{tradesErr}</div>
+            )}
 
             <TradesTable
               rows={trades?.trades ?? []}

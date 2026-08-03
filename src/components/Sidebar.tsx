@@ -39,6 +39,11 @@ interface Props {
    */
   alert?: boolean;
   counts: { stocks: number; cash: number };
+  /**
+   * 要從導覽拿掉的分頁。雲端唯讀沒有交易紀錄端點，留著只會讓人點進去
+   * 看到錯誤，所以 App 會在 `canEdit === false` 時傳 `['trades']`。
+   */
+  hidePages?: readonly Page[];
 }
 
 // 24×24 線條圖示。用 SVG 而不是符號字元，Windows 上的字型替補會讓 ◎ ▤ 這類
@@ -153,12 +158,15 @@ export default function Sidebar({
   onSettings,
   alert = false,
   counts,
+  hidePages = [],
 }: Props) {
   const badge = (id: Page): string => {
     if (id === 'stocks' && counts.stocks) return String(counts.stocks);
     if (id === 'cash' && counts.cash) return String(counts.cash);
     return '';
   };
+
+  const items = NAV.filter((item) => !hidePages.includes(item.id));
 
   return (
     <aside className="sidebar" data-collapsed={collapsed || undefined}>
@@ -221,7 +229,7 @@ export default function Sidebar({
       </div>
 
       <nav className="side-nav" aria-label="主導覽">
-        {NAV.map((item) => (
+        {items.map((item) => (
           <button
             key={item.id}
             className="side-item"
