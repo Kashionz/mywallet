@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .models import CashAccount, HistoryPoint, Lot, MarketState, Portfolio, Stock
+from .models import CashAccount, HistoryPoint, Lot, MarketState, Portfolio, Stock, Trade
 
 # 本機 history.py 的 FIELDS 是 camelCase（因為它從 snapshot 的 totals 取值），
 # 資料表是 snake_case。這張表是兩邊唯一的對應處。
@@ -204,6 +204,99 @@ async def _write_history(
     return {"created": created, "updated": updated}
 
 
+async def _write_trades(
+    session: AsyncSession, user_id: int, trades: list[dict[str, Any]]
+) -> dict[str, int]:
+    """遷移用：依 trade `id` upsert 交易列。
+
+    **只寫 `trade` 表，不呼叫 `apply_to_data`、不改持倉、不 bump version。**
+    本機 `trades.jsonl` 是已套用過持倉的流水帳；雲端持倉由同次 import 的
+    `portfolio` 搬進來，再對交易列重套 apply 會把股數算兩次。
+
+    與 history 相同：一次 SELECT 既有列，Python 裡分流新增／更新；不 prune
+    （刪除走 session 端 DELETE，不跟 bulk import 共用）。
+    """
+    if not isinstance(trades, list):
+        raise PayloadError("trades 必須是陣列")
+
+    existing: dict[str, Trade] = {
+        row.id: row
+        for row in (
+            await session.execute(select(Trade).where(Trade.user_id == user_id))
+        )
+        .scalars()
+        .all()
+    }
+
+    created = 0
+    updated = 0
+    for item in trades:
+        if not isinstance(item, dict):
+            raise PayloadError("trades 的每一筆都必須是物件")
+        tid = str(item.get("id") or "").strip()
+        if not tid:
+            raise PayloadError("每一筆交易都要有 id")
+
+        day_raw = item.get("date")
+        if not day_raw:
+            raise PayloadError(f"交易 {tid} 缺少 date")
+        try:
+            day = date_cls.fromisoformat(str(day_raw).strip())
+        except ValueError:
+            raise PayloadError(f"交易 {tid} 的 date 看不懂：{day_raw}")
+
+        ts_raw = item.get("ts")
+        if isinstance(ts_raw, (int, float)) and not isinstance(ts_raw, bool):
+            ts = datetime.fromtimestamp(float(ts_raw), tz=timezone.utc)
+        else:
+            # jsonl 幾乎都有 epoch ts；缺了就用交易日 UTC 午夜，不要用 now()
+            # （重跑 import 會被當成「更新」且時間漂移）
+            ts = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+
+        row = existing.get(tid)
+        if row is None:
+            row = Trade(
+                id=tid,
+                user_id=user_id,
+                ts=ts,
+                date=day,
+                side="",
+                symbol="",
+                shares=0,
+                price=0,
+                amount=0,
+                net=0,
+            )
+            session.add(row)
+            existing[tid] = row
+            created += 1
+        else:
+            updated += 1
+
+        row.ts = ts
+        row.date = day
+        row.side = str(item.get("side") or "")
+        row.symbol = str(item.get("symbol") or "")
+        row.name = str(item.get("name") or "")
+        row.shares = _num(item.get("shares")) or 0.0
+        row.price = _num(item.get("price")) or 0.0
+        row.amount = _num(item.get("amount")) or 0.0
+        row.fee = _num(item.get("fee")) or 0.0
+        row.tax = _num(item.get("tax")) or 0.0
+        row.net = _num(item.get("net")) or 0.0
+        row.broker = str(item.get("broker") or "")
+        row.note = str(item.get("note") or "")
+        row.stock_id = str(item.get("stockId") or "")
+        row.lot_id = str(item.get("lotId") or "")
+        cb = item.get("costBasis")
+        row.cost_basis = _num(cb) if cb is not None and cb != "" else None
+        rz = item.get("realized")
+        row.realized = _num(rz) if rz is not None and rz != "" else None
+
+    await session.flush()
+    return {"created": created, "updated": updated}
+
+
 # ── 遷移：匯入與匯出 ─────────────────────────────────────────────────────
 
 
@@ -356,6 +449,12 @@ async def import_all(
     if points:
         history_result = await _write_history(session, user_id, points)
 
+    # 可選：只 upsert 交易列。不 apply、不 bump version（version 只跟持倉寫入走）。
+    trades_result = {"created": 0, "updated": 0}
+    raw_trades = payload.get("trades")
+    if raw_trades:
+        trades_result = await _write_trades(session, user_id, raw_trades)
+
     await session.commit()
     return {
         "stocks": len(seen_stocks),
@@ -363,6 +462,7 @@ async def import_all(
         "cash": len(seen_cash),
         "removed": removed,
         "history": history_result,
+        "trades": trades_result,
         "pruned": prune,
     }
 

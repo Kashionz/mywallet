@@ -1,4 +1,4 @@
-"""把本機的持倉與歷史遷移到雲端。
+"""把本機的持倉、歷史與交易紀錄遷移到雲端。
 
 一次性工具，**使用者自己在終端機執行**，App 不會呼叫它。整份資產配置不該多
 一條路徑：不從瀏覽器上傳，也不讓雲端來讀本機檔案。
@@ -7,7 +7,10 @@
 
     python tools/cloud_migrate.py --check           # 只比對，不寫入
     python tools/cloud_migrate.py --push            # 只新增與更新，永不刪
-    python tools/cloud_migrate.py --push --prune    # 額外刪掉雲端多出來的
+    python tools/cloud_migrate.py --push --prune    # 額外刪掉雲端多出來的持倉
+
+交易列依 id upsert，**不 re-apply 持倉**（持倉以 portfolio 為準）。`--prune`
+只動 stocks/lots/cash，不動 trade。
 
 `base_url` 與 `agent_token` 直接讀 `config.ini` 的 `[cloud]` 段，不用打在指令上。
 
@@ -50,6 +53,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import history  # noqa: E402
 import portfolio  # noqa: E402
 import settings  # noqa: E402
+import trades  # noqa: E402
 
 if sys.platform == "win32":
     try:
@@ -112,11 +116,35 @@ def local_history() -> list[dict[str, Any]]:
     return list(history.load().get("points") or [])
 
 
+def local_trades() -> list[dict[str, Any]]:
+    """本機 `trades.jsonl` 全列。
+
+    雲端 import **只寫 trade 列、不 re-apply 持倉** —— 持倉已由 portfolio
+    那一段搬過去；流水帳是既成事實的副本。
+    """
+    return list(trades.load().get("trades") or [])
+
+
 # ── 比對 ─────────────────────────────────────────────────────────────────
 
 
 def _index(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return {str(r.get("id")): r for r in rows}
+
+
+def _trade_field(row: dict[str, Any], field: str) -> Any:
+    """交易比對用：數值欄位轉 float，其餘原樣。"""
+    val = row.get(field)
+    if field in (
+        "shares", "price", "amount", "fee", "tax", "net", "costBasis", "realized", "ts",
+    ):
+        if val is None or val == "":
+            return None
+        try:
+            return float(val)
+        except (TypeError, ValueError):
+            return val
+    return val if val is not None else ""
 
 
 def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
@@ -176,6 +204,28 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
         if lv != cv:
             problems.append(f"目標比例 {key} 不同：本機 {lv}／雲端 {cv}")
 
+    # trades 可選：兩邊都有鍵才比（舊呼叫／純持倉 fixture 不會被拖下水）
+    if "trades" in local or "trades" in cloud:
+        l_tr, c_tr = _index(local.get("trades") or []), _index(cloud.get("trades") or [])
+        for tid in sorted(set(l_tr) | set(c_tr)):
+            lt, ct = l_tr.get(tid), c_tr.get(tid)
+            if lt is None:
+                problems.append(f"雲端多出一筆交易 {tid} {ct.get('symbol')} —— import 不 prune 交易")
+                continue
+            if ct is None:
+                problems.append(f"雲端缺少交易 {tid} {lt.get('symbol')}")
+                continue
+            for field in (
+                "side", "symbol", "name", "shares", "price", "amount", "fee", "tax",
+                "net", "broker", "note", "stockId", "lotId", "date", "ts",
+                "costBasis", "realized",
+            ):
+                if _trade_field(lt, field) != _trade_field(ct, field):
+                    problems.append(
+                        f"交易 {tid} 的 {field} 不同："
+                        f"本機 {_trade_field(lt, field)!r}／雲端 {_trade_field(ct, field)!r}"
+                    )
+
     return problems
 
 
@@ -218,6 +268,8 @@ def call(session, method: str, url: str, **kw) -> dict[str, Any]:
 
 def cmd_check(session, base: str) -> int:
     local = local_export()
+    local_tr = local_trades()
+    local["trades"] = local_tr
     cloud = call(session, "GET", f"{base}/api/agent/export")
 
     print(f"本機　{len(local['stocks'])} 檔、{sum(len(s['lots']) for s in local['stocks'])} 批、"
@@ -229,6 +281,7 @@ def cmd_check(session, base: str) -> int:
     ch = cloud.get("history") or {}
     print(f"歷史　本機 {len(points)} 筆／雲端 {ch.get('count', 0)} 筆"
           f"（{ch.get('firstDate')} ～ {ch.get('lastDate')}）")
+    print(f"交易　本機 {len(local_tr)} 筆／雲端 {len(cloud.get('trades') or [])} 筆")
 
     problems = diff(local, cloud)
     if not problems:
@@ -246,11 +299,17 @@ def cmd_check(session, base: str) -> int:
 def cmd_push(session, base: str, prune: bool) -> int:
     local = local_export()
     points = local_history()
+    trade_rows = local_trades()
 
     if prune:
         # 刪除前先把要刪的逐筆列出來 —— 不是印一個「將刪除 4 列」的數字
+        # （交易不 prune，只列持倉／現金差集）
+        check_local = {**local}
         cloud = call(session, "GET", f"{base}/api/agent/export")
-        doomed = [p for p in diff(local, cloud) if "雲端多出" in p]
+        doomed = [
+            p for p in diff(check_local, cloud)
+            if "雲端多出" in p and "交易" not in p
+        ]
         if doomed:
             print("--prune 會刪掉這些：")
             for line in doomed:
@@ -263,13 +322,20 @@ def cmd_push(session, base: str, prune: bool) -> int:
         session,
         "POST",
         f"{base}/api/agent/import",
-        json={"portfolio": local, "history": {"points": points}, "prune": prune},
+        json={
+            "portfolio": local,
+            "history": {"points": points},
+            "trades": trade_rows,
+            "prune": prune,
+        },
     )
 
     removed = result.get("removed") or {}
     hist = result.get("history") or {}
+    tr = result.get("trades") or {}
     print(f"寫入　{result.get('stocks')} 檔、{result.get('lots')} 批、{result.get('cash')} 筆現金")
     print(f"歷史　新增 {hist.get('created', 0)}、更新 {hist.get('updated', 0)}")
+    print(f"交易　新增 {tr.get('created', 0)}、更新 {tr.get('updated', 0)}")
     if prune:
         print(f"刪除　{removed.get('stocks', 0)} 檔、{removed.get('lots', 0)} 批、"
               f"{removed.get('cash', 0)} 筆現金")
@@ -280,8 +346,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="把本機持倉與歷史遷移到雲端",
-        epilog="--push 只新增與更新，永遠不刪；要刪要另外加 --prune。",
+        description="把本機持倉、歷史與交易紀錄遷移到雲端",
+        epilog="--push 只新增與更新，永遠不刪；要刪持倉要另外加 --prune（交易不 prune）。",
     )
     ap.add_argument("--check", action="store_true", help="只比對，不寫入")
     ap.add_argument("--push", action="store_true", help="寫入雲端（只新增與更新）")

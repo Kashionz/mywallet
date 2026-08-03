@@ -63,10 +63,12 @@ class ImportTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.client.__exit__(None, None, None)
 
-    def push(self, portfolio=None, prune=False, history=None):
+    def push(self, portfolio=None, prune=False, history=None, trades=None):
         body = {"portfolio": portfolio if portfolio is not None else PORTFOLIO, "prune": prune}
         if history is not None:
             body["history"] = {"points": history}
+        if trades is not None:
+            body["trades"] = trades
         r = self.client.post("/api/agent/import", headers=AUTH, json=body)
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()
@@ -193,6 +195,118 @@ class ImportTest(unittest.TestCase):
         second = self.push(history=points)
         self.assertEqual(second["history"], {"created": 0, "updated": 1})
         self.assertEqual(self.export()["history"]["count"], 1)
+
+    # ── 交易（只寫列，不 re-apply 持倉）────────────────────────────────
+
+    def test_trades_import_is_idempotent_and_does_not_mutate_holdings(self) -> None:
+        """兩筆交易匯入兩次 → 仍兩列；持股股數／成本不變；version 不因 trade 上漲。"""
+        self.push()
+        before = self.export()
+        version_before = before["version"]
+        holdings_before = [
+            (s["id"], [(lot["id"], lot["shares"], lot["cost"]) for lot in s["lots"]])
+            for s in before["stocks"]
+        ]
+
+        trades = [
+            {
+                "id": "trd-import-1",
+                "ts": 1754000000,
+                "date": "2026-08-01",
+                "side": "buy",
+                "symbol": "2330",
+                "name": "台積電",
+                "shares": 1000,
+                "price": 100.0,
+                "amount": 100000.0,
+                "fee": 49.88,
+                "tax": 0.0,
+                "net": 100049.88,
+                "broker": "fubon",
+                "note": "",
+                "stockId": "stk-2330",
+                "lotId": "lot-a",
+                "costBasis": None,
+                "realized": None,
+            },
+            {
+                "id": "trd-import-2",
+                "ts": 1754000100,
+                "date": "2026-08-01",
+                "side": "sell",
+                "symbol": "0050",
+                "name": "元大台灣50",
+                "shares": 100,
+                "price": 200.0,
+                "amount": 20000.0,
+                "fee": 20.0,
+                "tax": 20.0,
+                "net": 19960.0,
+                "broker": "sinopac",
+                "note": "記帳遷移",
+                "stockId": "stk-0050",
+                "lotId": "lot-c",
+                "costBasis": 19000.0,
+                "realized": 960.0,
+            },
+        ]
+
+        first = self.push(trades=trades)
+        self.assertEqual(first["trades"], {"created": 2, "updated": 0})
+
+        second = self.push(trades=trades)
+        self.assertEqual(second["trades"], {"created": 0, "updated": 2})
+
+        after = self.export()
+        self.assertEqual(len(after["trades"]), 2)
+        by_id = {t["id"]: t for t in after["trades"]}
+        self.assertEqual(set(by_id), {"trd-import-1", "trd-import-2"})
+        self.assertEqual(by_id["trd-import-1"]["side"], "buy")
+        self.assertEqual(by_id["trd-import-2"]["realized"], 960.0)
+        self.assertEqual(by_id["trd-import-2"]["lotId"], "lot-c")
+
+        holdings_after = [
+            (s["id"], [(lot["id"], lot["shares"], lot["cost"]) for lot in s["lots"]])
+            for s in after["stocks"]
+        ]
+        self.assertEqual(holdings_after, holdings_before)
+        self.assertEqual(after["version"], version_before)
+
+    def test_trades_missing_id_is_rejected(self) -> None:
+        self.push()
+        r = self.client.post(
+            "/api/agent/import",
+            headers=AUTH,
+            json={
+                "portfolio": PORTFOLIO,
+                "trades": [{"date": "2026-08-01", "side": "buy", "symbol": "2330"}],
+            },
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.export()["trades"], [])
+
+    def test_omit_trades_key_leaves_existing_trades(self) -> None:
+        """沒帶 trades 鍵時不動既有交易列（跟 history 一樣）。"""
+        self.push(trades=[{
+            "id": "trd-keep",
+            "ts": 1754000000,
+            "date": "2026-08-01",
+            "side": "buy",
+            "symbol": "2330",
+            "name": "",
+            "shares": 1,
+            "price": 1,
+            "amount": 1,
+            "fee": 0,
+            "tax": 0,
+            "net": 1,
+            "broker": "",
+            "note": "",
+            "stockId": "",
+            "lotId": "",
+        }])
+        self.push()  # 沒 trades 鍵
+        self.assertEqual([t["id"] for t in self.export()["trades"]], ["trd-keep"])
 
     # ── 壞資料 ────────────────────────────────────────────────────────
 
@@ -349,6 +463,23 @@ class DiffTest(unittest.TestCase):
         cloud = self.local()
         cloud["stocks"][0]["sortOrder"] = 5
         self.assertIn("sortOrder", self.diff(self.local(), cloud)[0])
+
+    def test_trade_difference_is_caught_when_both_have_trades(self) -> None:
+        local = self.local()
+        local["trades"] = [{
+            "id": "trd-1", "side": "buy", "symbol": "2330", "name": "",
+            "shares": 1000.0, "price": 100.0, "amount": 100000.0, "fee": 0.0,
+            "tax": 0.0, "net": 100000.0, "broker": "", "note": "",
+            "stockId": "", "lotId": "", "date": "2026-08-01", "ts": 1754000000,
+            "costBasis": None, "realized": None,
+        }]
+        cloud = self.local()
+        cloud["trades"] = [{
+            **local["trades"][0],
+            "shares": 500.0,
+        }]
+        problems = self.diff(local, cloud)
+        self.assertTrue(any("trd-1" in p and "shares" in p for p in problems))
 
 
 if __name__ == "__main__":
