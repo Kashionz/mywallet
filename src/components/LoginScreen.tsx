@@ -37,7 +37,7 @@ export default function LoginScreen() {
         <p className="login-note">
           只有白名單內的帳號能登入，其他帳號不會在資料庫留下任何紀錄。
           <br />
-          這個網頁是唯讀的，編輯持股請回到桌面版 App。
+          登入後可在瀏覽器記帳、編輯持股與現金；與券商同步庫存仍需使用桌面版 App。
         </p>
       </div>
     </div>

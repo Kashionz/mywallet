@@ -67,6 +67,20 @@ class CloudMetaVersionTest(unittest.TestCase):
         )
         self.assertEqual(main._cloud_write_version(), 99)
 
+    def test_resolve_prefers_body_version(self) -> None:
+        cloud_agent.META_PATH.write_text(
+            json.dumps({"version": 99}), encoding="utf-8"
+        )
+        self.assertEqual(main._resolve_write_version({"version": 12}), 12)
+
+    def test_resolve_falls_back_when_body_missing_or_invalid(self) -> None:
+        cloud_agent.META_PATH.write_text(
+            json.dumps({"version": 99}), encoding="utf-8"
+        )
+        self.assertEqual(main._resolve_write_version(None), 99)
+        self.assertEqual(main._resolve_write_version({}), 99)
+        self.assertEqual(main._resolve_write_version({"version": "x"}), 99)
+
 
 class CloudWriteHttpTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -236,6 +250,26 @@ class ProxyEndpointTest(unittest.TestCase):
         self.assertEqual(body["symbol"], "2330")
         after.assert_called_once_with(cloud_body)
 
+    def test_create_stock_prefers_body_version_over_local(self) -> None:
+        """UI snap.version 必須原樣送出，不可被本機 meta 覆寫。"""
+        cloud_body = {"version": 11, "stocks": []}
+        with mock.patch.object(main, "_cloud_write_version", return_value=1):
+            with mock.patch.object(main, "_cloud_write", return_value=cloud_body) as write:
+                with mock.patch.object(
+                    main, "_snapshot_after_cloud", return_value={"version": 11}
+                ):
+                    with mock.patch.object(main.HUB, "clear_cache"):
+                        main.create_stock(
+                            {
+                                "symbol": "2330",
+                                "name": "台積電",
+                                "lots": [{"shares": 1000, "cost": 500}],
+                                "version": 10,
+                            }
+                        )
+        body = write.call_args[0][2]
+        self.assertEqual(body["version"], 10)
+
     def test_create_trade_proxies_and_keeps_trade_result(self) -> None:
         cloud_body = {
             "version": 3,
@@ -269,6 +303,14 @@ class ProxyEndpointTest(unittest.TestCase):
         self.assertEqual(path, "/api/stocks/stk-x")
         self.assertEqual(method, "DELETE")
         self.assertEqual(body, {"version": 4})
+
+    def test_delete_stock_prefers_body_version(self) -> None:
+        with mock.patch.object(main, "_cloud_write_version", return_value=4):
+            with mock.patch.object(main, "_cloud_write", return_value={"version": 8}) as write:
+                with mock.patch.object(main, "_snapshot_after_cloud", return_value={"version": 8}):
+                    with mock.patch.object(main.HUB, "clear_cache"):
+                        main.delete_stock("stk-x", {"version": 7})
+        self.assertEqual(write.call_args[0][2], {"version": 7})
 
 
 class CloudOffRegressionTest(unittest.TestCase):

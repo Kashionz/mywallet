@@ -131,6 +131,20 @@ def _cloud_write_version() -> int:
         return 1
 
 
+def _resolve_write_version(body: dict[str, Any] | None = None) -> int:
+    """樂觀鎖 version：優先 request body（UI 的 snap.version），缺了才用本機 meta。
+
+    一律覆寫成 _cloud_write_version() 會丟掉客戶端看過的 version，在 agent pull
+    落後時可能 silent-clobber 遠端已改過的資料（雲端 409 也擋不住）。
+    """
+    if isinstance(body, dict) and body.get("version") is not None:
+        try:
+            return int(body["version"])
+        except (TypeError, ValueError):
+            pass
+    return _cloud_write_version()
+
+
 def _cloud_write(path: str, method: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
     """把本機寫入轉送到雲端（Bearer agent token）。
 
@@ -672,7 +686,7 @@ def sync_apply(provider: str, body: dict[str, Any] = Body(...)) -> dict[str, Any
             "/api/portfolio/apply",
             "POST",
             {
-                "version": _cloud_write_version(),
+                "version": _resolve_write_version(body),
                 "stocks": draft.get("stocks") or [],
             },
         )
@@ -735,7 +749,7 @@ def holdings() -> dict[str, Any]:
 def set_targets(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     """設定目標配置比例。兩者皆 0 視為關閉再平衡建議。"""
     if CFG.cloud_ready:
-        payload = {**body, "version": _cloud_write_version()}
+        payload = {**body, "version": _resolve_write_version(body)}
         cloud_res = _cloud_write("/api/targets", "POST", payload)
         return _snapshot_after_cloud(cloud_res)
 
@@ -752,7 +766,7 @@ def set_targets(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 @app.post("/api/stocks")
 def create_stock(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     if CFG.cloud_ready:
-        payload = {**body, "version": _cloud_write_version()}
+        payload = {**body, "version": _resolve_write_version(body)}
         cloud_res = _cloud_write("/api/stocks", "POST", payload)
         HUB.clear_cache()
         return _snapshot_after_cloud(cloud_res)
@@ -767,7 +781,7 @@ def create_stock(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 @app.put("/api/stocks/{stock_id}")
 def update_stock(stock_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     if CFG.cloud_ready:
-        payload = {**body, "version": _cloud_write_version()}
+        payload = {**body, "version": _resolve_write_version(body)}
         cloud_res = _cloud_write(f"/api/stocks/{stock_id}", "PUT", payload)
         HUB.clear_cache()
         return _snapshot_after_cloud(cloud_res)
@@ -793,12 +807,12 @@ def update_stock(stock_id: str, body: dict[str, Any] = Body(...)) -> dict[str, A
 
 
 @app.delete("/api/stocks/{stock_id}")
-def delete_stock(stock_id: str) -> dict[str, Any]:
+def delete_stock(stock_id: str, body: dict[str, Any] | None = Body(None)) -> dict[str, Any]:
     if CFG.cloud_ready:
         cloud_res = _cloud_write(
             f"/api/stocks/{stock_id}",
             "DELETE",
-            {"version": _cloud_write_version()},
+            {"version": _resolve_write_version(body)},
         )
         HUB.clear_cache()
         return _snapshot_after_cloud(cloud_res)
@@ -817,7 +831,7 @@ def delete_stock(stock_id: str) -> dict[str, Any]:
 @app.post("/api/cash")
 def create_cash(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     if CFG.cloud_ready:
-        payload = {**body, "version": _cloud_write_version()}
+        payload = {**body, "version": _resolve_write_version(body)}
         cloud_res = _cloud_write("/api/cash", "POST", payload)
         return _snapshot_after_cloud(cloud_res)
 
@@ -831,7 +845,7 @@ def create_cash(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 @app.put("/api/cash/{cash_id}")
 def update_cash(cash_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     if CFG.cloud_ready:
-        payload = {**body, "version": _cloud_write_version()}
+        payload = {**body, "version": _resolve_write_version(body)}
         cloud_res = _cloud_write(f"/api/cash/{cash_id}", "PUT", payload)
         return _snapshot_after_cloud(cloud_res)
 
@@ -852,12 +866,12 @@ def update_cash(cash_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any
 
 
 @app.delete("/api/cash/{cash_id}")
-def delete_cash(cash_id: str) -> dict[str, Any]:
+def delete_cash(cash_id: str, body: dict[str, Any] | None = Body(None)) -> dict[str, Any]:
     if CFG.cloud_ready:
         cloud_res = _cloud_write(
             f"/api/cash/{cash_id}",
             "DELETE",
-            {"version": _cloud_write_version()},
+            {"version": _resolve_write_version(body)},
         )
         return _snapshot_after_cloud(cloud_res)
 
@@ -893,7 +907,7 @@ def preview_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 def create_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     """記一筆買進或賣出，並同步扣加持倉。"""
     if CFG.cloud_ready:
-        payload = {**body, "version": _cloud_write_version()}
+        payload = {**body, "version": _resolve_write_version(body)}
         cloud_res = _cloud_write("/api/trades", "POST", payload)
         trade_result = cloud_res.get("tradeResult")
         HUB.clear_cache()  # 新代碼要重抓報價與名稱
