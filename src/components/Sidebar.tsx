@@ -72,6 +72,15 @@ const ICONS: Record<Page, JSX.Element> = {
       <circle cx="12" cy="12" r="0.9" />
     </>
   ),
+  // 一買一賣：兩條反向的箭頭。跟同步的 ⇅ 區別在於這兩條有明確的頭尾
+  trades: (
+    <>
+      <path d="M7.5 20.5V5" />
+      <path d="M3.5 9 7.5 5l4 4" />
+      <path d="M16.5 3.5V19" />
+      <path d="M20.5 15l-4 4-4-4" />
+    </>
+  ),
   history: (
     <>
       <path d="M3.5 3.5v17h17" />
@@ -85,6 +94,7 @@ const NAV: { id: Page; label: string }[] = [
   { id: 'stocks', label: '台股持股' },
   { id: 'cash', label: '現金帳戶' },
   { id: 'targets', label: '目標配置' },
+  { id: 'trades', label: '交易紀錄' },
   { id: 'history', label: '資產走勢' },
 ];
 

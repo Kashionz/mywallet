@@ -8,6 +8,8 @@ import type {
   Snapshot,
   StatusResponse,
   SyncPlan,
+  TradePreview,
+  TradesResponse,
 } from './types';
 
 const FALLBACK_BASE = 'http://127.0.0.1:8756';
@@ -164,6 +166,22 @@ export const api = {
   updateStock: (id: string, s: Partial<RawStock>) =>
     request<Snapshot>(`/api/stocks/${id}`, json(s, 'PUT')),
   deleteStock: (id: string) => request<Snapshot>(`/api/stocks/${id}`, { method: 'DELETE' }),
+
+  /**
+   * 交易紀錄。記一筆會同時改動持倉，所以 createTrade 回的是完整 snapshot
+   * （夾帶 tradeResult），跟其他寫入端點一致。
+   *
+   * deleteTrade **只刪紀錄，不還原持倉** —— 理由見 backend/trades.py。
+   */
+  trades: (limit = 0, symbol = '') =>
+    request<TradesResponse>(
+      `/api/trades?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`,
+    ),
+  previewTrade: (t: Record<string, unknown>) =>
+    request<TradePreview>('/api/trades/preview', json(t, 'POST')),
+  createTrade: (t: Record<string, unknown>) => request<Snapshot>('/api/trades', json(t, 'POST')),
+  deleteTrade: (id: string) =>
+    request<{ ok: boolean }>(`/api/trades/${id}`, { method: 'DELETE' }),
 
   createCash: (c: Partial<RawCash>) => request<Snapshot>('/api/cash', json(c, 'POST')),
   updateCash: (id: string, c: Partial<RawCash>) =>

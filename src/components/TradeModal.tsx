@@ -1,0 +1,376 @@
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '../api';
+import type { BrokerOption, StockRow, TradePreview } from '../types';
+import { money, price, sheetLabel, signed, trendClass } from '../format';
+import { useBrokerLabel } from '../brokers';
+import Modal from './Modal';
+
+/**
+ * 記一筆交易。
+ *
+ * 兩個刻意的設計：
+ *
+ * - **賣出一定要選批次。** 減碼是從某一批扣，不是從總池扣 —— 攤到多批會讓
+ *   `lot.broker` 的分佈跟券商實際庫存對不上。整檔只有一批時自動帶入。
+ * - **費用試算走後端。** 費率在 config.ini，只有後端知道；在這裡複製一份
+ *   0.1425% 的公式，遲早會跟 fees.py 走鐘。輸入停下來就打一次 preview。
+ */
+
+interface Props {
+  stocks: StockRow[];
+  onClose: () => void;
+  onSave: (payload: Record<string, unknown>) => Promise<void>;
+}
+
+const today = (): string => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+const num = (v: string): number => {
+  const n = Number(String(v).replace(/,/g, '').trim());
+  return Number.isFinite(n) ? n : 0;
+};
+
+export default function TradeModal({ stocks, onClose, onSave }: Props) {
+  const brokerLabel = useBrokerLabel();
+  const [side, setSide] = useState<'buy' | 'sell'>('sell');
+  const [date, setDate] = useState(today);
+  const [symbol, setSymbol] = useState('');
+  const [name, setName] = useState('');
+  const [market, setMarket] = useState('TSE');
+  const [lotId, setLotId] = useState('');
+  const [sheets, setSheets] = useState('1');
+  const [odd, setOdd] = useState('0');
+  const [priceText, setPriceText] = useState('');
+  const [broker, setBroker] = useState('');
+  const [feeText, setFeeText] = useState('');
+  const [taxText, setTaxText] = useState('');
+  const [note, setNote] = useState('');
+  const [options, setOptions] = useState<BrokerOption[]>([]);
+  const [pv, setPv] = useState<TradePreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    void api
+      .brokers()
+      .then((r) => setOptions(r.suggestions))
+      .catch(() => setOptions([]));
+  }, []);
+
+  const stock = useMemo(() => stocks.find((s) => s.symbol === symbol) ?? null, [stocks, symbol]);
+  const lots = stock?.lots ?? [];
+  const lot = lots.find((l) => l.id === lotId) ?? null;
+  const shares = num(sheets) * 1000 + num(odd);
+
+  /** 選定商品：帶入現價當預設成交價，只有一批就順便選好。 */
+  const pickSymbol = (next: string) => {
+    setSymbol(next);
+    setLotId('');
+    const hit = stocks.find((s) => s.symbol === next);
+    if (!hit) return;
+    if (hit.hasLivePrice) setPriceText(String(hit.price));
+    if (hit.lots.length === 1) {
+      setLotId(hit.lots[0].id ?? '');
+      setBroker(hit.lots[0].broker ?? '');
+    }
+  };
+
+  const pickLot = (id: string) => {
+    setLotId(id);
+    const hit = lots.find((l) => l.id === id);
+    if (hit) setBroker(hit.broker ?? '');
+  };
+
+  /** 把這批全部賣掉。減碼最常見的終點就是「這批清掉」。 */
+  const fillAll = () => {
+    if (!lot) return;
+    setSheets(String(Math.floor(lot.shares / 1000)));
+    setOdd(String(Math.round(lot.shares % 1000)));
+  };
+
+  // 輸入停下來才試算。本機後端很快，但每個按鍵都打一次沒有意義
+  useEffect(() => {
+    if (!symbol.trim() || shares <= 0 || num(priceText) <= 0) {
+      setPv(null);
+      return;
+    }
+    let alive = true;
+    const id = window.setTimeout(() => {
+      void api
+        .previewTrade({
+          side,
+          symbol: symbol.trim(),
+          shares,
+          price: num(priceText),
+          lotId,
+          fee: feeText.trim() === '' ? null : num(feeText),
+          tax: taxText.trim() === '' ? null : num(taxText),
+        })
+        .then((r) => {
+          if (alive) setPv(r);
+        })
+        .catch(() => {
+          if (alive) setPv(null);
+        });
+    }, 220);
+    return () => {
+      alive = false;
+      window.clearTimeout(id);
+    };
+  }, [side, symbol, shares, priceText, lotId, feeText, taxText]);
+
+  const submit = async () => {
+    if (!symbol.trim()) {
+      setErr('請選擇或填寫股票代碼');
+      return;
+    }
+    if (shares <= 0) {
+      setErr('股數要大於 0');
+      return;
+    }
+    if (num(priceText) <= 0) {
+      setErr('請填寫成交價');
+      return;
+    }
+    if (side === 'sell' && !lotId && lots.length !== 1) {
+      setErr('請指定要從哪一批賣出');
+      return;
+    }
+
+    setBusy(true);
+    setErr('');
+    try {
+      await onSave({
+        side,
+        date,
+        symbol: symbol.trim(),
+        name: name.trim(),
+        market,
+        shares,
+        price: num(priceText),
+        lotId,
+        broker: broker.trim(),
+        note: note.trim(),
+        fee: feeText.trim() === '' ? null : num(feeText),
+        tax: taxText.trim() === '' ? null : num(taxText),
+      });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '儲存失敗');
+      setBusy(false);
+    }
+  };
+
+  const sell = side === 'sell';
+
+  return (
+    <Modal
+      title="記一筆交易"
+      description="紀錄會同時扣加持倉。這裡只是記帳，不會對券商下任何單。"
+      maxWidth={620}
+      onClose={onClose}
+      footer={
+        <>
+          <span className="grow" />
+          <button className="btn" onClick={onClose} disabled={busy}>
+            取消
+          </button>
+          <button className="btn primary" onClick={submit} disabled={busy}>
+            {busy ? '儲存中…' : '記錄'}
+          </button>
+        </>
+      }
+    >
+      {err && <div className="notice err">{err}</div>}
+
+      <datalist id="trade-broker-options">
+        {options.map((o) => (
+          <option key={o.code} value={o.label} />
+        ))}
+      </datalist>
+
+      <div className="field-row">
+        <div className="field">
+          <label>買賣別</label>
+          <div className="seg-toggle">
+            <button className={sell ? 'on' : ''} onClick={() => setSide('sell')}>
+              賣出
+            </button>
+            <button className={!sell ? 'on' : ''} onClick={() => setSide('buy')}>
+              買進
+            </button>
+          </div>
+        </div>
+        <div className="field">
+          <label>交易日期</label>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </div>
+      </div>
+
+      {sell ? (
+        <div className="field">
+          <label>賣出哪一檔</label>
+          <select value={symbol} onChange={(e) => pickSymbol(e.target.value)}>
+            <option value="">請選擇</option>
+            {stocks.map((s) => (
+              <option key={s.id} value={s.symbol}>
+                {s.name} {s.symbol}（{sheetLabel(s.shares)}）
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
+        <div className="field-row">
+          <div className="field">
+            <label>股票代碼</label>
+            <input
+              value={symbol}
+              onChange={(e) => setSymbol(e.target.value)}
+              placeholder="例如 2330"
+              autoFocus
+            />
+          </div>
+          <div className="field">
+            <label>名稱（新代碼才需要，留空會用 API 名稱）</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
+          </div>
+        </div>
+      )}
+
+      {sell && stock && (
+        <div className="field">
+          <label>從哪一批賣出</label>
+          <select value={lotId} onChange={(e) => pickLot(e.target.value)}>
+            <option value="">請選擇</option>
+            {lots.map((l) => (
+              <option key={l.id} value={l.id ?? ''}>
+                {sheetLabel(l.shares)} · 成本 {price(l.cost)} · {brokerLabel(l.broker)}
+              </option>
+            ))}
+          </select>
+          {lots.length > 1 && (
+            <p className="hint" style={{ marginTop: 5 }}>
+              一筆紀錄只會扣一批。要跨批賣出請分開記錄，否則券商標記會對不上庫存。
+            </p>
+          )}
+        </div>
+      )}
+
+      {!sell && (
+        <div className="field-row">
+          <div className="field">
+            <label>市場</label>
+            <select value={market} onChange={(e) => setMarket(e.target.value)}>
+              <option value="TSE">上市 TSE</option>
+              <option value="OTC">上櫃 OTC</option>
+              <option value="ESB">興櫃一般板 ESB</option>
+              <option value="TIB">創新板 TIB</option>
+              <option value="PSB">興櫃戰略新板 PSB</option>
+            </select>
+          </div>
+          <div className="field">
+            <label>券商</label>
+            <input
+              value={broker}
+              onChange={(e) => setBroker(e.target.value)}
+              placeholder="未指定"
+              list="trade-broker-options"
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="field-row">
+        <div className="field">
+          <label>張數</label>
+          <input value={sheets} onChange={(e) => setSheets(e.target.value)} inputMode="numeric" />
+        </div>
+        <div className="field">
+          <label>零股</label>
+          <input value={odd} onChange={(e) => setOdd(e.target.value)} inputMode="numeric" />
+        </div>
+      </div>
+
+      <div className="field-row">
+        <div className="field">
+          <label>成交價（每股，不含手續費）</label>
+          <input
+            value={priceText}
+            onChange={(e) => setPriceText(e.target.value)}
+            inputMode="decimal"
+            placeholder="例如 1105"
+          />
+        </div>
+        <div className="field">
+          <label>備註</label>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
+        </div>
+      </div>
+
+      <div className="field-row">
+        <div className="field">
+          <label>手續費（留空自動試算）</label>
+          <input value={feeText} onChange={(e) => setFeeText(e.target.value)} inputMode="decimal" />
+        </div>
+        <div className="field">
+          <label>{sell ? '證交稅（留空自動試算）' : '證交稅（買進不收）'}</label>
+          <input
+            value={taxText}
+            onChange={(e) => setTaxText(e.target.value)}
+            inputMode="decimal"
+            disabled={!sell}
+          />
+        </div>
+      </div>
+
+      {sell && lot && (
+        <button className="btn" style={{ marginBottom: 12 }} onClick={fillAll}>
+          這批全部賣出（{sheetLabel(lot.shares)}）
+        </button>
+      )}
+
+      {pv?.warning && <div className="notice err">{pv.warning}</div>}
+
+      {pv && (
+        <>
+          <div className="kv">
+            <span>成交金額</span>
+            <span>{money(pv.amount)}</span>
+          </div>
+          <div className="kv">
+            <span>手續費</span>
+            <span>
+              {money(pv.fee)}
+              {/* 20 元最低收費會讓小額交易的實際費率遠高於 0.1425%，
+                  這是減碼時最容易忽略的成本 */}
+              <span className="pct-in"> ({pv.feeRate.toFixed(3)}%)</span>
+            </span>
+          </div>
+          {sell && (
+            <div className="kv">
+              <span>證交稅{pv.isEtf && '（ETF 0.1%）'}</span>
+              <span>{money(pv.tax)}</span>
+            </div>
+          )}
+          <div className="kv">
+            <span>{sell ? '實收淨額' : '實付總額'}</span>
+            <span style={{ fontWeight: 600 }}>{money(pv.net)}</span>
+          </div>
+          {sell && pv.realized !== null && (
+            <div className="kv">
+              <span>已實現損益（成本 {price(pv.costBasis)}）</span>
+              <span className={trendClass(pv.realized)}>
+                {signed(pv.realized)}
+                {pv.realizedPct !== null && (
+                  <span className="pct-in"> ({pv.realizedPct.toFixed(2)}%)</span>
+                )}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+    </Modal>
+  );
+}

@@ -198,6 +198,8 @@ export interface Snapshot {
   refreshSeconds: number;
   /** 只有從同步端點回來的 snapshot 才有 */
   syncResult?: SyncResult;
+  /** 只有從記錄交易的端點回來的 snapshot 才有 */
+  tradeResult?: TradeResult;
   /** 樂觀鎖的版本號。階段 5 的寫入要帶著，現在只是先回傳 */
   version?: number;
   /** 只有雲端會回傳 */
@@ -326,4 +328,87 @@ export interface CloudStatus {
 }
 
 /** 側邊欄的分頁。 */
-export type Page = 'overview' | 'stocks' | 'cash' | 'targets' | 'history';
+export type Page = 'overview' | 'stocks' | 'cash' | 'targets' | 'trades' | 'history';
+
+export type TradeSide = 'buy' | 'sell';
+
+/**
+ * 一筆已記錄的交易。寫下去就不再改 —— 要修正是刪掉重記。
+ *
+ * `costBasis` / `realized` 只有賣出才有值，而且是**記錄當下**那批的成本，
+ * 之後就算持股被同步改掉也不會回頭變動。
+ */
+export interface Trade {
+  id: string;
+  ts: number;
+  /** 交易日 YYYY-MM-DD，不是記錄時間 */
+  date: string;
+  side: TradeSide;
+  symbol: string;
+  name: string;
+  shares: number;
+  /** 每股成交價，不含手續費 */
+  price: number;
+  amount: number;
+  fee: number;
+  tax: number;
+  /** 買進 = 實付、賣出 = 實收 */
+  net: number;
+  broker: string;
+  note: string;
+  stockId: string;
+  lotId: string;
+  costBasis: number | null;
+  realized: number | null;
+}
+
+export interface TradeSummary {
+  count: number;
+  buys: number;
+  sells: number;
+  buyAmount: number;
+  sellAmount: number;
+  feeTotal: number;
+  taxTotal: number;
+  /** 已扣賣出費稅，但不含當初買進的手續費（成本基礎是純成交價） */
+  realized: number;
+  realizedYtd: number;
+  year: string;
+}
+
+export interface TradesResponse {
+  trades: Trade[];
+  summary: TradeSummary;
+}
+
+/** 表單即時試算的結果。不寫入任何東西。 */
+export interface TradePreview {
+  side: TradeSide;
+  symbol: string;
+  shares: number;
+  price: number;
+  amount: number;
+  fee: number;
+  tax: number;
+  net: number;
+  isEtf: boolean;
+  /** 手續費佔成交金額的百分比。小額會被最低收費 20 元吃掉 */
+  feeRate: number;
+  costBasis: number | null;
+  realized: number | null;
+  realizedPct: number | null;
+  /** 選定批次目前的股數，賣出時才有 */
+  lotShares: number | null;
+  warning: string;
+}
+
+/** 記錄成功後夾在 snapshot 上的結果。 */
+export interface TradeResult {
+  trade: Trade;
+  /** 那批被賣光了 */
+  lotClosed: boolean;
+  /** 整檔清空，股票一起移除了 */
+  stockRemoved: boolean;
+  /** 整檔移除時一併消失的累計已領股利 */
+  lostDividends: number;
+}

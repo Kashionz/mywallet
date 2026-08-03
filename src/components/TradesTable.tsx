@@ -1,0 +1,108 @@
+import type { Trade } from '../types';
+import { money, price, sheetLabel, signed, trendClass } from '../format';
+import { useBrokerLabel } from '../brokers';
+
+/**
+ * 交易流水帳。新的在上面。
+ *
+ * 沒有編輯 —— 紀錄寫下去就不再改，要修正是刪掉重記（見 backend/trades.py）。
+ * 所以動作欄只有一顆刪除。
+ */
+
+interface Props {
+  rows: Trade[];
+  /** 省略代表唯讀，整個動作欄不會出現 */
+  onDelete?: (row: Trade) => void;
+}
+
+export default function TradesTable({ rows, onDelete }: Props) {
+  const brokerLabel = useBrokerLabel();
+
+  if (rows.length === 0) {
+    return (
+      <div className="empty">
+        {onDelete ? '還沒有交易紀錄，點右上角「記一筆交易」。' : '還沒有交易紀錄。'}
+      </div>
+    );
+  }
+
+  return (
+    <table className="table">
+      <thead>
+        <tr>
+          <th>日期</th>
+          <th>商品</th>
+          <th>買賣</th>
+          <th>股數</th>
+          <th>成交價</th>
+          <th>成交金額</th>
+          <th>費用</th>
+          <th>實付／實收</th>
+          <th>已實現</th>
+          {onDelete && <th style={{ width: 44 }} />}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => {
+          const buy = r.side === 'buy';
+          return (
+            <tr key={r.id}>
+              <td style={{ fontFamily: 'var(--mono)', fontSize: 11.5 }}>{r.date}</td>
+              <td>
+                <div className="sym">
+                  <span className="n">{r.name}</span>
+                  <span className="c">
+                    {r.symbol}
+                    {r.broker && ` · ${brokerLabel(r.broker)}`}
+                  </span>
+                </div>
+              </td>
+              <td>
+                {/* 買賣別用漲紅跌綠以外的顏色 —— 這裡講的是方向不是損益，
+                    借用 --up / --down 會讓人誤讀成賺賠 */}
+                <span className="tag" style={{ marginLeft: 0 }}>
+                  {buy ? '買進' : '賣出'}
+                </span>
+              </td>
+              <td>{sheetLabel(r.shares)}</td>
+              <td>{price(r.price)}</td>
+              <td>{money(r.amount)}</td>
+              <td style={{ color: 'var(--ink-3)' }}>
+                {money(r.fee + r.tax)}
+                {r.tax > 0 && (
+                  <div style={{ fontSize: 10.5 }}>
+                    費 {money(r.fee)} ／ 稅 {money(r.tax)}
+                  </div>
+                )}
+              </td>
+              <td style={{ fontWeight: 600 }}>{money(r.net)}</td>
+              <td className={r.realized === null ? undefined : trendClass(r.realized)}>
+                {r.realized === null ? (
+                  <span style={{ color: 'var(--ink-3)' }}>—</span>
+                ) : (
+                  <>
+                    {signed(r.realized)}
+                    {r.costBasis !== null && (
+                      <div style={{ fontSize: 10.5, color: 'var(--ink-3)' }}>
+                        成本 {price(r.costBasis)}
+                      </div>
+                    )}
+                  </>
+                )}
+              </td>
+              {onDelete && (
+                <td>
+                  <div className="row-actions">
+                    <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
+                      ✕
+                    </button>
+                  </div>
+                </td>
+              )}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}

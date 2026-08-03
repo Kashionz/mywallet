@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, AuthError } from './api';
-import type { CashRow, Page, Snapshot, StockRow } from './types';
-import { isoStamp, money } from './format';
+import type { CashRow, Page, Snapshot, StockRow, Trade, TradesResponse } from './types';
+import { isoStamp, money, signed, trendClass } from './format';
 import LoginScreen from './components/LoginScreen';
 import { loadPage, loadSidebarCollapsed, savePage, saveSidebarCollapsed } from './prefs';
 import Sidebar from './components/Sidebar';
@@ -21,6 +21,8 @@ import RebalancePanel from './components/RebalancePanel';
 import HistoryChart from './components/HistoryChart';
 import TargetsModal from './components/TargetsModal';
 import SyncModal from './components/SyncModal';
+import TradesTable from './components/TradesTable';
+import TradeModal from './components/TradeModal';
 
 type Pending =
   | { kind: 'stock'; row: StockRow | null }
@@ -28,6 +30,7 @@ type Pending =
   | { kind: 'settings' }
   | { kind: 'targets' }
   | { kind: 'sync' }
+  | { kind: 'trade' }
   | { kind: 'confirm'; title: string; body: string; run: () => Promise<void> }
   | null;
 
@@ -44,6 +47,12 @@ export default function App() {
   const [narrow, setNarrow] = useState(false);
   const [modal, setModal] = useState<Pending>(null);
   const timer = useRef<number | null>(null);
+
+  // 交易紀錄不跟 snapshot 一起回來 —— 它是獨立的流水帳，只有看那一頁時才需要
+  const [trades, setTrades] = useState<TradesResponse | null>(null);
+  const [tradesErr, setTradesErr] = useState('');
+  // 記錄之後的後果（那批賣光了、整檔被移除了）要講出來，不能安靜地發生
+  const [tradeNotice, setTradeNotice] = useState('');
 
   // pull 是 useCallback([])，closure 裡的 snap 會是舊的，所以用 ref 帶著
   const canBrokerRef = useRef(true);
@@ -80,6 +89,33 @@ export default function App() {
   const canEdit = snap?.capabilities?.edit ?? true;
   const fresh = snap?.freshness;
 
+  /**
+   * 交易紀錄。雲端那份後端沒有這些端點（唯讀模式，也沒有 trades.jsonl），
+   * 所以失敗是預期內的情況之一 —— 顯示一行說明就好，不要污染主錯誤橫幅。
+   * 雲端 capabilities.edit=false 時直接略過請求，避免把 FastAPI 的
+   * 「Not Found」原樣丟到畫面上。
+   */
+  const pullTrades = useCallback(async () => {
+    if (!canEdit) {
+      setTrades(null);
+      setTradesErr('交易紀錄只在本機桌面版可用；雲端是唯讀快照，沒有這份資料。');
+      return;
+    }
+    try {
+      setTrades(await api.trades());
+      setTradesErr('');
+    } catch (e) {
+      setTrades(null);
+      const msg = e instanceof ApiError ? e.message : '讀取交易紀錄失敗';
+      // 舊後端還沒載入 trades 路由時會 404；提示重啟比顯示 Not Found 有用
+      setTradesErr(
+        /not found/i.test(msg)
+          ? '交易紀錄 API 不存在。請用 npm run app:fresh 重啟本機後端（舊行程不會載入新路由）。'
+          : msg,
+      );
+    }
+  }, [canEdit]);
+
   // 首次載入 + 依後端設定的秒數輪詢
   useEffect(() => {
     void pull();
@@ -93,6 +129,13 @@ export default function App() {
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
   }, []);
+
+  // 只有在看那一頁、且 snapshot 已回（capabilities 已知）時才抓。
+  // 用 hasSnap 而不是 snap 本身，避免輪詢換 snapshot 時重複請求。
+  const hasSnap = Boolean(snap);
+  useEffect(() => {
+    if (page === 'trades' && hasSnap) void pullTrades();
+  }, [page, pullTrades, hasSnap]);
 
   const goto = (next: Page) => {
     setPage(next);
@@ -355,6 +398,12 @@ export default function App() {
                   ⇅ 券商同步
                 </button>
               )}
+              {/* 減碼的決定是在看著持股清單時下的，入口就擺在這裡 */}
+              {canEdit && (
+                <button className="btn" onClick={() => setModal({ kind: 'trade' })}>
+                  ＋ 記一筆交易
+                </button>
+              )}
               {canEdit && (
                 <button
                   className="btn primary"
@@ -488,6 +537,85 @@ export default function App() {
           </>
         )}
 
+        {page === 'trades' && (
+          <section className="glass panel">
+            <div className="panel-head">
+              <h2>交易紀錄</h2>
+              <span className="sub">
+                {trades ? `${trades.summary.count} 筆 · 手動記錄` : '手動記錄'}
+              </span>
+              <span className="grow" />
+              {canEdit && (
+                <button className="btn primary" onClick={() => setModal({ kind: 'trade' })}>
+                  ＋ 記一筆交易
+                </button>
+              )}
+            </div>
+
+            {tradeNotice && <div className="notice info">{tradeNotice}</div>}
+            {tradesErr && <div className="notice err">{tradesErr}</div>}
+
+            <TradesTable
+              rows={trades?.trades ?? []}
+              onDelete={
+                canEdit
+                  ? (row: Trade) =>
+                      ask(
+                        '刪除交易紀錄',
+                        `確定要刪除 ${row.date}「${row.name} ${row.symbol}」這筆${
+                          row.side === 'buy' ? '買進' : '賣出'
+                        }嗎？\n\n持倉不會跟著還原 —— 如果這筆記錯了，請另外到持股頁調整批次。`,
+                        async () => {
+                          await api.deleteTrade(row.id);
+                          setTradeNotice('');
+                          await pullTrades();
+                        },
+                      )
+                  : undefined
+              }
+            />
+
+            {trades && trades.summary.count > 0 && (
+              <dl className="stat-strip">
+                <div>
+                  <dt>已實現損益（累計）</dt>
+                  <dd className={trendClass(trades.summary.realized)}>
+                    {signed(trades.summary.realized)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{trades.summary.year} 年已實現</dt>
+                  <dd className={trendClass(trades.summary.realizedYtd)}>
+                    {signed(trades.summary.realizedYtd)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>買進 ／ 賣出</dt>
+                  <dd>
+                    {trades.summary.buys} ／ {trades.summary.sells} 筆
+                  </dd>
+                </div>
+                <div>
+                  <dt>累計手續費</dt>
+                  <dd>{money(trades.summary.feeTotal)}</dd>
+                </div>
+                <div>
+                  <dt>累計證交稅</dt>
+                  <dd>{money(trades.summary.taxTotal)}</dd>
+                </div>
+              </dl>
+            )}
+
+            {/* 這個數字很容易被誤讀成「總報酬」，所以講清楚它不含什麼 */}
+            {trades && trades.summary.sells > 0 && (
+              <div className="notice info" style={{ marginTop: 12, marginBottom: 0 }}>
+                已實現損益只涵蓋這份清單裡的賣出，成本基礎取記錄當下那批的成本價，
+                已扣賣出的手續費與證交稅，但不含當初買進的手續費，也不含股利。
+              </div>
+            )}
+          </section>
+        )}
+
         {page === 'history' && <HistoryChart version={Math.floor(updatedAt)} />}
       </main>
 
@@ -527,6 +655,36 @@ export default function App() {
           onClose={() => setModal(null)}
           onSave={async (targets) => {
             apply(await api.setTargets(targets));
+            setModal(null);
+          }}
+        />
+      )}
+
+      {modal?.kind === 'trade' && (
+        <TradeModal
+          stocks={snap?.stocks ?? []}
+          onClose={() => setModal(null)}
+          onSave={async (payload) => {
+            const next = await api.createTrade(payload);
+            apply(next);
+
+            // 賣光一批、甚至整檔被移除，都是「按了記錄」的連帶後果。
+            // 使用者不會預期記一筆帳會讓某檔從清單上消失，所以要明說。
+            const r = next.tradeResult;
+            const parts: string[] = [];
+            if (r?.lotClosed) parts.push('這批已全部賣出，批次已移除。');
+            if (r?.stockRemoved) {
+              parts.push(
+                `${r.trade.symbol} 已無任何持有批次，該檔一併從持股移除` +
+                  (r.lostDividends > 0
+                    ? `，累計已領股利 ${money(r.lostDividends)} 元也跟著消失。`
+                    : '。'),
+              );
+            }
+            setTradeNotice(parts.join(''));
+
+            await pullTrades();
+            goto('trades');
             setModal(null);
           }}
         />
