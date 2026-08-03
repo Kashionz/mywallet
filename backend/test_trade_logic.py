@@ -1,0 +1,428 @@
+"""Pure trade_logic tests — no portfolio file I/O, no JSONL.
+
+Run: python -m unittest test_trade_logic -v
+"""
+
+from __future__ import annotations
+
+import copy
+import unittest
+from typing import Any
+
+from trade_logic import (
+    TradeError,
+    apply_to_data,
+    costs,
+    filter_sort_trades,
+    parse,
+    preview_from_data,
+    summarize,
+)
+
+
+def _id(prefix: str) -> str:
+    _id.n = getattr(_id, "n", 0) + 1
+    return f"{prefix}-{_id.n}"
+
+
+def _empty() -> dict[str, Any]:
+    return {"stocks": [], "cash": [], "targets": {"stock": 0, "cash": 0}}
+
+
+def _stock(
+    symbol: str,
+    lots: list[dict[str, Any]],
+    *,
+    dividends: float = 0.0,
+    name: str = "",
+) -> dict[str, Any]:
+    return {
+        "id": f"stk-{symbol}",
+        "symbol": symbol,
+        "name": name or symbol,
+        "market": "TSE",
+        "dividends": dividends,
+        "lots": lots,
+    }
+
+
+class TestApplyBuy(unittest.TestCase):
+    def setUp(self) -> None:
+        _id.n = 0
+
+    def test_buy_cost_is_raw_price_not_including_fee(self) -> None:
+        data = _empty()
+        out = apply_to_data(
+            data,
+            {
+                "side": "buy",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 100,
+                "date": "2026-08-01",
+            },
+            fee_discount=0.3,
+            min_fee=20,
+            new_id=_id,
+        )
+        lot = data["stocks"][0]["lots"][0]
+        self.assertEqual(lot["cost"], 100.0)
+        self.assertGreater(out["trade"]["fee"], 0)
+        self.assertEqual(out["trade"]["side"], "buy")
+        self.assertIsNone(out["trade"]["realized"])
+        self.assertFalse(out["lotClosed"])
+        self.assertFalse(out["stockRemoved"])
+
+    def test_buy_appends_lot_on_existing_stock(self) -> None:
+        data = {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [{"id": "lot-1", "shares": 1000, "cost": 900.0, "broker": "", "note": ""}],
+                )
+            ],
+            "cash": [],
+            "targets": {},
+        }
+        out = apply_to_data(
+            data,
+            {
+                "side": "buy",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 1000.0,
+                "broker": "sinopac",
+                "date": "2026-08-03",
+            },
+            1.0,
+            20,
+            new_id=_id,
+        )
+        lots = data["stocks"][0]["lots"]
+        self.assertEqual(len(lots), 2)
+        self.assertEqual(lots[1]["cost"], 1000.0)
+        self.assertEqual(lots[1]["broker"], "sinopac")
+        self.assertAlmostEqual(out["trade"]["fee"], 1425.0, places=2)
+        self.assertEqual(out["trade"]["tax"], 0.0)
+
+    def test_buy_creates_stock_when_symbol_is_new(self) -> None:
+        data = _empty()
+        apply_to_data(
+            data,
+            {
+                "side": "buy",
+                "symbol": "0050",
+                "name": "元大台灣50",
+                "shares": 500,
+                "price": 200.0,
+            },
+            1.0,
+            20,
+            new_id=_id,
+        )
+        self.assertEqual(len(data["stocks"]), 1)
+        self.assertEqual(data["stocks"][0]["symbol"], "0050")
+        self.assertEqual(data["stocks"][0]["name"], "元大台灣50")
+        self.assertEqual(data["stocks"][0]["lots"][0]["shares"], 500)
+
+
+class TestApplySell(unittest.TestCase):
+    def setUp(self) -> None:
+        _id.n = 0
+
+    def test_ambiguous_lot_raises(self) -> None:
+        data = {
+            "stocks": [
+                {
+                    "id": "stk-1",
+                    "symbol": "2330",
+                    "name": "TSMC",
+                    "market": "TSE",
+                    "dividends": 0,
+                    "lots": [
+                        {"id": "lot-a", "shares": 1000, "cost": 90, "broker": "fubon", "note": ""},
+                        {"id": "lot-b", "shares": 500, "cost": 95, "broker": "sinopac", "note": ""},
+                    ],
+                }
+            ],
+            "cash": [],
+            "targets": {},
+        }
+        with self.assertRaises(TradeError):
+            apply_to_data(
+                data,
+                {
+                    "side": "sell",
+                    "symbol": "2330",
+                    "shares": 100,
+                    "price": 100,
+                    "date": "2026-08-01",
+                },
+                1.0,
+                20,
+                new_id=_id,
+            )
+
+    def test_sell_deducts_named_lot_only(self) -> None:
+        data = {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [
+                        {"id": "lot-a", "shares": 2000, "cost": 800.0, "broker": "fubon", "note": ""},
+                        {
+                            "id": "lot-b",
+                            "shares": 1000,
+                            "cost": 950.0,
+                            "broker": "sinopac",
+                            "note": "",
+                        },
+                    ],
+                )
+            ],
+            "cash": [],
+            "targets": {},
+        }
+        out = apply_to_data(
+            data,
+            {
+                "side": "sell",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 1000.0,
+                "lotId": "lot-a",
+            },
+            1.0,
+            20,
+            new_id=_id,
+        )
+        lots = {lot["id"]: lot for lot in data["stocks"][0]["lots"]}
+        self.assertEqual(lots["lot-a"]["shares"], 1000)
+        self.assertEqual(lots["lot-b"]["shares"], 1000)
+        trade = out["trade"]
+        self.assertAlmostEqual(trade["fee"], 1425.0, places=2)
+        self.assertAlmostEqual(trade["tax"], 3000.0, places=2)
+        self.assertAlmostEqual(trade["net"], 995_575.0, places=2)
+        self.assertEqual(trade["costBasis"], 800.0)
+        self.assertAlmostEqual(trade["realized"], 195_575.0, places=2)
+        self.assertFalse(out["lotClosed"])
+
+    def test_selling_a_whole_lot_removes_it(self) -> None:
+        data = {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [
+                        {"id": "lot-a", "shares": 1000, "cost": 800.0, "broker": "", "note": ""},
+                        {"id": "lot-b", "shares": 1000, "cost": 950.0, "broker": "", "note": ""},
+                    ],
+                )
+            ],
+            "cash": [],
+            "targets": {},
+        }
+        out = apply_to_data(
+            data,
+            {
+                "side": "sell",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 1000.0,
+                "lotId": "lot-a",
+            },
+            1.0,
+            20,
+            new_id=_id,
+        )
+        self.assertEqual([lot["id"] for lot in data["stocks"][0]["lots"]], ["lot-b"])
+        self.assertTrue(out["lotClosed"])
+        self.assertFalse(out["stockRemoved"])
+
+    def test_selling_everything_removes_stock_and_lost_dividends(self) -> None:
+        data = {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [{"id": "lot-a", "shares": 1000, "cost": 800.0, "broker": "", "note": ""}],
+                    dividends=12345.0,
+                )
+            ],
+            "cash": [],
+            "targets": {},
+        }
+        out = apply_to_data(
+            data,
+            {
+                "side": "sell",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 1000.0,
+                "lotId": "lot-a",
+            },
+            1.0,
+            20,
+            new_id=_id,
+        )
+        self.assertEqual(data["stocks"], [])
+        self.assertTrue(out["stockRemoved"])
+        self.assertEqual(out["lostDividends"], 12345.0)
+
+    def test_single_lot_needs_no_explicit_lot_id(self) -> None:
+        data = {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [{"id": "lot-a", "shares": 1000, "cost": 800.0, "broker": "", "note": ""}],
+                )
+            ],
+            "cash": [],
+            "targets": {},
+        }
+        out = apply_to_data(
+            data,
+            {"side": "sell", "symbol": "2330", "shares": 500, "price": 1000.0},
+            1.0,
+            20,
+            new_id=_id,
+        )
+        self.assertEqual(out["trade"]["lotId"], "lot-a")
+        self.assertEqual(data["stocks"][0]["lots"][0]["shares"], 500)
+
+    def test_selling_more_than_lot_raises_without_mutating(self) -> None:
+        data = {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [{"id": "lot-a", "shares": 1000, "cost": 800.0, "broker": "", "note": ""}],
+                )
+            ],
+            "cash": [],
+            "targets": {},
+        }
+        before = copy.deepcopy(data)
+        with self.assertRaises(TradeError):
+            apply_to_data(
+                data,
+                {
+                    "side": "sell",
+                    "symbol": "2330",
+                    "shares": 2000,
+                    "price": 1000.0,
+                    "lotId": "lot-a",
+                },
+                1.0,
+                20,
+                new_id=_id,
+            )
+        self.assertEqual(data, before)
+
+
+class TestPreview(unittest.TestCase):
+    def test_preview_does_not_mutate_data(self) -> None:
+        data = {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [{"id": "lot-a", "shares": 1000, "cost": 800.0, "broker": "", "note": ""}],
+                )
+            ],
+            "cash": [],
+            "targets": {},
+        }
+        before = copy.deepcopy(data)
+        out = preview_from_data(
+            data,
+            {
+                "side": "sell",
+                "symbol": "2330",
+                "shares": 1000,
+                "price": 1000.0,
+                "lotId": "lot-a",
+            },
+            1.0,
+            20,
+        )
+        self.assertAlmostEqual(out["realized"], 195_575.0, places=2)
+        self.assertEqual(out["costBasis"], 800.0)
+        self.assertEqual(out["lotShares"], 1000)
+        self.assertEqual(out["warning"], "")
+        self.assertEqual(data, before)
+
+    def test_preview_warns_instead_of_raising_when_shares_exceed(self) -> None:
+        data = {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [{"id": "lot-a", "shares": 1000, "cost": 800.0, "broker": "", "note": ""}],
+                )
+            ],
+            "cash": [],
+            "targets": {},
+        }
+        out = preview_from_data(
+            data,
+            {
+                "side": "sell",
+                "symbol": "2330",
+                "shares": 3000,
+                "price": 1000.0,
+                "lotId": "lot-a",
+            },
+            1.0,
+            20,
+        )
+        self.assertIn("不夠賣", out["warning"])
+
+
+class TestParseAndCosts(unittest.TestCase):
+    def test_parse_rejects_bad_side(self) -> None:
+        with self.assertRaises(TradeError):
+            parse({"side": "gift", "symbol": "2330", "shares": 1, "price": 1})
+
+    def test_costs_buy_tax_always_zero(self) -> None:
+        parsed = parse(
+            {"side": "buy", "symbol": "2330", "shares": 1000, "price": 1000.0, "tax": 999}
+        )
+        c = costs(parsed, 1.0, 20)
+        self.assertEqual(c["tax"], 0.0)
+        self.assertAlmostEqual(c["fee"], 1425.0, places=2)
+
+
+class TestSummarizeAndFilter(unittest.TestCase):
+    def test_filter_sort_newest_first(self) -> None:
+        rows = [
+            {"id": "1", "date": "2026-01-05", "ts": 1, "symbol": "2330", "side": "buy"},
+            {"id": "2", "date": "2026-03-10", "ts": 2, "symbol": "2330", "side": "sell"},
+        ]
+        ordered = filter_sort_trades(rows)
+        self.assertEqual([r["date"] for r in ordered], ["2026-03-10", "2026-01-05"])
+
+    def test_summarize_counts_sides(self) -> None:
+        rows = [
+            {
+                "side": "buy",
+                "amount": 100,
+                "fee": 1,
+                "tax": 0,
+                "date": "2026-01-01",
+                "realized": None,
+            },
+            {
+                "side": "sell",
+                "amount": 200,
+                "fee": 2,
+                "tax": 3,
+                "date": "2026-03-01",
+                "realized": 50.0,
+            },
+        ]
+        s = summarize(rows, year="2026")
+        self.assertEqual(s["buys"], 1)
+        self.assertEqual(s["sells"], 1)
+        self.assertEqual(s["realized"], 50.0)
+        self.assertEqual(s["realizedYtd"], 50.0)
+        self.assertEqual(s["year"], "2026")
+
+
+if __name__ == "__main__":
+    unittest.main()
