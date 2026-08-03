@@ -22,6 +22,7 @@ import history
 import portfolio
 import settings
 import sync
+import trades
 from cloud_agent import AGENT
 from fubon_client import resolve_cert_path
 from market_data import MarketDataHub
@@ -558,6 +559,48 @@ def delete_cash(cash_id: str) -> dict[str, Any]:
         lambda d: d.__setitem__("cash", [c for c in d["cash"] if c.get("id") != cash_id])
     )
     return _snapshot()
+
+
+# --------------------------------------------------------------------------
+# 交易紀錄
+# --------------------------------------------------------------------------
+
+
+@app.get("/api/trades")
+def list_trades(limit: int = 0, symbol: str = "") -> dict[str, Any]:
+    return trades.load(limit=limit, symbol=symbol)
+
+
+@app.post("/api/trades/preview")
+def preview_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """表單的即時試算。費率取自 config.ini，所以計算只實作在後端一次。"""
+    try:
+        return trades.preview(body, fee_discount=CFG.fee_discount, min_fee=CFG.min_fee)
+    except trades.TradeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/trades")
+def create_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """記一筆買進或賣出，並同步扣加持倉。"""
+    try:
+        outcome = trades.record(body, fee_discount=CFG.fee_discount, min_fee=CFG.min_fee)
+    except trades.TradeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    HUB.clear_cache()  # 新代碼要重抓報價與名稱
+    snapshot = _snapshot()
+    snapshot["tradeResult"] = outcome
+    return snapshot
+
+
+@app.delete("/api/trades/{trade_id}")
+def remove_trade(trade_id: str) -> dict[str, Any]:
+    """只刪紀錄，持倉不動 —— 理由見 trades.delete() 的說明。"""
+    try:
+        return trades.delete(trade_id)
+    except trades.TradeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 # --------------------------------------------------------------------------
