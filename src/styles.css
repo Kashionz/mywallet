@@ -2248,3 +2248,21 @@ select:focus {
   background: #ff453a;
   box-shadow: 0 0 0 2px var(--glass-strong);
 }
+
+/* 錯誤邊界的訊息。等寬字、可捲，訊息長也不會撐破卡片。 */
+.crash-detail {
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: rgba(255, 69, 58, 0.1);
+  border: 1px solid rgba(255, 69, 58, 0.24);
+  color: #9c1a11;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.6;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 160px;
+  overflow: auto;
+}

@@ -153,16 +153,34 @@ export default function App() {
   const conn = snap?.connection;
   const active = conn?.activeProvider ?? null;
   const live = Boolean(active);
+
+  // 全部用選擇性存取。雲端在 agent 還沒推過任何東西之前，connection 是一份
+  // 預設值（providers 是空物件）—— 直接 conn.providers.fubon.sdk_installed
+  // 會丟 TypeError，而 React 沒有 error boundary，整頁會變空白。
   const anySdk = Boolean(
-    conn && (conn.providers.fubon.sdk_installed || conn.providers.sinopac.sdk_installed),
+    conn?.providers?.fubon?.sdk_installed || conn?.providers?.sinopac?.sdk_installed,
   );
-  const connState: 'live' | 'warn' | 'off' = live ? 'live' : anySdk ? 'warn' : 'off';
-  const connLabel =
-    live && conn && active
-      ? `${conn.providers[active].label}行情`
-      : anySdk
-        ? '未連線'
-        : '未安裝 SDK';
+
+  // 側邊欄的連線指示。雲端要講的是「本機那台在不在」，不是「這裡有沒有裝
+  // SDK」—— 遠端顯示「未安裝 SDK」是完全看不懂的訊息。
+  let connState: 'live' | 'warn' | 'off' = live ? 'live' : anySdk ? 'warn' : 'off';
+  let connLabel = live
+    ? `${(active && conn?.providers?.[active]?.label) || active}行情`
+    : anySdk
+      ? '未連線'
+      : '未安裝 SDK';
+
+  if (fresh) {
+    if (fresh.agent === 'offline') {
+      connState = 'off';
+      connLabel = '本機未連線';
+    } else if (fresh.basis === 'cost') {
+      connState = 'warn';
+      connLabel = '本機無行情';
+    } else {
+      connState = 'live';
+    }
+  }
 
   const totals = snap?.totals;
   const slices = snap

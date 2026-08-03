@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import ErrorBoundary from './components/ErrorBoundary';
 import { applyTheme, loadTheme } from './theme';
 import './styles.css';
 
@@ -12,6 +13,9 @@ if (!el) throw new Error('找不到 #root');
 
 createRoot(el).render(
   <StrictMode>
-    <App />
+    {/* 沒有這一層的話，任何渲染例外都會變成一片空白，什麼線索都沒有 */}
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );
