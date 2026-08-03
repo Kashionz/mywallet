@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import type { CashRow, FxPreview, FxTransfer } from '../types';
-import { money } from '../format';
+import { formatCrossRate, money } from '../format';
 import Modal from './Modal';
 
 /**
@@ -214,9 +214,7 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
           </div>
           <div className="kv">
             <span>成交匯率</span>
-            <span>
-              1 {pv.fromCurrency} = {pv.rate.toFixed(6)} {pv.toCurrency}
-            </span>
+            <span>{formatCrossRate(pv.fromCurrency, pv.toCurrency, pv.rate)}</span>
           </div>
           <div className="kv">
             <span>轉出後餘額</span>

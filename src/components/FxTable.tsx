@@ -1,5 +1,5 @@
 import type { FxTransfer } from '../types';
-import { money } from '../format';
+import { formatCrossRate, money } from '../format';
 
 interface Props {
   rows: FxTransfer[];
@@ -57,7 +57,7 @@ export default function FxTable({ rows, onEdit, onDelete }: Props) {
               </div>
             </td>
             <td style={{ fontFamily: 'var(--mono)', fontSize: 11.5 }}>
-              {r.isFx ? r.rate.toFixed(6) : '—'}
+              {r.isFx ? formatCrossRate(r.fromCurrency, r.toCurrency, r.rate) : '—'}
             </td>
             <td style={{ color: 'var(--ink-3)', fontSize: 12 }}>{r.note || '—'}</td>
             {canAct && (

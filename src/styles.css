@@ -1730,8 +1730,6 @@ tr:hover .row-actions {
   inset: 0;
   z-index: 100;
   background: rgba(28, 28, 30, 0.24);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   animation: fade 0.16s ease;
 }
 
@@ -1754,11 +1752,15 @@ tr:hover .row-actions {
   max-height: 86vh;
   overflow: hidden;
   border-radius: 22px;
-  background: rgba(255, 255, 255, 0.86);
+  /* 對話框本體壓克力：略透，底下仍看得出層次 */
+  background: rgba(255, 255, 255, 0.78);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
-  border: 1px solid var(--hairline);
-  box-shadow: 0 26px 70px rgba(20, 26, 60, 0.28), var(--shadow-inset);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 26px 70px rgba(20, 26, 60, 0.28),
+    0 1px 0 rgba(255, 255, 255, 0.92) inset,
+    var(--shadow-inset);
   animation: pop 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
 

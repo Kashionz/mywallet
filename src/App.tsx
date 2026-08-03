@@ -507,11 +507,6 @@ export default function App() {
               </span>
               <span className="grow" />
               {canEdit && (
-                <button className="btn" onClick={() => setModal({ kind: 'fx' })}>
-                  記一筆換匯
-                </button>
-              )}
-              {canEdit && (
                 <button
                   className="btn primary"
                   onClick={() => setModal({ kind: 'cash', row: null })}
@@ -553,7 +548,10 @@ export default function App() {
                   <div key={c.currency}>
                     <dt>
                       {c.currency}
-                      {c.currency !== 'TWD' && ` · ${c.rate.toFixed(3)}`}
+                      {c.currency !== 'TWD' &&
+                        ` · ${c.currency === 'JPY' ? (c.rate * 100).toFixed(2) : c.rate.toFixed(3)}${
+                          c.currency === 'JPY' ? '/100' : ''
+                        }`}
                     </dt>
                     <dd>{money(c.amount)}</dd>
                   </div>

@@ -83,6 +83,7 @@ def preview_from_data(data: dict[str, Any], payload: dict[str, Any]) -> dict[str
 
     from_ccy = str((src or {}).get("currency") or "TWD").upper()
     to_ccy = str((dst or {}).get("currency") or "TWD").upper()
+    # rate = 轉入／轉出（每 1 單位 from 換到多少 to）；顯示層會轉成「1 外幣 = x 台幣」
     rate = p["toAmount"] / p["fromAmount"] if p["fromAmount"] else 0.0
     return {
         "date": p["date"],
