@@ -20,8 +20,8 @@
    時前端會自動帶入，其他情況必須明講。
 3. **刪除紀錄不還原持倉。** 見 `delete()` 的說明。
 
-`portfolio.py` 不 import 這裡 —— 依賴是單向的。那個檔案會被複製進雲端容器，
-而雲端沒有 trades.py（也沒有交易紀錄這回事）。
+`portfolio.py` 不 import 這裡 —— 依賴是單向的。雲端共用的是 `trade_logic.py`
+（與 `portfolio` / `fees` / `brokers`），不是本模組的 JSONL 與 `portfolio.mutate` 適配層。
 """
 
 from __future__ import annotations
@@ -120,6 +120,9 @@ def record(
     多一行對不上任何持倉變化的紀錄 —— 前者看得出來（持股數字對了但清單少一筆），
     後者會讓已實現損益永遠多算。
     """
+    # 先 parse：格式錯誤不要進 mutate（否則會無謂 save + 備份輪替）
+    trade_logic.parse(payload)
+
     # mutate 的 callback 不能丟回傳值；失敗用 list 帶出，成功用 box 帶出結果
     error: list[str] = []
     box: list[dict[str, Any]] = []
