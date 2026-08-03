@@ -121,6 +121,55 @@ async def set_targets(
     return await _mutate(session, user_id, body, apply)
 
 
+async def replace_holdings(
+    session: AsyncSession, user_id: int, body: dict[str, Any]
+) -> dict[str, Any]:
+    """整包替換持股（券商 sync apply 結果）。
+
+    body 形狀：
+        { "version": N, "stocks": [...], "cash"?: [...] }
+
+    - `stocks` 必填：完整陣列，出現的 upsert、沒出現的刪掉。
+    - `cash` 可選：有送才整包替換；沒送則現金不動（本機 sync 通常只動股票）。
+    - `targets` 一律不動。
+    """
+    if "stocks" not in body:
+        raise WriteError("stocks 必填")
+    raw_stocks = body.get("stocks")
+    if not isinstance(raw_stocks, list):
+        raise WriteError("stocks 必須是陣列")
+
+    stocks: list[dict[str, Any]] = []
+    for raw in raw_stocks:
+        if not isinstance(raw, dict):
+            continue
+        item = portfolio.normalize_stock(raw)
+        if not item["symbol"]:
+            raise WriteError("股票代碼不可空白")
+        stocks.append(item)
+
+    cash: list[dict[str, Any]] | None = None
+    if "cash" in body:
+        raw_cash = body.get("cash")
+        if not isinstance(raw_cash, list):
+            raise WriteError("cash 必須是陣列")
+        cash = []
+        for raw in raw_cash:
+            if not isinstance(raw, dict):
+                continue
+            item = portfolio.normalize_cash(raw)
+            if not item["institution"]:
+                raise WriteError("帳戶名稱不可空白")
+            cash.append(item)
+
+    def apply(data: dict[str, Any]) -> None:
+        data["stocks"] = stocks
+        if cash is not None:
+            data["cash"] = cash
+
+    return await _mutate(session, user_id, body, apply)
+
+
 # ── 共用 mutation 管線 ───────────────────────────────────────────────────
 
 
@@ -156,7 +205,7 @@ async def _persist_data(
     portfolio_row: Portfolio,
 ) -> None:
     """把完整 data dict 寫回 DB（stocks / lots / cash / targets 全量對齊）。"""
-    await _sync_stocks(session, user_id, data.get("stocks") or [])
+    await sync_stocks(session, user_id, data.get("stocks") or [])
     await _sync_cash(session, user_id, data.get("cash") or [])
     targets = data.get("targets") or {}
     portfolio_row.targets = {
@@ -166,10 +215,14 @@ async def _persist_data(
     await session.flush()
 
 
-async def _sync_stocks(
+async def sync_stocks(
     session: AsyncSession, user_id: int, stocks: list[Any]
 ) -> None:
-    """出現的 upsert，沒出現的刪掉。模式對齊 trade_store / agent_store。"""
+    """出現的 upsert，沒出現的刪掉。trade_store 與 replace_holdings 共用。
+
+    先刪再寫：uq_stock_user_symbol 下，id 換掉但 symbol 相同時若先 INSERT
+    會撞 unique（sync apply 整包替換常見）。
+    """
     existing_rows = (
         (
             await session.execute(
@@ -184,9 +237,10 @@ async def _sync_stocks(
     existing = {s.id: s for s in existing_rows}
     existing_lots = {lot.id: lot for s in existing.values() for lot in s.lots}
 
+    # 先掃一輪，算出要留下的 id
+    desired: list[tuple[int, dict[str, Any]]] = []
     seen_stocks: set[str] = set()
     seen_lots: set[str] = set()
-
     for order, raw in enumerate(stocks):
         if not isinstance(raw, dict):
             continue
@@ -194,13 +248,35 @@ async def _sync_stocks(
         symbol = str(raw.get("symbol") or "").strip()
         if not sid or not symbol:
             continue
+        seen_stocks.add(sid)
+        for raw_lot in raw.get("lots") or []:
+            if not isinstance(raw_lot, dict):
+                continue
+            lid = str(raw_lot.get("id") or "").strip()
+            if lid:
+                seen_lots.add(lid)
+        desired.append((order, raw))
+
+    for lid, lot in list(existing_lots.items()):
+        if lid not in seen_lots:
+            await session.delete(lot)
+            existing_lots.pop(lid, None)
+    for sid, stock in list(existing.items()):
+        if sid not in seen_stocks:
+            await session.delete(stock)
+            existing.pop(sid, None)
+    # 釋放 (user_id, symbol) unique，才好 INSERT 新 id
+    await session.flush()
+
+    for order, raw in desired:
+        sid = str(raw.get("id") or "").strip()
+        symbol = str(raw.get("symbol") or "").strip()
 
         stock = existing.get(sid)
         if stock is None:
             stock = Stock(id=sid, user_id=user_id, symbol=symbol)
             session.add(stock)
             existing[sid] = stock
-        seen_stocks.add(sid)
 
         stock.symbol = symbol
         stock.name = str(raw.get("name") or "")
@@ -220,22 +296,12 @@ async def _sync_stocks(
                 lot = Lot(id=lid, stock_id=sid)
                 session.add(lot)
                 existing_lots[lid] = lot
-            seen_lots.add(lid)
 
             lot.stock_id = sid
             lot.shares = float(raw_lot.get("shares") or 0)
             lot.cost = float(raw_lot.get("cost") or 0)
             lot.broker = str(raw_lot.get("broker") or "")
             lot.note = str(raw_lot.get("note") or "")
-
-    for lid, lot in list(existing_lots.items()):
-        if lid not in seen_lots:
-            await session.delete(lot)
-            existing_lots.pop(lid, None)
-    for sid, stock in list(existing.items()):
-        if sid not in seen_stocks:
-            await session.delete(stock)
-            existing.pop(sid, None)
 
 
 async def _sync_cash(

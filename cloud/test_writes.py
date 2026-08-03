@@ -55,6 +55,13 @@ class WritesEndpointTest(unittest.TestCase):
             ).status_code,
             401,
         )
+        self.assertEqual(
+            self.client.post(
+                "/api/portfolio/apply",
+                json={"version": 1, "stocks": []},
+            ).status_code,
+            401,
+        )
 
     def test_agent_token_cannot_write(self) -> None:
         r = self.client.post(
@@ -374,6 +381,167 @@ class WritesEndpointTest(unittest.TestCase):
         self.assertEqual(stock["cash"][0]["id"], cash_id)
         self.assertEqual(stock["cash"][0]["amount"], 12345)
         self.assertEqual(len(stock["stocks"]), 1)
+
+    # ── portfolio apply（sync 整包寫入） ───────────────────────────────
+
+    def test_apply_replaces_stocks_one_version_bump(self) -> None:
+        """本機 sync 算完後整包替換持股；一次 version +1。"""
+        self.login()
+        cash = self._create_cash(amount=999)
+        cash_id = cash["cash"][0]["id"]
+        first = self._create_stock(version=cash["version"])
+        # 再加一檔，之後 apply 會整包換成別的內容
+        second = self.client.post(
+            "/api/stocks",
+            json={
+                "version": first["version"],
+                "symbol": "0050",
+                "name": "元大台灣50",
+                "market": "TSE",
+                "lots": [{"shares": 100, "cost": 120, "broker": "fubon"}],
+            },
+        )
+        self.assertEqual(second.status_code, 200, second.text)
+        ver = second.json()["version"]
+
+        r = self.client.post(
+            "/api/portfolio/apply",
+            json={
+                "version": ver,
+                "stocks": [
+                    {
+                        "id": "stk-sync1",
+                        "symbol": "2330",
+                        "name": "台積電",
+                        "market": "TSE",
+                        "dividends": 50,
+                        "lots": [
+                            {
+                                "id": "lot-sync1",
+                                "shares": 2000,
+                                "cost": 510,
+                                "broker": "sinopac",
+                                "note": "券商同步",
+                            }
+                        ],
+                    },
+                    {
+                        "id": "stk-sync2",
+                        "symbol": "2317",
+                        "name": "鴻海",
+                        "market": "TSE",
+                        "lots": [
+                            {
+                                "id": "lot-sync2",
+                                "shares": 500,
+                                "cost": 100,
+                                "broker": "sinopac",
+                            }
+                        ],
+                    },
+                ],
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual(body["version"], ver + 1)
+        symbols = {s["symbol"] for s in body["stocks"]}
+        self.assertEqual(symbols, {"2330", "2317"})
+        by_sym = {s["symbol"]: s for s in body["stocks"]}
+        self.assertEqual(by_sym["2330"]["id"], "stk-sync1")
+        self.assertEqual(by_sym["2330"]["lots"][0]["shares"], 2000)
+        self.assertEqual(by_sym["2330"]["lots"][0]["cost"], 510)
+        self.assertEqual(by_sym["2330"]["lots"][0]["broker"], "sinopac")
+        self.assertEqual(by_sym["2330"]["dividends"], 50)
+        self.assertEqual(by_sym["2317"]["lots"][0]["shares"], 500)
+        # 沒送 cash → 原現金保留
+        self.assertEqual(len(body["cash"]), 1)
+        self.assertEqual(body["cash"][0]["id"], cash_id)
+        self.assertEqual(body["cash"][0]["amount"], 999)
+        # 舊 0050 被整包拿掉
+        self.assertNotIn("0050", symbols)
+
+    def test_apply_with_cash_replaces_both(self) -> None:
+        self.login()
+        stock = self._create_stock()
+        cash = self._create_cash(version=stock["version"], amount=100)
+        ver = cash["version"]
+        r = self.client.post(
+            "/api/portfolio/apply",
+            json={
+                "version": ver,
+                "stocks": [
+                    {
+                        "id": "stk-a",
+                        "symbol": "0050",
+                        "name": "元大台灣50",
+                        "lots": [
+                            {"id": "lot-a", "shares": 10, "cost": 100, "broker": "fubon"}
+                        ],
+                    }
+                ],
+                "cash": [
+                    {
+                        "id": "cash-new",
+                        "institution": "玉山",
+                        "currency": "TWD",
+                        "amount": 777,
+                    }
+                ],
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual(body["version"], ver + 1)
+        self.assertEqual([s["symbol"] for s in body["stocks"]], ["0050"])
+        self.assertEqual(len(body["cash"]), 1)
+        self.assertEqual(body["cash"][0]["id"], "cash-new")
+        self.assertEqual(body["cash"][0]["amount"], 777)
+
+    def test_apply_empty_stocks_clears_holdings(self) -> None:
+        self.login()
+        created = self._create_stock()
+        r = self.client.post(
+            "/api/portfolio/apply",
+            json={"version": created["version"], "stocks": []},
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["stocks"], [])
+        self.assertEqual(r.json()["version"], created["version"] + 1)
+
+    def test_apply_version_conflict_409(self) -> None:
+        self.login()
+        r = self.client.post(
+            "/api/portfolio/apply",
+            json={"version": 999999, "stocks": []},
+        )
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("重新整理", r.json().get("detail", ""))
+
+    def test_apply_requires_version(self) -> None:
+        self.login()
+        r = self.client.post(
+            "/api/portfolio/apply",
+            json={"stocks": []},
+        )
+        self.assertIn(r.status_code, (400, 422))
+
+    def test_apply_missing_stocks_400(self) -> None:
+        self.login()
+        r = self.client.post(
+            "/api/portfolio/apply",
+            json={"version": self.version()},
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("stocks", r.json().get("detail", ""))
+
+    def test_apply_agent_token_cannot_write(self) -> None:
+        r = self.client.post(
+            "/api/portfolio/apply",
+            headers=AGENT_HEADERS,
+            json={"version": 1, "stocks": []},
+        )
+        self.assertEqual(r.status_code, 401)
 
     # ── helpers ───────────────────────────────────────────────────────
 

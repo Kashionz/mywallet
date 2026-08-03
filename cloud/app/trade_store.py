@@ -19,11 +19,11 @@ from typing import Any
 import trade_logic
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from . import snapshot as snapshot_api
-from .models import Lot, MarketState, Stock, Trade
+from .models import MarketState, Trade
 from .version_lock import MissingVersion, VersionConflict, lock_portfolio
+from .write_store import sync_stocks
 
 
 class TradeNotFound(LookupError):
@@ -171,7 +171,8 @@ async def record(
         new_id=_new_id,
     )
 
-    await _sync_stocks_from_data(session, user_id, data)
+    await sync_stocks(session, user_id, data.get("stocks") or [])
+    await session.flush()
     await _insert_trade(session, user_id, outcome["trade"])
 
     row.version = current + 1
@@ -187,88 +188,6 @@ async def record(
         "lostDividends": outcome["lostDividends"],
     }
     return result
-
-
-async def _sync_stocks_from_data(
-    session: AsyncSession,
-    user_id: int,
-    data: dict[str, Any],
-) -> None:
-    """把 `data["stocks"]` 寫回 DB（新增／更新／刪除）。現金與 targets 不動。
-
-    apply_to_data 已經產出完整 stocks 陣列（含賣光後移除的檔），所以這裡用
-    replace 策略：出現的 upsert，沒出現的刪掉。模式對齊 `agent_store.import_all`
-    的「一次 SELECT → Python 分流」，不用方言相關的 ON CONFLICT。
-    """
-    existing_rows = (
-        (
-            await session.execute(
-                select(Stock)
-                .where(Stock.user_id == user_id)
-                .options(selectinload(Stock.lots))
-            )
-        )
-        .scalars()
-        .all()
-    )
-    existing = {s.id: s for s in existing_rows}
-    existing_lots = {lot.id: lot for s in existing.values() for lot in s.lots}
-
-    seen_stocks: set[str] = set()
-    seen_lots: set[str] = set()
-
-    for order, raw in enumerate(data.get("stocks") or []):
-        if not isinstance(raw, dict):
-            continue
-        sid = str(raw.get("id") or "").strip()
-        symbol = str(raw.get("symbol") or "").strip()
-        if not sid or not symbol:
-            continue
-
-        stock = existing.get(sid)
-        if stock is None:
-            stock = Stock(id=sid, user_id=user_id, symbol=symbol)
-            session.add(stock)
-            existing[sid] = stock
-        seen_stocks.add(sid)
-
-        stock.symbol = symbol
-        stock.name = str(raw.get("name") or "")
-        stock.market = str(raw.get("market") or "TSE")
-        stock.dividends = float(raw.get("dividends") or 0)
-        stock.sort_order = order
-
-        for raw_lot in raw.get("lots") or []:
-            if not isinstance(raw_lot, dict):
-                continue
-            lid = str(raw_lot.get("id") or "").strip()
-            if not lid:
-                continue
-
-            lot = existing_lots.get(lid)
-            if lot is None:
-                lot = Lot(id=lid, stock_id=sid)
-                session.add(lot)
-                existing_lots[lid] = lot
-            seen_lots.add(lid)
-
-            lot.stock_id = sid
-            lot.shares = float(raw_lot.get("shares") or 0)
-            lot.cost = float(raw_lot.get("cost") or 0)
-            lot.broker = str(raw_lot.get("broker") or "")
-            lot.note = str(raw_lot.get("note") or "")
-
-    # 賣光批次／整檔清空：從 DB 拿掉 apply 後已不在 data 裡的列
-    for lid, lot in list(existing_lots.items()):
-        if lid not in seen_lots:
-            await session.delete(lot)
-            existing_lots.pop(lid, None)
-    for sid, stock in list(existing.items()):
-        if sid not in seen_stocks:
-            await session.delete(stock)
-            existing.pop(sid, None)
-
-    await session.flush()
 
 
 async def _insert_trade(

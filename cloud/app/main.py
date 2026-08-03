@@ -366,6 +366,23 @@ async def delete_cash(
         raise _write_errors(exc) from exc
 
 
+@app.post("/api/portfolio/apply")
+async def apply_portfolio(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """本機 sync apply 算完後的整包持倉寫入。cash 可選；沒送則現金不動。"""
+    try:
+        return await write_store.replace_holdings(session, user.id, body)
+    except (
+        write_store.VersionConflict,
+        write_store.MissingVersion,
+        write_store.WriteError,
+    ) as exc:
+        raise _write_errors(exc) from exc
+
+
 # ── agent 推送 ──────────────────────────────────────────────────────────
 #
 # 這一段全部只認 agent token（Authorization: Bearer），瀏覽器的 session 進不
