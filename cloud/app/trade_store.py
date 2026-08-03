@@ -18,24 +18,16 @@ from typing import Any
 
 import trade_logic
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from . import snapshot as snapshot_api
-from .models import Lot, MarketState, Portfolio, Stock, Trade
+from .models import Lot, MarketState, Stock, Trade
+from .version_lock import MissingVersion, VersionConflict, lock_portfolio
 
 
 class TradeNotFound(LookupError):
     """找不到這筆交易紀錄。端點轉 404。"""
-
-
-class VersionConflict(Exception):
-    """樂觀鎖失敗。端點轉 409。"""
-
-
-class MissingVersion(ValueError):
-    """POST record 沒帶 version。端點轉 400。"""
 
 
 def _f(value: Any) -> float:
@@ -149,34 +141,6 @@ async def preview(
 # ── 記帳 ─────────────────────────────────────────────────────────────────
 
 
-async def _lock_portfolio(session: AsyncSession, user_id: int) -> Portfolio:
-    """載入 portfolio 列並 `SELECT … FOR UPDATE`，串行化同使用者的寫入。
-
-    樂觀鎖的 version 比對必須在**持鎖之後**做，否則兩個同 version 的請求會都
-    通過檢查、各自改持倉，變成 last-write-wins。
-
-    列不存在時先 insert（version=1），flush 用 savepoint 包住，撞到併發建立
-    就改鎖既有列；鎖完後呼叫端再比 version，併發那一方會拿到 409。
-    """
-    row = await session.get(Portfolio, user_id, with_for_update=True)
-    if row is not None:
-        return row
-
-    try:
-        async with session.begin_nested():
-            session.add(Portfolio(user_id=user_id, version=1))
-            await session.flush()
-    except IntegrityError:
-        # 另一交易剛插入同一 PK；savepoint 已回滾，下面改鎖對方那列
-        pass
-
-    row = await session.get(Portfolio, user_id, with_for_update=True)
-    if row is None:
-        # 極端情況（對方建完又刪？）—— 寧可 409 讓客戶端重試
-        raise VersionConflict("資料已被另一台裝置更新，請重新整理")
-    return row
-
-
 async def record(
     session: AsyncSession,
     user_id: int,
@@ -186,16 +150,12 @@ async def record(
 
     回傳形狀對齊本機 `POST /api/trades`：snapshot 上再疊 `tradeResult`。
     """
-    if "version" not in body or body.get("version") is None:
-        raise MissingVersion("缺少 version，請重新整理後再送")
+    from .version_lock import parse_version
 
-    try:
-        client_version = int(body["version"])
-    except (TypeError, ValueError) as exc:
-        raise MissingVersion("version 必須是整數") from exc
+    client_version = parse_version(body)
 
     # 先鎖再比 version，避免 check-then-act 競態
-    row = await _lock_portfolio(session, user_id)
+    row = await lock_portfolio(session, user_id)
     current = int(row.version)
     if client_version != current:
         raise VersionConflict("資料已被另一台裝置更新，請重新整理")

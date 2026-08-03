@@ -27,7 +27,7 @@ import trade_logic  # /srv/shared/trade_logic.py，與本機同一份
 
 from . import agent_auth, agent_store, auth, db
 from . import snapshot as snapshot_api
-from . import trade_store
+from . import trade_store, write_store
 from .config import Settings, get_settings
 from .models import User
 
@@ -238,6 +238,132 @@ async def remove_trade(
         return await trade_store.delete(session, user.id, trade_id)
     except trade_store.TradeNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+# ── 持股／現金／目標（寫入） ────────────────────────────────────────────
+#
+# session 認證。每筆 mutation 必帶 version；衝突 409；成功回完整 snapshot。
+# 形狀對齊本機 stocks / cash / targets CRUD，多一個樂觀鎖。
+
+
+def _write_errors(exc: Exception) -> HTTPException:
+    if isinstance(exc, write_store.VersionConflict):
+        return HTTPException(status.HTTP_409_CONFLICT, str(exc))
+    if isinstance(exc, write_store.MissingVersion):
+        return HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
+    if isinstance(exc, write_store.WriteError):
+        return HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
+    if isinstance(exc, write_store.NotFound):
+        return HTTPException(status.HTTP_404_NOT_FOUND, str(exc))
+    raise exc
+
+
+@app.post("/api/targets")
+async def set_targets(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await write_store.set_targets(session, user.id, body)
+    except (write_store.VersionConflict, write_store.MissingVersion, write_store.WriteError) as exc:
+        raise _write_errors(exc) from exc
+
+
+@app.post("/api/stocks")
+async def create_stock(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await write_store.create_stock(session, user.id, body)
+    except (
+        write_store.VersionConflict,
+        write_store.MissingVersion,
+        write_store.WriteError,
+        write_store.NotFound,
+    ) as exc:
+        raise _write_errors(exc) from exc
+
+
+@app.put("/api/stocks/{stock_id}")
+async def update_stock(
+    stock_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await write_store.update_stock(session, user.id, stock_id, body)
+    except (
+        write_store.VersionConflict,
+        write_store.MissingVersion,
+        write_store.WriteError,
+        write_store.NotFound,
+    ) as exc:
+        raise _write_errors(exc) from exc
+
+
+@app.delete("/api/stocks/{stock_id}")
+async def delete_stock(
+    stock_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await write_store.delete_stock(session, user.id, stock_id, body)
+    except (write_store.VersionConflict, write_store.MissingVersion) as exc:
+        raise _write_errors(exc) from exc
+
+
+@app.post("/api/cash")
+async def create_cash(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await write_store.create_cash(session, user.id, body)
+    except (
+        write_store.VersionConflict,
+        write_store.MissingVersion,
+        write_store.WriteError,
+        write_store.NotFound,
+    ) as exc:
+        raise _write_errors(exc) from exc
+
+
+@app.put("/api/cash/{cash_id}")
+async def update_cash(
+    cash_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await write_store.update_cash(session, user.id, cash_id, body)
+    except (
+        write_store.VersionConflict,
+        write_store.MissingVersion,
+        write_store.WriteError,
+        write_store.NotFound,
+    ) as exc:
+        raise _write_errors(exc) from exc
+
+
+@app.delete("/api/cash/{cash_id}")
+async def delete_cash(
+    cash_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await write_store.delete_cash(session, user.id, cash_id, body)
+    except (write_store.VersionConflict, write_store.MissingVersion) as exc:
+        raise _write_errors(exc) from exc
 
 
 # ── agent 推送 ──────────────────────────────────────────────────────────
