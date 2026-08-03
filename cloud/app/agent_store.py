@@ -125,7 +125,14 @@ async def touch_heartbeat(session: AsyncSession, user_id: int) -> datetime:
 
 
 async def push_state(session: AsyncSession, user_id: int, payload: dict[str, Any]) -> None:
-    """整批替換報價與 envelope。推送同時也算一次心跳。"""
+    """整批替換報價與 envelope。推送同時也算一次心跳。
+
+    **只寫 `MarketState`（quotes / envelope / ts / agent_seen_at）。**
+    絕不碰 Stock / Lot / CashAccount / Portfolio / Trade —— 持倉的 SoT 是雲端
+    寫入 API 與交易紀錄，本機 agent 只靠 `GET /api/agent/portfolio` 拉快取。
+    舊版若仍在 state payload 裡塞 holdings，這裡會默默忽略，避免空窗把雲端
+    交易結果蓋掉。
+    """
     quotes = payload.get("quotes")
     envelope = payload.get("envelope")
     if not isinstance(quotes, dict) or not isinstance(envelope, dict):
@@ -366,7 +373,12 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
     **刻意不含報價、不含市值。** 遷移要驗證的是「持倉有沒有搬對」，而市值的
     輸入裡有一個會自己動的變數（報價），拿它當驗收標準只會得到一個時紅時綠、
     兩週後被關掉的檢查。這裡的每個欄位重跑都是同樣結果。
+
+    含 `version` 與完整 `trades` 列表（camelCase），本機 agent pull 與
+    `GET /api/agent/portfolio` 共用這份原始資料。
     """
+    from . import trade_store
+
     stocks = await _load_stocks(session, user_id)
     cash = (
         (
@@ -392,6 +404,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         .scalars()
         .all()
     )
+    trades_payload = await trade_store.load(session, user_id)
 
     return {
         "stocks": [
@@ -427,10 +440,29 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         ],
         "targets": (row.targets if row else None) or {"stock": 0, "cash": 0},
         "version": int(row.version) if row else 1,
+        "trades": trades_payload["trades"],
         # 歷史只回摘要 —— 兩千筆逐筆比對沒有意義，日期集合對得起來就夠了
         "history": {
             "count": len(dates),
             "firstDate": dates[0].isoformat() if dates else None,
             "lastDate": dates[-1].isoformat() if dates else None,
         },
+    }
+
+
+async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str, Any]:
+    """本機 agent 拉快取用的形狀：`portfolio` + `version` + `trades`。
+
+    與 `/api/agent/export` 共用同一份資料，只是把 stocks/cash/targets 包進
+    `portfolio`，對齊本機 `portfolio.json` 的頂層結構。
+    """
+    raw = await export_all(session, user_id)
+    return {
+        "portfolio": {
+            "stocks": raw["stocks"],
+            "cash": raw["cash"],
+            "targets": raw["targets"],
+        },
+        "version": raw["version"],
+        "trades": raw["trades"],
     }

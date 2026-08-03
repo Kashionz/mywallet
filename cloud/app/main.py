@@ -454,6 +454,19 @@ async def agent_export(
     return await agent_store.export_all(session, user.id)
 
 
+@app.get("/api/agent/portfolio")
+async def agent_portfolio(
+    user: User = Depends(agent_auth.require_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """本機 agent 定時拉的持倉快取：portfolio + version + trades。
+
+    雲端是 SoT；本機只寫 `portfolio.json` / `trades.jsonl` 當離線快取。
+    不含報價與市值 —— 行情仍由本機推 `POST /api/agent/state`。
+    """
+    return await agent_store.export_portfolio_pull(session, user.id)
+
+
 # ── 前端 ────────────────────────────────────────────────────────────────
 #
 # **這一段必須放在整個檔案的最後。** Starlette 依註冊順序比對路由，掛在 `/`

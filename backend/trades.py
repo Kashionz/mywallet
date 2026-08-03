@@ -50,6 +50,7 @@ __all__ = [
     "record",
     "delete",
     "load",
+    "replace_all",
 ]
 
 
@@ -92,6 +93,21 @@ def _rewrite_locked(rows: list[dict[str, Any]]) -> None:
         for row in rows:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
     tmp.replace(DATA_PATH)
+
+
+def replace_all(rows: list[dict[str, Any]]) -> None:
+    """整份覆寫交易紀錄（雲端 SoT pull 用）。
+
+    不是追加：雲端回傳的列表就是完整真相，本機 jsonl 只是快取。
+    """
+    if not isinstance(rows, list):
+        raise TradeError("trades 必須是陣列")
+    cleaned: list[dict[str, Any]] = []
+    for row in rows:
+        if isinstance(row, dict) and row.get("id"):
+            cleaned.append(row)
+    with _lock:
+        _rewrite_locked(cleaned)
 
 
 # --------------------------------------------------------------------------

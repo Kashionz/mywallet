@@ -1,18 +1,23 @@
 """雲端 agent 的測試：python -m unittest test_cloud_agent -v
 
 **不打網路。** 這裡要驗的是決策，不是 HTTP：什麼時候該推、什麼時候不該推、
-斷線期間堆積的舊資料怎麼處理、失敗多久才值得打擾使用者。
+斷線期間堆積的舊資料怎麼處理、失敗多久才值得打擾使用者、pull 怎麼寫快取。
 
 真正的傳輸由 `cloud/test_agent_auth.py` 從伺服器那一側驗。
 """
 
 from __future__ import annotations
 
+import json
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import cloud_agent
+import portfolio
+import trades
 from cloud_agent import CloudAgent
 
 
@@ -56,6 +61,54 @@ SNAPSHOT = {
 }
 
 ROW = {"date": "2026-08-02", "ts": 1754100000, "source": "fubon", "total": 1234567.0}
+
+PULL_BODY = {
+    "portfolio": {
+        "stocks": [
+            {
+                "id": "stk-2330",
+                "symbol": "2330",
+                "name": "台積電",
+                "market": "TSE",
+                "dividends": 0,
+                "lots": [{"id": "lot-a", "shares": 1000, "cost": 900, "broker": "fubon", "note": ""}],
+            }
+        ],
+        "cash": [
+            {
+                "id": "cash-1",
+                "institution": "銀行",
+                "currency": "TWD",
+                "amount": 50000,
+                "note": "",
+            }
+        ],
+        "targets": {"stock": 80, "cash": 20},
+    },
+    "version": 7,
+    "trades": [
+        {
+            "id": "trd-1",
+            "ts": 1754000000,
+            "date": "2026-08-01",
+            "side": "buy",
+            "symbol": "2330",
+            "name": "台積電",
+            "shares": 1000,
+            "price": 900,
+            "amount": 900000,
+            "fee": 20,
+            "tax": 0,
+            "net": 900020,
+            "broker": "fubon",
+            "note": "",
+            "stockId": "stk-2330",
+            "lotId": "lot-a",
+            "costBasis": None,
+            "realized": None,
+        }
+    ],
+}
 
 
 class OfferTest(unittest.TestCase):
@@ -187,40 +240,116 @@ class LifecycleTest(unittest.TestCase):
 
     def test_enable_then_disable(self) -> None:
         agent = CloudAgent()
-        agent.configure(FakeConfig())
-        self.assertIsNotNone(agent._thread)
-        self.assertTrue(agent.status()["enabled"])
+        with mock.patch.object(CloudAgent, "_pull_portfolio"):
+            agent.configure(FakeConfig())
+            self.assertIsNotNone(agent._thread)
+            self.assertTrue(agent.status()["enabled"])
 
-        agent.configure(FakeConfig(enabled=False))
-        self.assertIsNone(agent._thread)
+            agent.configure(FakeConfig(enabled=False))
+            self.assertIsNone(agent._thread)
 
     def test_heartbeat_is_sent_when_there_is_nothing_to_push(self) -> None:
         """心跳與報價分兩層：沒有新報價時仍然要讓雲端知道這台電腦活著。"""
         agent = CloudAgent()
-        agent.configure(FakeConfig())
-        try:
-            with mock.patch.object(agent, "_post") as post:
-                agent._wake.set()
-                time.sleep(0.15)
-                paths = [c.args[0] for c in post.call_args_list]
-                self.assertIn("/api/agent/heartbeat", paths)
-        finally:
-            agent.stop()
+        with mock.patch.object(CloudAgent, "_pull_portfolio"):
+            agent.configure(FakeConfig())
+            try:
+                with mock.patch.object(agent, "_post") as post:
+                    agent._wake.set()
+                    time.sleep(0.15)
+                    paths = [c.args[0] for c in post.call_args_list]
+                    self.assertIn("/api/agent/heartbeat", paths)
+            finally:
+                agent.stop()
 
     def test_state_push_doubles_as_the_heartbeat(self) -> None:
         """有東西要推的時候不用再多發一次心跳 —— state 本身就更新 agent_seen_at。"""
         agent = CloudAgent()
-        agent.configure(FakeConfig())
-        try:
-            with mock.patch.object(agent, "_post") as post:
-                agent.offer(SNAPSHOT, ROW)
-                time.sleep(0.15)
-                paths = [c.args[0] for c in post.call_args_list]
-                self.assertIn("/api/agent/state", paths)
-                self.assertIn("/api/agent/history", paths)
-                self.assertNotIn("/api/agent/heartbeat", paths)
-        finally:
-            agent.stop()
+        with mock.patch.object(CloudAgent, "_pull_portfolio"):
+            agent.configure(FakeConfig())
+            try:
+                with mock.patch.object(agent, "_post") as post:
+                    agent.offer(SNAPSHOT, ROW)
+                    time.sleep(0.15)
+                    paths = [c.args[0] for c in post.call_args_list]
+                    self.assertIn("/api/agent/state", paths)
+                    self.assertIn("/api/agent/history", paths)
+                    self.assertNotIn("/api/agent/heartbeat", paths)
+            finally:
+                agent.stop()
+
+    def test_state_payload_never_includes_holdings(self) -> None:
+        """持倉只拉不推：offer 組出來的 state 沒有 stocks/lots/cash。"""
+        agent = CloudAgent()
+        agent._thread = object()  # type: ignore[assignment]
+        agent.offer(SNAPSHOT, ROW)
+        state = agent._pending["state"]
+        self.assertEqual(set(state), {"quotes", "envelope", "ts"})
+        self.assertNotIn("stocks", state)
+        self.assertNotIn("lots", state)
+        self.assertNotIn("cash", state)
+        self.assertNotIn("portfolio", state)
+
+
+class PullCacheTest(unittest.TestCase):
+    """GET /api/agent/portfolio → 本機 JSON 快取。"""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self._portfolio_path = portfolio.DATA_PATH
+        self._trades_path = trades.DATA_PATH
+        self._meta_path = cloud_agent.META_PATH
+        portfolio.DATA_PATH = root / "portfolio.json"
+        trades.DATA_PATH = root / "trades.jsonl"
+        cloud_agent.META_PATH = root / "cloud_meta.json"
+        self.agent = CloudAgent()
+        self.agent._base = "https://cloud.example"
+        self.agent._token = "tok"
+
+    def tearDown(self) -> None:
+        portfolio.DATA_PATH = self._portfolio_path
+        trades.DATA_PATH = self._trades_path
+        cloud_agent.META_PATH = self._meta_path
+        self.tmp.cleanup()
+
+    def test_apply_writes_portfolio_trades_and_meta(self) -> None:
+        self.agent._apply_portfolio_cache(PULL_BODY)
+
+        data = portfolio.load()
+        self.assertEqual(data["version"], 7)
+        self.assertEqual(data["stocks"][0]["symbol"], "2330")
+        self.assertEqual(data["cash"][0]["amount"], 50000)
+        self.assertEqual(data["targets"], {"stock": 80, "cash": 20})
+
+        listed = trades.load()
+        self.assertEqual(len(listed["trades"]), 1)
+        self.assertEqual(listed["trades"][0]["id"], "trd-1")
+
+        meta = json.loads(cloud_agent.META_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(meta, {"version": 7})
+
+    def test_apply_rewrites_trades_not_appends(self) -> None:
+        trades.replace_all([{"id": "trd-old", "side": "buy", "symbol": "0050"}])
+        self.agent._apply_portfolio_cache(PULL_BODY)
+        ids = [t["id"] for t in trades.load()["trades"]]
+        self.assertEqual(ids, ["trd-1"])
+        self.assertNotIn("trd-old", ids)
+
+    def test_pull_calls_get_and_writes(self) -> None:
+        with mock.patch.object(self.agent, "_get", return_value=PULL_BODY) as get:
+            self.agent._pull_portfolio()
+        get.assert_called_once_with("/api/agent/portfolio")
+        self.assertEqual(portfolio.load()["version"], 7)
+        self.assertGreater(self.agent.last_pull_at, 0)
+
+    def test_apply_rejects_bad_shape(self) -> None:
+        with self.assertRaises(RuntimeError):
+            self.agent._apply_portfolio_cache({"version": 1})  # no portfolio
+        with self.assertRaises(RuntimeError):
+            self.agent._apply_portfolio_cache(
+                {"portfolio": {}, "version": 1, "trades": "nope"}
+            )
 
 
 if __name__ == "__main__":

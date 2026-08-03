@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import HistoryPoint, MarketState, User  # noqa: E402
+from app.models import HistoryPoint, MarketState, Stock, User  # noqa: E402
 
 STATE = {
     "quotes": {"2330": {"price": 1085.0, "name": "台積電", "change": 5.0}},
@@ -68,6 +68,8 @@ class AgentAuthTest(unittest.TestCase):
             self.assertEqual(
                 self.client.post("/api/agent/history", json={"points": []}).status_code, 401
             )
+            self.assertEqual(self.client.get("/api/agent/export").status_code, 401)
+            self.assertEqual(self.client.get("/api/agent/portfolio").status_code, 401)
         finally:
             forget_google()
 
@@ -185,6 +187,94 @@ class AgentStateTest(unittest.TestCase):
         self.assertEqual(after.envelope["refreshSeconds"], 15)
         assert seen_before is not None and after.agent_seen_at is not None
         self.assertGreaterEqual(after.agent_seen_at, seen_before)
+
+
+class AgentPortfolioPullTest(unittest.TestCase):
+    """GET /api/agent/portfolio —— 本機 agent 的持倉快取來源。"""
+
+    def setUp(self) -> None:
+        self.client = TestClient(app)
+        self.client.__enter__()
+        reset_db()
+
+    def tearDown(self) -> None:
+        self.client.__exit__(None, None, None)
+
+    def test_agent_portfolio_export_shape(self) -> None:
+        r = self.client.get("/api/agent/portfolio", headers=AUTH)
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertIn("version", body)
+        self.assertIn("portfolio", body)
+        self.assertIn("trades", body)
+        self.assertIsInstance(body["version"], int)
+        self.assertIsInstance(body["trades"], list)
+        pf = body["portfolio"]
+        self.assertIn("stocks", pf)
+        self.assertIn("cash", pf)
+        self.assertIn("targets", pf)
+
+    def test_portfolio_after_import_includes_holdings_and_empty_trades(self) -> None:
+        portfolio = {
+            "stocks": [
+                {
+                    "id": "stk-1",
+                    "symbol": "2330",
+                    "name": "台積電",
+                    "market": "TSE",
+                    "dividends": 0,
+                    "lots": [
+                        {"id": "lot-1", "shares": 100, "cost": 500, "broker": "fubon", "note": ""}
+                    ],
+                }
+            ],
+            "cash": [],
+            "targets": {"stock": 90, "cash": 10},
+        }
+        self.assertEqual(
+            self.client.post(
+                "/api/agent/import", headers=AUTH, json={"portfolio": portfolio}
+            ).status_code,
+            200,
+        )
+        body = self.client.get("/api/agent/portfolio", headers=AUTH).json()
+        self.assertEqual(body["portfolio"]["stocks"][0]["symbol"], "2330")
+        self.assertEqual(body["portfolio"]["targets"], {"stock": 90.0, "cash": 10.0})
+        self.assertEqual(body["trades"], [])
+        self.assertGreaterEqual(body["version"], 1)
+
+    def test_session_cannot_get_agent_portfolio(self) -> None:
+        self.assertEqual(self.client.get("/api/agent/portfolio").status_code, 401)
+
+    def test_state_never_writes_stock_rows(self) -> None:
+        """push_state 只碰 MarketState；夾帶 holdings 也寫不進 stock 表。"""
+        dirty = {
+            **STATE,
+            "stocks": [{"id": "stk-evil", "symbol": "2330", "lots": []}],
+            "portfolio": {"stocks": [{"id": "stk-evil"}]},
+        }
+        self.assertEqual(
+            self.client.post("/api/agent/state", headers=AUTH, json=dirty).status_code, 200
+        )
+
+        async def count_stocks() -> int:
+            from sqlalchemy import func, select
+
+            async with db.session_factory()() as s:
+                return int(
+                    (await s.execute(select(func.count()).select_from(Stock))).scalar_one()
+                )
+
+        self.assertEqual(run(count_stocks()), 0)
+        row = run(self._state_row())
+        assert row is not None
+        self.assertIn("2330", row.quotes)
+
+    async def _state_row(self) -> MarketState | None:
+        from sqlalchemy import select
+
+        async with db.session_factory()() as s:
+            return (await s.execute(select(MarketState))).scalars().first()
 
 
 class AgentHistoryTest(unittest.TestCase):
