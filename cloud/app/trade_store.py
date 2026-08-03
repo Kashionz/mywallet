@@ -18,6 +18,7 @@ from typing import Any
 
 import trade_logic
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -148,12 +149,40 @@ async def preview(
 # ── 記帳 ─────────────────────────────────────────────────────────────────
 
 
+async def _lock_portfolio(session: AsyncSession, user_id: int) -> Portfolio:
+    """載入 portfolio 列並 `SELECT … FOR UPDATE`，串行化同使用者的寫入。
+
+    樂觀鎖的 version 比對必須在**持鎖之後**做，否則兩個同 version 的請求會都
+    通過檢查、各自改持倉，變成 last-write-wins。
+
+    列不存在時先 insert（version=1），flush 用 savepoint 包住，撞到併發建立
+    就改鎖既有列；鎖完後呼叫端再比 version，併發那一方會拿到 409。
+    """
+    row = await session.get(Portfolio, user_id, with_for_update=True)
+    if row is not None:
+        return row
+
+    try:
+        async with session.begin_nested():
+            session.add(Portfolio(user_id=user_id, version=1))
+            await session.flush()
+    except IntegrityError:
+        # 另一交易剛插入同一 PK；savepoint 已回滾，下面改鎖對方那列
+        pass
+
+    row = await session.get(Portfolio, user_id, with_for_update=True)
+    if row is None:
+        # 極端情況（對方建完又刪？）—— 寧可 409 讓客戶端重試
+        raise VersionConflict("資料已被另一台裝置更新，請重新整理")
+    return row
+
+
 async def record(
     session: AsyncSession,
     user_id: int,
     body: dict[str, Any],
 ) -> dict[str, Any]:
-    """記一筆交易：樂觀鎖 → 改持倉 → 寫 trade → bump version → 完整 snapshot。
+    """記一筆交易：FOR UPDATE + version → 改持倉 → 寫 trade → bump → snapshot。
 
     回傳形狀對齊本機 `POST /api/trades`：snapshot 上再疊 `tradeResult`。
     """
@@ -165,15 +194,11 @@ async def record(
     except (TypeError, ValueError) as exc:
         raise MissingVersion("version 必須是整數") from exc
 
-    row = await session.get(Portfolio, user_id)
-    current = int(row.version) if row is not None else 1
+    # 先鎖再比 version，避免 check-then-act 競態
+    row = await _lock_portfolio(session, user_id)
+    current = int(row.version)
     if client_version != current:
         raise VersionConflict("資料已被另一台裝置更新，請重新整理")
-
-    if row is None:
-        row = Portfolio(user_id=user_id, version=1)
-        session.add(row)
-        await session.flush()
 
     data = await snapshot_api.load_data(session, user_id)
     discount, min_fee = await _fee_params(session, user_id)

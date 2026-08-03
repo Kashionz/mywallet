@@ -205,21 +205,7 @@ class TradesEndpointTest(unittest.TestCase):
     def test_delete_does_not_revert_holdings(self) -> None:
         """刪紀錄只刪列：持倉股數與 version 都不動。"""
         self.login()
-        ver = self.client.get("/api/snapshot").json()["version"]
-        r = self.client.post(
-            "/api/trades",
-            json={
-                "version": ver,
-                "side": "buy",
-                "symbol": "0050",
-                "shares": 1000,
-                "price": 100,
-                "date": "2026-08-01",
-                "name": "元大台灣50",
-            },
-        )
-        self.assertEqual(r.status_code, 200, r.text)
-        body = r.json()
+        body = self._record_buy()
         trade_id = body["tradeResult"]["trade"]["id"]
         stock = next(s for s in body["stocks"] if s["symbol"] == "0050")
         shares_before = sum(float(lot["shares"]) for lot in stock["lots"])
@@ -234,6 +220,128 @@ class TradesEndpointTest(unittest.TestCase):
         self.assertEqual(shares_before, shares_after)
         self.assertEqual(snap["version"], version_after_record)
         self.assertEqual(self.client.get("/api/trades").json()["trades"], [])
+
+    def test_record_sell_partial_reduces_lot(self) -> None:
+        """賣出部分批次 → DB 股數下降、lot/stock 都還在。"""
+        self.login()
+        buy = self._record_buy(shares=1000, price=100)
+        lot_id = buy["tradeResult"]["trade"]["lotId"]
+        r = self.client.post(
+            "/api/trades",
+            json={
+                "version": buy["version"],
+                "side": "sell",
+                "symbol": "0050",
+                "shares": 300,
+                "price": 110,
+                "date": "2026-08-02",
+                "lotId": lot_id,
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        tr = body["tradeResult"]
+        self.assertEqual(tr["trade"]["side"], "sell")
+        self.assertFalse(tr["lotClosed"])
+        self.assertFalse(tr["stockRemoved"])
+        self.assertIsNotNone(tr["trade"]["realized"])
+        stock = next(s for s in body["stocks"] if s["symbol"] == "0050")
+        self.assertEqual(len(stock["lots"]), 1)
+        self.assertEqual(stock["lots"][0]["id"], lot_id)
+        self.assertEqual(stock["lots"][0]["shares"], 700)
+        # cost 仍是買進純價
+        self.assertEqual(stock["lots"][0]["cost"], 100)
+        self.assertEqual(body["version"], buy["version"] + 1)
+
+    def test_record_sell_closes_lot_and_removes_stock(self) -> None:
+        """整批賣光 → lotClosed + stockRemoved，snapshot 不再有該檔。"""
+        self.login()
+        buy = self._record_buy(shares=500, price=50)
+        lot_id = buy["tradeResult"]["trade"]["lotId"]
+        r = self.client.post(
+            "/api/trades",
+            json={
+                "version": buy["version"],
+                "side": "sell",
+                "symbol": "0050",
+                "shares": 500,
+                "price": 60,
+                "date": "2026-08-02",
+                "lotId": lot_id,
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        tr = body["tradeResult"]
+        self.assertTrue(tr["lotClosed"])
+        self.assertTrue(tr["stockRemoved"])
+        self.assertEqual(tr["lostDividends"], 0)
+        self.assertFalse(any(s["symbol"] == "0050" for s in body["stocks"]))
+        # 列表仍有買賣兩筆
+        listed = self.client.get("/api/trades").json()
+        self.assertEqual(listed["summary"]["count"], 2)
+        self.assertEqual(listed["summary"]["sells"], 1)
+
+    def test_record_stale_version_after_bump_is_409(self) -> None:
+        """用 bump 前的 version 再送一次 → 409。"""
+        self.login()
+        ver = self.client.get("/api/snapshot").json()["version"]
+        first = self.client.post(
+            "/api/trades",
+            json={
+                "version": ver,
+                "side": "buy",
+                "symbol": "0050",
+                "shares": 1000,
+                "price": 100,
+                "date": "2026-08-01",
+                "name": "元大台灣50",
+            },
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        second = self.client.post(
+            "/api/trades",
+            json={
+                "version": ver,  # 過期
+                "side": "buy",
+                "symbol": "2330",
+                "shares": 100,
+                "price": 500,
+                "date": "2026-08-01",
+            },
+        )
+        self.assertEqual(second.status_code, 409)
+        self.assertIn("重新整理", second.json().get("detail", ""))
+        # 第一筆持倉仍在，第二筆沒寫進去
+        snap = self.client.get("/api/snapshot").json()
+        symbols = {s["symbol"] for s in snap["stocks"]}
+        self.assertEqual(symbols, {"0050"})
+        self.assertEqual(snap["version"], ver + 1)
+
+    def _record_buy(
+        self,
+        *,
+        symbol: str = "0050",
+        shares: float = 1000,
+        price: float = 100,
+        name: str = "元大台灣50",
+        date: str = "2026-08-01",
+    ) -> dict:
+        ver = self.client.get("/api/snapshot").json()["version"]
+        r = self.client.post(
+            "/api/trades",
+            json={
+                "version": ver,
+                "side": "buy",
+                "symbol": symbol,
+                "shares": shares,
+                "price": price,
+                "date": date,
+                "name": name,
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
 
     async def _user_id(self) -> int:
         async with db.session_factory()() as s:
