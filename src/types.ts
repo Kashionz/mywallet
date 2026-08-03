@@ -177,8 +177,8 @@ export interface Capabilities {
   /** 能不能同步庫存、登入券商。雲端不安裝任何券商 SDK，所以恆為 false */
   brokerActions: boolean;
   /**
-   * 能不能改資料。這一輪遠端唯讀 —— 雲端根本沒有寫入端點，留著編輯按鈕只會
-   * 讓人按了拿到 404。階段 5 開放遠端寫入時把它翻成 true，前端不用改。
+   * 能不能改資料（持股／現金／目標／記帳）。雲端已開放寫入（帶 portfolio.version
+   * 樂觀鎖）；舊後端不回傳 capabilities 時前端視為 true。
    */
   edit: boolean;
 }
@@ -200,7 +200,7 @@ export interface Snapshot {
   syncResult?: SyncResult;
   /** 只有從記錄交易的端點回來的 snapshot 才有 */
   tradeResult?: TradeResult;
-  /** 樂觀鎖的版本號。階段 5 的寫入要帶著，現在只是先回傳 */
+  /** 樂觀鎖版本號。雲端恆有；本機在 cloud 啟用（cloud_meta）時也有。寫入必帶。 */
   version?: number;
   /** 只有雲端會回傳 */
   freshness?: Freshness;

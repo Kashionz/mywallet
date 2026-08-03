@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiError, AuthError } from './api';
+import { api, ApiError, AuthError, ConflictError } from './api';
 import type { CashRow, Page, Snapshot, StockRow, Trade, TradesResponse } from './types';
 import { isoStamp, money, signed, trendClass } from './format';
 import LoginScreen from './components/LoginScreen';
@@ -90,17 +90,10 @@ export default function App() {
   const fresh = snap?.freshness;
 
   /**
-   * 交易紀錄。雲端那份後端沒有這些端點（唯讀模式，也沒有 trades.jsonl），
-   * 所以失敗是預期內的情況之一 —— 顯示一行說明就好，不要污染主錯誤橫幅。
-   * 雲端 capabilities.edit=false 時直接略過請求，避免把 FastAPI 的
-   * 「Not Found」原樣丟到畫面上。
+   * 交易紀錄。雲端與本機都有端點；舊後端 404 時顯示一行說明就好，
+   * 不要污染主錯誤橫幅。
    */
   const pullTrades = useCallback(async () => {
-    if (!canEdit) {
-      setTrades(null);
-      setTradesErr('交易紀錄只在本機桌面版可用；雲端是唯讀快照，沒有這份資料。');
-      return;
-    }
     try {
       setTrades(await api.trades());
       setTradesErr('');
@@ -114,7 +107,7 @@ export default function App() {
           : msg,
       );
     }
-  }, [canEdit]);
+  }, []);
 
   // 首次載入 + 依後端設定的秒數輪詢
   useEffect(() => {
@@ -130,25 +123,30 @@ export default function App() {
     return () => mq.removeEventListener('change', sync);
   }, []);
 
-  // 只有在看那一頁、且 snapshot 已回（capabilities 已知）時才抓。
+  // 只有在看那一頁、且 snapshot 已回時才抓。
   // 用 hasSnap 而不是 snap 本身，避免輪詢換 snapshot 時重複請求。
   const hasSnap = Boolean(snap);
   useEffect(() => {
     if (page === 'trades' && hasSnap) void pullTrades();
   }, [page, pullTrades, hasSnap]);
 
-  // 雲端沒有交易紀錄：導覽會藏起來，若 localStorage 還記著 trades 就導回總覽，
-  // 不要讓人卡在一頁只顯示錯誤的畫面。
-  useEffect(() => {
-    if (hasSnap && !canEdit && page === 'trades') {
-      setPage('overview');
-      savePage('overview');
-    }
-  }, [hasSnap, canEdit, page]);
-
   const goto = (next: Page) => {
     setPage(next);
     savePage(next);
+  };
+
+  /**
+   * 樂觀鎖衝突：提示後重拉 snapshot（與交易列表），不自動重送。
+   * 回傳 true 表示已處理，呼叫端不要再當一般錯誤往上丟。
+   */
+  const handleConflict = async (e: unknown): Promise<boolean> => {
+    if (!(e instanceof ConflictError)) return false;
+    window.alert(
+      e.message || '資料已被其他地方更新，畫面已重新整理，請再試一次',
+    );
+    await pull();
+    if (page === 'trades') await pullTrades();
+    return true;
   };
 
   const activeProvider = snap?.connection.activeProvider ?? null;
@@ -286,7 +284,7 @@ export default function App() {
         onSettings={canBroker ? () => setModal({ kind: 'settings' }) : undefined}
         alert={cloudAlert}
         counts={{ stocks: snap?.stocks.length ?? 0, cash: snap?.cash.length ?? 0 }}
-        hidePages={canEdit ? [] : ['trades']}
+        hidePages={[]}
       />
 
       <main className="scroll">
@@ -434,7 +432,12 @@ export default function App() {
                         '刪除持股',
                         `確定要刪除「${row.name} ${row.symbol}」嗎？此動作無法復原。`,
                         async () => {
-                          apply(await api.deleteStock(row.id));
+                          try {
+                            apply(await api.deleteStock(row.id, snap?.version));
+                          } catch (e) {
+                            if (await handleConflict(e)) return;
+                            throw e;
+                          }
                         },
                       )
                   : undefined
@@ -490,7 +493,12 @@ export default function App() {
                         '刪除帳戶',
                         `確定要刪除「${row.institution} ${row.currency}」嗎？`,
                         async () => {
-                          apply(await api.deleteCash(row.id));
+                          try {
+                            apply(await api.deleteCash(row.id, snap?.version));
+                          } catch (e) {
+                            if (await handleConflict(e)) return;
+                            throw e;
+                          }
                         },
                       )
                   : undefined
@@ -563,9 +571,7 @@ export default function App() {
             </div>
 
             {tradeNotice && <div className="notice info">{tradeNotice}</div>}
-            {tradesErr && (
-              <div className={`notice ${canEdit ? 'err' : 'info'}`}>{tradesErr}</div>
-            )}
+            {tradesErr && <div className="notice err">{tradesErr}</div>}
 
             <TradesTable
               rows={trades?.trades ?? []}
@@ -578,9 +584,14 @@ export default function App() {
                           row.side === 'buy' ? '買進' : '賣出'
                         }嗎？\n\n持倉不會跟著還原 —— 如果這筆記錯了，請另外到持股頁調整批次。`,
                         async () => {
-                          await api.deleteTrade(row.id);
-                          setTradeNotice('');
-                          await pullTrades();
+                          try {
+                            await api.deleteTrade(row.id);
+                            setTradeNotice('');
+                            await pullTrades();
+                          } catch (e) {
+                            if (await handleConflict(e)) return;
+                            throw e;
+                          }
                         },
                       )
                   : undefined
@@ -636,11 +647,17 @@ export default function App() {
           row={modal.row}
           onClose={() => setModal(null)}
           onSave={async (payload) => {
-            const next = modal.row
-              ? await api.updateStock(modal.row.id, payload)
-              : await api.createStock(payload);
-            apply(next);
-            setModal(null);
+            try {
+              const ver = snap?.version;
+              const next = modal.row
+                ? await api.updateStock(modal.row.id, payload, ver)
+                : await api.createStock(payload, ver);
+              apply(next);
+              setModal(null);
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
           }}
         />
       )}
@@ -651,11 +668,17 @@ export default function App() {
           rates={snap?.fx.rates ?? { TWD: 1 }}
           onClose={() => setModal(null)}
           onSave={async (payload) => {
-            const next = modal.row
-              ? await api.updateCash(modal.row.id, payload)
-              : await api.createCash(payload);
-            apply(next);
-            setModal(null);
+            try {
+              const ver = snap?.version;
+              const next = modal.row
+                ? await api.updateCash(modal.row.id, payload, ver)
+                : await api.createCash(payload, ver);
+              apply(next);
+              setModal(null);
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
           }}
         />
       )}
@@ -666,8 +689,13 @@ export default function App() {
           total={snap.totals.total}
           onClose={() => setModal(null)}
           onSave={async (targets) => {
-            apply(await api.setTargets(targets));
-            setModal(null);
+            try {
+              apply(await api.setTargets(targets, snap.version));
+              setModal(null);
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
           }}
         />
       )}
@@ -677,27 +705,32 @@ export default function App() {
           stocks={snap?.stocks ?? []}
           onClose={() => setModal(null)}
           onSave={async (payload) => {
-            const next = await api.createTrade(payload);
-            apply(next);
+            try {
+              const next = await api.createTrade(payload, snap?.version);
+              apply(next);
 
-            // 賣光一批、甚至整檔被移除，都是「按了記錄」的連帶後果。
-            // 使用者不會預期記一筆帳會讓某檔從清單上消失，所以要明說。
-            const r = next.tradeResult;
-            const parts: string[] = [];
-            if (r?.lotClosed) parts.push('這批已全部賣出，批次已移除。');
-            if (r?.stockRemoved) {
-              parts.push(
-                `${r.trade.symbol} 已無任何持有批次，該檔一併從持股移除` +
-                  (r.lostDividends > 0
-                    ? `，累計已領股利 ${money(r.lostDividends)} 元也跟著消失。`
-                    : '。'),
-              );
+              // 賣光一批、甚至整檔被移除，都是「按了記錄」的連帶後果。
+              // 使用者不會預期記一筆帳會讓某檔從清單上消失，所以要明說。
+              const r = next.tradeResult;
+              const parts: string[] = [];
+              if (r?.lotClosed) parts.push('這批已全部賣出，批次已移除。');
+              if (r?.stockRemoved) {
+                parts.push(
+                  `${r.trade.symbol} 已無任何持有批次，該檔一併從持股移除` +
+                    (r.lostDividends > 0
+                      ? `，累計已領股利 ${money(r.lostDividends)} 元也跟著消失。`
+                      : '。'),
+                );
+              }
+              setTradeNotice(parts.join(''));
+
+              await pullTrades();
+              goto('trades');
+              setModal(null);
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
             }
-            setTradeNotice(parts.join(''));
-
-            await pullTrades();
-            goto('trades');
-            setModal(null);
           }}
         />
       )}

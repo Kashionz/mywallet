@@ -54,6 +54,12 @@ export class ApiError extends Error {}
 /** 尚未登入（或 session 過期）。只有雲端會發生，桌面版的本機後端沒有身分。 */
 export class AuthError extends ApiError {}
 
+/**
+ * 樂觀鎖衝突（HTTP 409）。另一個裝置或分頁已改過持倉，客戶端的 version 過期。
+ * 呼叫端應提示使用者、重新拉 snapshot，不要自動重送。
+ */
+export class ConflictError extends ApiError {}
+
 export const LOGIN_URL = '/auth/login';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -80,6 +86,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       /* ignore */
     }
+    if (res.status === 409) {
+      throw new ConflictError(detail);
+    }
     throw new ApiError(detail);
   }
   return (await res.json()) as T;
@@ -89,6 +98,13 @@ const json = (body: unknown, method: string): RequestInit => ({
   method,
   body: JSON.stringify(body),
 });
+
+/** 寫入 body 夾 version（有值才帶）。雲端 / 本機 cloud 代理都靠樂觀鎖。 */
+const withVersion = <T extends Record<string, unknown>>(
+  body: T,
+  version?: number,
+): T & { version?: number } =>
+  version != null ? { ...body, version } : body;
 
 export const api = {
   health: () => request<{ ok: boolean }>('/api/health'),
@@ -105,8 +121,8 @@ export const api = {
   setRefreshSeconds: (seconds: number) =>
     request<Snapshot>('/api/settings/refresh', json({ seconds }, 'POST')),
 
-  setTargets: (targets: { stock: number; cash: number }) =>
-    request<Snapshot>('/api/targets', json(targets, 'POST')),
+  setTargets: (targets: { stock: number; cash: number }, version?: number) =>
+    request<Snapshot>('/api/targets', json(withVersion(targets, version), 'POST')),
 
   syncPlan: (provider: AccountProvider) => request<SyncPlan>(`/api/sync/${provider}/plan`),
   /**
@@ -162,16 +178,23 @@ export const api = {
   logoutProvider: (name: AccountProvider) =>
     request<{ ok: boolean }>(`/api/providers/${name}/logout`, { method: 'POST' }),
 
-  createStock: (s: Partial<RawStock>) => request<Snapshot>('/api/stocks', json(s, 'POST')),
-  updateStock: (id: string, s: Partial<RawStock>) =>
-    request<Snapshot>(`/api/stocks/${id}`, json(s, 'PUT')),
-  deleteStock: (id: string) => request<Snapshot>(`/api/stocks/${id}`, { method: 'DELETE' }),
+  createStock: (s: Partial<RawStock>, version?: number) =>
+    request<Snapshot>('/api/stocks', json(withVersion({ ...s }, version), 'POST')),
+  updateStock: (id: string, s: Partial<RawStock>, version?: number) =>
+    request<Snapshot>(`/api/stocks/${id}`, json(withVersion({ ...s }, version), 'PUT')),
+  /** 雲端 DELETE 必帶 body.version；本機無 cloud 時可略過。 */
+  deleteStock: (id: string, version?: number) =>
+    request<Snapshot>(
+      `/api/stocks/${id}`,
+      version != null ? json({ version }, 'DELETE') : { method: 'DELETE' },
+    ),
 
   /**
    * 交易紀錄。記一筆會同時改動持倉，所以 createTrade 回的是完整 snapshot
    * （夾帶 tradeResult），跟其他寫入端點一致。
    *
    * deleteTrade **只刪紀錄，不還原持倉** —— 理由見 backend/trades.py。
+   * DELETE 不 bump portfolio.version，不必帶 version。
    */
   trades: (limit = 0, symbol = '') =>
     request<TradesResponse>(
@@ -179,12 +202,18 @@ export const api = {
     ),
   previewTrade: (t: Record<string, unknown>) =>
     request<TradePreview>('/api/trades/preview', json(t, 'POST')),
-  createTrade: (t: Record<string, unknown>) => request<Snapshot>('/api/trades', json(t, 'POST')),
+  createTrade: (t: Record<string, unknown>, version?: number) =>
+    request<Snapshot>('/api/trades', json(withVersion({ ...t }, version), 'POST')),
   deleteTrade: (id: string) =>
     request<{ ok: boolean }>(`/api/trades/${id}`, { method: 'DELETE' }),
 
-  createCash: (c: Partial<RawCash>) => request<Snapshot>('/api/cash', json(c, 'POST')),
-  updateCash: (id: string, c: Partial<RawCash>) =>
-    request<Snapshot>(`/api/cash/${id}`, json(c, 'PUT')),
-  deleteCash: (id: string) => request<Snapshot>(`/api/cash/${id}`, { method: 'DELETE' }),
+  createCash: (c: Partial<RawCash>, version?: number) =>
+    request<Snapshot>('/api/cash', json(withVersion({ ...c }, version), 'POST')),
+  updateCash: (id: string, c: Partial<RawCash>, version?: number) =>
+    request<Snapshot>(`/api/cash/${id}`, json(withVersion({ ...c }, version), 'PUT')),
+  deleteCash: (id: string, version?: number) =>
+    request<Snapshot>(
+      `/api/cash/${id}`,
+      version != null ? json({ version }, 'DELETE') : { method: 'DELETE' },
+    ),
 };

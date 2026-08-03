@@ -38,6 +38,8 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
       });
     } catch (e) {
       setErr(e instanceof Error ? e.message : '儲存失敗');
+    } finally {
+      // 成功時 App 會關 modal；409 衝突處理完不關、也不 throw，要解掉 busy
       setBusy(false);
     }
   };

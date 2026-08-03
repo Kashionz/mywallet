@@ -40,8 +40,8 @@ interface Props {
   alert?: boolean;
   counts: { stocks: number; cash: number };
   /**
-   * 要從導覽拿掉的分頁。雲端唯讀沒有交易紀錄端點，留著只會讓人點進去
-   * 看到錯誤，所以 App 會在 `canEdit === false` 時傳 `['trades']`。
+   * 要從導覽拿掉的分頁。保留 API 以備將來能力差異；目前雲端也可記帳，
+   * App 一律傳空陣列。
    */
   hidePages?: readonly Page[];
 }
