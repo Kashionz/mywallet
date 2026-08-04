@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { CashRow, Liability, LiabilityKind } from '../types';
 import { formatFxRateToTwd, money } from '../format';
 import Modal from './Modal';
 
 const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD'];
+const SUGGEST_LIST_ID = 'liability-institution-suggestions';
 
 interface Props {
   row: Liability | null;
+  /** 現有負債；新增時名稱 datalist 從此取同 kind 的 institution */
+  liabilities: Liability[];
   cash: CashRow[];
   rates: Record<string, number>;
   onClose: () => void;
@@ -15,7 +18,14 @@ interface Props {
 
 const num = (raw: string) => Number(String(raw).replace(/,/g, '')) || 0;
 
-export default function LiabilityModal({ row, cash, rates, onClose, onSave }: Props) {
+export default function LiabilityModal({
+  row,
+  liabilities,
+  cash,
+  rates,
+  onClose,
+  onSave,
+}: Props) {
   const [kind, setKind] = useState<LiabilityKind>(row?.kind ?? 'card');
   const [institution, setInstitution] = useState(row?.institution ?? '');
   const [currency, setCurrency] = useState(row?.currency ?? 'TWD');
@@ -28,6 +38,21 @@ export default function LiabilityModal({ row, cash, rates, onClose, onSave }: Pr
   const [cleared, setCleared] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+
+  // 新增模式：同 kind 既有名稱去重後當 datalist 建議（只帶名稱，見 spec）。
+  const nameSuggestions = useMemo(() => {
+    const seen = new Set<string>();
+    const names: string[] = [];
+    for (const l of liabilities) {
+      if (l.kind !== kind) continue;
+      const name = l.institution.trim();
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      names.push(name);
+    }
+    names.sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    return names;
+  }, [liabilities, kind]);
 
   // 扣款帳戶只能選同幣別的 —— 後端 check_cash_link 也會擋，但不要讓使用者
   // 按下儲存才發現（不變條件 4）。
@@ -114,7 +139,15 @@ export default function LiabilityModal({ row, cash, rates, onClose, onSave }: Pr
             onChange={(e) => setInstitution(e.target.value)}
             placeholder={kind === 'card' ? '例如 國泰 CUBE 卡' : '例如 房貸、信貸'}
             autoFocus={!row}
+            list={!row ? SUGGEST_LIST_ID : undefined}
           />
+          {!row && (
+            <datalist id={SUGGEST_LIST_ID}>
+              {nameSuggestions.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          )}
         </div>
       </div>
 

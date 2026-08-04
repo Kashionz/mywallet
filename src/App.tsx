@@ -973,6 +973,7 @@ export default function App() {
       {modal?.kind === 'liability' && (
         <LiabilityModal
           row={modal.row ?? null}
+          liabilities={snap?.liabilities ?? []}
           cash={snap?.cash ?? []}
           rates={snap?.fx.rates ?? { TWD: 1 }}
           onClose={() => setModal(null)}
