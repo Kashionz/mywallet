@@ -164,6 +164,16 @@ def normalize_liability(payload: dict[str, Any], existing_id: str | None = None)
         except (TypeError, ValueError):
             return 0.0
 
+    # 待繳「忽略本期」寫入的 YYYY-MM-DD；空 = 沒忽略。格式不對就當沒有。
+    due_ack = str(payload.get("dueAckDate") or "").strip()
+    if due_ack:
+        try:
+            from datetime import date as _date
+
+            due_ack = _date.fromisoformat(due_ack).isoformat()
+        except ValueError:
+            due_ack = ""
+
     return {
         "id": existing_id or str(payload.get("id") or new_id("lia")),
         "kind": kind,
@@ -177,6 +187,7 @@ def normalize_liability(payload: dict[str, Any], existing_id: str | None = None)
         # 指定扣款帳戶。幣別檢查在 liability_logic.check_cash_link，不在這裡
         # —— 這個函式看不到 cash 陣列。
         "cashId": str(payload.get("cashId") or "").strip(),
+        "dueAckDate": due_ack,
         "note": str(payload.get("note") or ""),
     }
 
@@ -382,6 +393,7 @@ def compute(
                 "monthlyPayment": float(l.get("monthlyPayment") or 0),
                 "dueDay": int(l.get("dueDay") or 0),
                 "cashId": str(l.get("cashId") or ""),
+                "dueAckDate": str(l.get("dueAckDate") or ""),
                 "fxRate": round(rate, 6),
                 "twdValue": round(twd, 2),
                 "note": l.get("note", ""),

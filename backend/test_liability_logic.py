@@ -337,6 +337,22 @@ class TestDueStatus(unittest.TestCase):
         self.assertTrue(out["pending"])
         self.assertEqual(out["overduePeriods"], 0)
 
+    def test_due_ack_date_suppresses_current_period(self):
+        # 沒還款紀錄，但使用者忽略了 08-15 那期
+        out = L.due_status(
+            self._card(dueAckDate="2026-08-15"), [], date(2026, 8, 20)
+        )
+        self.assertTrue(out["paid"])
+        self.assertFalse(out["pending"])
+
+    def test_due_ack_date_does_not_cover_next_period(self):
+        # 忽略的是 07-15；今天 08-20 本期是 08-15，仍應提示
+        out = L.due_status(
+            self._card(dueAckDate="2026-07-15"), [], date(2026, 8, 20)
+        )
+        self.assertFalse(out["paid"])
+        self.assertTrue(out["pending"])
+
 
 class TestAttachDue(unittest.TestCase):
     def test_attaches_due_without_mutating_input(self):

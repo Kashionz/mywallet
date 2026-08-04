@@ -995,6 +995,7 @@ class TestLiabilities(unittest.TestCase):
         self.assertEqual(row["balance"], 0.0)
         self.assertEqual(row["dueDay"], 0)
         self.assertEqual(row["cashId"], "")
+        self.assertEqual(row["dueAckDate"], "")
 
     def test_normalize_liability_rejects_unknown_kind(self):
         row = portfolio.normalize_liability({"institution": "x", "kind": "mortgage"})

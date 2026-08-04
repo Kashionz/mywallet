@@ -280,9 +280,19 @@ def due_status(
     dates.sort()
     last = dates[-1] if dates else None
 
+    # 使用者按「忽略本期」寫入的截止日：已在 App 外還清、或不想再被這期吵。
+    # 只壓到 ack 的那個 dueDate；下期 due 往前走之後會再亮。
+    ack: date | None = None
+    ack_raw = str(liability.get("dueAckDate") or "").strip()
+    if ack_raw:
+        try:
+            ack = date.fromisoformat(ack_raw)
+        except ValueError:
+            ack = None
+
     # 刻意用「上一期繳款日之後有沒有紀錄」判斷，而不是比對金額 —— 實付金額本來
     # 就常常跟月付金不同（多還、少還、卡費變動），拿金額當條件只會產生假的未繳提示。
-    paid = last is not None and last > prev_due
+    paid = (last is not None and last > prev_due) or (ack is not None and ack >= due)
 
     overdue = 0
     if not paid and last is not None:

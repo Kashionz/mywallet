@@ -302,6 +302,8 @@ class Liability(Base):
     # 1–31；0 = 不追蹤到期
     due_day: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=0)
     cash_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    # 待繳「忽略本期」的截止日期 YYYY-MM-DD；空 = 沒忽略
+    due_ack_date: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
     note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
 
 

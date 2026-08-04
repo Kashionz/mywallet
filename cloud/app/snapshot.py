@@ -162,6 +162,7 @@ async def load_data(session, user_id: int) -> dict[str, Any]:
                 "monthlyPayment": _f(l.monthly_payment),
                 "dueDay": int(l.due_day or 0),
                 "cashId": l.cash_id or "",
+                "dueAckDate": l.due_ack_date or "",
                 "note": l.note,
             }
             for l in liabilities

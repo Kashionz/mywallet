@@ -67,6 +67,8 @@ export default function LiabilityModal({ row, cash, rates, onClose, onSave }: Pr
         monthlyPayment: num(monthly),
         dueDay: day,
         cashId,
+        // 編輯時保留「忽略本期」狀態，避免儲存表單把 dueAckDate 清掉
+        dueAckDate: row?.dueAckDate ?? '',
         note: note.trim(),
       });
     } catch (e) {

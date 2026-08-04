@@ -658,6 +658,36 @@ export default function App() {
                       })
                   : undefined
               }
+              onDismiss={
+                canEdit
+                  ? async (l) => {
+                      if (!l.due.dueDate) return;
+                      try {
+                        apply(
+                          await api.updateLiability(
+                            l.id,
+                            {
+                              kind: l.kind,
+                              institution: l.institution,
+                              currency: l.currency,
+                              balance: l.balance,
+                              rate: l.rate,
+                              monthlyPayment: l.monthlyPayment,
+                              dueDay: l.dueDay,
+                              cashId: l.cashId,
+                              dueAckDate: l.due.dueDate,
+                              note: l.note,
+                            },
+                            snap?.version,
+                          ),
+                        );
+                      } catch (e) {
+                        if (await handleConflict(e)) return;
+                        throw e;
+                      }
+                    }
+                  : undefined
+              }
             />
 
             <section className="glass panel">

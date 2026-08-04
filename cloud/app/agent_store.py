@@ -581,6 +581,7 @@ async def import_all(
                 row.monthly_payment = _num(raw.get("monthlyPayment")) or 0.0
                 row.due_day = max(0, min(31, int(float(raw.get("dueDay") or 0))))
                 row.cash_id = str(raw.get("cashId") or "")
+                row.due_ack_date = str(raw.get("dueAckDate") or "")
                 row.note = str(raw.get("note") or "")
     elif prune and incoming_liabilities is None:
         pass  # 沒送 liabilities 就不動
@@ -704,6 +705,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
                 "monthlyPayment": float(l.monthly_payment or 0),
                 "dueDay": int(l.due_day or 0),
                 "cashId": l.cash_id or "",
+                "dueAckDate": l.due_ack_date or "",
                 "note": l.note or "",
             }
             for l in liabilities

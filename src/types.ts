@@ -106,6 +106,12 @@ export interface Liability {
   dueDay: number;
   /** 指定扣款帳戶，空 = 每次自己選 */
   cashId: string;
+  /**
+   * 待繳「忽略本期」寫入的截止日期（YYYY-MM-DD）。
+   * 本期 dueDate ≤ 此日則不提示；下期到期日往前走後會再亮。
+   * 空字串 = 沒忽略。不扣現金、不改餘額。
+   */
+  dueAckDate: string;
   fxRate: number;
   twdValue: number;
   note: string;

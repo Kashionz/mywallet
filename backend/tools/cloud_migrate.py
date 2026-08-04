@@ -119,6 +119,7 @@ def local_export() -> dict[str, Any]:
                 "monthlyPayment": float(l.get("monthlyPayment") or 0),
                 "dueDay": int(l.get("dueDay") or 0),
                 "cashId": str(l.get("cashId") or ""),
+                "dueAckDate": str(l.get("dueAckDate") or ""),
                 "note": str(l.get("note") or ""),
             }
             for l in (data.get("liabilities") or [])
@@ -265,7 +266,7 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
                 continue
             for field in (
                 "kind", "institution", "currency", "balance", "rate",
-                "monthlyPayment", "dueDay", "cashId", "note",
+                "monthlyPayment", "dueDay", "cashId", "dueAckDate", "note",
             ):
                 lv, cv = ll.get(field), cl.get(field)
                 if field in ("balance", "rate", "monthlyPayment"):
