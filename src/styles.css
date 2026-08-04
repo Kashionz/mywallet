@@ -1729,7 +1729,8 @@ tr:hover .row-actions {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(28, 28, 30, 0.24);
+  /* 網頁上內容較雜，遮罩略加深，避免底下表格字透進對話框 */
+  background: rgba(28, 28, 30, 0.4);
   animation: fade 0.16s ease;
 }
 
@@ -1752,14 +1753,14 @@ tr:hover .row-actions {
   max-height: 86vh;
   overflow: hidden;
   border-radius: 22px;
-  /* 對話框本體壓克力：略透，底下仍看得出層次 */
-  background: rgba(255, 255, 255, 0.78);
+  /* 對話框本體：幾乎實底，保留一點 blur 邊緣層次；0.78 在網頁上仍太透 */
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
-  border: 1px solid rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.94);
   box-shadow:
-    0 26px 70px rgba(20, 26, 60, 0.28),
-    0 1px 0 rgba(255, 255, 255, 0.92) inset,
+    0 26px 70px rgba(20, 26, 60, 0.32),
+    0 1px 0 rgba(255, 255, 255, 0.96) inset,
     var(--shadow-inset);
   animation: pop 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
