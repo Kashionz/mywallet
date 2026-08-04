@@ -146,8 +146,9 @@ interface Liability {
   institution: string;
   currency: string;        // 預設 TWD
   balance: number;         // 未償餘額，正數
-  rate: number;            // 年利率 %，0 = 未填
+  rate: number;            // 年利率 %，0 = 未填；表單可與月付互推
   monthlyPayment: number;  // 月付金，0 = 未填
+  termMonths: number;      // 剩餘期數（月），0 = 未填、不互推
   dueDay: number;          // 每月繳款日 1–31，0 = 不追蹤到期
   cashId: string;          // 指定扣款帳戶，空 = 每次自己選
   note: string;
