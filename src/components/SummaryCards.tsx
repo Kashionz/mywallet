@@ -34,6 +34,17 @@ export default function SummaryCards({ t, rows }: Props) {
         <div className="s">台股 {money(t.stockMarketValue)} ／ 現金 {money(t.cashTwd)}</div>
       </div>
 
+      {/* 負債為 0 時整張卡不顯示 —— 沒有負債的人不需要看到一行 0 */}
+      {t.liabilities > 0 && (
+        <div className="card">
+          <div className="k">淨資產</div>
+          <div className="v">{money(t.netWorth)}</div>
+          <div className="s">
+            總資產 {money(t.total)} ／ 負債 {money(t.liabilities)}
+          </div>
+        </div>
+      )}
+
       <div className="card">
         <div className="k">
           {withDividends ? '含息報酬' : '未實現損益'}
