@@ -2132,7 +2132,8 @@ select:focus {
 }
 
 /* ---------- 待繳提醒（負債分頁頂部） ----------
-   單列、平面底色（與 .banner 同系琥珀），不用漸層、不拆多層卡片。 */
+   單列、平面底色（無漸層）。左側色條 + 玻璃感列，金額用小 pill 強調。
+   色系走柔和琥珀，不用漲跌紅綠。 */
 .due-notice {
   display: grid;
   gap: 8px;
@@ -2143,59 +2144,115 @@ select:focus {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 15px;
+  min-width: 0;
+  padding: 10px 12px 10px 14px;
   border-radius: var(--r-md);
   font-size: 12.5px;
-  background: rgba(255, 159, 10, 0.14);
-  border: 1px solid rgba(255, 159, 10, 0.28);
-  color: #8a5000;
-  min-width: 0;
+  /* 平面：玻璃白 + 左側色條，不用整面橘黃 */
+  background: var(--glass-strong);
+  border: 1px solid var(--stroke);
+  box-shadow: var(--shadow-inset), 0 1px 2px rgba(35, 45, 90, 0.05);
+  border-left: 3px solid #e8a317;
+  color: var(--ink-2);
 }
 
-.due-notice-row .due-name {
+.due-mark {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #b57900;
+  background: rgba(232, 163, 23, 0.12);
+  border: 1px solid rgba(232, 163, 23, 0.2);
+}
+
+.due-name {
+  flex: 0 1 auto;
+  max-width: 11rem;
   font-weight: 650;
-  color: #7a4300;
+  font-size: 13px;
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 12rem;
-  flex: 0 1 auto;
 }
 
-.due-notice-row .due-date {
+.due-sep {
   flex: 0 0 auto;
+  width: 1px;
+  height: 12px;
+  background: var(--stroke);
+  opacity: 0.9;
+}
+
+.due-date {
+  flex: 0 0 auto;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: rgba(122, 67, 0, 0.78);
+  color: var(--ink-3);
   white-space: nowrap;
 }
 
-.due-notice-row .tag {
-  margin-left: 0;
+.due-overdue {
   flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  color: #9a5b00;
+  background: rgba(232, 163, 23, 0.14);
+  border: 1px solid rgba(232, 163, 23, 0.22);
 }
 
-.due-notice-row .due-amount {
+.due-amount {
   flex: 0 0 auto;
+  margin-left: 2px;
+  padding: 4px 9px;
+  border-radius: 8px;
   font-weight: 650;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
-  color: #7a4300;
+  color: #8a5200;
+  background: rgba(232, 163, 23, 0.1);
+  border: 1px solid rgba(232, 163, 23, 0.16);
   white-space: nowrap;
 }
 
-.due-notice-row .due-amount-ccy {
+.due-amount-ccy {
   margin-left: 3px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 550;
-  color: rgba(122, 67, 0, 0.65);
+  color: var(--ink-3);
 }
 
-.due-notice-row .btn.ghost {
-  color: rgba(122, 67, 0, 0.72);
+.due-btn-dismiss {
+  height: 28px;
+  padding: 0 10px;
+  color: var(--ink-3);
 }
 
-.due-notice-row .btn.ghost:hover {
-  color: #7a4300;
-  background: rgba(255, 255, 255, 0.55);
+.due-btn-dismiss:hover {
+  color: var(--ink);
+  background: rgba(120, 120, 128, 0.1);
+}
+
+.due-btn-pay {
+  height: 28px;
+  padding: 0 12px;
+  background: #c9850a;
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(140, 90, 0, 0.18);
+}
+
+.due-btn-pay:hover {
+  background: #b57508;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(140, 90, 0, 0.2);
 }
 
 .kv {
