@@ -1,8 +1,9 @@
 # 負債（貸款／信用卡）與還款紀錄
 
-狀態：**設計定案，未實作**
+狀態：**實作完成**（本機 + 雲端程式與測試；雲端服務仍待部署上線驗證）
 日期：2026-08-04
 上游：`docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`、本機 `backend/fx_logic.py` / `backend/fx_transfers.py`、`cloud/app/fx_store.py`
+計畫：`docs/superpowers/plans/2026-08-04-liabilities.md`
 
 ## 一、目標與非目標
 
