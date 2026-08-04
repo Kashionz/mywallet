@@ -16,26 +16,26 @@ Tauri 殼層 (Rust)  ──spawn──▶  Python 後端 (FastAPI, 127.0.0.1:875
 
 - 前端不直接碰券商 SDK，一律走後端 REST。
 - 計算在後端；前端只負責顯示與格式化。
-- **`[cloud] enabled = false`（預設）**：沒有資料庫。持倉是 `backend/data/portfolio.json`，淨值歷史與交易紀錄是 JSONL，設定是 `config.ini` —— 本機 JSON 就是 SoT。
-- **`[cloud] enabled = true`**：Postgres 是持倉與交易的**唯一真實來源**；本機 `portfolio.json` / `trades.jsonl` 降級為離線快取。所有改持倉／記帳寫入**先打雲端**（帶 `version` 樂觀鎖），再刷新本地快取。
+- **`[cloud] enabled = false`（預設）**：沒有資料庫。持倉是 `backend/data/portfolio.json`，淨值歷史、交易紀錄、換匯、還款是 JSONL（含 `repayments.jsonl`），設定是 `config.ini` —— 本機 JSON 就是 SoT。
+- **`[cloud] enabled = true`**：Postgres 是持倉、交易、換匯、負債與還款的**唯一真實來源**；本機 `portfolio.json` / `trades.jsonl` / `repayments.jsonl` 等降級為離線快取。所有改持倉／記帳寫入**先打雲端**（帶 `version` 樂觀鎖），再刷新本地快取。
 
-另外有一個第四層 `cloud/`：獨立的 FastAPI + Postgres 服務，用 Google 帳號登入。**程式已實作**（身分、agent 推送／拉取、遷移、snapshot、遠端記帳與持股／現金／目標寫入、`capabilities.edit=true`），但**尚未部署上線驗證** —— 不要假設 Fly 上已有這個 app。本機版在 `enabled=false` 時完全不依賴它。
+另外有一個第四層 `cloud/`：獨立的 FastAPI + Postgres 服務，用 Google 帳號登入。**程式已實作**（身分、agent 推送／拉取、遷移、snapshot、遠端記帳與持股／現金／目標／負債寫入、`capabilities.edit=true`），但**尚未部署上線驗證** —— 不要假設 Fly 上已有這個 app。本機版在 `enabled=false` 時完全不依賴它。
 
-設計見 `docs/cloud-sync-design.md`；階段 2–4（唯讀＋agent）決策見 `docs/cloud-stage-2-4-plan.md`；**交易 + 持倉 SoT** 見 `docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`。
+設計見 `docs/cloud-sync-design.md`；階段 2–4（唯讀＋agent）決策見 `docs/cloud-stage-2-4-plan.md`；**交易 + 持倉 SoT** 見 `docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`；**負債與還款** 見 `docs/superpowers/specs/2026-08-04-liabilities-design.md`。
 
 改 `cloud/` 之前先讀那些文件，尤其這兩條：**雲端不安裝任何券商 SDK**（`requirements.txt` 不得出現 `fubon_neo` / `shioaji` / `pythonnet`），以及**券商連線只能從本機發出**。遠端觸發券商同步的**指令佇列（設計階段 6）還沒做** —— 遠端可以改持倉與記帳，但不能遠端按下「跟券商同步」。
 
-`portfolio.py` / `fees.py` / `brokers.py` / `trade_logic.py` **是跨兩個部署目標共用的**（`Dockerfile` 用 `COPY` 搬進容器，不是複製貼上）。動這幾個檔案要跑兩套測試。它們也不能再 import 別的模組 —— 容器裡只有這幾個，`cloud/test_snapshot.py` 有一道 import 白名單斷言擋著，因為本機 `sys.path` 什麼都找得到，不擋的話要到部署那一刻才會炸。
+`portfolio.py` / `fees.py` / `brokers.py` / `trade_logic.py` / `fx_logic.py` / `liability_logic.py` **是跨兩個部署目標共用的**（`Dockerfile` 用 `COPY` 搬進容器，不是複製貼上）。動這幾個檔案要跑兩套測試。它們也不能再 import 別的模組 —— 容器裡只有這六個，`cloud/test_snapshot.py` 有一道 import 白名單斷言擋著，因為本機 `sys.path` 什麼都找得到，不擋的話要到部署那一刻才會炸。
 
 ### 雲端 SoT 行為（`enabled=true` 時）
 
 | 方向 | 行為 |
 |---|---|
-| 本機寫入（持股／現金／目標／記帳／sync apply） | 本機後端 **proxy 到雲端**；409 時不改本地 |
-| Agent 推送 | 只推 `market_state`（報價／envelope）與 history；**不再整包覆蓋** stock/lot/cash |
-| Agent 拉取 | 週期 `GET /api/agent/portfolio`，把持倉＋交易寫回本地 JSON 快取 |
-| 遠端瀏覽器 | session 可記帳、改持倉；`capabilities.edit === true`；寫入必帶 `version` |
-| 遷移 | `python tools/cloud_migrate.py --check` / `--push`；交易列依 id upsert，**不 re-apply 持倉**；`--prune` 只動持倉／現金，不 prune 交易 |
+| 本機寫入（持股／現金／目標／記帳／還款／sync apply） | 本機後端 **proxy 到雲端**；409 時不改本地 |
+| Agent 推送 | 只推 `market_state`（報價／envelope）與 history；**不再整包覆蓋** stock/lot/cash/liabilities |
+| Agent 拉取 | 週期 `GET /api/agent/portfolio`，把持倉＋交易＋還款寫回本地 JSON 快取 |
+| 遠端瀏覽器 | session 可記帳、改持倉／負債；`capabilities.edit === true`；寫入必帶 `version` |
+| 遷移 | `python tools/cloud_migrate.py --check` / `--push`；交易／還款列依 id upsert，**不 re-apply 持倉／負債餘額**；`--prune` 只動持倉／現金／負債，不 prune 交易／還款 |
 
 ## 常用指令
 
@@ -49,13 +49,13 @@ npm run build        :: typecheck + vite build
 npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent -v
-cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_liability_logic test_liabilities -v
+cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities -v
 ```
 
 雲端有自己的 venv（`cd cloud && python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt`）。**要用 `.venv/Scripts/python`**，全域的 Python 沒有 fastapi。`requirements-dev.txt` 比 `requirements.txt` 多一個 `aiosqlite`，因為測試跑 SQLite；容器只裝後者。
 
-改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` / `trades.py` / `trade_logic.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那一套（用 SQLite，不需要 Postgres）。
+改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` / `trades.py` / `trade_logic.py` / `liability_logic.py` / `liabilities.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那一套（用 SQLite，不需要 Postgres）。
 
 ---
 
@@ -139,6 +139,33 @@ interface Lot {
   broker?: string;   // 券商代碼。空字串 = 未指定，同步時會被保護不動
   note?: string;
 }
+
+interface Liability {
+  id: string;              // lia-xxxxxxxx
+  kind: 'card' | 'loan';
+  institution: string;
+  currency: string;        // 預設 TWD
+  balance: number;         // 未償餘額，正數
+  rate: number;            // 年利率 %，0 = 未填
+  monthlyPayment: number;  // 月付金，0 = 未填
+  dueDay: number;          // 每月繳款日 1–31，0 = 不追蹤到期
+  cashId: string;          // 指定扣款帳戶，空 = 每次自己選
+  note: string;
+}
+
+interface Repayment {
+  id: string;              // rep-xxxxxxxx
+  date: string;
+  liabilityId: string;
+  liabilityName: string;   // 記錄當下的快照
+  cashId: string;          // 空 = 不動現金
+  cashInstitution: string;
+  currency: string;
+  amount: number;          // 實付總額，扣現金
+  interest: number;        // 其中利息，選填
+  principal: number;       // amount − interest，只有這部分減負債
+  note: string;
+}
 ```
 
 `lot.broker` 是整個多券商設計的支點。加欄位時記得同步：`portfolio.py` 的讀寫、`sync.py` 的分組、`types.ts`、`StockModal.tsx` 的表單。
@@ -152,6 +179,7 @@ interface Lot {
 | `rebalance` | 目標配置的偏離與買賣金額 |
 | `unrealized` vs `totalPl` | 不含息 vs 含息 |
 | `dayPl` | 今日損益 |
+| `liabilities[]` / `totals.liabilities` / `totals.netWorth` | 負債列表（含 `twdValue`）、負債台幣總額、淨資產＝`total − liabilities`。**`total` 本身不含負債** |
 
 `history.jsonl` 每筆有 `total` / `stockMarketValue` / `stockCostValue` / `cashTwd` / `unrealized` / `netUnrealized` / `dividends`。走勢圖的「成本基準」＝ `stockCostValue + cashTwd`。
 
@@ -182,6 +210,31 @@ interface Lot {
 `portfolio.py` **不 import `trades` / `trade_logic`**，依賴是單向的 —— 那個檔案會被複製進雲端容器。雲端 snapshot 宣告 `capabilities.edit: true`，前端依此顯示記帳入口；寫入一律帶 `version`，409 要提示使用者重新整理。
 
 費用試算走後端的 `/api/trades/preview`（本機或雲端同一路徑形狀），不要在前端複製一份 0.1425% 的公式 —— 費率在本機 `config.ini`／雲端由 agent 推的 envelope 提供。
+
+---
+
+## 負債與還款（`liabilities.py` / `liability_logic.py`）
+
+貸款與信用卡的未償餘額 + 還款流水帳（含繳卡費）。**記還款會同時扣現金、減負債**，不是只寫流水帳。
+
+- **`liability_logic.py`**：純函式（parse / due_status / preview / apply / reverse / replace），**無檔案與 DB I/O**，只 import 標準庫。本機與雲端共用；容器 `COPY` 它。
+- **`liabilities.py`**：本機 `repayments.jsonl` 適配器；`cloud.enabled=false` 時負債 CRUD 走 `portfolio.mutate()`，還款也改現金／負債；`enabled=true` 時 **proxy 到雲端**。
+- **雲端 `liability_store.py`**：Postgres `liability` / `repayment` 兩張表；寫入必帶 `portfolio.version`。
+
+負債資料住在 `portfolio.json` 的 `liabilities`（雲端 `liability` 表）。**Agent 拉取必須把 `liabilities` 寫回**，否則每次 pull 會被清光（`_apply_portfolio_cache` 用雲端資料重建整份 portfolio）。
+
+四條不變條件（本機與雲端相同）：
+
+1. **`principal = amount − interest`**；`interest` 不可為負、不可 > `amount`；`principal` 不可 > 負債餘額。
+2. **現金與負債在同一次 `portfolio.mutate()`／同一個 DB transaction 內改動** —— 不會出現扣了現金卻沒減負債。
+3. **刪除還款紀錄不還原現金與負債**（與 trades / fx 一致）。確認框有義務講出來。
+4. **扣款帳戶幣別必須等於負債幣別**，設定 `cashId` 時就擋，不做隱含換匯。
+
+**待繳不自動扣款。** `due_status()` / `attach_due()` 只是畫面上的提示；按「記一筆還款」才走與手動記帳同一條寫入路徑。`dueDay = 0` 不追蹤到期。
+
+`portfolio.py` **不 import `liability_logic`**，依賴單向 —— 待繳掛在 snapshot 層（本機 `_snapshot()`、雲端 `snapshot.build()`），不在 `compute()` 裡。`compute()` 只新增 `liabilities` / `totals.liabilities` / `totals.netWorth`，**不改** `total` / `allocation` / `rebalance`。走勢圖也不加負債欄位。
+
+負債 UI **不套 `--up` / `--down`** —— 那是漲跌慣例，不是負債。
 
 ---
 
