@@ -8,11 +8,6 @@ interface Props {
   onDismiss?: (row: Liability) => void;
 }
 
-const KIND_LABEL: Record<Liability['kind'], string> = {
-  card: '信用卡',
-  loan: '貸款',
-};
-
 /** YYYY-MM-DD → 顯示成 8/15，避免一整串 ISO 佔版面 */
 function shortDate(iso: string | undefined): string {
   if (!iso) return '—';
@@ -31,122 +26,51 @@ function shortDate(iso: string | undefined): string {
  * 結果一致，也不會有兩邊重複寫入的問題。
  *
  * 用中性琥珀（`--warn`）而不是漲跌色 —— 負債不是損益。
+ * 版面刻意濃縮成單列，跟全站 `.banner` 同一密度。
  */
 export default function DueNotice({ rows, onPay, onDismiss }: Props) {
   const pending = rows.filter((r) => r.due.tracked && r.due.pending);
   if (pending.length === 0) return null;
 
   return (
-    <section className="due-notice" aria-label="待繳提醒">
-      <header className="due-notice-head">
-        <span className="due-notice-icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <rect
-              x="3.5"
-              y="5"
-              width="17"
-              height="15.5"
-              rx="3"
-              stroke="currentColor"
-              strokeWidth="1.6"
-            />
-            <path
-              d="M3.5 10h17"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-            <path
-              d="M8 3.5v3.5M16 3.5v3.5"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-          </svg>
-        </span>
-        <div className="due-notice-titles">
-          <div className="due-notice-title">待繳提醒</div>
-        </div>
-        <span className="due-notice-count">{pending.length} 筆</span>
-      </header>
-
-      <ul className="due-notice-list">
-        {pending.map((r) => {
-          const overdue = r.due.overduePeriods ?? 0;
-          const suggested = r.due.suggested ?? 0;
-          return (
-            <li key={r.id} className="due-notice-item">
-              <div className="due-notice-main">
-                <div className="due-notice-meta">
-                  <span className="tag due-kind">{KIND_LABEL[r.kind]}</span>
-                  <span className="due-name">{r.institution}</span>
-                  {overdue > 0 && (
-                    <span className="tag warn" title="已過幾期沒有記帳（只標示，不會自動補記）">
-                      已過 {overdue} 期
-                    </span>
-                  )}
-                </div>
-                <div className="due-notice-line">
-                  <span className="due-date">
-                    <svg
-                      className="due-date-icon"
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.7" />
-                      <path
-                        d="M12 8v4.5l3 1.5"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    {shortDate(r.due.dueDate)} 到期
-                  </span>
-                  {r.cashId ? null : (
-                    <span className="due-hint">未指定扣款帳戶</span>
-                  )}
-                </div>
-              </div>
-
-              <div className="due-notice-amount">
-                {suggested > 0 ? (
-                  <span className="due-amount-value">
-                    {money(suggested)}
-                    <span className="due-amount-ccy">{r.currency}</span>
-                  </span>
-                ) : (
-                  <span className="due-amount-empty">金額自填</span>
-                )}
-              </div>
-
-              {(onDismiss || onPay) && (
-                <div className="due-notice-actions">
-                  {onDismiss && (
-                    <button
-                      type="button"
-                      className="btn ghost"
-                      title="本期不再提醒；不扣現金、不改負債餘額。下期到期仍會提示。"
-                      onClick={() => onDismiss(r)}
-                    >
-                      忽略本期
-                    </button>
-                  )}
-                  {onPay && (
-                    <button type="button" className="btn primary" onClick={() => onPay(r)}>
-                      記一筆還款
-                    </button>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <div className="due-notice" aria-label="待繳提醒">
+      {pending.map((r) => {
+        const overdue = r.due.overduePeriods ?? 0;
+        const suggested = r.due.suggested ?? 0;
+        return (
+          <div key={r.id} className="due-notice-row">
+            <span className="due-name">{r.institution}</span>
+            <span className="due-date">{shortDate(r.due.dueDate)} 到期</span>
+            {overdue > 0 && (
+              <span className="tag warn" title="已過幾期沒有記帳（只標示，不會自動補記）">
+                已過 {overdue} 期
+              </span>
+            )}
+            {suggested > 0 && (
+              <span className="due-amount">
+                {money(suggested)}
+                <span className="due-amount-ccy">{r.currency}</span>
+              </span>
+            )}
+            <span className="grow" />
+            {onDismiss && (
+              <button
+                type="button"
+                className="btn ghost"
+                title="本期不再提醒；不扣現金、不改負債餘額。下期到期仍會提示。"
+                onClick={() => onDismiss(r)}
+              >
+                忽略本期
+              </button>
+            )}
+            {onPay && (
+              <button type="button" className="btn" onClick={() => onPay(r)}>
+                記一筆還款
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }

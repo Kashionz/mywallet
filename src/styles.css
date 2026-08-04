@@ -2132,212 +2132,70 @@ select:focus {
 }
 
 /* ---------- 待繳提醒（負債分頁頂部） ----------
-   用琥珀 warn 色系，不是漲跌紅綠；結構像 panel 而不是一行 notice，
-   多筆時每列有清楚的名稱／到期日／建議金額／操作。 */
+   單列、平面底色（與 .banner 同系琥珀），不用漸層、不拆多層卡片。 */
 .due-notice {
+  display: grid;
+  gap: 8px;
   margin-bottom: 16px;
-  border-radius: var(--r-md);
-  background: linear-gradient(
-    165deg,
-    rgba(255, 196, 80, 0.16) 0%,
-    rgba(255, 159, 10, 0.08) 48%,
-    rgba(255, 255, 255, 0.55) 100%
-  );
-  border: 1px solid rgba(255, 159, 10, 0.28);
-  box-shadow: var(--shadow-inset), 0 6px 20px rgba(161, 92, 0, 0.06);
-  overflow: hidden;
 }
 
-.due-notice-head {
+.due-notice-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px 12px;
-  border-bottom: 1px solid rgba(255, 159, 10, 0.16);
-}
-
-.due-notice-icon {
-  flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--warn);
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(255, 159, 10, 0.22);
-  box-shadow: 0 1px 2px rgba(161, 92, 0, 0.06);
-}
-
-.due-notice-titles {
+  gap: 10px;
+  padding: 11px 15px;
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  background: rgba(255, 159, 10, 0.14);
+  border: 1px solid rgba(255, 159, 10, 0.28);
+  color: #8a5000;
   min-width: 0;
-  flex: 1;
 }
 
-.due-notice-title {
-  font-size: 13.5px;
+.due-notice-row .due-name {
   font-weight: 650;
   color: #7a4300;
-  letter-spacing: 0.01em;
-}
-
-.due-notice-count {
-  flex: 0 0 auto;
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--warn);
-  background: rgba(255, 255, 255, 0.65);
-  border: 1px solid rgba(255, 159, 10, 0.22);
-  border-radius: 999px;
-  padding: 3px 9px;
-}
-
-.due-notice-list {
-  list-style: none;
-  margin: 0;
-  padding: 8px;
-  display: grid;
-  gap: 6px;
-}
-
-.due-notice-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 12px 16px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 1px 2px rgba(35, 45, 90, 0.04);
-}
-
-.due-notice-main {
-  min-width: 0;
-}
-
-.due-notice-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 4px;
-  min-width: 0;
-}
-
-.due-notice-meta .tag {
-  margin-left: 0;
-}
-
-.due-kind {
-  background: rgba(161, 92, 0, 0.1);
-  color: var(--warn);
-}
-
-.due-name {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
+  max-width: 12rem;
+  flex: 0 1 auto;
 }
 
-.due-notice-line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-top: 5px;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-.due-date {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-2);
-}
-
-.due-date-icon {
+.due-notice-row .due-date {
   flex: 0 0 auto;
-  color: var(--warn);
-  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+  color: rgba(122, 67, 0, 0.78);
+  white-space: nowrap;
 }
 
-.due-hint {
-  font-size: 11.5px;
-  color: var(--ink-4);
+.due-notice-row .tag {
+  margin-left: 0;
+  flex: 0 0 auto;
 }
 
-.due-notice-amount {
-  text-align: right;
-  min-width: 7.5rem;
-}
-
-.due-amount-value {
-  display: block;
-  font-size: 16px;
+.due-notice-row .due-amount {
+  flex: 0 0 auto;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: #7a4300;
-  letter-spacing: -0.01em;
-  line-height: 1.15;
+  white-space: nowrap;
 }
 
-.due-amount-ccy {
-  margin-left: 4px;
+.due-notice-row .due-amount-ccy {
+  margin-left: 3px;
   font-size: 11.5px;
   font-weight: 550;
-  color: var(--ink-3);
+  color: rgba(122, 67, 0, 0.65);
 }
 
-.due-amount-empty {
-  font-size: 12px;
-  color: var(--ink-4);
+.due-notice-row .btn.ghost {
+  color: rgba(122, 67, 0, 0.72);
 }
 
-.due-notice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.due-notice-actions .btn.primary {
-  /* 主按鈕仍用 accent，但略收一點高度跟周圍對齊 */
-  padding-inline: 12px;
-}
-
-@media (max-width: 720px) {
-  .due-notice-item {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'main amount'
-      'actions actions';
-  }
-
-  .due-notice-main {
-    grid-area: main;
-  }
-
-  .due-notice-amount {
-    grid-area: amount;
-  }
-
-  .due-notice-actions {
-    grid-area: actions;
-    justify-content: stretch;
-  }
-
-  .due-notice-actions .btn {
-    flex: 1;
-  }
+.due-notice-row .btn.ghost:hover {
+  color: #7a4300;
+  background: rgba(255, 255, 255, 0.55);
 }
 
 .kv {
