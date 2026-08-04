@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { api } from '../api';
 import type { History, HistoryPoint } from '../types';
 import { money, pct, pctParen, signed, trendClass } from '../format';
+import { pathDraw, tweenFade } from '../motion';
+import MotionPanel from './MotionPanel';
 
 const RANGES = [
   { days: 30, label: '30 天' },
@@ -142,7 +145,7 @@ export default function HistoryChart({ version, compact = false }: Props) {
   const gap = focused && focused.cost !== null ? focused.total - focused.cost : null;
 
   return (
-    <section className="glass panel">
+    <MotionPanel index={compact ? 1 : 0}>
       <div className="panel-head">
         <h2>淨值走勢</h2>
         {stats && series.length > 1 && (
@@ -211,10 +214,18 @@ export default function HistoryChart({ version, compact = false }: Props) {
               );
             })}
 
-            {geom.area && <path d={geom.area} fill="var(--accent)" opacity="0.11" />}
+            {geom.area && (
+              <motion.path
+                d={geom.area}
+                fill="var(--accent)"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 0.11 }}
+                transition={{ ...tweenFade, delay: 0.25 }}
+              />
+            )}
 
             {geom.costLine && (
-              <path
+              <motion.path
                 d={geom.costLine}
                 fill="none"
                 stroke="var(--ink-4)"
@@ -222,10 +233,14 @@ export default function HistoryChart({ version, compact = false }: Props) {
                 strokeDasharray="5 4"
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
+                initial={{ pathLength: 0, opacity: 0 }}
+                animate={{ pathLength: 1, opacity: 1 }}
+                transition={{ ...pathDraw, delay: 0.12 }}
               />
             )}
 
-            <path
+            <motion.path
+              key={`${days}-${series.length}-${geom.line.slice(0, 24)}`}
               d={geom.line}
               fill="none"
               stroke="var(--accent)"
@@ -233,6 +248,9 @@ export default function HistoryChart({ version, compact = false }: Props) {
               strokeLinejoin="round"
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
+              initial={{ pathLength: 0, opacity: 0 }}
+              animate={{ pathLength: 1, opacity: 1 }}
+              transition={pathDraw}
             />
 
             {series.length === 1 && (
@@ -320,6 +338,6 @@ export default function HistoryChart({ version, compact = false }: Props) {
           )}
         </div>
       )}
-    </section>
+    </MotionPanel>
   );
 }

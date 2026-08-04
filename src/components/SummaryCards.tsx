@@ -4,6 +4,7 @@ import type { StockRow, Totals } from '../types';
 import { money, pctParen, signed, trendClass } from '../format';
 import { loadIncludeDividends, saveIncludeDividends } from '../prefs';
 import { hoverLift, listItem, springPop, staggerDelay, tapPress } from '../motion';
+import AnimatedNumber from './AnimatedNumber';
 
 interface Props {
   t: Totals;
@@ -41,7 +42,9 @@ export default function SummaryCards({ t, rows }: Props) {
     <div className="cards">
       <motion.div className="card" {...cardMotion(cardIndex++)}>
         <div className="k">總資產</div>
-        <div className="v">{money(t.total)}</div>
+        <div className="v">
+          <AnimatedNumber value={t.total} />
+        </div>
         <div className="s">台股 {money(t.stockMarketValue)} ／ 現金 {money(t.cashTwd)}</div>
       </motion.div>
 
@@ -49,7 +52,9 @@ export default function SummaryCards({ t, rows }: Props) {
       {t.liabilities > 0 && (
         <motion.div className="card" {...cardMotion(cardIndex++)}>
           <div className="k">淨資產</div>
-          <div className="v">{money(t.netWorth)}</div>
+          <div className="v">
+            <AnimatedNumber value={t.netWorth} />
+          </div>
           <div className="s">
             總資產 {money(t.total)} ／ 負債 {money(t.liabilities)}
           </div>
@@ -71,7 +76,7 @@ export default function SummaryCards({ t, rows }: Props) {
           </motion.button>
         </div>
         <div className={`v ${trendClass(value)}`}>
-          {signed(value)} <span className="pct-in">{pctParen(ratio)}</span>
+          <AnimatedNumber value={value} signed /> <span className="pct-in">{pctParen(ratio)}</span>
         </div>
         <div className="s">
           {withDividends ? (
@@ -88,7 +93,8 @@ export default function SummaryCards({ t, rows }: Props) {
       <motion.div className="card" {...cardMotion(cardIndex++)}>
         <div className="k">今日損益</div>
         <div className={`v ${trendClass(t.dayPl)}`}>
-          {signed(t.dayPl)} <span className="pct-in">{pctParen(t.dayPlPct)}</span>
+          <AnimatedNumber value={t.dayPl} signed />{' '}
+          <span className="pct-in">{pctParen(t.dayPlPct)}</span>
         </div>
         <div className="s">
           {mover ? (
@@ -104,7 +110,9 @@ export default function SummaryCards({ t, rows }: Props) {
 
       <motion.div className="card" {...cardMotion(cardIndex++)}>
         <div className="k">投入成本</div>
-        <div className="v">{money(t.stockCostValue)}</div>
+        <div className="v">
+          <AnimatedNumber value={t.stockCostValue} />
+        </div>
         <div className="s">
           持股比重 {t.total > 0 ? ((t.stockMarketValue / t.total) * 100).toFixed(1) : '0.0'}%
         </div>

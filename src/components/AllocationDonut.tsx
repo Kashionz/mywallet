@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import type { Slice } from '../types';
 import { money, pct } from '../format';
+import { pathDraw, springPop, staggerDelay } from '../motion';
+import AnimatedNumber from './AnimatedNumber';
 
 // 直接引用 CSS 變數，切換主題時圓環會跟著換色，不需要重新 render
 const PALETTE = Array.from({ length: 8 }, (_, i) => `var(--chart-${i + 1})`);
@@ -26,22 +29,31 @@ export default function AllocationDonut({ slices, total }: Props) {
     const arc = {
       key: s.key,
       color: PALETTE[i % PALETTE.length],
-      dash: `${len} ${C - len}`,
+      len,
       offset: -offset,
+      empty: C - len,
     };
     offset += frac * C;
     return arc;
   });
 
   const focused = visible.find((s) => s.key === hover) ?? null;
+  const centerValue = focused ? focused.value : total;
 
   return (
     <div className="donut-wrap">
       <div className="donut">
         <svg width="214" height="214" viewBox="0 0 214 214">
-          <circle cx="107" cy="107" r={R} fill="none" stroke="rgba(120,120,128,0.13)" strokeWidth="26" />
-          {arcs.map((a) => (
-            <circle
+          <circle
+            cx="107"
+            cy="107"
+            r={R}
+            fill="none"
+            stroke="rgba(120,120,128,0.13)"
+            strokeWidth="26"
+          />
+          {arcs.map((a, i) => (
+            <motion.circle
               key={a.key}
               cx="107"
               cy="107"
@@ -49,9 +61,14 @@ export default function AllocationDonut({ slices, total }: Props) {
               fill="none"
               stroke={a.color}
               strokeWidth={hover === a.key ? 30 : 26}
-              strokeDasharray={a.dash}
-              strokeDashoffset={a.offset}
               strokeLinecap="butt"
+              // 從「無弧」長到最終 dash，path 感的描繪
+              initial={{ strokeDasharray: `0 ${C}`, strokeDashoffset: a.offset }}
+              animate={{
+                strokeDasharray: `${a.len} ${a.empty}`,
+                strokeDashoffset: a.offset,
+              }}
+              transition={{ ...pathDraw, delay: 0.06 + i * 0.06 }}
               style={{
                 transition: 'stroke-width 0.18s ease, opacity 0.18s ease',
                 opacity: hover && hover !== a.key ? 0.34 : 1,
@@ -64,24 +81,29 @@ export default function AllocationDonut({ slices, total }: Props) {
         </svg>
         <div className="donut-center">
           <div className="l">{focused ? focused.label : '總資產'}</div>
-          <div className="n">{money(focused ? focused.value : total)}</div>
+          <div className="n">
+            <AnimatedNumber value={centerValue} />
+          </div>
           <div className="u">{focused ? pct(focused.percent).replace('+', '') : 'TWD'}</div>
         </div>
       </div>
 
       <div className="legend">
         {visible.map((s, i) => (
-          <div
+          <motion.div
             key={s.key}
             className="legend-row"
             onMouseEnter={() => setHover(s.key)}
             onMouseLeave={() => setHover(null)}
+            initial={{ opacity: 0, x: 8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ ...springPop, delay: staggerDelay(i, 0.04, 0.3) }}
           >
             <span className="swatch" style={{ background: PALETTE[i % PALETTE.length] }} />
             <span className="name">{s.label}</span>
             <span className="amt">{money(s.value)}</span>
             <span className="pc">{s.percent.toFixed(1)}%</span>
-          </div>
+          </motion.div>
         ))}
         {visible.length === 0 && <div className="empty">尚無資料</div>}
       </div>

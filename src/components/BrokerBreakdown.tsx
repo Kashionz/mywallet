@@ -1,6 +1,7 @@
 import type { StockRow } from '../types';
 import { money } from '../format';
 import { useBrokerInfo } from '../brokers';
+import MotionPanel from './MotionPanel';
 
 /**
  * 券商分佈。持股頁用，回答「股票分別壓在哪幾家券商」。
@@ -41,7 +42,7 @@ export default function BrokerBreakdown({ rows, onSync }: Props) {
   const untagged = slices.find((s) => s.code === '');
 
   return (
-    <section className="glass panel">
+    <MotionPanel index={1}>
       <div className="panel-head">
         <h2>券商分佈</h2>
         <span className="sub">{slices.length} 家 · 佔股票市值</span>
@@ -86,6 +87,6 @@ export default function BrokerBreakdown({ rows, onSync }: Props) {
           )}
         </>
       )}
-    </section>
+    </MotionPanel>
   );
 }

@@ -43,6 +43,7 @@ import LiabilityModal from './components/LiabilityModal';
 import RepaymentTable from './components/RepaymentTable';
 import RepaymentModal from './components/RepaymentModal';
 import PageTransition from './components/PageTransition';
+import MotionPanel from './components/MotionPanel';
 
 type Pending =
   | { kind: 'stock'; row: StockRow | null }
@@ -421,7 +422,7 @@ export default function App() {
 
             {/* 儀表板：一頁看完全局，細節各自留在對應的分頁 */}
             <div className="grid-2">
-              <section className="glass panel">
+              <MotionPanel className="glass panel" index={0}>
                 <div className="panel-head">
                   <h2>資產配置</h2>
                   <span className="grow" />
@@ -444,7 +445,7 @@ export default function App() {
                   </div>
                 </div>
                 <AllocationDonut slices={slices} total={totals?.total ?? 0} />
-              </section>
+              </MotionPanel>
 
               <HistoryChart version={Math.floor(updatedAt)} compact />
             </div>
@@ -468,7 +469,7 @@ export default function App() {
         )}
 
         {page === 'stocks' && (
-          <section className="glass panel">
+          <MotionPanel className="glass panel" index={1}>
             <div className="panel-head">
               <h2>台股持股</h2>
               <span className="sub">
@@ -525,7 +526,7 @@ export default function App() {
                 未實現損益會顯示為 0。
               </div>
             )}
-          </section>
+          </MotionPanel>
         )}
 
         {page === 'stocks' && totals && (snap?.stocks.length ?? 0) > 0 && (
@@ -539,7 +540,7 @@ export default function App() {
         )}
 
         {page === 'cash' && (
-          <section className="glass panel">
+          <MotionPanel className="glass panel" index={2}>
             <div className="panel-head">
               <h2>現金帳戶</h2>
               <span className="sub">
@@ -602,11 +603,11 @@ export default function App() {
                 </div>
               </dl>
             )}
-          </section>
+          </MotionPanel>
         )}
 
         {page === 'cash' && (
-          <section className="glass panel" style={{ marginTop: 16 }}>
+          <MotionPanel className="glass panel" style={{ marginTop: 16 }} index={3}>
             <div className="panel-head">
               <h2>換匯／轉帳紀錄</h2>
               <span className="sub">
@@ -644,7 +645,7 @@ export default function App() {
                   : undefined
               }
             />
-          </section>
+          </MotionPanel>
         )}
 
         {page === 'liabilities' && (
@@ -692,7 +693,7 @@ export default function App() {
               }
             />
 
-            <section className="glass panel">
+            <MotionPanel className="glass panel" index={4}>
               <div className="panel-head">
                 <h2>負債</h2>
                 <span className="sub">
@@ -731,9 +732,9 @@ export default function App() {
                     : undefined
                 }
               />
-            </section>
+            </MotionPanel>
 
-            <section className="glass panel" style={{ marginTop: 16 }}>
+            <MotionPanel className="glass panel" style={{ marginTop: 16 }} index={5}>
               <div className="panel-head">
                 <h2>還款紀錄</h2>
                 <span className="sub">
@@ -775,7 +776,7 @@ export default function App() {
                     : undefined
                 }
               />
-            </section>
+            </MotionPanel>
           </>
         )}
 
@@ -792,19 +793,19 @@ export default function App() {
                 stockValue={snap.totals.stockMarketValue}
                 cashTwd={snap.totals.cashTwd}
               />
-              <section className="glass panel panel-donut">
+              <MotionPanel className="glass panel panel-donut" index={6}>
                 <div className="panel-head">
                   <h2>目前配置</h2>
                   <span className="sub">實際比重</span>
                 </div>
                 <AllocationDonut slices={snap.allocation} total={snap.totals.total} />
-              </section>
+              </MotionPanel>
             </div>
           </>
         )}
 
         {page === 'trades' && (
-          <section className="glass panel">
+          <MotionPanel className="glass panel" index={7}>
             <div className="panel-head">
               <h2>交易紀錄</h2>
               <span className="sub">
@@ -885,7 +886,7 @@ export default function App() {
                 已扣賣出的手續費與證交稅，但不含當初買進的手續費，也不含股利。
               </div>
             )}
-          </section>
+          </MotionPanel>
         )}
 
         {page === 'history' && <HistoryChart version={Math.floor(updatedAt)} />}

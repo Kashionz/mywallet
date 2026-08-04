@@ -1,5 +1,6 @@
 import type { Rebalance } from '../types';
 import { money, pct } from '../format';
+import MotionPanel from './MotionPanel';
 
 interface Props {
   rebalance: Rebalance;
@@ -18,7 +19,7 @@ const ACTION_LABEL = {
 export default function RebalancePanel({ rebalance, onEdit, compact = false }: Props) {
   if (!rebalance.enabled) {
     return (
-      <section className="glass panel">
+      <MotionPanel index={3}>
         <div className="panel-head">
           <h2>目標配置</h2>
           <span className="grow" />
@@ -33,12 +34,12 @@ export default function RebalancePanel({ rebalance, onEdit, compact = false }: P
             ? '設定目標比例後，這裡會顯示偏離與需買賣的金額。'
             : '尚未設定目標比例。請在桌面版 App 設定。'}
         </div>
-      </section>
+      </MotionPanel>
     );
   }
 
   return (
-    <section className="glass panel">
+    <MotionPanel index={3}>
       <div className="panel-head">
         <h2>目標配置</h2>
         <span className="sub">
@@ -91,6 +92,6 @@ export default function RebalancePanel({ rebalance, onEdit, compact = false }: P
         ))}
       </div>
 
-    </section>
+    </MotionPanel>
   );
 }

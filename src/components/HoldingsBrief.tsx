@@ -1,5 +1,8 @@
+import { motion } from 'motion/react';
 import type { StockRow } from '../types';
 import { money, pctParen, signed, trendClass } from '../format';
+import { listItem, springPop, staggerDelay } from '../motion';
+import MotionPanel from './MotionPanel';
 
 /**
  * 總覽用的持股概覽。
@@ -22,7 +25,7 @@ export default function HoldingsBrief({ rows, total, onOpen }: Props) {
   const rest = sorted.length - shown.length;
 
   return (
-    <section className="glass panel">
+    <MotionPanel index={2}>
       <div className="panel-head">
         <h2>持股概覽</h2>
         <span className="sub">{rows.length} 檔</span>
@@ -36,8 +39,15 @@ export default function HoldingsBrief({ rows, total, onOpen }: Props) {
         <div className="empty">還沒有持股。</div>
       ) : (
         <div className="brief">
-          {shown.map((r) => (
-            <div className="brief-row" key={r.id}>
+          {shown.map((r, i) => (
+            <motion.div
+              className="brief-row"
+              key={r.id}
+              variants={listItem}
+              initial="initial"
+              animate="animate"
+              transition={{ ...springPop, delay: staggerDelay(i) }}
+            >
               <div className="brief-name">
                 <span className="n">{r.name}</span>
                 <span className="c">{r.symbol}</span>
@@ -59,12 +69,12 @@ export default function HoldingsBrief({ rows, total, onOpen }: Props) {
               <div className={`brief-pl ${trendClass(r.unrealized)}`}>
                 {signed(r.unrealized)} <span className="pct-in">{pctParen(r.unrealizedPct)}</span>
               </div>
-            </div>
+            </motion.div>
           ))}
 
           {rest > 0 && <div className="brief-more">另有 {rest} 檔</div>}
         </div>
       )}
-    </section>
+    </MotionPanel>
   );
 }

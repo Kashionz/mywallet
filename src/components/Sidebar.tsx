@@ -2,7 +2,16 @@ import type { JSX } from 'react';
 import { motion } from 'motion/react';
 import type { Page } from '../types';
 import { money, timeAgo } from '../format';
-import { hoverLift, springPop, staggerDelay, tapPress } from '../motion';
+import AnimatedNumber from './AnimatedNumber';
+import {
+  hoverLift,
+  SIDE_W_COLLAPSED,
+  SIDE_W_EXPANDED,
+  springPop,
+  springSidebar,
+  staggerDelay,
+  tapPress,
+} from '../motion';
 
 /**
  * 左側導覽欄。
@@ -181,16 +190,24 @@ export default function Sidebar({
   const items = NAV.filter((item) => !hidePages.includes(item.id));
 
   return (
-    <aside className="sidebar" data-collapsed={collapsed || undefined}>
+    <motion.aside
+      className="sidebar"
+      data-collapsed={collapsed || undefined}
+      initial={false}
+      animate={{ width: collapsed ? SIDE_W_COLLAPSED : SIDE_W_EXPANDED }}
+      transition={springSidebar}
+    >
       <div className="side-head">
         {/* 收合後沒有空間再擺一顆獨立的展開鈕，所以標記本身就是展開鈕：
             平常顯示圓環，滑過去換成箭頭。 */}
         {collapsed && canToggle ? (
-          <button
+          <motion.button
+            type="button"
             className="brand-toggle"
             onClick={onToggleCollapse}
             title="展開側邊欄"
             aria-label="展開側邊欄"
+            whileTap={tapPress}
           >
             <BrandMark />
             <svg
@@ -205,7 +222,7 @@ export default function Sidebar({
             >
               <path d="M9.5 6.5 15 12l-5.5 5.5" />
             </svg>
-          </button>
+          </motion.button>
         ) : (
           <div className="brand">
             <BrandMark />
@@ -214,11 +231,14 @@ export default function Sidebar({
         )}
 
         {!collapsed && canToggle && (
-          <button
+          <motion.button
+            type="button"
             className="side-collapse"
             onClick={onToggleCollapse}
             title="收合側邊欄"
             aria-label="收合側邊欄"
+            whileHover={hoverLift}
+            whileTap={tapPress}
           >
             <svg
               viewBox="0 0 24 24"
@@ -231,35 +251,47 @@ export default function Sidebar({
             >
               <path d="M14.5 6.5 9 12l5.5 5.5" />
             </svg>
-          </button>
+          </motion.button>
         )}
       </div>
 
       <div className="side-total" title={`總資產 TWD ${money(total)}`}>
         <div className="label">總資產 TWD</div>
-        <div className="value">{money(total)}</div>
+        <div className="value">
+          <AnimatedNumber value={total} />
+        </div>
       </div>
 
       <nav className="side-nav" aria-label="主導覽">
-        {items.map((item, i) => (
-          <motion.button
-            key={item.id}
-            type="button"
-            className="side-item"
-            aria-current={page === item.id ? 'page' : undefined}
-            title={collapsed ? item.label : undefined}
-            onClick={() => onPage(item.id)}
-            initial={{ opacity: 0, x: -12 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ ...springPop, delay: staggerDelay(i, 0.04, 0.28) }}
-            whileHover={hoverLift}
-            whileTap={tapPress}
-          >
-            <Glyph page={item.id} />
-            <span className="t">{item.label}</span>
-            {badge(item.id) && <span className="badge">{badge(item.id)}</span>}
-          </motion.button>
-        ))}
+        {items.map((item, i) => {
+          const active = page === item.id;
+          return (
+            <motion.button
+              key={item.id}
+              type="button"
+              className="side-item"
+              aria-current={active ? 'page' : undefined}
+              title={collapsed ? item.label : undefined}
+              onClick={() => onPage(item.id)}
+              initial={{ opacity: 0, x: -14 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ ...springPop, delay: staggerDelay(i, 0.04, 0.28) }}
+              whileHover={hoverLift}
+              whileTap={tapPress}
+            >
+              {active && (
+                <motion.span
+                  className="side-item-active"
+                  layoutId="sidebar-active"
+                  transition={springSidebar}
+                />
+              )}
+              <Glyph page={item.id} />
+              <span className="t">{item.label}</span>
+              {badge(item.id) && <span className="badge">{badge(item.id)}</span>}
+            </motion.button>
+          );
+        })}
       </nav>
 
       <div className="side-foot">
@@ -324,6 +356,6 @@ export default function Sidebar({
 
         <p className="side-stamp">{updatedAt ? `更新於 ${timeAgo(updatedAt)}` : '載入中…'}</p>
       </div>
-    </aside>
+    </motion.aside>
   );
 }

@@ -143,12 +143,11 @@ button {
 /* ---------- 左側導覽欄 ---------- */
 
 .sidebar {
-  --side-w: 216px;
   /* 展開時的內容寬度（216 − 左右各 12），收合動畫靠它凍結內部排版 */
   --side-inner: 192px;
   --side-ease: cubic-bezier(0.2, 0.8, 0.3, 1);
 
-  width: var(--side-w);
+  /* 寬度由 Motion 控制（spring 滑動）；此處只定排版 */
   flex: none;
   display: flex;
   flex-direction: column;
@@ -159,11 +158,11 @@ button {
   -webkit-backdrop-filter: var(--blur);
   border-right: 1px solid var(--stroke);
   overflow: hidden;
-  transition: width 0.24s var(--side-ease);
+  will-change: width;
 }
 
 .sidebar[data-collapsed] {
-  --side-w: 64px;
+  /* 文字淡出仍靠 data-collapsed；寬度動畫在 Sidebar.tsx */
 }
 
 /* 系統設定要求減少動態效果時就直接切換，不做過場 */
@@ -361,7 +360,23 @@ button {
   height: 34px;
   padding: 0 10px;
   border-radius: var(--r-sm);
-  transition: background 0.15s ease, color 0.15s ease, width 0.24s var(--side-ease);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+/* 作用中分頁的滑動底色（layoutId） */
+.side-item-active {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-sm);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 3px rgba(35, 45, 90, 0.12);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.side-item > *:not(.side-item-active) {
+  position: relative;
+  z-index: 1;
 }
 
 /* 收合後把項目本身也收窄，否則作用中的底色會一路延伸到窄條外被裁掉，
@@ -407,9 +422,8 @@ button {
 }
 
 .side-item[aria-current='page'] {
-  background: rgba(255, 255, 255, 0.92);
+  /* 底色改由 .side-item-active（layoutId 滑動膠囊）負責 */
   color: var(--ink);
-  box-shadow: 0 1px 3px rgba(35, 45, 90, 0.12);
 }
 
 .side-item[aria-current='page'] .ico {

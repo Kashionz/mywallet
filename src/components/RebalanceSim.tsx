@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Rebalance } from '../types';
 import { money } from '../format';
+import MotionPanel from './MotionPanel';
 
 /**
  * 再平衡試算：輸入一筆要買進（或賣出）的金額，看配置會變成什麼樣。
@@ -46,17 +47,17 @@ export default function RebalanceSim({ rebalance, stockValue, cashTwd }: Props) 
 
   if (!rebalance.enabled) {
     return (
-      <section className="glass panel">
+      <MotionPanel index={1}>
         <div className="panel-head">
           <h2>再平衡試算</h2>
         </div>
         <div className="empty">設定目標比例後，這裡可以試算要搬多少錢。</div>
-      </section>
+      </MotionPanel>
     );
   }
 
   return (
-    <section className="glass panel">
+    <MotionPanel index={1}>
       <div className="panel-head">
         <h2>再平衡試算</h2>
         <span className="sub">正數買進、負數賣出</span>
@@ -121,6 +122,6 @@ export default function RebalanceSim({ rebalance, stockValue, cashTwd }: Props) 
           </div>
         </>
       )}
-    </section>
+    </MotionPanel>
   );
 }

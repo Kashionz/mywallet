@@ -1,5 +1,6 @@
 import type { StockRow, Totals } from '../types';
 import { money, pctParen, signed, trendClass } from '../format';
+import MotionPanel from './MotionPanel';
 
 /**
  * 損益與賣出試算。
@@ -19,7 +20,7 @@ export default function SellEstimate({ t, rows }: Props) {
   const tax = rows.reduce((a, r) => a + r.sellTax, 0);
 
   return (
-    <section className="glass panel">
+    <MotionPanel index={1}>
       <div className="panel-head">
         <h2>損益與賣出試算</h2>
         <span className="sub">全部賣出</span>
@@ -62,6 +63,6 @@ export default function SellEstimate({ t, rows }: Props) {
           </dd>
         </div>
       </dl>
-    </section>
+    </MotionPanel>
   );
 }
