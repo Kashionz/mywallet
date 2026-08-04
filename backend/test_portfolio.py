@@ -1024,6 +1024,19 @@ class TestLiabilities(unittest.TestCase):
         out = portfolio.merge_liability_acks(incoming, prev)
         self.assertEqual(out[0]["dueAckDate"], "2026-08-15")
 
+    def test_merge_keeps_term_months_when_cloud_omits_key(self):
+        prev = [{"id": "lia-1", "termMonths": 240, "institution": "房貸"}]
+        # 舊雲端 export 沒有 termMonths 鍵
+        incoming = [{"id": "lia-1", "institution": "房貸", "balance": 1}]
+        out = portfolio.merge_liability_acks(incoming, prev)
+        self.assertEqual(out[0]["termMonths"], 240)
+
+    def test_merge_term_months_respects_explicit_zero(self):
+        prev = [{"id": "lia-1", "termMonths": 240}]
+        incoming = [{"id": "lia-1", "termMonths": 0}]
+        out = portfolio.merge_liability_acks(incoming, prev)
+        self.assertEqual(out[0]["termMonths"], 0)
+
     def test_compute_totals_liabilities_and_net_worth(self):
         out = portfolio.compute(self._data(), {}, {"TWD": 1.0, "JPY": 0.21})
         self.assertEqual(out["totals"]["liabilities"], 3210000.0)

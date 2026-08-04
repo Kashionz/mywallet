@@ -288,13 +288,13 @@ def _apply_cache_from_cloud_snapshot(cloud_response: dict[str, Any]) -> None:
         cash = list(prev.get("cash") or [])
 
     # 負債：舊版 fallback 若漏掉這段，會把本機 liabilities 整個清掉
+    # merge 必須在 normalize 前 —— 見 portfolio.merge_liability_acks 註解
     if isinstance(cloud_response.get("liabilities"), list):
-        lia_rows = [
-            portfolio.normalize_liability(raw)
-            for raw in cloud_response["liabilities"]
-            if isinstance(raw, dict)
-        ]
-        lia_rows = portfolio.merge_liability_acks(lia_rows, prev.get("liabilities") or [])
+        merged = portfolio.merge_liability_acks(
+            [raw for raw in cloud_response["liabilities"] if isinstance(raw, dict)],
+            prev.get("liabilities") or [],
+        )
+        lia_rows = [portfolio.normalize_liability(raw) for raw in merged]
     else:
         lia_rows = list(prev.get("liabilities") or [])
 
@@ -935,7 +935,21 @@ def create_liability(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     if CFG.cloud_ready:
         payload = {**body, "version": _resolve_write_version(body)}
         cloud_res = _cloud_write("/api/liabilities", "POST", payload)
-        return _snapshot_after_cloud(cloud_res)
+        snap = _snapshot_after_cloud(cloud_res)
+        # 新建後 id 在雲端產生；從回應裡找剛寫入的那筆補 termMonths
+        if "termMonths" in body and isinstance(cloud_res, dict):
+            for row in cloud_res.get("liabilities") or []:
+                if not isinstance(row, dict):
+                    continue
+                if str(row.get("institution") or "").strip() != str(
+                    body.get("institution") or ""
+                ).strip():
+                    continue
+                lid = str(row.get("id") or "")
+                if lid:
+                    _patch_local_liability_cloud_gaps(lid, body)
+                    return _snapshot()
+        return snap
 
     item = portfolio.normalize_liability(body)
     if not item["institution"]:
@@ -965,15 +979,43 @@ def _set_local_due_ack(liability_id: str, due_ack_date: str) -> None:
     portfolio.mutate(apply)
 
 
+def _set_local_term_months(liability_id: str, term_months: Any) -> None:
+    """把剩餘期數寫進本機快取。
+
+    與 dueAckDate 同一類問題：雲端尚未部署 `term_months` 時，寫入看似成功，
+    pull 回來沒有這個鍵，期數又變回 0。寫入後強制補本機；後續 pull 靠
+    `merge_liability_acks` 在缺鍵時保留。
+    """
+    try:
+        term = max(0, min(600, int(float(term_months if term_months is not None else 0))))
+    except (TypeError, ValueError):
+        term = 0
+
+    def apply(d: dict[str, Any]) -> None:
+        for row in d.get("liabilities") or []:
+            if str(row.get("id") or "") == liability_id:
+                row["termMonths"] = term
+                return
+
+    portfolio.mutate(apply)
+
+
+def _patch_local_liability_cloud_gaps(liability_id: str, body: dict[str, Any]) -> None:
+    """雲端寫入後，把舊版會丟掉的欄位補回本機。"""
+    if body.get("dueAckDate"):
+        _set_local_due_ack(liability_id, str(body.get("dueAckDate") or ""))
+    if "termMonths" in body:
+        _set_local_term_months(liability_id, body.get("termMonths"))
+
+
 @app.put("/api/liabilities/{liability_id}")
 def update_liability(liability_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     if CFG.cloud_ready:
         payload = {**body, "version": _resolve_write_version(body)}
         cloud_res = _cloud_write(f"/api/liabilities/{liability_id}", "PUT", payload)
         _refresh_cache_after_cloud_write(cloud_res)
-        # 雲端若尚未部署 dueAckDate，pull 回來是空的 —— 本機補上才會消提示
-        if body.get("dueAckDate"):
-            _set_local_due_ack(liability_id, str(body.get("dueAckDate") or ""))
+        # 雲端若尚未部署 dueAckDate / termMonths，pull 會洗掉 —— 本機補上
+        _patch_local_liability_cloud_gaps(liability_id, body)
         return _snapshot()
 
     item = portfolio.normalize_liability(body, existing_id=liability_id)

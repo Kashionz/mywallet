@@ -204,12 +204,19 @@ def merge_liability_acks(
     incoming: list[dict[str, Any]],
     previous: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """雲端舊版不回 `dueAckDate` 時，保留本機已寫入的「忽略本期」截止日。
+    """雲端舊版缺欄時，保留本機已寫入的值。
+
+    - `dueAckDate`：雲端空字串 → 保留本機
+    - `termMonths`：雲端**沒有這個鍵** → 保留本機（舊版 export 不會帶鍵；
+      若鍵在且為 0 則尊重雲端，代表使用者清空或尚未填）
+
+    **必須在 `normalize_liability` 之前呼叫** —— normalize 會把缺鍵填成 0 / ""，
+    之後就分不出「舊雲端沒給」與「真的是 0」。
 
     agent pull / 雲端 snapshot 套用本機快取時用。雲端有值就以雲端為準。
     """
-    prev_ack = {
-        str(row.get("id") or ""): str(row.get("dueAckDate") or "").strip()
+    prev_by_id = {
+        str(row.get("id") or ""): row
         for row in previous or []
         if isinstance(row, dict) and row.get("id")
     }
@@ -219,8 +226,21 @@ def merge_liability_acks(
             continue
         row = dict(raw)
         lid = str(row.get("id") or "")
-        if not str(row.get("dueAckDate") or "").strip() and prev_ack.get(lid):
-            row["dueAckDate"] = prev_ack[lid]
+        prev = prev_by_id.get(lid) or {}
+
+        if not str(row.get("dueAckDate") or "").strip():
+            prev_ack = str(prev.get("dueAckDate") or "").strip()
+            if prev_ack:
+                row["dueAckDate"] = prev_ack
+
+        if "termMonths" not in raw:
+            try:
+                prev_term = int(float(prev.get("termMonths") or 0))
+            except (TypeError, ValueError):
+                prev_term = 0
+            if prev_term:
+                row["termMonths"] = prev_term
+
         out.append(row)
     return out
 
