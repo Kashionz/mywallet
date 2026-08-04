@@ -262,14 +262,22 @@ class CloudAgent:
         except (TypeError, ValueError) as exc:
             raise RuntimeError("雲端 portfolio 的 version 不合法") from exc
 
+        prev = portfolio.load()
+        if isinstance(pf.get("liabilities"), list):
+            # 雲端舊版不帶 dueAckDate 時，保留本機「忽略本期」狀態，否則每次
+            # pull 都會把剛按掉的待繳提示又亮回來。
+            lia_rows = portfolio.merge_liability_acks(
+                pf.get("liabilities") or [], prev.get("liabilities") or []
+            )
+        else:
+            lia_rows = []
+
         data = {
             "version": version,
             "stocks": pf.get("stocks") if isinstance(pf.get("stocks"), list) else [],
             "cash": pf.get("cash") if isinstance(pf.get("cash"), list) else [],
             # 不帶 liabilities 鍵時寫空陣列 —— 否則舊雲端／缺欄會留下本機殘留
-            "liabilities": pf.get("liabilities")
-            if isinstance(pf.get("liabilities"), list)
-            else [],
+            "liabilities": lia_rows,
             "targets": pf.get("targets")
             if isinstance(pf.get("targets"), dict)
             else {"stock": 0, "cash": 0},

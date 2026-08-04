@@ -268,6 +268,8 @@ def _apply_cache_from_cloud_snapshot(cloud_response: dict[str, Any]) -> None:
             }
         )
 
+    prev = portfolio.load()
+
     cash: list[dict[str, Any]] = []
     if isinstance(cloud_response.get("cash"), list):
         for raw in cloud_response["cash"]:
@@ -283,9 +285,20 @@ def _apply_cache_from_cloud_snapshot(cloud_response: dict[str, Any]) -> None:
                 }
             )
     else:
-        cash = list(portfolio.load().get("cash") or [])
+        cash = list(prev.get("cash") or [])
 
-    targets = portfolio.load().get("targets") or {"stock": 0, "cash": 0}
+    # 負債：舊版 fallback 若漏掉這段，會把本機 liabilities 整個清掉
+    if isinstance(cloud_response.get("liabilities"), list):
+        lia_rows = [
+            portfolio.normalize_liability(raw)
+            for raw in cloud_response["liabilities"]
+            if isinstance(raw, dict)
+        ]
+        lia_rows = portfolio.merge_liability_acks(lia_rows, prev.get("liabilities") or [])
+    else:
+        lia_rows = list(prev.get("liabilities") or [])
+
+    targets = prev.get("targets") or {"stock": 0, "cash": 0}
     reb = cloud_response.get("rebalance")
     if isinstance(reb, dict) and isinstance(reb.get("targets"), dict):
         targets = portfolio.normalize_targets(reb["targets"])
@@ -295,6 +308,7 @@ def _apply_cache_from_cloud_snapshot(cloud_response: dict[str, Any]) -> None:
             "version": version,
             "stocks": stocks,
             "cash": cash,
+            "liabilities": lia_rows,
             "targets": targets,
         }
     )
@@ -931,12 +945,36 @@ def create_liability(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     return _snapshot()
 
 
+def _set_local_due_ack(liability_id: str, due_ack_date: str) -> None:
+    """把「忽略本期」截止日寫進本機 portfolio 快取。
+
+    雲端舊版會丟掉 `dueAckDate`（回 200 但欄位沒了）。寫入後 pull 回來
+    也是空的，提示看起來「按了沒反應」。這裡強制補回本機；agent pull 會
+    用 `merge_liability_acks` 在雲端仍缺欄時保留它。
+    """
+    ack = str(due_ack_date or "").strip()
+    if not ack:
+        return
+
+    def apply(d: dict[str, Any]) -> None:
+        for row in d.get("liabilities") or []:
+            if str(row.get("id") or "") == liability_id:
+                row["dueAckDate"] = ack
+                return
+
+    portfolio.mutate(apply)
+
+
 @app.put("/api/liabilities/{liability_id}")
 def update_liability(liability_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     if CFG.cloud_ready:
         payload = {**body, "version": _resolve_write_version(body)}
         cloud_res = _cloud_write(f"/api/liabilities/{liability_id}", "PUT", payload)
-        return _snapshot_after_cloud(cloud_res)
+        _refresh_cache_after_cloud_write(cloud_res)
+        # 雲端若尚未部署 dueAckDate，pull 回來是空的 —— 本機補上才會消提示
+        if body.get("dueAckDate"):
+            _set_local_due_ack(liability_id, str(body.get("dueAckDate") or ""))
+        return _snapshot()
 
     item = portfolio.normalize_liability(body, existing_id=liability_id)
     if not item["institution"]:

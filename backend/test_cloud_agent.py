@@ -415,6 +415,56 @@ class PullCacheTest(unittest.TestCase):
         self.assertEqual(portfolio.load()["liabilities"], [])
         self.assertEqual(liabilities.rows(), [])
 
+    def test_apply_preserves_local_due_ack_when_cloud_omits_it(self) -> None:
+        """雲端舊版不帶 dueAckDate 時，本機「忽略本期」不能被 pull 洗掉。"""
+        portfolio.save(
+            {
+                "version": 1,
+                "stocks": [],
+                "cash": [],
+                "liabilities": [
+                    {
+                        "id": "lia-1",
+                        "kind": "loan",
+                        "institution": "房貸",
+                        "currency": "TWD",
+                        "balance": 100,
+                        "dueDay": 1,
+                        "dueAckDate": "2026-08-01",
+                        "cashId": "",
+                        "note": "",
+                    }
+                ],
+                "targets": {"stock": 0, "cash": 0},
+            }
+        )
+        body = {
+            "portfolio": {
+                "stocks": [],
+                "cash": [],
+                "liabilities": [
+                    {
+                        "id": "lia-1",
+                        "kind": "loan",
+                        "institution": "房貸",
+                        "currency": "TWD",
+                        "balance": 100,
+                        "dueDay": 1,
+                        "cashId": "",
+                        "note": "",
+                    }
+                ],
+                "targets": {"stock": 0, "cash": 0},
+            },
+            "version": 2,
+            "trades": [],
+            "fxTransfers": [],
+            "repayments": [],
+        }
+        self.agent._apply_portfolio_cache(body)
+        row = portfolio.load()["liabilities"][0]
+        self.assertEqual(row["dueAckDate"], "2026-08-01")
+
 
 if __name__ == "__main__":
     unittest.main()

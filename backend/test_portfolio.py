@@ -1005,6 +1005,19 @@ class TestLiabilities(unittest.TestCase):
         self.assertEqual(portfolio.normalize_liability({"dueDay": 99})["dueDay"], 31)
         self.assertEqual(portfolio.normalize_liability({"dueDay": -3})["dueDay"], 0)
 
+    def test_merge_liability_acks_keeps_local_when_cloud_empty(self):
+        prev = [{"id": "lia-1", "dueAckDate": "2026-08-01", "institution": "舊"}]
+        incoming = [{"id": "lia-1", "dueAckDate": "", "institution": "新", "balance": 1}]
+        out = portfolio.merge_liability_acks(incoming, prev)
+        self.assertEqual(out[0]["dueAckDate"], "2026-08-01")
+        self.assertEqual(out[0]["institution"], "新")
+
+    def test_merge_liability_acks_prefers_cloud_value(self):
+        prev = [{"id": "lia-1", "dueAckDate": "2026-07-01"}]
+        incoming = [{"id": "lia-1", "dueAckDate": "2026-08-15"}]
+        out = portfolio.merge_liability_acks(incoming, prev)
+        self.assertEqual(out[0]["dueAckDate"], "2026-08-15")
+
     def test_compute_totals_liabilities_and_net_worth(self):
         out = portfolio.compute(self._data(), {}, {"TWD": 1.0, "JPY": 0.21})
         self.assertEqual(out["totals"]["liabilities"], 3210000.0)

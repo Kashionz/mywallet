@@ -683,7 +683,7 @@ export default function App() {
                         );
                       } catch (e) {
                         if (await handleConflict(e)) return;
-                        throw e;
+                        setError(e instanceof Error ? e.message : '忽略本期失敗');
                       }
                     }
                   : undefined

@@ -192,6 +192,31 @@ def normalize_liability(payload: dict[str, Any], existing_id: str | None = None)
     }
 
 
+def merge_liability_acks(
+    incoming: list[dict[str, Any]],
+    previous: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """雲端舊版不回 `dueAckDate` 時，保留本機已寫入的「忽略本期」截止日。
+
+    agent pull / 雲端 snapshot 套用本機快取時用。雲端有值就以雲端為準。
+    """
+    prev_ack = {
+        str(row.get("id") or ""): str(row.get("dueAckDate") or "").strip()
+        for row in previous or []
+        if isinstance(row, dict) and row.get("id")
+    }
+    out: list[dict[str, Any]] = []
+    for raw in incoming or []:
+        if not isinstance(raw, dict):
+            continue
+        row = dict(raw)
+        lid = str(row.get("id") or "")
+        if not str(row.get("dueAckDate") or "").strip() and prev_ack.get(lid):
+            row["dueAckDate"] = prev_ack[lid]
+        out.append(row)
+    return out
+
+
 # --------------------------------------------------------------------------
 # 計算
 # --------------------------------------------------------------------------
