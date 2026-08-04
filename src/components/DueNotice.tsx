@@ -66,9 +66,6 @@ export default function DueNotice({ rows, onPay, onDismiss }: Props) {
         </span>
         <div className="due-notice-titles">
           <div className="due-notice-title">待繳提醒</div>
-          <div className="due-notice-sub">
-            只是提示，不會自動扣款。App 外已繳可按「忽略本期」。
-          </div>
         </div>
         <span className="due-notice-count">{pending.length} 筆</span>
       </header>
