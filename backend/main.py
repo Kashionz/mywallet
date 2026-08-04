@@ -202,6 +202,16 @@ def _cloud_write(path: str, method: str, body: dict[str, Any] | None = None) -> 
             status_code=502,
             detail=detail or "雲端拒絕了 agent token，請確認 config.ini",
         )
+    # 405：多半是雲端還沒部署新端點（舊映像的 StaticFiles 對 POST 回 Method Not Allowed）
+    if res.status_code == 405:
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                f"雲端尚不支援 {method_u} {path}。"
+                "請在 repo 根部署最新 cloud（fly deploy --config cloud/fly.toml .），"
+                "或暫時把 config.ini 的 [cloud] enabled 設成 false 用本機記帳。"
+            ),
+        )
     if not res.ok:
         raise HTTPException(
             status_code=502,
