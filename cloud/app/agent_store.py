@@ -25,7 +25,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .models import CashAccount, HistoryPoint, Lot, MarketState, Portfolio, Stock, Trade
+from .models import (
+    CashAccount,
+    HistoryPoint,
+    Liability,
+    Lot,
+    MarketState,
+    Portfolio,
+    Repayment,
+    Stock,
+    Trade,
+)
 
 # 本機 history.py 的 FIELDS 是 camelCase（因為它從 snapshot 的 totals 取值），
 # 資料表是 snake_case。這張表是兩邊唯一的對應處。
@@ -298,6 +308,77 @@ async def _write_trades(
     return {"created": created, "updated": updated}
 
 
+async def _write_repayments(
+    session: AsyncSession, user_id: int, repayments: list[dict[str, Any]]
+) -> dict[str, int]:
+    """遷移用：依 repayment `id` upsert。不 re-apply 負債／現金。"""
+    if not isinstance(repayments, list):
+        raise PayloadError("repayments 必須是陣列")
+
+    existing: dict[str, Repayment] = {
+        row.id: row
+        for row in (
+            await session.execute(select(Repayment).where(Repayment.user_id == user_id))
+        )
+        .scalars()
+        .all()
+    }
+
+    created = 0
+    updated = 0
+    for item in repayments:
+        if not isinstance(item, dict):
+            raise PayloadError("repayments 的每一筆都必須是物件")
+        rid = str(item.get("id") or "").strip()
+        if not rid:
+            raise PayloadError("每一筆還款都要有 id")
+
+        day_raw = item.get("date")
+        if not day_raw:
+            raise PayloadError(f"還款 {rid} 缺少 date")
+        try:
+            day = date_cls.fromisoformat(str(day_raw).strip())
+        except ValueError:
+            raise PayloadError(f"還款 {rid} 的 date 看不懂：{day_raw}")
+
+        ts_raw = item.get("ts")
+        if isinstance(ts_raw, (int, float)) and not isinstance(ts_raw, bool):
+            ts = datetime.fromtimestamp(float(ts_raw), tz=timezone.utc)
+        else:
+            ts = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+
+        row = existing.get(rid)
+        if row is None:
+            row = Repayment(
+                id=rid,
+                user_id=user_id,
+                ts=ts,
+                date=day,
+                amount=0,
+                principal=0,
+            )
+            session.add(row)
+            existing[rid] = row
+            created += 1
+        else:
+            updated += 1
+
+        row.ts = ts
+        row.date = day
+        row.liability_id = str(item.get("liabilityId") or "")
+        row.liability_name = str(item.get("liabilityName") or "")
+        row.cash_id = str(item.get("cashId") or "")
+        row.cash_institution = str(item.get("cashInstitution") or "")
+        row.currency = str(item.get("currency") or "TWD")
+        row.amount = _num(item.get("amount")) or 0.0
+        row.interest = _num(item.get("interest")) or 0.0
+        row.principal = _num(item.get("principal")) or 0.0
+        row.note = str(item.get("note") or "")
+
+    await session.flush()
+    return {"created": created, "updated": updated}
+
+
 # ── 遷移：匯入與匯出 ─────────────────────────────────────────────────────
 
 
@@ -456,6 +537,60 @@ async def import_all(
     if raw_trades:
         trades_result = await _write_trades(session, user_id, raw_trades)
 
+    # 負債等同持倉：出現的 upsert；--prune 時才刪雲端多出來的。
+    lia_result = {"created": 0, "updated": 0, "removed": 0}
+    incoming_liabilities = data.get("liabilities")
+    if isinstance(incoming_liabilities, list):
+        from .write_store import sync_liabilities
+
+        if prune:
+            await sync_liabilities(session, user_id, incoming_liabilities)
+            lia_result["updated"] = len(incoming_liabilities)
+        else:
+            # 不 prune：只 upsert，不刪多出來的
+            existing_lia = {
+                l.id: l
+                for l in (
+                    await session.execute(
+                        select(Liability).where(Liability.user_id == user_id)
+                    )
+                )
+                .scalars()
+                .all()
+            }
+            for raw in incoming_liabilities:
+                if not isinstance(raw, dict):
+                    continue
+                lid = str(raw.get("id") or "").strip()
+                if not lid:
+                    continue
+                row = existing_lia.get(lid)
+                if row is None:
+                    row = Liability(id=lid, user_id=user_id)
+                    session.add(row)
+                    existing_lia[lid] = row
+                    lia_result["created"] += 1
+                else:
+                    lia_result["updated"] += 1
+                kind = str(raw.get("kind") or "loan").strip().lower()
+                row.kind = kind if kind in ("card", "loan") else "loan"
+                row.institution = str(raw.get("institution") or "")
+                row.currency = str(raw.get("currency") or "TWD").upper()
+                row.balance = _num(raw.get("balance")) or 0.0
+                row.rate = _num(raw.get("rate")) or 0.0
+                row.monthly_payment = _num(raw.get("monthlyPayment")) or 0.0
+                row.due_day = max(0, min(31, int(float(raw.get("dueDay") or 0))))
+                row.cash_id = str(raw.get("cashId") or "")
+                row.note = str(raw.get("note") or "")
+    elif prune and incoming_liabilities is None:
+        pass  # 沒送 liabilities 就不動
+
+    # 還款：依 id upsert，**不 re-apply 負債餘額**（與 trades 相同理由）
+    repay_result = {"created": 0, "updated": 0}
+    raw_repayments = payload.get("repayments")
+    if raw_repayments:
+        repay_result = await _write_repayments(session, user_id, raw_repayments)
+
     await session.commit()
     return {
         "stocks": len(seen_stocks),
@@ -464,6 +599,8 @@ async def import_all(
         "removed": removed,
         "history": history_result,
         "trades": trades_result,
+        "liabilities": lia_result,
+        "repayments": repay_result,
         "pruned": prune,
     }
 
@@ -507,8 +644,22 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
     )
     trades_payload = await trade_store.load(session, user_id)
     from . import fx_store as fx_store_mod
+    from . import liability_store as liability_store_mod
 
     fx_payload = await fx_store_mod.load(session, user_id)
+    repay_payload = await liability_store_mod.load(session, user_id)
+
+    liabilities = (
+        (
+            await session.execute(
+                select(Liability)
+                .where(Liability.user_id == user_id)
+                .order_by(Liability.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
 
     return {
         "stocks": [
@@ -542,10 +693,26 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
             }
             for c in cash
         ],
+        "liabilities": [
+            {
+                "id": l.id,
+                "kind": l.kind,
+                "institution": l.institution,
+                "currency": l.currency,
+                "balance": float(l.balance or 0),
+                "rate": float(l.rate or 0),
+                "monthlyPayment": float(l.monthly_payment or 0),
+                "dueDay": int(l.due_day or 0),
+                "cashId": l.cash_id or "",
+                "note": l.note or "",
+            }
+            for l in liabilities
+        ],
         "targets": (row.targets if row else None) or {"stock": 0, "cash": 0},
         "version": int(row.version) if row else 1,
         "trades": trades_payload["trades"],
         "fxTransfers": fx_payload["transfers"],
+        "repayments": repay_payload["repayments"],
         # 歷史只回摘要 —— 兩千筆逐筆比對沒有意義，日期集合對得起來就夠了
         "history": {
             "count": len(dates),
@@ -556,19 +723,21 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
 
 
 async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str, Any]:
-    """本機 agent 拉快取用的形狀：`portfolio` + `version` + `trades` + `fxTransfers`。
+    """本機 agent 拉快取用的形狀：`portfolio` + `version` + `trades` + `fxTransfers` + `repayments`。
 
-    與 `/api/agent/export` 共用同一份資料，只是把 stocks/cash/targets 包進
-    `portfolio`，對齊本機 `portfolio.json` 的頂層結構。
+    與 `/api/agent/export` 共用同一份資料，只是把 stocks/cash/liabilities/targets
+    包進 `portfolio`，對齊本機 `portfolio.json` 的頂層結構。
     """
     raw = await export_all(session, user_id)
     return {
         "portfolio": {
             "stocks": raw["stocks"],
             "cash": raw["cash"],
+            "liabilities": raw.get("liabilities") or [],
             "targets": raw["targets"],
         },
         "version": raw["version"],
         "trades": raw["trades"],
         "fxTransfers": raw.get("fxTransfers") or [],
+        "repayments": raw.get("repayments") or [],
     }

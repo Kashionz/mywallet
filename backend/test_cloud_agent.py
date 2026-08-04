@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 import cloud_agent
+import liabilities
 import portfolio
 import trades
 from cloud_agent import CloudAgent
@@ -299,9 +300,11 @@ class PullCacheTest(unittest.TestCase):
         root = Path(self.tmp.name)
         self._portfolio_path = portfolio.DATA_PATH
         self._trades_path = trades.DATA_PATH
+        self._repay_path = liabilities.DATA_PATH
         self._meta_path = cloud_agent.META_PATH
         portfolio.DATA_PATH = root / "portfolio.json"
         trades.DATA_PATH = root / "trades.jsonl"
+        liabilities.DATA_PATH = root / "repayments.jsonl"
         cloud_agent.META_PATH = root / "cloud_meta.json"
         self.agent = CloudAgent()
         self.agent._base = "https://cloud.example"
@@ -310,6 +313,7 @@ class PullCacheTest(unittest.TestCase):
     def tearDown(self) -> None:
         portfolio.DATA_PATH = self._portfolio_path
         trades.DATA_PATH = self._trades_path
+        liabilities.DATA_PATH = self._repay_path
         cloud_agent.META_PATH = self._meta_path
         self.tmp.cleanup()
 
@@ -350,6 +354,66 @@ class PullCacheTest(unittest.TestCase):
             self.agent._apply_portfolio_cache(
                 {"portfolio": {}, "version": 1, "trades": "nope"}
             )
+
+    def test_apply_remote_portfolio_keeps_liabilities(self) -> None:
+        body = {
+            "portfolio": {
+                "stocks": [],
+                "cash": [
+                    {
+                        "id": "c1",
+                        "institution": "台銀",
+                        "currency": "TWD",
+                        "amount": 1000,
+                    }
+                ],
+                "liabilities": [
+                    {
+                        "id": "lia-1",
+                        "kind": "card",
+                        "institution": "卡",
+                        "currency": "TWD",
+                        "balance": 500,
+                        "rate": 0,
+                        "monthlyPayment": 0,
+                        "dueDay": 15,
+                        "cashId": "c1",
+                        "note": "",
+                    }
+                ],
+                "targets": {"stock": 70, "cash": 30},
+            },
+            "version": 7,
+            "trades": [],
+            "fxTransfers": [],
+            "repayments": [
+                {
+                    "id": "rep-1",
+                    "date": "2026-08-15",
+                    "liabilityId": "lia-1",
+                    "amount": 100,
+                    "principal": 100,
+                    "interest": 0,
+                }
+            ],
+        }
+        self.agent._apply_portfolio_cache(body)
+        data = portfolio.load()
+        self.assertEqual(len(data["liabilities"]), 1)
+        self.assertEqual(data["liabilities"][0]["balance"], 500)
+        self.assertEqual(len(liabilities.rows()), 1)
+        self.assertEqual(liabilities.rows()[0]["id"], "rep-1")
+
+    def test_apply_remote_portfolio_without_liabilities_key(self) -> None:
+        body = {
+            "portfolio": {"stocks": [], "cash": [], "targets": {}},
+            "version": 1,
+            "trades": [],
+            "fxTransfers": [],
+        }
+        self.agent._apply_portfolio_cache(body)
+        self.assertEqual(portfolio.load()["liabilities"], [])
+        self.assertEqual(liabilities.rows(), [])
 
 
 if __name__ == "__main__":

@@ -246,6 +246,7 @@ class CloudAgent:
         拆開成獨立方法方便單元測試（不必真的發 HTTP）。
         """
         import fx_transfers
+        import liabilities
         import portfolio
         import trades
 
@@ -265,6 +266,10 @@ class CloudAgent:
             "version": version,
             "stocks": pf.get("stocks") if isinstance(pf.get("stocks"), list) else [],
             "cash": pf.get("cash") if isinstance(pf.get("cash"), list) else [],
+            # 不帶 liabilities 鍵時寫空陣列 —— 否則舊雲端／缺欄會留下本機殘留
+            "liabilities": pf.get("liabilities")
+            if isinstance(pf.get("liabilities"), list)
+            else [],
             "targets": pf.get("targets")
             if isinstance(pf.get("targets"), dict)
             else {"stock": 0, "cash": 0},
@@ -284,6 +289,13 @@ class CloudAgent:
         if not isinstance(fx_rows, list):
             raise RuntimeError("雲端 portfolio 的 fxTransfers 必須是陣列")
         fx_transfers.replace_all(fx_rows)
+
+        repay_rows = body.get("repayments")
+        if repay_rows is None:
+            repay_rows = []
+        if not isinstance(repay_rows, list):
+            raise RuntimeError("雲端 portfolio 的 repayments 必須是陣列")
+        liabilities.replace_all(repay_rows)
 
         META_PATH.parent.mkdir(parents=True, exist_ok=True)
         tmp = META_PATH.with_suffix(".json.tmp")

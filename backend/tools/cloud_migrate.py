@@ -51,6 +51,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import history  # noqa: E402
+import liabilities  # noqa: E402
 import portfolio  # noqa: E402
 import settings  # noqa: E402
 import trades  # noqa: E402
@@ -107,6 +108,21 @@ def local_export() -> dict[str, Any]:
             }
             for c in (data.get("cash") or [])
         ],
+        "liabilities": [
+            {
+                "id": str(l.get("id") or ""),
+                "kind": str(l.get("kind") or "loan"),
+                "institution": str(l.get("institution") or ""),
+                "currency": str(l.get("currency") or "TWD").upper(),
+                "balance": float(l.get("balance") or 0),
+                "rate": float(l.get("rate") or 0),
+                "monthlyPayment": float(l.get("monthlyPayment") or 0),
+                "dueDay": int(l.get("dueDay") or 0),
+                "cashId": str(l.get("cashId") or ""),
+                "note": str(l.get("note") or ""),
+            }
+            for l in (data.get("liabilities") or [])
+        ],
         "targets": data.get("targets") or {"stock": 0, "cash": 0},
     }
 
@@ -123,6 +139,11 @@ def local_trades() -> list[dict[str, Any]]:
     那一段搬過去；流水帳是既成事實的副本。
     """
     return list(trades.load().get("trades") or [])
+
+
+def local_repayments() -> list[dict[str, Any]]:
+    """本機 `repayments.jsonl` 全列。不 re-apply 負債餘額。"""
+    return list(liabilities.load().get("repayments") or [])
 
 
 # ── 比對 ─────────────────────────────────────────────────────────────────
@@ -226,6 +247,72 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
                         f"本機 {_trade_field(lt, field)!r}／雲端 {_trade_field(ct, field)!r}"
                     )
 
+    # 負債等同持倉：可 prune
+    if "liabilities" in local or "liabilities" in cloud:
+        l_lia, c_lia = (
+            _index(local.get("liabilities") or []),
+            _index(cloud.get("liabilities") or []),
+        )
+        for lid in sorted(set(l_lia) | set(c_lia)):
+            ll, cl = l_lia.get(lid), c_lia.get(lid)
+            if ll is None:
+                problems.append(
+                    f"雲端多出一筆負債 {lid} {cl.get('institution')} —— 要 --prune 才會消失"
+                )
+                continue
+            if cl is None:
+                problems.append(f"雲端缺少負債 {lid} {ll.get('institution')}")
+                continue
+            for field in (
+                "kind", "institution", "currency", "balance", "rate",
+                "monthlyPayment", "dueDay", "cashId", "note",
+            ):
+                lv, cv = ll.get(field), cl.get(field)
+                if field in ("balance", "rate", "monthlyPayment"):
+                    try:
+                        lv, cv = float(lv or 0), float(cv or 0)
+                    except (TypeError, ValueError):
+                        pass
+                if field == "dueDay":
+                    try:
+                        lv, cv = int(lv or 0), int(cv or 0)
+                    except (TypeError, ValueError):
+                        pass
+                if lv != cv:
+                    problems.append(
+                        f"負債 {lid} 的 {field} 不同：本機 {lv!r}／雲端 {cv!r}"
+                    )
+
+    # 還款不 prune
+    if "repayments" in local or "repayments" in cloud:
+        l_rp, c_rp = (
+            _index(local.get("repayments") or []),
+            _index(cloud.get("repayments") or []),
+        )
+        for rid in sorted(set(l_rp) | set(c_rp)):
+            lr, cr = l_rp.get(rid), c_rp.get(rid)
+            if lr is None:
+                problems.append(
+                    f"雲端多出一筆還款 {rid} —— import 不 prune 還款"
+                )
+                continue
+            if cr is None:
+                problems.append(f"雲端缺少還款 {rid}")
+                continue
+            for field in (
+                "date", "liabilityId", "amount", "interest", "principal", "currency",
+            ):
+                lv, cv = lr.get(field), cr.get(field)
+                if field in ("amount", "interest", "principal"):
+                    try:
+                        lv, cv = float(lv or 0), float(cv or 0)
+                    except (TypeError, ValueError):
+                        pass
+                if lv != cv:
+                    problems.append(
+                        f"還款 {rid} 的 {field} 不同：本機 {lv!r}／雲端 {cv!r}"
+                    )
+
     return problems
 
 
@@ -269,19 +356,22 @@ def call(session, method: str, url: str, **kw) -> dict[str, Any]:
 def cmd_check(session, base: str) -> int:
     local = local_export()
     local_tr = local_trades()
+    local_rp = local_repayments()
     local["trades"] = local_tr
+    local["repayments"] = local_rp
     cloud = call(session, "GET", f"{base}/api/agent/export")
 
     print(f"本機　{len(local['stocks'])} 檔、{sum(len(s['lots']) for s in local['stocks'])} 批、"
-          f"{len(local['cash'])} 筆現金")
+          f"{len(local['cash'])} 筆現金、{len(local.get('liabilities') or [])} 筆負債")
     print(f"雲端　{len(cloud['stocks'])} 檔、{sum(len(s['lots']) for s in cloud['stocks'])} 批、"
-          f"{len(cloud['cash'])} 筆現金")
+          f"{len(cloud['cash'])} 筆現金、{len(cloud.get('liabilities') or [])} 筆負債")
 
     points = local_history()
     ch = cloud.get("history") or {}
     print(f"歷史　本機 {len(points)} 筆／雲端 {ch.get('count', 0)} 筆"
           f"（{ch.get('firstDate')} ～ {ch.get('lastDate')}）")
     print(f"交易　本機 {len(local_tr)} 筆／雲端 {len(cloud.get('trades') or [])} 筆")
+    print(f"還款　本機 {len(local_rp)} 筆／雲端 {len(cloud.get('repayments') or [])} 筆")
 
     problems = diff(local, cloud)
     if not problems:
@@ -300,15 +390,16 @@ def cmd_push(session, base: str, prune: bool) -> int:
     local = local_export()
     points = local_history()
     trade_rows = local_trades()
+    repay_rows = local_repayments()
 
     if prune:
         # 刪除前先把要刪的逐筆列出來 —— 不是印一個「將刪除 4 列」的數字
-        # （交易不 prune，只列持倉／現金差集）
+        # （交易／還款不 prune，只列持倉／現金／負債差集）
         check_local = {**local}
         cloud = call(session, "GET", f"{base}/api/agent/export")
         doomed = [
             p for p in diff(check_local, cloud)
-            if "雲端多出" in p and "交易" not in p
+            if "雲端多出" in p and "交易" not in p and "還款" not in p
         ]
         if doomed:
             print("--prune 會刪掉這些：")
@@ -326,6 +417,7 @@ def cmd_push(session, base: str, prune: bool) -> int:
             "portfolio": local,
             "history": {"points": points},
             "trades": trade_rows,
+            "repayments": repay_rows,
             "prune": prune,
         },
     )
@@ -333,9 +425,13 @@ def cmd_push(session, base: str, prune: bool) -> int:
     removed = result.get("removed") or {}
     hist = result.get("history") or {}
     tr = result.get("trades") or {}
+    lia = result.get("liabilities") or {}
+    rp = result.get("repayments") or {}
     print(f"寫入　{result.get('stocks')} 檔、{result.get('lots')} 批、{result.get('cash')} 筆現金")
+    print(f"負債　新增 {lia.get('created', 0)}、更新 {lia.get('updated', 0)}")
     print(f"歷史　新增 {hist.get('created', 0)}、更新 {hist.get('updated', 0)}")
     print(f"交易　新增 {tr.get('created', 0)}、更新 {tr.get('updated', 0)}")
+    print(f"還款　新增 {rp.get('created', 0)}、更新 {rp.get('updated', 0)}")
     if prune:
         print(f"刪除　{removed.get('stocks', 0)} 檔、{removed.get('lots', 0)} 批、"
               f"{removed.get('cash', 0)} 筆現金")
