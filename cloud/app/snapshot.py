@@ -24,10 +24,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+import liability_logic  # /srv/shared/liability_logic.py，與本機同一份
 import portfolio  # /srv/shared/portfolio.py，與本機同一份
 
 from .agent_store import HISTORY_FIELDS
-from .models import CashAccount, HistoryPoint, MarketState, Portfolio, Stock
+from .models import CashAccount, HistoryPoint, Liability, MarketState, Portfolio, Stock
 
 # 心跳每 30 秒一次，這個門檻容得下連掉 3 次加網路抖動。
 #
@@ -105,6 +106,17 @@ async def load_data(session, user_id: int) -> dict[str, Any]:
         .scalars()
         .all()
     )
+    liabilities = (
+        (
+            await session.execute(
+                select(Liability)
+                .where(Liability.user_id == user_id)
+                .order_by(Liability.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
     row = await session.get(Portfolio, user_id)
     targets = (row.targets if row else None) or {}
 
@@ -138,6 +150,21 @@ async def load_data(session, user_id: int) -> dict[str, Any]:
                 "note": c.note,
             }
             for c in cash
+        ],
+        "liabilities": [
+            {
+                "id": l.id,
+                "kind": l.kind,
+                "institution": l.institution,
+                "currency": l.currency,
+                "balance": _f(l.balance),
+                "rate": _f(l.rate),
+                "monthlyPayment": _f(l.monthly_payment),
+                "dueDay": int(l.due_day or 0),
+                "cashId": l.cash_id or "",
+                "note": l.note,
+            }
+            for l in liabilities
         ],
         "targets": {"stock": _f(targets.get("stock")), "cash": _f(targets.get("cash"))},
     }
@@ -219,6 +246,15 @@ async def build(session, user_id: int, now: datetime | None = None) -> dict[str,
     # envelope 原樣疊回去。**逐欄挑會漏** —— 下次本機在 _snapshot() 多疊一個
     # key 時，症狀是遠端某個畫面空白而沒有任何測試會擋。
     result.update(env)
+
+    # 待繳判定跟本機 _snapshot() 走同一支純函式，遠端與本機看到的結果一致
+    from . import liability_store
+
+    result["liabilities"] = liability_logic.attach_due(
+        result.get("liabilities") or [],
+        await liability_store.list_all_rows(session, user_id),
+        (now or datetime.now(timezone.utc)).date(),
+    )
 
     row = await session.get(Portfolio, user_id)
     result["version"] = int(row.version) if row else 1

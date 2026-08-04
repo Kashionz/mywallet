@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from . import snapshot as snapshot_api
-from .models import CashAccount, Lot, Portfolio, Stock
+from .models import CashAccount, Liability, Lot, Portfolio, Stock
 from .version_lock import MissingVersion, VersionConflict, lock_portfolio, parse_version
 
 
@@ -204,9 +204,10 @@ async def _persist_data(
     data: dict[str, Any],
     portfolio_row: Portfolio,
 ) -> None:
-    """把完整 data dict 寫回 DB（stocks / lots / cash / targets 全量對齊）。"""
+    """把完整 data dict 寫回 DB（stocks / lots / cash / liabilities / targets 全量對齊）。"""
     await sync_stocks(session, user_id, data.get("stocks") or [])
     await sync_cash(session, user_id, data.get("cash") or [])
+    await sync_liabilities(session, user_id, data.get("liabilities") or [])
     targets = data.get("targets") or {}
     portfolio_row.targets = {
         "stock": float(targets.get("stock") or 0),
@@ -339,3 +340,46 @@ async def sync_cash(
         if cid not in seen:
             await session.delete(acct)
             existing.pop(cid, None)
+
+
+async def sync_liabilities(
+    session: AsyncSession, user_id: int, liabilities: list[Any]
+) -> None:
+    """出現的 upsert，沒出現的刪掉。還款連動負債餘額時也會呼叫。"""
+    existing_rows = (
+        (await session.execute(select(Liability).where(Liability.user_id == user_id)))
+        .scalars()
+        .all()
+    )
+    existing = {l.id: l for l in existing_rows}
+    seen: set[str] = set()
+
+    for raw in liabilities:
+        if not isinstance(raw, dict):
+            continue
+        lid = str(raw.get("id") or "").strip()
+        if not lid:
+            continue
+
+        row = existing.get(lid)
+        if row is None:
+            row = Liability(id=lid, user_id=user_id)
+            session.add(row)
+            existing[lid] = row
+        seen.add(lid)
+
+        kind = str(raw.get("kind") or "loan").strip().lower()
+        row.kind = kind if kind in ("card", "loan") else "loan"
+        row.institution = str(raw.get("institution") or "")
+        row.currency = str(raw.get("currency") or "TWD").upper()
+        row.balance = float(raw.get("balance") or 0)
+        row.rate = float(raw.get("rate") or 0)
+        row.monthly_payment = float(raw.get("monthlyPayment") or 0)
+        row.due_day = max(0, min(31, int(float(raw.get("dueDay") or 0))))
+        row.cash_id = str(raw.get("cashId") or "")
+        row.note = str(raw.get("note") or "")
+
+    for lid, row in list(existing.items()):
+        if lid not in seen:
+            await session.delete(row)
+            existing.pop(lid, None)
