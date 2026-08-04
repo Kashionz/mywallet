@@ -22,6 +22,7 @@ EMPTY: dict[str, Any] = {
     "version": 1,
     "stocks": [],
     "cash": [],
+    "liabilities": [],
     "targets": {"stock": 0, "cash": 0},
 }
 
@@ -51,6 +52,7 @@ def load() -> dict[str, Any]:
     data.setdefault("version", 1)
     data.setdefault("stocks", [])
     data.setdefault("cash", [])
+    data.setdefault("liabilities", [])
     data.setdefault("targets", {"stock": 0, "cash": 0})
     return data
 
@@ -134,6 +136,47 @@ def normalize_cash(payload: dict[str, Any], existing_id: str | None = None) -> d
         "institution": str(payload.get("institution") or "").strip(),
         "currency": str(payload.get("currency") or "TWD").strip().upper(),
         "amount": float(payload.get("amount") or 0),
+        "note": str(payload.get("note") or ""),
+    }
+
+
+LIABILITY_KINDS = ("card", "loan")
+
+
+def normalize_liability(payload: dict[str, Any], existing_id: str | None = None) -> dict[str, Any]:
+    """負債帳戶。`kind` 只有 card / loan 兩種，認不出來一律當 loan。
+
+    `rate` / `monthlyPayment` **只顯示，不參與任何自動計算** —— 唯一的用途是
+    待繳提示拿 `monthlyPayment` 當貸款的預填金額（見 liability_logic.due_status）。
+    """
+    kind = str(payload.get("kind") or "loan").strip().lower()
+    if kind not in LIABILITY_KINDS:
+        kind = "loan"
+
+    try:
+        due_day = int(float(payload.get("dueDay") or 0))
+    except (TypeError, ValueError):
+        due_day = 0
+
+    def num(key: str) -> float:
+        try:
+            return float(payload.get(key) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    return {
+        "id": existing_id or str(payload.get("id") or new_id("lia")),
+        "kind": kind,
+        "institution": str(payload.get("institution") or "").strip(),
+        "currency": str(payload.get("currency") or "TWD").strip().upper() or "TWD",
+        "balance": num("balance"),
+        "rate": num("rate"),
+        "monthlyPayment": num("monthlyPayment"),
+        # 0 = 不追蹤到期；1–31 才會進待繳判定
+        "dueDay": max(0, min(31, due_day)),
+        # 指定扣款帳戶。幣別檢查在 liability_logic.check_cash_link，不在這裡
+        # —— 這個函式看不到 cash 陣列。
+        "cashId": str(payload.get("cashId") or "").strip(),
         "note": str(payload.get("note") or ""),
     }
 
@@ -317,6 +360,36 @@ def compute(
 
     cash.sort(key=lambda x: x["twdValue"], reverse=True)
 
+    # 負債。**不進 total、不進 allocation、不進 rebalance** —— 目標配置只在
+    # 資產之間分配，貸款不該讓「台股佔比」失真，也不該讓 rebalance 建議去追
+    # 一個被負債壓低的分母。待繳（due）掛在 snapshot 層，不在這裡。
+    liabilities: list[dict[str, Any]] = []
+    liability_total_twd = 0.0
+    for l in data.get("liabilities") or []:
+        currency = str(l.get("currency") or "TWD").upper()
+        balance = float(l.get("balance") or 0)
+        rate = float(rates.get(currency, 1.0))
+        twd = balance * rate
+        liability_total_twd += twd
+        liabilities.append(
+            {
+                "id": l.get("id"),
+                "kind": str(l.get("kind") or "loan"),
+                "institution": l.get("institution", ""),
+                "currency": currency,
+                "balance": round(balance, 2),
+                "rate": float(l.get("rate") or 0),
+                "monthlyPayment": float(l.get("monthlyPayment") or 0),
+                "dueDay": int(l.get("dueDay") or 0),
+                "cashId": str(l.get("cashId") or ""),
+                "fxRate": round(rate, 6),
+                "twdValue": round(twd, 2),
+                "note": l.get("note", ""),
+            }
+        )
+
+    liabilities.sort(key=lambda x: x["twdValue"], reverse=True)
+
     total = stock_market_value + cash_total_twd
     unrealized_total = stock_market_value - stock_cost_value
     day_pl = sum(s["dayPl"] for s in stocks if s.get("dayPl") is not None)
@@ -343,6 +416,7 @@ def compute(
     return {
         "stocks": stocks,
         "cash": cash,
+        "liabilities": liabilities,
         "allocation": allocation,
         "cashByCurrency": [
             {"currency": k, "twdValue": round(v, 2), "percent": _pct(v, total)}
@@ -396,6 +470,9 @@ def compute(
             "stockMarketValue": round(stock_market_value, 2),
             "stockCostValue": round(stock_cost_value, 2),
             "cashTwd": round(cash_total_twd, 2),
+            # 負債台幣總額。**total 不含它** —— 負債另算淨資產
+            "liabilities": round(liability_total_twd, 2),
+            "netWorth": round(total - liability_total_twd, 2),
             "netProceeds": round(stock_net_proceeds, 2),
             "netTotal": round(stock_net_proceeds + cash_total_twd, 2),
             "sellCosts": round(stock_market_value - stock_net_proceeds, 2),

@@ -953,5 +953,88 @@ class TestSinopacRateGuard(unittest.TestCase):
         self.assertEqual(c.cache_seconds, 60)
 
 
+class TestLiabilities(unittest.TestCase):
+    def _data(self):
+        return {
+            "version": 1,
+            "stocks": [],
+            "cash": [{"id": "c1", "institution": "台銀", "currency": "TWD", "amount": 100000.0}],
+            "liabilities": [
+                {
+                    "id": "lia-home",
+                    "kind": "loan",
+                    "institution": "房貸",
+                    "currency": "TWD",
+                    "balance": 3000000.0,
+                    "rate": 2.1,
+                    "monthlyPayment": 20000.0,
+                    "dueDay": 10,
+                    "cashId": "c1",
+                    "note": "",
+                },
+                {
+                    "id": "lia-jpy",
+                    "kind": "loan",
+                    "institution": "日圓貸",
+                    "currency": "JPY",
+                    "balance": 1000000.0,
+                    "rate": 1.0,
+                    "monthlyPayment": 0.0,
+                    "dueDay": 0,
+                    "cashId": "",
+                    "note": "",
+                },
+            ],
+            "targets": {"stock": 70, "cash": 30},
+        }
+
+    def test_normalize_liability_defaults(self):
+        row = portfolio.normalize_liability({"institution": "卡", "kind": "card"})
+        self.assertTrue(row["id"].startswith("lia-"))
+        self.assertEqual(row["currency"], "TWD")
+        self.assertEqual(row["balance"], 0.0)
+        self.assertEqual(row["dueDay"], 0)
+        self.assertEqual(row["cashId"], "")
+
+    def test_normalize_liability_rejects_unknown_kind(self):
+        row = portfolio.normalize_liability({"institution": "x", "kind": "mortgage"})
+        self.assertEqual(row["kind"], "loan")
+
+    def test_normalize_liability_clamps_due_day(self):
+        self.assertEqual(portfolio.normalize_liability({"dueDay": 99})["dueDay"], 31)
+        self.assertEqual(portfolio.normalize_liability({"dueDay": -3})["dueDay"], 0)
+
+    def test_compute_totals_liabilities_and_net_worth(self):
+        out = portfolio.compute(self._data(), {}, {"TWD": 1.0, "JPY": 0.21})
+        self.assertEqual(out["totals"]["liabilities"], 3210000.0)
+        self.assertEqual(out["totals"]["total"], 100000.0)
+        self.assertEqual(out["totals"]["netWorth"], -3110000.0)
+
+    def test_compute_liability_rows_have_twd_value(self):
+        out = portfolio.compute(self._data(), {}, {"TWD": 1.0, "JPY": 0.21})
+        rows = {r["id"]: r for r in out["liabilities"]}
+        self.assertEqual(rows["lia-jpy"]["twdValue"], 210000.0)
+        self.assertEqual(rows["lia-jpy"]["currency"], "JPY")
+        self.assertNotIn("due", rows["lia-jpy"])
+
+    def test_liabilities_do_not_touch_allocation_or_rebalance(self):
+        with_liab = portfolio.compute(self._data(), {}, {"TWD": 1.0, "JPY": 0.21})
+        bare = dict(self._data())
+        bare["liabilities"] = []
+        without = portfolio.compute(bare, {}, {"TWD": 1.0, "JPY": 0.21})
+        self.assertEqual(with_liab["allocation"], without["allocation"])
+        self.assertEqual(with_liab["rebalance"], without["rebalance"])
+        self.assertEqual(with_liab["brokerAllocation"], without["brokerAllocation"])
+        self.assertEqual(with_liab["holdingAllocation"], without["holdingAllocation"])
+        self.assertEqual(with_liab["totals"]["total"], without["totals"]["total"])
+
+    def test_compute_without_liabilities_key(self):
+        bare = {"stocks": [], "cash": [], "targets": {}}
+        out = portfolio.compute(bare, {}, {"TWD": 1.0})
+        self.assertEqual(out["liabilities"], [])
+        self.assertEqual(out["totals"]["liabilities"], 0.0)
+        self.assertEqual(out["totals"]["netWorth"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()
