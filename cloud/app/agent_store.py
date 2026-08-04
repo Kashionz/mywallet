@@ -579,6 +579,7 @@ async def import_all(
                 row.balance = _num(raw.get("balance")) or 0.0
                 row.rate = _num(raw.get("rate")) or 0.0
                 row.monthly_payment = _num(raw.get("monthlyPayment")) or 0.0
+                row.term_months = max(0, min(600, int(float(raw.get("termMonths") or 0))))
                 row.due_day = max(0, min(31, int(float(raw.get("dueDay") or 0))))
                 row.cash_id = str(raw.get("cashId") or "")
                 row.due_ack_date = str(raw.get("dueAckDate") or "")
@@ -703,6 +704,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
                 "balance": float(l.balance or 0),
                 "rate": float(l.rate or 0),
                 "monthlyPayment": float(l.monthly_payment or 0),
+                "termMonths": int(l.term_months or 0),
                 "dueDay": int(l.due_day or 0),
                 "cashId": l.cash_id or "",
                 "dueAckDate": l.due_ack_date or "",

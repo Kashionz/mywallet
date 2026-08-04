@@ -28,6 +28,7 @@ export default function LiabilityTable({ rows, cash, onEdit, onDelete }: Props) 
           <th className="num">台幣值</th>
           <th className="num">年利率</th>
           <th className="num">月付</th>
+          <th className="num">期數</th>
           <th>繳款日</th>
           <th>扣款帳戶</th>
           <th>備註</th>
@@ -55,6 +56,7 @@ export default function LiabilityTable({ rows, cash, onEdit, onDelete }: Props) 
             </td>
             <td className="num">{r.rate > 0 ? `${r.rate}%` : '—'}</td>
             <td className="num">{r.monthlyPayment > 0 ? money(r.monthlyPayment) : '—'}</td>
+            <td className="num">{r.termMonths > 0 ? `${r.termMonths} 期` : '—'}</td>
             <td>{r.dueDay > 0 ? `每月 ${r.dueDay} 號` : '—'}</td>
             <td style={{ color: 'var(--ink-3)', fontSize: 12 }}>
               {r.cashId ? cashName(r.cashId) || r.cashId : '未指定'}

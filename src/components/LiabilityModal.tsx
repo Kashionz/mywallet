@@ -1,10 +1,17 @@
 import { useMemo, useState } from 'react';
 import type { CashRow, Liability, LiabilityKind } from '../types';
+import {
+  annualRateFromPayment,
+  formatCalcNumber,
+  monthlyPaymentFromRate,
+} from '../loanMath';
 import { formatFxRateToTwd, money } from '../format';
 import Modal from './Modal';
 
 const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD'];
 const SUGGEST_LIST_ID = 'liability-institution-suggestions';
+
+type Driver = 'rate' | 'payment' | null;
 
 interface Props {
   row: Liability | null;
@@ -32,9 +39,12 @@ export default function LiabilityModal({
   const [balance, setBalance] = useState(String(row?.balance ?? ''));
   const [rate, setRate] = useState(row?.rate ? String(row.rate) : '');
   const [monthly, setMonthly] = useState(row?.monthlyPayment ? String(row.monthlyPayment) : '');
+  const [termMonths, setTermMonths] = useState(row?.termMonths ? String(row.termMonths) : '');
   const [dueDay, setDueDay] = useState(row?.dueDay ? String(row.dueDay) : '');
   const [cashId, setCashId] = useState(row?.cashId ?? '');
   const [note, setNote] = useState(row?.note ?? '');
+  const [driver, setDriver] = useState<Driver>(null);
+  const [calcHint, setCalcHint] = useState('');
   const [cleared, setCleared] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -68,7 +78,118 @@ export default function LiabilityModal({
   };
 
   const balanceValue = num(balance);
+  const termValue = Math.trunc(num(termMonths));
   const fxRate = rates[currency] ?? 1;
+
+  /** 依 driver 與目前數字互推；回傳下一組 rate/monthly 字串。 */
+  const recompute = (
+    nextDriver: Driver,
+    bal: number,
+    term: number,
+    rateStr: string,
+    monthlyStr: string,
+  ): { rate: string; monthly: string; hint: string } => {
+    if (!(bal > 0) || !(term > 0)) {
+      return { rate: rateStr, monthly: monthlyStr, hint: '' };
+    }
+
+    // 有 driver 用 driver；null 時優先用年利率推月付，否則用月付推年利率
+    let mode: 'rate' | 'payment' | null = nextDriver;
+    if (mode === null) {
+      if (rateStr.trim() !== '') mode = 'rate';
+      else if (monthlyStr.trim() !== '') mode = 'payment';
+    }
+
+    if (mode === 'rate' && rateStr.trim() !== '') {
+      const pmt = monthlyPaymentFromRate(bal, num(rateStr), term);
+      if (pmt == null) {
+        return {
+          rate: rateStr,
+          monthly: monthlyStr,
+          hint: '無法由年利率推算月付，請檢查餘額與期數。',
+        };
+      }
+      return { rate: rateStr, monthly: formatCalcNumber(pmt, 2), hint: '' };
+    }
+
+    if (mode === 'payment' && monthlyStr.trim() !== '') {
+      const solved = annualRateFromPayment(bal, num(monthlyStr), term);
+      if (solved == null) {
+        return {
+          rate: rateStr,
+          monthly: monthlyStr,
+          hint: '以這筆月付在期數內還不完本金（連零利率都不夠），無法推算年利率。',
+        };
+      }
+      return { rate: formatCalcNumber(solved, 3), monthly: monthlyStr, hint: '' };
+    }
+
+    return { rate: rateStr, monthly: monthlyStr, hint: '' };
+  };
+
+  const onBalanceChange = (raw: string) => {
+    setBalance(raw);
+    const bal = num(raw);
+    const term = Math.trunc(num(termMonths));
+    const next = recompute(driver, bal, term, rate, monthly);
+    setRate(next.rate);
+    setMonthly(next.monthly);
+    setCalcHint(next.hint);
+  };
+
+  const onTermChange = (raw: string) => {
+    setTermMonths(raw);
+    const bal = num(balance);
+    const term = Math.trunc(num(raw));
+    const next = recompute(driver, bal, term, rate, monthly);
+    setRate(next.rate);
+    setMonthly(next.monthly);
+    setCalcHint(next.hint);
+  };
+
+  const onRateChange = (raw: string) => {
+    setRate(raw);
+    setDriver('rate');
+    const bal = num(balance);
+    const term = Math.trunc(num(termMonths));
+    if (!(bal > 0) || !(term > 0)) {
+      setCalcHint('');
+      return;
+    }
+    if (!raw.trim()) {
+      setCalcHint('');
+      return;
+    }
+    const pmt = monthlyPaymentFromRate(bal, num(raw), term);
+    if (pmt == null) {
+      setCalcHint('無法由年利率推算月付，請檢查餘額與期數。');
+      return;
+    }
+    setMonthly(formatCalcNumber(pmt, 2));
+    setCalcHint('');
+  };
+
+  const onMonthlyChange = (raw: string) => {
+    setMonthly(raw);
+    setDriver('payment');
+    const bal = num(balance);
+    const term = Math.trunc(num(termMonths));
+    if (!(bal > 0) || !(term > 0)) {
+      setCalcHint('');
+      return;
+    }
+    if (!raw.trim()) {
+      setCalcHint('');
+      return;
+    }
+    const solved = annualRateFromPayment(bal, num(raw), term);
+    if (solved == null) {
+      setCalcHint('以這筆月付在期數內還不完本金（連零利率都不夠），無法推算年利率。');
+      return;
+    }
+    setRate(formatCalcNumber(solved, 3));
+    setCalcHint('');
+  };
 
   const submit = async () => {
     if (!institution.trim()) {
@@ -78,6 +199,11 @@ export default function LiabilityModal({
     const day = Math.trunc(num(dueDay));
     if (day < 0 || day > 31) {
       setErr('繳款日要在 1–31 之間，留空代表不追蹤到期');
+      return;
+    }
+    const term = Math.trunc(num(termMonths));
+    if (term < 0 || term > 600) {
+      setErr('剩餘期數要在 1–600 個月之間，留空代表不互推');
       return;
     }
     setBusy(true);
@@ -90,6 +216,7 @@ export default function LiabilityModal({
         balance: balanceValue,
         rate: num(rate),
         monthlyPayment: num(monthly),
+        termMonths: term,
         dueDay: day,
         cashId,
         // 編輯時保留「忽略本期」狀態，避免儲存表單把 dueAckDate 清掉
@@ -166,7 +293,7 @@ export default function LiabilityModal({
           <label>{kind === 'card' ? '本期應繳' : '剩餘本金'}</label>
           <input
             value={balance}
-            onChange={(e) => setBalance(e.target.value)}
+            onChange={(e) => onBalanceChange(e.target.value)}
             inputMode="decimal"
           />
         </div>
@@ -174,21 +301,30 @@ export default function LiabilityModal({
 
       <div className="field-row">
         <div className="field">
-          <label>年利率 %（選填）</label>
-          <input value={rate} onChange={(e) => setRate(e.target.value)} inputMode="decimal" />
+          <label>剩餘期數（月，選填）</label>
+          <input
+            value={termMonths}
+            onChange={(e) => onTermChange(e.target.value)}
+            inputMode="numeric"
+            placeholder="例如 240；留空 = 不互推"
+          />
         </div>
+        <div className="field">
+          <label>年利率 %（選填）</label>
+          <input value={rate} onChange={(e) => onRateChange(e.target.value)} inputMode="decimal" />
+        </div>
+      </div>
+
+      <div className="field-row">
         <div className="field">
           <label>月付金（選填）</label>
           <input
             value={monthly}
-            onChange={(e) => setMonthly(e.target.value)}
+            onChange={(e) => onMonthlyChange(e.target.value)}
             inputMode="decimal"
             placeholder={kind === 'card' ? '卡費每月不同，可留空' : ''}
           />
         </div>
-      </div>
-
-      <div className="field-row">
         <div className="field">
           <label>繳款日（選填）</label>
           <input
@@ -198,23 +334,32 @@ export default function LiabilityModal({
             placeholder="每月幾號，留空 = 不提醒"
           />
         </div>
-        <div className="field">
-          <label>扣款帳戶（選填）</label>
-          <select value={cashId} onChange={(e) => setCashId(e.target.value)}>
-            <option value="">不指定</option>
-            {options.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.institution} {c.currency}
-              </option>
-            ))}
-          </select>
-        </div>
+      </div>
+
+      <div className="field">
+        <label>扣款帳戶（選填）</label>
+        <select value={cashId} onChange={(e) => setCashId(e.target.value)}>
+          <option value="">不指定</option>
+          {options.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.institution} {c.currency}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="field">
         <label>備註（選填）</label>
         <input value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
+
+      {calcHint && <div className="notice err">{calcHint}</div>}
+
+      {balanceValue > 0 && termValue > 0 && !calcHint && (num(rate) > 0 || num(monthly) > 0) && (
+        <div className="notice info">
+          年利率與月付依<strong>本息平均攤還</strong>互推（需餘額與剩餘期數）。改一邊會重算另一邊。
+        </div>
+      )}
 
       {cleared && (
         <div className="notice info">幣別改了，原本的扣款帳戶幣別不符已清空，請重選。</div>
@@ -227,7 +372,7 @@ export default function LiabilityModal({
       )}
 
       <div className="notice info">
-        利率與月付金只用來顯示與預填，<strong>不會自動扣款</strong> —— 繳款日到了會在這一頁
+        利率與月付金用來顯示、預填與互推，<strong>不會自動扣款</strong> —— 繳款日到了會在這一頁
         提示，由你按下確認才記一筆還款。
       </div>
     </Modal>

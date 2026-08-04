@@ -375,6 +375,7 @@ async def sync_liabilities(
         row.balance = float(raw.get("balance") or 0)
         row.rate = float(raw.get("rate") or 0)
         row.monthly_payment = float(raw.get("monthlyPayment") or 0)
+        row.term_months = max(0, min(600, int(float(raw.get("termMonths") or 0))))
         row.due_day = max(0, min(31, int(float(raw.get("dueDay") or 0))))
         row.cash_id = str(raw.get("cashId") or "")
         row.due_ack_date = str(raw.get("dueAckDate") or "")

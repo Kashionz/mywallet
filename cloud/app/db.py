@@ -80,6 +80,19 @@ def _ensure_liability_due_ack_date(sync_conn) -> None:
     sync_conn.execute(text("ALTER TABLE liability ADD COLUMN due_ack_date TEXT DEFAULT ''"))
 
 
+def _ensure_liability_term_months(sync_conn) -> None:
+    """既有 DB 的 liability 表補 `term_months`（剩餘期數，本息攤還用）。"""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(sync_conn)
+    if "liability" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("liability")}
+    if "term_months" in cols:
+        return
+    sync_conn.execute(text("ALTER TABLE liability ADD COLUMN term_months INTEGER DEFAULT 0"))
+
+
 async def create_all() -> None:
     """建表。
 
@@ -90,6 +103,7 @@ async def create_all() -> None:
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_ensure_trade_cash_id)
         await conn.run_sync(_ensure_liability_due_ack_date)
+        await conn.run_sync(_ensure_liability_term_months)
 
 
 async def dispose() -> None:

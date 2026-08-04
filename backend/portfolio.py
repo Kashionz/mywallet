@@ -146,8 +146,9 @@ LIABILITY_KINDS = ("card", "loan")
 def normalize_liability(payload: dict[str, Any], existing_id: str | None = None) -> dict[str, Any]:
     """一筆負債（貸款或信用卡）。`kind` 只有 card / loan 兩種，認不出來一律當 loan。
 
-    `rate` / `monthlyPayment` **只顯示，不參與任何自動計算** —— 唯一的用途是
-    待繳提示拿 `monthlyPayment` 當貸款的預填金額（見 liability_logic.due_status）。
+    `rate` / `monthlyPayment` 由前端本息攤還表單互推後送入，後端**不重算** ——
+    待繳提示仍只拿 `monthlyPayment` 當貸款預填（見 liability_logic.due_status）。
+    `termMonths` 是剩餘期數（月），0 = 未填、前端不互推。
     """
     kind = str(payload.get("kind") or "loan").strip().lower()
     if kind not in LIABILITY_KINDS:
@@ -157,6 +158,11 @@ def normalize_liability(payload: dict[str, Any], existing_id: str | None = None)
         due_day = int(float(payload.get("dueDay") or 0))
     except (TypeError, ValueError):
         due_day = 0
+
+    try:
+        term_months = int(float(payload.get("termMonths") or 0))
+    except (TypeError, ValueError):
+        term_months = 0
 
     def num(key: str) -> float:
         try:
@@ -182,6 +188,8 @@ def normalize_liability(payload: dict[str, Any], existing_id: str | None = None)
         "balance": num("balance"),
         "rate": num("rate"),
         "monthlyPayment": num("monthlyPayment"),
+        # 剩餘期數（月）。0 = 未填；上限 600（50 年）擋亂填
+        "termMonths": max(0, min(600, term_months)),
         # 0 = 不追蹤到期；1–31 才會進待繳判定
         "dueDay": max(0, min(31, due_day)),
         # 指定扣款帳戶。幣別檢查在 liability_logic.check_cash_link，不在這裡
@@ -416,6 +424,7 @@ def compute(
                 "balance": round(balance, 2),
                 "rate": float(l.get("rate") or 0),
                 "monthlyPayment": float(l.get("monthlyPayment") or 0),
+                "termMonths": int(l.get("termMonths") or 0),
                 "dueDay": int(l.get("dueDay") or 0),
                 "cashId": str(l.get("cashId") or ""),
                 "dueAckDate": str(l.get("dueAckDate") or ""),

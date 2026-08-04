@@ -282,7 +282,8 @@ class Liability(Base):
     **不進 `portfolio.compute()` 的 `total`** —— 總資產仍是股票 + 現金，
     負債另算 `totals.liabilities` 與 `totals.netWorth`。
 
-    `rate` / `monthly_payment` 只顯示，不參與任何自動計算。
+    `rate` / `monthly_payment` 由前端本息攤還互推後寫入，雲端不重算。
+    `term_months` 剩餘期數（月），0 = 未填。
     `cash_id` 是預設扣款帳戶，幣別必須與本列相同（`liability_logic.check_cash_link`）；
     只是記錄指向，**不是 FK** —— 現金帳戶刪掉時這列還要在。
     """
@@ -299,6 +300,8 @@ class Liability(Base):
     balance: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
     rate: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
     monthly_payment: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
+    # 剩餘期數（月）；0 = 未填
+    term_months: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=0)
     # 1–31；0 = 不追蹤到期
     due_day: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=0)
     cash_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")

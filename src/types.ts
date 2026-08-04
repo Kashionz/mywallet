@@ -98,10 +98,12 @@ export interface Liability {
   institution: string;
   currency: string;
   balance: number;
-  /** 年利率 %，0 = 未填。只顯示，不參與計算 */
+  /** 年利率 %，0 = 未填。表單可與月付依本息攤還互推後存檔 */
   rate: number;
-  /** 月付金，0 = 未填。只顯示，外加當作貸款待繳的預填金額 */
+  /** 月付金，0 = 未填。外加當作貸款待繳的預填金額 */
   monthlyPayment: number;
+  /** 剩餘期數（月）。0 = 未填，表單不互推年利率／月付 */
+  termMonths: number;
   /** 每月繳款日 1–31，0 = 不追蹤到期 */
   dueDay: number;
   /** 指定扣款帳戶，空 = 每次自己選 */

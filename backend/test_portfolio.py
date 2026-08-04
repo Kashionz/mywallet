@@ -994,6 +994,7 @@ class TestLiabilities(unittest.TestCase):
         self.assertEqual(row["currency"], "TWD")
         self.assertEqual(row["balance"], 0.0)
         self.assertEqual(row["dueDay"], 0)
+        self.assertEqual(row["termMonths"], 0)
         self.assertEqual(row["cashId"], "")
         self.assertEqual(row["dueAckDate"], "")
 
@@ -1004,6 +1005,11 @@ class TestLiabilities(unittest.TestCase):
     def test_normalize_liability_clamps_due_day(self):
         self.assertEqual(portfolio.normalize_liability({"dueDay": 99})["dueDay"], 31)
         self.assertEqual(portfolio.normalize_liability({"dueDay": -3})["dueDay"], 0)
+
+    def test_normalize_liability_clamps_term_months(self):
+        self.assertEqual(portfolio.normalize_liability({"termMonths": 240})["termMonths"], 240)
+        self.assertEqual(portfolio.normalize_liability({"termMonths": 9999})["termMonths"], 600)
+        self.assertEqual(portfolio.normalize_liability({"termMonths": -5})["termMonths"], 0)
 
     def test_merge_liability_acks_keeps_local_when_cloud_empty(self):
         prev = [{"id": "lia-1", "dueAckDate": "2026-08-01", "institution": "舊"}]
@@ -1029,7 +1035,15 @@ class TestLiabilities(unittest.TestCase):
         rows = {r["id"]: r for r in out["liabilities"]}
         self.assertEqual(rows["lia-jpy"]["twdValue"], 210000.0)
         self.assertEqual(rows["lia-jpy"]["currency"], "JPY")
+        self.assertEqual(rows["lia-jpy"]["termMonths"], 0)
         self.assertNotIn("due", rows["lia-jpy"])
+
+    def test_compute_passes_term_months(self):
+        data = self._data()
+        data["liabilities"][0]["termMonths"] = 240
+        out = portfolio.compute(data, {}, {"TWD": 1.0, "JPY": 0.21})
+        rows = {r["id"]: r for r in out["liabilities"]}
+        self.assertEqual(rows["lia-home"]["termMonths"], 240)
 
     def test_liabilities_do_not_touch_allocation_or_rebalance(self):
         with_liab = portfolio.compute(self._data(), {}, {"TWD": 1.0, "JPY": 0.21})
