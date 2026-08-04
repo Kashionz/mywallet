@@ -115,13 +115,10 @@ export default function DueNotice({ rows, onPay, onDismiss }: Props) {
 
               <div className="due-notice-amount">
                 {suggested > 0 ? (
-                  <>
-                    <span className="due-amount-label">建議</span>
-                    <span className="due-amount-value">
-                      {money(suggested)}
-                      <span className="due-amount-ccy">{r.currency}</span>
-                    </span>
-                  </>
+                  <span className="due-amount-value">
+                    {money(suggested)}
+                    <span className="due-amount-ccy">{r.currency}</span>
+                  </span>
                 ) : (
                   <span className="due-amount-empty">金額自填</span>
                 )}
