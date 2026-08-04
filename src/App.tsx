@@ -548,10 +548,7 @@ export default function App() {
                   <div key={c.currency}>
                     <dt>
                       {c.currency}
-                      {c.currency !== 'TWD' &&
-                        ` · ${c.currency === 'JPY' ? (c.rate * 100).toFixed(2) : c.rate.toFixed(3)}${
-                          c.currency === 'JPY' ? '/100' : ''
-                        }`}
+                      {c.currency !== 'TWD' && ` · ${c.rate.toFixed(3)}`}
                     </dt>
                     <dd>{money(c.amount)}</dd>
                   </div>

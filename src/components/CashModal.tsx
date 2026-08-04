@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CashRow } from '../types';
-import { formatFxRateToTwdLabel } from '../format';
+import { formatFxRateToTwd, money } from '../format';
 import Modal from './Modal';
 
 const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD'];
@@ -99,9 +99,7 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
 
       {currency !== 'TWD' && (
         <div className="notice info">
-          以 {formatFxRateToTwdLabel(currency, rate)} 換算，約合台幣{' '}
-          {Math.round(value * rate).toLocaleString('zh-TW')} 元
-          {currency === 'JPY' && '（日圓以每 100 圓報價）'}
+          匯率 {formatFxRateToTwd(currency, rate)}，約合台幣 {money(value * rate)}
         </div>
       )}
 

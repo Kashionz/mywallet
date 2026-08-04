@@ -1,5 +1,5 @@
 import type { CashRow } from '../types';
-import { formatFxRateToTwd, fxQuoteUnit, money, money2 } from '../format';
+import { formatFxRateToTwd, money, money2 } from '../format';
 
 interface Props {
   rows: CashRow[];
@@ -27,7 +27,7 @@ export default function CashTable({ rows, total, onEdit, onDelete }: Props) {
           <th>帳戶</th>
           <th>幣別</th>
           <th>餘額</th>
-          <th title="日圓為每 100 圓對台幣，其餘為 1 單位對台幣">匯率</th>
+          <th title="1 外幣合幾台幣">匯率</th>
           <th>台幣價值</th>
           <th>佔比</th>
           {editable && <th style={{ width: 70 }} />}
@@ -49,16 +49,7 @@ export default function CashTable({ rows, total, onEdit, onDelete }: Props) {
             </td>
             <td>{r.currency === 'TWD' ? money(r.amount) : money2(r.amount)}</td>
             <td style={{ color: 'var(--ink-3)' }}>
-              {r.currency === 'TWD' ? (
-                '—'
-              ) : (
-                <>
-                  {formatFxRateToTwd(r.currency, r.rate)}
-                  {fxQuoteUnit(r.currency) === 100 && (
-                    <div style={{ fontSize: 10.5 }}>／100 {r.currency}</div>
-                  )}
-                </>
-              )}
+              {r.currency === 'TWD' ? '—' : formatFxRateToTwd(r.currency, r.rate)}
             </td>
             <td style={{ fontWeight: 600 }}>{money(r.twdValue)}</td>
             <td>

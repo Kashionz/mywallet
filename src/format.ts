@@ -53,17 +53,19 @@ export const sheetLabel = (shares: number): string => {
 };
 
 /**
- * 對台幣匯率的**顯示單位**：日圓用「每 100 日圓」，其餘「每 1 單位」。
- * 內部 `rate` 仍是「1 外幣 = N 台幣」，市值計算不要乘這個單位。
+ * 顯示用報價單位：現在一律「1 外幣」。
+ * 保留 export，避免舊 HMR／快取仍呼叫 `fxQuoteUnit` 時炸掉。
  */
-export const fxQuoteUnit = (currency: string): number =>
-  String(currency || '').toUpperCase() === 'JPY' ? 100 : 1;
+export const fxQuoteUnit = (_currency?: string): number => 1;
 
-/** 把「1 外幣 = rate TWD」轉成顯示用數字（JPY 會 ×100）。 */
-export const fxRateQuoted = (currency: string, ratePerUnit: number): number =>
-  ratePerUnit * fxQuoteUnit(currency);
+/** 與 rate 相同（不再 ×100）；保留給舊呼叫端。 */
+export const fxRateQuoted = (_currency: string, ratePerUnit: number): number => ratePerUnit;
 
-/** 表格欄位用：JPY 顯示兩位，其餘四位。 */
+/**
+ * 市價／成交匯率顯示：**只回數字**，意義一律「1 外幣 = x 台幣」。
+ * 日圓也是 1 JPY（如 0.208），不再用每 100 圓。
+ * 內部 `rate` 仍是 1 外幣 = N 台幣，市值計算不要改。
+ */
 export const formatFxRateToTwd = (
   currency: string,
   ratePerUnit: number | null | undefined,
@@ -72,12 +74,10 @@ export const formatFxRateToTwd = (
     return '—';
   }
   if (String(currency || '').toUpperCase() === 'TWD') return '—';
-  const unit = fxQuoteUnit(currency);
-  const q = ratePerUnit * unit;
-  return q.toFixed(unit === 100 ? 2 : 4);
+  return ratePerUnit.toFixed(3);
 };
 
-/** 說明句：`100 JPY = 20.68 TWD` 或 `1 USD = 32.4650 TWD` */
+/** 說明句仍可寫完整；數字與 formatFxRateToTwd 相同 */
 export const formatFxRateToTwdLabel = (
   currency: string,
   ratePerUnit: number | null | undefined,
@@ -87,8 +87,7 @@ export const formatFxRateToTwdLabel = (
   }
   const ccy = String(currency || '').toUpperCase() || '???';
   if (ccy === 'TWD') return '1 TWD = 1 TWD';
-  const unit = fxQuoteUnit(ccy);
-  return `${unit} ${ccy} = ${formatFxRateToTwd(ccy, ratePerUnit)} TWD`;
+  return `1 ${ccy} = ${formatFxRateToTwd(ccy, ratePerUnit)} TWD`;
 };
 
 /**
@@ -117,13 +116,7 @@ export const formatCrossRate = (
     return toPerFrom.toFixed(3);
   }
 
-  // 兩種都是外幣：仍用 to／from，日圓改每 100 圓
-  if (from === 'JPY') {
-    return (toPerFrom * 100).toFixed(3);
-  }
-  if (to === 'JPY') {
-    return (100 / toPerFrom).toFixed(3);
-  }
+  // 兩種都是外幣：to／from
   return toPerFrom.toFixed(3);
 };
 
