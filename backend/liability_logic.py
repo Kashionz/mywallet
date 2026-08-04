@@ -225,3 +225,106 @@ def replace_repayment(
     outcome = apply_to_data(data, payload, new_id=new_id)
     outcome["repayment"]["id"] = str(existing["id"])
     return outcome
+
+
+# --------------------------------------------------------------------------
+# 待繳判定
+# --------------------------------------------------------------------------
+#
+# **純計算，不寫任何資料。** 本機與遠端瀏覽器各自算各自的，結果一致，而且不會
+# 有「兩邊都自動扣一次」的重複寫入問題。按下確認之後走的是跟手動記帳完全同一
+# 條寫入路徑，沒有第二條分支要維護。
+
+
+def _clamp_day(year: int, month: int, day: int) -> date:
+    """`dueDay=31` 遇到小月就 clamp 到月底。"""
+    return date(year, month, min(day, monthrange(year, month)[1]))
+
+
+def _prev_month(d: date) -> tuple[int, int]:
+    return (d.year - 1, 12) if d.month == 1 else (d.year, d.month - 1)
+
+
+def due_status(
+    liability: dict[str, Any],
+    repayments: list[dict[str, Any]],
+    today: date,
+) -> dict[str, Any]:
+    try:
+        day = int(_num(liability.get("dueDay")))
+    except (TypeError, ValueError):
+        day = 0
+    if day < 1 or day > 31:
+        return {"tracked": False}
+
+    # 本期繳款日 = 最近一個已過（含今天）的繳款日
+    this_month = _clamp_day(today.year, today.month, day)
+    if this_month <= today:
+        due = this_month
+    else:
+        py, pm = _prev_month(today)
+        due = _clamp_day(py, pm, day)
+
+    py, pm = _prev_month(due)
+    prev_due = _clamp_day(py, pm, day)
+
+    lia_id = str(liability.get("id") or "")
+    dates: list[date] = []
+    for r in repayments or []:
+        if str(r.get("liabilityId") or "") != lia_id:
+            continue
+        try:
+            dates.append(date.fromisoformat(str(r.get("date") or "")))
+        except ValueError:
+            continue  # 壞掉的日期當作沒有，不要讓整個提示崩掉
+    dates.sort()
+    last = dates[-1] if dates else None
+
+    # 刻意用「上一期繳款日之後有沒有紀錄」判斷，而不是比對金額 —— 實付金額本來
+    # 就常常跟月付金不同（多還、少還、卡費變動），拿金額當條件只會產生假的未繳提示。
+    paid = last is not None and last > prev_due
+
+    overdue = 0
+    if not paid and last is not None:
+        cursor = due
+        while overdue < 60:  # 五年上限，避免髒資料把迴圈拉爆
+            cy, cm = _prev_month(cursor)
+            cursor = _clamp_day(cy, cm, day)
+            # 這一期是不是也沒繳？用跟 `paid` **完全同一條**規則判斷，否則
+            # 「繳款日前一天繳的」那一期會被重複算成逾期。
+            ppy, ppm = _prev_month(cursor)
+            if last > _clamp_day(ppy, ppm, day):
+                break
+            overdue += 1
+
+    balance = _num(liability.get("balance"))
+    if str(liability.get("kind") or "loan") == "card":
+        suggested = balance
+    else:
+        monthly = _num(liability.get("monthlyPayment"))
+        # 最後一期的月付金會超過剩餘本金，clamp 才不會每次都撞到「超過餘額」
+        suggested = min(monthly, balance) if monthly > 0 else 0.0
+
+    return {
+        "tracked": True,
+        "dueDate": due.isoformat(),
+        "paid": paid,
+        # 餘額 0 的卡片不必提醒 —— 天天亮的警告等於沒有警告
+        "pending": (not paid) and balance > 0,
+        "suggested": round(max(suggested, 0.0), 4),
+        "overduePeriods": overdue,
+        "lastRepaidDate": last.isoformat() if last else "",
+    }
+
+
+def attach_due(
+    liabilities: list[dict[str, Any]],
+    repayments: list[dict[str, Any]],
+    today: date,
+) -> list[dict[str, Any]]:
+    """回傳每筆掛上 `due` 的**新** list，不改動輸入。
+
+    掛在 snapshot 層而不是 `compute()` 裡，因為 `portfolio.py` 不 import
+    `liability_logic`（依賴單向，與 `trades` / `trade_logic` 同一條規則）。
+    """
+    return [{**l, "due": due_status(l, repayments, today)} for l in liabilities or []]

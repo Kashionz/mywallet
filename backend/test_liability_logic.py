@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 
 import liability_logic as L
 
@@ -240,6 +241,110 @@ class TestCheckCashLink(unittest.TestCase):
         lia = dict(_data()["liabilities"][0], cashId="nope")
         with self.assertRaises(L.LiabilityError):
             L.check_cash_link(_data(), lia)
+
+
+class TestDueStatus(unittest.TestCase):
+    def _card(self, **over):
+        base = {
+            "id": "lia-card",
+            "kind": "card",
+            "balance": 8000.0,
+            "monthlyPayment": 0.0,
+            "dueDay": 15,
+        }
+        base.update(over)
+        return base
+
+    def _loan(self, **over):
+        base = {
+            "id": "lia-home",
+            "kind": "loan",
+            "balance": 3000000.0,
+            "monthlyPayment": 20000.0,
+            "dueDay": 10,
+        }
+        base.update(over)
+        return base
+
+    def test_untracked_when_due_day_zero(self):
+        out = L.due_status(self._card(dueDay=0), [], date(2026, 8, 4))
+        self.assertFalse(out["tracked"])
+
+    def test_due_date_is_this_month_when_already_passed(self):
+        out = L.due_status(self._card(), [], date(2026, 8, 20))
+        self.assertEqual(out["dueDate"], "2026-08-15")
+
+    def test_due_date_falls_back_to_last_month(self):
+        out = L.due_status(self._card(), [], date(2026, 8, 4))
+        self.assertEqual(out["dueDate"], "2026-07-15")
+
+    def test_day_31_clamps_to_end_of_short_month(self):
+        out = L.due_status(self._card(dueDay=31), [], date(2026, 2, 28))
+        self.assertEqual(out["dueDate"], "2026-02-28")
+
+    def test_pending_when_no_repayment_at_all(self):
+        out = L.due_status(self._card(), [], date(2026, 8, 20))
+        self.assertTrue(out["pending"])
+        self.assertFalse(out["paid"])
+        self.assertEqual(out["overduePeriods"], 0)
+        self.assertEqual(out["lastRepaidDate"], "")
+
+    def test_paid_when_repayment_after_previous_due(self):
+        rows = [{"liabilityId": "lia-card", "date": "2026-08-14"}]
+        out = L.due_status(self._card(), rows, date(2026, 8, 20))
+        self.assertTrue(out["paid"])
+        self.assertFalse(out["pending"])
+
+    def test_early_payment_counts_as_paid(self):
+        # 本期繳款日 08-15 還沒到，上期是 07-15；07-20 那筆算本期已繳
+        rows = [{"liabilityId": "lia-card", "date": "2026-07-20"}]
+        out = L.due_status(self._card(), rows, date(2026, 8, 4))
+        self.assertEqual(out["dueDate"], "2026-07-15")
+        self.assertTrue(out["paid"])
+
+    def test_overdue_periods_counted_from_last_repayment(self):
+        # 最後一筆 2026-05-14；本期 08-15，中間漏了 06-15 與 07-15
+        rows = [{"liabilityId": "lia-card", "date": "2026-05-14"}]
+        out = L.due_status(self._card(), rows, date(2026, 8, 20))
+        self.assertFalse(out["paid"])
+        self.assertEqual(out["overduePeriods"], 2)
+
+    def test_other_liabilities_repayments_ignored(self):
+        rows = [{"liabilityId": "lia-home", "date": "2026-08-14"}]
+        out = L.due_status(self._card(), rows, date(2026, 8, 20))
+        self.assertFalse(out["paid"])
+
+    def test_suggested_is_balance_for_card(self):
+        out = L.due_status(self._card(), [], date(2026, 8, 20))
+        self.assertEqual(out["suggested"], 8000.0)
+
+    def test_suggested_is_monthly_payment_for_loan(self):
+        out = L.due_status(self._loan(), [], date(2026, 8, 20))
+        self.assertEqual(out["suggested"], 20000.0)
+
+    def test_suggested_clamps_to_balance_on_final_payment(self):
+        out = L.due_status(self._loan(balance=500.0), [], date(2026, 8, 20))
+        self.assertEqual(out["suggested"], 500.0)
+
+    def test_zero_balance_is_not_pending(self):
+        out = L.due_status(self._card(balance=0.0), [], date(2026, 8, 20))
+        self.assertTrue(out["tracked"])
+        self.assertFalse(out["pending"])
+
+    def test_malformed_repayment_date_ignored(self):
+        rows = [{"liabilityId": "lia-card", "date": "not-a-date"}]
+        out = L.due_status(self._card(), rows, date(2026, 8, 20))
+        self.assertTrue(out["pending"])
+        self.assertEqual(out["overduePeriods"], 0)
+
+
+class TestAttachDue(unittest.TestCase):
+    def test_attaches_due_without_mutating_input(self):
+        src = _data()["liabilities"]
+        out = L.attach_due(src, [], date(2026, 8, 20))
+        self.assertIn("due", out[0])
+        self.assertNotIn("due", src[0])
+        self.assertEqual(len(out), 2)
 
 
 if __name__ == "__main__":
