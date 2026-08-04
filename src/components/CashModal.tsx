@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CashRow } from '../types';
 import { formatFxRateToTwd, money } from '../format';
+import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 
 const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD'];
@@ -54,9 +55,11 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
       footer={
         <>
           <span className="grow" />
-          <button className="btn" onClick={onClose} disabled={busy}>
-            取消
-          </button>
+          <Dialog.Close asChild>
+            <button className="btn" disabled={busy}>
+              取消
+            </button>
+          </Dialog.Close>
           <button className="btn primary" onClick={submit} disabled={busy}>
             {busy ? '儲存中…' : '儲存'}
           </button>

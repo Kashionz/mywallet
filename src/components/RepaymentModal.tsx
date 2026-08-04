@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import type { CashRow, Liability, Repayment, RepaymentPreview } from '../types';
 import { money } from '../format';
+import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 
 /**
@@ -143,9 +144,11 @@ export default function RepaymentModal({
       footer={
         <>
           <span className="grow" />
-          <button className="btn" onClick={onClose} disabled={busy}>
-            取消
-          </button>
+          <Dialog.Close asChild>
+            <button className="btn" disabled={busy}>
+              取消
+            </button>
+          </Dialog.Close>
           <button
             className="btn primary"
             onClick={submit}

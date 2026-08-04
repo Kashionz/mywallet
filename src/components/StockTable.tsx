@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { motion } from 'motion/react';
 import type { StockRow } from '../types';
 import { money, pct, pctParen, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
+import { listItem, springPop, staggerDelay } from '../motion';
 
 interface Props {
   rows: StockRow[];
@@ -70,10 +72,16 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => {
+        {rows.map((r, i) => {
           const expanded = open.has(r.id);
           return [
-            <tr key={r.id}>
+            <motion.tr
+              key={r.id}
+              variants={listItem}
+              initial="initial"
+              animate="animate"
+              transition={{ ...springPop, delay: staggerDelay(i) }}
+            >
               <td>
                 <div className="sym-row">
                   <button
@@ -156,7 +164,7 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
                   </div>
                 </td>
               )}
-            </tr>,
+            </motion.tr>,
 
             expanded && (
               <tr key={`${r.id}-detail`} className="detail-row">

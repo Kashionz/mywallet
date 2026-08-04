@@ -1,6 +1,8 @@
+import { motion } from 'motion/react';
 import type { Trade } from '../types';
 import { money, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
+import { listItem, springPop, staggerDelay } from '../motion';
 
 /**
  * 交易流水帳。新的在上面。
@@ -45,10 +47,16 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => {
+        {rows.map((r, i) => {
           const buy = r.side === 'buy';
           return (
-            <tr key={r.id}>
+            <motion.tr
+              key={r.id}
+              variants={listItem}
+              initial="initial"
+              animate="animate"
+              transition={{ ...springPop, delay: staggerDelay(i) }}
+            >
               <td style={{ fontFamily: 'var(--mono)', fontSize: 11.5 }}>{r.date}</td>
               <td>
                 <div className="sym">
@@ -108,7 +116,7 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
                   </div>
                 </td>
               )}
-            </tr>
+            </motion.tr>
           );
         })}
       </tbody>

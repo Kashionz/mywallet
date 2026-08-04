@@ -3,6 +3,7 @@ import { api } from '../api';
 import type { BrokerOption, CashRow, StockRow, Trade, TradePreview } from '../types';
 import { money, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
+import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 
 /**
@@ -199,9 +200,11 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
       footer={
         <>
           <span className="grow" />
-          <button className="btn" onClick={onClose} disabled={busy}>
-            取消
-          </button>
+          <Dialog.Close asChild>
+            <button className="btn" disabled={busy}>
+              取消
+            </button>
+          </Dialog.Close>
           <button className="btn primary" onClick={submit} disabled={busy}>
             {busy ? '儲存中…' : isEdit ? '儲存修改' : '記錄'}
           </button>

@@ -1,5 +1,7 @@
+import { motion } from 'motion/react';
 import type { Liability } from '../types';
 import { money } from '../format';
+import { listItem, springPop, staggerDelay, tapPress } from '../motion';
 
 interface Props {
   rows: Liability[];
@@ -34,11 +36,18 @@ export default function DueNotice({ rows, onPay, onDismiss }: Props) {
 
   return (
     <div className="due-notice" aria-label="待繳提醒">
-      {pending.map((r) => {
+      {pending.map((r, i) => {
         const overdue = r.due.overduePeriods ?? 0;
         const suggested = r.due.suggested ?? 0;
         return (
-          <div key={r.id} className="due-notice-row">
+          <motion.div
+            key={r.id}
+            className="due-notice-row"
+            variants={listItem}
+            initial="initial"
+            animate="animate"
+            transition={{ ...springPop, delay: staggerDelay(i) }}
+          >
             <span className="due-mark" aria-hidden="true">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
                 <rect
@@ -82,21 +91,29 @@ export default function DueNotice({ rows, onPay, onDismiss }: Props) {
             <span className="grow" />
 
             {onDismiss && (
-              <button
+              <motion.button
                 type="button"
                 className="btn ghost due-btn-dismiss"
                 title="本期不再提醒；不扣現金、不改負債餘額。下期到期仍會提示。"
                 onClick={() => onDismiss(r)}
+                whileTap={tapPress}
               >
                 忽略本期
-              </button>
+              </motion.button>
             )}
+
             {onPay && (
-              <button type="button" className="btn due-btn-pay" onClick={() => onPay(r)}>
+              <motion.button
+                type="button"
+                className="btn due-btn-pay"
+                onClick={() => onPay(r)}
+                whileHover={{ scale: 1.04 }}
+                whileTap={tapPress}
+              >
                 記一筆還款
-              </button>
+              </motion.button>
             )}
-          </div>
+          </motion.div>
         );
       })}
     </div>

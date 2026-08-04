@@ -1,5 +1,7 @@
+import { motion } from 'motion/react';
 import type { CashRow, Liability } from '../types';
 import { money } from '../format';
+import { listItem, springPop, staggerDelay } from '../motion';
 
 interface Props {
   rows: Liability[];
@@ -36,8 +38,14 @@ export default function LiabilityTable({ rows, cash, onEdit, onDelete }: Props) 
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => (
-          <tr key={r.id}>
+        {rows.map((r, i) => (
+          <motion.tr
+            key={r.id}
+            variants={listItem}
+            initial="initial"
+            animate="animate"
+            transition={{ ...springPop, delay: staggerDelay(i) }}
+          >
             <td>
               <div className="sym">
                 <span className="n">{r.institution}</span>
@@ -78,7 +86,7 @@ export default function LiabilityTable({ rows, cash, onEdit, onDelete }: Props) 
                 </div>
               </td>
             )}
-          </tr>
+          </motion.tr>
         ))}
       </tbody>
     </table>

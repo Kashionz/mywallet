@@ -1,4 +1,6 @@
+import { motion } from 'motion/react';
 import { LOGIN_URL } from '../api';
+import { fadeScale, springSoft, tapPress } from '../motion';
 
 /**
  * 瀏覽器版的登入畫面。
@@ -12,7 +14,13 @@ import { LOGIN_URL } from '../api';
 export default function LoginScreen() {
   return (
     <div className="login-screen">
-      <div className="glass panel login-card">
+      <motion.div
+        className="glass panel login-card"
+        variants={fadeScale}
+        initial="initial"
+        animate="animate"
+        transition={springSoft}
+      >
         <svg className="login-mark" viewBox="0 0 32 32" aria-hidden="true">
           <rect width="32" height="32" rx="8.5" fill="var(--accent)" />
           <circle
@@ -30,16 +38,21 @@ export default function LoginScreen() {
         <h1>MyWallet</h1>
         <p className="sub">用 Google 帳號登入以查看資產配置。</p>
 
-        <a className="btn primary login-btn" href={LOGIN_URL}>
+        <motion.a
+          className="btn primary login-btn"
+          href={LOGIN_URL}
+          whileHover={{ scale: 1.04 }}
+          whileTap={tapPress}
+        >
           使用 Google 登入
-        </a>
+        </motion.a>
 
         <p className="login-note">
           只有白名單內的帳號能登入，其他帳號不會在資料庫留下任何紀錄。
           <br />
           登入後可在瀏覽器記帳、編輯持股與現金；與券商同步庫存仍需使用桌面版 App。
         </p>
-      </div>
+      </motion.div>
     </div>
   );
 }

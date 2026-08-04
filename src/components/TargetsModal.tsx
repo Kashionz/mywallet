@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Rebalance } from '../types';
 import { money } from '../format';
+import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 
 interface Props {
@@ -64,9 +65,11 @@ export default function TargetsModal({ rebalance, total, onClose, onSave }: Prop
             關閉建議
           </button>
           <span className="grow" />
-          <button className="btn" onClick={onClose} disabled={busy}>
-            取消
-          </button>
+          <Dialog.Close asChild>
+            <button className="btn" disabled={busy}>
+              取消
+            </button>
+          </Dialog.Close>
           <button
             className="btn primary"
             disabled={busy || sum <= 0}

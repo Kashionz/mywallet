@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { BrokerOption, Lot, StockRow } from '../types';
 import { money, price } from '../format';
+import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 
 interface DraftLot {
@@ -101,9 +102,11 @@ export default function StockModal({ row, onClose, onSave }: Props) {
       footer={
         <>
           <span className="grow" />
-          <button className="btn" onClick={onClose} disabled={busy}>
-            取消
-          </button>
+          <Dialog.Close asChild>
+            <button className="btn" disabled={busy}>
+              取消
+            </button>
+          </Dialog.Close>
           <button className="btn primary" onClick={submit} disabled={busy}>
             {busy ? '儲存中…' : '儲存'}
           </button>

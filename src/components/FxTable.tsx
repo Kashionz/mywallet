@@ -1,5 +1,7 @@
+import { motion } from 'motion/react';
 import type { FxTransfer } from '../types';
 import { formatCrossRate, money } from '../format';
+import { listItem, springPop, staggerDelay } from '../motion';
 
 interface Props {
   rows: FxTransfer[];
@@ -32,8 +34,14 @@ export default function FxTable({ rows, onEdit, onDelete }: Props) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => (
-          <tr key={r.id}>
+        {rows.map((r, i) => (
+          <motion.tr
+            key={r.id}
+            variants={listItem}
+            initial="initial"
+            animate="animate"
+            transition={{ ...springPop, delay: staggerDelay(i) }}
+          >
             <td style={{ fontFamily: 'var(--mono)', fontSize: 11.5 }}>{r.date}</td>
             <td>
               <span className="tag" style={{ marginLeft: 0 }}>
@@ -76,7 +84,7 @@ export default function FxTable({ rows, onEdit, onDelete }: Props) {
                 </div>
               </td>
             )}
-          </tr>
+          </motion.tr>
         ))}
       </tbody>
     </table>

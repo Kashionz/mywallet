@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 // 用子路徑匯入而非 `from 'radix-ui'`：統一入口會把所有 primitive 都拉進 bundle
 import * as Dialog from 'radix-ui/dialog';
 import * as VisuallyHidden from 'radix-ui/visually-hidden';
+import { AnimatePresence, motion } from 'motion/react';
+import { fadeScale, overlayFade, springSoft, tweenFade } from '../motion';
 
 interface Props {
   title: string;
@@ -25,6 +27,10 @@ interface Props {
  * - 背景鎖捲動
  * - role="dialog" / aria-modal / aria-labelledby 等語意
  *
+ * 進出動畫用 Motion。`onClose` 在退場結束後才呼叫 —— 取消請用
+ * `<Dialog.Close asChild>`（在 Dialog 樹內）或本元件的 X，不要直接
+ * 呼叫外層的 setModal(null)，否則會跳過退場。
+ *
  * 版面固定為「標題列 / 內容區 / 操作列」三段，標題列右上永遠有關閉的 X。
  */
 export default function Modal({
@@ -36,52 +42,76 @@ export default function Modal({
   onClose,
   children,
 }: Props) {
+  const [open, setOpen] = useState(true);
+
+  const requestClose = useCallback(() => setOpen(false), []);
+
   return (
     <Dialog.Root
-      open
+      open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (!next) requestClose();
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Overlay className="overlay" />
-        <Dialog.Content
-          className="modal"
-          style={{
-            ...(maxWidth ? { maxWidth } : null),
-            ...(height ? { height } : null),
-          }}
-          aria-describedby={description ? undefined : 'modal-desc'}
-        >
-          <header className="modal-head">
-            <div className="modal-head-text">
-              <Dialog.Title asChild>
-                <h3>{title}</h3>
-              </Dialog.Title>
+      <AnimatePresence onExitComplete={onClose}>
+        {open && (
+          <Dialog.Portal forceMount>
+            <Dialog.Overlay asChild forceMount>
+              <motion.div
+                className="overlay"
+                variants={overlayFade}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={tweenFade}
+              />
+            </Dialog.Overlay>
+            <Dialog.Content asChild forceMount>
+              <motion.div
+                className="modal"
+                style={{
+                  ...(maxWidth ? { maxWidth } : null),
+                  ...(height ? { height } : null),
+                }}
+                aria-describedby={description ? undefined : 'modal-desc'}
+                variants={fadeScale}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={springSoft}
+              >
+                <header className="modal-head">
+                  <div className="modal-head-text">
+                    <Dialog.Title asChild>
+                      <h3>{title}</h3>
+                    </Dialog.Title>
 
-              {description ? (
-                <Dialog.Description asChild>
-                  <p className="hint">{description}</p>
-                </Dialog.Description>
-              ) : (
-                <VisuallyHidden.Root>
-                  <Dialog.Description id="modal-desc">{title}</Dialog.Description>
-                </VisuallyHidden.Root>
-              )}
-            </div>
+                    {description ? (
+                      <Dialog.Description asChild>
+                        <p className="hint">{description}</p>
+                      </Dialog.Description>
+                    ) : (
+                      <VisuallyHidden.Root>
+                        <Dialog.Description id="modal-desc">{title}</Dialog.Description>
+                      </VisuallyHidden.Root>
+                    )}
+                  </div>
 
-            <Dialog.Close asChild>
-              <button className="modal-close" aria-label="關閉">
-                ✕
-              </button>
-            </Dialog.Close>
-          </header>
+                  <Dialog.Close asChild>
+                    <button className="modal-close" aria-label="關閉">
+                      ✕
+                    </button>
+                  </Dialog.Close>
+                </header>
 
-          <div className="modal-body">{children}</div>
+                <div className="modal-body">{children}</div>
 
-          {footer && <footer className="modal-actions">{footer}</footer>}
-        </Dialog.Content>
-      </Dialog.Portal>
+                {footer && <footer className="modal-actions">{footer}</footer>}
+              </motion.div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        )}
+      </AnimatePresence>
     </Dialog.Root>
   );
 }

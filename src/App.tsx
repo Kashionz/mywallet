@@ -42,6 +42,7 @@ import LiabilityTable from './components/LiabilityTable';
 import LiabilityModal from './components/LiabilityModal';
 import RepaymentTable from './components/RepaymentTable';
 import RepaymentModal from './components/RepaymentModal';
+import PageTransition from './components/PageTransition';
 
 type Pending =
   | { kind: 'stock'; row: StockRow | null }
@@ -413,6 +414,7 @@ export default function App() {
           </div>
         )}
 
+        <PageTransition page={page}>
         {page === 'overview' && (
           <>
             {totals && <SummaryCards t={totals} rows={snap?.stocks ?? []} />}
@@ -887,6 +889,7 @@ export default function App() {
         )}
 
         {page === 'history' && <HistoryChart version={Math.floor(updatedAt)} />}
+        </PageTransition>
       </main>
 
       {modal?.kind === 'stock' && (

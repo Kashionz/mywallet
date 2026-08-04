@@ -1,5 +1,7 @@
+import { motion } from 'motion/react';
 import type { Repayment } from '../types';
 import { money } from '../format';
+import { listItem, springPop, staggerDelay } from '../motion';
 
 interface Props {
   rows: Repayment[];
@@ -29,8 +31,14 @@ export default function RepaymentTable({ rows, onEdit, onDelete }: Props) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => (
-          <tr key={r.id}>
+        {rows.map((r, i) => (
+          <motion.tr
+            key={r.id}
+            variants={listItem}
+            initial="initial"
+            animate="animate"
+            transition={{ ...springPop, delay: staggerDelay(i) }}
+          >
             <td style={{ fontFamily: 'var(--mono)', fontSize: 11.5 }}>{r.date}</td>
             <td>
               <div className="sym">
@@ -64,7 +72,7 @@ export default function RepaymentTable({ rows, onEdit, onDelete }: Props) {
                 </div>
               </td>
             )}
-          </tr>
+          </motion.tr>
         ))}
       </tbody>
     </table>

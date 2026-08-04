@@ -1,6 +1,8 @@
 import type { JSX } from 'react';
+import { motion } from 'motion/react';
 import type { Page } from '../types';
 import { money, timeAgo } from '../format';
+import { hoverLift, springPop, staggerDelay, tapPress } from '../motion';
 
 /**
  * 左側導覽欄。
@@ -239,18 +241,24 @@ export default function Sidebar({
       </div>
 
       <nav className="side-nav" aria-label="主導覽">
-        {items.map((item) => (
-          <button
+        {items.map((item, i) => (
+          <motion.button
             key={item.id}
+            type="button"
             className="side-item"
             aria-current={page === item.id ? 'page' : undefined}
             title={collapsed ? item.label : undefined}
             onClick={() => onPage(item.id)}
+            initial={{ opacity: 0, x: -12 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ ...springPop, delay: staggerDelay(i, 0.04, 0.28) }}
+            whileHover={hoverLift}
+            whileTap={tapPress}
           >
             <Glyph page={item.id} />
             <span className="t">{item.label}</span>
             {badge(item.id) && <span className="badge">{badge(item.id)}</span>}
-          </button>
+          </motion.button>
         ))}
       </nav>
 
@@ -260,7 +268,15 @@ export default function Sidebar({
           <span className="t">{connLabel}</span>
         </span>
 
-        <button className="side-item" onClick={onRefresh} disabled={busy} title={collapsed ? '立即更新' : undefined}>
+        <motion.button
+          type="button"
+          className="side-item"
+          onClick={onRefresh}
+          disabled={busy}
+          title={collapsed ? '立即更新' : undefined}
+          whileHover={hoverLift}
+          whileTap={tapPress}
+        >
           {/* 循環箭頭：弧線的終點要正好落在箭頭那一折上，不然看起來會像斷掉的盾牌 */}
           <svg
             className={`ico ${busy ? 'spin' : ''}`}
@@ -276,13 +292,16 @@ export default function Sidebar({
             <path d="M21 3v5h-5" />
           </svg>
           <span className="t">更新</span>
-        </button>
+        </motion.button>
 
         {onSettings && (
-        <button
+        <motion.button
+          type="button"
           className="side-item"
           onClick={onSettings}
           title={alert ? '雲端同步已連續失敗超過 30 分鐘' : collapsed ? '連線設定' : undefined}
+          whileHover={hoverLift}
+          whileTap={tapPress}
         >
           {/* 齒輪。齒要跟外圈連在一起 —— 圓圈加八條分離的放射線畫出來是太陽不是齒輪 */}
           <svg
@@ -300,7 +319,7 @@ export default function Sidebar({
           </svg>
           <span className="t">設定</span>
           {alert && <span className="alert-dot" aria-label="雲端同步異常" />}
-        </button>
+        </motion.button>
         )}
 
         <p className="side-stamp">{updatedAt ? `更新於 ${timeAgo(updatedAt)}` : '載入中…'}</p>

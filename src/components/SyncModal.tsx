@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import type { AccountProvider, Connection, Snapshot, SyncAction, SyncPlan } from '../types';
 import { money, price, sheetLabel } from '../format';
+import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
 
@@ -139,9 +140,11 @@ export default function SyncModal({ connection, onClose, onApplied }: Props) {
           <>
             <span className="footer-note">只替換 {plan?.providerLabel ?? '該券商'} 的批次</span>
             <span className="grow" />
-            <button className="btn" onClick={onClose} disabled={busy}>
+            <Dialog.Close asChild>
+            <button className="btn" disabled={busy}>
               取消
             </button>
+          </Dialog.Close>
             <button className="btn primary" onClick={apply} disabled={busy || total === 0}>
               {busy ? '處理中…' : `套用 ${total} 檔`}
             </button>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import type { CashRow, FxPreview, FxTransfer } from '../types';
 import { formatCrossRate, money } from '../format';
+import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 
 /**
@@ -133,9 +134,11 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
       footer={
         <>
           <span className="grow" />
-          <button className="btn" onClick={onClose} disabled={busy}>
-            取消
-          </button>
+          <Dialog.Close asChild>
+            <button className="btn" disabled={busy}>
+              取消
+            </button>
+          </Dialog.Close>
           <button className="btn primary" onClick={submit} disabled={busy}>
             {busy ? '儲存中…' : isEdit ? '儲存修改' : '記錄'}
           </button>
