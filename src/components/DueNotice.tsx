@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import type { Liability } from '../types';
 import { money } from '../format';
-import { listItem, springPop, staggerDelay, tapPress } from '../motion';
+import { listItem, listTween, staggerDelay, tapPress } from '../motion';
 
 interface Props {
   rows: Liability[];
@@ -46,7 +46,7 @@ export default function DueNotice({ rows, onPay, onDismiss }: Props) {
             variants={listItem}
             initial="initial"
             animate="animate"
-            transition={{ ...springPop, delay: staggerDelay(i) }}
+            transition={{ ...listTween, delay: staggerDelay(i) }}
           >
             <span className="due-mark" aria-hidden="true">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none">

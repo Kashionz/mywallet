@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import type { StockRow, Totals } from '../types';
 import { money, pctParen, signed, trendClass } from '../format';
 import { loadIncludeDividends, saveIncludeDividends } from '../prefs';
-import { hoverLift, listItem, springPop, staggerDelay, tapPress } from '../motion';
+import { hoverLift, listItem, listTween, staggerDelay, tapPress } from '../motion';
 import AnimatedNumber from './AnimatedNumber';
 
 interface Props {
@@ -34,7 +34,7 @@ export default function SummaryCards({ t, rows }: Props) {
     variants: listItem,
     initial: 'initial' as const,
     animate: 'animate' as const,
-    transition: { ...springPop, delay: staggerDelay(i) },
+    transition: { ...listTween, delay: staggerDelay(i) },
     whileHover: hoverLift,
   });
 

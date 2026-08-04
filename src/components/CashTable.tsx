@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import type { CashRow } from '../types';
 import { formatFxRateToTwd, money, money2 } from '../format';
-import { listItem, springPop, staggerDelay } from '../motion';
+import { listItem, listTween, staggerDelay } from '../motion';
 
 interface Props {
   rows: CashRow[];
@@ -42,7 +42,7 @@ export default function CashTable({ rows, total, onEdit, onDelete }: Props) {
             variants={listItem}
             initial="initial"
             animate="animate"
-            transition={{ ...springPop, delay: staggerDelay(i) }}
+            transition={{ ...listTween, delay: staggerDelay(i) }}
           >
             <td>
               <div className="sym">

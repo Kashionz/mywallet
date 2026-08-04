@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import type { CashRow, Liability } from '../types';
 import { money } from '../format';
-import { listItem, springPop, staggerDelay } from '../motion';
+import { listItem, listTween, staggerDelay } from '../motion';
 
 interface Props {
   rows: Liability[];
@@ -44,7 +44,7 @@ export default function LiabilityTable({ rows, cash, onEdit, onDelete }: Props) 
             variants={listItem}
             initial="initial"
             animate="animate"
-            transition={{ ...springPop, delay: staggerDelay(i) }}
+            transition={{ ...listTween, delay: staggerDelay(i) }}
           >
             <td>
               <div className="sym">

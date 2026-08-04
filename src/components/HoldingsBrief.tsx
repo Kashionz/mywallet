@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import type { StockRow } from '../types';
 import { money, pctParen, signed, trendClass } from '../format';
-import { listItem, springPop, staggerDelay } from '../motion';
+import { listItem, listTween, staggerDelay } from '../motion';
 import MotionPanel from './MotionPanel';
 
 /**
@@ -46,7 +46,7 @@ export default function HoldingsBrief({ rows, total, onOpen }: Props) {
               variants={listItem}
               initial="initial"
               animate="animate"
-              transition={{ ...springPop, delay: staggerDelay(i) }}
+              transition={{ ...listTween, delay: staggerDelay(i) }}
             >
               <div className="brief-name">
                 <span className="n">{r.name}</span>

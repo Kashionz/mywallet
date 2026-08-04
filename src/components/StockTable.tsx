@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import type { StockRow } from '../types';
 import { money, pct, pctParen, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
-import { listItem, springPop, staggerDelay } from '../motion';
+import { listItem, listTween, staggerDelay } from '../motion';
 
 interface Props {
   rows: StockRow[];
@@ -80,7 +80,7 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
               variants={listItem}
               initial="initial"
               animate="animate"
-              transition={{ ...springPop, delay: staggerDelay(i) }}
+              transition={{ ...listTween, delay: staggerDelay(i) }}
             >
               <td>
                 <div className="sym-row">

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import type { Slice } from '../types';
 import { money, pct } from '../format';
-import { pathDraw, springPop, staggerDelay } from '../motion';
+import { pathDraw, listTween, staggerDelay } from '../motion';
 import AnimatedNumber from './AnimatedNumber';
 
 // 直接引用 CSS 變數，切換主題時圓環會跟著換色，不需要重新 render
@@ -97,7 +97,7 @@ export default function AllocationDonut({ slices, total }: Props) {
             onMouseLeave={() => setHover(null)}
             initial={{ opacity: 0, x: 8 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ ...springPop, delay: staggerDelay(i, 0.04, 0.3) }}
+            transition={{ ...listTween, delay: staggerDelay(i, 0.04, 0.3) }}
           >
             <span className="swatch" style={{ background: PALETTE[i % PALETTE.length] }} />
             <span className="name">{s.label}</span>

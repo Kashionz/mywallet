@@ -3,15 +3,7 @@ import { motion } from 'motion/react';
 import type { Page } from '../types';
 import { money, timeAgo } from '../format';
 import AnimatedNumber from './AnimatedNumber';
-import {
-  hoverLift,
-  SIDE_W_COLLAPSED,
-  SIDE_W_EXPANDED,
-  springPop,
-  springSidebar,
-  staggerDelay,
-  tapPress,
-} from '../motion';
+import { hoverLift, listTween, springSidebar, staggerDelay, tapPress } from '../motion';
 
 /**
  * 左側導覽欄。
@@ -189,14 +181,10 @@ export default function Sidebar({
 
   const items = NAV.filter((item) => !hidePages.includes(item.id));
 
+  // 寬度滑動交給 CSS（.sidebar transition: width）—— WebView 上比 Motion
+  // 改 width 穩得多；Motion 只負責導覽項進場、hover 與 layoutId 膠囊。
   return (
-    <motion.aside
-      className="sidebar"
-      data-collapsed={collapsed || undefined}
-      initial={false}
-      animate={{ width: collapsed ? SIDE_W_COLLAPSED : SIDE_W_EXPANDED }}
-      transition={springSidebar}
-    >
+    <aside className="sidebar" data-collapsed={collapsed || undefined}>
       <div className="side-head">
         {/* 收合後沒有空間再擺一顆獨立的展開鈕，所以標記本身就是展開鈕：
             平常顯示圓環，滑過去換成箭頭。 */}
@@ -273,9 +261,9 @@ export default function Sidebar({
               aria-current={active ? 'page' : undefined}
               title={collapsed ? item.label : undefined}
               onClick={() => onPage(item.id)}
-              initial={{ opacity: 0, x: -14 }}
+              initial={{ opacity: 0, x: -8 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ ...springPop, delay: staggerDelay(i, 0.04, 0.28) }}
+              transition={{ ...listTween, delay: staggerDelay(i, 0.03, 0.18) }}
               whileHover={hoverLift}
               whileTap={tapPress}
             >
@@ -356,6 +344,6 @@ export default function Sidebar({
 
         <p className="side-stamp">{updatedAt ? `更新於 ${timeAgo(updatedAt)}` : '載入中…'}</p>
       </div>
-    </motion.aside>
+    </aside>
   );
 }

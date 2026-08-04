@@ -2,7 +2,7 @@ import { motion } from 'motion/react';
 import type { Trade } from '../types';
 import { money, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
-import { listItem, springPop, staggerDelay } from '../motion';
+import { listItem, listTween, staggerDelay } from '../motion';
 
 /**
  * 交易流水帳。新的在上面。
@@ -55,7 +55,7 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
               variants={listItem}
               initial="initial"
               animate="animate"
-              transition={{ ...springPop, delay: staggerDelay(i) }}
+              transition={{ ...listTween, delay: staggerDelay(i) }}
             >
               <td style={{ fontFamily: 'var(--mono)', fontSize: 11.5 }}>{r.date}</td>
               <td>

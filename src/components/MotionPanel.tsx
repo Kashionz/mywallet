@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { motion } from 'motion/react';
-import { panelEnter, springSoft, staggerDelay } from '../motion';
+import { panelEnter, panelTween, staggerDelay } from '../motion';
 
 interface Props {
   children: ReactNode;
@@ -11,8 +11,8 @@ interface Props {
 }
 
 /**
- * 玻璃面板進場。取代裸的 `<section className="glass panel">`，
- * 進場用 spring 上移＋縮放；index 控制同頁 stagger。
+ * 玻璃面板進場。
+ * 用短 tween + 小位移，避免 spring／scale 在 backdrop-filter 上掉幀。
  */
 export default function MotionPanel({
   children,
@@ -27,7 +27,7 @@ export default function MotionPanel({
       variants={panelEnter}
       initial="initial"
       animate="animate"
-      transition={{ ...springSoft, delay: staggerDelay(index, 0.055, 0.35) }}
+      transition={{ ...panelTween, delay: staggerDelay(index, 0.03, 0.15) }}
     >
       {children}
     </motion.section>
