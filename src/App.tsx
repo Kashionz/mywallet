@@ -316,7 +316,11 @@ export default function App() {
         onRefresh={manualRefresh}
         onSettings={canBroker ? () => setModal({ kind: 'settings' }) : undefined}
         alert={cloudAlert}
-        counts={{ stocks: snap?.stocks.length ?? 0, cash: snap?.cash.length ?? 0 }}
+        counts={{
+          stocks: snap?.stocks.length ?? 0,
+          cash: snap?.cash.length ?? 0,
+          liabilities: snap?.liabilities?.length ?? 0,
+        }}
         hidePages={[]}
       />
 

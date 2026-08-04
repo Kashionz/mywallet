@@ -38,7 +38,7 @@ interface Props {
    * 靜默失敗，但天天亮的警告等於沒有警告。
    */
   alert?: boolean;
-  counts: { stocks: number; cash: number };
+  counts: { stocks: number; cash: number; liabilities: number };
   /**
    * 要從導覽拿掉的分頁。保留 API 以備將來能力差異；目前雲端也可記帳，
    * App 一律傳空陣列。
@@ -70,6 +70,14 @@ const ICONS: Record<Page, JSX.Element> = {
       <circle cx="17" cy="14.5" r="1.2" />
     </>
   ),
+  // 帳單／收據：一張紙加一條撕邊，跟 cash 的卡片造型區隔
+  liabilities: (
+    <>
+      <path d="M6 3.5h12v17l-3-1.8-3 1.8-3-1.8-3 1.8z" />
+      <path d="M9.5 8.5h5" />
+      <path d="M9.5 12.5h5" />
+    </>
+  ),
   targets: (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -98,6 +106,7 @@ const NAV: { id: Page; label: string }[] = [
   { id: 'overview', label: '總覽' },
   { id: 'stocks', label: '台股持股' },
   { id: 'cash', label: '現金帳戶' },
+  { id: 'liabilities', label: '負債' },
   { id: 'targets', label: '目標配置' },
   { id: 'trades', label: '交易紀錄' },
   { id: 'history', label: '資產走勢' },
@@ -163,6 +172,7 @@ export default function Sidebar({
   const badge = (id: Page): string => {
     if (id === 'stocks' && counts.stocks) return String(counts.stocks);
     if (id === 'cash' && counts.cash) return String(counts.cash);
+    if (id === 'liabilities' && counts.liabilities) return String(counts.liabilities);
     return '';
   };
 

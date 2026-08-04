@@ -10,7 +10,15 @@ const KEY_DIVIDENDS = 'mywallet.includeDividends';
 const KEY_PAGE = 'mywallet.page';
 const KEY_COLLAPSED = 'mywallet.sidebarCollapsed';
 
-const PAGES: readonly Page[] = ['overview', 'stocks', 'cash', 'targets', 'trades', 'history'];
+const PAGES: readonly Page[] = [
+  'overview',
+  'stocks',
+  'cash',
+  'liabilities',
+  'targets',
+  'trades',
+  'history',
+];
 
 function read(key: string, fallback: boolean): boolean {
   try {

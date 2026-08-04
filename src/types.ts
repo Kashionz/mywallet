@@ -74,6 +74,90 @@ export interface CashRow {
   note: string;
 }
 
+export type LiabilityKind = 'card' | 'loan';
+
+/**
+ * 待繳判定。後端純函式算的（`liability_logic.due_status`），本機與遠端
+ * 走同一支 —— **純計算，不寫任何資料**，所以兩邊不會重複扣款。
+ */
+export interface DueStatus {
+  tracked: boolean;
+  /** tracked=false 時以下欄位不存在 */
+  dueDate?: string;
+  paid?: boolean;
+  pending?: boolean;
+  suggested?: number;
+  /** 已過幾期沒記帳。只標示，不自動補記 */
+  overduePeriods?: number;
+  lastRepaidDate?: string;
+}
+
+export interface Liability {
+  id: string;
+  kind: LiabilityKind;
+  institution: string;
+  currency: string;
+  balance: number;
+  /** 年利率 %，0 = 未填。只顯示，不參與計算 */
+  rate: number;
+  /** 月付金，0 = 未填。只顯示，外加當作貸款待繳的預填金額 */
+  monthlyPayment: number;
+  /** 每月繳款日 1–31，0 = 不追蹤到期 */
+  dueDay: number;
+  /** 指定扣款帳戶，空 = 每次自己選 */
+  cashId: string;
+  fxRate: number;
+  twdValue: number;
+  note: string;
+  due: DueStatus;
+}
+
+export interface Repayment {
+  id: string;
+  ts: number;
+  date: string;
+  liabilityId: string;
+  /** 記錄當下的名稱快照 */
+  liabilityName: string;
+  cashId: string;
+  cashInstitution: string;
+  currency: string;
+  /** 實付總額，扣現金 */
+  amount: number;
+  /** 其中利息，只支出不還本 */
+  interest: number;
+  /** amount − interest，只有這部分減負債 */
+  principal: number;
+  note: string;
+}
+
+export interface RepaymentsResponse {
+  repayments: Repayment[];
+  summary: { count: number };
+}
+
+export interface RepaymentPreview {
+  date: string;
+  liabilityId: string;
+  liabilityName: string;
+  cashId: string;
+  cashInstitution: string;
+  currency: string;
+  amount: number;
+  interest: number;
+  principal: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  cashBefore: number;
+  cashAfter: number;
+  warning: string;
+  note: string;
+}
+
+export interface RepaymentResult {
+  repayment: Repayment;
+}
+
 export interface Slice {
   key: string;
   label: string;
@@ -109,6 +193,10 @@ export interface Totals {
   stockMarketValue: number;
   stockCostValue: number;
   cashTwd: number;
+  /** 負債台幣總額。**total 不含它** */
+  liabilities: number;
+  /** total − liabilities */
+  netWorth: number;
   netProceeds: number;
   netTotal: number;
   sellCosts: number;
@@ -186,6 +274,7 @@ export interface Capabilities {
 export interface Snapshot {
   stocks: StockRow[];
   cash: CashRow[];
+  liabilities: Liability[];
   allocation: Slice[];
   cashByCurrency: { currency: string; twdValue: number; percent: number }[];
   holdingAllocation: Slice[];
@@ -200,6 +289,8 @@ export interface Snapshot {
   syncResult?: SyncResult;
   /** 只有從記錄交易的端點回來的 snapshot 才有 */
   tradeResult?: TradeResult;
+  /** 只有從記錄還款的端點回來的 snapshot 才有 */
+  repaymentResult?: RepaymentResult;
   /** 樂觀鎖版本號。雲端恆有；本機在 cloud 啟用（cloud_meta）時也有。寫入必帶。 */
   version?: number;
   /** 只有雲端會回傳 */
@@ -328,7 +419,14 @@ export interface CloudStatus {
 }
 
 /** 側邊欄的分頁。 */
-export type Page = 'overview' | 'stocks' | 'cash' | 'targets' | 'trades' | 'history';
+export type Page =
+  | 'overview'
+  | 'stocks'
+  | 'cash'
+  | 'liabilities'
+  | 'targets'
+  | 'trades'
+  | 'history';
 
 export type TradeSide = 'buy' | 'sell';
 

@@ -12,6 +12,8 @@ import type {
   TradesResponse,
   FxPreview,
   FxTransfersResponse,
+  RepaymentPreview,
+  RepaymentsResponse,
 } from './types';
 
 const FALLBACK_BASE = 'http://127.0.0.1:8756';
@@ -229,6 +231,29 @@ export const api = {
     request<Snapshot>(`/api/fx-transfers/${id}`, json(withVersion({ ...t }, version), 'PUT')),
   deleteFx: (id: string) =>
     request<{ ok: boolean }>(`/api/fx-transfers/${id}`, { method: 'DELETE' }),
+
+  /**
+   * 負債（貸款／信用卡）與還款。還款會扣現金並減負債餘額；
+   * delete **不**還原任何一邊。
+   */
+  liabilities: (limit = 0) => request<RepaymentsResponse>(`/api/liabilities?limit=${limit}`),
+  createLiability: (l: Record<string, unknown>, version?: number) =>
+    request<Snapshot>('/api/liabilities', json(withVersion({ ...l }, version), 'POST')),
+  updateLiability: (id: string, l: Record<string, unknown>, version?: number) =>
+    request<Snapshot>(`/api/liabilities/${id}`, json(withVersion({ ...l }, version), 'PUT')),
+  deleteLiability: (id: string, version?: number) =>
+    request<Snapshot>(
+      `/api/liabilities/${id}`,
+      version != null ? json({ version }, 'DELETE') : { method: 'DELETE' },
+    ),
+  previewRepayment: (r: Record<string, unknown>) =>
+    request<RepaymentPreview>('/api/repayments/preview', json(r, 'POST')),
+  createRepayment: (r: Record<string, unknown>, version?: number) =>
+    request<Snapshot>('/api/repayments', json(withVersion({ ...r }, version), 'POST')),
+  updateRepayment: (id: string, r: Record<string, unknown>, version?: number) =>
+    request<Snapshot>(`/api/repayments/${id}`, json(withVersion({ ...r }, version), 'PUT')),
+  deleteRepayment: (id: string) =>
+    request<{ ok: boolean }>(`/api/repayments/${id}`, { method: 'DELETE' }),
 
   createCash: (c: Partial<RawCash>, version?: number) =>
     request<Snapshot>('/api/cash', json(withVersion({ ...c }, version), 'POST')),
