@@ -274,3 +274,64 @@ class FxTransfer(Base):
     note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
 
     __table_args__ = (sa.Index("ix_fx_user_date", "user_id", "date"),)
+
+
+class Liability(Base):
+    """一筆負債（貸款或信用卡）。對齊本機 `portfolio.json` 的 `liabilities` 一列。
+
+    **不進 `portfolio.compute()` 的 `total`** —— 總資產仍是股票 + 現金，
+    負債另算 `totals.liabilities` 與 `totals.netWorth`。
+
+    `rate` / `monthly_payment` 只顯示，不參與任何自動計算。
+    `cash_id` 是預設扣款帳戶，幣別必須與本列相同（`liability_logic.check_cash_link`）；
+    只是記錄指向，**不是 FK** —— 現金帳戶刪掉時這列還要在。
+    """
+
+    __tablename__ = "liability"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(sa.Text, nullable=False, default="loan")
+    institution: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    currency: Mapped[str] = mapped_column(sa.Text, nullable=False, default="TWD")
+    balance: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
+    rate: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
+    monthly_payment: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
+    # 1–31；0 = 不追蹤到期
+    due_day: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=0)
+    cash_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+
+
+class Repayment(Base):
+    """一筆還款。對齊本機 `repayments.jsonl` 一列。
+
+    `liability_id` / `cash_id` 只是記錄當下的指向，**不是 FK**；
+    `liability_name` / `cash_institution` 是當下的名稱快照，負債或帳戶刪掉之後
+    這筆紀錄仍然讀得懂。
+
+    `principal = amount - interest`，只有 principal 減負債餘額；利息是純支出。
+    """
+
+    __tablename__ = "repayment"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    ts: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    # 由客戶端／本機傳入，雲端不用 date.today() 猜（容器是 UTC）
+    date: Mapped[date] = mapped_column(sa.Date, nullable=False)
+    liability_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    liability_name: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    cash_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    cash_institution: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    currency: Mapped[str] = mapped_column(sa.Text, nullable=False, default="TWD")
+    amount: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
+    interest: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
+    principal: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
+    note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+
+    __table_args__ = (sa.Index("ix_repayment_user_date", "user_id", "date"),)

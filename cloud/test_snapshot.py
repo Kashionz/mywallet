@@ -12,8 +12,8 @@ fixture 走的是**真正的遷移路徑**（`POST /api/agent/import`），不�
 資料 —— 否則測到的就不是實際會發生的事。
 
 另外釘住一個本機測不到、只會在部署那一刻炸的東西：共用模組的 import
-白名單。容器裡只有 `portfolio` / `fees` / `brokers` / `trade_logic` / `fx_logic`，
-本機 `sys.path` 卻什麼都找得到。
+白名單。容器裡只有 `portfolio` / `fees` / `brokers` / `trade_logic` / `fx_logic` /
+`liability_logic`，本機 `sys.path` 卻什麼都找得到。
 """
 
 from __future__ import annotations
@@ -77,7 +77,8 @@ class SharedModuleTest(unittest.TestCase):
     # 共用模組在容器裡能用到的東西：標準函式庫 + 彼此
     ALLOWED = {
         "json", "shutil", "threading", "time", "uuid", "pathlib", "typing",
-        "datetime", "__future__", "brokers", "fees", "trade_logic", "fx_logic",
+        "datetime", "calendar", "__future__", "brokers", "fees", "trade_logic",
+        "fx_logic", "liability_logic",
     }
 
     def test_portfolio_imports_nothing_outside_the_container(self) -> None:
@@ -98,7 +99,7 @@ class SharedModuleTest(unittest.TestCase):
         )
 
     def test_shared_modules_are_self_contained(self) -> None:
-        for name in ("fees", "brokers", "trade_logic", "fx_logic"):
+        for name in ("fees", "brokers", "trade_logic", "fx_logic", "liability_logic"):
             source = (REPO / "backend" / f"{name}.py").read_text("utf-8")
             found = set()
             for node in ast.walk(ast.parse(source)):
