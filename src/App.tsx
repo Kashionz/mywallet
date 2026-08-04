@@ -662,7 +662,7 @@ export default function App() {
 
             <section className="glass panel">
               <div className="panel-head">
-                <h2>負債帳戶</h2>
+                <h2>負債</h2>
                 <span className="sub">
                   合計 {money(totals?.liabilities ?? 0)}
                   {totals ? ` · 淨資產 ${money(totals.netWorth)}` : ''}

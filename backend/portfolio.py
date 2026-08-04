@@ -144,7 +144,7 @@ LIABILITY_KINDS = ("card", "loan")
 
 
 def normalize_liability(payload: dict[str, Any], existing_id: str | None = None) -> dict[str, Any]:
-    """負債帳戶。`kind` 只有 card / loan 兩種，認不出來一律當 loan。
+    """一筆負債（貸款或信用卡）。`kind` 只有 card / loan 兩種，認不出來一律當 loan。
 
     `rate` / `monthlyPayment` **只顯示，不參與任何自動計算** —— 唯一的用途是
     待繳提示拿 `monthlyPayment` 當貸款的預填金額（見 liability_logic.due_status）。
