@@ -28,6 +28,7 @@ import trade_logic  # /srv/shared/trade_logic.py，與本機同一份
 
 from . import agent_auth, agent_store, auth, db
 from . import fx_store
+from . import liability_store
 from . import snapshot as snapshot_api
 from . import trade_store, write_store
 from .config import Settings, get_settings
@@ -332,6 +333,130 @@ async def remove_fx(
     try:
         return await fx_store.delete(session, user.id, transfer_id)
     except fx_store.FxNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+# ── 負債／還款 ──────────────────────────────────────────────────────────
+
+
+@app.get("/api/liabilities")
+async def list_liabilities(
+    limit: int = 0,
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """還款紀錄列表（路徑名對齊本機；負債本體在 snapshot.liabilities）。"""
+    return await liability_store.load(session, user.id, limit=limit)
+
+
+@app.post("/api/repayments/preview")
+async def preview_repayment(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await liability_store.preview(session, user.id, body)
+    except liability_store.LiabilityError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.post("/api/liabilities")
+async def create_liability(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await liability_store.create_liability(session, user.id, body)
+    except liability_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except liability_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except liability_store.LiabilityError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.put("/api/liabilities/{liability_id}")
+async def update_liability(
+    liability_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await liability_store.update_liability(session, user.id, liability_id, body)
+    except liability_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except liability_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except liability_store.LiabilityNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except liability_store.LiabilityError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.delete("/api/liabilities/{liability_id}")
+async def remove_liability(
+    liability_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await liability_store.delete_liability(session, user.id, liability_id, body)
+    except liability_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except liability_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except liability_store.LiabilityNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+@app.post("/api/repayments")
+async def create_repayment(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await liability_store.record(session, user.id, body)
+    except liability_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except liability_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except liability_store.LiabilityError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.put("/api/repayments/{repayment_id}")
+async def update_repayment(
+    repayment_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await liability_store.update(session, user.id, repayment_id, body)
+    except liability_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except liability_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except liability_store.LiabilityNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except liability_store.LiabilityError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.delete("/api/repayments/{repayment_id}")
+async def remove_repayment(
+    repayment_id: str,
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await liability_store.delete(session, user.id, repayment_id)
+    except liability_store.LiabilityNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 
