@@ -4,7 +4,10 @@ import type {
   CashRow,
   FxTransfer,
   FxTransfersResponse,
+  Liability,
   Page,
+  Repayment,
+  RepaymentsResponse,
   Snapshot,
   StockRow,
   Trade,
@@ -34,6 +37,11 @@ import TradesTable from './components/TradesTable';
 import TradeModal from './components/TradeModal';
 import FxModal from './components/FxModal';
 import FxTable from './components/FxTable';
+import DueNotice from './components/DueNotice';
+import LiabilityTable from './components/LiabilityTable';
+import LiabilityModal from './components/LiabilityModal';
+import RepaymentTable from './components/RepaymentTable';
+import RepaymentModal from './components/RepaymentModal';
 
 type Pending =
   | { kind: 'stock'; row: StockRow | null }
@@ -43,6 +51,12 @@ type Pending =
   | { kind: 'sync' }
   | { kind: 'trade'; row?: Trade | null }
   | { kind: 'fx'; row?: FxTransfer | null }
+  | { kind: 'liability'; row?: Liability | null }
+  | {
+      kind: 'repayment';
+      row?: Repayment | null;
+      preset?: { liabilityId: string; amount: number } | null;
+    }
   | { kind: 'confirm'; title: string; body: string; run: () => Promise<void> }
   | null;
 
@@ -68,6 +82,9 @@ export default function App() {
   const [fxList, setFxList] = useState<FxTransfersResponse | null>(null);
   const [fxErr, setFxErr] = useState('');
   const [fxNotice, setFxNotice] = useState('');
+  const [repayList, setRepayList] = useState<RepaymentsResponse | null>(null);
+  const [repayErr, setRepayErr] = useState('');
+  const [repayNotice, setRepayNotice] = useState('');
 
   // pull 是 useCallback([])，closure 裡的 snap 會是舊的，所以用 ref 帶著
   const canBrokerRef = useRef(true);
@@ -139,6 +156,21 @@ export default function App() {
     }
   }, []);
 
+  const pullRepay = useCallback(async () => {
+    try {
+      setRepayList(await api.liabilities());
+      setRepayErr('');
+    } catch (e) {
+      setRepayList(null);
+      const msg = e instanceof ApiError ? e.message : '讀取還款紀錄失敗';
+      setRepayErr(
+        /not found/i.test(msg)
+          ? '負債 API 不存在。請用 npm run app:fresh 重啟本機後端。'
+          : msg,
+      );
+    }
+  }, []);
+
   // 首次載入 + 依後端設定的秒數輪詢
   useEffect(() => {
     void pull();
@@ -162,6 +194,9 @@ export default function App() {
   useEffect(() => {
     if (page === 'cash' && hasSnap) void pullFx();
   }, [page, pullFx, hasSnap]);
+  useEffect(() => {
+    if (page === 'liabilities' && hasSnap) void pullRepay();
+  }, [page, pullRepay, hasSnap]);
 
   const goto = (next: Page) => {
     setPage(next);
@@ -610,6 +645,108 @@ export default function App() {
           </section>
         )}
 
+        {page === 'liabilities' && (
+          <>
+            <DueNotice
+              rows={snap?.liabilities ?? []}
+              onPay={
+                canEdit
+                  ? (l) =>
+                      setModal({
+                        kind: 'repayment',
+                        preset: { liabilityId: l.id, amount: l.due.suggested ?? 0 },
+                      })
+                  : undefined
+              }
+            />
+
+            <section className="glass panel">
+              <div className="panel-head">
+                <h2>負債帳戶</h2>
+                <span className="sub">
+                  合計 {money(totals?.liabilities ?? 0)}
+                  {totals ? ` · 淨資產 ${money(totals.netWorth)}` : ''}
+                </span>
+                <span className="grow" />
+                {canEdit && (
+                  <button
+                    className="btn primary"
+                    onClick={() => setModal({ kind: 'liability', row: null })}
+                  >
+                    ＋ 新增負債
+                  </button>
+                )}
+              </div>
+              <LiabilityTable
+                rows={snap?.liabilities ?? []}
+                cash={snap?.cash ?? []}
+                onEdit={canEdit ? (row) => setModal({ kind: 'liability', row }) : undefined}
+                onDelete={
+                  canEdit
+                    ? (row) =>
+                        ask(
+                          '刪除負債',
+                          `確定要刪除「${row.institution}」嗎？\n\n既有的還款紀錄會保留。`,
+                          async () => {
+                            try {
+                              apply(await api.deleteLiability(row.id, snap?.version));
+                            } catch (e) {
+                              if (await handleConflict(e)) return;
+                              throw e;
+                            }
+                          },
+                        )
+                    : undefined
+                }
+              />
+            </section>
+
+            <section className="glass panel" style={{ marginTop: 16 }}>
+              <div className="panel-head">
+                <h2>還款紀錄</h2>
+                <span className="sub">
+                  {repayList ? `${repayList.summary.count} 筆` : '手動記錄'}
+                </span>
+                <span className="grow" />
+                {canEdit && (
+                  <button
+                    className="btn primary"
+                    onClick={() => setModal({ kind: 'repayment', row: null })}
+                  >
+                    ＋ 記一筆還款
+                  </button>
+                )}
+              </div>
+              {repayNotice && <div className="notice info">{repayNotice}</div>}
+              {repayErr && <div className="notice err">{repayErr}</div>}
+              <RepaymentTable
+                rows={repayList?.repayments ?? []}
+                onEdit={canEdit ? (row) => setModal({ kind: 'repayment', row }) : undefined}
+                onDelete={
+                  canEdit
+                    ? (row) =>
+                        ask(
+                          '刪除還款紀錄',
+                          `確定刪除 ${row.date}「${row.liabilityName} ${money(row.amount)} ${row.currency}」？\n\n現金餘額與負債餘額都不會跟著還原。`,
+                          async () => {
+                            try {
+                              await api.deleteRepayment(row.id);
+                              setRepayNotice('');
+                              await pullRepay();
+                              await pull();
+                            } catch (e) {
+                              if (await handleConflict(e)) return;
+                              throw e;
+                            }
+                          },
+                        )
+                    : undefined
+                }
+              />
+            </section>
+          </>
+        )}
+
         {page === 'targets' && snap && (
           <>
             <RebalancePanel
@@ -794,6 +931,53 @@ export default function App() {
               apply(next);
               setFxNotice(modal.row?.id ? '已更新換匯紀錄。' : '已記錄換匯／轉帳，現金餘額已更新。');
               await pullFx();
+              setModal(null);
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal?.kind === 'liability' && (
+        <LiabilityModal
+          row={modal.row ?? null}
+          cash={snap?.cash ?? []}
+          rates={snap?.fx.rates ?? { TWD: 1 }}
+          onClose={() => setModal(null)}
+          onSave={async (payload) => {
+            try {
+              const next = modal.row?.id
+                ? await api.updateLiability(modal.row.id, payload, snap?.version)
+                : await api.createLiability(payload, snap?.version);
+              apply(next);
+              setModal(null);
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal?.kind === 'repayment' && (
+        <RepaymentModal
+          liabilities={snap?.liabilities ?? []}
+          cash={snap?.cash ?? []}
+          editing={modal.row}
+          preset={modal.preset}
+          onClose={() => setModal(null)}
+          onSave={async (payload) => {
+            try {
+              const next = modal.row?.id
+                ? await api.updateRepayment(modal.row.id, payload, snap?.version)
+                : await api.createRepayment(payload, snap?.version);
+              apply(next);
+              setRepayNotice(
+                modal.row?.id ? '已更新還款紀錄。' : '已記錄還款，現金與負債餘額已更新。',
+              );
+              await pullRepay();
               setModal(null);
             } catch (e) {
               if (await handleConflict(e)) return;
