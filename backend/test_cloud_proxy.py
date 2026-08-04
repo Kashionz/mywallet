@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -576,6 +577,157 @@ class SyncApplyCloudTest(unittest.TestCase):
         data = portfolio.load()
         self.assertEqual(data["stocks"], [])
         self.assertEqual(data["version"], 3)
+
+
+class LiabilityEndpointTest(unittest.TestCase):
+    """負債／還款端點的本機（cloud.enabled=false）路徑。
+
+    直接呼叫端點函式 —— 走的是跟 HTTP 請求完全同一份程式碼，只是省掉路由層。
+    行情與匯率 mock 掉，`portfolio.compute()` 與 `attach_due()` 都是真的。
+    """
+
+    def setUp(self) -> None:
+        import dataclasses
+
+        import liabilities
+
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self._pf, self._bk = portfolio.DATA_PATH, portfolio.BACKUP_DIR
+        self._rp = liabilities.DATA_PATH
+        self._cfg = main.CFG
+        portfolio.DATA_PATH = root / "portfolio.json"
+        portfolio.BACKUP_DIR = root / "backups"
+        liabilities.DATA_PATH = root / "repayments.jsonl"
+        portfolio.save(
+            {
+                "version": 1,
+                "stocks": [],
+                "cash": [
+                    {"id": "c1", "institution": "台銀", "currency": "TWD", "amount": 50000.0},
+                    {"id": "c2", "institution": "國泰", "currency": "JPY", "amount": 90000.0},
+                ],
+                "liabilities": [],
+                "targets": {"stock": 70, "cash": 30},
+            }
+        )
+        main.CFG = dataclasses.replace(main.CFG, cloud_enabled=False)
+
+        self._patches = [
+            mock.patch.object(main.HUB, "quotes", return_value={}),
+            mock.patch.object(
+                main,
+                "_rates",
+                return_value={
+                    "rates": {"TWD": 1.0, "JPY": 0.21},
+                    "source": "fallback",
+                    "updatedAt": 0,
+                },
+            ),
+            mock.patch.object(
+                main.HUB,
+                "status",
+                return_value={"activeProvider": None, "providers": []},
+            ),
+        ]
+        for p in self._patches:
+            p.start()
+
+    def tearDown(self) -> None:
+        import liabilities
+
+        for p in self._patches:
+            p.stop()
+        main.CFG = self._cfg
+        portfolio.DATA_PATH, portfolio.BACKUP_DIR = self._pf, self._bk
+        liabilities.DATA_PATH = self._rp
+        self._tmp.cleanup()
+
+    def _card(self, **over):
+        body = {
+            "kind": "card",
+            "institution": "測試卡",
+            "currency": "TWD",
+            "balance": 8000,
+            "dueDay": 15,
+            "cashId": "c1",
+        }
+        body.update(over)
+        return body
+
+    def test_create_liability_returns_snapshot_with_due(self) -> None:
+        snap = main.create_liability(self._card())
+        self.assertEqual(len(snap["liabilities"]), 1)
+        row = snap["liabilities"][0]
+        self.assertTrue(row["due"]["tracked"])
+        self.assertEqual(snap["totals"]["liabilities"], 8000.0)
+        self.assertEqual(snap["totals"]["netWorth"], snap["totals"]["total"] - 8000.0)
+
+    def test_create_liability_rejects_blank_name(self) -> None:
+        with self.assertRaises(main.HTTPException) as ctx:
+            main.create_liability(self._card(institution="  "))
+        self.assertEqual(ctx.exception.status_code, 400)
+
+    def test_create_liability_rejects_currency_mismatch(self) -> None:
+        with self.assertRaises(main.HTTPException) as ctx:
+            main.create_liability(self._card(cashId="c2"))
+        self.assertEqual(ctx.exception.status_code, 400)
+
+    def test_update_unknown_liability_is_404(self) -> None:
+        with self.assertRaises(main.HTTPException) as ctx:
+            main.update_liability("lia-nope", self._card())
+        self.assertEqual(ctx.exception.status_code, 404)
+
+    def test_repayment_moves_cash_and_balance(self) -> None:
+        snap = main.create_liability(self._card())
+        lid = snap["liabilities"][0]["id"]
+
+        preview = main.preview_repayment({"liabilityId": lid, "cashId": "c1", "amount": 3000})
+        self.assertEqual(preview["balanceAfter"], 5000.0)
+        self.assertEqual(preview["warning"], "")
+
+        snap = main.create_repayment(
+            {"liabilityId": lid, "cashId": "c1", "amount": 3000, "date": "2026-08-15"}
+        )
+        self.assertEqual(snap["repaymentResult"]["repayment"]["principal"], 3000.0)
+        self.assertEqual(snap["liabilities"][0]["balance"], 5000.0)
+        cash = {c["id"]: c for c in snap["cash"]}
+        self.assertEqual(cash["c1"]["amount"], 47000.0)
+        self.assertEqual(main.list_repayments()["summary"]["count"], 1)
+
+    def test_repayment_over_balance_is_400(self) -> None:
+        lid = main.create_liability(self._card())["liabilities"][0]["id"]
+        with self.assertRaises(main.HTTPException) as ctx:
+            main.create_repayment({"liabilityId": lid, "cashId": "c1", "amount": 9000})
+        self.assertEqual(ctx.exception.status_code, 400)
+
+    def test_delete_repayment_restores_nothing(self) -> None:
+        lid = main.create_liability(self._card())["liabilities"][0]["id"]
+        snap = main.create_repayment(
+            {"liabilityId": lid, "cashId": "c1", "amount": 3000, "date": "2026-08-15"}
+        )
+        rid = snap["repaymentResult"]["repayment"]["id"]
+        main.remove_repayment(rid)
+        data = portfolio.load()
+        self.assertEqual(data["cash"][0]["amount"], 47000.0)
+        self.assertEqual(data["liabilities"][0]["balance"], 5000.0)
+
+    def test_delete_liability_keeps_repayments(self) -> None:
+        lid = main.create_liability(self._card())["liabilities"][0]["id"]
+        main.create_repayment(
+            {"liabilityId": lid, "cashId": "c1", "amount": 3000, "date": "2026-08-15"}
+        )
+        snap = main.delete_liability(lid)
+        self.assertEqual(snap["liabilities"], [])
+        self.assertEqual(main.list_repayments()["summary"]["count"], 1)
+
+    def test_paid_liability_is_not_pending(self) -> None:
+        lid = main.create_liability(self._card())["liabilities"][0]["id"]
+        snap = main.create_repayment(
+            {"liabilityId": lid, "cashId": "c1", "amount": 8000, "date": date.today().isoformat()}
+        )
+        due = snap["liabilities"][0]["due"]
+        self.assertFalse(due["pending"])
 
 
 if __name__ == "__main__":

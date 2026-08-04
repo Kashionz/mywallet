@@ -16,6 +16,7 @@ import json
 import sys
 import threading
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Any
 
 from fastapi import Body, FastAPI, HTTPException
@@ -24,6 +25,8 @@ from fastapi.middleware.cors import CORSMiddleware
 import brokers
 import fx
 import history
+import liabilities
+import liability_logic
 import portfolio
 import settings
 import sync
@@ -342,6 +345,11 @@ def _snapshot() -> dict[str, Any]:
         rate_info["rates"],
         fee_discount=CFG.fee_discount,
         min_fee=CFG.min_fee,
+    )
+    # 待繳判定掛在這一層而不是 compute() 裡 —— portfolio.py 不 import
+    # liability_logic（依賴單向），而且 compute() 拿不到還款流水帳。
+    result["liabilities"] = liability_logic.attach_due(
+        result.get("liabilities") or [], liabilities.rows(), date.today()
     )
     result["fx"] = rate_info
     result["fees"] = {"discount": CFG.fee_discount, "minFee": CFG.min_fee}
@@ -880,6 +888,163 @@ def delete_cash(cash_id: str, body: dict[str, Any] | None = Body(None)) -> dict[
         lambda d: d.__setitem__("cash", [c for c in d["cash"] if c.get("id") != cash_id])
     )
     return _snapshot()
+
+
+# --------------------------------------------------------------------------
+# 負債（貸款／信用卡）
+# --------------------------------------------------------------------------
+#
+# 負債**不進 total** —— 總資產仍是股票 + 現金，負債另算 totals.netWorth。
+# 還款是記帳：扣現金、減負債餘額，不會對任何金融機構送出指令。
+
+
+def _check_cash_link(item: dict[str, Any]) -> None:
+    """扣款帳戶幣別必須等於負債幣別。**設定當下就擋**，不要等到記還款才失敗。"""
+    try:
+        liability_logic.check_cash_link(portfolio.load(), item)
+    except liability_logic.LiabilityError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/liabilities")
+def create_liability(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        payload = {**body, "version": _resolve_write_version(body)}
+        cloud_res = _cloud_write("/api/liabilities", "POST", payload)
+        return _snapshot_after_cloud(cloud_res)
+
+    item = portfolio.normalize_liability(body)
+    if not item["institution"]:
+        raise HTTPException(status_code=400, detail="負債名稱不可空白")
+    _check_cash_link(item)
+    portfolio.mutate(lambda d: d.setdefault("liabilities", []).append(item))
+    return _snapshot()
+
+
+@app.put("/api/liabilities/{liability_id}")
+def update_liability(liability_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        payload = {**body, "version": _resolve_write_version(body)}
+        cloud_res = _cloud_write(f"/api/liabilities/{liability_id}", "PUT", payload)
+        return _snapshot_after_cloud(cloud_res)
+
+    item = portfolio.normalize_liability(body, existing_id=liability_id)
+    if not item["institution"]:
+        raise HTTPException(status_code=400, detail="負債名稱不可空白")
+    _check_cash_link(item)
+    found = {"hit": False}
+
+    def apply(d: dict[str, Any]) -> None:
+        rows = d.setdefault("liabilities", [])
+        for i, l in enumerate(rows):
+            if l.get("id") == liability_id:
+                rows[i] = item
+                found["hit"] = True
+                return
+
+    portfolio.mutate(apply)
+    if not found["hit"]:
+        raise HTTPException(status_code=404, detail="找不到該負債")
+    return _snapshot()
+
+
+@app.delete("/api/liabilities/{liability_id}")
+def delete_liability(
+    liability_id: str, body: dict[str, Any] | None = Body(None)
+) -> dict[str, Any]:
+    """刪負債**保留**既有還款紀錄 —— 紀錄有 liabilityName 快照，仍讀得懂。
+    與刪股票不刪交易紀錄一致。"""
+    if CFG.cloud_ready:
+        cloud_res = _cloud_write(
+            f"/api/liabilities/{liability_id}",
+            "DELETE",
+            {"version": _resolve_write_version(body)},
+        )
+        return _snapshot_after_cloud(cloud_res)
+
+    portfolio.mutate(
+        lambda d: d.__setitem__(
+            "liabilities",
+            [l for l in (d.get("liabilities") or []) if l.get("id") != liability_id],
+        )
+    )
+    return _snapshot()
+
+
+# --------------------------------------------------------------------------
+# 還款紀錄
+# --------------------------------------------------------------------------
+
+
+@app.get("/api/liabilities")
+def list_repayments(limit: int = 0) -> dict[str, Any]:
+    return liabilities.load(limit=limit)
+
+
+@app.post("/api/repayments/preview")
+def preview_repayment(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        return liabilities.preview(body)
+    except liabilities.LiabilityError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/repayments")
+def create_repayment(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        payload = {**body, "version": _resolve_write_version(body)}
+        cloud_res = _cloud_write("/api/repayments", "POST", payload)
+        result = cloud_res.get("repaymentResult")
+        snapshot = _snapshot_after_cloud(cloud_res)
+        if result is not None:
+            snapshot["repaymentResult"] = result
+        return snapshot
+    try:
+        outcome = liabilities.record(body)
+    except liabilities.LiabilityError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    snapshot = _snapshot()
+    snapshot["repaymentResult"] = outcome
+    return snapshot
+
+
+@app.put("/api/repayments/{repayment_id}")
+def edit_repayment(repayment_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        payload = {**body, "version": _resolve_write_version(body)}
+        cloud_res = _cloud_write(f"/api/repayments/{repayment_id}", "PUT", payload)
+        result = cloud_res.get("repaymentResult")
+        snapshot = _snapshot_after_cloud(cloud_res)
+        if result is not None:
+            snapshot["repaymentResult"] = result
+        return snapshot
+    try:
+        outcome = liabilities.update(repayment_id, body)
+    except liabilities.LiabilityError as exc:
+        code = 404 if "找不到" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    snapshot = _snapshot()
+    snapshot["repaymentResult"] = outcome
+    return snapshot
+
+
+@app.delete("/api/repayments/{repayment_id}")
+def remove_repayment(repayment_id: str) -> dict[str, Any]:
+    if CFG.cloud_ready:
+        cloud_res = _cloud_write(f"/api/repayments/{repayment_id}", "DELETE", None)
+        try:
+            AGENT.pull_now()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[mywallet] 刪還款後 pull 失敗：{exc}")
+            try:
+                liabilities.delete(repayment_id)
+            except liabilities.LiabilityError:
+                pass
+        return cloud_res if cloud_res else {"ok": True, "removed": repayment_id}
+    try:
+        return liabilities.delete(repayment_id)
+    except liabilities.LiabilityError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 # --------------------------------------------------------------------------
