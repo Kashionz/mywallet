@@ -1015,11 +1015,11 @@ button {
   color: #a15c00;
 }
 
-/* 負債種類：信用卡 vs 貸款，色＋圖示區分（中性色，不用漲跌紅綠） */
+/* 負債種類：信用卡 vs 貸款，以色區分（中性色，不用漲跌紅綠；不加圖示） */
 .kind-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
   font-weight: 600;
   letter-spacing: 0.15px;
   white-space: nowrap;
@@ -1029,26 +1029,14 @@ button {
 
 .kind-badge.kind-sm {
   font-size: 11px;
-  padding: 3px 8px 3px 6px;
+  padding: 3px 9px;
   border-radius: 7px;
 }
 
 .kind-badge.kind-md {
   font-size: 12.5px;
-  padding: 7px 12px 7px 10px;
+  padding: 9px 14px;
   border-radius: 10px;
-}
-
-.kind-badge .kind-ico {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  opacity: 0.92;
-}
-
-.kind-badge.kind-md .kind-ico {
-  width: 16px;
-  height: 16px;
 }
 
 /* 信用卡：紫調（與 accent-2 家族） */
