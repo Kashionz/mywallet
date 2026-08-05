@@ -25,12 +25,13 @@ from starlette.middleware.sessions import SessionMiddleware
 import brokers  # /srv/shared/brokers.py，與本機同一份
 import fx_logic  # /srv/shared/fx_logic.py
 import trade_logic  # /srv/shared/trade_logic.py，與本機同一份
+import dividend_logic  # /srv/shared/dividend_logic.py
 
 from . import agent_auth, agent_store, auth, db
 from . import fx_store
 from . import liability_store
 from . import snapshot as snapshot_api
-from . import trade_store, write_store
+from . import dividend_store, trade_store, write_store
 from .config import Settings, get_settings
 from .models import User
 
@@ -262,6 +263,59 @@ async def remove_trade(
     try:
         return await trade_store.delete(session, user.id, trade_id)
     except trade_store.TradeNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+# ── 已領股息 ────────────────────────────────────────────────────────────
+
+
+@app.get("/api/dividends")
+async def list_dividends(
+    limit: int = 0,
+    symbol: str = "",
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    return await dividend_store.load(session, user.id, limit=limit, symbol=symbol)
+
+
+@app.post("/api/dividends/preview")
+async def preview_dividend(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await dividend_store.preview(session, user.id, body)
+    except dividend_logic.DividendError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.post("/api/dividends")
+async def create_dividend(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await dividend_store.record(session, user.id, body)
+    except dividend_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except dividend_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except dividend_logic.DividendError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.delete("/api/dividends/{dividend_id}")
+async def remove_dividend(
+    dividend_id: str,
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await dividend_store.delete(session, user.id, dividend_id)
+    except dividend_store.DividendNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 

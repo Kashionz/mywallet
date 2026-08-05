@@ -308,6 +308,15 @@ class CloudAgent:
             raise RuntimeError("雲端 portfolio 的 repayments 必須是陣列")
         liabilities.replace_all(repay_rows)
 
+        import dividends as div_mod
+
+        div_rows = body.get("dividends")
+        if div_rows is None:
+            div_rows = []
+        if not isinstance(div_rows, list):
+            raise RuntimeError("雲端 portfolio 的 dividends 必須是陣列")
+        div_mod.replace_all(div_rows)
+
         META_PATH.parent.mkdir(parents=True, exist_ok=True)
         tmp = META_PATH.with_suffix(".json.tmp")
         tmp.write_text(

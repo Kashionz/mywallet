@@ -645,11 +645,13 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         .all()
     )
     trades_payload = await trade_store.load(session, user_id)
+    from . import dividend_store as dividend_store_mod
     from . import fx_store as fx_store_mod
     from . import liability_store as liability_store_mod
 
     fx_payload = await fx_store_mod.load(session, user_id)
     repay_payload = await liability_store_mod.load(session, user_id)
+    div_payload = await dividend_store_mod.load(session, user_id)
 
     liabilities = (
         (
@@ -717,6 +719,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         "trades": trades_payload["trades"],
         "fxTransfers": fx_payload["transfers"],
         "repayments": repay_payload["repayments"],
+        "dividends": div_payload["dividends"],
         # 歷史只回摘要 —— 兩千筆逐筆比對沒有意義，日期集合對得起來就夠了
         "history": {
             "count": len(dates),
@@ -744,4 +747,5 @@ async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str
         "trades": raw["trades"],
         "fxTransfers": raw.get("fxTransfers") or [],
         "repayments": raw.get("repayments") or [],
+        "dividends": raw.get("dividends") or [],
     }

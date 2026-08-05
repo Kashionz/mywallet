@@ -14,6 +14,8 @@ import type {
   FxTransfersResponse,
   RepaymentPreview,
   RepaymentsResponse,
+  DividendPreview,
+  DividendsResponse,
 } from './types';
 
 const FALLBACK_BASE = 'http://127.0.0.1:8756';
@@ -217,6 +219,20 @@ export const api = {
     request<Snapshot>(`/api/trades/${id}`, json(withVersion({ ...t }, version), 'PUT')),
   deleteTrade: (id: string) =>
     request<{ ok: boolean }>(`/api/trades/${id}`, { method: 'DELETE' }),
+
+  /**
+   * 已領股息。記一筆會加現金與 stock.dividends；delete **不**還原。
+   */
+  dividends: (limit = 0, symbol = '') =>
+    request<DividendsResponse>(
+      `/api/dividends?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`,
+    ),
+  previewDividend: (d: Record<string, unknown>) =>
+    request<DividendPreview>('/api/dividends/preview', json(d, 'POST')),
+  createDividend: (d: Record<string, unknown>, version?: number) =>
+    request<Snapshot>('/api/dividends', json(withVersion({ ...d }, version), 'POST')),
+  deleteDividend: (id: string) =>
+    request<{ ok: boolean }>(`/api/dividends/${id}`, { method: 'DELETE' }),
 
   /**
    * 換匯／轉帳。會改現金帳戶餘額；delete **不**還原。

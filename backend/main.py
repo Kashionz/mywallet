@@ -32,6 +32,7 @@ import settings
 import sync
 import fx_transfers
 import trades
+import dividends
 from cloud_agent import AGENT, META_PATH
 from fubon_client import resolve_cert_path
 from market_data import MarketDataHub
@@ -1231,6 +1232,67 @@ def remove_trade(trade_id: str) -> dict[str, Any]:
     try:
         return trades.delete(trade_id)
     except trades.TradeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+# --------------------------------------------------------------------------
+# 已領股息
+# --------------------------------------------------------------------------
+
+
+@app.get("/api/dividends")
+def list_dividends(limit: int = 0, symbol: str = "") -> dict[str, Any]:
+    return dividends.load(limit=limit, symbol=symbol)
+
+
+@app.post("/api/dividends/preview")
+def preview_dividend(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        return dividends.preview(body)
+    except dividends.DividendError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/dividends")
+def create_dividend(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """記一筆已領股息：加現金、加該檔 stock.dividends。"""
+    if CFG.cloud_ready:
+        payload = {**body, "version": _resolve_write_version(body)}
+        cloud_res = _cloud_write("/api/dividends", "POST", payload)
+        div_result = cloud_res.get("dividendResult")
+        snapshot = _snapshot_after_cloud(cloud_res)
+        if div_result is not None:
+            snapshot["dividendResult"] = div_result
+        return snapshot
+
+    try:
+        outcome = dividends.record(body)
+    except dividends.DividendError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    snapshot = _snapshot()
+    snapshot["dividendResult"] = outcome
+    return snapshot
+
+
+@app.delete("/api/dividends/{dividend_id}")
+def remove_dividend(dividend_id: str) -> dict[str, Any]:
+    """只刪流水，不還原現金與累計已領股利。"""
+    if CFG.cloud_ready:
+        cloud_res = _cloud_write(f"/api/dividends/{dividend_id}", "DELETE", None)
+        try:
+            AGENT.pull_now()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[mywallet] 刪股息後 pull 失敗：{exc}")
+            try:
+                dividends.delete(dividend_id)
+            except dividends.DividendError:
+                pass
+        return cloud_res if cloud_res else {"ok": True, "removed": dividend_id}
+
+    try:
+        return dividends.delete(dividend_id)
+    except dividends.DividendError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, AuthError, ConflictError } from './api';
 import type {
   CashRow,
+  Dividend,
+  DividendsResponse,
   FxTransfer,
   FxTransfersResponse,
   Liability,
@@ -42,6 +44,8 @@ import LiabilityTable from './components/LiabilityTable';
 import LiabilityModal from './components/LiabilityModal';
 import RepaymentTable from './components/RepaymentTable';
 import RepaymentModal from './components/RepaymentModal';
+import DividendModal from './components/DividendModal';
+import DividendsTable from './components/DividendsTable';
 import PageTransition from './components/PageTransition';
 import MotionPanel from './components/MotionPanel';
 
@@ -52,6 +56,7 @@ type Pending =
   | { kind: 'targets' }
   | { kind: 'sync' }
   | { kind: 'trade'; row?: Trade | null }
+  | { kind: 'dividend'; stockId?: string }
   | { kind: 'fx'; row?: FxTransfer | null }
   | { kind: 'liability'; row?: Liability | null }
   | {
@@ -87,6 +92,9 @@ export default function App() {
   const [repayList, setRepayList] = useState<RepaymentsResponse | null>(null);
   const [repayErr, setRepayErr] = useState('');
   const [repayNotice, setRepayNotice] = useState('');
+  const [divList, setDivList] = useState<DividendsResponse | null>(null);
+  const [divErr, setDivErr] = useState('');
+  const [divNotice, setDivNotice] = useState('');
 
   // pull 是 useCallback([])，closure 裡的 snap 會是舊的，所以用 ref 帶著
   const canBrokerRef = useRef(true);
@@ -173,6 +181,21 @@ export default function App() {
     }
   }, []);
 
+  const pullDiv = useCallback(async () => {
+    try {
+      setDivList(await api.dividends());
+      setDivErr('');
+    } catch (e) {
+      setDivList(null);
+      const msg = e instanceof ApiError ? e.message : '讀取股息紀錄失敗';
+      setDivErr(
+        /not found/i.test(msg)
+          ? '股息 API 不存在。請用 npm run app:fresh 重啟本機後端。'
+          : msg,
+      );
+    }
+  }, []);
+
   // 首次載入 + 依後端設定的秒數輪詢
   useEffect(() => {
     void pull();
@@ -199,6 +222,9 @@ export default function App() {
   useEffect(() => {
     if (page === 'liabilities' && hasSnap) void pullRepay();
   }, [page, pullRepay, hasSnap]);
+  useEffect(() => {
+    if (page === 'stocks' && hasSnap) void pullDiv();
+  }, [page, pullDiv, hasSnap]);
 
   const goto = (next: Page) => {
     setPage(next);
@@ -489,6 +515,11 @@ export default function App() {
                 </button>
               )}
               {canEdit && (
+                <button className="btn" onClick={() => setModal({ kind: 'dividend' })}>
+                  ＋ 記一筆股息
+                </button>
+              )}
+              {canEdit && (
                 <button
                   className="btn primary"
                   onClick={() => setModal({ kind: 'stock', row: null })}
@@ -527,6 +558,48 @@ export default function App() {
                 未實現損益會顯示為 0。
               </div>
             )}
+          </MotionPanel>
+        )}
+
+        {page === 'stocks' && (
+          <MotionPanel className="glass panel" style={{ marginTop: 16 }} index={2}>
+            <div className="panel-head">
+              <h2>已領股息</h2>
+              <span className="sub">
+                {divList
+                  ? `${divList.summary.count} 筆 · 合計 ${money(divList.summary.totalAmount)}`
+                  : '—'}
+              </span>
+              <span className="grow" />
+              {canEdit && (
+                <button className="btn" onClick={() => setModal({ kind: 'dividend' })}>
+                  ＋ 記一筆
+                </button>
+              )}
+            </div>
+            {divNotice && (
+              <div className="notice ok" style={{ marginBottom: 12 }}>
+                {divNotice}
+              </div>
+            )}
+            {divErr && <div className="notice err">{divErr}</div>}
+            <DividendsTable
+              rows={divList?.dividends ?? []}
+              onDelete={
+                canEdit
+                  ? (row: Dividend) =>
+                      ask(
+                        '刪除股息紀錄',
+                        `確定刪除 ${row.date}「${row.name} ${money(row.amount)}」？\n\n現金餘額與該檔累計已領股利都不會還原。`,
+                        async () => {
+                          await api.deleteDividend(row.id);
+                          setDivNotice('已刪除紀錄（現金與累計已領股利未還原）。');
+                          await pullDiv();
+                        },
+                      )
+                  : undefined
+              }
+            />
           </MotionPanel>
         )}
 
@@ -1014,6 +1087,27 @@ export default function App() {
                 modal.row?.id ? '已更新還款紀錄。' : '已記錄還款，現金與負債餘額已更新。',
               );
               await pullRepay();
+              setModal(null);
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal?.kind === 'dividend' && (
+        <DividendModal
+          stocks={snap?.stocks ?? []}
+          cash={snap?.cash ?? []}
+          presetStockId={modal.stockId}
+          onClose={() => setModal(null)}
+          onSave={async (payload) => {
+            try {
+              const next = await api.createDividend(payload, snap?.version);
+              apply(next);
+              setDivNotice('已記錄股息，現金與該檔已領股利已更新。');
+              await pullDiv();
               setModal(null);
             } catch (e) {
               if (await handleConflict(e)) return;
