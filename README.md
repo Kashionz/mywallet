@@ -347,8 +347,12 @@ Get-NetTCPConnection -LocalPort 8756 -State Listen | ForEach-Object { Stop-Proce
 ```
 mywallet/
 ├── src/                      React 前端
-│   ├── App.tsx               分頁切換、輪詢、對話框調度
+│   ├── App.tsx               外殼：輪詢、橫幅、分頁切換、modal 掛載
+│   ├── pages/                每個分頁自己的畫面與狀態
+│   ├── hooks/useLedger.ts    四本流水帳共用的載入邏輯
+│   ├── components/ModalHost.tsx  所有 modal 的掛載點
 │   ├── api.ts                後端 REST 客戶端
+│   ├── remoteSync.ts         遠端請本機同步（指令佇列的前端側）
 │   ├── brokers.ts            券商代碼→名稱（走後端 /api/brokers，模組層快取）
 │   ├── theme.ts              六套主題色系
 │   ├── prefs.ts              localStorage 偏好（分頁、收合、含息）
@@ -363,15 +367,24 @@ mywallet/
 │       ├── CashTable.tsx / RebalancePanel.tsx
 │       └── Modal.tsx 等      Radix Dialog 封裝
 ├── src-tauri/                Tauri 殼層：拉起後端、系統匣、開機自啟
+├── scripts/
+│   └── check-build-context.sh   Docker build context 的體積與機密驗證
+├── .github/workflows/ci.yml     typecheck ＋ 兩套測試 ＋ context 驗證
 ├── docs/
 │   ├── cloud-sync-design.md              雲端同步與 Google 登入
 │   ├── cloud-stage-2-4-plan.md           唯讀＋agent 階段決策
 │   └── superpowers/specs/…cloud-trades-sot-design.md  交易／持倉 SoT
-├── cloud/                    雲端服務（程式完成、待部署，見下方）
+├── cloud/                    雲端服務（已上線，見下方）
+│   └── app/
+│       ├── schema.py         schema 版本號與版本紀錄
+│       └── job_store.py      券商同步的指令佇列
 └── backend/
-    ├── main.py               FastAPI 路由（cloud 開時 proxy 寫入）
+    ├── main.py               只建 app 與掛 router
+    ├── runtime.py            設定、券商連線、雲端 proxy、snapshot 組裝
+    ├── routers/              端點（system / providers / stocks / cash / debt / ledger）
+    ├── jobs.py               執行從雲端領回來的指令
     ├── settings.py           config.ini 讀寫
-    ├── market_data.py        行情調度（富邦優先、永豐備援、自動重連）
+    ├── market_data.py        行情調度（永豐優先、富邦備援、自動重連）
     ├── fubon_client.py       富邦 Neo 封裝
     ├── sinopac_client.py     永豐 Shioaji 封裝、批次 snapshots、流量保護
     ├── yuanta_client.py      元大：呼叫下面那支 worker
@@ -382,53 +395,118 @@ mywallet/
     ├── fees.py               手續費與證交稅（與雲端共用）
     ├── trade_logic.py        記帳純函式（與雲端共用，無 I/O）
     ├── trades.py             交易紀錄適配器（JSONL 或 proxy 雲端）
-    ├── cloud_agent.py        推行情／拉 portfolio 快取
+    ├── cloud_agent.py        推行情／拉快取／領指令
     ├── history.py            每日淨值（JSONL）
     ├── fx.py                 匯率
     ├── tools/cloud_migrate.py      持倉＋交易遷移 CLI
+    ├── tools/verify_endpoints.py   端點冒煙測試（真的起服務打 HTTP）
     ├── tools/sinopac_api_test.py   永豐 API 測試流程 CLI
     └── test_*.py             單元測試
 ```
 
 ### 測試
 
+推上 GitHub 會自動跑（`.github/workflows/ci.yml`）。本機要跑的話：
+
 ```bat
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent -v
 npm run typecheck
-cd cloud && .venv\Scripts\python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes -v
+
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers -v
+cd backend && python tools/verify_endpoints.py
+
+cd cloud && .venv\Scripts\python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ```
+
+`verify_endpoints.py` 會**真的起一個服務、用 HTTP 打完所有端點**（沙盒設定，
+不連券商、不動你的資料）。單元測試直接呼叫 handler 函式，繞過了路由註冊 ——
+「某個端點沒掛上」只有真的發請求才抓得到。
 
 想深入改程式的話，`CLAUDE.md` 有架構決策、不變條件與踩過的坑。
 
 ---
 
-## 八、雲端同步（程式完成，待部署驗證）
+## 八、雲端同步（已上線）
 
 為了能從另一台電腦查看與**管理**，`cloud/` 是一個獨立的 FastAPI + Postgres 服務，用 Google 帳號登入。
 部署步驟見 [`cloud/README.md`](cloud/README.md)；設計見 [`docs/cloud-sync-design.md`](docs/cloud-sync-design.md)；
 交易與持倉 SoT 規格見 [`docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`](docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md)。
 
-**程式狀態（尚未假設已上線 Fly）**：
-
 | 能力 | 狀態 |
 |---|---|
-| Google 登入、email 白名單 | 已實作 |
-| 持倉／現金／目標／交易在 Postgres（雲端 SoT） | 已實作 |
-| 遠端瀏覽器記帳（買進／賣出記錄、試算、刪除紀錄） | 已實作（會同步扣加持倉） |
-| 遠端改持股／現金／目標；寫入帶 `version`，衝突 409 | 已實作 |
-| 本機 `cloud.enabled=true` 時寫入代理到雲端；agent 拉快取 | 已實作 |
-| 遠端觸發券商同步的指令佇列（階段 6） | **未做** |
-| 正式環境部署與資料遷移演練 | **待 ops**（見 `cloud/README.md`） |
+| Google 登入、email 白名單 | 已上線 |
+| 持倉／現金／目標／交易／負債在 Postgres（雲端 SoT） | 已上線 |
+| 遠端瀏覽器記帳（買賣、股息、換匯、還款、試算、刪除） | 已上線（會同步扣加持倉與現金） |
+| 遠端改持股／現金／目標／負債；寫入帶 `version`，衝突 409 | 已上線 |
+| 本機 `cloud.enabled=true` 時寫入代理到雲端；agent 拉快取 | 已上線 |
+| 遠端請本機做券商同步（指令佇列） | 已實作，**要部署新版雲端才會出現** |
 
-`[cloud] enabled = false`（預設）時行為與純本機一致：JSON 仍是 SoT，完全不碰雲端。
+`[cloud] enabled = false` 時行為與純本機一致：JSON 仍是 SoT，完全不碰雲端。
+出事時這就是退路，見下面「出事怎麼退回本機」。
 
 兩條不會改變的原則：
 
 > **憑證與密碼永遠不離開你自己那台電腦。** 雲端服務不安裝任何券商 SDK，
 > `config.ini` 與 `.pfx` 都不同步、不上傳。
 
-> **券商連線只能從持有憑證的機器發出。** 行情與庫存同步仍在本機；遠端指令佇列
-> （按一下「同步」由本機執行）尚未實作 —— 目前遠端可以改數字與記帳，但不能遠端觸發券商 API。
+> **券商連線只能從持有憑證的機器發出。** 遠端的「請本機同步」是**下指令**：
+> 雲端存一筆 job，本機 agent 每 30 秒領一次、用本地憑證執行、把結果寫回來。
+> 佇列搬的是意圖，不是憑證。**遠端沒有移除持倉的路徑** —— 移除是唯一會讓
+> 股數變少的操作，只能在那台電腦上做。
+
+### 部署
+
+Build context 是 **repo 根目錄**（`Dockerfile` 要 `COPY` `backend/` 底下的共用計算模組），
+所以指令要在 repo 根執行，最後那個 `.` 不能省：
+
+```bash
+fly deploy --config cloud/fly.toml .
+```
+
+部署前先確認 build context 沒有帶到機密（`.gitignore` 擋不住 Docker，只有 `.dockerignore` 會）：
+
+```bash
+./scripts/check-build-context.sh      # 體積上限、禁入清單、必要共用模組
+```
+
+### `fly secrets` 清單
+
+少任何一項服務會**拒絕啟動**（而不是半殘地跑起來）：
+
+| 變數 | 用途 |
+|---|---|
+| `DATABASE_URL` | Postgres 連線字串 |
+| `SESSION_SECRET` | session cookie 的簽章金鑰 |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth |
+| `ALLOWED_EMAIL` | 白名單，只有這個 email 登得進來 |
+| `AGENT_TOKEN_HASH` | 本機 `agent_token` 的 SHA-256（**存 hash，不存 token**） |
+| `BASE_URL` | 對外網址，OAuth 導回用 |
+
+### 部署後怎麼確認
+
+```bash
+curl https://<你的網域>/api/health      # {"ok":true,...,"schemaVersion":N}
+curl https://<你的網域>/api/health/db   # {"ok":true}
+```
+
+`schemaVersion` 是雲端與本機的版本協商用的。**本機那一側查這裡**：
+設定 → 雲端同步，會顯示「雲端 N ／ 本機需要 M」。雲端落後時 App 上會跳一條
+紅色橫幅講出要跑哪個部署指令 —— 不會再像以前那樣安靜地把欄位丟掉。
+
+agent 心跳正不正常也在同一個面板：「最後一次成功推送」應該在一分鐘內
+（心跳每 30 秒一次）。連續失敗超過 30 分鐘設定圖示才會點紅點 —— 短暫抖動
+會自己重試，那顆燈幾乎不會亮，所以亮起來就一定要看。
+
+### 出事怎麼退回本機
+
+雲端掛了、資料看起來不對、或部署到一半，都可以直接退回：
+
+1. `backend/config.ini` 的 `[cloud] enabled = false`
+2. `npm run app:fresh`（Python 不會熱重載，一定要重啟後端）
+
+退回之後 `portfolio.json` / `trades.jsonl` 等本機 JSON 就變回 SoT。
+**那份快取是 agent 每 30 秒從雲端拉下來的**，所以內容是最後一次成功同步的
+狀態，不會是空的。之後在本機做的改動要再同步回雲端的話，用
+`python tools/cloud_migrate.py --push`（依 id upsert，重跑安全）。
 
 ---
 

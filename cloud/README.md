@@ -6,18 +6,33 @@
 > **這個服務不碰券商，也不存任何憑證。** `requirements.txt` 裡不會出現任何券商
 > SDK —— 券商連線只能從持有憑證的那台電腦發出。這是刻意的限制，不要為了方便而放寬。
 
-**程式狀態：已實作、待部署驗證**（不要假設 Fly 上已有此 app）。
+**已部署上線。** 本機 `config.ini` 的 `[cloud] enabled = true`、`base_url` 指向自有網域。
 
 | 能力 | 狀態 |
 |---|---|
-| 身分（Google、email 白名單）、健康檢查 | 已實作 |
-| 持倉／現金／目標／交易（Postgres SoT） | 已實作 |
-| Snapshot 重算、agent 推 market／history、agent 拉 portfolio | 已實作 |
-| 遠端記帳與持股寫入（`version` 樂觀鎖、`capabilities.edit=true`） | 已實作 |
-| 遷移 `cloud_migrate.py`（含交易列 upsert，不 re-apply 持倉） | 已實作 |
-| 遠端觸發券商同步的指令佇列（階段 6） | **未做** |
+| 身分（Google、email 白名單）、健康檢查 | 已上線 |
+| 持倉／現金／目標／交易／負債（Postgres SoT） | 已上線 |
+| Snapshot 重算、agent 推 market／history、agent 拉 portfolio | 已上線 |
+| 遠端記帳與持股寫入（`version` 樂觀鎖、`capabilities.edit=true`） | 已上線 |
+| 遷移 `cloud_migrate.py`（含交易列 upsert，不 re-apply 持倉） | 已上線 |
+| 遠端請本機同步券商的指令佇列（階段 6） | 已實作，**要部署新版才會出現** |
 
 階段 2–4 決策見 [`../docs/cloud-stage-2-4-plan.md`](../docs/cloud-stage-2-4-plan.md)。
+
+## Schema 版本
+
+`app/schema.py` 的 `SCHEMA_VERSION` 是雲端與本機的版本協商：雲端在**每一個
+agent 端點**回報它，本機比對 `cloud_agent.REQUIRED_CLOUD_SCHEMA`，落後時在 UI
+上講出來。這是為了取代「發現欄位被丟掉之後在本機補一個 workaround」那個模式
+—— 已經發生過三次（`dueAckDate`、`termMonths`、舊映像對 POST 回 405）。
+
+部署後確認實際上線的是哪一版：
+
+```bash
+curl https://<你的網域>/api/health     # {"ok":true,...,"schemaVersion":N}
+```
+
+**加欄位或端點時記得 +1**，版本紀錄就寫在 `app/schema.py` 的 docstring 裡。
 
 ---
 
@@ -227,8 +242,14 @@ agent_token = <明文 token>
 
 重啟本機 App／後端：agent 會推行情、拉 portfolio 快取；本機寫入會 proxy 到雲端。
 
-**尚未部署時不要開 `enabled = true`。** Schema 由服務啟動時的 SQLAlchemy
-`create_all` 建立（含 `trade` 表）；沒有獨立 Alembic 步驟。
+Schema 由服務啟動時的 SQLAlchemy `create_all` 建立；沒有獨立 Alembic 步驟。
+**`create_all` 只會建還不存在的表，永遠不會 ALTER 已存在的表** —— 所以在
+`models.py` 加欄位時，`db.py` 的 `_ADDED_COLUMNS` 也要補一行，否則正式
+Postgres 上那一欄不存在，第一個 SELECT 就 `UndefinedColumn`（而測試每次重建
+SQLite，全綠）。
+
+出事要退回純本機的話：`enabled = false` ＋ `npm run app:fresh`。本機 JSON
+是 agent 每 30 秒拉下來的快取，不會是空的。細節見根目錄 `README.md` 第八章。
 
 首次建置仍須：`fly launch` / Postgres / secrets / Google OAuth / DNS 憑證 ——
 見上方「二、部署」。部署指令（repo 根）：

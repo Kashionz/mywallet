@@ -19,11 +19,37 @@ Tauri 殼層 (Rust)  ──spawn──▶  Python 後端 (FastAPI, 127.0.0.1:875
 - **`[cloud] enabled = false`（預設）**：沒有資料庫。持倉是 `backend/data/portfolio.json`，淨值歷史、交易紀錄、換匯、還款是 JSONL（含 `repayments.jsonl`），設定是 `config.ini` —— 本機 JSON 就是 SoT。
 - **`[cloud] enabled = true`**：Postgres 是持倉、交易、換匯、負債與還款的**唯一真實來源**；本機 `portfolio.json` / `trades.jsonl` / `repayments.jsonl` 等降級為離線快取。所有改持倉／記帳寫入**先打雲端**（帶 `version` 樂觀鎖），再刷新本地快取。
 
-另外有一個第四層 `cloud/`：獨立的 FastAPI + Postgres 服務，用 Google 帳號登入。**程式已實作**（身分、agent 推送／拉取、遷移、snapshot、遠端記帳與持股／現金／目標／負債寫入、`capabilities.edit=true`），但**尚未部署上線驗證** —— 不要假設 Fly 上已有這個 app。本機版在 `enabled=false` 時完全不依賴它。
+另外有一個第四層 `cloud/`：獨立的 FastAPI + Postgres 服務，用 Google 帳號登入。**已經部署上線**（`config.ini` 是 `enabled = true`、`base_url` 指向自有網域），身分、agent 推送／拉取、遷移、snapshot、遠端記帳與持股／現金／目標／負債寫入、`capabilities.edit=true` 都在跑。本機版在 `enabled=false` 時完全不依賴它。
+
+部署指令、`fly secrets` 清單、怎麼確認心跳正常、出事怎麼退回 `enabled=false`，全部在 `README.md` 第八章。**部署 context 是 repo 根目錄**：`fly deploy --config cloud/fly.toml .`。
 
 設計見 `docs/cloud-sync-design.md`；階段 2–4（唯讀＋agent）決策見 `docs/cloud-stage-2-4-plan.md`；**交易 + 持倉 SoT** 見 `docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`；**負債與還款** 見 `docs/superpowers/specs/2026-08-04-liabilities-design.md`。
 
-改 `cloud/` 之前先讀那些文件，尤其這兩條：**雲端不安裝任何券商 SDK**（`requirements.txt` 不得出現 `fubon_neo` / `shioaji` / `pythonnet`），以及**券商連線只能從本機發出**。遠端觸發券商同步的**指令佇列（設計階段 6）還沒做** —— 遠端可以改持倉與記帳，但不能遠端按下「跟券商同步」。
+改 `cloud/` 之前先讀那些文件，尤其這兩條：**雲端不安裝任何券商 SDK**（`requirements.txt` 不得出現 `fubon_neo` / `shioaji` / `pythonnet`），以及**券商連線只能從本機發出**。
+
+### 遠端指令佇列（`cloud/app/job_store.py` + `backend/jobs.py`）
+
+遠端要同步券商庫存不是直接連券商，是**下指令**：瀏覽器建 job → 本機 agent 每 30 秒領一次 → 用本地憑證執行 → 把結果寫回來。佇列搬的是**意圖**，不是憑證。
+
+三條紅線，改之前先看懂：
+
+1. **`removeSymbols` 在遠端不存在。** 送了會 400。移除是唯一會讓持倉變少的路徑（規則 3），所以連表達這個意圖的欄位都不開 —— 這不是驗證問題，是介面上沒有這個洞。`backend/jobs.py` 是第二道，永遠不把它傳給 `sync_apply`。
+2. **只認白名單的 `kind`，payload 逐欄挑。** 這是外部唯一能觸發本機券商連線的入口。
+3. **一次只領一筆。** 券商查詢要幾秒到十幾秒，連跑多筆會讓心跳停掉，雲端就誤報成「這台電腦沒有開機」。
+
+`capabilities.remoteSync` 跟 `brokerActions` 是**兩件事**：前者是「我可以請那台電腦幫我連」，後者是「我這裡連得到券商」。雲端永遠 `brokerActions: false` —— 指令佇列不改變這一點。
+
+### Schema 漂移（`cloud/app/schema.py` + `cloud_agent.REQUIRED_CLOUD_SCHEMA`）
+
+雲端與本機分開部署，空窗期本機送出去的新欄位會被雲端**靜默丟掉**（回 200，欄位不見）。這件事發生過三次（`dueAckDate`、`termMonths`、405）。
+
+現在雲端在**每一個 agent 端點**回報 `schemaVersion`（不能只有心跳 —— App 視窗開著時每輪都在推報價，心跳那條分支不會執行），本機比對後在 UI 講出來。
+
+- `SCHEMA_VERSION`：雲端多了外面可能依賴的欄位或端點就 +1。
+- `REQUIRED_CLOUD_SCHEMA`：**只跟到「少了它就會安靜掉資料」的那一版**，不是最新版。純功能（例如指令佇列）不列入 —— 否則桌面版會一直亮著一條跟自己無關的紅字，兩週後就沒人看了。
+- 「版本未知」（舊映像不回報、或還沒問到）**不算漂移**，不亮警告。
+
+既有的 workaround 都標了可移除的版本：`routers/debt.py` 的三個 `_set_local_*` 與 `portfolio.merge_liability_acks` 在**雲端 schema ≥ 2** 之後可以整段拿掉。線上跑哪一版看 `GET /api/status` 的 `cloud.cloudSchema`，或設定 → 雲端同步。
 
 `portfolio.py` / `fees.py` / `brokers.py` / `trade_logic.py` / `fx_logic.py` / `liability_logic.py` **是跨兩個部署目標共用的**（`Dockerfile` 用 `COPY` 搬進容器，不是複製貼上）。動這幾個檔案要跑兩套測試。它們也不能再 import 別的模組 —— 容器裡只有這六個，`cloud/test_snapshot.py` 有一道 import 白名單斷言擋著，因為本機 `sys.path` 什麼都找得到，不擋的話要到部署那一刻才會炸。
 
@@ -36,6 +62,7 @@ Tauri 殼層 (Rust)  ──spawn──▶  Python 後端 (FastAPI, 127.0.0.1:875
 | Agent 拉取 | 週期 `GET /api/agent/portfolio`，把持倉＋交易＋還款寫回本地 JSON 快取 |
 | 遠端瀏覽器 | session 可記帳、改持倉／負債；`capabilities.edit === true`；寫入必帶 `version` |
 | 遷移 | `python tools/cloud_migrate.py --check` / `--push`；交易／還款列依 id upsert，**不 re-apply 持倉／負債餘額**；`--prune` 只動持倉／現金／負債，不 prune 交易／還款 |
+| 遠端同步券商 | 建 job → agent 領取 → 本機執行 → 回報。**遠端不能移除持倉** |
 
 ## 常用指令
 
@@ -49,13 +76,20 @@ npm run build        :: typecheck + vite build
 npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_liability_logic test_liabilities -v
-cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities -v
+
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers -v
+cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
+cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
+./scripts/check-build-context.sh                 :: Docker context 體積與機密
 ```
+
+**CI（`.github/workflows/ci.yml`）會跑上面全部四件事**，所以「忘記跑另一套」這個老問題不必再靠紀律守。共用模組（`portfolio.py` / `fees.py` / `brokers.py` / `trade_logic.py` / `fx_logic.py` / `liability_logic.py` / `dividend_logic.py`）改動時尤其重要。
+
+CI 的後端相依裝的是 `backend/requirements-test.txt`（不含券商 SDK；SDK 的 import 都是 guarded 的）。加**非 SDK** 的新相依時兩份都要補。
 
 雲端有自己的 venv（`cd cloud && python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt`）。**要用 `.venv/Scripts/python`**，全域的 Python 沒有 fastapi。`requirements-dev.txt` 比 `requirements.txt` 多一個 `aiosqlite`，因為測試跑 SQLite；容器只裝後者。
 
-改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` / `trades.py` / `trade_logic.py` / `liability_logic.py` / `liabilities.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那一套（用 SQLite，不需要 Postgres）。
+改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` / `trades.py` / `trade_logic.py` / `liability_logic.py` / `liabilities.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那一套（用 SQLite，不需要 Postgres）。動到 `routers/` 或 `runtime.py` 要跑 `tools/verify_endpoints.py`。
 
 ---
 
@@ -115,7 +149,7 @@ API_PROVIDERS   = ("fubon", "sinopac", "yuanta")   # 能查庫存／餘額
 QUOTE_PROVIDERS = ("fubon", "sinopac")             # 能供行情
 ```
 
-元大**只做帳務**，不供行情。所以 `main.py` 裡：
+元大**只做帳務**，不供行情。所以 `runtime.py` 裡：
 
 ```python
 def account_client(name: str):
@@ -184,7 +218,11 @@ interface Repayment {
 | `dayPl` | 今日損益 |
 | `liabilities[]` / `totals.liabilities` / `totals.netWorth` | 負債列表（含 `twdValue`）、負債台幣總額、淨資產＝`total − liabilities`。**`total` 本身不含負債** |
 
-`history.jsonl` 每筆有 `total` / `stockMarketValue` / `stockCostValue` / `cashTwd` / `unrealized` / `netUnrealized` / `dividends`。走勢圖的「成本基準」＝ `stockCostValue + cashTwd`。
+`history.jsonl` 每筆有 `total` / `stockMarketValue` / `stockCostValue` / `cashTwd` / `unrealized` / `netUnrealized` / `dividends` / `liabilities` / `netWorth`。走勢圖的「成本基準」＝ `stockCostValue + cashTwd`。
+
+**後兩個欄位是後來才加的，之前的每一天都沒有值。`null` ≠ 0。** 把缺值當成 0 會在走勢圖上畫出一段「負債從無到有」的假斜坡，而那段期間只是還沒有這個欄位而已 —— 所以淨資產線從第一筆有值的那天才開始畫（`HistoryChart` 的 `brokenLine`），而且完全沒有負債的日子（`liabilities` 是**有值的 0**）不畫那條線，因為它會跟總資產完全重合。
+
+加欄位要同步三個地方：`history.FIELDS`、`cloud/app/agent_store.HISTORY_FIELDS`、`cloud/app/models.HistoryPoint`，還有 `cloud/app/db._ADDED_COLUMNS`（`create_all` 不會 ALTER 已存在的表）。少一個的症狀是「本機的走勢圖有、遠端的沒有」。
 
 台股慣例：手續費 0.1425% × 折扣（不低於 `min_fee`）；證交稅股票 0.3%、ETF 0.1%（以代碼 `00` 開頭判斷）。都在 `fees.py`。
 
@@ -250,9 +288,29 @@ interface Repayment {
 - **內容寬度上限**用 `.scroll` 的 `padding: 22px max(26px, calc((100% - 1180px) / 2))`，不要包一層 `max-width` 容器，否則捲軸會離開視窗邊緣。
 - **格式化一律用 `format.ts`**（`money` / `price` / `signed` / `pct` / `trendClass` / `sheetLabel`），不要在元件裡自己 `toFixed`。
 
+### 檔案怎麼分
+
+```
+App.tsx              外殼：snapshot 輪詢、橫幅、分頁切換、modal 掛載
+pages/*.tsx          每一頁自己的畫面（接 pages/types.ts 的 PageProps）
+pages/types.ts       Pending（modal 聯集）與 PageProps
+hooks/useLedger.ts   四本流水帳共用的載入（交易／換匯／還款／股息）
+components/ModalHost.tsx   所有 modal 的掛載點
+```
+
+判斷一個東西該住哪裡：**加一個新分頁時要不要動到它**。要動的就留在 `App.tsx`（連線狀態、橫幅、側邊欄），不用動的就進 `pages/`。
+
+三個容易踩到的點：
+
+- **`Pending` 是聯集，不是一堆 `showXxx` 布林。** 同時開兩個 modal 是不存在的狀態，用布林表達會讓那個不可能的狀態變成可能，然後要靠紀律維持。
+- **modal 集中在 `ModalHost`**，不散在各分頁 —— 好幾個是跨頁開的（總覽的「編輯目標」跟目標頁開的是同一個），散開會變成同一個 modal 有兩份掛載與兩份 `onSave`。
+- **圓環的檢視模式（`donutMode`）留在 `App.tsx`。** 放進 `OverviewPage` 的話切到別頁再回來就跳回「類別」，而使用者剛剛才選了「券商」。它不進 localStorage（重開 App 回預設是刻意的），但同一次使用中要記得住。
+
+`useLedger` 的 `active` 參數是布林而不是 `page === 'trades'` —— 「還要等 snapshot 回來」這個條件留在呼叫端，這個 hook 不需要知道有分頁這回事。
+
 ### 版面
 
-側邊欄（`Sidebar.tsx`）＋ 單一內容區，一次顯示一個分頁：`overview` / `stocks` / `cash` / `targets` / `history`。
+側邊欄（`Sidebar.tsx`）＋ 單一內容區，一次顯示一個分頁：`overview` / `stocks` / `cash` / `liabilities` / `targets` / `trades` / `history`。
 
 收合成 64px 圖示條時，logo 本身就是展開鈕（hover 換成箭頭）—— 因為沒空間再擺一顆獨立按鈕。視窗 < 1040px 由 `matchMedia` 強制收合，但**不覆寫**使用者記住的偏好：
 
@@ -264,6 +322,26 @@ canToggle={!narrow}
 ---
 
 ## 後端慣例
+
+### 檔案怎麼分
+
+```
+main.py       只建 app、掛 middleware、include router。不放任何端點
+runtime.py    CFG / HUB / YUANTA / AGENT、雲端 proxy、snapshot() 組裝、券商登入
+routers/      端點：system / providers / stocks / cash / debt / ledger
+jobs.py       執行從雲端領回來的指令（券商邊界的內側）
+```
+
+**router 一律用 `runtime.xxx()` 屬性存取，不要 `from runtime import xxx`。** `CFG` 會被 `reload_config()` 重新綁定，`from` 綁的是 import 當下那個物件 —— 症狀是改了設定之後**部分**端點行為沒變。走屬性存取就沒有這個問題，測試也只要 patch 一個地方（`test_cloud_proxy.py` 全部 patch 在 `runtime` 上）。
+
+檔名刻意跟 `backend/` 底下的同名模組錯開（`routers/debt.py` 不叫 `liabilities.py`、`routers/ledger.py` 不叫 `trades.py`）。Python 3 的絕對 import 不會搞混，但讀 code 的人會。
+
+五組 CRUD 的「本機 mutate ／ 雲端 proxy」分支抽成兩個 helper，**`cloud.enabled=false` 時回 `None`，呼叫端接著走本機路徑**：
+
+- `runtime.proxy_write()` —— 會改持倉／餘額的寫入。帶 `version` 樂觀鎖，成功後對齊本機快取，回完整 snapshot。
+- `runtime.proxy_ledger_delete()` —— 刪流水帳一列。**不 bump version、不改持倉**，所以拉不到快取時可以安全降級成只刪本機那一列。這跟 `proxy_write` 失敗必須整個 502 是不同的處境，**不要合併**。
+
+### 其他
 
 - FastAPI 用 `lifespan` context manager，不要用已棄用的 `on_event`。
 - 大部分寫入端點回傳**完整 snapshot**，前端直接 `apply()` 換掉整份狀態，不做局部 patch。
@@ -394,3 +472,7 @@ docker build --no-cache --progress=plain \
   另外，有了買進日期才算得出持有天數與年化報酬，目前 `Lot` 上還是沒有日期欄位（紀錄有，持倉沒有）。
 - **元大 API**：登入目前是壞的（見上面「元大登入」），不是程式問題。修好之後 `YuantaClient` 可以再補 `GetUserPermission`（直接查權限，不用再猜 `0112`）與 `GetHisRealizedGainLoss`。
 - **WebSocket 推播**：`fubon_client.py` 保留了 `sdk.marketdata.websocket_client.stock`，可改寫成訂閱式取代輪詢。
+- **報酬率（XIRR / 年化）**：`trades.jsonl` 有現金流時間軸、`history.jsonl` 有淨值序列，材料夠。但**前置是交易回填與 `Lot.date`** —— 沒有完整的買進時間軸，算出來的數字會騙人。要做的話開 `return_logic.py`（純函式），**不要**塞進 `compute()`（那個檔案要複製進雲端容器，依賴必須單向）。
+- **現金流預測**：負債已經有 `monthlyPayment` / `dueDay` / `termMonths`，可以畫未來 12 個月的還款負擔曲線疊上現金餘額。純前端計算，`loanMath.ts` 的攤還互推可以複用。
+- **409 樂觀鎖的實地體驗**：程式面處理好了，但沒驗過「桌面版與瀏覽器同時改同一筆」時使用者實際看到什麼。值得花半小時手動製造一次衝突。
+- **券商層契約測試**：三家 client 的 `positions()` / `bank_balance()` / `quote()` 回傳形狀沒有統一斷言，`fubon_client.py` 的 `_pick_num` 候選鍵機制尤其脆弱（「第一個候選鍵是 0」的陷阱只靠註解防守）。用假資料寫一組形狀測試就好，不需要連券商。
