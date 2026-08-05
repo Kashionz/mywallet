@@ -52,6 +52,7 @@ backend/log/
 .github/
 .claude/
 docs/
+scripts/
 **/*.md
 backend/tools/
 **/test_*.py

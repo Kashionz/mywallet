@@ -1,0 +1,13 @@
+# 只給 CI 與本機跑測試用。**不是** requirements.txt 的替代品。
+#
+# 為什麼不直接 `-r requirements.txt`：那份裡有 shioaji（永豐 SDK），而
+# 富邦的 fubon_neo 根本不在 PyPI 上（要自官網下載 wheel）。CI 只需要跑得起
+# 測試，而所有券商 client 的 SDK import 都是 guarded 的 —— 沒裝 SDK 時
+# `sdk_installed` 是 False，測試照跑。裝 SDK 只會讓 CI 慢好幾分鐘。
+#
+# 加新的**非 SDK** 相依到 requirements.txt 時，這裡也要補一行，
+# 否則 CI 會在 import 就掛掉（這是刻意的：吵鬧的失敗好過安靜的漏測）。
+
+fastapi>=0.115
+uvicorn>=0.32
+requests>=2.32

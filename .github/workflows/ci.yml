@@ -1,0 +1,92 @@
+name: CI
+
+# 為什麼需要這支：`portfolio.py` / `fees.py` / `brokers.py` / `trade_logic.py` /
+# `fx_logic.py` / `liability_logic.py` / `dividend_logic.py` 是**跨兩個部署目標
+# 共用**的（`cloud/Dockerfile` 用 COPY 搬進容器，不是複製貼上）。改動時最容易
+# 只跑一邊的測試，而另一邊要到部署那一刻才會炸。
+#
+# 四個 job 刻意平行且互不依賴 —— 一次就看得到全部的紅點，不用修一個等一輪。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    name: 前端 typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      # 機器層級的 NODE_ENV=production 會讓 npm 略過 devDependencies
+      # （tsc / vite / tauri CLI 全沒了）。根目錄 .npmrc 的 include=dev 蓋掉它，
+      # 這裡明確設 development 是第二道保險。
+      - run: npm ci
+        env:
+          NODE_ENV: development
+      - run: npm run typecheck
+
+  backend:
+    name: 本機後端測試
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      # requirements-test.txt 而不是 requirements.txt：券商 SDK 的 import 都是
+      # guarded 的，沒裝也跑得完，裝了只會讓 CI 慢好幾分鐘（而 fubon_neo
+      # 根本不在 PyPI 上）。理由寫在那個檔案裡。
+      - run: pip install -r backend/requirements-test.txt
+      - name: unittest
+        working-directory: backend
+        run: |
+          python -m unittest -v \
+            test_portfolio test_trades test_trade_logic \
+            test_cloud_agent test_cloud_proxy \
+            test_liability_logic test_liabilities \
+            test_dividend_logic test_fx_transfers
+      # 單元測試直接呼叫 handler 函式，繞過了路由註冊與序列化 ——「拆 router
+      # 之後某個端點沒掛上」只有真的發 HTTP 才抓得到。沙盒設定，不連券商。
+      - name: 端點冒煙測試
+        working-directory: backend
+        run: python tools/verify_endpoints.py
+
+  cloud:
+    name: 雲端測試
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      # requirements-dev.txt 比 requirements.txt 多一個 aiosqlite —— 測試跑
+      # SQLite，**不需要 Postgres**。容器只裝 requirements.txt。
+      - run: pip install -r cloud/requirements-dev.txt
+      - name: unittest
+        working-directory: cloud
+        run: |
+          python -m unittest -v \
+            test_auth test_agent_auth test_snapshot test_import \
+            test_trades test_writes test_liabilities test_jobs
+
+  build-context:
+    name: Docker build context
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # 這一項尤其值得自動化：`.gitignore` 擋不住 Docker，那份 `.dockerignore`
+      # 是機密外洩的唯一防線，而「掃描沒掃到東西」可能只是因為 repo 裡剛好
+      # 沒有憑證檔。腳本會同時驗體積、禁入清單與必要共用模組。
+      - run: ./scripts/check-build-context.sh
