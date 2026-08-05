@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import cloud_agent
@@ -514,6 +515,263 @@ class PullCacheTest(unittest.TestCase):
         self.agent._apply_portfolio_cache(body)
         row = portfolio.load()["liabilities"][0]
         self.assertEqual(row["termMonths"], 240)
+
+
+class SchemaDriftTest(unittest.TestCase):
+    """雲端與本機分開部署，中間空窗期本機的新欄位會被靜靜丟掉。
+
+    這裡驗的是**什麼時候該把話講出來** —— 誤報比漏報更糟：常常亮的警告
+    兩週後就會被無視，而這條警告是「欄位存不進去」的唯一線索。
+    """
+
+    def setUp(self) -> None:
+        self.agent = CloudAgent()
+
+    def test_unknown_version_is_not_drift(self) -> None:
+        """剛啟動還沒問到、或雲端是不回報版本的舊映像 —— 都是 None。
+
+        把未知當成落後的話，每次開 App 的頭幾秒都會閃一次紅字。
+        """
+        self.assertIsNone(self.agent.cloud_schema)
+        self.assertIsNone(self.agent.schema_drift())
+
+    def test_older_cloud_is_drift_and_message_names_the_deploy_command(self) -> None:
+        self.agent._note_schema({"schemaVersion": cloud_agent.REQUIRED_CLOUD_SCHEMA - 1})
+        drift = self.agent.schema_drift()
+        self.assertIsNotNone(drift)
+        assert drift is not None
+        self.assertEqual(drift["required"], cloud_agent.REQUIRED_CLOUD_SCHEMA)
+        self.assertEqual(drift["actual"], cloud_agent.REQUIRED_CLOUD_SCHEMA - 1)
+        # 訊息要能自己讀懂 —— 使用者看到的是一行字，不是 traceback
+        self.assertIn("fly deploy", drift["message"])
+
+    def test_matching_version_is_not_drift(self) -> None:
+        self.agent._note_schema({"schemaVersion": cloud_agent.REQUIRED_CLOUD_SCHEMA})
+        self.assertIsNone(self.agent.schema_drift())
+
+    def test_newer_cloud_is_not_drift(self) -> None:
+        """雲端先部署是正常的：只新增欄位、不改語意，舊本機照跑。"""
+        self.agent._note_schema({"schemaVersion": cloud_agent.REQUIRED_CLOUD_SCHEMA + 5})
+        self.assertIsNone(self.agent.schema_drift())
+
+    def test_missing_key_keeps_the_previous_value(self) -> None:
+        """**不是每個端點都回 schemaVersion。** 缺鍵時覆寫成 None 會讓
+        「未知」與「已知舊版」互相蓋來蓋去，警告就會閃爍。"""
+        self.agent._note_schema({"schemaVersion": 2})
+        self.agent._note_schema({"ok": True})
+        self.assertEqual(self.agent.cloud_schema, 2)
+
+    def test_garbage_version_is_ignored(self) -> None:
+        self.agent._note_schema({"schemaVersion": 2})
+        self.agent._note_schema({"schemaVersion": "很多"})
+        self.assertEqual(self.agent.cloud_schema, 2)
+
+    def test_status_exposes_versions_for_the_settings_panel(self) -> None:
+        self.agent._note_schema({"schemaVersion": 1})
+        st = self.agent.status()
+        self.assertEqual(st["cloudSchema"], 1)
+        self.assertEqual(st["requiredSchema"], cloud_agent.REQUIRED_CLOUD_SCHEMA)
+        self.assertIsNotNone(st["schemaDrift"])
+
+    def test_status_without_a_known_version_says_none(self) -> None:
+        st = self.agent.status()
+        self.assertIsNone(st["cloudSchema"])
+        self.assertIsNone(st["schemaDrift"])
+
+
+class JobRunnerTest(unittest.TestCase):
+    """agent 這一側的指令佇列：領取 → 執行 → 回報。
+
+    這裡驗的是**傳輸與失敗處理**，不是同步邏輯本身（那在 test_jobs / sync）。
+    """
+
+    def setUp(self) -> None:
+        self.agent = CloudAgent()
+        self.posts: list[tuple[str, Any]] = []
+
+    def fake_post(self, claim_response: dict | None = None):
+        """記錄每一次 POST，並讓 claim 回指定的內容。"""
+
+        def _post(path: str, body: Any = None) -> dict:
+            self.posts.append((path, body))
+            if path == "/api/agent/jobs/claim":
+                return claim_response if claim_response is not None else {"job": None}
+            return {"ok": True}
+
+        return _post
+
+    def paths(self) -> list[str]:
+        return [p for p, _ in self.posts]
+
+    def test_no_runner_means_no_polling(self) -> None:
+        """沒註冊執行器就完全不該去領 —— 領了也沒人做，只是把 job 卡在 running。"""
+        self.agent._post = self.fake_post()  # type: ignore[method-assign]
+        self.agent._run_one_job()
+        self.assertEqual(self.posts, [])
+
+    def test_empty_queue_does_nothing_more(self) -> None:
+        self.agent.set_job_runner(lambda kind, payload: {})
+        self.agent._post = self.fake_post({"job": None})  # type: ignore[method-assign]
+        self.agent._run_one_job()
+        self.assertEqual(self.paths(), ["/api/agent/jobs/claim"])
+
+    def test_runs_and_reports_success(self) -> None:
+        seen: list[tuple[str, dict]] = []
+        self.agent.set_job_runner(
+            lambda kind, payload: seen.append((kind, payload)) or {"ok": True, "items": []}
+        )
+        self.agent._post = self.fake_post(  # type: ignore[method-assign]
+            {"job": {"id": "job-1", "kind": "sync.plan", "payload": {"provider": "fubon"}}}
+        )
+        self.agent._run_one_job()
+
+        self.assertEqual(seen, [("sync.plan", {"provider": "fubon"})])
+        self.assertEqual(self.paths()[-1], "/api/agent/jobs/job-1/result")
+        body = self.posts[-1][1]
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["result"], {"ok": True, "items": []})
+
+    def test_runner_failure_is_reported_as_a_readable_line(self) -> None:
+        """使用者在遠端瀏覽器看到的就是這一行，所以送訊息不送 traceback。"""
+
+        def boom(kind: str, payload: dict) -> dict:
+            raise RuntimeError("無此權限使用此功能，請向營業員確認 API 是否已開通")
+
+        self.agent.set_job_runner(boom)
+        self.agent._post = self.fake_post(  # type: ignore[method-assign]
+            {"job": {"id": "job-2", "kind": "sync.plan", "payload": {}}}
+        )
+        self.agent._run_one_job()
+
+        body = self.posts[-1][1]
+        self.assertFalse(body["ok"])
+        self.assertIn("營業員", body["error"])
+        self.assertEqual(self.agent.last_job_error, body["error"])
+
+    def test_a_failed_job_does_not_mark_the_whole_connection_as_failing(self) -> None:
+        """券商沒登入不代表雲端推送壞了。混在一起的話設定頁會亮紅點說
+        「推送失敗」，而推送好好的 —— 一個會誤報的指示燈等於沒有。"""
+        self.agent._mark_ok()
+        self.agent.set_job_runner(lambda kind, payload: (_ for _ in ()).throw(RuntimeError("券商沒登入")))
+        self.agent._post = self.fake_post(  # type: ignore[method-assign]
+            {"job": {"id": "job-3", "kind": "sync.plan", "payload": {}}}
+        )
+        self.agent._run_one_job()
+
+        self.assertEqual(self.agent.last_error, "")
+        self.assertEqual(self.agent.failing_since, 0.0)
+        self.assertIn("券商沒登入", self.agent.last_job_error)
+
+    def test_claim_failure_is_swallowed(self) -> None:
+        """連不上時下一輪再說，不要讓指令佇列拖垮整個背景執行緒。"""
+        ran = []
+        self.agent.set_job_runner(lambda kind, payload: ran.append(1) or {})
+
+        def _post(path: str, body: Any = None) -> dict:
+            raise RuntimeError("斷線")
+
+        self.agent._post = _post  # type: ignore[method-assign]
+        self.agent._run_one_job()  # 不該丟出例外
+        self.assertEqual(ran, [])
+
+    def test_malformed_claim_response_is_ignored(self) -> None:
+        ran = []
+        self.agent.set_job_runner(lambda kind, payload: ran.append(1) or {})
+        self.agent._post = self.fake_post({"job": {"kind": "sync.plan"}})  # 沒有 id
+        self.agent._run_one_job()
+        self.assertEqual(ran, [])
+
+    def test_report_failure_does_not_retry(self) -> None:
+        """重試等於可能把同一個同步再跑一次。雲端那筆會停在 running，
+        3 分鐘後自己轉成 failed。"""
+        self.agent.set_job_runner(lambda kind, payload: {"ok": True})
+
+        def _post(path: str, body: Any = None) -> dict:
+            self.posts.append((path, body))
+            if path == "/api/agent/jobs/claim":
+                return {"job": {"id": "job-4", "kind": "sync.plan", "payload": {}}}
+            raise RuntimeError("回報時斷線")
+
+        self.agent._post = _post  # type: ignore[method-assign]
+        self.agent._run_one_job()  # 不該丟出例外
+        self.assertEqual(self.paths().count("/api/agent/jobs/job-4/result"), 1)
+
+
+class JobDispatchTest(unittest.TestCase):
+    """`jobs.run` —— 券商邊界的內側。"""
+
+    def test_apply_never_passes_remove_symbols(self) -> None:
+        """**第二道保險。** 雲端已經擋掉 removeSymbols 了，但會讓持倉變少的
+        路徑不能靠「上游應該擋過了」（CLAUDE.md 規則 3 的原則）。
+        """
+        import jobs
+        from routers import providers
+
+        captured: dict[str, Any] = {}
+
+        def fake_apply(provider: str, body: dict) -> dict:
+            captured.update(body)
+            return {"syncResult": {"applied": ["2330"], "count": 1}}
+
+        with mock.patch.object(providers, "sync_apply", fake_apply):
+            out = jobs.run(
+                "sync.apply",
+                {"provider": "fubon", "symbols": ["2330"], "importDividends": False},
+            )
+
+        self.assertNotIn("removeSymbols", captured)
+        self.assertEqual(captured["symbols"], ["2330"])
+        # 只回同步結果，不把整份 snapshot 存進 job
+        self.assertEqual(set(out), {"syncResult"})
+
+    def test_plan_strips_raw_broker_positions(self) -> None:
+        """`positions` 是券商回報的原始明細，前端沒用到 —— 不搬上雲端。"""
+        import jobs
+        from routers import providers
+
+        plan = {
+            "ok": True,
+            "items": [],
+            "actionable": [],
+            "positions": [{"symbol": "2330", "shares": 1000}],
+        }
+        with mock.patch.object(providers, "sync_plan", lambda p: plan):
+            out = jobs.run("sync.plan", {"provider": "fubon"})
+        self.assertNotIn("positions", out)
+        self.assertEqual(out["actionable"], [])
+
+    def test_broker_error_becomes_a_failed_job(self) -> None:
+        """`ok=false` 的計畫是失敗，不要當成「成功但你自己去看 error」。"""
+        import jobs
+        from routers import providers
+
+        with mock.patch.object(
+            providers, "sync_plan", lambda p: {"ok": False, "error": "尚未登入富邦"}
+        ):
+            with self.assertRaises(jobs.JobFailed) as ctx:
+                jobs.run("sync.plan", {"provider": "fubon"})
+        self.assertIn("尚未登入", str(ctx.exception))
+
+    def test_http_exception_detail_becomes_the_message(self) -> None:
+        """handler 平常用 status code + detail 表達錯誤；從佇列呼叫時沒有
+        HTTP 那一層，detail 才是使用者要看的那一行。"""
+        import jobs
+        from fastapi import HTTPException
+        from routers import providers
+
+        def boom(provider: str) -> dict:
+            raise HTTPException(status_code=404, detail="未知的券商")
+
+        with mock.patch.object(providers, "sync_plan", boom):
+            with self.assertRaises(jobs.JobFailed) as ctx:
+                jobs.run("sync.plan", {"provider": "fubon"})
+        self.assertEqual(str(ctx.exception), "未知的券商")
+
+    def test_unknown_kind_fails(self) -> None:
+        import jobs
+
+        with self.assertRaises(jobs.JobFailed):
+            jobs.run("place.order", {"provider": "fubon"})
 
 
 if __name__ == "__main__":

@@ -81,6 +81,23 @@ ENVELOPE_KEYS = ("fx", "fees", "connection", "refreshSeconds")
 # 雲端樂觀鎖 version 的本機 sidecar（Task 7 的 _snapshot 會讀）
 META_PATH = Path(__file__).resolve().parent / "data" / "cloud_meta.json"
 
+# 雲端至少要是第幾版，本機送出去的東西才不會被**安靜丟掉**。
+#
+# **這不是「雲端的最新版本」。** 它只跟到「少了它就會靜默掉資料」的那一版：
+#
+#   2 → `dueAckDate` / `termMonths`。少了它們，寫入回 200 但欄位不見了。
+#   3 → history 的 `liabilities` / `netWorth`。同上。
+#   4 → 指令佇列。**不列入** —— 少了它只是遠端沒有「請本機同步」這個按鈕，
+#        沒有任何資料會消失，而桌面版本來就直接連券商，根本用不到。
+#
+# 分清楚這件事的理由：警告要留給真的會掉資料的情況。把「少一個遠端才用得到的
+# 功能」也算成漂移的話，一條紅色橫幅會在桌面版上一直亮著講一件跟它無關的事，
+# 兩週後就沒有人看它了 —— 而下次真的掉欄位時，它還是不會被看到。
+#
+# 為什麼是「提示」而不是「拒絕寫入」：拒絕的話部署空窗期整個 App 不能用，
+# 而實際的後果只是某幾個欄位存不進去。講清楚讓使用者自己決定要不要先用。
+REQUIRED_CLOUD_SCHEMA = 3
+
 
 class CloudAgent:
     def __init__(self) -> None:
@@ -99,6 +116,16 @@ class CloudAgent:
         self.last_pull_at = 0.0
         self.last_error = ""
         self.failing_since = 0.0
+        # 雲端回報的 schema 版本。**None = 還沒問到或舊映像沒有這個欄位**，
+        # 語意是「未知」而不是「版本 0」—— 未知不亮警告，見 schema_drift()。
+        self.cloud_schema: int | None = None
+
+        # 指令佇列的執行器。由 runtime 註冊，**cloud_agent 自己不 import
+        # sync / brokers** —— 這個檔案是純傳輸層，讓它認得券商邏輯會讓
+        # 「雲端不碰券商」那條界線在本機這一側先糊掉。
+        self._job_runner: Any = None
+        self.last_job_at = 0.0
+        self.last_job_error = ""
 
     # ── 生命週期 ──────────────────────────────────────────────────────
 
@@ -172,15 +199,55 @@ class CloudAgent:
         """給設定頁的「雲端同步」用。"""
         with self._lock:
             failing = self.failing_since
-            return {
-                "enabled": self._thread is not None,
-                "baseUrl": self._base,
-                "lastPushAt": self.last_push_at or None,
-                "lastPullAt": self.last_pull_at or None,
-                "lastError": self.last_error,
-                # 連續失敗夠久才值得在介面上點紅點
-                "alert": bool(failing and time.time() - failing >= ALERT_AFTER_SECONDS),
-            }
+            cloud_schema = self.cloud_schema
+        return {
+            "enabled": self._thread is not None,
+            "baseUrl": self._base,
+            "lastPushAt": self.last_push_at or None,
+            "lastPullAt": self.last_pull_at or None,
+            "lastError": self.last_error,
+            # 連續失敗夠久才值得在介面上點紅點
+            "alert": bool(failing and time.time() - failing >= ALERT_AFTER_SECONDS),
+            "requiredSchema": REQUIRED_CLOUD_SCHEMA,
+            # None = 還沒問到，或雲端是還不會回報版本的舊映像
+            "cloudSchema": cloud_schema,
+            "schemaDrift": self.schema_drift(),
+            "lastJobAt": self.last_job_at or None,
+            "lastJobError": self.last_job_error,
+        }
+
+    def schema_drift(self) -> dict[str, Any] | None:
+        """雲端的 schema 版本落後了嗎。沒問題（或還不知道）就回 `None`。
+
+        **「未知」不算漂移。** 舊映像不會回報版本，剛啟動也還沒問到 —— 兩者
+        都是 `None`。把未知當成落後的話，每次開 App 的頭幾秒都會閃一次紅字，
+        而一個常常誤報的警告等於沒有警告。真的太舊的雲端會在第一次心跳之後
+        被抓到，慢個幾十秒不影響任何事。
+
+        雲端**比本機新**也不提示：那代表雲端先部署了，本機晚點更新就好，
+        而且雲端對舊欄位是相容的（只新增，不改語意）。
+        """
+        with self._lock:
+            actual = self.cloud_schema
+        if actual is None or actual >= REQUIRED_CLOUD_SCHEMA:
+            return None
+        return {
+            "required": REQUIRED_CLOUD_SCHEMA,
+            "actual": actual,
+            "message": (
+                f"雲端的版本（schema {actual}）比這台電腦需要的（{REQUIRED_CLOUD_SCHEMA}）舊，"
+                "部分欄位存上去會被丟掉。請在 repo 根執行 "
+                "fly deploy --config cloud/fly.toml ."
+            ),
+        }
+
+    def set_job_runner(self, runner: Any) -> None:
+        """註冊指令執行器：`runner(kind, payload) -> dict`。
+
+        由 `runtime` 在啟動時掛上。丟出例外就代表這筆指令失敗，訊息會原樣
+        回報給雲端 —— 使用者在瀏覽器看到的就是那一行，所以要寫成人話。
+        """
+        self._job_runner = runner
 
     def pull_now(self) -> None:
         """立刻從雲端拉持倉／交易快取（寫入 proxy 成功後刷新用）。
@@ -228,6 +295,11 @@ class CloudAgent:
             except Exception as exc:  # 連不上、逾時、401…一律安靜重試
                 self._mark_failed(exc)
 
+            # 指令佇列放在 _mark_ok 之後、而且自己吞例外：一筆同步失敗
+            # （券商沒登入、權限沒開）**不該**讓整條雲端連線被標記成失敗，
+            # 否則設定頁會亮紅點說「推送壞了」，而推送好好的。
+            self._run_one_job()
+
     def _push(self, pending: dict[str, Any]) -> None:
         # state 本身就會更新 agent_seen_at，所以這一輪不用再發心跳。
         # **只推 MarketState**（quotes + envelope + ts），絕不推持倉。
@@ -235,6 +307,52 @@ class CloudAgent:
         row = pending.get("history")
         if row:
             self._post("/api/agent/history", {"points": [row]})
+
+    def _run_one_job(self) -> None:
+        """領一筆指令、執行、回報。**每輪最多一筆。**
+
+        為什麼不一次領完：券商查詢要幾秒到十幾秒，連跑三筆會讓心跳停掉快一
+        分鐘，雲端那邊就顯示「這台電腦沒有開機」—— 而它明明開著。誤報比慢一
+        點嚴重得多，剩下的下一輪（30 秒後）再領。
+
+        為什麼整支包在 try 裡：領不到、雲端斷線、券商登入失敗都只影響這一筆，
+        不該波及推送與拉取的狀態。
+        """
+        if self._job_runner is None:
+            return
+        try:
+            claimed = self._post("/api/agent/jobs/claim", None)
+        except Exception:  # noqa: BLE001 — 連不上就下一輪再說，狀態已由主迴圈記錄
+            return
+
+        job = claimed.get("job") if isinstance(claimed, dict) else None
+        if not isinstance(job, dict) or not job.get("id"):
+            return
+
+        job_id = str(job["id"])
+        kind = str(job.get("kind") or "")
+        payload = job.get("payload") if isinstance(job.get("payload"), dict) else {}
+
+        try:
+            result = self._job_runner(kind, payload)
+            body = {"ok": True, "result": result if isinstance(result, dict) else {}}
+            with self._lock:
+                self.last_job_at = time.time()
+                self.last_job_error = ""
+        except Exception as exc:  # noqa: BLE001
+            # 使用者在瀏覽器看到的就是這一行，所以送訊息不送 traceback
+            message = str(exc) or type(exc).__name__
+            body = {"ok": False, "error": message}
+            with self._lock:
+                self.last_job_at = time.time()
+                self.last_job_error = message
+
+        try:
+            self._post(f"/api/agent/jobs/{job_id}/result", body)
+        except Exception as exc:  # noqa: BLE001
+            # 回報失敗時雲端那筆會停在 running，3 分鐘後自己轉成 failed。
+            # 這裡不重試 —— 重試等於可能把同一個同步再跑一次。
+            print(f"[mywallet] 指令 {job_id} 回報失敗：{exc}")
 
     def _pull_portfolio(self) -> None:
         """從雲端拉持倉 + 交易紀錄，覆寫本機 JSON 快取。"""
@@ -325,7 +443,7 @@ class CloudAgent:
         )
         tmp.replace(META_PATH)
 
-    def _post(self, path: str, body: dict[str, Any] | None) -> None:
+    def _post(self, path: str, body: dict[str, Any] | None) -> dict[str, Any]:
         import requests
 
         with self._lock:
@@ -340,6 +458,32 @@ class CloudAgent:
             timeout=TIMEOUT,
         )
         self._raise_for_status(res)
+        try:
+            payload = res.json()
+        except Exception:  # noqa: BLE001 — 回應不是 JSON 也不算失敗
+            return {}
+        if not isinstance(payload, dict):
+            return {}
+        self._note_schema(payload)
+        return payload
+
+    def _note_schema(self, payload: dict[str, Any]) -> None:
+        """從任何帶 `schemaVersion` 的雲端回應記下版本。
+
+        不挑端點是刻意的：App 視窗開著時每一輪都有報價要推，心跳就不會發
+        （見 `_push` 的說明），只認心跳的話版本永遠學不到。
+        **沒有這個鍵時保持原值不動** —— 舊映像沒有它，覆寫成 None 只會讓
+        「未知」與「舊版」互相蓋來蓋去。
+        """
+        raw = payload.get("schemaVersion")
+        if raw is None:
+            return
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            return
+        with self._lock:
+            self.cloud_schema = value
 
     def _get(self, path: str) -> dict[str, Any]:
         import requests
@@ -361,6 +505,7 @@ class CloudAgent:
             raise RuntimeError("雲端回應不是 JSON") from exc
         if not isinstance(data, dict):
             raise RuntimeError("雲端回應必須是物件")
+        self._note_schema(data)
         return data
 
     def _raise_for_status(self, res: Any) -> None:

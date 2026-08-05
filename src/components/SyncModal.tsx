@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
-import type { AccountProvider, Connection, Snapshot, SyncAction, SyncPlan } from '../types';
+import { remoteSyncApply, remoteSyncPlan } from '../remoteSync';
+import type {
+  AccountProvider,
+  Connection,
+  Snapshot,
+  SyncAction,
+  SyncPlan,
+  SyncResult,
+} from '../types';
 import { money, price, sheetLabel } from '../format';
 import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
@@ -8,6 +16,15 @@ import ConfirmDialog from './ConfirmDialog';
 
 interface Props {
   connection?: Connection;
+  /**
+   * 遠端模式：這台機器沒有券商連線，改成下指令請本機執行（指令佇列）。
+   *
+   * 兩個差別，都不是裝飾性的：
+   * 1. 每一步都要等本機領取（最久十分鐘），所以要一直講現在等到哪了。
+   * 2. **不能移除持倉。** 移除是唯一會讓股數變少的路徑，只能在那台電腦上做
+   *    —— 這裡連勾選框都不出現，雲端那一側也會 400 擋掉。
+   */
+  remote?: boolean;
   onClose: () => void;
   onApplied: (snap: Snapshot) => void;
 }
@@ -26,7 +43,7 @@ const PROVIDERS: { code: AccountProvider; label: string }[] = [
   { code: 'fubon', label: '富邦' },
 ];
 
-export default function SyncModal({ connection, onClose, onApplied }: Props) {
+export default function SyncModal({ connection, remote = false, onClose, onApplied }: Props) {
   // 預設選目前實際登入的那家，沒有的話才退回永豐
   const [provider, setProvider] = useState<AccountProvider>(() => {
     const active = connection?.activeProvider;
@@ -51,7 +68,9 @@ export default function SyncModal({ connection, onClose, onApplied }: Props) {
     setPlan(null);
     if (!keepMsg) setMsg({ kind: 'info', text: '正在查詢券商庫存…' });
     try {
-      const result = await api.syncPlan(p);
+      const result = remote
+        ? await remoteSyncPlan(p, (text) => setMsg({ kind: 'info', text }))
+        : await api.syncPlan(p);
       setPlan(result);
       // 預設只勾安全的項目；會讓股數變少的（local-only）一律不勾，由使用者自己決定
       setSelected(new Set(result.recommended ?? result.actionable));
@@ -102,9 +121,20 @@ export default function SyncModal({ connection, onClose, onApplied }: Props) {
     setConfirming(false);
     setBusy(true);
     try {
-      const snap = await api.syncApply(provider, [...selected], importDividends, [...toRemove]);
-      onApplied(snap);
-      const r = snap.syncResult;
+      let r: SyncResult | undefined;
+      if (remote) {
+        // 遠端沒有移除路徑，所以連 toRemove 都不傳。
+        // 套用完重新抓 snapshot —— 市值是雲端用本機推上來的報價重算的，
+        // 不從 job 結果裡搬（同一份資料兩個來源遲早會不一致）。
+        r = await remoteSyncApply(provider, [...selected], importDividends, (text) =>
+          setMsg({ kind: 'info', text }),
+        );
+        onApplied(await api.snapshot());
+      } else {
+        const snap = await api.syncApply(provider, [...selected], importDividends, [...toRemove]);
+        onApplied(snap);
+        r = snap.syncResult;
+      }
       const parts: string[] = [];
       if (r?.count) parts.push(`同步 ${r.count} 檔`);
       if (r?.removedCount) parts.push(`移除 ${r.removedCount} 檔的部位`);
@@ -131,8 +161,12 @@ export default function SyncModal({ connection, onClose, onApplied }: Props) {
   return (
     <>
       <Modal
-        title="從券商同步庫存"
-        description="先比對再套用，只處理勾選的項目。"
+        title={remote ? '請本機同步券商庫存' : '從券商同步庫存'}
+        description={
+          remote
+            ? '指令送到那台電腦執行，先比對再套用，只處理勾選的項目。'
+            : '先比對再套用，只處理勾選的項目。'
+        }
         maxWidth={720}
         height={560}
         onClose={onClose}
@@ -180,6 +214,16 @@ export default function SyncModal({ connection, onClose, onApplied }: Props) {
           </div>
         </div>
 
+        {/* 遠端模式的兩件事一次講完：為什麼會等、以及為什麼不能刪。
+            擺在最上面而不是等使用者去找 —— 「勾不到移除」不解釋的話看起來像壞了。 */}
+        {remote && (
+          <div className="notice info">
+            券商憑證只在那台電腦上，所以這裡是<strong>下指令</strong>請它去查，
+            本機每 30 秒領一次，要等一下。<strong>遠端不能移除持倉</strong>
+            —— 移除是唯一會讓股數變少的路徑，只能在那台電腦上操作。
+          </div>
+        )}
+
         {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
 
         {plan?.needsTagging && plan.needsTagging.length > 0 && (
@@ -211,7 +255,8 @@ export default function SyncModal({ connection, onClose, onApplied }: Props) {
             <tbody>
               {plan.items.map((it) => {
                 const actionable = it.action === 'add' || it.action === 'update';
-                const removable = it.action === 'local-only';
+                // 遠端沒有移除路徑 —— 不給勾選框，也不假裝勾了會有事發生
+                const removable = it.action === 'local-only' && !remote;
                 const checked = removable ? toRemove.has(it.symbol) : selected.has(it.symbol);
                 const onChange = removable
                   ? toggle(toRemove, setToRemove)

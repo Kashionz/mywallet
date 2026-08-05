@@ -2,6 +2,7 @@ import type {
   AccountProvider,
   BrokerOption,
   History,
+  Job,
   ProviderMode,
   RawCash,
   RawStock,
@@ -270,6 +271,20 @@ export const api = {
     request<Snapshot>(`/api/repayments/${id}`, json(withVersion({ ...r }, version), 'PUT')),
   deleteRepayment: (id: string) =>
     request<{ ok: boolean }>(`/api/repayments/${id}`, { method: 'DELETE' }),
+
+  /**
+   * 券商同步的指令佇列（**只有雲端有**）。
+   *
+   * 券商憑證只在那台電腦上，所以遠端不能直接連券商，只能下指令：建立 job →
+   * 本機 agent 每 30 秒領一次 → 用本地憑證執行 → 把結果寫回來。
+   *
+   * **沒有移除持倉的指令。** 送 `removeSymbols` 會被雲端 400 擋掉 ——
+   * 移除是唯一會讓股數變少的路徑，只能在那台電腦上操作。
+   */
+  createJob: (kind: string, payload: Record<string, unknown>) =>
+    request<Job>('/api/jobs', json({ kind, payload }, 'POST')),
+  jobs: (limit = 20) => request<{ jobs: Job[] }>(`/api/jobs?limit=${limit}`),
+  job: (id: string) => request<Job>(`/api/jobs/${id}`),
 
   createCash: (c: Partial<RawCash>, version?: number) =>
     request<Snapshot>('/api/cash', json(withVersion({ ...c }, version), 'POST')),

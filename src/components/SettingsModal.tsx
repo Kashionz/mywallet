@@ -586,10 +586,26 @@ export default function SettingsModal({
                   {cloud.lastPushAt ? `${timeAgo(cloud.lastPushAt)}` : '從未成功'}
                 </span>
               </div>
-              <div className="kv" style={{ marginBottom: 14 }}>
+              <div className="kv">
                 <span>最近一次錯誤</span>
                 <span>{cloud.lastError || '無'}</span>
               </div>
+              {/* schema 版本：雲端與本機是分開部署的，落後時新欄位會被靜靜
+                  丟掉。查「線上到底跑哪一版」就是看這一行。 */}
+              <div className="kv" style={{ marginBottom: 14 }}>
+                <span>Schema 版本</span>
+                <span>
+                  {cloud.cloudSchema == null
+                    ? '未知（還沒問到，或雲端是不回報版本的舊映像）'
+                    : `雲端 ${cloud.cloudSchema} ／ 本機需要 ${cloud.requiredSchema ?? '—'}`}
+                </span>
+              </div>
+
+              {cloud.schemaDrift && (
+                <div className="notice err">
+                  {cloud.schemaDrift.message}
+                </div>
+              )}
 
               {cloud.alert && (
                 <div className="notice warn">

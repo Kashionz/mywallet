@@ -29,11 +29,13 @@ import dividend_logic  # /srv/shared/dividend_logic.py
 
 from . import agent_auth, agent_store, auth, db
 from . import fx_store
+from . import job_store
 from . import liability_store
 from . import snapshot as snapshot_api
 from . import dividend_store, trade_store, write_store
 from .config import Settings, get_settings
 from .models import User
+from .schema import SCHEMA_VERSION
 
 VERSION = "0.2.0"
 
@@ -104,7 +106,13 @@ async def security_headers(request: Request, call_next):
 
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
-    return {"ok": True, "service": "mywallet-cloud", "version": VERSION}
+    # schemaVersion 也放這裡：部署完不必登入就能用 curl 確認新版本真的上去了
+    return {
+        "ok": True,
+        "service": "mywallet-cloud",
+        "version": VERSION,
+        "schemaVersion": SCHEMA_VERSION,
+    }
 
 
 @app.get("/api/health/db")
@@ -674,7 +682,16 @@ async def agent_heartbeat(
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
     seen = await agent_store.touch_heartbeat(session, user.id)
-    return {"ok": True, "agentSeenAt": seen.isoformat()}
+    # 心跳是本機唯一每 30 秒都會收到的雲端回應，所以 schema 版本協商搭在這裡 ——
+    # 本機比對 `REQUIRED_CLOUD_SCHEMA`，落後就在 UI 提示「請部署」。
+    #
+    # **舊映像不會有這個欄位**，本機看到 `None` 時的語意是「版本未知」而不是
+    # 「版本 0」—— 未知不該亮警告，否則部署新本機的當下就會誤報一次。
+    return {
+        "ok": True,
+        "agentSeenAt": seen.isoformat(),
+        "schemaVersion": SCHEMA_VERSION,
+    }
 
 
 @app.post("/api/agent/state")
@@ -687,7 +704,12 @@ async def agent_state(
         await agent_store.push_state(session, user.id, body)
     except agent_store.PayloadError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
-    return {"ok": True}
+    # **每一個 agent 端點都要回報版本，不能只有心跳。**
+    #
+    # App 視窗開著時每一輪都有報價要推，心跳那條分支就不會執行（見
+    # cloud_agent._run 的 if/else）—— 只在心跳回報的話，最常見的使用情境
+    # 反而永遠學不到雲端版本，漂移偵測等於沒開。
+    return {"ok": True, "schemaVersion": SCHEMA_VERSION}
 
 
 @app.post("/api/agent/history")
@@ -727,6 +749,76 @@ async def agent_export(
 ) -> dict[str, Any]:
     """原始持倉，給 `cloud_migrate --check` 逐筆比對。不含報價與市值。"""
     return await agent_store.export_all(session, user.id)
+
+
+# ── 券商同步的指令佇列 ──────────────────────────────────────────────────
+#
+# **雲端不碰券商。** 這裡只搬「意圖」：瀏覽器建立 job，本機 agent 領走、用
+# 本地憑證執行、把結果寫回來。憑證與 SDK 永遠只在那台電腦上。
+#
+# 遠端**沒有**移除持倉的路徑 —— `payload.removeSymbols` 會被 400 擋掉，
+# 理由見 `job_store.py` 開頭。
+
+
+@app.post("/api/jobs")
+async def create_job(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """瀏覽器下指令。只認 session —— agent 不該給自己派工。"""
+    try:
+        return await job_store.create(session, user.id, body)
+    except job_store.JobError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.get("/api/jobs")
+async def list_jobs(
+    limit: int = 20,
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    return await job_store.load(session, user.id, limit=limit)
+
+
+@app.get("/api/jobs/{job_id}")
+async def get_job(
+    job_id: str,
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """前端輪詢這一支等結果。"""
+    try:
+        return await job_store.get_one(session, user.id, job_id)
+    except job_store.JobNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+@app.post("/api/agent/jobs/claim")
+async def claim_job(
+    user: User = Depends(agent_auth.require_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """本機 agent 領一筆待處理的指令。沒有就回 `{"job": null}`。
+
+    一次只領一筆 —— 券商查詢要幾秒到十幾秒，一次領多筆會讓心跳停掉，
+    雲端就會誤報成「這台電腦沒有開機」。
+    """
+    return {"job": await job_store.claim(session, user.id)}
+
+
+@app.post("/api/agent/jobs/{job_id}/result")
+async def report_job(
+    job_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await job_store.report(session, user.id, job_id, body)
+    except job_store.JobNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 
 @app.get("/api/agent/portfolio")

@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import HistoryPoint, MarketState, Stock, User  # noqa: E402
+from app.schema import SCHEMA_VERSION  # noqa: E402
 
 STATE = {
     "quotes": {"2330": {"price": 1085.0, "name": "台積電", "change": 5.0}},
@@ -121,6 +122,61 @@ class AgentAuthTest(unittest.TestCase):
         for _ in range(3):
             self.client.post("/api/agent/heartbeat", headers=AUTH)
         self.assertEqual(run(count()), 1)
+
+
+class SchemaVersionTest(unittest.TestCase):
+    """雲端要回報自己是第幾版，本機才能在落後時提示「請部署」。
+
+    本機那一側（比對與訊息）在 `backend/test_cloud_agent.py`。
+    """
+
+    def setUp(self) -> None:
+        self.client = TestClient(app)
+        self.client.__enter__()
+        reset_db()
+
+    def tearDown(self) -> None:
+        self.client.__exit__(None, None, None)
+        forget_google()
+
+    def test_health_reports_it_without_any_credentials(self) -> None:
+        """部署完不必登入就能 curl 確認新版本真的上去了。"""
+        body = self.client.get("/api/health").json()
+        self.assertEqual(body["schemaVersion"], SCHEMA_VERSION)
+
+    def test_heartbeat_reports_it(self) -> None:
+        """心跳是本機唯一每 30 秒都會收到的回應，版本協商搭在這裡。"""
+        body = self.client.post("/api/agent/heartbeat", headers=AUTH).json()
+        self.assertEqual(body["schemaVersion"], SCHEMA_VERSION)
+
+    def test_snapshot_reports_it_for_the_browser(self) -> None:
+        self.client.post("/api/agent/heartbeat", headers=AUTH)
+        use_google(OWNER)
+        self.client.get("/auth/callback", follow_redirects=False)
+        self.assertEqual(
+            self.client.get("/api/snapshot").json()["schemaVersion"], SCHEMA_VERSION
+        )
+
+    def test_every_agent_endpoint_reports_it(self) -> None:
+        """**不能只有心跳。**
+
+        App 視窗開著時每一輪都有報價要推，`cloud_agent._run` 就走推送那條
+        分支、不發心跳 —— 版本只掛在心跳上的話，最常見的使用情境反而永遠
+        學不到雲端版本，漂移偵測等於沒開。這是實地看 `/api/status` 才發現的。
+        """
+        state = self.client.post(
+            "/api/agent/state",
+            headers=AUTH,
+            json={"quotes": {}, "envelope": {}, "ts": "2026-08-05T10:00:00+00:00"},
+        ).json()
+        self.assertEqual(state["schemaVersion"], SCHEMA_VERSION)
+
+        pull = self.client.get("/api/agent/portfolio", headers=AUTH).json()
+        self.assertEqual(pull["schemaVersion"], SCHEMA_VERSION)
+
+    def test_version_is_an_int_so_comparisons_work(self) -> None:
+        """本機是拿 `<` 比的 —— 變成字串的話 "10" < "9" 會靜靜地判錯。"""
+        self.assertIsInstance(SCHEMA_VERSION, int)
 
 
 class AgentStateTest(unittest.TestCase):
