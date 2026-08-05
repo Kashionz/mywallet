@@ -2,6 +2,7 @@ import { motion } from 'motion/react';
 import type { CashRow, Liability } from '../types';
 import { money } from '../format';
 import { listItem, listTween, staggerDelay } from '../motion';
+import LiabilityKindBadge from './LiabilityKindBadge';
 
 interface Props {
   rows: Liability[];
@@ -9,8 +10,6 @@ interface Props {
   onEdit?: (row: Liability) => void;
   onDelete?: (row: Liability) => void;
 }
-
-const KIND_LABEL: Record<Liability['kind'], string> = { card: '信用卡', loan: '貸款' };
 
 export default function LiabilityTable({ rows, cash, onEdit, onDelete }: Props) {
   const canAct = Boolean(onEdit || onDelete);
@@ -53,9 +52,7 @@ export default function LiabilityTable({ rows, cash, onEdit, onDelete }: Props) 
               </div>
             </td>
             <td>
-              <span className="tag" style={{ marginLeft: 0 }}>
-                {KIND_LABEL[r.kind]}
-              </span>
+              <LiabilityKindBadge kind={r.kind} />
             </td>
             {/* 負債一律中性色。--up / --down 是台股漲跌慣例，不是好壞的通用語意 */}
             <td className="num">{money(r.balance)}</td>

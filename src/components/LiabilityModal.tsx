@@ -8,6 +8,7 @@ import {
 import { formatFxRateToTwd, money } from '../format';
 import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
+import LiabilityKindBadge from './LiabilityKindBadge';
 
 const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD'];
 const SUGGEST_LIST_ID = 'liability-institution-suggestions';
@@ -254,31 +255,44 @@ export default function LiabilityModal({
     >
       {err && <div className="notice err">{err}</div>}
 
-      <div className="field-row">
-        <div className="field">
-          <label>種類</label>
-          <select value={kind} onChange={(e) => setKind(e.target.value as LiabilityKind)}>
-            <option value="card">信用卡</option>
-            <option value="loan">貸款</option>
-          </select>
+      <div className="field">
+        <label>種類</label>
+        <div className="kind-toggle" role="group" aria-label="負債種類">
+          <button
+            type="button"
+            className="kind-toggle-btn is-card"
+            aria-pressed={kind === 'card'}
+            onClick={() => setKind('card')}
+          >
+            <LiabilityKindBadge kind="card" size="md" />
+          </button>
+          <button
+            type="button"
+            className="kind-toggle-btn is-loan"
+            aria-pressed={kind === 'loan'}
+            onClick={() => setKind('loan')}
+          >
+            <LiabilityKindBadge kind="loan" size="md" />
+          </button>
         </div>
-        <div className="field">
-          <label>名稱</label>
-          <input
-            value={institution}
-            onChange={(e) => setInstitution(e.target.value)}
-            placeholder={kind === 'card' ? '例如 國泰 CUBE 卡' : '例如 房貸、信貸'}
-            autoFocus={!row}
-            list={!row ? SUGGEST_LIST_ID : undefined}
-          />
-          {!row && (
-            <datalist id={SUGGEST_LIST_ID}>
-              {nameSuggestions.map((name) => (
-                <option key={name} value={name} />
-              ))}
-            </datalist>
-          )}
-        </div>
+      </div>
+
+      <div className="field">
+        <label>名稱</label>
+        <input
+          value={institution}
+          onChange={(e) => setInstitution(e.target.value)}
+          placeholder={kind === 'card' ? '例如 國泰 CUBE 卡' : '例如 房貸、信貸'}
+          autoFocus={!row}
+          list={!row ? SUGGEST_LIST_ID : undefined}
+        />
+        {!row && (
+          <datalist id={SUGGEST_LIST_ID}>
+            {nameSuggestions.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        )}
       </div>
 
       <div className="field-row">
