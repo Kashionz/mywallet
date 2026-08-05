@@ -33,6 +33,20 @@ const num = (v: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/**
+ * 預填實付：信用卡 → 本期餘額（應繳）；貸款 → 待繳建議／月付／餘額。
+ * 沒有可用數字就回空字串，讓使用者自己填。
+ */
+function suggestedPayAmount(l: Liability): string {
+  if (l.kind === 'card') {
+    return l.balance > 0 ? String(l.balance) : '';
+  }
+  const dueSug = l.due?.suggested ?? 0;
+  if (dueSug > 0) return String(dueSug);
+  if (l.monthlyPayment > 0) return String(l.monthlyPayment);
+  return l.balance > 0 ? String(l.balance) : '';
+}
+
 export default function RepaymentModal({
   liabilities,
   cash,
@@ -41,18 +55,23 @@ export default function RepaymentModal({
   onClose,
   onSave,
 }: Props) {
+  const isEdit = Boolean(editing?.id);
   const initialLiability = editing?.liabilityId || preset?.liabilityId || '';
-  const initialAmount = editing
-    ? String(editing.amount)
-    : preset?.amount
-      ? String(preset.amount)
-      : '';
+  const initialTarget = liabilities.find((l) => l.id === initialLiability);
+
+  const initialAmount = (() => {
+    if (editing) return String(editing.amount);
+    // 待繳進來：用 suggested（可能是 0 以外的值）
+    if (preset != null && Number(preset.amount) > 0) return String(preset.amount);
+    if (initialTarget) return suggestedPayAmount(initialTarget);
+    return '';
+  })();
 
   const [date, setDate] = useState(editing?.date || today());
   const [liabilityId, setLiabilityId] = useState(initialLiability);
   const [amount, setAmount] = useState(initialAmount);
   const [cashId, setCashId] = useState(
-    editing?.cashId ?? liabilities.find((l) => l.id === initialLiability)?.cashId ?? '',
+    editing?.cashId ?? initialTarget?.cashId ?? '',
   );
   const [note, setNote] = useState(editing?.note || '');
   const [pv, setPv] = useState<RepaymentPreview | null>(null);
@@ -74,6 +93,11 @@ export default function RepaymentModal({
     setLiabilityId(next);
     const target = liabilities.find((l) => l.id === next);
     setCashId(target?.cashId ?? '');
+    // 新增／從待繳開：換負債時帶入應繳；編輯舊紀錄不覆蓋使用者已填金額
+    if (!isEdit && target) {
+      const sug = suggestedPayAmount(target);
+      if (sug) setAmount(sug);
+    }
   };
 
   useEffect(() => {
@@ -105,8 +129,6 @@ export default function RepaymentModal({
       window.clearTimeout(id);
     };
   }, [date, liabilityId, cashId, amount, note]);
-
-  const isEdit = Boolean(editing?.id);
 
   const submit = async () => {
     if (!liabilityId) {
@@ -184,7 +206,20 @@ export default function RepaymentModal({
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           inputMode="decimal"
+          placeholder={
+            liability?.kind === 'card'
+              ? '選信用卡後會帶入餘額（本期應繳）'
+              : liability
+                ? '選貸款後會帶入月付／待繳建議'
+                : ''
+          }
         />
+        {!isEdit && liability?.kind === 'card' && liability.balance > 0 && (
+          <p className="hint" style={{ margin: '6px 0 0' }}>
+            已帶入本期餘額 {money(liability.balance)}
+            {liability.currency}，可再改。
+          </p>
+        )}
       </div>
 
       <div className="field">
