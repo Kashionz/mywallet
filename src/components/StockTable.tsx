@@ -188,7 +188,11 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
                               <td>
                                 {brokerLabel(l.broker)}
                                 {!l.broker?.trim() && <span className="tag warn">不同步</span>}
-                                {l.note && <div className="note">{l.note}</div>}
+                                {/* 記帳時曾自動寫入「YYYY-MM-DD 買進」，不在這裡顯示 */}
+                                {l.note &&
+                                  !/^\d{4}-\d{2}-\d{2}\s*買進$/.test(l.note.trim()) && (
+                                    <div className="note">{l.note}</div>
+                                  )}
                               </td>
                               <td>{sheetLabel(l.shares)}</td>
                               <td>{price(l.cost)}</td>

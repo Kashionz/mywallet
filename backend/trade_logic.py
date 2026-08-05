@@ -298,7 +298,8 @@ def apply_to_data(
             # 純成交價。手續費不進成本 —— 見模組開頭的不變條件 1
             "cost": parsed["price"],
             "broker": parsed["broker"],
-            "note": f'{parsed["date"]} 買進',
+            # 不要寫「日期 買進」—— 會出現在持股批次明細的券商名稱底下
+            "note": "",
         }
         if stock is None:
             stock = {
