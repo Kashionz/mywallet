@@ -274,13 +274,61 @@ export interface Freshness {
  * 所以恆為 false。隱藏 UI 不是安全機制 —— 真正的保證是雲端根本沒有那些端點。
  */
 export interface Capabilities {
-  /** 能不能同步庫存、登入券商。雲端不安裝任何券商 SDK，所以恆為 false */
+  /**
+   * 能不能**直接**操作券商（登入、當場查庫存）。雲端不安裝任何券商 SDK，
+   * 所以恆為 false —— 指令佇列做出來之後也還是 false，因為那裡確實沒有
+   * 券商連線，只是能請別台電腦去連。
+   */
   brokerActions: boolean;
   /**
    * 能不能改資料（持股／現金／目標／記帳）。雲端已開放寫入（帶 portfolio.version
    * 樂觀鎖）；舊後端不回傳 capabilities 時前端視為 true。
    */
   edit: boolean;
+  /**
+   * 能不能**請本機**去同步（指令佇列）。雲端 true、本機 false ——
+   * 本機直接連得到券商，不需要繞一圈排隊等自己。
+   *
+   * 跟 `brokerActions` 分開是因為它們是兩件事：「我這裡連得到券商」與
+   * 「我可以請那台電腦幫我連」。合成一個布林的話，遠端會顯示出根本不存在的
+   * 券商登入面板。舊後端沒有這個欄位，視為 false。
+   */
+  remoteSync?: boolean;
+}
+
+/** 指令佇列的一筆指令。 */
+export type JobStatus = 'pending' | 'running' | 'done' | 'failed' | 'expired';
+
+export interface Job {
+  id: string;
+  kind: 'sync.plan' | 'sync.apply';
+  payload: Record<string, unknown>;
+  status: JobStatus;
+  /** 完成才有。形狀由本機與前端約定，雲端只是原樣存 */
+  result: Record<string, unknown> | null;
+  /** 失敗／逾時才有。是給人看的一行字 */
+  error: string;
+  createdAt: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+/**
+ * 雲端的 schema 版本落後了。
+ *
+ * 雲端與本機分開部署，中間的空窗期本機送出去的新欄位會被雲端**靜靜丟掉**
+ * （回 200，欄位卻不見了）。這件事發生過三次，每次的急救都是在本機補一個
+ * workaround 把值寫回本地快取 —— 對的急救，但不該是常態。
+ *
+ * 所以改成講出來：沒問題時後端**根本不會回這個欄位**，前端有值才顯示橫幅。
+ */
+export interface SchemaDrift {
+  /** 這台電腦的本機後端需要雲端至少是第幾版 */
+  required: number;
+  /** 雲端實際回報的版本 */
+  actual: number;
+  /** 可以直接顯示給使用者的一行字，含要跑的部署指令 */
+  message: string;
 }
 
 export interface Snapshot {
@@ -309,6 +357,13 @@ export interface Snapshot {
   freshness?: Freshness;
   /** 舊版本機後端不會回傳，視為「可以操作券商」 */
   capabilities?: Capabilities;
+  /**
+   * 雲端的 schema 版本。瀏覽器版直接由雲端回報；桌面版沒有這個欄位
+   * （它連的是本機後端，版本協商的結果在 `schemaDrift`）。
+   */
+  schemaVersion?: number;
+  /** **只有落後時才有。** 有值就代表該去部署雲端了。 */
+  schemaDrift?: SchemaDrift;
 }
 
 export interface HistoryPoint {
@@ -322,6 +377,16 @@ export interface HistoryPoint {
   unrealized?: number | null;
   netUnrealized?: number | null;
   dividends?: number | null;
+  /**
+   * 負債台幣總額。**`total` 不含它。**
+   *
+   * 這兩欄是後來才加進 `history.FIELDS` 的，在那之前的每一天都是
+   * `undefined` / `null`。**缺值不等於 0** —— 當成 0 會在走勢圖上畫出一段
+   * 「負債從無到有」的假斜坡，而那段期間只是還沒有這個欄位而已。
+   */
+  liabilities?: number | null;
+  /** total − liabilities。缺值的處理同 `liabilities`。 */
+  netWorth?: number | null;
 }
 
 export interface History {
@@ -425,9 +490,16 @@ export interface CloudStatus {
   baseUrl: string;
   /** epoch 秒。從沒成功過就是 null */
   lastPushAt: number | null;
+  lastPullAt?: number | null;
   lastError: string;
   /** 連續失敗超過 30 分鐘。真的亮起來才值得打擾使用者 */
   alert: boolean;
+  /** 這台電腦的本機後端需要雲端至少是第幾版 schema */
+  requiredSchema?: number;
+  /** 雲端回報的版本。**null = 還沒問到，或雲端是不會回報版本的舊映像** */
+  cloudSchema?: number | null;
+  /** 只有落後時才有值 */
+  schemaDrift?: SchemaDrift | null;
 }
 
 /** 側邊欄的分頁。 */

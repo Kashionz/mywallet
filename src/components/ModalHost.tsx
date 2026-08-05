@@ -1,0 +1,294 @@
+import { api } from '../api';
+import { money } from '../format';
+import type { Ledger } from '../hooks/useLedger';
+import type { Pending } from '../pages/types';
+import type {
+  DividendsResponse,
+  FxTransfersResponse,
+  Page,
+  RepaymentsResponse,
+  Snapshot,
+  TradesResponse,
+} from '../types';
+import CashModal from './CashModal';
+import ConfirmDialog from './ConfirmDialog';
+import DividendModal from './DividendModal';
+import FxModal from './FxModal';
+import LiabilityModal from './LiabilityModal';
+import RepaymentModal from './RepaymentModal';
+import SettingsModal from './SettingsModal';
+import StockModal from './StockModal';
+import SyncModal from './SyncModal';
+import TargetsModal from './TargetsModal';
+import TradeModal from './TradeModal';
+
+interface Props {
+  modal: Pending;
+  snap: Snapshot | null;
+  canBroker: boolean;
+  close: () => void;
+  apply: (snap: Snapshot) => void;
+  handleConflict: (e: unknown) => Promise<boolean>;
+  reloadSnapshot: (force?: boolean) => Promise<void>;
+  goto: (page: Page) => void;
+  trades: Ledger<TradesResponse>;
+  fx: Ledger<FxTransfersResponse>;
+  repayments: Ledger<RepaymentsResponse>;
+  dividends: Ledger<DividendsResponse>;
+}
+
+/**
+ * 所有 modal 的掛載點。
+ *
+ * 一次只會有一個 —— `Pending` 是聯集，不是一堆布林。集中在這裡而不是散在各
+ * 分頁裡，是因為好幾個 modal 是跨頁開的（總覽的「編輯目標」與目標頁開的是
+ * 同一個），散開會變成同一個 modal 有兩份掛載與兩份 onSave。
+ */
+export default function ModalHost({
+  modal,
+  snap,
+  canBroker,
+  close,
+  apply,
+  handleConflict,
+  reloadSnapshot,
+  goto,
+  trades,
+  fx,
+  repayments,
+  dividends,
+}: Props) {
+  if (!modal) return null;
+
+  return (
+    <>
+      {modal.kind === 'stock' && (
+        <StockModal
+          row={modal.row}
+          onClose={close}
+          onSave={async (payload) => {
+            try {
+              const ver = snap?.version;
+              const next = modal.row
+                ? await api.updateStock(modal.row.id, payload, ver)
+                : await api.createStock(payload, ver);
+              apply(next);
+              close();
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal.kind === 'cash' && (
+        <CashModal
+          row={modal.row}
+          rates={snap?.fx.rates ?? { TWD: 1 }}
+          onClose={close}
+          onSave={async (payload) => {
+            try {
+              const ver = snap?.version;
+              const next = modal.row
+                ? await api.updateCash(modal.row.id, payload, ver)
+                : await api.createCash(payload, ver);
+              apply(next);
+              close();
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal.kind === 'targets' && snap && (
+        <TargetsModal
+          rebalance={snap.rebalance}
+          total={snap.totals.total}
+          onClose={close}
+          onSave={async (targets) => {
+            try {
+              apply(await api.setTargets(targets, snap.version));
+              close();
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal.kind === 'fx' && (
+        <FxModal
+          cash={snap?.cash ?? []}
+          rates={snap?.fx.rates ?? { TWD: 1 }}
+          editing={modal.row}
+          onClose={close}
+          onSave={async (payload) => {
+            try {
+              const next = modal.row?.id
+                ? await api.updateFx(modal.row.id, payload, snap?.version)
+                : await api.createFx(payload, snap?.version);
+              apply(next);
+              fx.setNotice(
+                modal.row?.id ? '已更新換匯紀錄。' : '已記錄換匯／轉帳，現金餘額已更新。',
+              );
+              await fx.reload();
+              close();
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal.kind === 'liability' && (
+        <LiabilityModal
+          row={modal.row ?? null}
+          liabilities={snap?.liabilities ?? []}
+          cash={snap?.cash ?? []}
+          rates={snap?.fx.rates ?? { TWD: 1 }}
+          onClose={close}
+          onSave={async (payload) => {
+            try {
+              const next = modal.row?.id
+                ? await api.updateLiability(modal.row.id, payload, snap?.version)
+                : await api.createLiability(payload, snap?.version);
+              apply(next);
+              close();
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal.kind === 'repayment' && (
+        <RepaymentModal
+          liabilities={snap?.liabilities ?? []}
+          cash={snap?.cash ?? []}
+          editing={modal.row}
+          preset={modal.preset}
+          onClose={close}
+          onSave={async (payload) => {
+            try {
+              const next = modal.row?.id
+                ? await api.updateRepayment(modal.row.id, payload, snap?.version)
+                : await api.createRepayment(payload, snap?.version);
+              apply(next);
+              repayments.setNotice(
+                modal.row?.id ? '已更新還款紀錄。' : '已記錄還款，現金與負債餘額已更新。',
+              );
+              await repayments.reload();
+              close();
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal.kind === 'dividend' && (
+        <DividendModal
+          stocks={snap?.stocks ?? []}
+          cash={snap?.cash ?? []}
+          presetStockId={modal.stockId}
+          onClose={close}
+          onSave={async (payload) => {
+            try {
+              const next = await api.createDividend(payload, snap?.version);
+              apply(next);
+              dividends.setNotice('已記錄股息，現金與該檔已領股利已更新。');
+              await dividends.reload();
+              close();
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal.kind === 'trade' && (
+        <TradeModal
+          stocks={snap?.stocks ?? []}
+          cash={snap?.cash ?? []}
+          editing={modal.row}
+          onClose={close}
+          onSave={async (payload) => {
+            try {
+              const next = modal.row?.id
+                ? await api.updateTrade(modal.row.id, payload, snap?.version)
+                : await api.createTrade(payload, snap?.version);
+              apply(next);
+
+              // 賣光一批、甚至整檔被移除，都是「按了記錄」的連帶後果。
+              // 使用者不會預期記一筆帳會讓某檔從清單上消失，所以要明說。
+              const r = next.tradeResult;
+              const parts: string[] = [];
+              if (modal.row?.id) parts.push('已更新這筆交易紀錄。');
+              if (r?.lotClosed) parts.push('這批已全部賣出，批次已移除。');
+              if (r?.stockRemoved) {
+                parts.push(
+                  `${r.trade.symbol} 已無任何持有批次，該檔一併從持股移除` +
+                    (r.lostDividends > 0
+                      ? `，累計已領股利 ${money(r.lostDividends)} 元也跟著消失。`
+                      : '。'),
+                );
+              }
+              if (r?.cashDelta && r.cashDelta !== 0) {
+                parts.push(
+                  r.cashDelta > 0
+                    ? `已將實收 ${money(r.cashDelta)} 撥入選定的現金帳戶。`
+                    : `已從選定的現金帳戶扣除實付 ${money(-r.cashDelta)}。`,
+                );
+              }
+              trades.setNotice(parts.join(''));
+
+              await trades.reload();
+              goto('trades');
+              close();
+            } catch (e) {
+              if (await handleConflict(e)) return;
+              throw e;
+            }
+          }}
+        />
+      )}
+
+      {modal.kind === 'sync' && (
+        <SyncModal
+          connection={snap?.connection}
+          remote={!canBroker}
+          onClose={close}
+          onApplied={(next) => apply(next)}
+        />
+      )}
+
+      {modal.kind === 'settings' && (
+        <SettingsModal
+          onClose={close}
+          onChanged={() => void reloadSnapshot(true)}
+          showBrokerSettings={canBroker}
+        />
+      )}
+
+      {modal.kind === 'confirm' && (
+        <ConfirmDialog
+          title={modal.title}
+          body={modal.body}
+          onCancel={close}
+          onConfirm={async () => {
+            await modal.run();
+            close();
+          }}
+        />
+      )}
+    </>
+  );
+}

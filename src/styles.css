@@ -1704,9 +1704,27 @@ tr:hover .row-actions {
   border-top-color: var(--ink-4);
 }
 
+/* 淨資產（總資產 − 負債）。--chart-7 在每一套主題裡都是中性的灰藍 ——
+   負債是中性資訊，**不套 --up / --down**，那是漲跌慣例。 */
+.chart-legend .ln.net {
+  border-top-color: var(--chart-7);
+}
+
 .chart-readout .s b {
   font-weight: 620;
   margin-left: 2px;
+}
+
+/* 讀數裡兩段統計之間的分隔點 */
+.chart-readout .s .sep {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 8px;
+  border-radius: 50%;
+  background: var(--ink-4);
+  vertical-align: middle;
+  opacity: 0.6;
 }
 
 .chart-axis {
