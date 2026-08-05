@@ -8,7 +8,7 @@ import Modal from './Modal';
 /**
  * 記一筆還款（含繳卡費）。
  *
- * 實付總額扣現金，只有「實付 − 利息」減負債餘額 —— 利息是純支出，不還本。
+ * 實付總額扣現金並等額減負債餘額（不再拆利息／本金欄位）。
  * 這是**記帳**，不會對任何金融機構送出指令。
  */
 
@@ -51,7 +51,6 @@ export default function RepaymentModal({
   const [date, setDate] = useState(editing?.date || today());
   const [liabilityId, setLiabilityId] = useState(initialLiability);
   const [amount, setAmount] = useState(initialAmount);
-  const [interest, setInterest] = useState(editing?.interest ? String(editing.interest) : '');
   const [cashId, setCashId] = useState(
     editing?.cashId ?? liabilities.find((l) => l.id === initialLiability)?.cashId ?? '',
   );
@@ -90,7 +89,8 @@ export default function RepaymentModal({
           liabilityId,
           cashId,
           amount: num(amount),
-          interest: num(interest),
+          // UI 不再拆利息；一律 0 = 全額減負債
+          interest: 0,
           note,
         })
         .then((r) => {
@@ -104,7 +104,7 @@ export default function RepaymentModal({
       alive = false;
       window.clearTimeout(id);
     };
-  }, [date, liabilityId, cashId, amount, interest, note]);
+  }, [date, liabilityId, cashId, amount, note]);
 
   const isEdit = Boolean(editing?.id);
 
@@ -125,7 +125,7 @@ export default function RepaymentModal({
         liabilityId,
         cashId,
         amount: num(amount),
-        interest: num(interest),
+        interest: 0,
         note: note.trim(),
       });
     } catch (e) {
@@ -178,24 +178,13 @@ export default function RepaymentModal({
         </select>
       </div>
 
-      <div className="field-row">
-        <div className="field">
-          <label>實付金額{liability ? `（${liability.currency}）` : ''}</label>
-          <input
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            inputMode="decimal"
-          />
-        </div>
-        <div className="field">
-          <label>其中利息（選填）</label>
-          <input
-            value={interest}
-            onChange={(e) => setInterest(e.target.value)}
-            inputMode="decimal"
-            placeholder="留空 = 全額扣本金"
-          />
-        </div>
+      <div className="field">
+        <label>實付金額{liability ? `（${liability.currency}）` : ''}</label>
+        <input
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          inputMode="decimal"
+        />
       </div>
 
       <div className="field">
@@ -218,12 +207,6 @@ export default function RepaymentModal({
       {pv?.warning && <div className="notice err">{pv.warning}</div>}
       {pv && !pv.warning && (
         <>
-          <div className="kv">
-            <span>減本金</span>
-            <span>
-              {money(pv.principal)} {pv.currency}
-            </span>
-          </div>
           <div className="kv">
             <span>還款後負債餘額</span>
             <span>

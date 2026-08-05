@@ -24,8 +24,6 @@ export default function RepaymentTable({ rows, onEdit, onDelete }: Props) {
           <th>負債</th>
           <th>扣款帳戶</th>
           <th className="num">實付</th>
-          <th className="num">其中利息</th>
-          <th className="num">減本金</th>
           <th>備註</th>
           {canAct && <th style={{ width: onEdit && onDelete ? 72 : 44 }} />}
         </tr>
@@ -51,10 +49,6 @@ export default function RepaymentTable({ rows, onEdit, onDelete }: Props) {
             </td>
             {/* 還款金額不套 trendClass —— 這不是損益，沒有漲跌語意 */}
             <td className="num">{money(r.amount)}</td>
-            <td className="num" style={{ color: 'var(--ink-3)' }}>
-              {r.interest > 0 ? money(r.interest) : '—'}
-            </td>
-            <td className="num">{money(r.principal)}</td>
             <td style={{ color: 'var(--ink-3)', fontSize: 12 }}>{r.note || '—'}</td>
             {canAct && (
               <td>
