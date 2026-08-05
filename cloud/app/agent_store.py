@@ -47,6 +47,9 @@ HISTORY_FIELDS: dict[str, str] = {
     "unrealized": "unrealized",
     "netUnrealized": "net_unrealized",
     "dividends": "dividends",
+    # 負債與淨資產。舊的列沒有這兩欄，讀回來是 None —— **不要補 0**。
+    "liabilities": "liabilities",
+    "netWorth": "net_worth",
 }
 
 
@@ -735,8 +738,12 @@ async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str
     與 `/api/agent/export` 共用同一份資料，只是把 stocks/cash/liabilities/targets
     包進 `portfolio`，對齊本機 `portfolio.json` 的頂層結構。
     """
+    from .schema import SCHEMA_VERSION
+
     raw = await export_all(session, user_id)
     return {
+        # 版本掛在每一個 agent 端點上（不只心跳）—— 理由見 main.py 的 agent_state
+        "schemaVersion": SCHEMA_VERSION,
         "portfolio": {
             "stocks": raw["stocks"],
             "cash": raw["cash"],

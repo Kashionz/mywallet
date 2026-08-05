@@ -47,63 +47,54 @@ async def get_session() -> AsyncIterator[AsyncSession]:
         yield session
 
 
-def _ensure_trade_cash_id(sync_conn) -> None:
-    """既有 DB 的 trade 表補 `cash_id` 欄。
+# 後來才加上去的欄位：(表, 欄, 型別與預設)。
+#
+# `create_all` 只會建**還不存在**的表，永遠不會 ALTER 已存在的表 —— 所以每次
+# 在 models.py 加一個欄位，這裡就要補一行，否則正式 Postgres 上那一欄不存在，
+# 第一個 SELECT 就 `UndefinedColumn`（而 SQLite 的測試因為每次都重建，全綠）。
+#
+# **這張表就是遷移紀錄。** 不引進 Alembic 是刻意的（單人自用、schema 不常動，
+# 多一套工具要維護）；代價就是這裡要手動維護，所以刻意做成一眼看得完的清單，
+# 而不是四個長得一樣的函式。
+#
+# DDL 片段是寫死的常數，不接受任何外部輸入 —— 這裡的 f-string 不是注入面。
+# 語法要同時吃 SQLite 與 Postgres（`NUMERIC(18,4)` / `TEXT` / `INTEGER` 都可以）。
+_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("trade", "cash_id", "TEXT DEFAULT ''"),
+    ("liability", "due_ack_date", "TEXT DEFAULT ''"),
+    ("liability", "term_months", "INTEGER DEFAULT 0"),
+    # 走勢圖的負債／淨資產。**刻意沒有 DEFAULT 0** —— 舊的每一天本來就沒有
+    # 這個資訊，補 0 會讓走勢圖畫出一段「負債從無到有」的假斜坡。
+    ("history_point", "liabilities", "NUMERIC(18,4)"),
+    ("history_point", "net_worth", "NUMERIC(18,4)"),
+)
 
-    `create_all` 不會 ALTER 已存在的表；正式 Postgres 與測試 SQLite 都走這條。
-    """
+
+def _ensure_columns(sync_conn) -> None:
+    """把 `_ADDED_COLUMNS` 裡缺的欄位補上。重跑是冪等的。"""
     from sqlalchemy import inspect, text
 
     insp = inspect(sync_conn)
-    if "trade" not in insp.get_table_names():
-        return
-    cols = {c["name"] for c in insp.get_columns("trade")}
-    if "cash_id" in cols:
-        return
-    # SQLite / Postgres 都接受這個語法
-    sync_conn.execute(text("ALTER TABLE trade ADD COLUMN cash_id TEXT DEFAULT ''"))
+    tables = set(insp.get_table_names())
 
-
-def _ensure_liability_due_ack_date(sync_conn) -> None:
-    """既有 DB 的 liability 表補 `due_ack_date`（待繳「忽略本期」）。
-
-    `create_all` 不會 ALTER 已存在的表。表尚不存在時交給 create_all 建完整 schema。
-    """
-    from sqlalchemy import inspect, text
-
-    insp = inspect(sync_conn)
-    if "liability" not in insp.get_table_names():
-        return
-    cols = {c["name"] for c in insp.get_columns("liability")}
-    if "due_ack_date" in cols:
-        return
-    sync_conn.execute(text("ALTER TABLE liability ADD COLUMN due_ack_date TEXT DEFAULT ''"))
-
-
-def _ensure_liability_term_months(sync_conn) -> None:
-    """既有 DB 的 liability 表補 `term_months`（剩餘期數，本息攤還用）。"""
-    from sqlalchemy import inspect, text
-
-    insp = inspect(sync_conn)
-    if "liability" not in insp.get_table_names():
-        return
-    cols = {c["name"] for c in insp.get_columns("liability")}
-    if "term_months" in cols:
-        return
-    sync_conn.execute(text("ALTER TABLE liability ADD COLUMN term_months INTEGER DEFAULT 0"))
+    for table, column, ddl in _ADDED_COLUMNS:
+        # 表還不存在代表 create_all 剛剛就會建出完整 schema，不需要 ALTER
+        if table not in tables:
+            continue
+        if column in {c["name"] for c in insp.get_columns(table)}:
+            continue
+        sync_conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
 
 
 async def create_all() -> None:
     """建表。
 
     單人自用的規模用 `create_all` 就夠了，不引進 Alembic —— 多一套遷移工具
-    要維護，而這個 schema 不會頻繁變動。補欄位用 `_ensure_*` 手寫 ALTER。
+    要維護，而這個 schema 不會頻繁變動。補欄位見 `_ADDED_COLUMNS`。
     """
     async with engine().begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-        await conn.run_sync(_ensure_trade_cash_id)
-        await conn.run_sync(_ensure_liability_due_ack_date)
-        await conn.run_sync(_ensure_liability_term_months)
+        await conn.run_sync(_ensure_columns)
 
 
 async def dispose() -> None:

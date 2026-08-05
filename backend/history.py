@@ -23,6 +23,14 @@ COMPACT_THRESHOLD = 2000
 
 _lock = threading.RLock()
 
+# 從 snapshot 的 `totals` 取哪些欄位留存。
+#
+# **加欄位是單向的：舊資料不會回頭補值。** 所以讀取端一律要把缺值當成
+# 「那天沒有這個資訊」而不是 0 —— 把 liabilities 缺值當 0 會在走勢圖上畫出
+# 一段「負債從無到有」的假斜坡，而那段期間其實只是還沒有這個欄位。
+#
+# 這裡改了就要同步 `cloud/app/agent_store.py` 的 `HISTORY_FIELDS`
+# 與 `cloud/app/models.py` 的 `HistoryPoint` 欄位，否則推上雲端會被丟掉。
 FIELDS = (
     "total",
     "stockMarketValue",
@@ -31,6 +39,10 @@ FIELDS = (
     "unrealized",
     "netUnrealized",
     "dividends",
+    # 負債與淨資產。`total` 本身**不含**負債（見 portfolio.compute），
+    # netWorth = total − liabilities。
+    "liabilities",
+    "netWorth",
 )
 
 

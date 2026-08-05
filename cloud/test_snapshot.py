@@ -325,6 +325,41 @@ class HistoryEndpointTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/history?days=2").json()["count"], 2)
         self.assertEqual(self.client.get("/api/history?days=0").json()["count"], 3)
 
+    def test_liabilities_and_net_worth_round_trip(self) -> None:
+        """本機 history.FIELDS 加的欄位，推上來要原樣拿得回去。
+
+        少了 models.py 的欄位或 HISTORY_FIELDS 的對應，這裡就會是 None ——
+        症狀是遠端的走勢圖沒有淨資產線，而本機那條好好的。
+        """
+        reset_db()
+        self.client.post("/api/agent/heartbeat", headers=AUTH)
+        self.client.post(
+            "/api/agent/history",
+            headers=AUTH,
+            json={
+                "points": [
+                    {
+                        "date": "2026-08-01",
+                        "total": 1_000_000,
+                        "liabilities": 250_000,
+                        "netWorth": 750_000,
+                    }
+                ]
+            },
+        )
+        use_google(OWNER)
+        self.client.get("/auth/callback", follow_redirects=False)
+
+        point = self.client.get("/api/history").json()["points"][0]
+        self.assertEqual(point["liabilities"], 250_000.0)
+        self.assertEqual(point["netWorth"], 750_000.0)
+
+    def test_history_without_liabilities_comes_back_as_none(self) -> None:
+        """**None 不能變成 0。** 補 0 會讓走勢圖畫出一段假的「負債從無到有」。"""
+        point = self.client.get("/api/history").json()["points"][0]
+        self.assertIsNone(point["liabilities"])
+        self.assertIsNone(point["netWorth"])
+
     def test_empty_history_does_not_crash(self) -> None:
         reset_db()
         self.client.post("/api/agent/heartbeat", headers=AUTH)

@@ -148,6 +148,12 @@ class HistoryPoint(Base):
     net_unrealized: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
     dividends: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
 
+    # 負債與淨資產。**可為 NULL，而且 NULL ≠ 0** —— 這兩欄是後來加的，
+    # 之前的每一天都沒有值。讀取端把 NULL 當 0 會在走勢圖上畫出一段
+    # 「負債從無到有」的假斜坡。`total` 不含負債；net_worth = total − liabilities。
+    liabilities: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
+    net_worth: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
+
 
 class MarketState(Base):
     """agent 推上來的行情快照。每個使用者一列，整批替換。

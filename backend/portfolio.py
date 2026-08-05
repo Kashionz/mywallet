@@ -214,6 +214,11 @@ def merge_liability_acks(
     之後就分不出「舊雲端沒給」與「真的是 0」。
 
     agent pull / 雲端 snapshot 套用本機快取時用。雲端有值就以雲端為準。
+
+    **雲端 schema ≥ 2 之後這支可以整個拿掉**（見 `cloud/app/schema.py` 的版本
+    紀錄，以及 `routers/debt.py` 的那三個 `_set_local_*`）—— 那一版起雲端會把
+    兩個欄位原樣存回來，不會再有「缺鍵」這回事。線上跑哪一版看
+    `GET /api/status` 的 `cloud.cloudSchema`。
     """
     prev_by_id = {
         str(row.get("id") or ""): row

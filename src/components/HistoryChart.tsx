@@ -30,7 +30,18 @@ interface Datum {
   total: number;
   /** 成本基準＝股票以成本計 ＋ 現金。跟總資產的落差就是未實現損益。 */
   cost: number | null;
+  /**
+   * 淨資產＝總資產 − 負債。**`null` 代表那天沒有這個資訊**，不是「沒有負債」
+   * —— 這兩欄是後來才加進 `history.FIELDS` 的，之前的每一天都缺值。
+   * 當成 0 會畫出一段「負債從無到有」的假斜坡。
+   */
+  netWorth: number | null;
+  liabilities: number | null;
 }
+
+/** 缺值一律回 null；只有真的是數字才採用（0 是有效值，不能被吃掉）。 */
+const num = (value: number | null | undefined): number | null =>
+  typeof value === 'number' ? value : null;
 
 export default function HistoryChart({ version, compact = false }: Props) {
   const [days, setDays] = useState<number>(90);
@@ -66,16 +77,41 @@ export default function HistoryChart({ version, compact = false }: Props) {
           typeof p.stockCostValue === 'number' && typeof p.cashTwd === 'number'
             ? p.stockCostValue + p.cashTwd
             : null;
-        return [{ point: p, total: p.total, cost }];
+        return [
+          {
+            point: p,
+            total: p.total,
+            cost,
+            netWorth: num(p.netWorth),
+            liabilities: num(p.liabilities),
+          },
+        ];
       }),
     [data],
+  );
+
+  /**
+   * 有沒有必要畫淨資產這條線。
+   *
+   * 只要「有值」還不夠 —— 沒有任何負債的日子 `liabilities` 是 0（不是缺值），
+   * 那時淨資產與總資產完全重合，畫上去只是把同一條線描兩次。真的欠過錢才畫。
+   */
+  const hasLiabilities = useMemo(
+    () => series.some((d) => d.liabilities !== null && d.liabilities > 0),
+    [series],
   );
 
   const geom = useMemo(() => {
     if (series.length === 0) return null;
 
-    // 值域要同時容納兩條線，不然成本線會被切掉
-    const all = series.flatMap((d) => (d.cost === null ? [d.total] : [d.total, d.cost]));
+    // 值域要同時容納所有畫出來的線，不然成本線／淨資產線會被切掉。
+    // 淨資產只有在真的要畫時才納入值域 —— 否則一段缺值的區間會白白撐寬 y 軸。
+    const all = series.flatMap((d) => {
+      const values = [d.total];
+      if (d.cost !== null) values.push(d.cost);
+      if (hasLiabilities && d.netWorth !== null) values.push(d.netWorth);
+      return values;
+    });
     const min = Math.min(...all);
     const max = Math.max(...all);
     const span = max - min || Math.max(1, max * 0.02);
@@ -95,20 +131,40 @@ export default function HistoryChart({ version, compact = false }: Props) {
         ? ''
         : `${line} L${x(series.length - 1)},${PAD.top + innerH} L${x(0)},${PAD.top + innerH} Z`;
 
-    // 成本線允許中間缺資料，遇到空洞就重新起筆
-    let costLine = '';
-    let drawing = false;
-    series.forEach((d, i) => {
-      if (d.cost === null) {
-        drawing = false;
-        return;
-      }
-      costLine += `${drawing ? 'L' : 'M'}${x(i)},${y(d.cost)} `;
-      drawing = true;
-    });
+    /**
+     * 允許中間缺資料的折線：遇到空洞就重新起筆（`M` 而不是 `L`）。
+     *
+     * 這正是「舊資料缺值不要當成 0」的實作 —— 負債欄位是後來才加的，
+     * 直接補 0 會畫出一條從 0 爬上來的假斜坡；改成不畫，線就從第一筆
+     * 真的有值的地方才開始。
+     */
+    const brokenLine = (pick: (d: Datum) => number | null): string => {
+      let path = '';
+      let drawing = false;
+      series.forEach((d, i) => {
+        const value = pick(d);
+        if (value === null) {
+          drawing = false;
+          return;
+        }
+        path += `${drawing ? 'L' : 'M'}${x(i)},${y(value)} `;
+        drawing = true;
+      });
+      return path.trim();
+    };
 
-    return { min, max, x, y, line, area, costLine: costLine.trim(), innerH };
-  }, [series]);
+    return {
+      min,
+      max,
+      x,
+      y,
+      line,
+      area,
+      costLine: brokenLine((d) => d.cost),
+      netLine: hasLiabilities ? brokenLine((d) => d.netWorth) : '',
+      innerH,
+    };
+  }, [series, hasLiabilities]);
 
   const stats = useMemo(() => {
     if (series.length === 0) return null;
@@ -143,6 +199,8 @@ export default function HistoryChart({ version, compact = false }: Props) {
 
   const focused = (hover !== null ? series[hover] : null) ?? series.at(-1) ?? null;
   const gap = focused && focused.cost !== null ? focused.total - focused.cost : null;
+  // 讀數只在那一天真的有負債資料時才出現。缺值就整個不顯示，不要寫 0。
+  const liab = focused?.liabilities ?? null;
 
   return (
     <MotionPanel index={compact ? 1 : 0}>
@@ -184,6 +242,14 @@ export default function HistoryChart({ version, compact = false }: Props) {
               <i className="ln cost" />
               成本基準
             </span>
+            {/* 負債是中性資訊，不套 --up / --down（那是漲跌慣例）。
+                --chart-7 在每一套主題裡都是中性的灰藍。 */}
+            {geom.netLine && (
+              <span title="總資產 − 負債。負債欄位是後來才加的，之前的日子沒有資料，線就從有值的那天才開始。">
+                <i className="ln net" />
+                淨資產
+              </span>
+            )}
           </div>
 
           <svg
@@ -236,6 +302,21 @@ export default function HistoryChart({ version, compact = false }: Props) {
                 initial={{ pathLength: 0, opacity: 0 }}
                 animate={{ pathLength: 1, opacity: 1 }}
                 transition={{ ...pathDraw, delay: 0.12 }}
+              />
+            )}
+
+            {geom.netLine && (
+              <motion.path
+                d={geom.netLine}
+                fill="none"
+                stroke="var(--chart-7)"
+                strokeWidth="1.75"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+                initial={{ pathLength: 0, opacity: 0 }}
+                animate={{ pathLength: 1, opacity: 1 }}
+                transition={{ ...pathDraw, delay: 0.06 }}
               />
             )}
 
@@ -302,9 +383,20 @@ export default function HistoryChart({ version, compact = false }: Props) {
           <div className="chart-readout">
             <span className="d">{focused?.point.date}</span>
             <span className="v">{money(focused?.total)}</span>
-            {gap !== null && (
+            {(gap !== null || liab !== null) && (
               <span className="s">
-                未實現 <b className={trendClass(gap)}>{signed(gap)}</b>
+                {gap !== null && (
+                  <>
+                    未實現 <b className={trendClass(gap)}>{signed(gap)}</b>
+                  </>
+                )}
+                {liab !== null && (
+                  <>
+                    {gap !== null && <i className="sep" />}
+                    {/* 負債不是漲跌，不套 trendClass */}
+                    負債 <b>{money(liab)}</b>
+                  </>
+                )}
               </span>
             )}
           </div>

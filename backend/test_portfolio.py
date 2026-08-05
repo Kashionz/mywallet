@@ -237,19 +237,26 @@ class TestHistory(unittest.TestCase):
         self.history.DATA_PATH = self.original
         self.tmp.cleanup()
 
-    def _snap(self, total: float, active: str | None = "fubon") -> dict[str, Any]:
-        return {
-            "connection": {"activeProvider": active},
-            "totals": {
-                "total": total,
-                "stockMarketValue": total * 0.7,
-                "stockCostValue": total * 0.6,
-                "cashTwd": total * 0.3,
-                "unrealized": total * 0.1,
-                "netUnrealized": total * 0.09,
-                "dividends": 1000,
-            },
+    def _snap(
+        self,
+        total: float,
+        active: str | None = "fubon",
+        liabilities: float | None = 0.0,
+    ) -> dict[str, Any]:
+        totals: dict[str, Any] = {
+            "total": total,
+            "stockMarketValue": total * 0.7,
+            "stockCostValue": total * 0.6,
+            "cashTwd": total * 0.3,
+            "unrealized": total * 0.1,
+            "netUnrealized": total * 0.09,
+            "dividends": 1000,
         }
+        # liabilities=None 模擬「compute() 還沒有這個欄位」的舊行為
+        if liabilities is not None:
+            totals["liabilities"] = liabilities
+            totals["netWorth"] = total - liabilities
+        return {"connection": {"activeProvider": active}, "totals": totals}
 
     def test_skips_when_no_live_provider(self) -> None:
         self.history.record(self._snap(1_000_000, active=None))
@@ -258,6 +265,41 @@ class TestHistory(unittest.TestCase):
     def test_skips_when_total_is_zero(self) -> None:
         self.history.record(self._snap(0))
         self.assertEqual(self.history.load()["count"], 0)
+
+    def test_records_liabilities_and_net_worth(self) -> None:
+        """走勢圖要畫淨資產，所以這兩欄必須真的落到 jsonl 裡。"""
+        self.history.record(self._snap(1_000_000, liabilities=250_000))
+        point = self.history.load()["points"][0]
+        self.assertAlmostEqual(point["liabilities"], 250_000.0, places=2)
+        self.assertAlmostEqual(point["netWorth"], 750_000.0, places=2)
+
+    def test_zero_liabilities_is_recorded_as_zero_not_missing(self) -> None:
+        """沒有負債是**有值的 0**，不是缺值 —— 走勢圖靠這個區分要不要畫線。"""
+        self.history.record(self._snap(1_000_000, liabilities=0))
+        point = self.history.load()["points"][0]
+        self.assertEqual(point["liabilities"], 0.0)
+        self.assertAlmostEqual(point["netWorth"], 1_000_000.0, places=2)
+
+    def test_missing_liabilities_stays_none(self) -> None:
+        """totals 裡沒有這兩欄時寫 None，**不要補 0** ——
+        補 0 會在走勢圖上畫出一段「負債從無到有」的假斜坡。"""
+        self.history.record(self._snap(1_000_000, liabilities=None))
+        point = self.history.load()["points"][0]
+        self.assertIsNone(point["liabilities"])
+        self.assertIsNone(point["netWorth"])
+
+    def test_old_rows_without_the_fields_survive_load(self) -> None:
+        """加欄位之前寫下的列連鍵都沒有，讀取不能因此掛掉。"""
+        import json
+
+        self.history.DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
+        self.history.DATA_PATH.write_text(
+            json.dumps({"date": "2026-07-01", "total": 100}) + "\n",
+            encoding="utf-8",
+        )
+        point = self.history.load()["points"][0]
+        self.assertNotIn("liabilities", point)
+        self.assertNotIn("netWorth", point)
 
     def test_same_day_keeps_last_value(self) -> None:
         self.history.record(self._snap(1_000_000))

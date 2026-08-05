@@ -29,6 +29,7 @@ import portfolio  # /srv/shared/portfolio.py，與本機同一份
 
 from .agent_store import HISTORY_FIELDS
 from .models import CashAccount, HistoryPoint, Liability, MarketState, Portfolio, Stock
+from .schema import SCHEMA_VERSION
 
 # 心跳每 30 秒一次，這個門檻容得下連掉 3 次加網路抖動。
 #
@@ -261,16 +262,22 @@ async def build(session, user_id: int, now: datetime | None = None) -> dict[str,
     row = await session.get(Portfolio, user_id)
     result["version"] = int(row.version) if row else 1
     result["freshness"] = freshness(state, [c["currency"] for c in data["cash"]], now)
+    # 這份 snapshot 是哪一版的 schema 產的。瀏覽器版直接吃這裡；桌面版走
+    # 本機後端，由 agent 從心跳取得（見 cloud_agent.schema_drift）。
+    result["schemaVersion"] = SCHEMA_VERSION
 
     # 能力由後端宣告，不是前端偵測環境。
     #
-    # `brokerActions`：雲端的 requirements.txt 永遠不會有券商 SDK，恆為 False。
-    #   若真做指令佇列（遠端下指令、本機執行），這裡翻成 True。
+    # `brokerActions`：**直接**操作券商（登入、當場查庫存）。雲端的
+    #   requirements.txt 永遠不會有券商 SDK，所以恆為 False，
+    #   而且指令佇列做出來之後**也還是 False** —— 這裡沒有券商連線可言。
     # `edit`：遠端可記帳／改持倉（帶 portfolio.version 樂觀鎖）。
-    #   券商同步仍只能從本機發出。
+    # `remoteSync`：能不能**請本機**去同步（指令佇列）。跟 brokerActions 分開
+    #   是因為它們是兩件事：一個是「我這裡連得到券商」，一個是「我可以請那台
+    #   電腦幫我連」。合成一個布林的話，遠端會顯示出根本不存在的券商登入面板。
     #
     # **隱藏 UI 不是安全機制** —— 沒宣告的能力後端也沒有對應端點。
-    result["capabilities"] = {"brokerActions": False, "edit": True}
+    result["capabilities"] = {"brokerActions": False, "edit": True, "remoteSync": True}
 
     return result
 
