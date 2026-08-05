@@ -3,12 +3,13 @@ import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
-import { applyTheme, loadTheme } from './theme';
+import { applyTheme, applyTrendPalette, loadTheme, loadTrendPalette } from './theme';
 import { springPop } from './motion';
 import './styles.css';
 
 // 在第一次 render 前就套用，避免看到預設色閃一下
 applyTheme(loadTheme());
+applyTrendPalette(loadTrendPalette());
 
 const el = document.getElementById('root');
 if (!el) throw new Error('找不到 #root');

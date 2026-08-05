@@ -8,7 +8,17 @@ import type {
   StatusResponse,
 } from '../types';
 import { intervalLabel, timeAgo } from '../format';
-import { THEMES, applyTheme, loadTheme, saveTheme } from '../theme';
+import {
+  THEMES,
+  TREND_PALETTES,
+  applyTheme,
+  applyTrendPalette,
+  loadTheme,
+  loadTrendPalette,
+  saveTheme,
+  saveTrendPalette,
+  type TrendPalette,
+} from '../theme';
 import { getAutostart, setAutostart } from '../tauri';
 import Modal from './Modal';
 
@@ -66,6 +76,7 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [theme, setTheme] = useState(loadTheme);
+  const [trend, setTrend] = useState<TrendPalette>(loadTrendPalette);
   const [interval, setIntervalSeconds] = useState<number | null>(null);
   const [autostart, setAutostartState] = useState<boolean | null>(null);
 
@@ -124,6 +135,12 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
     setTheme(id);
     applyTheme(id);
     saveTheme(id);
+  };
+
+  const pickTrend = (id: TrendPalette) => {
+    setTrend(id);
+    applyTrendPalette(id);
+    saveTrendPalette(id);
   };
 
   const pickInterval = async (seconds: number) => {
@@ -440,8 +457,37 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
             ))}
           </div>
 
-          <div className="notice info" style={{ marginTop: 16, marginBottom: 0 }}>
-            漲紅跌綠固定不變。
+          <h4 style={{ marginTop: 22 }}>漲跌顏色</h4>
+          <p className="pane-hint">
+            只改顏色，不改語意：上漲／獲利仍是「漲」，下跌／虧損仍是「跌」。
+          </p>
+
+          <div className="trend-palette-grid">
+            {TREND_PALETTES.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="trend-palette-card"
+                aria-pressed={trend === p.id}
+                onClick={() => pickTrend(p.id)}
+              >
+                <span className="trend-swatches" aria-hidden="true">
+                  <span className="trend-swatch" style={{ background: p.up }}>
+                    漲
+                  </span>
+                  <span className="trend-swatch" style={{ background: p.down }}>
+                    跌
+                  </span>
+                </span>
+                <span className="trend-palette-meta">
+                  <span className="trend-palette-name">
+                    {p.label}
+                    {trend === p.id && <span className="tick">✓</span>}
+                  </span>
+                  <span className="trend-palette-hint">{p.hint}</span>
+                </span>
+              </button>
+            ))}
           </div>
         </Tabs.Content>
 

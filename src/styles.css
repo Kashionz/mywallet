@@ -2103,6 +2103,82 @@ select:focus {
   gap: 10px;
 }
 
+/* 漲跌色偏好：兩種慣例並排選 */
+.trend-palette-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.trend-palette-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+  padding: 12px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(60, 60, 67, 0.14);
+  background: rgba(255, 255, 255, 0.62);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
+}
+
+.trend-palette-card:hover {
+  border-color: rgba(60, 60, 67, 0.28);
+}
+
+.trend-palette-card:active {
+  transform: scale(0.985);
+}
+
+.trend-palette-card[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.trend-swatches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.trend-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.5px;
+}
+
+.trend-palette-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.trend-palette-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.trend-palette-hint {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
 .theme-card {
   display: flex;
   flex-direction: column;

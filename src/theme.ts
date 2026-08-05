@@ -1,11 +1,12 @@
 /**
- * 主題色系。
+ * 主題色系與漲跌色偏好。
  *
- * 每一套只覆寫幾個 CSS 變數，其餘設計 token（髮絲邊、陰影、玻璃透明度…）
+ * 每一套主題只覆寫幾個 CSS 變數，其餘設計 token（髮絲邊、陰影、玻璃透明度…）
  * 全部共用，所以換色不會破壞磨砂玻璃的質感。
  *
- * 漲紅跌綠（--up / --down）刻意不放進主題 —— 損益顏色是讀數據的關鍵，
- * 不應該隨配色改變。
+ * 漲跌色（--up / --down）不隨主題色系變，但使用者可在設定裡在
+ * 「紅漲綠跌」（台股慣例）與「綠漲紅跌」（國際慣例）之間切換。
+ * 語意仍是 .up = 上漲／獲利、.down = 下跌／虧損，只換實際色值。
  */
 
 export interface Theme {
@@ -96,6 +97,43 @@ export const THEMES: Theme[] = [
 
 export const DEFAULT_THEME = 'indigo';
 const STORAGE_KEY = 'mywallet.theme';
+const TREND_KEY = 'mywallet.trendPalette';
+
+/** 台股慣例紅／國際慣例綠 */
+const TREND_RED = '#d7263d';
+const TREND_GREEN = '#0f9d58';
+
+/**
+ * 漲跌色盤。
+ * - `red-up`：紅漲綠跌（預設，台股）
+ * - `green-up`：綠漲紅跌（國際）
+ */
+export type TrendPalette = 'red-up' | 'green-up';
+
+export const TREND_PALETTES: {
+  id: TrendPalette;
+  label: string;
+  hint: string;
+  up: string;
+  down: string;
+}[] = [
+  {
+    id: 'red-up',
+    label: '紅漲綠跌',
+    hint: '台股慣例',
+    up: TREND_RED,
+    down: TREND_GREEN,
+  },
+  {
+    id: 'green-up',
+    label: '綠漲紅跌',
+    hint: '國際慣例',
+    up: TREND_GREEN,
+    down: TREND_RED,
+  },
+];
+
+export const DEFAULT_TREND_PALETTE: TrendPalette = 'red-up';
 
 export const getTheme = (id: string): Theme =>
   THEMES.find((t) => t.id === id) ?? THEMES[0]!;
@@ -123,6 +161,37 @@ export function loadTheme(): string {
 export function saveTheme(id: string): void {
   try {
     localStorage.setItem(STORAGE_KEY, id);
+  } catch {
+    /* 忽略 */
+  }
+}
+
+export function getTrendPalette(id: string): (typeof TREND_PALETTES)[number] {
+  return TREND_PALETTES.find((p) => p.id === id) ?? TREND_PALETTES[0]!;
+}
+
+/** 覆寫 --up / --down，.up / .down 與 trendClass 語意不變 */
+export function applyTrendPalette(id: TrendPalette): void {
+  const pal = getTrendPalette(id);
+  const root = document.documentElement;
+  root.style.setProperty('--up', pal.up);
+  root.style.setProperty('--down', pal.down);
+  root.dataset.trend = pal.id;
+}
+
+export function loadTrendPalette(): TrendPalette {
+  try {
+    const saved = localStorage.getItem(TREND_KEY);
+    if (saved === 'red-up' || saved === 'green-up') return saved;
+  } catch {
+    /* 忽略 */
+  }
+  return DEFAULT_TREND_PALETTE;
+}
+
+export function saveTrendPalette(id: TrendPalette): void {
+  try {
+    localStorage.setItem(TREND_KEY, id);
   } catch {
     /* 忽略 */
   }

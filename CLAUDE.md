@@ -98,9 +98,11 @@ from cryptography.hazmat.primitives.serialization import pkcs12
 pkcs12.load_key_and_certificates(open(pfx, "rb").read(), password.encode())
 ```
 
-### 5. 漲紅跌綠不進主題
+### 5. 漲跌色不進主題色系，但可自訂慣例
 
-`--up` / `--down` 是台股慣例，也是讀數據的關鍵，**不可以**隨主題色改變。主題只換 `--accent`、`--accent-hover`、`--accent-2`、`--canvas`、`--chart-1..8`。
+`--up` / `--down` **不**隨主題色系（靛藍／青碧…）改變；主題只換 `--accent`、`--accent-hover`、`--accent-2`、`--canvas`、`--chart-1..8`。
+
+使用者可在設定 → 外觀 在「紅漲綠跌」（預設，台股）與「綠漲紅跌」（國際）之間切換；存 `localStorage`（`mywallet.trendPalette`），`applyTrendPalette` 只覆寫兩個 CSS 變數。**語意不變**：`.up` / `trendClass(正)` 永遠是上漲／獲利，只換色值。負債等中性 UI **仍不可**套 `--up` / `--down`。
 
 ---
 
