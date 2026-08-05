@@ -25,6 +25,11 @@ import Modal from './Modal';
 interface Props {
   onClose: () => void;
   onChanged: () => void;
+  /**
+   * 桌面版才有券商／更新間隔／雲端 agent 設定。
+   * 瀏覽器版只留「外觀」（主題＋漲跌色），否則設定鈕被藏起來、外觀也進不去。
+   */
+  showBrokerSettings?: boolean;
 }
 
 type Msg = { kind: 'ok' | 'err' | 'info'; text: string } | null;
@@ -69,14 +74,26 @@ function StatusRows({ p }: { p?: ProviderStatus }) {
   );
 }
 
-export default function SettingsModal({ onClose, onChanged }: Props) {
+export default function SettingsModal({
+  onClose,
+  onChanged,
+  showBrokerSettings = true,
+}: Props) {
   const [status, setStatus] = useState<StatusResponse | null>(null);
-  const [section, setSection] = useState<string>('connection');
+  // 只有外觀可看時，預設就開在外觀，不要停在被藏起來的「行情連線」
+  const [section, setSection] = useState<string>(
+    showBrokerSettings ? 'connection' : 'appearance',
+  );
   const [tab, setTab] = useState<AccountProvider>('sinopac');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [theme, setTheme] = useState(loadTheme);
   const [trend, setTrend] = useState<TrendPalette>(loadTrendPalette);
+
+  const sections = SECTIONS.filter((s) => {
+    if (showBrokerSettings) return true;
+    return s.id === 'appearance';
+  });
   const [interval, setIntervalSeconds] = useState<number | null>(null);
   const [autostart, setAutostartState] = useState<boolean | null>(null);
 
@@ -114,9 +131,11 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
   };
 
   useEffect(() => {
+    // 瀏覽器版只開外觀時不必打本機 status／autostart
+    if (!showBrokerSettings) return;
     void reload();
     void getAutostart().then(setAutostartState);
-  }, []);
+  }, [showBrokerSettings]);
 
   const toggleAutostart = async (next: boolean) => {
     const result = await setAutostart(next);
@@ -265,7 +284,7 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
         }}
       >
         <Tabs.List className="settings-nav" aria-label="設定分類">
-          {SECTIONS.map((s) => (
+          {sections.map((s) => (
             <Tabs.Trigger key={s.id} value={s.id}>
               <span className="ico" aria-hidden="true">
                 {s.icon}
@@ -433,33 +452,10 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
 
         {/* ---------------- 外觀 ---------------- */}
         <Tabs.Content className="settings-pane" value="appearance">
-          <h4>主題色系</h4>
-          <p className="pane-hint">只影響強調色、背景與圓環色盤。</p>
-
-          <div className="theme-grid">
-            {THEMES.map((t) => (
-              <button
-                key={t.id}
-                className="theme-card"
-                aria-pressed={theme === t.id}
-                onClick={() => pickTheme(t.id)}
-              >
-                <span className="theme-dots">
-                  <span style={{ background: t.vars['--chart-1'] }} />
-                  <span style={{ background: t.vars['--chart-2'] }} />
-                  <span style={{ background: t.vars['--chart-3'] }} />
-                </span>
-                <span className="theme-name">
-                  {t.label}
-                  {theme === t.id && <span className="tick">✓</span>}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <h4 style={{ marginTop: 22 }}>漲跌顏色</h4>
+          {/* 漲跌色放最上面，進「外觀」就能看到，不必往下捲 */}
+          <h4>漲跌顏色</h4>
           <p className="pane-hint">
-            只改顏色，不改語意：上漲／獲利仍是「漲」，下跌／虧損仍是「跌」。
+            紅漲綠跌（台股）或綠漲紅跌（國際）。只改顏色，上漲仍是漲、下跌仍是跌。
           </p>
 
           <div className="trend-palette-grid">
@@ -485,6 +481,30 @@ export default function SettingsModal({ onClose, onChanged }: Props) {
                     {trend === p.id && <span className="tick">✓</span>}
                   </span>
                   <span className="trend-palette-hint">{p.hint}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <h4 style={{ marginTop: 22 }}>主題色系</h4>
+          <p className="pane-hint">只影響強調色、背景與圓環色盤，不影響漲跌色。</p>
+
+          <div className="theme-grid">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                className="theme-card"
+                aria-pressed={theme === t.id}
+                onClick={() => pickTheme(t.id)}
+              >
+                <span className="theme-dots">
+                  <span style={{ background: t.vars['--chart-1'] }} />
+                  <span style={{ background: t.vars['--chart-2'] }} />
+                  <span style={{ background: t.vars['--chart-3'] }} />
+                </span>
+                <span className="theme-name">
+                  {t.label}
+                  {theme === t.id && <span className="tick">✓</span>}
                 </span>
               </button>
             ))}

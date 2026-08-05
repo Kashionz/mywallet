@@ -351,7 +351,8 @@ export default function App() {
         connTitle={conn?.message ?? ''}
         busy={busy}
         onRefresh={manualRefresh}
-        onSettings={canBroker ? () => setModal({ kind: 'settings' }) : undefined}
+        // 外觀（主題／漲跌色）人人都要；券商連線等分頁在 Settings 裡依 canBroker 隱藏
+        onSettings={() => setModal({ kind: 'settings' })}
         alert={cloudAlert}
         counts={{
           stocks: snap?.stocks.length ?? 0,
@@ -1078,7 +1079,11 @@ export default function App() {
       )}
 
       {modal?.kind === 'settings' && (
-        <SettingsModal onClose={() => setModal(null)} onChanged={() => void pull(true)} />
+        <SettingsModal
+          onClose={() => setModal(null)}
+          onChanged={() => void pull(true)}
+          showBrokerSettings={canBroker}
+        />
       )}
 
       {modal?.kind === 'confirm' && (
