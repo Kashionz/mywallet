@@ -2206,22 +2206,33 @@ select:focus {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
-.trend-swatches {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+/* 設定頁：一組漲 K + 跌 K 預覽（色由卡片 props 指定） */
+.trend-preview {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 18px;
+  padding: 10px 8px 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(60, 60, 67, 0.08);
 }
 
-.trend-swatch {
+.trend-preview-col {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  height: 36px;
-  border-radius: 8px;
-  color: #fff;
-  font-size: 13px;
+  gap: 4px;
+}
+
+.trend-preview-candle {
+  display: block;
+}
+
+.trend-preview-label {
+  font-size: 12px;
   font-weight: 650;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
 }
 
 .trend-palette-meta {

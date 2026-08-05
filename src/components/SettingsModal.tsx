@@ -21,6 +21,7 @@ import {
 } from '../theme';
 import { getAutostart, setAutostart } from '../tauri';
 import Modal from './Modal';
+import TrendCandlePreview from './TrendCandlePreview';
 
 interface Props {
   onClose: () => void;
@@ -467,14 +468,7 @@ export default function SettingsModal({
                 aria-pressed={trend === p.id}
                 onClick={() => pickTrend(p.id)}
               >
-                <span className="trend-swatches" aria-hidden="true">
-                  <span className="trend-swatch" style={{ background: p.up }}>
-                    漲
-                  </span>
-                  <span className="trend-swatch" style={{ background: p.down }}>
-                    跌
-                  </span>
-                </span>
+                <TrendCandlePreview up={p.up} down={p.down} />
                 <span className="trend-palette-meta">
                   <span className="trend-palette-name">
                     {p.label}
