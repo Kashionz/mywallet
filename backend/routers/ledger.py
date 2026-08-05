@@ -1,0 +1,229 @@
+"""三本流水帳：交易紀錄、已領股息、換匯／轉帳。
+
+三本的共同性質，改之前先看懂：
+
+- **記一筆會同時改動持倉／現金**，不是只寫流水帳。
+- **刪一筆不還原任何東西。** 紀錄寫下之後那批 lot 可能已被同步收合、被手動
+  編輯、甚至整檔移除，「反向套用」在那些情況下不是失敗就是安靜地寫錯數字。
+  UI 的確認框有義務把這件事講出來。
+- 所以刪除走 `runtime.proxy_ledger_delete()`（不 bump version），
+  記錄走 `runtime.proxy_write()`（帶樂觀鎖）。
+
+**`trades.py` 是記帳，不是下單。** UI 文案用「記錄」不用「賣出」。
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Body, HTTPException
+
+import dividends
+import fx_transfers
+import runtime
+import trades
+
+router = APIRouter()
+
+
+# --------------------------------------------------------------------------
+# 交易紀錄
+# --------------------------------------------------------------------------
+
+
+@router.get("/api/trades")
+def list_trades(limit: int = 0, symbol: str = "") -> dict[str, Any]:
+    return trades.load(limit=limit, symbol=symbol)
+
+
+@router.post("/api/trades/preview")
+def preview_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """表單的即時試算。費率取自 config.ini，所以計算只實作在後端一次。
+
+    cloud 模式下也走本機（本機持倉快取 + CFG 費率），延遲較低；真正寫入才 proxy。
+    """
+    try:
+        return trades.preview(
+            body, fee_discount=runtime.CFG.fee_discount, min_fee=runtime.CFG.min_fee
+        )
+    except trades.TradeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/trades")
+def create_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """記一筆買進或賣出，並同步扣加持倉。"""
+    # 新代碼要重抓報價與名稱，所以 clear_quotes
+    proxied = runtime.proxy_write(
+        "/api/trades", "POST", body, clear_quotes=True, result_key="tradeResult"
+    )
+    if proxied is not None:
+        return proxied
+
+    try:
+        outcome = trades.record(
+            body, fee_discount=runtime.CFG.fee_discount, min_fee=runtime.CFG.min_fee
+        )
+    except trades.TradeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    runtime.HUB.clear_cache()
+    snapshot = runtime.snapshot()
+    snapshot["tradeResult"] = outcome
+    return snapshot
+
+
+@router.put("/api/trades/{trade_id}")
+def update_trade(trade_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """編輯交易：反轉舊影響後套用新內容。"""
+    proxied = runtime.proxy_write(
+        f"/api/trades/{trade_id}", "PUT", body, clear_quotes=True, result_key="tradeResult"
+    )
+    if proxied is not None:
+        return proxied
+
+    try:
+        outcome = trades.update(
+            trade_id, body, fee_discount=runtime.CFG.fee_discount, min_fee=runtime.CFG.min_fee
+        )
+    except trades.TradeError as exc:
+        # 找不到 → 404；反轉失敗等 → 400
+        code = 404 if "找不到" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+    runtime.HUB.clear_cache()
+    snapshot = runtime.snapshot()
+    snapshot["tradeResult"] = outcome
+    return snapshot
+
+
+@router.delete("/api/trades/{trade_id}")
+def remove_trade(trade_id: str) -> dict[str, Any]:
+    """只刪紀錄，持倉不動 —— 理由見 trades.delete() 的說明。"""
+    proxied = runtime.proxy_ledger_delete(
+        f"/api/trades/{trade_id}", trade_id, lambda: trades.delete(trade_id)
+    )
+    if proxied is not None:
+        return proxied
+
+    try:
+        return trades.delete(trade_id)
+    except trades.TradeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+# --------------------------------------------------------------------------
+# 已領股息
+# --------------------------------------------------------------------------
+
+
+@router.get("/api/dividends")
+def list_dividends(limit: int = 0, symbol: str = "") -> dict[str, Any]:
+    return dividends.load(limit=limit, symbol=symbol)
+
+
+@router.post("/api/dividends/preview")
+def preview_dividend(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        return dividends.preview(body)
+    except dividends.DividendError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/dividends")
+def create_dividend(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """記一筆已領股息：加現金、加該檔 stock.dividends。"""
+    proxied = runtime.proxy_write(
+        "/api/dividends", "POST", body, result_key="dividendResult"
+    )
+    if proxied is not None:
+        return proxied
+
+    try:
+        outcome = dividends.record(body)
+    except dividends.DividendError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    snapshot = runtime.snapshot()
+    snapshot["dividendResult"] = outcome
+    return snapshot
+
+
+@router.delete("/api/dividends/{dividend_id}")
+def remove_dividend(dividend_id: str) -> dict[str, Any]:
+    """只刪流水，不還原現金與累計已領股利。"""
+    proxied = runtime.proxy_ledger_delete(
+        f"/api/dividends/{dividend_id}", dividend_id, lambda: dividends.delete(dividend_id)
+    )
+    if proxied is not None:
+        return proxied
+
+    try:
+        return dividends.delete(dividend_id)
+    except dividends.DividendError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+# --------------------------------------------------------------------------
+# 換匯／轉帳
+# --------------------------------------------------------------------------
+
+
+@router.get("/api/fx-transfers")
+def list_fx_transfers(limit: int = 0) -> dict[str, Any]:
+    return fx_transfers.load(limit=limit)
+
+
+@router.post("/api/fx-transfers/preview")
+def preview_fx_transfer(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    try:
+        return fx_transfers.preview(body)
+    except fx_transfers.FxError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/fx-transfers")
+def create_fx_transfer(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_write("/api/fx-transfers", "POST", body, result_key="fxResult")
+    if proxied is not None:
+        return proxied
+
+    try:
+        outcome = fx_transfers.record(body)
+    except fx_transfers.FxError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    snapshot = runtime.snapshot()
+    snapshot["fxResult"] = outcome
+    return snapshot
+
+
+@router.put("/api/fx-transfers/{transfer_id}")
+def update_fx_transfer(transfer_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_write(
+        f"/api/fx-transfers/{transfer_id}", "PUT", body, result_key="fxResult"
+    )
+    if proxied is not None:
+        return proxied
+
+    try:
+        outcome = fx_transfers.update(transfer_id, body)
+    except fx_transfers.FxError as exc:
+        code = 404 if "找不到" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    snapshot = runtime.snapshot()
+    snapshot["fxResult"] = outcome
+    return snapshot
+
+
+@router.delete("/api/fx-transfers/{transfer_id}")
+def remove_fx_transfer(transfer_id: str) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_delete(
+        f"/api/fx-transfers/{transfer_id}", transfer_id, lambda: fx_transfers.delete(transfer_id)
+    )
+    if proxied is not None:
+        return proxied
+
+    try:
+        return fx_transfers.delete(transfer_id)
+    except fx_transfers.FxError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

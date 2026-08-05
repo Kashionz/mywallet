@@ -1,0 +1,397 @@
+"""端點冒煙測試：起一個真的 uvicorn 服務，用 HTTP 打完 49 個端點。
+
+**為什麼不是單元測試就好。** 單元測試直接呼叫 handler 函式，繞過了路由註冊、
+依賴注入與序列化 —— 而「拆 router 之後某個端點沒掛上」正是只有那一層會出的
+錯。`python -c "import main"` 也不算數：Python 不會熱重載，執行中的後端還是
+舊的，看似驗過其實沒有（這個坑 CLAUDE.md 記著）。
+
+沙盒設定：另開一份 config.ini 與 data 目錄，**關掉自動登入與雲端**，
+所以不會連任何券商、不會動到使用者的持倉、也不會打正式雲端。
+
+用法（在 backend/ 底下）：
+    python tools/verify_endpoints.py
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parent.parent
+PORT = 8791
+BASE = f"http://127.0.0.1:{PORT}"
+sys.path.insert(0, str(BACKEND))
+
+SANDBOX = Path(tempfile.mkdtemp(prefix="mywallet-verify-"))
+
+import settings  # noqa: E402
+
+(SANDBOX / "config.ini").write_text(
+    "[app]\n"
+    "host = 127.0.0.1\n"
+    f"port = {PORT}\n"
+    "refresh_seconds = 3600\n"
+    "auto_login = false\n"
+    "[cloud]\n"
+    "enabled = false\n",
+    encoding="utf-8",
+)
+settings.CONFIG_PATH = SANDBOX / "config.ini"
+
+import dividends  # noqa: E402
+import fx  # noqa: E402
+import fx_transfers  # noqa: E402
+import history  # noqa: E402
+import liabilities  # noqa: E402
+import portfolio  # noqa: E402
+import trades  # noqa: E402
+
+# 匯率釘死，不打外部 API。
+#
+# 這不是為了跑快 —— `/api/snapshot` 第一次會去抓匯率，那支外部服務慢個十幾秒
+# 就會讓這裡逾時。**在 CI 上那會變成一個時紅時綠、兩週後被關掉的檢查**，
+# 而它要驗的其實是「端點掛上去了沒」，跟匯率一點關係都沒有。
+fx.get_rates = lambda *a, **kw: {  # type: ignore[assignment]
+    "rates": {"TWD": 1.0, "USD": 32.0, "JPY": 0.21},
+    "source": "fallback",
+    "updatedAt": 0,
+}
+
+portfolio.DATA_PATH = SANDBOX / "portfolio.json"
+portfolio.BACKUP_DIR = SANDBOX / "backups"
+history.DATA_PATH = SANDBOX / "history.jsonl"
+trades.DATA_PATH = SANDBOX / "trades.jsonl"
+liabilities.DATA_PATH = SANDBOX / "repayments.jsonl"
+fx_transfers.DATA_PATH = SANDBOX / "fx_transfers.jsonl"
+dividends.DATA_PATH = SANDBOX / "dividends.jsonl"
+
+portfolio.save(
+    {
+        "version": 1,
+        "stocks": [],
+        "cash": [
+            {
+                "id": "cash-1",
+                "institution": "沙盒銀行",
+                "currency": "TWD",
+                "amount": 100000.0,
+                "note": "",
+            }
+        ],
+        "liabilities": [],
+        "targets": {"stock": 70, "cash": 30},
+    }
+)
+
+import requests  # noqa: E402
+import uvicorn  # noqa: E402
+
+import main  # noqa: E402
+
+server = uvicorn.Server(
+    uvicorn.Config(main.app, host="127.0.0.1", port=PORT, log_level="error")
+)
+threading.Thread(target=server.run, daemon=True).start()
+
+for _ in range(100):
+    try:
+        if requests.get(BASE + "/api/health", timeout=1).ok:
+            break
+    except Exception:
+        time.sleep(0.1)
+else:
+    raise SystemExit("後端沒起來")
+
+failures: list[str] = []
+checked = 0
+
+
+def check(label: str, cond: bool, extra: str = "") -> None:
+    global checked
+    checked += 1
+    if not cond:
+        failures.append(f"{label}{(' — ' + extra) if extra else ''}")
+
+
+def get(path: str):
+    return requests.get(BASE + path, timeout=10)
+
+
+def post(path: str, body=None):
+    return requests.post(BASE + path, json=body if body is not None else {}, timeout=10)
+
+
+def put(path: str, body):
+    return requests.put(BASE + path, json=body, timeout=10)
+
+
+def delete(path: str, body=None):
+    return requests.delete(BASE + path, json=body, timeout=10)
+
+
+# ── 唯讀 ────────────────────────────────────────────────────────────────
+check("GET /api/health", get("/api/health").json()["ok"])
+check("GET /api/status", "settings" in get("/api/status").json())
+check("GET /api/brokers", len(get("/api/brokers").json()["suggestions"]) > 0)
+check("GET /api/holdings", get("/api/holdings").json()["version"] == 1)
+check("GET /api/history", get("/api/history").json()["count"] == 0)
+check("GET /api/quote/2330 → 404", get("/api/quote/2330").status_code == 404)
+
+snap = get("/api/snapshot").json()
+check("GET /api/snapshot 有 totals", "totals" in snap)
+check("GET /api/snapshot 有 capabilities", snap["capabilities"]["brokerActions"] is True)
+check("GET /api/snapshot 現金入帳", snap["totals"]["cashTwd"] == 100000.0)
+check("POST /api/refresh", "totals" in post("/api/refresh").json())
+
+# ── 持股 CRUD ───────────────────────────────────────────────────────────
+snap = post(
+    "/api/stocks",
+    {
+        "symbol": "2330",
+        "name": "台積電",
+        "lots": [{"shares": 1000, "cost": 500, "broker": "fubon"}],
+    },
+).json()
+check("POST /api/stocks", len(snap["stocks"]) == 1, str(snap)[:120])
+stock_id = snap["stocks"][0]["id"]
+
+snap = put(
+    f"/api/stocks/{stock_id}",
+    {
+        "symbol": "2330",
+        "name": "台積電",
+        "lots": [{"shares": 2000, "cost": 500, "broker": "fubon"}],
+    },
+).json()
+check("PUT /api/stocks/{id}", snap["stocks"][0]["shares"] == 2000)
+check("PUT 不存在的持股 → 404", put("/api/stocks/stk-nope", {"symbol": "X"}).status_code == 404)
+check("POST /api/stocks 空代碼 → 400", post("/api/stocks", {"symbol": ""}).status_code == 400)
+
+# ── 目標配置 ────────────────────────────────────────────────────────────
+check(
+    "POST /api/targets",
+    post("/api/targets", {"stock": 80, "cash": 20}).json()["rebalance"]["targets"]["stock"] == 80,
+)
+
+# ── 現金 CRUD ───────────────────────────────────────────────────────────
+snap = post("/api/cash", {"institution": "第二銀行", "currency": "USD", "amount": 500}).json()
+check("POST /api/cash", len(snap["cash"]) == 2)
+cash_id = [c for c in snap["cash"] if c["institution"] == "第二銀行"][0]["id"]
+check(
+    "PUT /api/cash/{id}",
+    any(
+        c["amount"] == 900
+        for c in put(
+            f"/api/cash/{cash_id}",
+            {"institution": "第二銀行", "currency": "USD", "amount": 900},
+        ).json()["cash"]
+    ),
+)
+check("PUT 不存在的帳戶 → 404", put("/api/cash/cash-nope", {"institution": "X"}).status_code == 404)
+check("DELETE /api/cash/{id}", len(delete(f"/api/cash/{cash_id}").json()["cash"]) == 1)
+
+# ── 交易紀錄 ────────────────────────────────────────────────────────────
+check("GET /api/trades", get("/api/trades").json()["summary"]["count"] == 0)
+preview = post(
+    "/api/trades/preview", {"side": "buy", "symbol": "2330", "shares": 1000, "price": 500}
+).json()
+check("POST /api/trades/preview 有手續費", preview["fee"] > 0)
+
+snap = post(
+    "/api/trades",
+    {
+        "side": "buy",
+        "symbol": "2330",
+        "shares": 1000,
+        "price": 500,
+        "date": "2026-08-01",
+        "broker": "fubon",
+    },
+).json()
+check("POST /api/trades", snap["tradeResult"]["trade"]["side"] == "buy", str(snap)[:120])
+trade_id = snap["tradeResult"]["trade"]["id"]
+check(
+    "PUT /api/trades/{id}",
+    put(
+        f"/api/trades/{trade_id}",
+        {"side": "buy", "symbol": "2330", "shares": 500, "price": 500, "date": "2026-08-01"},
+    ).json()["tradeResult"]["trade"]["shares"]
+    == 500,
+)
+check("DELETE /api/trades/{id}", delete(f"/api/trades/{trade_id}").json()["ok"])
+check("DELETE 不存在的交易 → 404", delete("/api/trades/trd-nope").status_code == 404)
+
+# ── 已領股息 ────────────────────────────────────────────────────────────
+check("GET /api/dividends", get("/api/dividends").json()["summary"]["count"] == 0)
+snap = post(
+    "/api/dividends",
+    {"stockId": stock_id, "cashId": "cash-1", "amount": 3000, "date": "2026-08-01"},
+).json()
+check("POST /api/dividends", snap["dividendResult"]["dividend"]["amount"] == 3000, str(snap)[:120])
+div_id = snap["dividendResult"]["dividend"]["id"]
+check("DELETE /api/dividends/{id}", delete(f"/api/dividends/{div_id}").json()["ok"])
+
+# ── 換匯／轉帳 ──────────────────────────────────────────────────────────
+check("GET /api/fx-transfers", get("/api/fx-transfers").json()["summary"]["count"] == 0)
+snap = post("/api/cash", {"institution": "外幣戶", "currency": "USD", "amount": 0}).json()
+usd_id = [c for c in snap["cash"] if c["institution"] == "外幣戶"][0]["id"]
+body = {
+    "fromCashId": "cash-1",
+    "toCashId": usd_id,
+    "fromAmount": 3200,
+    "toAmount": 100,
+    "date": "2026-08-01",
+}
+check("POST /api/fx-transfers/preview", post("/api/fx-transfers/preview", body).json()["isFx"] is True)
+snap = post("/api/fx-transfers", body).json()
+check("POST /api/fx-transfers", snap["fxResult"]["transfer"]["toAmount"] == 100, str(snap)[:120])
+fx_id = snap["fxResult"]["transfer"]["id"]
+check(
+    "PUT /api/fx-transfers/{id}",
+    put(f"/api/fx-transfers/{fx_id}", {**body, "toAmount": 101}).json()["fxResult"]["transfer"][
+        "toAmount"
+    ]
+    == 101,
+)
+check("DELETE /api/fx-transfers/{id}", delete(f"/api/fx-transfers/{fx_id}").json()["ok"])
+
+# ── 負債與還款 ──────────────────────────────────────────────────────────
+snap = post(
+    "/api/liabilities",
+    {
+        "kind": "card",
+        "institution": "沙盒卡",
+        "currency": "TWD",
+        "balance": 8000,
+        "dueDay": 15,
+        "cashId": "cash-1",
+    },
+).json()
+check("POST /api/liabilities", len(snap["liabilities"]) == 1, str(snap)[:120])
+lia_id = snap["liabilities"][0]["id"]
+check("負債有待繳判定", snap["liabilities"][0]["due"]["tracked"] is True)
+check(
+    "totals.netWorth = total − liabilities",
+    abs(snap["totals"]["netWorth"] - (snap["totals"]["total"] - snap["totals"]["liabilities"]))
+    < 0.01,
+)
+check(
+    "PUT /api/liabilities/{id}",
+    put(
+        f"/api/liabilities/{lia_id}",
+        {
+            "kind": "card",
+            "institution": "沙盒卡",
+            "currency": "TWD",
+            "balance": 7000,
+            "dueDay": 15,
+            "cashId": "cash-1",
+        },
+    ).json()["liabilities"][0]["balance"]
+    == 7000,
+)
+check("PUT 不存在的負債 → 404", put("/api/liabilities/lia-nope", {"kind": "card", "institution": "X"}).status_code == 404)
+check(
+    "幣別不符的扣款帳戶 → 400",
+    post(
+        "/api/liabilities",
+        {"kind": "loan", "institution": "壞的", "currency": "TWD", "balance": 1, "cashId": usd_id},
+    ).status_code
+    == 400,
+)
+
+check("GET /api/liabilities（還款列表）", get("/api/liabilities").json()["summary"]["count"] == 0)
+check(
+    "POST /api/repayments/preview",
+    post("/api/repayments/preview", {"liabilityId": lia_id, "cashId": "cash-1", "amount": 2000})
+    .json()["balanceAfter"]
+    == 5000,
+)
+snap = post(
+    "/api/repayments",
+    {"liabilityId": lia_id, "cashId": "cash-1", "amount": 2000, "date": "2026-08-15"},
+).json()
+check("POST /api/repayments 減負債", snap["liabilities"][0]["balance"] == 5000, str(snap)[:120])
+rep_id = snap["repaymentResult"]["repayment"]["id"]
+check(
+    "PUT /api/repayments/{id}",
+    put(
+        f"/api/repayments/{rep_id}",
+        {"liabilityId": lia_id, "cashId": "cash-1", "amount": 2500, "date": "2026-08-15"},
+    ).json()["repaymentResult"]["repayment"]["amount"]
+    == 2500,
+)
+check(
+    "超額還款 → 400",
+    post(
+        "/api/repayments", {"liabilityId": lia_id, "cashId": "cash-1", "amount": 999999}
+    ).status_code
+    == 400,
+)
+check("DELETE /api/repayments/{id}", delete(f"/api/repayments/{rep_id}").json()["ok"])
+check("DELETE /api/liabilities/{id}", delete(f"/api/liabilities/{lia_id}").json()["liabilities"] == [])
+
+# ── 券商與同步（沒有 SDK，走的是錯誤路徑，但路由必須在）─────────────────
+check("POST 未知券商登出 → 404", post("/api/providers/nope/logout").status_code == 404)
+check("GET 未知券商 plan → 404", get("/api/sync/nope/plan").status_code == 404)
+check("POST 未知券商 apply → 404", post("/api/sync/nope/apply", {"symbols": ["x"]}).status_code == 404)
+check(
+    "POST apply 沒選項目 → 400",
+    post("/api/sync/fubon/apply", {"symbols": [], "removeSymbols": []}).status_code == 400,
+)
+check("GET /api/sync/fubon/plan 回 ok=false（沒登入）", get("/api/sync/fubon/plan").json()["ok"] is False)
+check("POST /api/logout（舊路徑）", post("/api/logout").json()["ok"] is True)
+
+# 券商登入端點**只驗有沒有掛上，不實際呼叫**。
+#
+# 元大那支會啟動 .NET CLR 子行程（事件式 SDK，隔離在 yuanta_worker.py），
+# 沒有 SDK 時會等到逾時 —— 在這裡呼叫它會讓冒煙測試變成一個時紅時綠的檢查，
+# 而它要驗的其實只是「router 掛上去了沒」。
+#
+# 富邦與永豐同理：這台機器沒有憑證，戳它們只是在測「沒有憑證會怎樣」，
+# 那已經有單元測試了。
+LOGIN_ROUTES = [
+    ("/api/providers/fubon/login", "post"),
+    ("/api/providers/sinopac/login", "post"),
+    ("/api/providers/yuanta/login", "post"),
+    ("/api/login", "post"),
+]
+spec_paths = get("/openapi.json").json()["paths"]
+for path, method in LOGIN_ROUTES:
+    check(f"{method.upper()} {path} 有註冊", method in (spec_paths.get(path) or {}))
+
+# 順便把「49 個端點一個都沒漏」釘住。拆 router 之後最容易發生的錯就是某個
+# 檔案忘了 include，而那不會有任何測試失敗 —— 只會有一個端點安靜地 404。
+check(
+    "端點總數 49",
+    sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict)) == 49,
+    str(sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))),
+)
+
+# ── 設定 ────────────────────────────────────────────────────────────────
+check(
+    "POST /api/settings/refresh",
+    post("/api/settings/refresh", {"seconds": 60}).json()["refreshSeconds"] == 60,
+)
+check("POST /api/settings/refresh 非數字 → 400", post("/api/settings/refresh", {"seconds": "abc"}).status_code == 400)
+check(
+    "POST /api/provider",
+    post("/api/provider", {"provider": "sinopac"}).json()["connection"]["provider"] == "sinopac",
+)
+
+# ── 診斷 ────────────────────────────────────────────────────────────────
+check("GET /api/debug/fubon/bad → 400", get("/api/debug/fubon/bad").status_code == 400)
+
+# ── 刪持股（放最後，前面的檢查還要用它）──────────────────────────────────
+check("DELETE /api/stocks/{id}", delete(f"/api/stocks/{stock_id}").json()["stocks"] == [])
+
+server.should_exit = True
+print(f"\n沙盒：{SANDBOX}")
+print(f"檢查 {checked} 項，失敗 {len(failures)} 項")
+for f in failures:
+    print("  X", f)
+print("全部通過" if not failures else "有失敗")
+sys.exit(1 if failures else 0)

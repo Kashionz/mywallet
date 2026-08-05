@@ -1,0 +1,551 @@
+"""後端的共用執行期：設定、券商連線、雲端 proxy、snapshot 組裝。
+
+`main.py` 只負責建 FastAPI app 與掛 router；**所有 router 共用的東西都住在這裡**。
+
+## 為什麼 router 一律用 `runtime.xxx()` 而不是 `from runtime import xxx`
+
+因為 `CFG` 會在執行期被 `reload_config()` 重新綁定，而測試要能把
+`cloud_write` / `snapshot` 換掉。`from runtime import CFG` 綁的是 import 當下的
+物件，之後 runtime 換掉自己的 CFG，router 手上那份還是舊的 —— 症狀是改了設定
+之後某些端點行為沒變，而且只有部分端點如此。
+
+走屬性存取（`runtime.CFG`）就沒有這個問題，測試也只要 patch 一個地方。
+唯一的例外是純函式與常數（`ACCOUNT_PROVIDERS`），那些直接 import 沒差。
+
+## 雲端 SoT 的兩種寫入形狀
+
+`cloud.enabled=true` 時本機是 proxy 而不是 SoT。五組 CRUD 的分支長得幾乎一樣，
+所以抽成兩個 helper：
+
+- `proxy_write()` —— 會改持倉／餘額的寫入。帶 `version` 樂觀鎖，成功後把本機
+  JSON 快取對齊雲端，回完整 snapshot。
+- `proxy_ledger_delete()` —— 刪流水帳一列。**不 bump version、不改持倉**，
+  所以拉不到快取時可以安全降級成只刪本機那一列。
+
+兩個都在 `cloud.enabled=false` 時回 `None`，呼叫端接著走本機路徑 ——
+「雲端就緒嗎」這個判斷因此只實作一次。
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from collections.abc import Callable
+from datetime import date
+from typing import Any
+
+from fastapi import HTTPException
+
+import brokers
+import fx
+import history
+import liabilities
+import liability_logic
+import portfolio
+import settings
+from cloud_agent import AGENT, META_PATH
+from market_data import MarketDataHub
+from yuanta_client import YuantaClient
+
+CFG = settings.load()
+HUB = MarketDataHub(CFG)
+
+# 元大只提供帳務（庫存、餘額），不參與行情，所以不放進 MarketDataHub
+YUANTA = YuantaClient()
+
+ACCOUNT_PROVIDERS = ("fubon", "sinopac", "yuanta")
+
+
+def account_client(name: str):
+    """能查庫存的券商用戶端。行情用 HUB，帳務走這裡。"""
+    if name == "yuanta":
+        return YUANTA
+    return HUB.client(name)
+
+
+def reload_config() -> None:
+    global CFG
+    CFG = settings.load()
+    HUB.apply_config(CFG)
+    AGENT.configure(CFG)
+
+
+def rates() -> dict[str, Any]:
+    return fx.get_rates(CFG.fallback_jpy_twd, CFG.fallback_usd_twd, CFG.fx_cache_minutes)
+
+
+def mask(value: str) -> str:
+    if not value:
+        return ""
+    if len(value) <= 8:
+        return value[:2] + "…"
+    return f"{value[:4]}…{value[-4:]}"
+
+
+# --------------------------------------------------------------------------
+# 雲端樂觀鎖 version
+# --------------------------------------------------------------------------
+
+
+def cloud_meta_version() -> int | None:
+    """讀 agent pull 寫下的 data/cloud_meta.json；沒有就 None。"""
+    try:
+        if not META_PATH.exists():
+            return None
+        meta = json.loads(META_PATH.read_text(encoding="utf-8"))
+        if not isinstance(meta, dict) or meta.get("version") is None:
+            return None
+        return int(meta["version"])
+    except (OSError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def write_cloud_meta_version(version: int) -> None:
+    META_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = META_PATH.with_suffix(".json.tmp")
+    tmp.write_text(
+        json.dumps({"version": int(version)}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    tmp.replace(META_PATH)
+
+
+def cloud_write_version() -> int:
+    """樂觀鎖要用的 version：優先 cloud_meta，其次 portfolio.json。"""
+    ver = cloud_meta_version()
+    if ver is not None:
+        return ver
+    try:
+        return int(portfolio.load().get("version") or 1)
+    except (TypeError, ValueError):
+        return 1
+
+
+def resolve_write_version(body: dict[str, Any] | None = None) -> int:
+    """樂觀鎖 version：優先 request body（UI 的 snap.version），缺了才用本機 meta。
+
+    一律覆寫成 `cloud_write_version()` 會丟掉客戶端看過的 version，在 agent pull
+    落後時可能 silent-clobber 遠端已改過的資料（雲端 409 也擋不住）。
+    """
+    if isinstance(body, dict) and body.get("version") is not None:
+        try:
+            return int(body["version"])
+        except (TypeError, ValueError):
+            pass
+    return cloud_write_version()
+
+
+# --------------------------------------------------------------------------
+# 雲端寫入
+# --------------------------------------------------------------------------
+
+
+def cloud_write(path: str, method: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    """把本機寫入轉送到雲端（Bearer agent token）。
+
+    409 / 4xx 轉成 HTTPException，detail 盡量保留雲端的中文訊息。
+    """
+    import requests
+
+    if not CFG.cloud_ready:
+        raise RuntimeError("雲端未就緒")
+
+    url = CFG.cloud_base_url + path
+    headers = {"Authorization": f"Bearer {CFG.cloud_agent_token}"}
+    method_u = method.upper()
+    try:
+        if method_u == "GET":
+            res = requests.get(url, headers=headers, timeout=20)
+        elif method_u == "DELETE":
+            res = requests.delete(url, headers=headers, json=body if body is not None else {}, timeout=20)
+        elif method_u == "PUT":
+            res = requests.put(url, headers=headers, json=body if body is not None else {}, timeout=20)
+        else:
+            res = requests.post(url, headers=headers, json=body if body is not None else {}, timeout=20)
+    except requests.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"連不上雲端：{exc}") from exc
+
+    detail = ""
+    try:
+        payload = res.json() if res.content else None
+    except Exception:
+        payload = None
+        detail = (res.text or "")[:200]
+
+    if isinstance(payload, dict):
+        raw = payload.get("detail")
+        if isinstance(raw, str):
+            detail = raw
+        elif raw is not None:
+            detail = str(raw)
+
+    if res.status_code == 409:
+        raise HTTPException(
+            status_code=409,
+            detail=detail or "資料已被另一台裝置更新，請重新整理",
+        )
+    if res.status_code == 404:
+        raise HTTPException(status_code=404, detail=detail or "找不到資源")
+    if res.status_code == 400:
+        raise HTTPException(status_code=400, detail=detail or "請求無效")
+    if res.status_code == 401:
+        raise HTTPException(
+            status_code=502,
+            detail=detail or "雲端拒絕了 agent token，請確認 config.ini",
+        )
+    # 405：多半是雲端還沒部署新端點（舊映像的 StaticFiles 對 POST 回 Method Not Allowed）
+    #
+    # 有了 schema 版本協商之後這條**通常**輪不到 —— 心跳會先在 UI 亮出「雲端
+    # 版本過舊」。但它不能拿掉：部署到一半、映像回滾、或某個端點在 schema 沒
+    # 變動的情況下被移掉，都會讓單一端點在版本看起來正常時消失。
+    # 這是最後一道，訊息要能自己讀懂。
+    if res.status_code == 405:
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                f"雲端尚不支援 {method_u} {path}。"
+                "請在 repo 根部署最新 cloud（fly deploy --config cloud/fly.toml .），"
+                "或暫時把 config.ini 的 [cloud] enabled 設成 false 用本機記帳。"
+            ),
+        )
+    if not res.ok:
+        raise HTTPException(
+            status_code=502,
+            detail=detail or f"雲端回 {res.status_code}",
+        )
+
+    if not isinstance(payload, dict):
+        return {}
+    return payload
+
+
+def apply_cache_from_cloud_snapshot(cloud_response: dict[str, Any]) -> None:
+    """從雲端寫入回傳的 snapshot 抽出 holdings + version，寫入本機快取。
+
+    與 agent pull 一樣：portfolio.json 與 cloud_meta 的 version **一起**更新，
+    不允許只推進 version 而持股仍是舊的。
+    """
+    try:
+        version = int(cloud_response["version"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError("雲端回應缺少合法 version") from exc
+
+    if not isinstance(cloud_response.get("stocks"), list):
+        raise RuntimeError("雲端回應缺少 stocks，無法對齊本機快取")
+
+    stocks: list[dict[str, Any]] = []
+    for raw in cloud_response.get("stocks") or []:
+        if not isinstance(raw, dict) or not raw.get("symbol"):
+            continue
+        lots: list[dict[str, Any]] = []
+        for lot in raw.get("lots") or []:
+            if not isinstance(lot, dict):
+                continue
+            shares = float(lot.get("shares") or 0)
+            if shares <= 0:
+                continue
+            lots.append(
+                {
+                    "id": str(lot.get("id") or portfolio.new_id("lot")),
+                    "shares": shares,
+                    "cost": float(lot.get("cost") or 0),
+                    "broker": brokers.normalize(lot.get("broker")),
+                    "note": str(lot.get("note") or ""),
+                }
+            )
+        stocks.append(
+            {
+                "id": str(raw.get("id") or portfolio.new_id("stk")),
+                "symbol": str(raw.get("symbol") or "").strip(),
+                "name": str(raw.get("name") or "").strip(),
+                "market": str(raw.get("market") or "TSE").strip().upper(),
+                "dividends": float(raw.get("dividends") or 0),
+                "lots": lots,
+            }
+        )
+
+    prev = portfolio.load()
+
+    cash: list[dict[str, Any]] = []
+    if isinstance(cloud_response.get("cash"), list):
+        for raw in cloud_response["cash"]:
+            if not isinstance(raw, dict):
+                continue
+            cash.append(
+                {
+                    "id": str(raw.get("id") or portfolio.new_id("cash")),
+                    "institution": str(raw.get("institution") or "").strip(),
+                    "currency": str(raw.get("currency") or "TWD").strip().upper(),
+                    "amount": float(raw.get("amount") or 0),
+                    "note": str(raw.get("note") or ""),
+                }
+            )
+    else:
+        cash = list(prev.get("cash") or [])
+
+    # 負債：舊版 fallback 若漏掉這段，會把本機 liabilities 整個清掉
+    # merge 必須在 normalize 前 —— 見 portfolio.merge_liability_acks 註解
+    if isinstance(cloud_response.get("liabilities"), list):
+        merged = portfolio.merge_liability_acks(
+            [raw for raw in cloud_response["liabilities"] if isinstance(raw, dict)],
+            prev.get("liabilities") or [],
+        )
+        lia_rows = [portfolio.normalize_liability(raw) for raw in merged]
+    else:
+        lia_rows = list(prev.get("liabilities") or [])
+
+    targets = prev.get("targets") or {"stock": 0, "cash": 0}
+    reb = cloud_response.get("rebalance")
+    if isinstance(reb, dict) and isinstance(reb.get("targets"), dict):
+        targets = portfolio.normalize_targets(reb["targets"])
+
+    portfolio.save(
+        {
+            "version": version,
+            "stocks": stocks,
+            "cash": cash,
+            "liabilities": lia_rows,
+            "targets": targets,
+        }
+    )
+    write_cloud_meta_version(version)
+
+
+def refresh_cache_after_cloud_write(cloud_response: dict[str, Any] | None = None) -> None:
+    """寫入成功後把本機 JSON 快取對齊雲端 SoT。
+
+    優先 pull；失敗時若 response 帶完整 snapshot 就從中套用 holdings+version。
+    **禁止**只更新 version 而留下舊持股。
+    """
+    try:
+        AGENT.pull_now()
+        return
+    except Exception as exc:  # noqa: BLE001
+        print(f"[mywallet] 寫入後 pull 快取失敗：{exc}")
+
+    if cloud_response and isinstance(cloud_response.get("stocks"), list):
+        try:
+            apply_cache_from_cloud_snapshot(cloud_response)
+            return
+        except Exception as exc:  # noqa: BLE001
+            print(f"[mywallet] 從雲端回應套用快取失敗：{exc}")
+            raise HTTPException(
+                status_code=502,
+                detail="雲端寫入成功但無法更新本機快取，請稍後重新整理",
+            ) from exc
+
+    # 沒有 holdings 形狀（例如 DELETE trade 只回 ok）— 不單獨 bump version
+    raise HTTPException(
+        status_code=502,
+        detail="雲端寫入成功但無法更新本機快取，請稍後重新整理",
+    )
+
+
+def snapshot_after_cloud(cloud_response: dict[str, Any] | None = None) -> dict[str, Any]:
+    refresh_cache_after_cloud_write(cloud_response)
+    return snapshot()
+
+
+# --------------------------------------------------------------------------
+# 雲端 proxy 的兩種形狀
+# --------------------------------------------------------------------------
+
+
+def proxy_write(
+    path: str,
+    method: str,
+    body: dict[str, Any] | None = None,
+    *,
+    version_only: bool = False,
+    clear_quotes: bool = False,
+    result_key: str = "",
+) -> dict[str, Any] | None:
+    """會改持倉／餘額的寫入。**未啟用雲端時回 `None`，呼叫端接著走本機路徑。**
+
+    - `version_only`：DELETE 用。只送 `{"version": N}`，不把整個 body 轉送過去。
+    - `clear_quotes`：新代碼／改代碼要重抓報價與名稱時設 True。
+    - `result_key`：雲端回應裡要原樣搬到 snapshot 上的鍵
+      （`tradeResult` / `repaymentResult` / `fxResult` / `dividendResult`）。
+    """
+    if not CFG.cloud_ready:
+        return None
+
+    version = resolve_write_version(body)
+    payload = {"version": version} if version_only else {**(body or {}), "version": version}
+
+    cloud_res = cloud_write(path, method, payload)
+    carried = cloud_res.get(result_key) if result_key else None
+
+    if clear_quotes:
+        HUB.clear_cache()
+
+    snap = snapshot_after_cloud(cloud_res)
+    if result_key and carried is not None:
+        snap[result_key] = carried
+    return snap
+
+
+def proxy_ledger_delete(
+    path: str,
+    row_id: str,
+    local_delete: Callable[[], Any],
+) -> dict[str, Any] | None:
+    """刪流水帳一列（交易／股息／換匯／還款）。未啟用雲端時回 `None`。
+
+    **不 bump version、不改持倉**，所以拉不到快取時可以安全降級成「只刪本機
+    那一列」—— 持倉與 version 都沒動過，下一次 pull 自然會對齊。這跟
+    `proxy_write` 失敗時必須整個 502 是不同的處境，不要合併。
+    """
+    if not CFG.cloud_ready:
+        return None
+
+    cloud_res = cloud_write(path, "DELETE", None)
+    try:
+        AGENT.pull_now()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[mywallet] 刪除後 pull 失敗：{exc}")
+        try:
+            local_delete()
+        except Exception:  # noqa: BLE001 — 本機本來就可能已經沒有這一列
+            pass
+    return cloud_res if cloud_res else {"ok": True, "removed": row_id}
+
+
+# --------------------------------------------------------------------------
+# snapshot
+# --------------------------------------------------------------------------
+
+
+def snapshot() -> dict[str, Any]:
+    data = portfolio.load()
+    symbols = sorted({str(s.get("symbol")) for s in data.get("stocks", []) if s.get("symbol")})
+    quotes = HUB.quotes(symbols)
+    rate_info = rates()
+
+    conn = HUB.status()
+
+    # 永豐有流量上限，實際生效的間隔會比設定值長，回報真實值給前端顯示
+    effective = CFG.refresh_seconds
+    if conn["activeProvider"] == settings.PROVIDER_SINOPAC:
+        effective = max(effective, HUB.sinopac.cache_seconds)
+
+    result = portfolio.compute(
+        data,
+        quotes,
+        rate_info["rates"],
+        fee_discount=CFG.fee_discount,
+        min_fee=CFG.min_fee,
+    )
+    # 待繳判定掛在這一層而不是 compute() 裡 —— portfolio.py 不 import
+    # liability_logic（依賴單向），而且 compute() 拿不到還款流水帳。
+    result["liabilities"] = liability_logic.attach_due(
+        result.get("liabilities") or [], liabilities.rows(), date.today()
+    )
+    result["fx"] = rate_info
+    result["fees"] = {"discount": CFG.fee_discount, "minFee": CFG.min_fee}
+    result["connection"] = conn
+    result["refreshSeconds"] = effective
+    # 能力由後端宣告，前端據此決定要不要顯示同步／券商登入的入口。
+    # 本機有券商 SDK 所以 brokerActions 恆為 True；雲端的 requirements.txt 永遠
+    # 不會有券商 SDK 所以那邊恆為 False。前端不去猜「我跑在哪」。
+    #
+    # `remoteSync` 在本機是 False：這裡直接連得到券商，不需要繞指令佇列
+    # 排隊等自己。
+    result["capabilities"] = {"brokerActions": True, "edit": True, "remoteSync": False}
+
+    # 雲端 schema 落後時把話講出來，而不是在本機安靜補洞（見 cloud_agent）。
+    # 沒問題就整個不放這個鍵 —— 前端據此決定要不要顯示橫幅。
+    drift = AGENT.schema_drift()
+    if drift is not None:
+        result["schemaDrift"] = drift
+
+    # 雲端樂觀鎖 version：agent pull 寫在 cloud_meta.json；沒有就用 portfolio 檔。
+    meta_ver = cloud_meta_version()
+    if meta_ver is not None:
+        result["version"] = meta_ver
+    else:
+        try:
+            result["version"] = int(data.get("version") or 1)
+        except (TypeError, ValueError):
+            result["version"] = 1
+
+    # 推送搭這裡的便車，一次都不會多打券商。offer() 只把最新結果放進單槽暫存，
+    # 實際送出在背景執行緒 —— 雲端慢不能拖慢使用者按下的這一次重新整理。
+    AGENT.offer(result, history.record(result))
+    return result
+
+
+# --------------------------------------------------------------------------
+# 券商登入
+# --------------------------------------------------------------------------
+
+
+def login_fubon() -> tuple[bool, str]:
+    if not CFG.has_fubon_credentials:
+        return False, "尚未設定富邦帳號"
+    return HUB.fubon.login(CFG.account_id, CFG.password, CFG.cert_path, CFG.cert_password)
+
+
+def login_sinopac() -> tuple[bool, str]:
+    if not CFG.has_sinopac_credentials:
+        return False, "尚未設定永豐 API Key"
+    return HUB.sinopac.login(CFG.sinopac_api_key, CFG.sinopac_secret_key, CFG.sinopac_simulation)
+
+
+def login_yuanta() -> tuple[bool, str]:
+    if not CFG.has_yuanta_credentials:
+        return False, "尚未設定元大帳號、密碼或 SDK 路徑"
+    return YUANTA.login(
+        CFG.yuanta_account,
+        CFG.yuanta_password,
+        CFG.yuanta_sdk_path,
+        CFG.yuanta_simulation,
+    )
+
+
+def ensure_account_login(provider: str) -> bool:
+    """要查帳務時才登入。元大不在 HUB 裡，所以獨立處理。"""
+    if provider == "yuanta":
+        if YUANTA.status()["logged_in"]:
+            return True
+        ok, msg = login_yuanta()
+        if not ok:
+            print(f"[mywallet] 元大登入失敗：{msg}")
+        return ok
+    return HUB.ensure_logged_in(provider)
+
+
+def auto_login() -> None:
+    """依設定的模式自動登入。auto 模式下永豐失敗才會去登富邦。"""
+    if not CFG.auto_login:
+        return
+
+    mode = CFG.provider
+    want_sinopac = mode in (settings.PROVIDER_AUTO, settings.PROVIDER_SINOPAC)
+    want_fubon = mode == settings.PROVIDER_FUBON
+
+    sinopac_ok = False
+    if want_sinopac and CFG.sinopac_auto_login and CFG.has_sinopac_credentials:
+        sinopac_ok, msg = login_sinopac()
+        print(f"[mywallet] 永豐自動登入{'成功' if sinopac_ok else '失敗'}：{msg}")
+
+    # auto 模式：永豐沒成功就把富邦掛上來當備援
+    if mode == settings.PROVIDER_AUTO and not sinopac_ok:
+        want_fubon = True
+
+    if want_fubon and CFG.fubon_auto_login and CFG.has_fubon_credentials:
+        ok, msg = login_fubon()
+        print(f"[mywallet] 富邦自動登入{'成功' if ok else '失敗'}：{msg}")
+
+    # 元大只做帳務，預設不自動登入（會在 process 內啟動 .NET CLR，按需再開）
+    if CFG.yuanta_auto_login and CFG.has_yuanta_credentials:
+        ok, msg = login_yuanta()
+        print(f"[mywallet] 元大自動登入{'成功' if ok else '失敗'}：{msg}")
+
+
+def start_background_login() -> threading.Thread:
+    """lifespan 用：讓 hub 能自己重登，並在背景跑一次自動登入。"""
+    HUB.set_login_handlers(fubon=login_fubon, sinopac=login_sinopac)
+    thread = threading.Thread(target=auto_login, daemon=True, name="market-login")
+    thread.start()
+    return thread
