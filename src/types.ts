@@ -47,6 +47,10 @@ export interface StockRow {
   change: number | null;
   changePercent: number | null;
   previousClose: number | null;
+  /** 日 K：開／高／低；可能為 null（前端會用昨收／現價補） */
+  openPrice: number | null;
+  highPrice: number | null;
+  lowPrice: number | null;
   isClose: boolean | null;
   quoteDate: string | null;
   marketValue: number;

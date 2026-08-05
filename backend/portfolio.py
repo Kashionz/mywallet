@@ -377,7 +377,21 @@ def compute(
                     if q and q.get("changePercent") is not None
                     else None
                 ),
-                "previousClose": q.get("previousClose") if q else None,
+                "previousClose": (
+                    round(float(q["previousClose"]), 4)
+                    if q and q.get("previousClose") is not None
+                    else None
+                ),
+                # 日 K 用；缺值時前端用昨收／現價推估
+                "openPrice": (
+                    round(float(q["openPrice"]), 4) if q and q.get("openPrice") is not None else None
+                ),
+                "highPrice": (
+                    round(float(q["highPrice"]), 4) if q and q.get("highPrice") is not None else None
+                ),
+                "lowPrice": (
+                    round(float(q["lowPrice"]), 4) if q and q.get("lowPrice") is not None else None
+                ),
                 "isClose": q.get("isClose") if q else None,
                 "quoteDate": q.get("date") if q else None,
                 "marketValue": round(market_value, 2),

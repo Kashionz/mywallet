@@ -4,6 +4,7 @@ import type { StockRow } from '../types';
 import { money, pct, pctParen, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
 import { listItem, listTween, staggerDelay } from '../motion';
+import MiniCandle from './MiniCandle';
 
 interface Props {
   rows: StockRow[];
@@ -140,9 +141,17 @@ export default function StockTable({ rows, total, onEdit, onDelete }: Props) {
                   {quoteCaption(r)}
                 </div>
               </td>
-              <td className={trendClass(r.change)}>
-                {r.change === null ? '—' : `${r.change > 0 ? '+' : ''}${r.change.toFixed(2)}`}
-                <div style={{ fontSize: 10.5, opacity: 0.8 }}>{pct(r.changePercent)}</div>
+              <td>
+                <MiniCandle
+                  close={r.price}
+                  previousClose={r.previousClose}
+                  change={r.change}
+                  changePercent={r.changePercent}
+                  openPrice={r.openPrice}
+                  highPrice={r.highPrice}
+                  lowPrice={r.lowPrice}
+                  hasLivePrice={r.hasLivePrice}
+                />
               </td>
               <td>{money(r.marketValue)}</td>
               <td className={trendClass(r.unrealized)}>{signed(r.unrealized)}</td>

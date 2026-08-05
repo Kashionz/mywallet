@@ -145,8 +145,11 @@ class CloudAgent:
                 "price": s.get("price"),
                 "name": s.get("name"),
                 "change": s.get("change"),
-                "changePct": s.get("changePct"),
-                "prevClose": s.get("prevClose"),
+                "changePercent": s.get("changePercent"),
+                "previousClose": s.get("previousClose"),
+                "openPrice": s.get("openPrice"),
+                "highPrice": s.get("highPrice"),
+                "lowPrice": s.get("lowPrice"),
             }
             for s in snapshot.get("stocks") or []
             # 沒有即時報價的檔不推 —— 推上去雲端會以為那是真價
