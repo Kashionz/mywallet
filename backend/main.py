@@ -438,26 +438,26 @@ def _login_sinopac() -> tuple[bool, str]:
 
 
 def _auto_login() -> None:
-    """依設定的模式自動登入。auto 模式下富邦失敗才會去登永豐。"""
+    """依設定的模式自動登入。auto 模式下永豐失敗才會去登富邦。"""
     if not CFG.auto_login:
         return
 
     mode = CFG.provider
-    want_fubon = mode in (settings.PROVIDER_AUTO, settings.PROVIDER_FUBON)
-    want_sinopac = mode == settings.PROVIDER_SINOPAC
+    want_sinopac = mode in (settings.PROVIDER_AUTO, settings.PROVIDER_SINOPAC)
+    want_fubon = mode == settings.PROVIDER_FUBON
 
-    fubon_ok = False
-    if want_fubon and CFG.fubon_auto_login and CFG.has_fubon_credentials:
-        fubon_ok, msg = _login_fubon()
-        print(f"[mywallet] 富邦自動登入{'成功' if fubon_ok else '失敗'}：{msg}")
-
-    # auto 模式：富邦沒成功就把永豐掛上來當備援
-    if mode == settings.PROVIDER_AUTO and not fubon_ok:
-        want_sinopac = True
-
+    sinopac_ok = False
     if want_sinopac and CFG.sinopac_auto_login and CFG.has_sinopac_credentials:
-        ok, msg = _login_sinopac()
-        print(f"[mywallet] 永豐自動登入{'成功' if ok else '失敗'}：{msg}")
+        sinopac_ok, msg = _login_sinopac()
+        print(f"[mywallet] 永豐自動登入{'成功' if sinopac_ok else '失敗'}：{msg}")
+
+    # auto 模式：永豐沒成功就把富邦掛上來當備援
+    if mode == settings.PROVIDER_AUTO and not sinopac_ok:
+        want_fubon = True
+
+    if want_fubon and CFG.fubon_auto_login and CFG.has_fubon_credentials:
+        ok, msg = _login_fubon()
+        print(f"[mywallet] 富邦自動登入{'成功' if ok else '失敗'}：{msg}")
 
     # 元大只做帳務，預設不自動登入（會在 process 內啟動 .NET CLR，按需再開）
     if CFG.yuanta_auto_login and CFG.has_yuanta_credentials:

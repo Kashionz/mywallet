@@ -42,9 +42,9 @@ const SECTIONS = [
 ] as const;
 
 const MODES: { value: ProviderMode; label: string; hint: string }[] = [
-  { value: 'auto', label: '自動', hint: '富邦優先，取不到價自動改用永豐' },
-  { value: 'fubon', label: '只用富邦', hint: '只向富邦新一代 API 取價' },
+  { value: 'auto', label: '自動', hint: '永豐優先，取不到價自動改用富邦' },
   { value: 'sinopac', label: '只用永豐', hint: '只向永豐 Shioaji 取價' },
+  { value: 'fubon', label: '只用富邦', hint: '只向富邦新一代 API 取價' },
 ];
 
 const INTERVALS = [900, 1800, 3600];

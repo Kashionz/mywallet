@@ -420,36 +420,36 @@ def make_hub(provider: str, fubon: FakeClient, sinopac: FakeClient) -> MarketDat
 
 
 class TestMarketDataHub(unittest.TestCase):
-    def test_auto_prefers_fubon(self) -> None:
-        f = FakeClient("fubon", "富邦", True, {"3231": 150.0})
-        s = FakeClient("sinopac", "永豐金", True, {"3231": 999.0})
+    def test_auto_prefers_sinopac(self) -> None:
+        f = FakeClient("fubon", "富邦", True, {"3231": 999.0})
+        s = FakeClient("sinopac", "永豐金", True, {"3231": 150.0})
         hub = make_hub("auto", f, s)
 
         out = hub.quotes(["3231"])
         self.assertEqual(out["3231"]["price"], 150.0)
-        self.assertEqual(out["3231"]["source"], "fubon")
-        self.assertEqual(s.calls, 0)  # 富邦有價就不會去打永豐
-        self.assertEqual(hub.status()["activeProvider"], "fubon")
+        self.assertEqual(out["3231"]["source"], "sinopac")
+        self.assertEqual(f.calls, 0)  # 永豐有價就不會去打富邦
+        self.assertEqual(hub.status()["activeProvider"], "sinopac")
 
-    def test_auto_falls_back_when_fubon_offline(self) -> None:
-        f = FakeClient("fubon", "富邦", False, {})
-        s = FakeClient("sinopac", "永豐金", True, {"3231": 158.5})
+    def test_auto_falls_back_when_sinopac_offline(self) -> None:
+        f = FakeClient("fubon", "富邦", True, {"3231": 158.5})
+        s = FakeClient("sinopac", "永豐金", False, {})
         hub = make_hub("auto", f, s)
 
         out = hub.quotes(["3231"])
-        self.assertEqual(out["3231"]["source"], "sinopac")
-        self.assertEqual(f.calls, 0)  # 沒登入就不會發請求
-        self.assertEqual(hub.status()["activeProvider"], "sinopac")
+        self.assertEqual(out["3231"]["source"], "fubon")
+        self.assertEqual(s.calls, 0)  # 沒登入就不會發請求
+        self.assertEqual(hub.status()["activeProvider"], "fubon")
 
     def test_auto_falls_back_per_symbol(self) -> None:
-        """富邦有連線但缺某一檔時，缺的那檔改由永豐補。"""
-        f = FakeClient("fubon", "富邦", True, {"3231": 150.0})
-        s = FakeClient("sinopac", "永豐金", True, {"009816": 14.2})
+        """永豐有連線但缺某一檔時，缺的那檔改由富邦補。"""
+        f = FakeClient("fubon", "富邦", True, {"009816": 14.2})
+        s = FakeClient("sinopac", "永豐金", True, {"3231": 150.0})
         hub = make_hub("auto", f, s)
 
         out = hub.quotes(["3231", "009816"])
-        self.assertEqual(out["3231"]["source"], "fubon")
-        self.assertEqual(out["009816"]["source"], "sinopac")
+        self.assertEqual(out["3231"]["source"], "sinopac")
+        self.assertEqual(out["009816"]["source"], "fubon")
         self.assertAlmostEqual(out["009816"]["price"], 14.2)
 
     def test_locked_to_sinopac(self) -> None:
@@ -485,22 +485,22 @@ class TestAutoRelogin(unittest.TestCase):
         return hub
 
     def test_relogins_when_not_logged_in(self) -> None:
-        f = FakeClient("fubon", "富邦", False, {"3231": 150.0})
-        s = FakeClient("sinopac", "永豐金", False, {})
+        f = FakeClient("fubon", "富邦", False, {})
+        s = FakeClient("sinopac", "永豐金", False, {"3231": 150.0})
         hub = self._hub("auto", f, s)
 
         calls = {"n": 0}
 
-        def login_fubon() -> tuple[bool, str]:
+        def login_sinopac() -> tuple[bool, str]:
             calls["n"] += 1
-            f._logged_in = True
+            s._logged_in = True
             return True, "ok"
 
-        hub.set_login_handlers(fubon=login_fubon)
+        hub.set_login_handlers(sinopac=login_sinopac)
 
         out = hub.quotes(["3231"])
         self.assertEqual(calls["n"], 1)
-        self.assertEqual(out["3231"]["source"], "fubon")
+        self.assertEqual(out["3231"]["source"], "sinopac")
 
     def test_relogin_cooldown_blocks_second_attempt(self) -> None:
         f = FakeClient("fubon", "富邦", False, {})
@@ -532,30 +532,30 @@ class TestAutoRelogin(unittest.TestCase):
         self.assertEqual(hub.status()["relogins"]["fubon"], 1)
 
     def test_auto_mode_logs_in_fallback_on_demand(self) -> None:
-        """auto 模式下富邦掛掉時，原本沒登入的永豐應該被按需喚醒。"""
-        f = FakeClient("fubon", "富邦", False, {})
-        s = FakeClient("sinopac", "永豐金", False, {"3231": 158.5})
+        """auto 模式下永豐掛掉時，原本沒登入的富邦應該被按需喚醒。"""
+        f = FakeClient("fubon", "富邦", False, {"3231": 158.5})
+        s = FakeClient("sinopac", "永豐金", False, {})
         hub = self._hub("auto", f, s)
 
         hub.set_login_handlers(
-            fubon=lambda: (False, "憑證過期"),
-            sinopac=lambda: (setattr(s, "_logged_in", True), (True, "ok"))[1],
+            sinopac=lambda: (False, "token 失效"),
+            fubon=lambda: (setattr(f, "_logged_in", True), (True, "ok"))[1],
         )
 
         out = hub.quotes(["3231"])
-        self.assertEqual(out["3231"]["source"], "sinopac")
+        self.assertEqual(out["3231"]["source"], "fubon")
 
     def test_fetch_exception_does_not_crash(self) -> None:
         class Exploding(FakeClient):
             def quotes(self, symbols: list[str]) -> dict[str, Any]:
                 raise RuntimeError("連線中斷")
 
-        f = Exploding("fubon", "富邦", True, {})
-        s = FakeClient("sinopac", "永豐金", True, {"3231": 158.5})
+        f = FakeClient("fubon", "富邦", True, {"3231": 158.5})
+        s = Exploding("sinopac", "永豐金", True, {})
         hub = self._hub("auto", f, s)
 
         out = hub.quotes(["3231"])
-        self.assertEqual(out["3231"]["source"], "sinopac")
+        self.assertEqual(out["3231"]["source"], "fubon")
 
 
 class TestBackup(unittest.TestCase):

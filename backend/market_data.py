@@ -1,7 +1,7 @@
-"""行情來源調度：富邦為主、永豐為備援。
+"""行情來源調度：永豐為主、富邦為備援。
 
 模式（config.ini 的 [app] provider）：
-- auto    ：優先用富邦，富邦沒連上或某檔取不到價時自動退到永豐
+- auto    ：優先用永豐，永豐沒連上或某檔取不到價時自動退到富邦
 - fubon   ：只用富邦
 - sinopac ：只用永豐
 """
@@ -118,24 +118,25 @@ class MarketDataHub:
             return "fubon" if fubon["logged_in"] else None
         if self.provider == settings.PROVIDER_SINOPAC:
             return "sinopac" if sinopac["logged_in"] else None
-        if fubon["logged_in"]:
-            return "fubon"
+        # auto：永豐優先
         if sinopac["logged_in"]:
             return "sinopac"
+        if fubon["logged_in"]:
+            return "fubon"
         return None
 
     def _summary(self, fubon: dict, sinopac: dict) -> str:
         active = self._active_provider(fubon, sinopac)
-        if active == "fubon":
-            return f"富邦行情連線中（{fubon['message']}）"
         if active == "sinopac":
-            note = "（富邦未連線，已改用備援）" if self.provider == settings.PROVIDER_AUTO else ""
-            return f"永豐行情連線中{note}"
+            return f"永豐行情連線中（{sinopac['message']}）"
+        if active == "fubon":
+            note = "（永豐未連線，已改用備援）" if self.provider == settings.PROVIDER_AUTO else ""
+            return f"富邦行情連線中{note}" if note else f"富邦行情連線中（{fubon['message']}）"
         if self.provider == settings.PROVIDER_FUBON:
             return f"富邦：{fubon['message']}"
         if self.provider == settings.PROVIDER_SINOPAC:
             return f"永豐：{sinopac['message']}"
-        return f"富邦：{fubon['message']}；永豐：{sinopac['message']}"
+        return f"永豐：{sinopac['message']}；富邦：{fubon['message']}"
 
     # ---------- 報價 ----------
 
@@ -144,7 +145,8 @@ class MarketDataHub:
             return [self.fubon]
         if self.provider == settings.PROVIDER_SINOPAC:
             return [self.sinopac]
-        return [self.fubon, self.sinopac]
+        # auto：永豐先、富邦備援
+        return [self.sinopac, self.fubon]
 
     def quotes(self, symbols: list[str]) -> dict[str, dict[str, Any] | None]:
         """依模式依序嘗試各來源，每筆報價會帶上 source 欄位。"""
@@ -158,8 +160,8 @@ class MarketDataHub:
             if not remaining:
                 break
 
-            # 沒登入就試著登入。這同時也讓 auto 模式下的永豐能「按需上線」——
-            # 啟動時富邦成功的話永豐不會登入，等富邦掛了才在這裡補登。
+            # 沒登入就試著登入。auto 模式下備援來源可「按需上線」——
+            # 啟動時主來源成功的話備援不會登入，等主來源掛了才在這裡補登。
             if not client.status()["logged_in"] and not self._try_relogin(client.name):
                 continue
 
