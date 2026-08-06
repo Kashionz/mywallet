@@ -22,6 +22,7 @@ backend/data/trades.jsonl
 backend/data/fx_transfers.jsonl
 backend/data/repayments.jsonl
 backend/data/dividends.jsonl
+backend/data/dividend_rewards.jsonl
 backend/data/cloud_meta.json
 backend/data/*.jsonl.tmp
 backend/data/backups/

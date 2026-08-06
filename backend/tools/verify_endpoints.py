@@ -8,12 +8,17 @@
 沙盒設定：另開一份 config.ini 與 data 目錄，**關掉自動登入與雲端**，
 所以不會連任何券商、不會動到使用者的持倉、也不會打正式雲端。
 
+隔離靠 `MYWALLET_DATA_DIR`（**必須在 import settings / runtime 之前設好**）。
+`settings.load()` 每次都會 `CONFIG_PATH = resolve_config_path()`，只改
+`settings.CONFIG_PATH` 會被蓋回本機真實 `config.ini`，雲端與券商就會被誤開。
+
 用法（在 backend/ 底下）：
     python tools/verify_endpoints.py
 """
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import threading
@@ -26,9 +31,7 @@ BASE = f"http://127.0.0.1:{PORT}"
 sys.path.insert(0, str(BACKEND))
 
 SANDBOX = Path(tempfile.mkdtemp(prefix="mywallet-verify-"))
-
-import settings  # noqa: E402
-
+# 先寫沙盒設定，再設環境變數，最後才 import 會讀 config 的模組。
 (SANDBOX / "config.ini").write_text(
     "[app]\n"
     "host = 127.0.0.1\n"
@@ -36,11 +39,36 @@ import settings  # noqa: E402
     "refresh_seconds = 3600\n"
     "auto_login = false\n"
     "[cloud]\n"
-    "enabled = false\n",
+    "enabled = false\n"
+    "base_url =\n"
+    "agent_token =\n",
     encoding="utf-8",
 )
+# settings.migrate_legacy_data_dir() 在 import 時會把 backend/data 複製進
+# MYWALLET_DATA_DIR（目標不存在才複製）。先放空檔擋住，否則 GET 空列表斷言會
+# 吃到真資料，而且測到的是被污染的沙盒。
+(SANDBOX / "backups").mkdir(exist_ok=True)
+for _name in (
+    "portfolio.json",
+    "history.jsonl",
+    "trades.jsonl",
+    "repayments.jsonl",
+    "dividends.jsonl",
+    "fx_transfers.jsonl",
+    "dividend_rewards.jsonl",
+    "cloud_meta.json",
+):
+    p = SANDBOX / _name
+    if not p.exists():
+        p.write_text("{}\n" if _name.endswith(".json") else "", encoding="utf-8")
+os.environ["MYWALLET_DATA_DIR"] = str(SANDBOX)
+
+import settings  # noqa: E402
+
+# 保險：就算環境被別處清掉，load() 也必須仍指向沙盒（見下方 assert）。
 settings.CONFIG_PATH = SANDBOX / "config.ini"
 
+import dividend_rewards  # noqa: E402
 import dividends  # noqa: E402
 import fx  # noqa: E402
 import fx_transfers  # noqa: E402
@@ -60,6 +88,8 @@ fx.get_rates = lambda *a, **kw: {  # type: ignore[assignment]
     "updatedAt": 0,
 }
 
+# MYWALLET_DATA_DIR 已指向沙盒；resolve_data_dir() 會落在這裡。
+# 仍顯式覆寫一次，避免日後模組改用固定路徑時測到真資料。
 portfolio.DATA_PATH = SANDBOX / "portfolio.json"
 portfolio.BACKUP_DIR = SANDBOX / "backups"
 history.DATA_PATH = SANDBOX / "history.jsonl"
@@ -67,6 +97,7 @@ trades.DATA_PATH = SANDBOX / "trades.jsonl"
 liabilities.DATA_PATH = SANDBOX / "repayments.jsonl"
 fx_transfers.DATA_PATH = SANDBOX / "fx_transfers.jsonl"
 dividends.DATA_PATH = SANDBOX / "dividends.jsonl"
+dividend_rewards.DATA_PATH = SANDBOX / "dividend_rewards.jsonl"
 
 portfolio.save(
     {
@@ -90,6 +121,18 @@ import requests  # noqa: E402
 import uvicorn  # noqa: E402
 
 import main  # noqa: E402
+import runtime  # noqa: E402
+
+# settings.load() 會重解 CONFIG_PATH；確認沙盒真的生效，否則這支腳本會打到
+# 本機真實持倉／雲端（比測失敗更糟）。
+_cfg = settings.load()
+if _cfg.cloud_enabled or _cfg.auto_login or settings.CONFIG_PATH != SANDBOX / "config.ini":
+    raise SystemExit(
+        "沙盒隔離失敗："
+        f"cloud_enabled={_cfg.cloud_enabled} auto_login={_cfg.auto_login} "
+        f"CONFIG_PATH={settings.CONFIG_PATH}（預期 {SANDBOX / 'config.ini'}）"
+    )
+runtime.CFG = _cfg
 
 server = uvicorn.Server(
     uvicorn.Config(main.app, host="127.0.0.1", port=PORT, log_level="error")
@@ -234,6 +277,30 @@ check("POST /api/dividends", snap["dividendResult"]["dividend"]["amount"] == 300
 div_id = snap["dividendResult"]["dividend"]["id"]
 check("DELETE /api/dividends/{id}", delete(f"/api/dividends/{div_id}").json()["ok"])
 
+# ── 股息待領 ────────────────────────────────────────────────────────────
+check("GET /api/dividend-rewards", get("/api/dividend-rewards").json()["summary"]["count"] == 0)
+reward = post(
+    "/api/dividend-rewards",
+    {"stockId": stock_id, "amount": 1500, "note": "verify"},
+).json()["reward"]
+check("POST /api/dividend-rewards", reward["amount"] == 1500, str(reward)[:120])
+rid = reward["id"]
+snap = post(
+    f"/api/dividend-rewards/{rid}/claim",
+    {"cashId": "cash-1"},
+).json()
+check(
+    "POST /api/dividend-rewards/{id}/claim",
+    snap["dividendResult"]["dividend"]["amount"] == 1500,
+    str(snap)[:120],
+)
+check("claim 後佇列清空", get("/api/dividend-rewards").json()["summary"]["count"] == 0)
+rid2 = post("/api/dividend-rewards", {"stockId": stock_id, "amount": 100}).json()["reward"]["id"]
+check(
+    "DELETE /api/dividend-rewards/{id}",
+    delete(f"/api/dividend-rewards/{rid2}").json()["ok"],
+)
+
 # ── 換匯／轉帳 ──────────────────────────────────────────────────────────
 check("GET /api/fx-transfers", get("/api/fx-transfers").json()["summary"]["count"] == 0)
 snap = post("/api/cash", {"institution": "外幣戶", "currency": "USD", "amount": 0}).json()
@@ -364,12 +431,9 @@ for path, method in LOGIN_ROUTES:
 
 # 順便把端點總數釘住。拆 router 之後最容易發生的錯就是某個
 # 檔案忘了 include，而那不會有任何測試失敗 —— 只會有一個端點安靜地 404。
-# 元大 login 與 /api/debug/fubon/{kind} 移除後為 47。
-check(
-    "端點總數 47",
-    sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict)) == 47,
-    str(sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))),
-)
+# 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 CRUD+claim +4 → 51。
+_n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
+check("端點總數 51", _n_ops == 51, str(_n_ops))
 
 # ── 設定 ────────────────────────────────────────────────────────────────
 check(
