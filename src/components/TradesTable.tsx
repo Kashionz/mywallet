@@ -1,12 +1,33 @@
 import { motion } from 'motion/react';
 import type { Trade } from '../types';
-import { money, price, sheetLabel, signed, trendClass } from '../format';
+import { money, pctParen, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { listItem, listTween, staggerDelay } from '../motion';
 import CardList from './list/CardList';
 import CardMeta from './list/CardMeta';
 import CardRow from './list/CardRow';
+
+/** 單筆賣出報酬率：已實現 / (股數 × 成本價) */
+function realizedPctOf(r: Trade): number | null {
+  if (r.realized === null || r.costBasis === null || r.shares <= 0 || r.costBasis < 0) {
+    return null;
+  }
+  const cost = r.shares * r.costBasis;
+  if (cost <= 0) return null;
+  return (r.realized / cost) * 100;
+}
+
+/**
+ * 買進＝上漲色、賣出＝下跌色。
+ * 色值走 --up / --down，與設定裡的「紅漲綠跌／綠漲紅跌」同一組變數。
+ */
+function SideTag({ side }: { side: 'buy' | 'sell' }) {
+  const buy = side === 'buy';
+  return (
+    <span className={`tag trade-side ${buy ? 'up' : 'down'}`}>{buy ? '買進' : '賣出'}</span>
+  );
+}
 
 interface Props {
   rows: Trade[];
@@ -31,7 +52,7 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
     return (
       <CardList>
         {rows.map((r, i) => {
-          const buy = r.side === 'buy';
+          const rPct = realizedPctOf(r);
           return (
             <CardRow
               key={r.id}
@@ -41,15 +62,18 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
               primary={money(r.net)}
               secondary={
                 r.realized === null ? (
-                  <span style={{ color: 'var(--ink-3)' }}>{buy ? '買進' : '賣出'}</span>
+                  <SideTag side={r.side} />
                 ) : (
-                  <span className={trendClass(r.realized)}>{signed(r.realized)}</span>
+                  <span className={trendClass(r.realized)}>
+                    {signed(r.realized)}
+                    {rPct != null && <span className="pct-in"> {pctParen(rPct)}</span>}
+                  </span>
                 )
               }
               meta={
                 <CardMeta
                   items={[
-                    { label: '方向', value: buy ? '買進' : '賣出' },
+                    { label: '方向', value: <SideTag side={r.side} /> },
                     { label: '股數', value: sheetLabel(r.shares) },
                     { label: '成交價', value: price(r.price) },
                     { label: '成交金額', value: money(r.amount) },
@@ -98,7 +122,7 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
       </thead>
       <tbody>
         {rows.map((r, i) => {
-          const buy = r.side === 'buy';
+          const rPct = realizedPctOf(r);
           return (
             <motion.tr
               key={r.id}
@@ -118,9 +142,7 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
                 </div>
               </td>
               <td>
-                <span className="tag" style={{ marginLeft: 0 }}>
-                  {buy ? '買進' : '賣出'}
-                </span>
+                <SideTag side={r.side} />
               </td>
               <td>{sheetLabel(r.shares)}</td>
               <td>{price(r.price)}</td>
@@ -140,6 +162,7 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
                 ) : (
                   <>
                     {signed(r.realized)}
+                    {rPct != null && <span className="pct-in"> {pctParen(rPct)}</span>}
                     {r.costBasis !== null && (
                       <div style={{ fontSize: 10.5, color: 'var(--ink-3)' }}>
                         成本 {price(r.costBasis)}

@@ -318,6 +318,64 @@ class TestApplySell(unittest.TestCase):
             )
         self.assertEqual(data, before)
 
+    def test_multi_lot_sell_deducts_each_and_writes_two_trades(self) -> None:
+        data = {
+            "stocks": [
+                _stock(
+                    "2330",
+                    [
+                        {"id": "lot-a", "shares": 2000, "cost": 800.0, "broker": "fubon", "note": ""},
+                        {
+                            "id": "lot-b",
+                            "shares": 1000,
+                            "cost": 950.0,
+                            "broker": "sinopac",
+                            "note": "",
+                        },
+                    ],
+                )
+            ],
+            "cash": [
+                {"id": "c1", "institution": "台銀", "currency": "TWD", "amount": 0.0, "note": ""}
+            ],
+            "targets": {},
+        }
+        out = apply_to_data(
+            data,
+            {
+                "side": "sell",
+                "symbol": "2330",
+                "price": 1000.0,
+                "date": "2026-08-01",
+                "cashId": "c1",
+                "lotAllocations": [
+                    {"lotId": "lot-a", "shares": 1000},
+                    {"lotId": "lot-b", "shares": 500},
+                ],
+            },
+            1.0,
+            20,
+            new_id=_id,
+        )
+        lots = {lot["id"]: lot for lot in data["stocks"][0]["lots"]}
+        self.assertEqual(lots["lot-a"]["shares"], 1000)
+        self.assertEqual(lots["lot-b"]["shares"], 500)
+        trades = out["trades"]
+        self.assertEqual(len(trades), 2)
+        self.assertEqual(trades[0]["lotId"], "lot-a")
+        self.assertEqual(trades[0]["shares"], 1000)
+        self.assertEqual(trades[0]["costBasis"], 800.0)
+        self.assertEqual(trades[1]["lotId"], "lot-b")
+        self.assertEqual(trades[1]["shares"], 500)
+        self.assertEqual(trades[1]["costBasis"], 950.0)
+        # 總費稅 = 各列加總 = 以總股數試算
+        total_fee = sum(t["fee"] for t in trades)
+        total_tax = sum(t["tax"] for t in trades)
+        total_net = sum(t["net"] for t in trades)
+        self.assertAlmostEqual(total_fee + total_tax + total_net, 1_500_000.0, places=2)
+        self.assertAlmostEqual(data["cash"][0]["amount"], total_net, places=2)
+        self.assertEqual(out["trade"]["id"], trades[0]["id"])
+
 
 class TestPreview(unittest.TestCase):
     def test_preview_does_not_mutate_data(self) -> None:
@@ -651,6 +709,8 @@ class TestSummarizeAndFilter(unittest.TestCase):
                 "tax": 3,
                 "date": "2026-03-01",
                 "realized": 50.0,
+                "shares": 100,
+                "costBasis": 1.5,
             },
         ]
         s = summarize(rows, year="2026")
@@ -659,6 +719,28 @@ class TestSummarizeAndFilter(unittest.TestCase):
         self.assertEqual(s["realized"], 50.0)
         self.assertEqual(s["realizedYtd"], 50.0)
         self.assertEqual(s["year"], "2026")
+        # 成本 100 × 1.5 = 150；50 / 150 = 33.33%
+        self.assertEqual(s["realizedCost"], 150.0)
+        self.assertEqual(s["realizedPct"], 33.33)
+        self.assertEqual(s["realizedYtdPct"], 33.33)
+
+    def test_summarize_realized_pct_none_without_cost(self) -> None:
+        rows = [
+            {
+                "side": "sell",
+                "amount": 200,
+                "fee": 0,
+                "tax": 0,
+                "date": "2026-03-01",
+                "realized": 50.0,
+                "shares": 100,
+                "costBasis": None,
+            },
+        ]
+        s = summarize(rows, year="2026")
+        self.assertEqual(s["realized"], 50.0)
+        self.assertIsNone(s["realizedPct"])
+        self.assertEqual(s["realizedCost"], 0.0)
 
 
 if __name__ == "__main__":

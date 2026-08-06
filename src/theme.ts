@@ -170,7 +170,11 @@ export function getTrendPalette(id: string): (typeof TREND_PALETTES)[number] {
   return TREND_PALETTES.find((p) => p.id === id) ?? TREND_PALETTES[0]!;
 }
 
-/** 覆寫 --up / --down，.up / .down 與 trendClass 語意不變 */
+/**
+ * 覆寫 --up / --down。
+ * .up / .down、trendClass、交易紀錄買進／賣出標（.tag.trade-side.up/down）
+ * 全部讀這兩個變數，所以換「紅漲綠跌／綠漲紅跌」會一起跟著變。
+ */
 export function applyTrendPalette(id: TrendPalette): void {
   const pal = getTrendPalette(id);
   const root = document.documentElement;

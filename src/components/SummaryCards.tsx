@@ -76,7 +76,10 @@ export default function SummaryCards({ t, rows }: Props) {
           </motion.button>
         </div>
         <div className={`v ${trendClass(value)}`}>
-          <AnimatedNumber value={value} signed /> <span className="pct-in">{pctParen(ratio)}</span>
+          <span className="v-main">
+            <AnimatedNumber value={value} signed />
+            <span className="pct-in">{pctParen(ratio)}</span>
+          </span>
         </div>
         <div className="s">
           {withDividends ? (
@@ -93,8 +96,10 @@ export default function SummaryCards({ t, rows }: Props) {
       <motion.div className="card" {...cardMotion(cardIndex++)}>
         <div className="k">今日損益</div>
         <div className={`v ${trendClass(t.dayPl)}`}>
-          <AnimatedNumber value={t.dayPl} signed />{' '}
-          <span className="pct-in">{pctParen(t.dayPlPct)}</span>
+          <span className="v-main">
+            <AnimatedNumber value={t.dayPl} signed />
+            <span className="pct-in">{pctParen(t.dayPlPct)}</span>
+          </span>
         </div>
         <div className="s">
           {mover ? (

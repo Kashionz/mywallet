@@ -617,6 +617,9 @@ button {
   -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow), var(--shadow-inset);
+  /* 讓金額字級可依卡片寬度縮，% 才常跟在數字後面 */
+  container-type: inline-size;
+  container-name: summary-card;
 }
 
 .card .k {
@@ -664,11 +667,27 @@ button {
 
 .card .v {
   margin-top: 7px;
-  font-size: 23px;
+  /* 卡片窄或數字長時略縮字，優先把「金額 + %」擠在同一行 */
+  font-size: clamp(15px, 12.5cqi, 23px);
   font-weight: 660;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.4px;
   line-height: 1.15;
+  min-width: 0;
+}
+
+/* 金額與 % 綁成一組：預設不拆行，整組放不下才整段換行 */
+.card .v-main {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: nowrap;
+  gap: 0.28em;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.card .v-main > span:first-child {
+  min-width: 0;
 }
 
 .card .s {
@@ -679,12 +698,13 @@ button {
 }
 
 /* 跟在金額後面的括號百分比。金額是主角，% 是註解，所以用 em 相對降一級字 ——
-   放在 23px 的卡片數字裡或 14.5px 的合計列裡都會自動配合。 */
+   放在卡片數字裡或 14.5px 的合計列裡都會自動配合。 */
 .pct-in {
   font-size: 0.76em;
   font-weight: 550;
   letter-spacing: 0;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* 本來就已經是小字的地方不再縮，不然會小到看不清 */
@@ -995,6 +1015,19 @@ button {
   outline-offset: -1px;
 }
 
+/* 記帳買賣切換：選中時用漲跌色（--up/--down，跟設定同步） */
+.seg-toggle.trade-side-toggle button.on.up {
+  color: var(--up);
+  background: color-mix(in srgb, var(--up) 12%, #fff);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--up) 18%, transparent);
+}
+
+.seg-toggle.trade-side-toggle button.on.down {
+  color: var(--down);
+  background: color-mix(in srgb, var(--down) 12%, #fff);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--down) 18%, transparent);
+}
+
 /* ---------- 表格 ---------- */
 
 .table {
@@ -1073,6 +1106,25 @@ button {
   font-weight: 550;
   margin-left: 6px;
   vertical-align: 1.5px;
+}
+
+/* 交易紀錄買賣標：買進→.up、賣出→.down，色值跟漲跌慣例設定（--up/--down）同步 */
+.tag.trade-side {
+  margin-left: 0;
+  border: 1px solid transparent;
+  font-weight: 650;
+}
+
+.tag.trade-side.up {
+  color: var(--up);
+  background: color-mix(in srgb, var(--up) 14%, transparent);
+  border-color: color-mix(in srgb, var(--up) 24%, transparent);
+}
+
+.tag.trade-side.down {
+  color: var(--down);
+  background: color-mix(in srgb, var(--down) 14%, transparent);
+  border-color: color-mix(in srgb, var(--down) 24%, transparent);
 }
 
 .tag.warn {
@@ -1351,6 +1403,18 @@ tr:hover .row-actions {
   font-size: 11.5px;
   color: var(--ink-3);
   margin-right: 4px;
+}
+
+.sim-input .sim-suggest.add {
+  color: var(--down);
+  border-color: color-mix(in srgb, var(--down) 28%, var(--stroke));
+  background: color-mix(in srgb, var(--down) 12%, transparent);
+}
+
+.sim-input .sim-suggest.reduce {
+  color: var(--up);
+  border-color: color-mix(in srgb, var(--up) 28%, var(--stroke));
+  background: color-mix(in srgb, var(--up) 12%, transparent);
 }
 
 .sim-rows {
@@ -1770,33 +1834,47 @@ tr:hover .row-actions {
   margin-left: auto;
 }
 
-/* ---------- 目標配置 ---------- */
+/* ---------- 目標配置（加碼／減碼）—— 扁平、無光暈 ---------- */
 
 .targets {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 10px;
 }
 
 .target-row {
   display: grid;
-  grid-template-columns: 108px minmax(120px, 1fr) 168px 148px;
+  /* 動作欄固定寬，避免加碼／減碼數字長短不一把整列撐歪 */
+  grid-template-columns: 108px minmax(100px, 1fr) 132px 200px;
   align-items: center;
-  gap: 16px;
-  padding: 11px 4px;
-  border-bottom: 1px solid rgba(60, 60, 67, 0.06);
+  gap: 12px 14px;
+  padding: 14px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--stroke);
+  background: transparent;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.target-row:last-child {
-  border-bottom: none;
+.target-row.action-add {
+  border-color: color-mix(in srgb, var(--down) 32%, var(--stroke));
+  background: color-mix(in srgb, var(--down) 8%, transparent);
 }
 
-/* 半寬格子放不下四個橫排欄位（最小要 592px），改成堆疊：
-   標題與金額同一列，長條與動作各自佔滿一列。 */
+.target-row.action-reduce {
+  border-color: color-mix(in srgb, var(--up) 32%, var(--stroke));
+  background: color-mix(in srgb, var(--up) 8%, transparent);
+}
+
+.target-row.action-hold {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--stroke));
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+/* 半寬格子：標題與金額同一列，長條與動作各自佔滿 */
 .targets.compact .target-row {
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 9px 12px;
-  padding: 12px 4px;
+  gap: 10px 12px;
+  padding: 12px 12px;
 }
 
 .targets.compact .target-label {
@@ -1819,25 +1897,36 @@ tr:hover .row-actions {
 .target-label {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+  min-width: 0;
 }
 
 .target-label .n {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 .target-label .c {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.target-label .c .arrow {
+  opacity: 0.45;
+  font-size: 10px;
 }
 
 .target-bar {
   position: relative;
-  height: 8px;
+  height: 10px;
   border-radius: 99px;
-  background: rgba(120, 120, 128, 0.15);
+  background: rgba(120, 120, 128, 0.14);
   overflow: visible;
 }
 
@@ -1857,7 +1946,11 @@ tr:hover .row-actions {
   background: var(--down);
 }
 
-/* 目標位置的刻度線 */
+.target-bar .fill.hold {
+  background: var(--accent);
+}
+
+/* 目標位置的刻度 */
 .target-bar .mark {
   position: absolute;
   top: -4px;
@@ -1877,8 +1970,9 @@ tr:hover .row-actions {
 }
 
 .target-amounts .cur {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 .target-amounts .tgt {
@@ -1890,37 +1984,94 @@ tr:hover .row-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 7px;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  /* 固定欄內靠右，各列數字對齊同一右緣 */
+  width: 100%;
+}
+
+/* 金額在上、偏離在下；與徽章垂直置中 */
+.target-action .action-figures {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.target-action .action-amt {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-family: var(--mono, ui-monospace, monospace);
+  line-height: 1.15;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.target-action .amt {
-  font-size: 13.5px;
-  font-weight: 640;
+/* 偏離在金額下方，小字 + 加碼綠／減碼紅 */
+.target-action .action-drift {
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.15;
 }
 
-.target-action .drift {
-  font-size: 11px;
-  color: var(--ink-3);
-  min-width: 52px;
-  text-align: right;
-}
-
-.target-action.reduce .tag {
-  background: rgba(215, 38, 61, 0.14);
-  color: var(--up);
-}
-
-.target-action.reduce .amt {
-  color: var(--up);
-}
-
-.target-action.add .tag {
-  background: rgba(15, 157, 88, 0.14);
+.target-action .action-drift.add {
   color: var(--down);
 }
 
-.target-action.add .amt {
+.target-action .action-drift.reduce {
+  color: var(--up);
+}
+
+/* 加碼／減碼／達標徽章 —— 扁平、固定高度好對齊 */
+.action-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  border: 1px solid transparent;
+  box-sizing: border-box;
+}
+
+.action-badge svg {
+  flex-shrink: 0;
+}
+
+.action-badge.add {
+  color: var(--down);
+  background: color-mix(in srgb, var(--down) 14%, transparent);
+  border-color: color-mix(in srgb, var(--down) 24%, transparent);
+}
+
+.action-badge.reduce {
+  color: var(--up);
+  background: color-mix(in srgb, var(--up) 14%, transparent);
+  border-color: color-mix(in srgb, var(--up) 24%, transparent);
+}
+
+.action-badge.hold {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.target-action.reduce .action-amt {
+  color: var(--up);
+}
+
+.target-action.add .action-amt {
   color: var(--down);
 }
 
@@ -1936,8 +2087,25 @@ tr:hover .row-actions {
 
 @media (max-width: 900px) {
   .target-row {
-    grid-template-columns: 96px minmax(80px, 1fr) 128px 128px;
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+  }
+
+  .target-label {
+    grid-area: 1 / 1;
+  }
+
+  .target-amounts {
+    grid-area: 1 / 2;
+  }
+
+  .target-bar {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+
+  .target-action {
+    grid-area: 3 / 1 / 4 / 3;
+    justify-content: flex-start;
   }
 }
 

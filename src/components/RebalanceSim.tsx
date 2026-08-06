@@ -74,8 +74,12 @@ export default function RebalanceSim({ rebalance, stockValue, cashTwd }: Props) 
         />
         <span className="unit">TWD</span>
         {suggested !== 0 && (
-          <button className="btn" onClick={() => setRaw(String(suggested))}>
-            套用建議 {suggested > 0 ? '+' : '−'}
+          <button
+            className={`btn sim-suggest ${suggested > 0 ? 'add' : 'reduce'}`}
+            onClick={() => setRaw(String(suggested))}
+          >
+            {suggested > 0 ? '套用加碼' : '套用減碼'}{' '}
+            {suggested > 0 ? '+' : '−'}
             {money(Math.abs(suggested))}
           </button>
         )}

@@ -8,6 +8,7 @@
 
 1. **lot.cost 存純成交價，不含手續費。**
 2. **賣出一定指定 lot**（整檔只有一批時可自動帶入）。
+   跨批賣出用 `lotAllocations: [{lotId, shares}, ...]`，每批仍各自扣、各自寫流水。
 3. 刪除紀錄不還原持倉（也不還原現金）—— 那條路徑不在這裡。
 
 可選 **cashId**：有填時，買進從該台幣帳戶扣 `net`、賣出撥入 `net`。
@@ -62,6 +63,34 @@ def _clean_date(raw: Any) -> str:
         raise TradeError("交易日期格式要是 YYYY-MM-DD") from exc
 
 
+def _parse_allocations(payload: dict[str, Any], side: str) -> list[dict[str, Any]] | None:
+    """跨批賣出：`lotAllocations: [{lotId, shares}, ...]`。買進不接受。"""
+    raw = payload.get("lotAllocations")
+    if raw is None:
+        return None
+    if side != "sell":
+        raise TradeError("只有賣出可以用多批配置")
+    if not isinstance(raw, list) or not raw:
+        raise TradeError("請至少指定一批要賣的持有批次")
+
+    seen: set[str] = set()
+    cleaned: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise TradeError("批次配置格式不正確")
+        lot_id = str(item.get("lotId") or "").strip()
+        shares = _num(item.get("shares"))
+        if not lot_id:
+            raise TradeError("每一批都要指定 lotId")
+        if shares <= 0:
+            raise TradeError("每一批賣出股數都要大於 0")
+        if lot_id in seen:
+            raise TradeError("同一批不可重複指定")
+        seen.add(lot_id)
+        cleaned.append({"lotId": lot_id, "shares": shares})
+    return cleaned
+
+
 def parse(payload: dict[str, Any]) -> dict[str, Any]:
     side = str(payload.get("side") or "").strip().lower()
     if side not in SIDES:
@@ -71,13 +100,21 @@ def parse(payload: dict[str, Any]) -> dict[str, Any]:
     if not symbol:
         raise TradeError("股票代碼不可空白")
 
-    shares = _num(payload.get("shares"))
+    allocations = _parse_allocations(payload, side)
+    if allocations is not None:
+        shares = sum(a["shares"] for a in allocations)
+    else:
+        shares = _num(payload.get("shares"))
     if shares <= 0:
         raise TradeError("股數要大於 0")
 
     price = _num(payload.get("price"))
     if price <= 0:
         raise TradeError("成交價要大於 0")
+
+    lot_id = str(payload.get("lotId") or "").strip()
+    if allocations is not None and len(allocations) == 1:
+        lot_id = allocations[0]["lotId"]
 
     return {
         "side": side,
@@ -87,7 +124,8 @@ def parse(payload: dict[str, Any]) -> dict[str, Any]:
         "date": _clean_date(payload.get("date")),
         "broker": brokers.normalize(payload.get("broker")),
         "note": str(payload.get("note") or "").strip(),
-        "lotId": str(payload.get("lotId") or "").strip(),
+        "lotId": lot_id,
+        "lotAllocations": allocations,
         # 空字串 = 不調整現金；有值則必須是現有台幣帳戶 id
         "cashId": str(payload.get("cashId") or "").strip(),
         "name": str(payload.get("name") or "").strip(),
@@ -188,6 +226,62 @@ def _pick_lot(stock: dict[str, Any], lot_id: str) -> dict[str, Any]:
     raise TradeError("這檔有多筆持有批次，請指定要從哪一批賣出")
 
 
+def _sell_plan(stock: dict[str, Any], parsed: dict[str, Any]) -> list[dict[str, Any]]:
+    """賣出扣哪些批、各扣多少。每項含 lot 物件與 shares / basis。"""
+    allocs = parsed.get("lotAllocations")
+    if allocs:
+        plan: list[dict[str, Any]] = []
+        for a in allocs:
+            lot = _pick_lot(stock, a["lotId"])
+            plan.append(
+                {
+                    "lot": lot,
+                    "lotId": str(lot.get("id") or a["lotId"]),
+                    "shares": a["shares"],
+                    "lotShares": _num(lot.get("shares")),
+                    "basis": round(_num(lot.get("cost")), 4),
+                    "broker": brokers.normalize(lot.get("broker")),
+                }
+            )
+        return plan
+
+    lot = _pick_lot(stock, parsed["lotId"])
+    return [
+        {
+            "lot": lot,
+            "lotId": str(lot.get("id") or ""),
+            "shares": parsed["shares"],
+            "lotShares": _num(lot.get("shares")),
+            "basis": round(_num(lot.get("cost")), 4),
+            "broker": brokers.normalize(lot.get("broker")),
+        }
+    ]
+
+
+def _split_fee_tax(
+    total_shares: float,
+    total_fee: float,
+    total_tax: float,
+    parts: list[float],
+) -> list[tuple[float, float]]:
+    """依股數比例拆費稅；最後一批吃掉尾差，總和精確。"""
+    if not parts:
+        return []
+    out: list[tuple[float, float]] = []
+    rem_fee, rem_tax = total_fee, total_tax
+    for i, sh in enumerate(parts):
+        if i == len(parts) - 1:
+            out.append((round(rem_fee, 2), round(rem_tax, 2)))
+            break
+        ratio = sh / total_shares if total_shares else 0.0
+        fee_i = round(total_fee * ratio, 2)
+        tax_i = round(total_tax * ratio, 2)
+        rem_fee = round(rem_fee - fee_i, 2)
+        rem_tax = round(rem_tax - tax_i, 2)
+        out.append((fee_i, tax_i))
+    return out
+
+
 def preview_from_data(
     data: dict[str, Any],
     payload: dict[str, Any],
@@ -226,22 +320,36 @@ def preview_from_data(
         return out
 
     try:
-        lot = _pick_lot(stock, parsed["lotId"])
+        plan = _sell_plan(stock, parsed)
     except TradeError as exc:
         out["warning"] = str(exc)
         return out
 
-    lot_shares = _num(lot.get("shares"))
-    basis = _num(lot.get("cost"))
-    cost_value = parsed["shares"] * basis
-    out["lotShares"] = lot_shares
-    out["costBasis"] = round(basis, 4)
+    cost_value = sum(p["shares"] * p["basis"] for p in plan)
+    total_lot_shares = sum(p["lotShares"] for p in plan)
+    # 加權平均成本（顯示用）；多批時 realized 用各批加總
+    wavg = (cost_value / parsed["shares"]) if parsed["shares"] else 0.0
+    out["lotShares"] = total_lot_shares if len(plan) == 1 else None
+    out["costBasis"] = round(wavg, 4)
     out["realized"] = round(c["net"] - cost_value, 2)
     out["realizedPct"] = (
         round((c["net"] - cost_value) / cost_value * 100, 2) if cost_value else 0.0
     )
-    if parsed["shares"] > lot_shares:
-        out["warning"] = f"這批只有 {lot_shares:g} 股，不夠賣 {parsed['shares']:g} 股"
+    out["lots"] = [
+        {
+            "lotId": p["lotId"],
+            "shares": p["shares"],
+            "lotShares": p["lotShares"],
+            "costBasis": p["basis"],
+        }
+        for p in plan
+    ]
+    for p in plan:
+        if p["shares"] > p["lotShares"] + 1e-6:
+            out["warning"] = (
+                f"其中一批只有 {p['lotShares']:g} 股，不夠賣 {p['shares']:g} 股"
+            )
+            break
     return out
 
 
@@ -257,6 +365,8 @@ def apply_to_data(
 
     會**就地**改動 `data["stocks"]`；若有 `cashId` 也改 `data["cash"]`。
     失敗時 raise `TradeError`，持股／現金驗證在寫入之前完成。
+
+    跨批賣出時回傳 `trades` 陣列（每批一列流水），`trade` 為第一列（相容舊呼叫端）。
     """
     parsed = parse(payload)
     c = costs(parsed, fee_discount, min_fee)
@@ -271,6 +381,7 @@ def apply_to_data(
     name = parsed["name"]
     broker = parsed["broker"]
     cash_id = parsed["cashId"]
+    trade_rows: list[dict[str, Any]] = []
 
     # 先驗證現金（只讀檢查），通過後再動持股與餘額，避免半套用
     if cash_id:
@@ -290,6 +401,7 @@ def apply_to_data(
 
     stocks: list[dict[str, Any]] = data.setdefault("stocks", [])
     stock = _find_stock(data, parsed["symbol"])
+    ts = round(time.time())
 
     if parsed["side"] == "buy":
         lot = {
@@ -318,70 +430,114 @@ def apply_to_data(
         stock_id = str(stock.get("id") or "")
         lot_id = lot["id"]
         name = parsed["name"] or str(stock.get("name") or "")
+        trade_rows.append(
+            {
+                "id": new_id("trd"),
+                "ts": ts,
+                "date": parsed["date"],
+                "side": "buy",
+                "symbol": parsed["symbol"],
+                "name": name or parsed["symbol"],
+                "shares": parsed["shares"],
+                "price": parsed["price"],
+                "amount": c["amount"],
+                "fee": c["fee"],
+                "tax": c["tax"],
+                "net": c["net"],
+                "broker": broker,
+                "note": parsed["note"],
+                "stockId": stock_id,
+                "lotId": lot_id,
+                "cashId": cash_id,
+                "costBasis": None,
+                "realized": None,
+            }
+        )
     else:
-        # ── 賣出 ──────────────────────────────────────────────────────
+        # ── 賣出（可跨批）────────────────────────────────────────────
         if stock is None:
             raise TradeError(f'持股裡沒有 {parsed["symbol"]}，無法賣出')
 
-        lot = _pick_lot(stock, parsed["lotId"])
+        plan = _sell_plan(stock, parsed)
+        for p in plan:
+            if p["shares"] > p["lotShares"] + 1e-6:
+                raise TradeError(
+                    f'這批只有 {p["lotShares"]:g} 股，不夠賣 {p["shares"]:g} 股。'
+                )
 
-        lot_shares = _num(lot.get("shares"))
-        if parsed["shares"] > lot_shares + 1e-6:
-            raise TradeError(
-                f'這批只有 {lot_shares:g} 股，不夠賣 {parsed["shares"]:g} 股。'
-                "要跨批賣出請分開記錄。"
-            )
-
-        basis = _num(lot.get("cost"))
         stock_id = str(stock.get("id") or "")
-        lot_id = str(lot.get("id") or "")
         name = parsed["name"] or str(stock.get("name") or "")
-        broker = parsed["broker"] or brokers.normalize(lot.get("broker"))
-        cost_basis = round(basis, 4)
-        realized = round(c["net"] - parsed["shares"] * basis, 2)
+        fee_tax_parts = _split_fee_tax(
+            parsed["shares"],
+            c["fee"],
+            c["tax"],
+            [p["shares"] for p in plan],
+        )
 
-        remaining = round(lot_shares - parsed["shares"], 6)
-        if remaining <= 1e-6:
-            # 這批賣光了就把它拿掉，留一筆 0 股的批次只會在同步時造成誤判
-            stock["lots"] = [x for x in (stock.get("lots") or []) if x is not lot]
-            lot_closed = True
-        else:
-            lot["shares"] = remaining
+        for i, p in enumerate(plan):
+            lot = p["lot"]
+            sh = p["shares"]
+            fee_i, tax_i = fee_tax_parts[i]
+            amount_i = round(sh * parsed["price"], 2)
+            net_i = round(amount_i - fee_i - tax_i, 2)
+            basis = p["basis"]
+            lot_broker = parsed["broker"] or p["broker"]
+            realized_i = round(net_i - sh * basis, 2)
+
+            remaining = round(p["lotShares"] - sh, 6)
+            if remaining <= 1e-6:
+                stock["lots"] = [x for x in (stock.get("lots") or []) if x is not lot]
+                lot_closed = True
+            else:
+                lot["shares"] = remaining
+
+            trade_rows.append(
+                {
+                    "id": new_id("trd"),
+                    "ts": ts,
+                    "date": parsed["date"],
+                    "side": "sell",
+                    "symbol": parsed["symbol"],
+                    "name": name or parsed["symbol"],
+                    "shares": sh,
+                    "price": parsed["price"],
+                    "amount": amount_i,
+                    "fee": fee_i,
+                    "tax": tax_i,
+                    "net": net_i,
+                    "broker": lot_broker,
+                    "note": parsed["note"],
+                    "stockId": stock_id,
+                    "lotId": p["lotId"],
+                    "cashId": cash_id,
+                    "costBasis": basis,
+                    "realized": realized_i,
+                }
+            )
 
         if not (stock.get("lots") or []):
             # 整檔清空 → 連股票一起移除，跟 sync.py 的移除路徑一致。
-            # 累計已領股利會跟著消失，所以要回報出去讓使用者知道。
             stock_removed = True
             lost_dividends = _num(stock.get("dividends"))
             data["stocks"] = [s for s in stocks if s is not stock]
 
+        # 相容：主 trade 用第一列；總損益用合計
+        lot_id = trade_rows[0]["lotId"] if trade_rows else ""
+        broker = trade_rows[0]["broker"] if trade_rows else broker
+        if len(trade_rows) == 1:
+            cost_basis = trade_rows[0]["costBasis"]
+            realized = trade_rows[0]["realized"]
+        else:
+            cost_value = sum(p["shares"] * p["basis"] for p in plan)
+            cost_basis = round(cost_value / parsed["shares"], 4) if parsed["shares"] else 0.0
+            realized = round(c["net"] - cost_value, 2)
+
     cash_delta = _apply_cash_delta(data, cash_id, parsed["side"], c["net"])
 
-    trade: dict[str, Any] = {
-        "id": new_id("trd"),
-        "ts": round(time.time()),
-        "date": parsed["date"],
-        "side": parsed["side"],
-        "symbol": parsed["symbol"],
-        "name": name or parsed["symbol"],
-        "shares": parsed["shares"],
-        "price": parsed["price"],
-        "amount": c["amount"],
-        "fee": c["fee"],
-        "tax": c["tax"],
-        # 買進 = 實付、賣出 = 實收
-        "net": c["net"],
-        "broker": broker,
-        "note": parsed["note"],
-        "stockId": stock_id,
-        "lotId": lot_id,
-        "cashId": cash_id,
-        "costBasis": cost_basis,
-        "realized": realized,
-    }
-
+    trade = trade_rows[0]
     return {
         "trade": trade,
+        "trades": trade_rows,
         "lotClosed": lot_closed,
         "stockRemoved": stock_removed,
         "lostDividends": lost_dividends,
@@ -548,10 +704,26 @@ def replace_trade(
 # --------------------------------------------------------------------------
 
 
+def _sell_cost(row: dict[str, Any]) -> float | None:
+    """賣出部位的成本金額 = 股數 × 批次成本價。缺欄位則無法算報酬率。"""
+    basis = row.get("costBasis")
+    if not isinstance(basis, (int, float)):
+        return None
+    shares = _num(row.get("shares"))
+    if shares <= 0 or float(basis) < 0:
+        return None
+    return shares * float(basis)
+
+
 def summarize(rows: list[dict[str, Any]], *, year: str | None = None) -> dict[str, Any]:
     this_year = year if year is not None else str(date.today().year)
     realized = 0.0
     realized_ytd = 0.0
+    # 報酬率分母：有 costBasis 的賣出成本合計；分子只用同一批賣出的 realized
+    cost_total = 0.0
+    cost_ytd = 0.0
+    realized_for_pct = 0.0
+    realized_ytd_for_pct = 0.0
     buy_amount = 0.0
     sell_amount = 0.0
     fee_total = 0.0
@@ -568,10 +740,26 @@ def summarize(rows: list[dict[str, Any]], *, year: str | None = None) -> dict[st
             continue
         sells += 1
         sell_amount += _num(r.get("amount"))
-        if isinstance(r.get("realized"), (int, float)):
-            realized += float(r["realized"])
-            if str(r.get("date", "")).startswith(this_year):
-                realized_ytd += float(r["realized"])
+        if not isinstance(r.get("realized"), (int, float)):
+            continue
+        pl = float(r["realized"])
+        realized += pl
+        in_ytd = str(r.get("date", "")).startswith(this_year)
+        if in_ytd:
+            realized_ytd += pl
+
+        cost = _sell_cost(r)
+        if cost is not None and cost > 0:
+            cost_total += cost
+            realized_for_pct += pl
+            if in_ytd:
+                cost_ytd += cost
+                realized_ytd_for_pct += pl
+
+    def _pct(num: float, den: float) -> float | None:
+        if den <= 0:
+            return None
+        return round(num / den * 100, 2)
 
     return {
         "count": len(rows),
@@ -585,6 +773,11 @@ def summarize(rows: list[dict[str, Any]], *, year: str | None = None) -> dict[st
         # 成本基礎是純成交價，買進手續費另計在 feeTotal 裡
         "realized": round(realized, 2),
         "realizedYtd": round(realized_ytd, 2),
+        # 總報酬% = 已實現 / 賣出部位成本合計（有 costBasis 的列）
+        "realizedCost": round(cost_total, 2),
+        "realizedPct": _pct(realized_for_pct, cost_total),
+        "realizedYtdCost": round(cost_ytd, 2),
+        "realizedYtdPct": _pct(realized_ytd_for_pct, cost_ytd),
         "year": this_year,
     }
 

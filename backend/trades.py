@@ -162,13 +162,15 @@ def record(
         raise TradeError("無法套用這筆交易")
 
     outcome = box[0]
-    row = outcome["trade"]
+    rows = list(outcome.get("trades") or [outcome["trade"]])
 
     with _lock:
-        _append_locked(row)
+        for row in rows:
+            _append_locked(row)
 
     return {
-        "trade": row,
+        "trade": rows[0],
+        "trades": rows,
         "lotClosed": outcome["lotClosed"],
         "stockRemoved": outcome["stockRemoved"],
         "lostDividends": outcome["lostDividends"],

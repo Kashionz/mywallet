@@ -178,7 +178,9 @@ async def record(
 
     await sync_cash(session, user_id, data.get("cash") or [])
     await session.flush()
-    await _insert_trade(session, user_id, outcome["trade"])
+    trade_rows = list(outcome.get("trades") or [outcome["trade"]])
+    for trow in trade_rows:
+        await _insert_trade(session, user_id, trow)
 
     row.version = current + 1
     row.updated_at = datetime.now(timezone.utc)
@@ -187,7 +189,8 @@ async def record(
 
     result = await snapshot_api.build(session, user_id)
     result["tradeResult"] = {
-        "trade": outcome["trade"],
+        "trade": trade_rows[0],
+        "trades": trade_rows,
         "lotClosed": outcome["lotClosed"],
         "stockRemoved": outcome["stockRemoved"],
         "lostDividends": outcome["lostDividends"],

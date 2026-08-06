@@ -1,7 +1,7 @@
 import { api } from '../api';
 import MotionPanel from '../components/MotionPanel';
 import TradesTable from '../components/TradesTable';
-import { money, signed, trendClass } from '../format';
+import { money, pctParen, signed, trendClass } from '../format';
 import type { Ledger } from '../hooks/useLedger';
 import type { Trade, TradesResponse } from '../types';
 import type { PageProps } from './types';
@@ -59,12 +59,20 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, trades 
         <dl className="stat-strip">
           <div>
             <dt>已實現損益（累計）</dt>
-            <dd className={trendClass(data.summary.realized)}>{signed(data.summary.realized)}</dd>
+            <dd className={trendClass(data.summary.realized)}>
+              {signed(data.summary.realized)}
+              {data.summary.realizedPct != null && (
+                <span className="pct-in"> {pctParen(data.summary.realizedPct)}</span>
+              )}
+            </dd>
           </div>
           <div>
             <dt>{data.summary.year} 年已實現</dt>
             <dd className={trendClass(data.summary.realizedYtd)}>
               {signed(data.summary.realizedYtd)}
+              {data.summary.realizedYtdPct != null && (
+                <span className="pct-in"> {pctParen(data.summary.realizedYtdPct)}</span>
+              )}
             </dd>
           </div>
           <div>
@@ -78,17 +86,17 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, trades 
             <dd>{money(data.summary.feeTotal)}</dd>
           </div>
           <div>
-            <dt>累計證交稅</dt>
+            <dt>累計交易稅</dt>
             <dd>{money(data.summary.taxTotal)}</dd>
           </div>
         </dl>
       )}
 
-      {/* 這個數字很容易被誤讀成「總報酬」，所以講清楚它不含什麼 */}
+      {/* 報酬% 分母是賣出部位的成本合計，講清楚不含什麼 */}
       {data && data.summary.sells > 0 && (
         <div className="notice info" style={{ marginTop: 12, marginBottom: 0 }}>
-          已實現損益只涵蓋這份清單裡的賣出，成本基礎取記錄當下那批的成本價，
-          已扣賣出的手續費與證交稅，但不含當初買進的手續費，也不含股利。
+          已實現損益只涵蓋這份清單裡的賣出；報酬率 = 已實現 ÷ 賣出部位成本（股數 ×
+          成本價）。已扣賣出手續費與交易稅，但不含當初買進手續費，也不含股利。
         </div>
       )}
     </MotionPanel>
