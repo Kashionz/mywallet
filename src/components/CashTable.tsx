@@ -1,17 +1,21 @@
 import { motion } from 'motion/react';
 import type { CashRow } from '../types';
 import { formatFxRateToTwd, money, money2 } from '../format';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import { listItem, listTween, staggerDelay } from '../motion';
+import CardList from './list/CardList';
+import CardMeta from './list/CardMeta';
+import CardRow from './list/CardRow';
 
 interface Props {
   rows: CashRow[];
   total: number;
-  /** 省略代表唯讀（瀏覽器版），整個動作欄不會出現 */
   onEdit?: (row: CashRow) => void;
   onDelete?: (row: CashRow) => void;
 }
 
 export default function CashTable({ rows, total, onEdit, onDelete }: Props) {
+  const isMobile = useIsMobile();
   const editable = Boolean(onEdit && onDelete);
 
   if (rows.length === 0) {
@@ -19,6 +23,51 @@ export default function CashTable({ rows, total, onEdit, onDelete }: Props) {
       <div className="empty">
         {editable ? '還沒有現金帳戶，點右上角「新增帳戶」。' : '還沒有現金帳戶。'}
       </div>
+    );
+  }
+
+  if (isMobile) {
+    return (
+      <CardList>
+        {rows.map((r, i) => (
+          <CardRow
+            key={r.id}
+            index={i}
+            title={r.institution}
+            subtitle={r.note || r.currency}
+            primary={money(r.twdValue)}
+            secondary={`${total > 0 ? ((r.twdValue / total) * 100).toFixed(1) : '0.0'}%`}
+            meta={
+              <CardMeta
+                items={[
+                  {
+                    label: '餘額',
+                    value:
+                      r.currency === 'TWD' ? money(r.amount) : `${money2(r.amount)} ${r.currency}`,
+                  },
+                  {
+                    label: '匯率',
+                    value:
+                      r.currency === 'TWD' ? '—' : formatFxRateToTwd(r.currency, r.rate),
+                  },
+                ]}
+              />
+            }
+            actions={
+              editable ? (
+                <div className="row-actions">
+                  <button className="btn ghost icon" title="編輯" onClick={() => onEdit?.(r)}>
+                    ✎
+                  </button>
+                  <button className="btn ghost icon" title="刪除" onClick={() => onDelete?.(r)}>
+                    ✕
+                  </button>
+                </div>
+              ) : null
+            }
+          />
+        ))}
+      </CardList>
     );
   }
 

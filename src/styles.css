@@ -2689,3 +2689,352 @@ select:focus {
   max-height: 160px;
   overflow: auto;
 }
+
+/* ==========================================================================
+   Mobile layout (≤720px) — C-1
+   斷點必須與 hooks/useMediaQuery.ts 的 MOBILE_QUERY 一致
+   ========================================================================== */
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app--mobile {
+  flex-direction: column;
+  height: 100%;
+  height: 100dvh;
+}
+
+.app--mobile .app-main {
+  flex: 1;
+  min-height: 0;
+}
+
+.app--mobile .scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 14px calc(72px + env(safe-area-inset-bottom, 0px));
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ----- 手機頂條 ----- */
+
+.mobile-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px calc(8px);
+  padding-top: max(10px, env(safe-area-inset-top, 0px));
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-bottom: 1px solid var(--stroke);
+  z-index: 5;
+}
+
+.mobile-top-total {
+  flex: 1;
+  min-width: 0;
+}
+
+.mobile-top-total .l {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.mobile-top-total .v {
+  display: block;
+  font-size: 18px;
+  font-weight: 670;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-top-actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.mobile-top-settings {
+  position: relative;
+}
+
+.mobile-top-settings .dot-alert {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e5484d;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
+/* ----- 底部 tab ----- */
+
+.bottom-tab {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  gap: 0;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-top: 1px solid var(--stroke);
+  box-shadow: 0 -8px 28px rgba(35, 45, 90, 0.06);
+}
+
+.bottom-tab-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  border-radius: var(--r-sm);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bottom-tab-item.on {
+  color: var(--accent);
+}
+
+.bottom-tab-ico {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bottom-tab-ico .ico {
+  width: 22px;
+  height: 22px;
+}
+
+.bottom-tab-badge {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.bottom-tab-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ----- 卡片列表 ----- */
+
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--glass-strong);
+  border: 1px solid var(--stroke);
+  box-shadow: var(--shadow-inset);
+}
+
+.card-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.card-row-toggle {
+  margin-top: 2px;
+}
+
+.card-row[data-expanded] .card-row-toggle svg {
+  transform: rotate(90deg);
+}
+
+.card-row-text {
+  flex: 1;
+  min-width: 0;
+  cursor: inherit;
+}
+
+.card-row-title {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.card-row-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.card-row-nums {
+  flex: none;
+  text-align: right;
+  max-width: 46%;
+}
+
+.card-row-primary {
+  font-size: 15px;
+  font-weight: 670;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
+}
+
+.card-row-secondary {
+  margin-top: 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+.card-row-meta {
+  padding-top: 2px;
+}
+
+.card-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  margin: 0;
+}
+
+.card-meta-item {
+  min-width: 0;
+}
+
+.card-meta-item dt {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.card-meta-item dd {
+  margin: 1px 0 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-top: 2px;
+  border-top: 1px solid var(--stroke);
+}
+
+.card-row-actions .row-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.card-row-detail {
+  padding-top: 6px;
+  border-top: 1px solid var(--stroke);
+}
+
+.card-row-detail .detail {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+/* ----- bottom sheet modal ----- */
+
+.modal.modal--sheet {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  translate: none;
+  width: 100%;
+  max-width: none;
+  max-height: min(92dvh, 100%);
+  border-radius: 18px 18px 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.legend-row {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.legend-row[data-focus] {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+@media (max-width: 720px) {
+  .panel-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .panel-head .seg-toggle {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .summary-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .chart .seg-toggle {
+    max-width: 100%;
+  }
+}

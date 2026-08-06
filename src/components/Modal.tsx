@@ -3,7 +3,8 @@ import { useCallback, useState, type ReactNode } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import * as VisuallyHidden from 'radix-ui/visually-hidden';
 import { AnimatePresence, motion } from 'motion/react';
-import { fadeScale, overlayFade, springSoft, tweenFade } from '../motion';
+import { useIsMobile } from '../hooks/useMediaQuery';
+import { fadeScale, overlayFade, sheetSlide, springSoft, tweenFade } from '../motion';
 
 interface Props {
   title: string;
@@ -43,6 +44,8 @@ export default function Modal({
   children,
 }: Props) {
   const [open, setOpen] = useState(true);
+  const isMobile = useIsMobile();
+  const sheet = isMobile;
 
   const requestClose = useCallback(() => setOpen(false), []);
 
@@ -68,13 +71,17 @@ export default function Modal({
             </Dialog.Overlay>
             <Dialog.Content asChild forceMount>
               <motion.div
-                className="modal"
-                style={{
-                  ...(maxWidth ? { maxWidth } : null),
-                  ...(height ? { height } : null),
-                }}
+                className={sheet ? 'modal modal--sheet' : 'modal'}
+                style={
+                  sheet
+                    ? undefined
+                    : {
+                        ...(maxWidth ? { maxWidth } : null),
+                        ...(height ? { height } : null),
+                      }
+                }
                 aria-describedby={description ? undefined : 'modal-desc'}
-                variants={fadeScale}
+                variants={sheet ? sheetSlide : fadeScale}
                 initial="initial"
                 animate="animate"
                 exit="exit"

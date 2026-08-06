@@ -187,14 +187,33 @@ export default function HistoryChart({ version, compact = false }: Props) {
     };
   }, [series]);
 
-  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (!geom || !svgRef.current) return;
+  const focusAtClientX = (clientX: number) => {
+    if (!geom || !svgRef.current || series.length === 0) return;
     const rect = svgRef.current.getBoundingClientRect();
-    const ratio = (e.clientX - rect.left) / rect.width;
+    const ratio = (clientX - rect.left) / rect.width;
     const px = ratio * W;
     const innerW = W - PAD.left - PAD.right;
     const t = Math.max(0, Math.min(1, (px - PAD.left) / innerW));
     setHover(Math.round(t * (series.length - 1)));
+  };
+
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    // 僅主指標（滑鼠左鍵／觸控）
+    if (e.pointerType === 'mouse' && e.buttons === 0) {
+      focusAtClientX(e.clientX);
+      return;
+    }
+    if (e.pointerType === 'mouse' && e.buttons !== 1) return;
+    focusAtClientX(e.clientX);
+  };
+
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    focusAtClientX(e.clientX);
   };
 
   const focused = (hover !== null ? series[hover] : null) ?? series.at(-1) ?? null;
@@ -258,10 +277,15 @@ export default function HistoryChart({ version, compact = false }: Props) {
             width="100%"
             height={compact ? 150 : H}
             preserveAspectRatio="none"
-            onMouseMove={onMove}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerLeave={() => {
+              // 觸控沒有可靠 leave；僅滑鼠離開時清讀數
+            }}
             onMouseLeave={() => setHover(null)}
             role="img"
             aria-label={`淨值走勢，${data?.firstDate} 至 ${data?.lastDate}`}
+            style={{ touchAction: 'none' }}
           >
             {/* 水平參考線 */}
             {[0, 0.5, 1].map((t) => {

@@ -1,7 +1,11 @@
 import { motion } from 'motion/react';
 import type { Dividend } from '../types';
 import { money } from '../format';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import { listItem, listTween, staggerDelay } from '../motion';
+import CardList from './list/CardList';
+import CardMeta from './list/CardMeta';
+import CardRow from './list/CardRow';
 
 interface Props {
   rows: Dividend[];
@@ -9,11 +13,46 @@ interface Props {
 }
 
 export default function DividendsTable({ rows, onDelete }: Props) {
+  const isMobile = useIsMobile();
+
   if (rows.length === 0) {
     return (
       <div className="empty">
         還沒有股息紀錄。配息入帳時按「記一筆股息」，會自動加到現金與該檔已領股利。
       </div>
+    );
+  }
+
+  if (isMobile) {
+    return (
+      <CardList>
+        {rows.map((r, i) => (
+          <CardRow
+            key={r.id}
+            index={i}
+            title={r.name || r.symbol}
+            subtitle={`${r.date} · ${r.symbol}`}
+            primary={money(r.amount)}
+            meta={
+              <CardMeta
+                items={[
+                  { label: '入帳', value: r.cashInstitution || r.cashId },
+                  { label: '備註', value: r.note || '—' },
+                ]}
+              />
+            }
+            actions={
+              onDelete ? (
+                <div className="row-actions">
+                  <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
+                    ✕
+                  </button>
+                </div>
+              ) : null
+            }
+          />
+        ))}
+      </CardList>
     );
   }
 

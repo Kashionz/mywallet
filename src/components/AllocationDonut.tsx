@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { motion } from 'motion/react';
 import type { Slice } from '../types';
 import { money, pct } from '../format';
+import { usePointerFocus } from '../hooks/usePointerFocus';
 import { pathDraw, listTween, staggerDelay } from '../motion';
 import AnimatedNumber from './AnimatedNumber';
 
@@ -14,7 +15,7 @@ interface Props {
 }
 
 export default function AllocationDonut({ slices, total }: Props) {
-  const [hover, setHover] = useState<string | null>(null);
+  const { focus, bind } = usePointerFocus<string>();
 
   const visible = useMemo(() => slices.filter((s) => s.value > 0), [slices]);
 
@@ -37,7 +38,7 @@ export default function AllocationDonut({ slices, total }: Props) {
     return arc;
   });
 
-  const focused = visible.find((s) => s.key === hover) ?? null;
+  const focused = visible.find((s) => s.key === focus) ?? null;
   const centerValue = focused ? focused.value : total;
 
   return (
@@ -52,32 +53,35 @@ export default function AllocationDonut({ slices, total }: Props) {
             stroke="rgba(120,120,128,0.13)"
             strokeWidth="26"
           />
-          {arcs.map((a, i) => (
-            <motion.circle
-              key={a.key}
-              cx="107"
-              cy="107"
-              r={R}
-              fill="none"
-              stroke={a.color}
-              strokeWidth={hover === a.key ? 30 : 26}
-              strokeLinecap="butt"
-              // 從「無弧」長到最終 dash，path 感的描繪
-              initial={{ strokeDasharray: `0 ${C}`, strokeDashoffset: a.offset }}
-              animate={{
-                strokeDasharray: `${a.len} ${a.empty}`,
-                strokeDashoffset: a.offset,
-              }}
-              transition={{ ...pathDraw, delay: 0.06 + i * 0.06 }}
-              style={{
-                transition: 'stroke-width 0.18s ease, opacity 0.18s ease',
-                opacity: hover && hover !== a.key ? 0.34 : 1,
-                cursor: 'pointer',
-              }}
-              onMouseEnter={() => setHover(a.key)}
-              onMouseLeave={() => setHover(null)}
-            />
-          ))}
+          {arcs.map((a, i) => {
+            const ptr = bind(a.key);
+            return (
+              <motion.circle
+                key={a.key}
+                cx="107"
+                cy="107"
+                r={R}
+                fill="none"
+                stroke={a.color}
+                strokeWidth={focus === a.key ? 30 : 26}
+                strokeLinecap="butt"
+                initial={{ strokeDasharray: `0 ${C}`, strokeDashoffset: a.offset }}
+                animate={{
+                  strokeDasharray: `${a.len} ${a.empty}`,
+                  strokeDashoffset: a.offset,
+                }}
+                transition={{ ...pathDraw, delay: 0.06 + i * 0.06 }}
+                style={{
+                  transition: 'stroke-width 0.18s ease, opacity 0.18s ease',
+                  opacity: focus && focus !== a.key ? 0.34 : 1,
+                  cursor: 'pointer',
+                }}
+                onMouseEnter={ptr.onMouseEnter}
+                onMouseLeave={ptr.onMouseLeave}
+                onClick={ptr.onClick}
+              />
+            );
+          })}
         </svg>
         <div className="donut-center">
           <div className="l">{focused ? focused.label : '總資產'}</div>
@@ -89,22 +93,27 @@ export default function AllocationDonut({ slices, total }: Props) {
       </div>
 
       <div className="legend">
-        {visible.map((s, i) => (
-          <motion.div
-            key={s.key}
-            className="legend-row"
-            onMouseEnter={() => setHover(s.key)}
-            onMouseLeave={() => setHover(null)}
-            initial={{ opacity: 0, x: 8 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ ...listTween, delay: staggerDelay(i, 0.04, 0.3) }}
-          >
-            <span className="swatch" style={{ background: PALETTE[i % PALETTE.length] }} />
-            <span className="name">{s.label}</span>
-            <span className="amt">{money(s.value)}</span>
-            <span className="pc">{s.percent.toFixed(1)}%</span>
-          </motion.div>
-        ))}
+        {visible.map((s, i) => {
+          const ptr = bind(s.key);
+          return (
+            <motion.div
+              key={s.key}
+              className="legend-row"
+              data-focus={focus === s.key || undefined}
+              onMouseEnter={ptr.onMouseEnter}
+              onMouseLeave={ptr.onMouseLeave}
+              onClick={ptr.onClick}
+              initial={{ opacity: 0, x: 8 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ ...listTween, delay: staggerDelay(i, 0.04, 0.3) }}
+            >
+              <span className="swatch" style={{ background: PALETTE[i % PALETTE.length] }} />
+              <span className="name">{s.label}</span>
+              <span className="amt">{money(s.value)}</span>
+              <span className="pc">{s.percent.toFixed(1)}%</span>
+            </motion.div>
+          );
+        })}
         {visible.length === 0 && <div className="empty">尚無資料</div>}
       </div>
     </div>

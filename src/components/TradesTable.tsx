@@ -2,24 +2,21 @@ import { motion } from 'motion/react';
 import type { Trade } from '../types';
 import { money, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import { listItem, listTween, staggerDelay } from '../motion';
-
-/**
- * 交易流水帳。新的在上面。
- *
- * 編輯會反轉舊影響再套用新內容（後端可能因持股已變而拒絕）；
- * 刪除仍不還原持倉／現金。
- */
+import CardList from './list/CardList';
+import CardMeta from './list/CardMeta';
+import CardRow from './list/CardRow';
 
 interface Props {
   rows: Trade[];
   onEdit?: (row: Trade) => void;
-  /** 省略代表唯讀，整個動作欄不會出現 */
   onDelete?: (row: Trade) => void;
 }
 
 export default function TradesTable({ rows, onEdit, onDelete }: Props) {
   const brokerLabel = useBrokerLabel();
+  const isMobile = useIsMobile();
   const canAct = Boolean(onEdit || onDelete);
 
   if (rows.length === 0) {
@@ -27,6 +24,59 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
       <div className="empty">
         {canAct ? '還沒有交易紀錄，點右上角「記一筆交易」。' : '還沒有交易紀錄。'}
       </div>
+    );
+  }
+
+  if (isMobile) {
+    return (
+      <CardList>
+        {rows.map((r, i) => {
+          const buy = r.side === 'buy';
+          return (
+            <CardRow
+              key={r.id}
+              index={i}
+              title={r.name}
+              subtitle={`${r.date} · ${r.symbol}${r.broker ? ` · ${brokerLabel(r.broker)}` : ''}`}
+              primary={money(r.net)}
+              secondary={
+                r.realized === null ? (
+                  <span style={{ color: 'var(--ink-3)' }}>{buy ? '買進' : '賣出'}</span>
+                ) : (
+                  <span className={trendClass(r.realized)}>{signed(r.realized)}</span>
+                )
+              }
+              meta={
+                <CardMeta
+                  items={[
+                    { label: '方向', value: buy ? '買進' : '賣出' },
+                    { label: '股數', value: sheetLabel(r.shares) },
+                    { label: '成交價', value: price(r.price) },
+                    { label: '成交金額', value: money(r.amount) },
+                    { label: '費用', value: money(r.fee + r.tax) },
+                  ]}
+                />
+              }
+              actions={
+                canAct ? (
+                  <div className="row-actions">
+                    {onEdit && (
+                      <button className="btn ghost icon" title="編輯" onClick={() => onEdit(r)}>
+                        ✎
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                ) : null
+              }
+            />
+          );
+        })}
+      </CardList>
     );
   }
 
@@ -68,8 +118,6 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
                 </div>
               </td>
               <td>
-                {/* 買賣別用漲紅跌綠以外的顏色 —— 這裡講的是方向不是損益，
-                    借用 --up / --down 會讓人誤讀成賺賠 */}
                 <span className="tag" style={{ marginLeft: 0 }}>
                   {buy ? '買進' : '賣出'}
                 </span>

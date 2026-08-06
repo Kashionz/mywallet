@@ -1,7 +1,11 @@
 import { motion } from 'motion/react';
 import type { CashRow, Liability } from '../types';
 import { money } from '../format';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import { listItem, listTween, staggerDelay } from '../motion';
+import CardList from './list/CardList';
+import CardMeta from './list/CardMeta';
+import CardRow from './list/CardRow';
 import LiabilityKindBadge from './LiabilityKindBadge';
 
 interface Props {
@@ -12,11 +16,64 @@ interface Props {
 }
 
 export default function LiabilityTable({ rows, cash, onEdit, onDelete }: Props) {
+  const isMobile = useIsMobile();
   const canAct = Boolean(onEdit || onDelete);
   const cashName = (id: string) => cash.find((c) => c.id === id)?.institution ?? '';
 
   if (rows.length === 0) {
     return <div className="empty">還沒有負債。貸款與信用卡的未償餘額都記在這裡。</div>;
+  }
+
+  if (isMobile) {
+    return (
+      <CardList>
+        {rows.map((r, i) => (
+          <CardRow
+            key={r.id}
+            index={i}
+            title={r.institution}
+            subtitle={
+              <>
+                <LiabilityKindBadge kind={r.kind} /> {r.currency}
+              </>
+            }
+            primary={money(r.balance)}
+            secondary={r.currency === 'TWD' ? undefined : money(r.twdValue)}
+            meta={
+              <CardMeta
+                items={[
+                  { label: '年利率', value: r.rate > 0 ? `${r.rate}%` : '—' },
+                  { label: '月付', value: r.monthlyPayment > 0 ? money(r.monthlyPayment) : '—' },
+                  { label: '期數', value: r.termMonths > 0 ? `${r.termMonths} 期` : '—' },
+                  { label: '繳款日', value: r.dueDay > 0 ? `每月 ${r.dueDay} 號` : '—' },
+                  {
+                    label: '扣款',
+                    value: r.cashId ? cashName(r.cashId) || r.cashId : '未指定',
+                  },
+                  { label: '備註', value: r.note || '—' },
+                ]}
+              />
+            }
+            actions={
+              canAct ? (
+                <div className="row-actions">
+                  {onEdit && (
+                    <button className="btn ghost icon" title="編輯" onClick={() => onEdit(r)}>
+                      ✎
+                    </button>
+                  )}
+                  {onDelete && (
+                    <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ) : null
+            }
+          />
+        ))}
+      </CardList>
+    );
   }
 
   return (
@@ -54,7 +111,6 @@ export default function LiabilityTable({ rows, cash, onEdit, onDelete }: Props) 
             <td>
               <LiabilityKindBadge kind={r.kind} />
             </td>
-            {/* 負債一律中性色。--up / --down 是台股漲跌慣例，不是好壞的通用語意 */}
             <td className="num">{money(r.balance)}</td>
             <td className="num" style={{ color: 'var(--ink-2)' }}>
               {money(r.twdValue)}

@@ -1,7 +1,7 @@
 # 手機版面（C-1）
 
 日期：2026-08-06  
-狀態：已核准設計，待實作  
+狀態：已實作（待本機／Safari 驗收）  
 前置：`2026-08-05-broker-consolidation-and-apple-platforms.md` Part C-1  
 範圍：**純前端**。Safari / 手機瀏覽器開雲端網址即可驗收；不做 iOS 殼、不做 mobile OAuth（C-2/C-3）。
 

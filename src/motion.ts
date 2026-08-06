@@ -83,6 +83,13 @@ export const fadeScale: Variants = {
   exit: { opacity: 0, scale: 0.96, y: 8 },
 };
 
+/** 手機 bottom sheet：自下而上 */
+export const sheetSlide: Variants = {
+  initial: { opacity: 0, y: 48 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: 32 },
+};
+
 /** 面板進場：輕位移，不用 scale（玻璃 blur 上 scale 很貴） */
 export const panelEnter: Variants = {
   initial: { opacity: 0, y: 10 },

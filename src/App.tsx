@@ -5,9 +5,12 @@ import { isoStamp } from './format';
 import LoginScreen from './components/LoginScreen';
 import { loadPage, loadSidebarCollapsed, savePage, saveSidebarCollapsed } from './prefs';
 import Sidebar from './components/Sidebar';
+import BottomTabBar from './components/shell/BottomTabBar';
+import MobileTopBar from './components/shell/MobileTopBar';
 import HistoryChart from './components/HistoryChart';
 import ModalHost from './components/ModalHost';
 import PageTransition from './components/PageTransition';
+import { useIsMobile } from './hooks/useMediaQuery';
 import { useLedger } from './hooks/useLedger';
 import CashPage from './pages/CashPage';
 import LiabilitiesPage from './pages/LiabilitiesPage';
@@ -34,6 +37,7 @@ export default function App() {
   const [page, setPage] = useState<Page>(loadPage);
   const [collapsed, setCollapsed] = useState(loadSidebarCollapsed);
   const [narrow, setNarrow] = useState(false);
+  const isMobile = useIsMobile();
   const [modal, setModal] = useState<Pending>(null);
   const timer = useRef<number | null>(null);
 
@@ -219,35 +223,51 @@ export default function App() {
 
   if (needLogin) return <LoginScreen />;
 
+  const counts = {
+    stocks: snap?.stocks.length ?? 0,
+    cash: snap?.cash.length ?? 0,
+    liabilities: snap?.liabilities?.length ?? 0,
+  };
+  const openSettings = () => setModal({ kind: 'settings' });
+
   return (
-    <div className="app">
-      <Sidebar
-        page={page}
-        onPage={goto}
-        collapsed={narrow || collapsed}
-        canToggle={!narrow}
-        onToggleCollapse={() => {
-          const next = !collapsed;
-          setCollapsed(next);
-          saveSidebarCollapsed(next);
-        }}
-        total={snap?.totals?.total ?? 0}
-        updatedAt={updatedAt}
-        connLabel={connLabel}
-        connState={connState}
-        connTitle={conn?.message ?? ''}
-        busy={busy}
-        onRefresh={manualRefresh}
-        // 外觀（主題／漲跌色）人人都要；券商連線等分頁在 Settings 裡依 canBroker 隱藏
-        onSettings={() => setModal({ kind: 'settings' })}
-        alert={cloudAlert}
-        counts={{
-          stocks: snap?.stocks.length ?? 0,
-          cash: snap?.cash.length ?? 0,
-          liabilities: snap?.liabilities?.length ?? 0,
-        }}
-        hidePages={[]}
-      />
+    <div className={isMobile ? 'app app--mobile' : 'app'}>
+      {!isMobile && (
+        <Sidebar
+          page={page}
+          onPage={goto}
+          collapsed={narrow || collapsed}
+          canToggle={!narrow}
+          onToggleCollapse={() => {
+            const next = !collapsed;
+            setCollapsed(next);
+            saveSidebarCollapsed(next);
+          }}
+          total={snap?.totals?.total ?? 0}
+          updatedAt={updatedAt}
+          connLabel={connLabel}
+          connState={connState}
+          connTitle={conn?.message ?? ''}
+          busy={busy}
+          onRefresh={manualRefresh}
+          // 外觀（主題／漲跌色）人人都要；券商連線等分頁在 Settings 裡依 canBroker 隱藏
+          onSettings={openSettings}
+          alert={cloudAlert}
+          counts={counts}
+          hidePages={[]}
+        />
+      )}
+
+      <div className="app-main">
+        {isMobile && (
+          <MobileTopBar
+            total={snap?.totals?.total ?? 0}
+            busy={busy}
+            onRefresh={manualRefresh}
+            onSettings={openSettings}
+            alert={cloudAlert}
+          />
+        )}
 
       <main className="scroll">
         {error && (
@@ -338,6 +358,11 @@ export default function App() {
           {page === 'history' && <HistoryChart version={Math.floor(updatedAt)} />}
         </PageTransition>
       </main>
+      </div>
+
+      {isMobile && (
+        <BottomTabBar page={page} onPage={goto} counts={counts} hidePages={[]} />
+      )}
 
       <ModalHost
         modal={modal}

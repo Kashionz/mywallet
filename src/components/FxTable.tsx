@@ -1,7 +1,11 @@
 import { motion } from 'motion/react';
 import type { FxTransfer } from '../types';
 import { formatCrossRate, money } from '../format';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import { listItem, listTween, staggerDelay } from '../motion';
+import CardList from './list/CardList';
+import CardMeta from './list/CardMeta';
+import CardRow from './list/CardRow';
 
 interface Props {
   rows: FxTransfer[];
@@ -10,6 +14,7 @@ interface Props {
 }
 
 export default function FxTable({ rows, onEdit, onDelete }: Props) {
+  const isMobile = useIsMobile();
   const canAct = Boolean(onEdit || onDelete);
 
   if (rows.length === 0) {
@@ -17,6 +22,60 @@ export default function FxTable({ rows, onEdit, onDelete }: Props) {
       <div className="empty">
         {canAct ? '還沒有換匯／轉帳紀錄。' : '還沒有換匯／轉帳紀錄。'}
       </div>
+    );
+  }
+
+  if (isMobile) {
+    return (
+      <CardList>
+        {rows.map((r, i) => (
+          <CardRow
+            key={r.id}
+            index={i}
+            title={r.isFx ? '換匯' : '轉帳'}
+            subtitle={r.date}
+            primary={`${money(r.toAmount)} ${r.toCurrency}`}
+            secondary={`← ${money(r.fromAmount)} ${r.fromCurrency}`}
+            meta={
+              <CardMeta
+                items={[
+                  {
+                    label: '轉出',
+                    value: r.fromInstitution || r.fromCashId,
+                  },
+                  {
+                    label: '轉入',
+                    value: r.toInstitution || r.toCashId,
+                  },
+                  {
+                    label: '匯率',
+                    value: r.isFx
+                      ? formatCrossRate(r.fromCurrency, r.toCurrency, r.rate)
+                      : '—',
+                  },
+                  { label: '備註', value: r.note || '—' },
+                ]}
+              />
+            }
+            actions={
+              canAct ? (
+                <div className="row-actions">
+                  {onEdit && (
+                    <button className="btn ghost icon" title="編輯" onClick={() => onEdit(r)}>
+                      ✎
+                    </button>
+                  )}
+                  {onDelete && (
+                    <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ) : null
+            }
+          />
+        ))}
+      </CardList>
     );
   }
 

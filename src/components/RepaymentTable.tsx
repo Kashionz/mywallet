@@ -1,7 +1,11 @@
 import { motion } from 'motion/react';
 import type { Repayment } from '../types';
 import { money } from '../format';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import { listItem, listTween, staggerDelay } from '../motion';
+import CardList from './list/CardList';
+import CardMeta from './list/CardMeta';
+import CardRow from './list/CardRow';
 
 interface Props {
   rows: Repayment[];
@@ -10,10 +14,55 @@ interface Props {
 }
 
 export default function RepaymentTable({ rows, onEdit, onDelete }: Props) {
+  const isMobile = useIsMobile();
   const canAct = Boolean(onEdit || onDelete);
 
   if (rows.length === 0) {
     return <div className="empty">還沒有還款紀錄。</div>;
+  }
+
+  if (isMobile) {
+    return (
+      <CardList>
+        {rows.map((r, i) => (
+          <CardRow
+            key={r.id}
+            index={i}
+            title={r.liabilityName || r.liabilityId}
+            subtitle={r.date}
+            primary={money(r.amount)}
+            secondary={r.currency}
+            meta={
+              <CardMeta
+                items={[
+                  {
+                    label: '扣款',
+                    value: r.cashId ? r.cashInstitution || r.cashId : '不動現金',
+                  },
+                  { label: '備註', value: r.note || '—' },
+                ]}
+              />
+            }
+            actions={
+              canAct ? (
+                <div className="row-actions">
+                  {onEdit && (
+                    <button className="btn ghost icon" title="編輯" onClick={() => onEdit(r)}>
+                      ✎
+                    </button>
+                  )}
+                  {onDelete && (
+                    <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ) : null
+            }
+          />
+        ))}
+      </CardList>
+    );
   }
 
   return (
@@ -47,7 +96,6 @@ export default function RepaymentTable({ rows, onEdit, onDelete }: Props) {
             <td style={{ color: 'var(--ink-3)', fontSize: 12 }}>
               {r.cashId ? r.cashInstitution || r.cashId : '不動現金'}
             </td>
-            {/* 還款金額不套 trendClass —— 這不是損益，沒有漲跌語意 */}
             <td className="num">{money(r.amount)}</td>
             <td style={{ color: 'var(--ink-3)', fontSize: 12 }}>{r.note || '—'}</td>
             {canAct && (

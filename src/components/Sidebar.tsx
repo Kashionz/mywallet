@@ -1,7 +1,7 @@
-import type { JSX } from 'react';
 import { motion } from 'motion/react';
 import type { Page } from '../types';
 import { money, timeAgo } from '../format';
+import { NAV_ITEMS, NavGlyph } from '../navIcons';
 import AnimatedNumber from './AnimatedNumber';
 import { hoverLift, listTween, springSidebar, staggerDelay, tapPress } from '../motion';
 
@@ -49,72 +49,6 @@ interface Props {
   hidePages?: readonly Page[];
 }
 
-// 24×24 線條圖示。用 SVG 而不是符號字元，Windows 上的字型替補會讓 ◎ ▤ 這類
-// 字元大小不一，排起來歪歪的。
-const ICONS: Record<Page, JSX.Element> = {
-  overview: (
-    <>
-      <rect x="3" y="3" width="7.5" height="7.5" rx="1.6" />
-      <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6" />
-      <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6" />
-      <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6" />
-    </>
-  ),
-  stocks: (
-    <>
-      <path d="M3 17.5 9 11l4 3.5L21 6" />
-      <path d="M15.5 6H21v5.5" />
-    </>
-  ),
-  cash: (
-    <>
-      <rect x="2.5" y="5.5" width="19" height="13" rx="3" />
-      <path d="M2.5 10h19" />
-      <circle cx="17" cy="14.5" r="1.2" />
-    </>
-  ),
-  // 帳單／收據：一張紙加一條撕邊，跟 cash 的卡片造型區隔
-  liabilities: (
-    <>
-      <path d="M6 3.5h12v17l-3-1.8-3 1.8-3-1.8-3 1.8z" />
-      <path d="M9.5 8.5h5" />
-      <path d="M9.5 12.5h5" />
-    </>
-  ),
-  targets: (
-    <>
-      <circle cx="12" cy="12" r="8.5" />
-      <circle cx="12" cy="12" r="4.5" />
-      <circle cx="12" cy="12" r="0.9" />
-    </>
-  ),
-  // 一買一賣：兩條反向的箭頭。跟同步的 ⇅ 區別在於這兩條有明確的頭尾
-  trades: (
-    <>
-      <path d="M7.5 20.5V5" />
-      <path d="M3.5 9 7.5 5l4 4" />
-      <path d="M16.5 3.5V19" />
-      <path d="M20.5 15l-4 4-4-4" />
-    </>
-  ),
-  history: (
-    <>
-      <path d="M3.5 3.5v17h17" />
-      <path d="M7 15l3.5-4.5 3 2.5L20 6.5" />
-    </>
-  ),
-};
-
-const NAV: { id: Page; label: string }[] = [
-  { id: 'overview', label: '總覽' },
-  { id: 'stocks', label: '台股持股' },
-  { id: 'cash', label: '現金帳戶' },
-  { id: 'liabilities', label: '負債' },
-  { id: 'targets', label: '目標配置' },
-  { id: 'trades', label: '交易紀錄' },
-  { id: 'history', label: '資產走勢' },
-];
-
 /**
  * 品牌標記。跟 src-tauri/icons 的 App 圖示同一個圓環造型，但這裡用 SVG 畫，
  * 所以會跟著主題色走、也不會在高解析度下模糊。
@@ -133,23 +67,6 @@ function BrandMark() {
         strokeDasharray="25.5 3.2 21.5 3.2"
         transform="rotate(-90 16 16)"
       />
-    </svg>
-  );
-}
-
-function Glyph({ page }: { page: Page }) {
-  return (
-    <svg
-      className="ico"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {ICONS[page]}
     </svg>
   );
 }
@@ -179,7 +96,7 @@ export default function Sidebar({
     return '';
   };
 
-  const items = NAV.filter((item) => !hidePages.includes(item.id));
+  const items = NAV_ITEMS.filter((item) => !hidePages.includes(item.id));
 
   // 寬度滑動交給 CSS（.sidebar transition: width）—— WebView 上比 Motion
   // 改 width 穩得多；Motion 只負責導覽項進場、hover 與 layoutId 膠囊。
@@ -274,7 +191,7 @@ export default function Sidebar({
                   transition={springSidebar}
                 />
               )}
-              <Glyph page={item.id} />
+              <NavGlyph page={item.id} />
               <span className="t">{item.label}</span>
               {badge(item.id) && <span className="badge">{badge(item.id)}</span>}
             </motion.button>
