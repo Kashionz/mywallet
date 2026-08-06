@@ -12,14 +12,12 @@ from __future__ import annotations
 import copy
 import json
 import threading
-from pathlib import Path
 from typing import Any
 
 import liability_logic
 import portfolio
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_PATH = BASE_DIR / "data" / "repayments.jsonl"
+DATA_PATH = portfolio.resolve_data_dir() / "repayments.jsonl"
 _lock = threading.RLock()
 
 LiabilityError = liability_logic.LiabilityError

@@ -45,21 +45,18 @@ import portfolio
 import settings
 from cloud_agent import AGENT, META_PATH
 from market_data import MarketDataHub
-from yuanta_client import YuantaClient
 
 CFG = settings.load()
 HUB = MarketDataHub(CFG)
 
-# 元大只提供帳務（庫存、餘額），不參與行情，所以不放進 MarketDataHub
-YUANTA = YuantaClient()
-
-ACCOUNT_PROVIDERS = ("fubon", "sinopac", "yuanta")
+# 能查庫存／餘額並做同步的券商（僅永豐）。行情用 HUB。
+ACCOUNT_PROVIDERS = ("sinopac",)
 
 
 def account_client(name: str):
     """能查庫存的券商用戶端。行情用 HUB，帳務走這裡。"""
-    if name == "yuanta":
-        return YUANTA
+    if name not in ACCOUNT_PROVIDERS:
+        raise ValueError(f"{name} 不支援帳務查詢")
     return HUB.client(name)
 
 
@@ -492,26 +489,8 @@ def login_sinopac() -> tuple[bool, str]:
     return HUB.sinopac.login(CFG.sinopac_api_key, CFG.sinopac_secret_key, CFG.sinopac_simulation)
 
 
-def login_yuanta() -> tuple[bool, str]:
-    if not CFG.has_yuanta_credentials:
-        return False, "尚未設定元大帳號、密碼或 SDK 路徑"
-    return YUANTA.login(
-        CFG.yuanta_account,
-        CFG.yuanta_password,
-        CFG.yuanta_sdk_path,
-        CFG.yuanta_simulation,
-    )
-
-
 def ensure_account_login(provider: str) -> bool:
-    """要查帳務時才登入。元大不在 HUB 裡，所以獨立處理。"""
-    if provider == "yuanta":
-        if YUANTA.status()["logged_in"]:
-            return True
-        ok, msg = login_yuanta()
-        if not ok:
-            print(f"[mywallet] 元大登入失敗：{msg}")
-        return ok
+    """要查帳務時才登入。"""
     return HUB.ensure_logged_in(provider)
 
 
@@ -536,11 +515,6 @@ def auto_login() -> None:
     if want_fubon and CFG.fubon_auto_login and CFG.has_fubon_credentials:
         ok, msg = login_fubon()
         print(f"[mywallet] 富邦自動登入{'成功' if ok else '失敗'}：{msg}")
-
-    # 元大只做帳務，預設不自動登入（會在 process 內啟動 .NET CLR，按需再開）
-    if CFG.yuanta_auto_login and CFG.has_yuanta_credentials:
-        ok, msg = login_yuanta()
-        print(f"[mywallet] 元大自動登入{'成功' if ok else '失敗'}：{msg}")
 
 
 def start_background_login() -> threading.Thread:

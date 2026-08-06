@@ -3,9 +3,15 @@ fastapi>=0.115
 uvicorn>=0.32
 requests>=2.32
 
-# 永豐金證券 Shioaji API（備援行情來源）
+# 永豐金證券 Shioaji：帳務（庫存同步）＋行情
+# 有 Windows / macOS arm64 wheel（PyPI）
 shioaji>=1.2
 
-# 富邦新一代 API SDK 不在 PyPI 上，需自官網下載對應作業系統的 wheel 後安裝：
+# 富邦新一代 API：僅行情備援（帳務已收斂到永豐）。
+# 不在 PyPI，需自官網下載對應平台的 wheel：
 #   https://www.fbs.com.tw/TradeAPI/docs/download/download-sdk/
-#   pip install fubon_neo-<版本>-cp37-abi3-win_amd64.whl
+#   Windows:     pip install fubon_neo-<ver>-cp37-abi3-win_amd64.whl
+#   macOS arm64: pip install fubon_neo-<ver>-…-macosx_…_arm64.whl
+#   macOS x86_64: pip install fubon_neo-<ver>-…-macosx_…_x86_64.whl
+#
+# 不需要 pythonnet / .NET（元大 API 已移除）。

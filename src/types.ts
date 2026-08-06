@@ -226,8 +226,8 @@ export interface Totals {
 /** 能提供行情的券商 */
 export type ProviderName = 'fubon' | 'sinopac';
 export type ProviderMode = 'auto' | ProviderName;
-/** 能查帳務（庫存、餘額）的券商。元大只做帳務，不取行情。 */
-export type AccountProvider = ProviderName | 'yuanta';
+/** 能查帳務（庫存、餘額）並同步的券商。富邦只做行情備援。 */
+export type AccountProvider = 'sinopac';
 
 export interface ProviderStatus {
   provider: AccountProvider;
@@ -241,7 +241,7 @@ export interface ProviderStatus {
 export interface Connection {
   provider: ProviderMode;
   activeProvider: ProviderName | null;
-  providers: Record<ProviderName, ProviderStatus> & { yuanta?: ProviderStatus };
+  providers: Record<ProviderName, ProviderStatus>;
   logged_in: boolean;
   message: string;
 }
@@ -463,13 +463,6 @@ export interface StatusResponse extends Connection {
     sinopac: {
       hasCredentials: boolean;
       apiKeyMasked: string;
-      simulation: boolean;
-      autoLogin: boolean;
-    };
-    yuanta: {
-      hasCredentials: boolean;
-      account: string;
-      sdkPath: string;
       simulation: boolean;
       autoLogin: boolean;
     };

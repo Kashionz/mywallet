@@ -85,7 +85,8 @@ fn find_python() -> Option<String> {
     scan_common_python_paths()
 }
 
-/// 最後手段：直接掃常見的安裝位置（pyenv-win、官方安裝檔、conda）
+/// 最後手段：直接掃常見的安裝位置。
+#[cfg(windows)]
 fn scan_common_python_paths() -> Option<String> {
     let mut roots: Vec<PathBuf> = Vec::new();
 
@@ -120,6 +121,46 @@ fn scan_common_python_paths() -> Option<String> {
     found.pop().map(|p| p.to_string_lossy().into_owned())
 }
 
+/// macOS / Linux：Homebrew、pyenv、系統 python3（系統版放最後，通常裝不了套件）
+#[cfg(not(windows))]
+fn scan_common_python_paths() -> Option<String> {
+    let mut found: Vec<PathBuf> = Vec::new();
+
+    for c in [
+        "/opt/homebrew/bin/python3", // Apple Silicon Homebrew
+        "/usr/local/bin/python3",    // Intel Homebrew
+    ] {
+        let p = PathBuf::from(c);
+        if p.exists() {
+            found.push(p);
+        }
+    }
+
+    if let Ok(home) = std::env::var("HOME") {
+        let versions = PathBuf::from(&home).join(".pyenv").join("versions");
+        if let Ok(entries) = std::fs::read_dir(&versions) {
+            let mut vers: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path().join("bin").join("python"))
+                .filter(|p| p.exists())
+                .collect();
+            vers.sort();
+            found.extend(vers);
+        }
+    }
+
+    // 系統內建放最後：macOS 的 /usr/bin/python3 是 externally-managed，pip install 會失敗
+    let system = PathBuf::from("/usr/bin/python3");
+    if system.exists() {
+        found.push(system);
+    }
+
+    found
+        .into_iter()
+        .next()
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
 #[cfg(windows)]
 fn shell_command(script: &str) -> Command {
     use std::os::windows::process::CommandExt;
@@ -151,13 +192,25 @@ fn kill_tree(pid: u32) {
     let _ = cmd.status();
 }
 
+/// Unix：spawn 時用 process_group(0) 開新 process group，這裡殺整個 group。
+/// 舊的 `pkill -P` 只殺「子」行程、父行程自己活著 —— uvicorn reload 模式下
+/// 父行程會留著佔 8756。
 #[cfg(not(windows))]
 fn kill_tree(pid: u32) {
-    let mut cmd = Command::new("pkill");
-    cmd.args(["-P", &pid.to_string()])
+    use std::time::Duration;
+    // 負的 PID = process group（與 process_group(0) 對應）
+    let pgid = format!("-{pid}");
+    let _ = Command::new("kill")
+        .args(["-TERM", &pgid])
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    let _ = cmd.status();
+        .stderr(Stdio::null())
+        .status();
+    std::thread::sleep(Duration::from_millis(400));
+    let _ = Command::new("kill")
+        .args(["-KILL", &pgid])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 #[cfg(windows)]
@@ -170,7 +223,7 @@ fn no_window(cmd: &mut Command) {
 #[cfg(not(windows))]
 fn no_window(_cmd: &mut Command) {}
 
-/// 依序嘗試找出 backend/main.py 的位置
+/// 依序嘗試找出 backend/main.py 的位置（程式碼；資料已外移到 MYWALLET_DATA_DIR）。
 fn locate_backend(app: &tauri::AppHandle) -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
 
@@ -181,10 +234,10 @@ fn locate_backend(app: &tauri::AppHandle) -> Option<PathBuf> {
 
     // 2. 開發模式：專案原始碼的 backend/
     //
-    //    這個要排在 resource_dir 前面。Tauri 會把 backend/ 當資源複製到
-    //    target/debug/backend/，若先找到那份複本，使用者在 App 裡改的持倉與
-    //    設定就會寫進 target/ 底下，並在下次建置時被覆蓋掉。
-    //    打包後的機器上沒有 CARGO_MANIFEST_DIR 這個路徑，會自然跳到第 3 項。
+    //    仍排在 resource_dir 前面：開發時要跑原始碼（熱重載監看的也是這份），
+    //    不是 target/debug 裡那份資源複本。
+    //    持倉／設定已改寫到 MYWALLET_DATA_DIR，所以「寫進 target 被覆蓋」的舊坑
+    //    不再成立；這個排序現在只關乎「跑哪一份 .py」。
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     candidates.push(manifest.join("..").join("backend").join("main.py"));
 
@@ -237,6 +290,27 @@ fn spawn_backend(app: &tauri::AppHandle) -> Option<Child> {
         .env("MYWALLET_RELOAD", if cfg!(debug_assertions) { "1" } else { "0" })
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
+
+    // 持倉／設定寫到 Application Support，不要寫進 bundle 或 target/
+    match app.path().app_data_dir() {
+        Ok(dir) => {
+            if let Err(e) = std::fs::create_dir_all(&dir) {
+                eprintln!("[mywallet] 無法建立資料目錄 {}：{e}", dir.display());
+            } else {
+                println!("[mywallet] 資料目錄：{}", dir.display());
+                cmd.env("MYWALLET_DATA_DIR", &dir);
+            }
+        }
+        Err(e) => eprintln!("[mywallet] 無法解析 app_data_dir：{e}"),
+    }
+
+    // Unix：自己開 process group，結束時 kill_tree 才能連 uvicorn reload 子行程一起收
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+
     no_window(&mut cmd);
 
     match cmd.spawn() {

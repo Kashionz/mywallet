@@ -45,16 +45,7 @@ def status() -> dict[str, Any]:
             "simulation": cfg.sinopac_simulation,
             "autoLogin": cfg.sinopac_auto_login,
         },
-        "yuanta": {
-            "hasCredentials": cfg.has_yuanta_credentials,
-            "account": cfg.yuanta_account,
-            "sdkPath": cfg.yuanta_sdk_path,
-            "simulation": cfg.yuanta_simulation,
-            "autoLogin": cfg.yuanta_auto_login,
-        },
     }
-    # 元大只做帳務，狀態單獨掛在 providers 底下給設定面板用
-    st["providers"]["yuanta"] = runtime.YUANTA.status()
     # 雲端推送的狀態。**不跳錯誤，但要查得到** —— 安靜失敗兩週而使用者毫無所覺
     # 是這個架構最容易發生的事，見 cloud_agent.py 的說明。
     st["cloud"] = runtime.AGENT.status()
@@ -134,15 +125,6 @@ def holdings() -> dict[str, Any]:
 # --------------------------------------------------------------------------
 # 診斷（僅本機）
 # --------------------------------------------------------------------------
-
-
-@router.get("/api/debug/fubon/{kind}")
-def debug_fubon(kind: str) -> dict[str, Any]:
-    """診斷用：dump 富邦帳務 API 的原始回傳，方便確認欄位格式。僅限本機。"""
-    allowed = {"inventories", "unrealized_gains_and_loses", "bank_remain"}
-    if kind not in allowed:
-        raise HTTPException(status_code=400, detail=f"kind 只能是 {sorted(allowed)}")
-    return runtime.HUB.fubon.raw_accounting(kind)
 
 
 @router.get("/api/debug/sinopac/positions")

@@ -59,39 +59,16 @@ def login_sinopac(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     return {**runtime.HUB.status(), "ok": ok, "message": msg}
 
 
-@router.post("/api/providers/yuanta/login")
-def login_yuanta(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-    """元大只用於帳務查詢，不取行情也不下單。"""
-    cfg = runtime.CFG
-    account = str(body.get("account") or cfg.yuanta_account)
-    password = str(body.get("password") or cfg.yuanta_password)
-    sdk_path = str(body.get("sdkPath") or cfg.yuanta_sdk_path)
-    simulation = bool(
-        body.get("simulation") if body.get("simulation") is not None else cfg.yuanta_simulation
-    )
-
-    if body.get("save"):
-        settings.save_yuanta(account, password, sdk_path, simulation)
-        runtime.reload_config()
-
-    ok, msg = runtime.YUANTA.login(account, password, sdk_path, simulation)
-    st = runtime.HUB.status()
-    st["providers"]["yuanta"] = runtime.YUANTA.status()
-    # 自己的 ok/message 必須放在 **st 之後，否則會被 hub 的摘要訊息蓋掉
-    return {**st, "ok": ok, "message": msg}
-
-
 @router.post("/api/providers/{name}/logout")
 def logout_provider(name: str) -> dict[str, Any]:
-    if name not in runtime.ACCOUNT_PROVIDERS:
+    # 登出涵蓋行情＋帳務兩種連線（富邦只行情、永豐兩者都有）
+    if name not in ("fubon", "sinopac"):
         raise HTTPException(status_code=404, detail="未知的券商")
-    runtime.account_client(name).logout()
-    st = runtime.HUB.status()
-    st["providers"]["yuanta"] = runtime.YUANTA.status()
-    return {**st, "ok": True}
+    runtime.HUB.client(name).logout()
+    return {**runtime.HUB.status(), "ok": True}
 
 
-# 舊路徑保留，等同富邦登入／登出
+# 舊路徑保留，等同富邦登入／登出（行情）
 @router.post("/api/login")
 def login_legacy(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     return login_fubon(body)

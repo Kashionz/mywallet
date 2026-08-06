@@ -919,6 +919,22 @@ class TestSync(unittest.TestCase):
             sync.apply_plan([], [], "cathay", remove_symbols=["3231"])
         self.assertEqual(len(portfolio.load()["stocks"]), 1)
 
+    def test_fubon_has_no_api_for_sync(self) -> None:
+        """富邦只做行情備援，apply_plan 必須 raise（與國泰同一條保險）。"""
+        import brokers
+        import sync
+
+        self.assertFalse(brokers.has_api("fubon"))
+        self.assertTrue(brokers.has_quotes("fubon"))
+        self._seed([{"shares": 1000, "cost": 100.0, "broker": "fubon"}])
+        with self.assertRaises(ValueError):
+            sync.apply_plan(
+                [{"symbol": "3231", "shares": 1000, "avgCost": 100.0}],
+                ["3231"],
+                "fubon",
+            )
+        self.assertEqual(len(portfolio.load()["stocks"]), 1)
+
     def test_update_wins_over_remove_on_conflict(self) -> None:
         """同一檔同時出現在兩份清單時，以不刪為安全側。"""
         import sync
@@ -936,6 +952,20 @@ class TestSync(unittest.TestCase):
 
     # ---------- 券商代號正規化 ----------
 
+    def test_resolve_data_dir_respects_env(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["MYWALLET_DATA_DIR"] = tmp
+            try:
+                self.assertEqual(portfolio.resolve_data_dir(), Path(tmp))
+            finally:
+                os.environ.pop("MYWALLET_DATA_DIR", None)
+        # 未設定時應落在 backend/data 底下
+        self.assertEqual(portfolio.resolve_data_dir().name, "data")
+
     def test_broker_aliases_normalize(self) -> None:
         import brokers
 
@@ -951,6 +981,8 @@ class TestSync(unittest.TestCase):
         self.assertEqual(brokers.label(""), "未指定")
         self.assertTrue(brokers.has_api("sinopac"))
         self.assertFalse(brokers.has_api("cathay"))
+        self.assertFalse(brokers.has_api("fubon"))
+        self.assertFalse(brokers.has_api("yuanta"))
 
     def test_normalize_stock_keeps_broker(self) -> None:
         item = portfolio.normalize_stock(

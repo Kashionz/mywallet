@@ -7,14 +7,12 @@ from __future__ import annotations
 
 import json
 import threading
-from pathlib import Path
 from typing import Any
 
 import fx_logic
 import portfolio
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_PATH = BASE_DIR / "data" / "fx_transfers.jsonl"
+DATA_PATH = portfolio.resolve_data_dir() / "fx_transfers.jsonl"
 _lock = threading.RLock()
 
 FxError = fx_logic.FxError

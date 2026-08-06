@@ -2,7 +2,7 @@
 
 個人資產配置管理 App。
 
-台股報價串接 **富邦新一代 API（Fubon Neo）** 為主、**永豐金 Shioaji** 為備援，任一家可用就有即時價；庫存可從 **富邦／永豐／元大** 三家同步回來核對。現金支援多幣別並自動換算台幣。
+台股以 **永豐金 Shioaji** 做帳務（庫存同步）與行情，**富邦新一代 API** 只做行情備援（永豐 `snapshots` 有每日上限）。其他券商的批次可手動標記、手動維護。現金支援多幣別並自動換算台幣。
 
 - 前端：Tauri 2 + React 19 + TypeScript 6 + Vite 8
 - 後端：Python 3.10+（FastAPI），本機 `127.0.0.1:8756`
@@ -18,9 +18,8 @@
 | 項目 | 版本 | 說明 |
 |---|---|---|
 | Node.js | 20.19+ / 22+ | 前端建置 |
-| Python | 3.10+ | 後端服務 |
-| Rust + MSVC Build Tools | 最新穩定版 | **只有要跑桌面視窗版才需要**，見 [tauri.app/start/prerequisites](https://tauri.app/start/prerequisites/) |
-| .NET 8 Runtime | — | **只有要接元大 API 才需要** |
+| Python | 3.10+ | 後端服務（macOS 建議 Homebrew / venv，系統 `/usr/bin/python3` 裝不了套件） |
+| Rust | 最新穩定版 | **只有要跑桌面視窗版才需要**，見 [tauri.app/start/prerequisites](https://tauri.app/start/prerequisites/) |
 
 ### 2. 安裝套件
 
@@ -31,29 +30,21 @@ cd ..
 npm install
 ```
 
-`requirements.txt` 已含永豐的 `shioaji`。
+`requirements.txt` 已含永豐的 `shioaji`（Windows / macOS arm64 皆有 wheel）。
 
 ### 3. 券商 SDK（都是選用）
 
-三家券商各自獨立，裝哪家就有哪家的功能，一家都不裝也能開 App。
+**永豐（帳務 + 行情）** — 隨 `requirements.txt` 一起裝好了，只要填 API Key。庫存同步只走這家。
 
-**富邦（行情主來源＋庫存）** — `fubon_neo` 不在 PyPI 上，要到[官網下載](https://www.fbs.com.tw/TradeAPI/docs/download/download-sdk/)對應作業系統的 wheel：
-
-```bat
-pip install fubon_neo-2.2.8-cp37-abi3-win_amd64.whl
-```
-
-**永豐（行情備援＋庫存）** — 隨 `requirements.txt` 一起裝好了，只要填 API Key。
-
-**元大（只有庫存，不供行情）** — 需要 .NET 8 與 `pythonnet`：
+**富邦（僅行情備援）** — `fubon_neo` 不在 PyPI 上，要到[官網下載](https://www.fbs.com.tw/TradeAPI/docs/download/download-sdk/)對應平台的 wheel：
 
 ```bat
-pip install pythonnet
+REM Windows
+pip install fubon_neo-<ver>-cp37-abi3-win_amd64.whl
+REM macOS arm64 / x86_64 選對應檔名
 ```
 
-再把[元大 SPARK API](https://www.yuanta.com.tw/file-repository/content/API/page/index.html) 解壓出來的整包 DLL 放到 `backend/vendor/yuanta/`（裡面要有 `YuantaSparkAPI.dll`）。這包自帶完整 .NET runtime，上百 MB，已列入 `.gitignore` 不進版控。
-
-> 沒裝任何 SDK 也能用，只是持股會以**成本價**估算市值，畫面上會顯示提示。
+> 沒裝任何 SDK 也能用，只是持股會以**成本價**估算市值，畫面上會顯示提示。元大／國泰／凱基等沒有 API 的券商可當 `lot.broker` 手動標記。
 
 ---
 
@@ -94,37 +85,30 @@ npm run app:build
 
 > ⚠️ `config.ini` 是純文字，內含登入密碼與 API 金鑰。`.gitignore` 已排除它，請勿分享這個檔案。
 
-### 三家券商
+### 永豐（帳務 + 行情）／富邦（僅行情備援）／其他（手動標記）
 
 ```ini
-[fubon]
-account_id    = 你的身分證字號
-password      = 你的登入密碼
-cert_path     = C:\CAFubon\你的身分證字號   ; 填資料夾即可，程式會自己找裡面的 .pfx
-cert_password =                            ; 常見為身分證字號（大寫），不一定是空白
-auto_login    = true
-
 [sinopac]
 api_key    = 你的永豐 API Key
 secret_key = 你的永豐 Secret Key
 simulation = false
 auto_login = true
 
-[yuanta]
-account    = Sxxxxyyyyyyy   ; S ＋ 分公司代號(4 碼) ＋ 帳號(7 碼)
-password   = 你的登入密碼
-sdk_path   = vendor/yuanta  ; 相對路徑以 backend/ 為基準
-auto_login = false
+[fubon]
+account_id    = 你的身分證字號
+password      = 你的登入密碼
+cert_path     = C:\CAFubon\你的身分證字號   ; 填資料夾即可，程式會自己找裡面的 .pfx
+cert_password =                            ; 常見為身分證字號（大寫），不一定是空白
+auto_login    = true
 ```
 
 各家能做的事不一樣：
 
 | 券商 | 行情 | 庫存／餘額 | 備註 |
 |---|---|---|---|
-| 富邦 Neo | ✅ 主來源 | ✅ | 需憑證，同一帳號同時只能一個連線 |
-| 永豐 Shioaji | ✅ 備援 | ✅ | 帳務 API 需先完成簽署與測試流程（見常見問題） |
-| 元大 SPARK | ❌ | ✅ | 只做帳務。需 .NET 8，且要向營業員開通 API 權限 |
-| 國泰、凱基等 | ❌ | ❌ | 沒有 API，手動維護 |
+| 永豐 Shioaji | ✅ | ✅ | **唯一同步來源**。帳務 API 需先完成簽署與測試流程（見常見問題） |
+| 富邦 Neo | ✅ 備援 | ❌ | 只做行情。需憑證；`lot.broker=fubon` 改為手動維護 |
+| 元大、國泰、凱基等 | ❌ | ❌ | 沒有 API，手動維護；`lot.broker` 標籤仍會正確顯示中文名 |
 
 ### 行情來源切換
 
@@ -135,9 +119,9 @@ provider = auto         ; auto / fubon / sinopac
 
 | 模式 | 行為 |
 |---|---|
-| `auto`（預設） | 富邦優先。富邦沒連上、或**某一檔**取不到價時，那幾檔自動改由永豐供應 |
-| `fubon` | 只用富邦，不做退路 |
+| `auto`（預設） | 永豐優先。永豐沒連上、或**某一檔**取不到價時，那幾檔自動改由富邦供應 |
 | `sinopac` | 只用永豐 |
+| `fubon` | 只用富邦，不做退路 |
 
 側邊欄下方的狀態燈顯示目前生效的來源。
 
@@ -310,15 +294,6 @@ Shioaji 每 24 小時要重新登入，且同時連線數有限。出現 `Sign d
 **永豐回 406 Account Not Acceptable**
 帳號未簽署。同上流程。
 
-**元大顯示「登入被拒（0112）：無此權限使用此功能」**
-帳號連線正常、憑證也有效，但券商端沒開 API 權限，**只有營業員能開**。程式這邊無法繞過。
-
-**元大「找不到 YuantaSparkAPI.dll」**
-`sdk_path` 指的資料夾裡沒有那支 DLL。相對路徑以 `backend/` 為基準，預設 `vendor/yuanta`。
-
-**元大「載入 SDK 失敗，請確認已安裝 .NET 8」**
-SPARK API 是 .NET 8 元件，需要 .NET 8 Runtime 與 `pip install pythonnet`。
-
 **同步查到的庫存是空的**
 代表這檔不是在該券商買的。同步只列出該券商查到的部位，其他券商的持股會標成「僅本地」而不做任何處理。
 
@@ -385,10 +360,8 @@ mywallet/
     ├── jobs.py               執行從雲端領回來的指令
     ├── settings.py           config.ini 讀寫
     ├── market_data.py        行情調度（永豐優先、富邦備援、自動重連）
-    ├── fubon_client.py       富邦 Neo 封裝
-    ├── sinopac_client.py     永豐 Shioaji 封裝、批次 snapshots、流量保護
-    ├── yuanta_client.py      元大：呼叫下面那支 worker
-    ├── yuanta_worker.py      元大 SDK 隔離在子行程（事件式 .NET SDK）
+    ├── fubon_client.py       富邦 Neo 封裝（僅行情備援）
+    ├── sinopac_client.py     永豐 Shioaji 封裝、帳務＋行情、批次 snapshots
     ├── brokers.py            券商代碼正規化與能力判斷（與雲端共用）
     ├── portfolio.py          持倉存取、損益、再平衡、備份（與雲端共用）
     ├── sync.py               庫存比對與套用（按券商）、已無部位的移除
@@ -514,5 +487,4 @@ agent 心跳正不正常也在同一個面板：「最後一次成功推送」�
 
 - [富邦新一代 API 文件](https://www.fbs.com.tw/TradeAPI/docs/welcome/) ／ [SDK 下載](https://www.fbs.com.tw/TradeAPI/docs/download/download-sdk/)
 - [永豐 Shioaji 文件](https://sinotrade.github.io/) ／ [Snapshot](https://sinotrade.github.io/tutor/market_data/snapshot/) ／ [使用限制](https://sinotrade.github.io/tutor/limit/)
-- [元大 SPARK API](https://www.yuanta.com.tw/file-repository/content/API/page/index.html)
 - [EyeTrading — 富邦新 API 操作記錄](https://eyetrading.github.io/tutor/fb_api_login/)

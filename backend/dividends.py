@@ -4,15 +4,13 @@ from __future__ import annotations
 
 import json
 import threading
-from pathlib import Path
 from typing import Any
 
 import portfolio
 import dividend_logic
 from dividend_logic import DividendError  # re-export
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_PATH = BASE_DIR / "data" / "dividends.jsonl"
+DATA_PATH = portfolio.resolve_data_dir() / "dividends.jsonl"
 
 _lock = threading.RLock()
 

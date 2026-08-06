@@ -76,7 +76,7 @@ class SharedModuleTest(unittest.TestCase):
 
     # 共用模組在容器裡能用到的東西：標準函式庫 + 彼此
     ALLOWED = {
-        "json", "shutil", "threading", "time", "uuid", "pathlib", "typing",
+        "json", "os", "shutil", "threading", "time", "uuid", "pathlib", "typing",
         "datetime", "calendar", "__future__", "brokers", "fees", "trade_logic",
         "fx_logic", "liability_logic", "dividend_logic",
     }
@@ -242,7 +242,9 @@ class SnapshotShapeTest(unittest.TestCase):
         rows = self.client.get("/api/brokers").json()["suggestions"]
         codes = [r["code"] for r in rows]
         self.assertIn("fubon", codes)
-        self.assertTrue(next(r for r in rows if r["code"] == "fubon")["hasApi"])
+        # 富邦只做行情備援，沒有帳務 API
+        self.assertFalse(next(r for r in rows if r["code"] == "fubon")["hasApi"])
+        self.assertTrue(next(r for r in rows if r["code"] == "sinopac")["hasApi"])
         self.assertFalse(next(r for r in rows if r["code"] == "cathay")["hasApi"])
 
     def test_works_before_the_agent_has_ever_pushed(self) -> None:

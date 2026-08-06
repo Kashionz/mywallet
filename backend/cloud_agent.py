@@ -60,6 +60,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import portfolio
+
 # 心跳間隔。門檻（雲端判定 offline）是 2 分鐘，也就是容得下連掉 3 次。
 HEARTBEAT_SECONDS = 30
 
@@ -78,8 +80,8 @@ PULL_EVERY_N_CYCLES = 1
 # 任何測試會擋。整包搬讓「本機疊什麼、雲端就有什麼」變成結構保證。
 ENVELOPE_KEYS = ("fx", "fees", "connection", "refreshSeconds")
 
-# 雲端樂觀鎖 version 的本機 sidecar（Task 7 的 _snapshot 會讀）
-META_PATH = Path(__file__).resolve().parent / "data" / "cloud_meta.json"
+# 雲端樂觀鎖 version 的本機 sidecar。尊重 MYWALLET_DATA_DIR。
+META_PATH = portfolio.resolve_data_dir() / "cloud_meta.json"
 
 # 雲端至少要是第幾版，本機送出去的東西才不會被**安靜丟掉**。
 #

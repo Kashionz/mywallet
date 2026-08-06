@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import threading
 import time
@@ -14,8 +15,25 @@ import brokers
 import fees
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_PATH = BASE_DIR / "data" / "portfolio.json"
-BACKUP_DIR = BASE_DIR / "data" / "backups"
+
+
+def resolve_data_dir() -> Path:
+    """本機 JSON 資料根目錄。
+
+    Tauri 殼層會設 `MYWALLET_DATA_DIR` 到平台正確的 Application Support
+    （macOS 的 .app bundle 是唯讀的，不能往 bundle 裡寫）。
+    未設定時（`start-backend` / 單元測試）沿用 `backend/data/`。
+
+    這個函式只讀環境變數與標準庫 —— 雲端容器也 import 本檔，不能依賴本機模組。
+    """
+    env = (os.environ.get("MYWALLET_DATA_DIR") or "").strip()
+    if env:
+        return Path(env)
+    return BASE_DIR / "data"
+
+
+DATA_PATH = resolve_data_dir() / "portfolio.json"
+BACKUP_DIR = resolve_data_dir() / "backups"
 KEEP_BACKUPS = 20
 
 EMPTY: dict[str, Any] = {

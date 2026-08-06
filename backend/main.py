@@ -47,7 +47,6 @@ async def lifespan(_app: FastAPI):
     runtime.AGENT.stop()
     runtime.HUB.fubon.logout()
     runtime.HUB.sinopac.logout()
-    runtime.YUANTA.logout()
 
 
 app = FastAPI(title="MyWallet API", version="1.1.0", lifespan=lifespan)

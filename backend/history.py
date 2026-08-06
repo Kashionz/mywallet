@@ -12,11 +12,11 @@ import json
 import threading
 import time
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_PATH = BASE_DIR / "data" / "history.jsonl"
+import portfolio
+
+DATA_PATH = portfolio.resolve_data_dir() / "history.jsonl"
 
 # 超過這個行數就壓實成每日一筆，避免檔案無限成長
 COMPACT_THRESHOLD = 2000

@@ -11,10 +11,13 @@ from __future__ import annotations
 
 from typing import Any
 
-# 有 API 可自動同步庫存的券商
-API_PROVIDERS = ("fubon", "sinopac", "yuanta")
+# 有 API 可自動同步庫存的券商（僅永豐）
+# 元大 API 已移除；富邦只做行情備援，帳務不再同步
+# yuanta / cathay / kgi 等仍可當 lot.broker 手動標記
+API_PROVIDERS = ("sinopac",)
 
-# 其中同時也能提供行情的（元大只接帳務，不取行情）
+# 能提供行情的券商。**不是** API_PROVIDERS 的子集：
+# 富邦在 QUOTE 但不在 API —— 不要「順手」改回子集關係。
 QUOTE_PROVIDERS = ("fubon", "sinopac")
 
 # 常見寫法都收斂到同一個代號，避免「永豐」和「永豐金」被當成兩家

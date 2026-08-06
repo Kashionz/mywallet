@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import * as Tabs from 'radix-ui/tabs';
 import { api } from '../api';
 import type {
-  AccountProvider,
   ProviderMode,
+  ProviderName,
   ProviderStatus,
   StatusResponse,
 } from '../types';
@@ -85,7 +85,7 @@ export default function SettingsModal({
   const [section, setSection] = useState<string>(
     showBrokerSettings ? 'connection' : 'appearance',
   );
-  const [tab, setTab] = useState<AccountProvider>('sinopac');
+  const [tab, setTab] = useState<ProviderName>('sinopac');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [theme, setTheme] = useState(loadTheme);
@@ -109,11 +109,6 @@ export default function SettingsModal({
   const [secretKey, setSecretKey] = useState('');
   const [simulation, setSimulation] = useState(false);
 
-  // 元大（僅帳務）
-  const [yAccount, setYAccount] = useState('');
-  const [yPassword, setYPassword] = useState('');
-  const [ySdkPath, setYSdkPath] = useState('');
-
   const [save, setSave] = useState(true);
 
   const reload = async () => {
@@ -123,8 +118,6 @@ export default function SettingsModal({
       setAccountId(s.settings.fubon.accountId);
       setCertPath(s.settings.fubon.certPath);
       setSimulation(s.settings.sinopac.simulation);
-      setYAccount(s.settings.yuanta.account);
-      setYSdkPath(s.settings.yuanta.sdkPath);
       setIntervalSeconds(s.settings.refreshSeconds);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '讀取狀態失敗' });
@@ -195,14 +188,7 @@ export default function SettingsModal({
     setMsg({ kind: 'info', text: '連線中，可能需要幾秒…' });
     try {
       const r =
-        tab === 'yuanta'
-          ? await api.loginYuanta({
-              account: yAccount,
-              password: yPassword || undefined,
-              sdkPath: ySdkPath,
-              save,
-            })
-          : tab === 'fubon'
+        tab === 'fubon'
           ? await api.loginFubon({
               accountId,
               password: password || undefined,
@@ -219,7 +205,6 @@ export default function SettingsModal({
       setMsg({ kind: r.ok ? 'ok' : 'err', text: r.message });
       setPassword('');
       setSecretKey('');
-      setYPassword('');
       await reload();
       onChanged();
     } catch (e) {
@@ -333,9 +318,8 @@ export default function SettingsModal({
             {(
               [
                 { code: 'sinopac', label: '永豐' },
-                { code: 'yuanta', label: '元大' },
-                { code: 'fubon', label: '富邦' },
-              ] as { code: AccountProvider; label: string }[]
+                { code: 'fubon', label: '富邦（行情）' },
+              ] as { code: ProviderName; label: string }[]
             ).map(({ code, label }) => {
               const st = status?.providers[code];
               return (
@@ -355,35 +339,12 @@ export default function SettingsModal({
             })}
           </div>
 
-          {tab === 'yuanta' ? (
-            <>
-              <StatusRows p={status?.providers.yuanta} />
-              <div className="notice info">元大僅用於庫存查詢，不取行情也不下單。</div>
-              <div className="field">
-                <label>帳號（S + 分公司代號 4 碼 + 帳號 7 碼）</label>
-                <input
-                  value={yAccount}
-                  onChange={(e) => setYAccount(e.target.value.toUpperCase())}
-                  placeholder="S12340000001"
-                />
-              </div>
-              <div className="field">
-                <label>密碼（留空則沿用已存的密碼）</label>
-                <input
-                  type="password"
-                  value={yPassword}
-                  onChange={(e) => setYPassword(e.target.value)}
-                  placeholder="••••••••"
-                />
-              </div>
-              <div className="field">
-                <label>SDK 目錄（需含 YuantaSparkAPI.dll）</label>
-                <input value={ySdkPath} onChange={(e) => setYSdkPath(e.target.value)} />
-              </div>
-            </>
-          ) : tab === 'fubon' ? (
+          {tab === 'fubon' ? (
             <>
               <StatusRows p={status?.providers.fubon} />
+              <div className="notice info">
+                富邦僅作行情備援（永豐 snapshots 有每日上限）。庫存同步只走永豐。
+              </div>
               <div className="field">
                 <label>身分證字號 / 登入 ID</label>
                 <input value={accountId} onChange={(e) => setAccountId(e.target.value)} />

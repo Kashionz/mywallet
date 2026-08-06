@@ -4,6 +4,7 @@ import type {
   History,
   Job,
   ProviderMode,
+  ProviderName,
   RawCash,
   RawStock,
   Snapshot,
@@ -175,19 +176,8 @@ export const api = {
       json(payload, 'POST'),
     ),
 
-  loginYuanta: (payload: {
-    account?: string;
-    password?: string;
-    sdkPath?: string;
-    simulation?: boolean;
-    save?: boolean;
-  }) =>
-    request<{ ok: boolean; message: string }>(
-      '/api/providers/yuanta/login',
-      json(payload, 'POST'),
-    ),
-
-  logoutProvider: (name: AccountProvider) =>
+  /** 登出行情／帳務連線。富邦與永豐都可（富邦只行情）。 */
+  logoutProvider: (name: ProviderName) =>
     request<{ ok: boolean }>(`/api/providers/${name}/logout`, { method: 'POST' }),
 
   createStock: (s: Partial<RawStock>, version?: number) =>

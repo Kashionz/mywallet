@@ -40,7 +40,7 @@ class JobQueueTest(unittest.TestCase):
         self.client.__exit__(None, None, None)
         forget_google()
 
-    def plan_job(self, provider: str = "fubon"):
+    def plan_job(self, provider: str = "sinopac"):
         return self.client.post(
             "/api/jobs", json={"kind": "sync.plan", "payload": {"provider": provider}}
         )
@@ -73,7 +73,7 @@ class JobQueueTest(unittest.TestCase):
             "/api/jobs",
             json={
                 "kind": "sync.apply",
-                "payload": {"provider": "fubon", "symbols": ["2330"], "removeSymbols": ["0050"]},
+                "payload": {"provider": "sinopac", "symbols": ["2330"], "removeSymbols": ["0050"]},
             },
         )
         self.assertEqual(res.status_code, 400)
@@ -86,7 +86,7 @@ class JobQueueTest(unittest.TestCase):
             json={
                 "kind": "sync.apply",
                 "payload": {
-                    "provider": "fubon",
+                    "provider": "sinopac",
                     "symbols": ["2330"],
                     "importDividends": True,
                     "somethingElse": {"nested": "會不會被搬過去"},
@@ -98,8 +98,11 @@ class JobQueueTest(unittest.TestCase):
         )
 
     def test_provider_without_api_is_rejected(self) -> None:
-        """國泰、凱基沒有 API，本機根本沒有能執行的路徑。"""
+        """國泰、凱基、富邦（僅行情）沒有帳務 API，本機根本沒有能執行的路徑。"""
         res = self.plan_job("cathay")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("沒有 API", res.json()["detail"])
+        res = self.plan_job("fubon")
         self.assertEqual(res.status_code, 400)
         self.assertIn("沒有 API", res.json()["detail"])
 
@@ -109,7 +112,7 @@ class JobQueueTest(unittest.TestCase):
 
     def test_apply_without_symbols_is_rejected(self) -> None:
         res = self.client.post(
-            "/api/jobs", json={"kind": "sync.apply", "payload": {"provider": "fubon"}}
+            "/api/jobs", json={"kind": "sync.apply", "payload": {"provider": "sinopac"}}
         )
         self.assertEqual(res.status_code, 400)
 
@@ -121,7 +124,7 @@ class JobQueueTest(unittest.TestCase):
         forget_google()
         self.client.cookies.clear()
         res = self.client.post(
-            "/api/jobs", headers=AUTH, json={"kind": "sync.plan", "payload": {"provider": "fubon"}}
+            "/api/jobs", headers=AUTH, json={"kind": "sync.plan", "payload": {"provider": "sinopac"}}
         )
         self.assertEqual(res.status_code, 401)
 
@@ -149,7 +152,7 @@ class JobQueueTest(unittest.TestCase):
         claimed = self.client.post("/api/agent/jobs/claim", headers=AUTH).json()["job"]
         self.assertEqual(claimed["id"], job["id"])
         self.assertEqual(claimed["status"], "running")
-        self.assertEqual(claimed["payload"]["provider"], "fubon")
+        self.assertEqual(claimed["payload"]["provider"], "sinopac")
 
         reported = self.client.post(
             f"/api/agent/jobs/{job['id']}/result",
@@ -180,7 +183,7 @@ class JobQueueTest(unittest.TestCase):
         self.assertIsNone(self.client.post("/api/agent/jobs/claim", headers=AUTH).json()["job"])
 
     def test_claim_takes_the_oldest_first(self) -> None:
-        first = self.plan_job("fubon").json()
+        first = self.plan_job("sinopac").json()
         self._shift(first["id"], "created_at", timedelta(seconds=30))
         self.plan_job("sinopac")
         claimed = self.client.post("/api/agent/jobs/claim", headers=AUTH).json()["job"]
@@ -189,7 +192,7 @@ class JobQueueTest(unittest.TestCase):
     def test_claim_takes_one_job_per_call(self) -> None:
         """一次只領一筆 —— 連跑好幾個券商查詢會讓心跳停掉，
         雲端就誤報成「這台電腦沒有開機」。"""
-        self.plan_job("fubon")
+        self.plan_job("sinopac")
         self.plan_job("sinopac")
         self.assertIsNotNone(self.client.post("/api/agent/jobs/claim", headers=AUTH).json()["job"])
         remaining = [j for j in self.client.get("/api/jobs").json()["jobs"] if j["status"] == "pending"]
@@ -317,7 +320,7 @@ class RealAgentRoundTripTest(unittest.TestCase):
 
     def test_agent_failure_surfaces_to_the_browser(self) -> None:
         job = self.client.post(
-            "/api/jobs", json={"kind": "sync.plan", "payload": {"provider": "fubon"}}
+            "/api/jobs", json={"kind": "sync.plan", "payload": {"provider": "sinopac"}}
         ).json()
 
         self.agent.set_job_runner(

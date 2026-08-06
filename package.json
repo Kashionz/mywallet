@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "資產配置管理 App － macOS 磨砂玻璃風格，串接富邦新一代 API",
+  "description": "資產配置管理 App：永豐帳務＋行情，富邦行情備援",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "app": "tauri dev",
-    "app:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File stop-app.ps1",
+    "app:stop": "node -e \"const {spawnSync}=require('child_process'); const w=process.platform==='win32'; const r=spawnSync(w?'powershell':'bash', w?['-NoProfile','-ExecutionPolicy','Bypass','-File','stop-app.ps1']:['stop-app.sh'], {stdio:'inherit'}); process.exit(r.status??1)\"",
+    "app:stop:win": "powershell -NoProfile -ExecutionPolicy Bypass -File stop-app.ps1",
+    "app:stop:mac": "bash stop-app.sh",
     "app:fresh": "npm run app:stop && npm run app",
     "app:build": "tauri build"
   },

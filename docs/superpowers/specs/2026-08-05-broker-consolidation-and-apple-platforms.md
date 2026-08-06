@@ -1,8 +1,13 @@
 # 券商收斂 + macOS / iOS 版本
 
 日期：2026-08-05
-狀態：規劃中
+狀態：Part A + B1/B2 已實作（2026-08-06）；Part C（iOS）未做
 決策前提：**下單功能暫不做**；券商收斂到永豐；macOS 要能跑券商同步的完整版；iOS 走 Tauri 原生殼。
+
+> **實作時路徑修正（規劃與現況漂移）**  
+> - `account_client` / 登入在 `runtime.py` + `routers/providers.py`，不是 `main.py`  
+> - 資料路徑除 `portfolio`/`settings` 外還有 `history`/`trades`/`liabilities`/`dividends`/`fx_transfers`/`cloud_agent`  
+> - 遠端指令佇列（C0 寫「哪天做了」）**已上線**（`jobs.py` + `job_store.py`）
 
 ---
 

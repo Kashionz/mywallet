@@ -28,15 +28,13 @@ from __future__ import annotations
 
 import json
 import threading
-from pathlib import Path
 from typing import Any
 
 import portfolio
 import trade_logic
 from trade_logic import TradeError  # re-export for main.py / tests
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_PATH = BASE_DIR / "data" / "trades.jsonl"
+DATA_PATH = portfolio.resolve_data_dir() / "trades.jsonl"
 
 SIDES = trade_logic.SIDES
 

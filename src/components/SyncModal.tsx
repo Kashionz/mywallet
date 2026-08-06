@@ -39,18 +39,11 @@ const ACTION: Record<SyncAction, { label: string; hint: string }> = {
 
 const PROVIDERS: { code: AccountProvider; label: string }[] = [
   { code: 'sinopac', label: '永豐' },
-  { code: 'yuanta', label: '元大' },
-  { code: 'fubon', label: '富邦' },
 ];
 
 export default function SyncModal({ connection, remote = false, onClose, onApplied }: Props) {
-  // 預設選目前實際登入的那家，沒有的話才退回永豐
-  const [provider, setProvider] = useState<AccountProvider>(() => {
-    const active = connection?.activeProvider;
-    if (active) return active;
-    const up = PROVIDERS.find((p) => connection?.providers?.[p.code]?.logged_in);
-    return up?.code ?? 'sinopac';
-  });
+  // 同步只支援永豐
+  const [provider, setProvider] = useState<AccountProvider>('sinopac');
   const [plan, setPlan] = useState<SyncPlan | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toRemove, setToRemove] = useState<Set<string>>(new Set());
@@ -189,8 +182,6 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
           <label>來源券商</label>
           <div className="seg-toggle" style={{ width: '100%' }}>
             {PROVIDERS.map((p) => {
-              // 元大的 API 權限尚未開通（0112），SDK 也可能沒裝 —— 兩種都不給點，
-              // 但保留位置，權限開通後不必改介面
               const st = connection?.providers?.[p.code];
               const unavailable = st ? !st.sdk_installed : false;
               return (
@@ -210,7 +201,7 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
           </div>
           <div className="hint" style={{ marginTop: 6 }}>
             {providerNote ? `${providerNote}　·　` : ''}
-            國泰、凱基等沒有 API 的券商靠手動維護，同步永遠不會動到它們的批次。
+            同步只支援永豐。富邦、元大、國泰、凱基等批次靠手動維護，永遠不會被動到。
           </div>
         </div>
 

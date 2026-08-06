@@ -145,24 +145,27 @@ pkcs12.load_key_and_certificates(open(pfx, "rb").read(), password.encode())
 `backend/brokers.py` 把券商分成兩組，**不要混用**：
 
 ```python
-API_PROVIDERS   = ("fubon", "sinopac", "yuanta")   # 能查庫存／餘額
-QUOTE_PROVIDERS = ("fubon", "sinopac")             # 能供行情
+API_PROVIDERS   = ("sinopac",)            # 能查庫存／餘額並同步
+QUOTE_PROVIDERS = ("fubon", "sinopac")    # 能供行情
 ```
 
-元大**只做帳務**，不供行情。所以 `runtime.py` 裡：
+**這兩組現在不是子集關係**：富邦在 QUOTE 但不在 API（只做行情備援）。
+不要「順手」改回 `API_PROVIDERS = QUOTE_PROVIDERS` 或把 fubon 加回 API —— 那會重開第二個庫存來源。
 
 ```python
+ACCOUNT_PROVIDERS = ("sinopac",)   # runtime.py；同步端點只認這份清單
+
 def account_client(name: str):
-    if name == "yuanta":
-        return YUANTA          # 獨立的 client
-    return HUB.client(name)    # 行情 hub 底下的 client
+    if name not in ACCOUNT_PROVIDERS:
+        raise ValueError(...)
+    return HUB.client(name)        # 永豐在 HUB 裡；富邦只走行情路徑
 ```
 
-行情走 `MarketDataHub`，帳務走 `account_client()`。把元大塞進 hub 會壞事。
+行情走 `MarketDataHub`，帳務／同步走 `account_client()`。
 
-沒有 API 的券商（國泰、凱基…）一樣可以標在 lot 上，只是靠手動維護。`brokers.py` 對認不出的名稱**原樣保留**，不要「清理」掉。
-
-元大在 `API_PROVIDERS` 裡（程式碼就緒），但帳號的 API 登入目前是壞的，見下面「元大登入」。
+沒有 API 的券商（富邦 lot、元大、國泰、凱基…）一樣可以標在 lot 上，只是靠手動維護。
+`brokers.py` 的 ALIASES / LABELS / SUGGESTIONS **保留 yuanta 等字典** —— 拿掉 API 不是拿掉標籤，
+否則畫面上會顯示原始代號 `yuanta` 而不是「元大」。對認不出的名稱**原樣保留**，不要「清理」掉。
 
 ---
 
@@ -327,7 +330,7 @@ canToggle={!narrow}
 
 ```
 main.py       只建 app、掛 middleware、include router。不放任何端點
-runtime.py    CFG / HUB / YUANTA / AGENT、雲端 proxy、snapshot() 組裝、券商登入
+runtime.py    CFG / HUB / AGENT、雲端 proxy、snapshot() 組裝、券商登入
 routers/      端點：system / providers / stocks / cash / debt / ledger
 jobs.py       執行從雲端領回來的指令（券商邊界的內側）
 ```
@@ -363,25 +366,20 @@ jobs.py       執行從雲端領回來的指令（券商邊界的內側）
 
 uvicorn 重載模式會 fork 子行程。只 kill 父行程會留下孤兒佔著 8756，下次開 App 就印「port 8756 已在使用中，沿用現有後端」而跑到舊程式碼。`lib.rs` 的 `kill_tree()` 用 `taskkill /T` 收拾整棵行程樹。
 
-### Tauri 資源複本會蓋掉原始資料
+### 資料目錄在 Application Support（`MYWALLET_DATA_DIR`）
 
-Tauri 會把 `backend/` 當資源複製到 `target/debug/backend/`。如果 `locate_backend()` 先找到那份複本，使用者在 App 裡改的持倉與設定就寫到 `target/` 底下，下次建置被覆蓋。所以候選路徑順序是**先 `CARGO_MANIFEST_DIR` 相對路徑**，再 `resource_dir()`。
+打包後 `backend/` 在 `.app` bundle 裡是唯讀的。Tauri spawn 後端時會設
+`MYWALLET_DATA_DIR` 到 `app_data_dir()`（macOS：`~/Library/Application Support/com.geai.mywallet/`，
+Windows：`%APPDATA%/com.geai.mywallet/`）。`portfolio.json`、各 JSONL、`config.ini` 都寫這裡。
+未設定時（`start-backend` / 測試）沿用 `backend/data/` 與 `backend/config.ini`。
+首次啟用會把舊 `backend/data/` 與 `config.ini` **複製**過去，舊的保留不刪。
+
+`locate_backend()` 仍把 `CARGO_MANIFEST_DIR` 排在 `resource_dir()` 前面 —— 現在理由是
+開發時要跑原始碼（熱重載監看的也是這份），不是怕資料寫進 target（資料已外移）。
 
 ### Rust 找不到 Python
 
 pyenv / conda 裝的是 `.bat` / `.cmd` shim，Rust 的 `Command`（CreateProcess）只認 `.exe`。解法是透過 shell 執行 `python -c "import sys;print(sys.executable)"` 解析出真正路徑，Windows 上要用 `CommandExt::raw_arg`（不然 Rust 加的引號會讓 `cmd` 解析錯誤）。另有 `scan_common_python_paths()` 掃常見位置，以及 `MYWALLET_PYTHON` 覆寫。
-
-### 元大 SDK 必須隔離在子行程
-
-`YuantaSparkAPI.dll` 是 .NET 8 元件，走 `pythonnet`，而且是**事件式**的：`Open()` → `Login()` → 結果從 `OnResponse` 回來。
-
-兩個問題：callback 在 uvicorn 的 threadpool 裡收不到（會逾時），而且 CLR 掛掉會拖垮整個後端。所以整個 SDK 隔離在 `yuanta_worker.py` 子行程，用 JSON over stdout 通訊，結束時 `os._exit()` 避免 daemon thread 的關閉錯誤。
-
-子行程要強制 UTF-8（worker 裡 `reconfigure(encoding="utf-8")`，父行程給 `PYTHONIOENCODING` / `PYTHONUTF8`），否則 Windows 預設 codepage 會讓 JSON 解析失敗。
-
-`Login()` 回傳 `False` **不代表失敗** —— `LoginResult` 還是會從 `OnResponse` 送來，要繼續等，才拿得到真正的錯誤碼。
-
-`os.add_dll_directory()` 只吃絕對路徑，相對路徑要先對 `BASE_DIR` 解析。
 
 ### 別讓 `HUB.status()` 蓋掉登入訊息
 
@@ -429,21 +427,6 @@ docker build --no-cache --progress=plain \
 
 `positions()` 目前只取了 `ex_dividends` 一個欄位，但那包明細其實還有 `date`（買進日）／`price`／`quantity`／`fee`／`pnl` —— 要做交易紀錄回填的話，資料就在那裡。
 
-### 券商欄位名沒有文件，所以用候選鍵
-
-`fubon_client.py` 的 `_pick_num` / `_pick_str` 是候選鍵逐一嘗試。兩個規則：
-
-- 金額類欄位要小心「第一個候選鍵是 0」的情況。券商可能同時有 `ex_dividends: 0` 與 `dividend_amount: 500`，取到 0 就會把整筆當成沒有值而靜靜丟掉。
-- 對不上的整筆丟進 `unmapped` 並且**顯示在畫面上**。寧可讓使用者看到「有 3 筆沒被計入」，也不要默默少算。
-
-### 元大登入：錯誤是用空的 strIndex 回來的
-
-`yuanta_worker.py` 的 `_on_response` 有三種輸入：`intMark == 0` 是系統訊息；`intMark != 0` 且 `strIndex` 有值是查詢結果；**`intMark != 0` 但 `strIndex` 是空的，那是錯誤字串**（登入失敗就走這條，`dwIndex=100000`）。
-
-早期版本把第三種直接 `return` 丟掉，於是使用者只會看到「Login 逾時（20 秒）」，看不到真正的原因。現在會即時回報並提早結束。
-
-2026/07 的實況：帳號本身可正常登入（SDK log 有 16 次 `Login SendSuccess: True`），但 07/31 上午營業員異動後開始 `LoginPfx Msg:Login Failed`。憑證序號、有效期、帳號格式、密碼都查過沒問題，是元大伺服器端的狀態。SDK 自己的 log 在 `C:\Yuanta\YuantaSparkAPI\Log\`，**排查登入問題先看那裡**，裡面的 TrackNo 可以讓元大追伺服器紀錄。
-
 ### 永豐流量限制
 
 `snapshots` 是請求式查詢且有每日上限，官方不建議高頻輪詢。走永豐時最短間隔夾在 15 秒，且所有持股併成單一請求。不要為了「即時」把間隔調小。
@@ -466,13 +449,12 @@ docker build --no-cache --progress=plain \
 ## 還沒做的事
 
 - **已實現損益與股利**：做過一版又整個拿掉了（2026/07）。拿掉的原因不是程式有問題，是**資料撐不起一個分頁** —— 富邦沒有股利 API，永豐只給累計數且沒有除息日（見上面那個坑），實際跑出來只有 3 檔、一個沒有時間軸的總額，畫面上大半篇幅在解釋數字為什麼不完整。
-  要重做的話，先確認資料源夠不夠：富邦的 `accounting.realized_gains_and_loses` 是存在且可呼叫的（回傳 0 筆代表區間內沒平倉），永豐是 `list_profit_loss`；股利則需要另尋來源。元大的 `GetHisRealizedGainLoss` 也在 SDK 裡，但登入還是壞的。
-- **交割款提醒**：兩家都有 `query_settlement`（元大是 `GetStkTransactionOutlay`），做成 T+2 應收付提醒。`bank_remain` / `account_balance` 目前只取了餘額一個數字，其他交割欄位都丟掉了。
-- **交易紀錄的自動回填**：手動輸入那一半已經做了（見上面的「交易紀錄」）。缺的是資料來源 —— 永豐的 `list_position_detail` **已經**回傳每批的買進日期、成交價與費用，只是 `positions()` 目前只取了 `ex_dividends`；富邦有 `accounting.realized_gains_and_loses` 可以補到已平倉的部位。做成「列出來讓使用者勾選匯入」就能省掉大部分手動輸入，但只涵蓋得到現有持股。
+  要重做的話，先確認資料源夠不夠：永豐是 `list_profit_loss`；股利則需要另尋來源。
+- **交割款提醒**：永豐有 `query_settlement`，做成 T+2 應收付提醒。
+- **交易紀錄的自動回填**：手動輸入那一半已經做了（見上面的「交易紀錄」）。缺的是資料來源 —— 永豐的 `list_position_detail` **已經**回傳每批的買進日期、成交價與費用，只是 `positions()` 目前只取了 `ex_dividends`。做成「列出來讓使用者勾選匯入」就能省掉大部分手動輸入，但只涵蓋得到現有持股。
   另外，有了買進日期才算得出持有天數與年化報酬，目前 `Lot` 上還是沒有日期欄位（紀錄有，持倉沒有）。
-- **元大 API**：登入目前是壞的（見上面「元大登入」），不是程式問題。修好之後 `YuantaClient` 可以再補 `GetUserPermission`（直接查權限，不用再猜 `0112`）與 `GetHisRealizedGainLoss`。
 - **WebSocket 推播**：`fubon_client.py` 保留了 `sdk.marketdata.websocket_client.stock`，可改寫成訂閱式取代輪詢。
 - **報酬率（XIRR / 年化）**：`trades.jsonl` 有現金流時間軸、`history.jsonl` 有淨值序列，材料夠。但**前置是交易回填與 `Lot.date`** —— 沒有完整的買進時間軸，算出來的數字會騙人。要做的話開 `return_logic.py`（純函式），**不要**塞進 `compute()`（那個檔案要複製進雲端容器，依賴必須單向）。
 - **現金流預測**：負債已經有 `monthlyPayment` / `dueDay` / `termMonths`，可以畫未來 12 個月的還款負擔曲線疊上現金餘額。純前端計算，`loanMath.ts` 的攤還互推可以複用。
 - **409 樂觀鎖的實地體驗**：程式面處理好了，但沒驗過「桌面版與瀏覽器同時改同一筆」時使用者實際看到什麼。值得花半小時手動製造一次衝突。
-- **券商層契約測試**：三家 client 的 `positions()` / `bank_balance()` / `quote()` 回傳形狀沒有統一斷言，`fubon_client.py` 的 `_pick_num` 候選鍵機制尤其脆弱（「第一個候選鍵是 0」的陷阱只靠註解防守）。用假資料寫一組形狀測試就好，不需要連券商。
+- **券商層契約測試**：永豐 client 的 `positions()` / `bank_balance()` / `quote()` 與富邦 `quote()` 回傳形狀沒有統一斷言。用假資料寫一組形狀測試就好，不需要連券商。

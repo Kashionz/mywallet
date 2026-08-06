@@ -3,13 +3,84 @@
 from __future__ import annotations
 
 import configparser
+import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 BASE_DIR = Path(__file__).resolve().parent
-CONFIG_PATH = BASE_DIR / "config.ini"
 EXAMPLE_PATH = BASE_DIR / "config.example.ini"
+
+
+def resolve_config_path() -> Path:
+    """設定檔路徑。
+
+    與持倉 JSON 同一套規則：`MYWALLET_DATA_DIR` 有設時寫進 Application Support，
+    否則維持 `backend/config.ini`（CLI / 開發）。
+    """
+    env = (os.environ.get("MYWALLET_DATA_DIR") or "").strip()
+    if env:
+        return Path(env) / "config.ini"
+    return BASE_DIR / "config.ini"
+
+
+CONFIG_PATH = resolve_config_path()
+
+# 舊版把資料寫在 backend/ 旁邊；打包後那裡是唯讀（macOS）或會被重建（Tauri resource）。
+# 首次啟用 MYWALLET_DATA_DIR 時把舊檔複製過去，舊的保留不刪。
+_LEGACY_DATA_NAMES = (
+    "portfolio.json",
+    "history.jsonl",
+    "trades.jsonl",
+    "repayments.jsonl",
+    "dividends.jsonl",
+    "fx_transfers.jsonl",
+    "cloud_meta.json",
+    "backups",
+)
+
+
+def migrate_legacy_data_dir() -> None:
+    """若設了 MYWALLET_DATA_DIR 且目標還空、舊路徑有資料，就複製過去。"""
+    env = (os.environ.get("MYWALLET_DATA_DIR") or "").strip()
+    if not env:
+        return
+    dest_root = Path(env)
+    try:
+        dest_root.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return
+
+    legacy_config = BASE_DIR / "config.ini"
+    new_config = dest_root / "config.ini"
+    if legacy_config.is_file() and not new_config.exists():
+        try:
+            shutil.copy2(legacy_config, new_config)
+        except OSError:
+            pass
+
+    legacy_data = BASE_DIR / "data"
+    if not legacy_data.is_dir():
+        return
+    for name in _LEGACY_DATA_NAMES:
+        src = legacy_data / name
+        dst = dest_root / name
+        if not src.exists() or dst.exists():
+            continue
+        try:
+            if src.is_dir():
+                shutil.copytree(src, dst)
+            else:
+                shutil.copy2(src, dst)
+        except OSError:
+            pass
+
+
+# import 時就做：runtime 載入 settings 時會立刻 load()，資料必須先到位
+migrate_legacy_data_dir()
+# 遷移後重新解析（CONFIG_PATH 在 migrate 前已綁定；若剛複製出 config，路徑本身不變）
+CONFIG_PATH = resolve_config_path()
 
 # 行情來源模式
 PROVIDER_AUTO = "auto"
@@ -37,13 +108,6 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "refresh_seconds": "10",
         "provider": PROVIDER_AUTO,
         "auto_login": "true",
-    },
-    "yuanta": {
-        "account": "",
-        "password": "",
-        "sdk_path": "",
-        "simulation": "false",
-        "auto_login": "false",
     },
     "fees": {
         "discount": "0.6",
@@ -85,12 +149,6 @@ class Settings:
     refresh_seconds: int
     provider: str
     auto_login: bool
-    # 元大（僅帳務，不取行情）
-    yuanta_account: str
-    yuanta_password: str
-    yuanta_sdk_path: str
-    yuanta_simulation: bool
-    yuanta_auto_login: bool
     # 交易成本
     fee_discount: float
     min_fee: float
@@ -115,10 +173,6 @@ class Settings:
     @property
     def has_sinopac_credentials(self) -> bool:
         return bool(self.sinopac_api_key and self.sinopac_secret_key)
-
-    @property
-    def has_yuanta_credentials(self) -> bool:
-        return bool(self.yuanta_account and self.yuanta_password and self.yuanta_sdk_path)
 
 
 def _parser() -> configparser.ConfigParser:
@@ -145,9 +199,14 @@ def _as_num(raw: str, fallback: float) -> float:
 
 
 def load() -> Settings:
+    # 測試或晚到的環境變數：每次 load 再確認一次遷移與路徑
+    global CONFIG_PATH
+    migrate_legacy_data_dir()
+    CONFIG_PATH = resolve_config_path()
+
     cp = _parser()
     f, s, a, x, c = cp["fubon"], cp["sinopac"], cp["app"], cp["fx"], cp["fees"]
-    y, cl = cp["yuanta"], cp["cloud"]
+    cl = cp["cloud"]
 
     provider = a.get("provider", PROVIDER_AUTO).strip().lower()
     if provider not in VALID_PROVIDERS:
@@ -168,11 +227,6 @@ def load() -> Settings:
         refresh_seconds=max(3, int(_as_num(a.get("refresh_seconds", "10"), 10))),
         provider=provider,
         auto_login=_as_bool(a.get("auto_login", "true")),
-        yuanta_account=y.get("account", "").strip().upper(),
-        yuanta_password=y.get("password", "").strip(),
-        yuanta_sdk_path=y.get("sdk_path", "").strip(),
-        yuanta_simulation=_as_bool(y.get("simulation", "false")),
-        yuanta_auto_login=_as_bool(y.get("auto_login", "false")),
         fee_discount=max(0.1, min(1.0, _as_num(c.get("discount", "0.6"), 0.6))),
         min_fee=max(0.0, _as_num(c.get("min_fee", "20"), 20.0)),
         fallback_jpy_twd=_as_num(x.get("jpy_twd", "0.213"), 0.213),
@@ -221,22 +275,6 @@ def save_sinopac(api_key: str, secret_key: str, simulation: bool | None = None) 
     if simulation is not None:
         values["simulation"] = simulation
     save_section("sinopac", values)
-
-
-def save_yuanta(
-    account: str,
-    password: str,
-    sdk_path: str,
-    simulation: bool | None = None,
-) -> None:
-    values: dict[str, Any] = {
-        "account": account,
-        "password": password,
-        "sdk_path": sdk_path,
-    }
-    if simulation is not None:
-        values["simulation"] = simulation
-    save_section("yuanta", values)
 
 
 def save_provider(provider: str) -> str:

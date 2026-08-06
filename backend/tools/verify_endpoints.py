@@ -339,35 +339,35 @@ check("POST 未知券商登出 → 404", post("/api/providers/nope/logout").stat
 check("GET 未知券商 plan → 404", get("/api/sync/nope/plan").status_code == 404)
 check("POST 未知券商 apply → 404", post("/api/sync/nope/apply", {"symbols": ["x"]}).status_code == 404)
 check(
-    "POST apply 沒選項目 → 400",
-    post("/api/sync/fubon/apply", {"symbols": [], "removeSymbols": []}).status_code == 400,
+    "POST 富邦 apply → 404（富邦只行情、不同步）",
+    post("/api/sync/fubon/apply", {"symbols": ["x"]}).status_code == 404,
 )
-check("GET /api/sync/fubon/plan 回 ok=false（沒登入）", get("/api/sync/fubon/plan").json()["ok"] is False)
+check(
+    "POST apply 沒選項目 → 400",
+    post("/api/sync/sinopac/apply", {"symbols": [], "removeSymbols": []}).status_code == 400,
+)
+check("GET /api/sync/sinopac/plan 回 ok=false（沒登入）", get("/api/sync/sinopac/plan").json()["ok"] is False)
 check("POST /api/logout（舊路徑）", post("/api/logout").json()["ok"] is True)
 
 # 券商登入端點**只驗有沒有掛上，不實際呼叫**。
 #
-# 元大那支會啟動 .NET CLR 子行程（事件式 SDK，隔離在 yuanta_worker.py），
-# 沒有 SDK 時會等到逾時 —— 在這裡呼叫它會讓冒煙測試變成一個時紅時綠的檢查，
-# 而它要驗的其實只是「router 掛上去了沒」。
-#
-# 富邦與永豐同理：這台機器沒有憑證，戳它們只是在測「沒有憑證會怎樣」，
-# 那已經有單元測試了。
+# 富邦與永豐：這台機器若沒有憑證，戳它們只是在測「沒有憑證會怎樣」，
+# 那已經有單元測試了。元大 API 已移除；富邦帳務 debug 端點也已移除。
 LOGIN_ROUTES = [
     ("/api/providers/fubon/login", "post"),
     ("/api/providers/sinopac/login", "post"),
-    ("/api/providers/yuanta/login", "post"),
     ("/api/login", "post"),
 ]
 spec_paths = get("/openapi.json").json()["paths"]
 for path, method in LOGIN_ROUTES:
     check(f"{method.upper()} {path} 有註冊", method in (spec_paths.get(path) or {}))
 
-# 順便把「49 個端點一個都沒漏」釘住。拆 router 之後最容易發生的錯就是某個
+# 順便把端點總數釘住。拆 router 之後最容易發生的錯就是某個
 # 檔案忘了 include，而那不會有任何測試失敗 —— 只會有一個端點安靜地 404。
+# 元大 login 與 /api/debug/fubon/{kind} 移除後為 47。
 check(
-    "端點總數 49",
-    sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict)) == 49,
+    "端點總數 47",
+    sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict)) == 47,
     str(sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))),
 )
 
@@ -381,9 +381,6 @@ check(
     "POST /api/provider",
     post("/api/provider", {"provider": "sinopac"}).json()["connection"]["provider"] == "sinopac",
 )
-
-# ── 診斷 ────────────────────────────────────────────────────────────────
-check("GET /api/debug/fubon/bad → 400", get("/api/debug/fubon/bad").status_code == 400)
 
 # ── 刪持股（放最後，前面的檢查還要用它）──────────────────────────────────
 check("DELETE /api/stocks/{id}", delete(f"/api/stocks/{stock_id}").json()["stocks"] == [])

@@ -675,7 +675,7 @@ class SyncApplyCloudTest(unittest.TestCase):
                     "market": "TSE",
                     "dividends": 0,
                     "lots": [
-                        {"id": "lot-1", "shares": 1000, "cost": 500, "broker": "fubon", "note": "券商同步"}
+                        {"id": "lot-1", "shares": 1000, "cost": 500, "broker": "sinopac", "note": "券商同步"}
                     ],
                 }
             ],
@@ -694,7 +694,7 @@ class SyncApplyCloudTest(unittest.TestCase):
                                 return_value={"version": 4, "syncResult": None},
                             ):
                                 out = providers_api.sync_apply(
-                                    "fubon",
+                                    "sinopac",
                                     {"symbols": ["2330"], "removeSymbols": []},
                                 )
 
@@ -722,7 +722,7 @@ class SyncApplyCloudTest(unittest.TestCase):
                     side_effect=HTTPException(status_code=409, detail="衝突"),
                 ):
                     with self.assertRaises(HTTPException) as ctx:
-                        providers_api.sync_apply("fubon", {"symbols": ["2330"]})
+                        providers_api.sync_apply("sinopac", {"symbols": ["2330"]})
 
         self.assertEqual(ctx.exception.status_code, 409)
         # 記憶體套用不得寫檔：本地仍空
