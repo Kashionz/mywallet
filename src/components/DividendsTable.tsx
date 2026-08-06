@@ -18,7 +18,7 @@ export default function DividendsTable({ rows, onDelete }: Props) {
   if (rows.length === 0) {
     return (
       <div className="empty">
-        還沒有股息紀錄。配息入帳時按「記一筆股息」，會自動加到現金與該檔已領股利。
+        還沒有股息紀錄。從「待領股息」領取後會出現在這裡。
       </div>
     );
   }
@@ -56,15 +56,14 @@ export default function DividendsTable({ rows, onDelete }: Props) {
     );
   }
 
+  // 與待領並排時半寬，欄位收斂：日期併進股票副標，備註省略（卡片列仍有）
   return (
     <table className="table">
       <thead>
         <tr>
-          <th>日期</th>
           <th>股票</th>
-          <th>入帳帳戶</th>
+          <th>入帳</th>
           <th className="num">實領</th>
-          <th>備註</th>
           {onDelete && <th style={{ width: 44 }} />}
         </tr>
       </thead>
@@ -77,18 +76,18 @@ export default function DividendsTable({ rows, onDelete }: Props) {
             animate="animate"
             transition={{ ...listTween, delay: staggerDelay(i) }}
           >
-            <td style={{ fontFamily: 'var(--mono)', fontSize: 11.5 }}>{r.date}</td>
             <td>
               <div className="sym">
                 <span className="n">{r.name || r.symbol}</span>
-                <span className="c">{r.symbol}</span>
+                <span className="c">
+                  {r.date} · {r.symbol}
+                </span>
               </div>
             </td>
             <td style={{ color: 'var(--ink-3)', fontSize: 12 }}>
               {r.cashInstitution || r.cashId}
             </td>
             <td className="num">{money(r.amount)}</td>
-            <td style={{ color: 'var(--ink-3)', fontSize: 12 }}>{r.note || '—'}</td>
             {onDelete && (
               <td>
                 <div className="row-actions">

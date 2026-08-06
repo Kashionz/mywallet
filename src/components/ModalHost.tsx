@@ -3,6 +3,7 @@ import { money } from '../format';
 import type { Ledger } from '../hooks/useLedger';
 import type { Pending } from '../pages/types';
 import type {
+  DividendRewardsResponse,
   DividendsResponse,
   FxTransfersResponse,
   Page,
@@ -12,7 +13,8 @@ import type {
 } from '../types';
 import CashModal from './CashModal';
 import ConfirmDialog from './ConfirmDialog';
-import DividendModal from './DividendModal';
+import DividendClaimModal from './DividendClaimModal';
+import DividendRewardModal from './DividendRewardModal';
 import FxModal from './FxModal';
 import LiabilityModal from './LiabilityModal';
 import RepaymentModal from './RepaymentModal';
@@ -35,6 +37,7 @@ interface Props {
   fx: Ledger<FxTransfersResponse>;
   repayments: Ledger<RepaymentsResponse>;
   dividends: Ledger<DividendsResponse>;
+  rewards: Ledger<DividendRewardsResponse>;
 }
 
 /**
@@ -57,8 +60,14 @@ export default function ModalHost({
   fx,
   repayments,
   dividends,
+  rewards,
 }: Props) {
   if (!modal) return null;
+
+  const claimReward =
+    modal.kind === 'dividendClaim'
+      ? (rewards.data?.rewards ?? []).find((r) => r.id === modal.rewardId)
+      : undefined;
 
   return (
     <>
@@ -193,17 +202,41 @@ export default function ModalHost({
         />
       )}
 
-      {modal.kind === 'dividend' && (
-        <DividendModal
+      {modal.kind === 'dividendReward' && (
+        <DividendRewardModal
           stocks={snap?.stocks ?? []}
-          cash={snap?.cash ?? []}
           presetStockId={modal.stockId}
           onClose={close}
           onSave={async (payload) => {
+            await api.createDividendReward(payload);
+            rewards.setNotice('已加入待領。入帳時點「領取」選帳戶即可。');
+            await rewards.reload();
+            close();
+          }}
+        />
+      )}
+
+      {modal.kind === 'dividendClaim' && claimReward && (
+        <DividendClaimModal
+          reward={claimReward}
+          cash={snap?.cash ?? []}
+          onClose={close}
+          onClaim={async (cashId) => {
             try {
-              const next = await api.createDividend(payload, snap?.version);
+              const next = await api.claimDividendReward(
+                claimReward.id,
+                { cashId },
+                snap?.version,
+              );
               apply(next);
-              dividends.setNotice('已記錄股息，現金與該檔已領股利已更新。');
+              const inst =
+                (next.cash ?? []).find((c) => c.id === cashId)?.institution || '';
+              const amt = claimReward.amount;
+              rewards.setNotice(
+                inst ? `已領取 ${money(amt)} → ${inst}` : `已領取 ${money(amt)}`,
+              );
+              dividends.setNotice('');
+              await rewards.reload();
               await dividends.reload();
               close();
             } catch (e) {
@@ -231,8 +264,13 @@ export default function ModalHost({
               // 使用者不會預期記一筆帳會讓某檔從清單上消失，所以要明說。
               const r = next.tradeResult;
               const parts: string[] = [];
-              if (modal.row?.id) parts.push('已更新這筆交易紀錄。');
-              if (r?.lotClosed) parts.push('這批已全部賣出，批次已移除。');
+              if (modal.row?.id) {
+                parts.push('已更新這筆交易紀錄。');
+              } else {
+                const n = r?.trades?.length ?? 1;
+                parts.push(n > 1 ? `已記錄 ${n} 筆賣出（各批一列）。` : '已記錄交易。');
+              }
+              if (r?.lotClosed) parts.push('有批次已全部賣出並移除。');
               if (r?.stockRemoved) {
                 parts.push(
                   `${r.trade.symbol} 已無任何持有批次，該檔一併從持股移除` +

@@ -17,6 +17,8 @@ import type {
   RepaymentPreview,
   RepaymentsResponse,
   DividendPreview,
+  DividendReward,
+  DividendRewardsResponse,
   DividendsResponse,
 } from './types';
 import { clearAuthToken, getAuthToken } from './authToken';
@@ -251,6 +253,20 @@ export const api = {
     request<Snapshot>('/api/dividends', json(withVersion({ ...d }, version), 'POST')),
   deleteDividend: (id: string) =>
     request<{ ok: boolean }>(`/api/dividends/${id}`, { method: 'DELETE' }),
+
+  /**
+   * 股息待領佇列。建立／丟棄不動現金；claim 入帳並清掉待領。
+   */
+  dividendRewards: () => request<DividendRewardsResponse>('/api/dividend-rewards'),
+  createDividendReward: (d: Record<string, unknown>) =>
+    request<{ reward: DividendReward }>('/api/dividend-rewards', json(d, 'POST')),
+  discardDividendReward: (id: string) =>
+    request<{ ok: boolean }>(`/api/dividend-rewards/${id}`, { method: 'DELETE' }),
+  claimDividendReward: (id: string, d: Record<string, unknown>, version?: number) =>
+    request<Snapshot>(
+      `/api/dividend-rewards/${id}/claim`,
+      json(withVersion({ ...d }, version), 'POST'),
+    ),
 
   /**
    * 換匯／轉帳。會改現金帳戶餘額；delete **不**還原。

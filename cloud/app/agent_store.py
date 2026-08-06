@@ -596,6 +596,14 @@ async def import_all(
     if raw_repayments:
         repay_result = await _write_repayments(session, user_id, raw_repayments)
 
+    # 待領股息：依 id upsert，**不入帳**
+    reward_result = {"created": 0, "updated": 0}
+    raw_rewards = payload.get("dividendRewards")
+    if raw_rewards:
+        from . import reward_store as reward_store_mod
+
+        reward_result = await reward_store_mod.replace_all(session, user_id, raw_rewards)
+
     await session.commit()
     return {
         "stocks": len(seen_stocks),
@@ -606,6 +614,7 @@ async def import_all(
         "trades": trades_result,
         "liabilities": lia_result,
         "repayments": repay_result,
+        "dividendRewards": reward_result,
         "pruned": prune,
     }
 
@@ -651,10 +660,12 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
     from . import dividend_store as dividend_store_mod
     from . import fx_store as fx_store_mod
     from . import liability_store as liability_store_mod
+    from . import reward_store as reward_store_mod
 
     fx_payload = await fx_store_mod.load(session, user_id)
     repay_payload = await liability_store_mod.load(session, user_id)
     div_payload = await dividend_store_mod.load(session, user_id)
+    reward_payload = await reward_store_mod.load(session, user_id)
 
     liabilities = (
         (
@@ -723,6 +734,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         "fxTransfers": fx_payload["transfers"],
         "repayments": repay_payload["repayments"],
         "dividends": div_payload["dividends"],
+        "dividendRewards": reward_payload["rewards"],
         # 歷史只回摘要 —— 兩千筆逐筆比對沒有意義，日期集合對得起來就夠了
         "history": {
             "count": len(dates),
@@ -755,4 +767,5 @@ async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str
         "fxTransfers": raw.get("fxTransfers") or [],
         "repayments": raw.get("repayments") or [],
         "dividends": raw.get("dividends") or [],
+        "dividendRewards": raw.get("dividendRewards") or [],
     }

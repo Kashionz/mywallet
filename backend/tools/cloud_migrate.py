@@ -147,6 +147,13 @@ def local_repayments() -> list[dict[str, Any]]:
     return list(liabilities.load().get("repayments") or [])
 
 
+def local_dividend_rewards() -> list[dict[str, Any]]:
+    """本機 `dividend_rewards.jsonl` 全列。不入帳。"""
+    import dividend_rewards
+
+    return list(dividend_rewards.load().get("rewards") or [])
+
+
 # ── 比對 ─────────────────────────────────────────────────────────────────
 
 
@@ -358,8 +365,10 @@ def cmd_check(session, base: str) -> int:
     local = local_export()
     local_tr = local_trades()
     local_rp = local_repayments()
+    local_dvr = local_dividend_rewards()
     local["trades"] = local_tr
     local["repayments"] = local_rp
+    local["dividendRewards"] = local_dvr
     cloud = call(session, "GET", f"{base}/api/agent/export")
 
     print(f"本機　{len(local['stocks'])} 檔、{sum(len(s['lots']) for s in local['stocks'])} 批、"
@@ -373,6 +382,9 @@ def cmd_check(session, base: str) -> int:
           f"（{ch.get('firstDate')} ～ {ch.get('lastDate')}）")
     print(f"交易　本機 {len(local_tr)} 筆／雲端 {len(cloud.get('trades') or [])} 筆")
     print(f"還款　本機 {len(local_rp)} 筆／雲端 {len(cloud.get('repayments') or [])} 筆")
+    print(
+        f"待領股息　本機 {len(local_dvr)} 筆／雲端 {len(cloud.get('dividendRewards') or [])} 筆"
+    )
 
     problems = diff(local, cloud)
     if not problems:
@@ -392,6 +404,7 @@ def cmd_push(session, base: str, prune: bool) -> int:
     points = local_history()
     trade_rows = local_trades()
     repay_rows = local_repayments()
+    reward_rows = local_dividend_rewards()
 
     if prune:
         # 刪除前先把要刪的逐筆列出來 —— 不是印一個「將刪除 4 列」的數字
@@ -419,6 +432,7 @@ def cmd_push(session, base: str, prune: bool) -> int:
             "history": {"points": points},
             "trades": trade_rows,
             "repayments": repay_rows,
+            "dividendRewards": reward_rows,
             "prune": prune,
         },
     )
@@ -428,11 +442,13 @@ def cmd_push(session, base: str, prune: bool) -> int:
     tr = result.get("trades") or {}
     lia = result.get("liabilities") or {}
     rp = result.get("repayments") or {}
+    dvr = result.get("dividendRewards") or {}
     print(f"寫入　{result.get('stocks')} 檔、{result.get('lots')} 批、{result.get('cash')} 筆現金")
     print(f"負債　新增 {lia.get('created', 0)}、更新 {lia.get('updated', 0)}")
     print(f"歷史　新增 {hist.get('created', 0)}、更新 {hist.get('updated', 0)}")
     print(f"交易　新增 {tr.get('created', 0)}、更新 {tr.get('updated', 0)}")
     print(f"還款　新增 {rp.get('created', 0)}、更新 {rp.get('updated', 0)}")
+    print(f"待領股息　新增 {dvr.get('created', 0)}、更新 {dvr.get('updated', 0)}")
     if prune:
         print(f"刪除　{removed.get('stocks', 0)} 檔、{removed.get('lots', 0)} 批、"
               f"{removed.get('cash', 0)} 筆現金")

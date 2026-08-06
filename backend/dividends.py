@@ -22,6 +22,7 @@ __all__ = [
     "delete",
     "load",
     "replace_all",
+    "append_row",
 ]
 
 
@@ -67,6 +68,14 @@ def replace_all(rows: list[dict[str, Any]]) -> None:
     cleaned = [r for r in rows if isinstance(r, dict) and r.get("id")]
     with _lock:
         _rewrite_locked(cleaned)
+
+
+def append_row(row: dict[str, Any]) -> None:
+    """已算好的流水列寫入（claim 路徑用，不重複 apply）。"""
+    if not isinstance(row, dict) or not row.get("id"):
+        raise DividendError("股息紀錄不完整")
+    with _lock:
+        _append_locked(row)
 
 
 def load(limit: int = 0, symbol: str = "") -> dict[str, Any]:

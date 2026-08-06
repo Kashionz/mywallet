@@ -22,7 +22,8 @@ export type Pending =
   | { kind: 'targets' }
   | { kind: 'sync' }
   | { kind: 'trade'; row?: Trade | null }
-  | { kind: 'dividend'; stockId?: string }
+  | { kind: 'dividendReward'; stockId?: string }
+  | { kind: 'dividendClaim'; rewardId: string }
   | { kind: 'fx'; row?: FxTransfer | null }
   | { kind: 'liability'; row?: Liability | null }
   | {

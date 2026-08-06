@@ -36,8 +36,9 @@
 | 2 | `liability.due_ack_date`（忽略本期）、`liability.term_months`（剩餘期數） |
 | 3 | `history_point.liabilities` / `net_worth`（走勢圖的負債與淨資產） |
 | 4 | 券商同步的指令佇列（`job` 表、`/api/jobs`、`/api/agent/jobs/*`） |
+| 5 | 股息待領佇列（`dividend_reward` 表、`/api/dividend-rewards*`、agent pull） |
 """
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5

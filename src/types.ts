@@ -542,6 +542,22 @@ export interface DividendsResponse {
   summary: { count: number; totalAmount: number };
 }
 
+/** 待領股息：尚未入帳，領取時再選台幣帳戶 */
+export interface DividendReward {
+  id: string;
+  ts: number;
+  stockId: string;
+  symbol: string;
+  name: string;
+  amount: number;
+  note: string;
+}
+
+export interface DividendRewardsResponse {
+  rewards: DividendReward[];
+  summary: { count: number; totalAmount: number };
+}
+
 /**
  * 一筆已記錄的交易。寫下去就不再改 —— 要修正是刪掉重記。
  *
@@ -585,6 +601,12 @@ export interface TradeSummary {
   /** 已扣賣出費稅，但不含當初買進的手續費（成本基礎是純成交價） */
   realized: number;
   realizedYtd: number;
+  /** 有 costBasis 的賣出成本合計（股數 × 成本價） */
+  realizedCost?: number;
+  /** 累計已實現報酬率 %；無成本資料時為 null */
+  realizedPct?: number | null;
+  realizedYtdCost?: number;
+  realizedYtdPct?: number | null;
   year: string;
 }
 
@@ -609,15 +631,19 @@ export interface TradePreview {
   costBasis: number | null;
   realized: number | null;
   realizedPct: number | null;
-  /** 選定批次目前的股數，賣出時才有 */
+  /** 選定批次目前的股數，賣出時才有；跨批時為 null */
   lotShares: number | null;
+  /** 跨批賣出時各批明細（試算用） */
+  lots?: { lotId: string; shares: number; lotShares: number; costBasis: number }[];
   warning: string;
 }
 
-/** 記錄成功後夾在 snapshot 上的結果。 */
+/** 記錄成功後夾在 snapshot 上的結果。跨批時 `trades` 有多列。 */
 export interface TradeResult {
   trade: Trade;
-  /** 那批被賣光了 */
+  /** 跨批賣出時每一批各一列流水；單批可省略 */
+  trades?: Trade[];
+  /** 那批被賣光了（跨批時任一批賣光） */
   lotClosed: boolean;
   /** 整檔清空，股票一起移除了 */
   stockRemoved: boolean;

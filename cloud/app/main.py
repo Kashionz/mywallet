@@ -32,7 +32,7 @@ from . import fx_store
 from . import job_store
 from . import liability_store
 from . import snapshot as snapshot_api
-from . import dividend_store, trade_store, write_store
+from . import dividend_store, reward_store, trade_store, write_store
 from .config import Settings, get_settings
 from .models import User
 from .schema import SCHEMA_VERSION
@@ -339,6 +339,60 @@ async def remove_dividend(
         return await dividend_store.delete(session, user.id, dividend_id)
     except dividend_store.DividendNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+# ── 股息待領 ────────────────────────────────────────────────────────────
+
+
+@app.get("/api/dividend-rewards")
+async def list_dividend_rewards(
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    return await reward_store.load(session, user.id)
+
+
+@app.post("/api/dividend-rewards")
+async def create_dividend_reward(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await reward_store.create(session, user.id, body)
+    except dividend_logic.DividendError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.delete("/api/dividend-rewards/{reward_id}")
+async def discard_dividend_reward(
+    reward_id: str,
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await reward_store.discard(session, user.id, reward_id)
+    except reward_store.RewardNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+@app.post("/api/dividend-rewards/{reward_id}/claim")
+async def claim_dividend_reward(
+    reward_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await reward_store.claim(session, user.id, reward_id, body)
+    except reward_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except reward_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except reward_store.RewardNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except dividend_logic.DividendError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
 
 # ── 換匯／轉帳 ──────────────────────────────────────────────────────────

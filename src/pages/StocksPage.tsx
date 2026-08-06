@@ -1,16 +1,23 @@
 import { api } from '../api';
 import BrokerBreakdown from '../components/BrokerBreakdown';
+import DividendRewardsPanel from '../components/DividendRewardsPanel';
 import DividendsTable from '../components/DividendsTable';
 import MotionPanel from '../components/MotionPanel';
 import SellEstimate from '../components/SellEstimate';
 import StockTable from '../components/StockTable';
 import { money } from '../format';
 import type { Ledger } from '../hooks/useLedger';
-import type { Dividend, DividendsResponse } from '../types';
+import type {
+  Dividend,
+  DividendReward,
+  DividendRewardsResponse,
+  DividendsResponse,
+} from '../types';
 import type { PageProps } from './types';
 
 interface Props extends PageProps {
   dividends: Ledger<DividendsResponse>;
+  rewards: Ledger<DividendRewardsResponse>;
 }
 
 export default function StocksPage({
@@ -23,6 +30,7 @@ export default function StocksPage({
   ask,
   handleConflict,
   dividends,
+  rewards,
 }: Props) {
   const totals = snap?.totals;
   // 沒有即時報價的持股：市值是用平均成本推的，損益必然是 0，要講清楚
@@ -56,17 +64,6 @@ export default function StocksPage({
               onClick={() => open({ kind: 'sync' })}
             >
               ⇅ 請本機同步
-            </button>
-          )}
-          {/* 減碼的決定是在看著持股清單時下的，入口就擺在這裡 */}
-          {canEdit && (
-            <button className="btn" onClick={() => open({ kind: 'trade' })}>
-              ＋ 記一筆交易
-            </button>
-          )}
-          {canEdit && (
-            <button className="btn" onClick={() => open({ kind: 'dividend' })}>
-              ＋ 記一筆股息
             </button>
           )}
           {canEdit && (
@@ -107,45 +104,87 @@ export default function StocksPage({
         )}
       </MotionPanel>
 
-      <MotionPanel className="glass panel" style={{ marginTop: 16 }} index={2}>
-        <div className="panel-head">
-          <h2>已領股息</h2>
-          <span className="sub">
-            {dividends.data
-              ? `${dividends.data.summary.count} 筆 · 合計 ${money(dividends.data.summary.totalAmount)}`
-              : '—'}
-          </span>
-          <span className="grow" />
-          {canEdit && (
-            <button className="btn" onClick={() => open({ kind: 'dividend' })}>
-              ＋ 記一筆
-            </button>
-          )}
-        </div>
-        {dividends.notice && (
-          <div className="notice ok" style={{ marginBottom: 12 }}>
-            {dividends.notice}
+      <div className="grid-2 even" style={{ marginTop: 16 }}>
+        <MotionPanel className="glass panel" index={2}>
+          <div className="panel-head">
+            <h2>待領股息</h2>
+            <span className="sub">
+              {rewards.data
+                ? `${rewards.data.summary.count} 筆 · ${money(rewards.data.summary.totalAmount)}`
+                : '—'}
+            </span>
+            <span className="grow" />
+            {canEdit && (
+              <button className="btn primary" onClick={() => open({ kind: 'dividendReward' })}>
+                ＋ 新增
+              </button>
+            )}
           </div>
-        )}
-        {dividends.error && <div className="notice err">{dividends.error}</div>}
-        <DividendsTable
-          rows={dividends.data?.dividends ?? []}
-          onDelete={
-            canEdit
-              ? (row: Dividend) =>
-                  ask(
-                    '刪除股息紀錄',
-                    `確定刪除 ${row.date}「${row.name} ${money(row.amount)}」？\n\n現金餘額與該檔累計已領股利都不會還原。`,
-                    async () => {
-                      await api.deleteDividend(row.id);
-                      dividends.setNotice('已刪除紀錄（現金與累計已領股利未還原）。');
-                      await dividends.reload();
-                    },
-                  )
-              : undefined
-          }
-        />
-      </MotionPanel>
+          {rewards.notice && (
+            <div className="notice ok" style={{ marginBottom: 12 }}>
+              {rewards.notice}
+            </div>
+          )}
+          {rewards.error && <div className="notice err">{rewards.error}</div>}
+          <DividendRewardsPanel
+            rows={rewards.data?.rewards ?? []}
+            canEdit={canEdit}
+            onClaim={
+              canEdit
+                ? (row: DividendReward) => open({ kind: 'dividendClaim', rewardId: row.id })
+                : undefined
+            }
+            onDiscard={
+              canEdit
+                ? (row: DividendReward) =>
+                    ask(
+                      '丟棄待領',
+                      `確定丟棄「${row.name || row.symbol} ${money(row.amount)}」？\n\n只從佇列移除，不會動到現金。`,
+                      async () => {
+                        await api.discardDividendReward(row.id);
+                        rewards.setNotice('已丟棄待領。');
+                        await rewards.reload();
+                      },
+                    )
+                : undefined
+            }
+          />
+        </MotionPanel>
+
+        <MotionPanel className="glass panel" index={3}>
+          <div className="panel-head">
+            <h2>已領股息</h2>
+            <span className="sub">
+              {dividends.data
+                ? `${dividends.data.summary.count} 筆 · ${money(dividends.data.summary.totalAmount)}`
+                : '—'}
+            </span>
+          </div>
+          {dividends.notice && (
+            <div className="notice ok" style={{ marginBottom: 12 }}>
+              {dividends.notice}
+            </div>
+          )}
+          {dividends.error && <div className="notice err">{dividends.error}</div>}
+          <DividendsTable
+            rows={dividends.data?.dividends ?? []}
+            onDelete={
+              canEdit
+                ? (row: Dividend) =>
+                    ask(
+                      '刪除股息紀錄',
+                      `確定刪除 ${row.date}「${row.name} ${money(row.amount)}」？\n\n現金餘額與該檔累計已領股利都不會還原。`,
+                      async () => {
+                        await api.deleteDividend(row.id);
+                        dividends.setNotice('已刪除紀錄（現金與累計已領股利未還原）。');
+                        await dividends.reload();
+                      },
+                    )
+                : undefined
+            }
+          />
+        </MotionPanel>
+      </div>
 
       {totals && (snap?.stocks.length ?? 0) > 0 && (
         <div className="grid-2 even">

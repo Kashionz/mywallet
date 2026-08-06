@@ -87,6 +87,7 @@ export default function App() {
   const fx = useLedger('換匯紀錄', api.fxTransfers, page === 'cash' && hasSnap);
   const repayments = useLedger('還款紀錄', api.liabilities, page === 'liabilities' && hasSnap);
   const dividends = useLedger('股息紀錄', api.dividends, page === 'stocks' && hasSnap);
+  const rewards = useLedger('待領股息', api.dividendRewards, page === 'stocks' && hasSnap);
 
   // 圓環的三種檢視。**留在這裡而不是 OverviewPage** —— 放進去的話切到別頁再
   // 回來就會跳回「類別」，而使用者剛剛才選了「券商」。它沒有存進 localStorage
@@ -387,7 +388,9 @@ export default function App() {
               onMode={setDonutMode}
             />
           )}
-          {page === 'stocks' && <StocksPage {...pageProps} dividends={dividends} />}
+          {page === 'stocks' && (
+            <StocksPage {...pageProps} dividends={dividends} rewards={rewards} />
+          )}
           {page === 'cash' && <CashPage {...pageProps} fx={fx} />}
           {page === 'liabilities' && (
             <LiabilitiesPage
@@ -421,6 +424,7 @@ export default function App() {
         fx={fx}
         repayments={repayments}
         dividends={dividends}
+        rewards={rewards}
       />
     </div>
   );

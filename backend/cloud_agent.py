@@ -437,6 +437,16 @@ class CloudAgent:
             raise RuntimeError("雲端 portfolio 的 dividends 必須是陣列")
         div_mod.replace_all(div_rows)
 
+        import dividend_rewards as dvr_mod
+
+        # 舊雲端沒這個鍵 → 當空佇列，不要留下本機殘留待領
+        dvr_rows = body.get("dividendRewards")
+        if dvr_rows is None:
+            dvr_rows = []
+        if not isinstance(dvr_rows, list):
+            raise RuntimeError("雲端 portfolio 的 dividendRewards 必須是陣列")
+        dvr_mod.replace_all(dvr_rows)
+
         META_PATH.parent.mkdir(parents=True, exist_ok=True)
         tmp = META_PATH.with_suffix(".json.tmp")
         tmp.write_text(

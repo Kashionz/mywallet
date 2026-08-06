@@ -1,4 +1,4 @@
-"""已領股息：parse / preview / apply / summarize。
+"""已領股息與待領股息：parse / preview / apply / summarize / build_reward。
 
 純函式，無檔案與 DB I/O。本機與雲端共用（容器 COPY）。
 只 import 標準庫。
@@ -7,6 +7,7 @@
 1. 實領 amount > 0，入指定台幣現金帳戶，並加到該檔 stock.dividends。
 2. 必須指定現金帳戶（台幣）。
 3. 刪除紀錄不還原現金與累計 —— 不在本模組。
+4. 待領（DividendReward）只記股票＋金額，不動現金；領取再走 apply。
 """
 
 from __future__ import annotations
@@ -63,6 +64,25 @@ def parse(payload: dict[str, Any]) -> dict[str, Any]:
         "stockId": stock_id,
         "symbol": symbol,
         "cashId": cash_id,
+        "amount": amount,
+        "note": str(payload.get("note") or "").strip(),
+    }
+
+
+def parse_reward(payload: dict[str, Any]) -> dict[str, Any]:
+    """待領：只要股票與金額，不選帳戶、不填日期。"""
+    amount = _num(payload.get("amount"))
+    if amount <= 0:
+        raise DividendError("金額要大於 0")
+
+    stock_id = str(payload.get("stockId") or "").strip()
+    symbol = str(payload.get("symbol") or "").strip()
+    if not stock_id and not symbol:
+        raise DividendError("請選擇股票")
+
+    return {
+        "stockId": stock_id,
+        "symbol": symbol,
         "amount": amount,
         "note": str(payload.get("note") or "").strip(),
     }
@@ -165,4 +185,38 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "count": len(rows or []),
         "totalAmount": round(total, 2),
+    }
+
+
+def build_reward_from_data(
+    data: dict[str, Any],
+    payload: dict[str, Any],
+    *,
+    new_id: NewId,
+) -> dict[str, Any]:
+    """驗證持股後組一筆待領列（不改 data）。"""
+    p = parse_reward(payload)
+    stock = _find_stock(data, p["stockId"], p["symbol"])
+    if stock is None:
+        raise DividendError("找不到這檔持股")
+    return {
+        "id": new_id("dvr"),
+        "ts": round(time.time()),
+        "stockId": str(stock.get("id") or ""),
+        "symbol": str(stock.get("symbol") or ""),
+        "name": str(stock.get("name") or stock.get("symbol") or ""),
+        "amount": round(p["amount"], 4),
+        "note": p["note"],
+    }
+
+
+def claim_payload_from_reward(reward: dict[str, Any], cash_id: str) -> dict[str, Any]:
+    """待領 → apply 用的 payload：今天、全額、指定台幣帳戶。"""
+    return {
+        "date": _today(),
+        "stockId": str(reward.get("stockId") or ""),
+        "symbol": str(reward.get("symbol") or ""),
+        "cashId": str(cash_id or "").strip(),
+        "amount": _num(reward.get("amount")),
+        "note": str(reward.get("note") or "").strip(),
     }
