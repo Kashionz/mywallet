@@ -1,7 +1,7 @@
 # 券商收斂 + macOS / iOS 版本
 
 日期：2026-08-05
-狀態：A + B1/B2 + C-1 已上 main；C-2/C-3/C-4 見 `2026-08-06-ios-shell-and-mobile-auth-design.md`
+狀態：A + B1/B2 + C-1 已上 main；**C-2 程式與雲端煙測已過**（`docs/deploy-checklist-c2-ios.md`，2026-08-06）；C-3／C-4 實體機與 C-2 §3.3 手動回歸見同 checklist / `2026-08-06-ios-shell-and-mobile-auth-design.md`
 決策前提：**下單功能暫不做**；券商收斂到永豐；macOS 要能跑券商同步的完整版；iOS 走 Tauri 原生殼。
 
 > **實作時路徑修正（規劃與現況漂移）**  

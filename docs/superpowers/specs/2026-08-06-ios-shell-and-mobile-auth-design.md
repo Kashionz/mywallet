@@ -1,7 +1,7 @@
 # iOS 殼 + Mobile 授權（C-2 / C-3 / C-4）
 
 日期：2026-08-06  
-狀態：實作中  
+狀態：**C-2 程式 + 雲端煙測已過**（見 `docs/deploy-checklist-c2-ios.md` 驗收紀錄 2026-08-06）；§3.3 瀏覽器手動回歸與 **C-3／C-4 實體機**未結  
 前置：C-1 手機版面已完成；母文件 `2026-08-05-broker-consolidation-and-apple-platforms.md` Part C
 
 ---
@@ -114,14 +114,14 @@ v1 以「能編譯、有權限請求、核心路徑可測」為準；推播文�
 
 ## 驗收
 
-**C-2（本機 unittest + 可選 curl）**
+**C-2（本機 unittest + 可選 curl）** — 詳見 `docs/deploy-checklist-c2-ios.md`
 
-- 白名單 mobile callback 得 token；非白名單 403 且無列  
-- Bearer 可打 `/api/me`；過期／撤銷 401  
-- Cookie 路徑回歸仍綠  
+- [x] 白名單 mobile callback 得 token；非白名單 403 且無列（`test_auth` 2026-08-06）  
+- [x] Bearer 可打 `/api/me`；過期／撤銷 401（unittest）；線上 `/auth/mobile/login` 302  
+- [ ] Cookie 路徑回歸仍綠（§3.3 無痕手動，待做）  
 
-**C-3 / C-4（Mac + 裝置）**
+**C-3 / C-4（Mac + 裝置）** — 未做
 
-- App 開系統登入 → 回 App 有 snapshot  
-- 無本機後端、無 backend 資源  
-- Face ID 鎖（有硬體時）  
+- [ ] App 開系統登入 → 回 App 有 snapshot  
+- [ ] 無本機後端、無 backend 資源  
+- [ ] Face ID 鎖（有硬體時）  
