@@ -12,6 +12,8 @@ import ModalHost from './components/ModalHost';
 import PageTransition from './components/PageTransition';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useLedger } from './hooks/useLedger';
+import { parseAuthCallbackUrl, setAuthToken, takeOAuthState } from './authToken';
+import { isCloudShell } from './cloudShell';
 import CashPage from './pages/CashPage';
 import LiabilitiesPage from './pages/LiabilitiesPage';
 import OverviewPage from './pages/OverviewPage';
@@ -90,6 +92,48 @@ export default function App() {
   // 回來就會跳回「類別」，而使用者剛剛才選了「券商」。它沒有存進 localStorage
   // （那是刻意的，重開 App 回到預設就好），但同一次使用中要記得住。
   const [donutMode, setDonutMode] = useState<'class' | 'holding' | 'broker'>('class');
+
+  // 原生殼 deep link：mywallet://auth/callback?token=…&state=…
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void (async () => {
+      if (!(await isCloudShell())) return;
+      // 冷啟若已有 token：可走 Face ID（無硬體則放行）
+      const { getAuthToken } = await import('./authToken');
+      if (getAuthToken()) {
+        const { unlockWithBiometric } = await import('./nativeExtras');
+        const ok = await unlockWithBiometric();
+        if (!ok) {
+          const { clearAuthToken } = await import('./authToken');
+          clearAuthToken();
+          setNeedLogin(true);
+          return;
+        }
+      }
+      try {
+        const { onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
+        unlisten = await onOpenUrl((urls) => {
+          for (const url of urls) {
+            const parsed = parseAuthCallbackUrl(url);
+            if (!parsed) continue;
+            const expected = takeOAuthState();
+            if (expected != null && parsed.state !== expected) {
+              setError('登入狀態不符，請再試一次');
+              continue;
+            }
+            setAuthToken(parsed.token);
+            setNeedLogin(false);
+            void pull(true);
+          }
+        });
+      } catch {
+        // 非 iOS 建置或 plugin 未裝
+      }
+    })();
+    return () => {
+      unlisten?.();
+    };
+  }, [pull]);
 
   // 首次載入 + 依後端設定的秒數輪詢
   useEffect(() => {

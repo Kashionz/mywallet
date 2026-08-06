@@ -3,30 +3,61 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+
+#[cfg(desktop)]
+use tauri::menu::{Menu, MenuItem};
+#[cfg(desktop)]
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+#[cfg(desktop)]
 use tauri_plugin_autostart::ManagerExt;
 
 const BACKEND_PORT: u16 = 8756;
 
-/// 保存後端行程，App 結束時一併關閉
+#[cfg(target_os = "ios")]
+const CLOUD_URL_DEFAULT: &str = "https://wallet.kashionzarchive.com";
+
+/// 保存後端行程，App 結束時一併關閉（桌面）。iOS 不 spawn Python。
 struct BackendProcess(Mutex<Option<Child>>);
 
 /// 使用者是否真的要結束（而不是只把視窗收到系統匣）
 struct Quitting(Mutex<bool>);
 
-/// 前端用來取得後端位址
+/// 前端用來取得 API 根。
+/// - 桌面：本機後端
+/// - iOS：雲端 HTTPS（原生殼是雲端客戶端，不能跑 Python）
 #[tauri::command]
 fn backend_base_url() -> String {
-    format!("http://127.0.0.1:{BACKEND_PORT}")
+    #[cfg(target_os = "ios")]
+    {
+        return std::env::var("MYWALLET_CLOUD_URL").unwrap_or_else(|_| CLOUD_URL_DEFAULT.into());
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        format!("http://127.0.0.1:{BACKEND_PORT}")
+    }
 }
 
+/// `local` = 本機後端；`cloud` = 只打雲端（iOS 殼）。
+#[tauri::command]
+fn app_mode() -> &'static str {
+    #[cfg(target_os = "ios")]
+    {
+        return "cloud";
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        "local"
+    }
+}
+
+#[cfg(desktop)]
 #[tauri::command]
 fn autostart_enabled(app: AppHandle) -> bool {
     app.autolaunch().is_enabled().unwrap_or(false)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
     let manager = app.autolaunch();
@@ -37,6 +68,18 @@ fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
     };
     result.map_err(|e| e.to_string())?;
     Ok(manager.is_enabled().unwrap_or(enabled))
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+fn autostart_enabled(_app: AppHandle) -> bool {
+    false
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+fn set_autostart(_app: AppHandle, _enabled: bool) -> Result<bool, String> {
+    Err("此平台不支援開機啟動".into())
 }
 
 fn show_main_window(app: &AppHandle) {
@@ -325,7 +368,8 @@ fn spawn_backend(app: &tauri::AppHandle) -> Option<Child> {
     }
 }
 
-/// 建立系統匣圖示與選單
+/// 建立系統匣圖示與選單（僅桌面）
+#[cfg(desktop)]
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "顯示視窗", true, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "refresh", "立即更新", true, None::<&str>)?;
@@ -369,36 +413,65 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_window_state::Builder::default().build())
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
-        ))
+    let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_opener::init());
+
+    #[cfg(desktop)]
+    {
+        builder = builder
+            .plugin(tauri_plugin_window_state::Builder::default().build())
+            .plugin(tauri_plugin_autostart::init(
+                tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+                None,
+            ));
+    }
+
+    #[cfg(target_os = "ios")]
+    {
+        builder = builder
+            .plugin(tauri_plugin_haptics::init())
+            .plugin(tauri_plugin_notification::init())
+            .plugin(tauri_plugin_biometric::init());
+    }
+
+    builder
         .manage(BackendProcess(Mutex::new(None)))
         .manage(Quitting(Mutex::new(false)))
         .invoke_handler(tauri::generate_handler![
             backend_base_url,
+            app_mode,
             autostart_enabled,
             set_autostart
         ])
         .setup(|app| {
             let handle = app.handle().clone();
 
-            let child = spawn_backend(&handle);
-            if let Some(c) = child {
-                let state = app.state::<BackendProcess>();
-                *state.0.lock().unwrap() = Some(c);
+            // iOS 是雲端客戶端：不 spawn Python、不掛系統匣
+            #[cfg(desktop)]
+            {
+                let child = spawn_backend(&handle);
+                if let Some(c) = child {
+                    let state = app.state::<BackendProcess>();
+                    *state.0.lock().unwrap() = Some(c);
+                }
+
+                if let Err(e) = setup_tray(&handle) {
+                    eprintln!("[mywallet] 系統匣建立失敗：{e}");
+                }
             }
 
-            if let Err(e) = setup_tray(&handle) {
-                eprintln!("[mywallet] 系統匣建立失敗：{e}");
+            #[cfg(target_os = "ios")]
+            {
+                println!("[mywallet] iOS cloud shell → {}", backend_base_url());
             }
 
+            let _ = handle;
             Ok(())
         })
         .on_window_event(|window, event| {
-            // 按右上角的 X 只收到系統匣，真正結束要走系統匣選單的「結束」
+            // 桌面：按右上角的 X 只收到系統匣
+            #[cfg(desktop)]
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let quitting = *app.state::<Quitting>().0.lock().unwrap();
@@ -407,13 +480,13 @@ pub fn run() {
                     let _ = window.hide();
                 }
             }
+            let _ = (window, event);
         })
         .build(tauri::generate_context!())
         .expect("Tauri 初始化失敗")
         .run(|app_handle, event| {
             if let RunEvent::Exit = event {
                 let state = app_handle.state::<BackendProcess>();
-                // 先把 child 取出來，讓 MutexGuard 在這一行結束時就釋放
                 let child = state.0.lock().unwrap().take();
                 if let Some(mut c) = child {
                     kill_tree(c.id());

@@ -1,17 +1,58 @@
+import { useState } from 'react';
 import { motion } from 'motion/react';
-import { LOGIN_URL } from '../api';
+import { loginUrl } from '../api';
+import { saveOAuthState } from '../authToken';
+import { isCloudShell } from '../cloudShell';
 import { fadeScale, springSoft, tapPress } from '../motion';
 
 /**
- * 瀏覽器版的登入畫面。
+ * 瀏覽器版／原生雲端殼的登入畫面。
  *
  * 只有雲端會走到這裡 —— 桌面版直連本機後端，沒有身分這回事。
  *
  * 刻意**不做自動轉址**：401 立刻跳走的話，只要雲端哪裡出錯（例如白名單設錯、
  * OAuth 設定壞掉）就會變成「登入 → 回來 → 又 401 → 再登入」的無窮迴圈，而且
  * 使用者看不到任何訊息。這裡停下來、講一句話、給一顆按鈕。
+ *
+ * 原生殼：Google 擋 WKWebView OAuth，改開系統瀏覽器走 `/auth/mobile/login`，
+ * 完成後 deep link 回 App（App.tsx 接 callback）。
  */
 export default function LoginScreen() {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const startLogin = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const cloud = await isCloudShell();
+      if (cloud) {
+        const state =
+          typeof crypto !== 'undefined' && 'randomUUID' in crypto
+            ? crypto.randomUUID()
+            : `s-${Date.now()}`;
+        saveOAuthState(state);
+        const base = await loginUrl();
+        const url = `${base}?state=${encodeURIComponent(state)}`;
+        // 優先用系統瀏覽器；失敗再同窗導向
+        try {
+          const { openUrl } = await import('@tauri-apps/plugin-opener');
+          // 系統瀏覽器完成 OAuth（WKWebView 會被 Google 擋）
+          await openUrl(url);
+          setBusy(false);
+          return;
+        } catch {
+          window.location.href = url;
+          return;
+        }
+      }
+      window.location.href = await loginUrl();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '無法開始登入');
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="login-screen">
       <motion.div
@@ -38,14 +79,18 @@ export default function LoginScreen() {
         <h1>MyWallet</h1>
         <p className="sub">用 Google 帳號登入以查看資產配置。</p>
 
-        <motion.a
+        <motion.button
+          type="button"
           className="btn primary login-btn"
-          href={LOGIN_URL}
+          disabled={busy}
+          onClick={() => void startLogin()}
           whileHover={{ scale: 1.04 }}
           whileTap={tapPress}
         >
-          使用 Google 登入
-        </motion.a>
+          {busy ? '開啟登入…' : '使用 Google 登入'}
+        </motion.button>
+
+        {err && <p className="login-note" style={{ color: 'var(--warn)' }}>{err}</p>}
 
         <p className="login-note">
           只有白名單內的帳號能登入，其他帳號不會在資料庫留下任何紀錄。

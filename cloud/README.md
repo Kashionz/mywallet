@@ -45,6 +45,10 @@ curl https://<你的網域>/api/health     # {"ok":true,...,"schemaVersion":N}
 |---|---|
 | 已授權的 JavaScript 來源 | `https://wallet.kashionzarchive.com` |
 | 已授權的重新導向 URI | `https://wallet.kashionzarchive.com/auth/callback` |
+| 已授權的重新導向 URI（iOS 殼） | `https://wallet.kashionzarchive.com/auth/mobile/callback` |
+
+第二條 URI 給原生殼的 mobile OAuth（系統瀏覽器 → deep link `mywallet://auth/callback`）。  
+只做瀏覽器版可以不登記，但一裝 iOS App 就會 400。
 
 同意畫面設成「外部」但**發布狀態留在「測試中」**，並把自己的 Google 帳號加進測試使用者。
 這樣就算白名單哪天出包，Google 那一關也還擋著 —— 兩道鎖比一道好。
@@ -179,9 +183,11 @@ uvicorn app.main:app --reload --port 8080
 |---|---|---|
 | GET | `/api/health` | 服務活著嗎 |
 | GET | `/api/health/db` | 資料庫連得上嗎 |
-| GET | `/auth/login` | 導去 Google |
-| GET | `/auth/callback` | Google 回呼，驗白名單後發 session |
-| POST | `/auth/logout` | 清除 session |
+| GET | `/auth/login` | 導去 Google（瀏覽器 cookie） |
+| GET | `/auth/callback` | Google 回呼，驗白名單後發 session cookie |
+| GET | `/auth/mobile/login` | 原生殼 OAuth 起點（`?state=`） |
+| GET | `/auth/mobile/callback` | 簽發 bearer，303 → `mywallet://auth/callback` |
+| POST | `/auth/logout` | 清除 cookie；若有 Bearer 則撤銷 |
 | GET | `/api/me` | 目前登入者（未登入回 401） |
 | GET | `/api/snapshot` | 與本機形狀相同，多 `version` / `freshness` / `capabilities`（`edit: true`） |
 | GET | `/api/history?days=` | 對齊本機 `history.load()` |

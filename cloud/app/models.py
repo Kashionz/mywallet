@@ -44,6 +44,28 @@ class User(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
 
+class SessionToken(Base):
+    """Mobile / 原生殼用的 opaque bearer。
+
+    明文只在 deep link 出現一次；表裡只存 sha256。
+    與 agent token（環境變數 AGENT_TOKEN_HASH）完全分開 —— agent 不能當使用者 session。
+    """
+
+    __tablename__ = "session_token"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = mapped_column(sa.Text, unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    label: Mapped[str] = mapped_column(sa.Text, nullable=False, default="mobile")
+
+
 class Portfolio(Base):
     """每個使用者一列，放整份持倉的目標比例與版本號。
 

@@ -139,9 +139,23 @@ async def callback(request: Request, session: AsyncSession = Depends(db.get_sess
     return RedirectResponse(get_settings().origin + "/", status_code=303)
 
 
+@app.get("/auth/mobile/login")
+async def mobile_login(request: Request):
+    """原生殼：系統瀏覽器走這條，避免 WKWebView 被 Google 擋。"""
+    return await auth.start_mobile_login(request)
+
+
+@app.get("/auth/mobile/callback")
+async def mobile_callback(request: Request, session: AsyncSession = Depends(db.get_session)):
+    """OAuth 成功後 303 到 mywallet://auth/callback?token=…&state=…"""
+    return await auth.finish_mobile_login(request, session)
+
+
 @app.post("/auth/logout")
-async def logout(request: Request) -> dict[str, Any]:
-    auth.forget(request)
+async def logout(
+    request: Request, session: AsyncSession = Depends(db.get_session)
+) -> dict[str, Any]:
+    await auth.logout(request, session)
     return {"ok": True}
 
 

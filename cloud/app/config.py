@@ -87,6 +87,19 @@ class Settings:
         return f"{self.origin}/auth/callback"
 
     @property
+    def mobile_redirect_uri(self) -> str:
+        """原生殼 OAuth 回呼（系統瀏覽器 → 雲端 → deep link）。
+
+        必須在 Google Cloud Console 登記，與 cookie 路徑的 redirect_uri 分開。
+        """
+        return f"{self.origin}/auth/mobile/callback"
+
+    @property
+    def mobile_deep_link_scheme(self) -> str:
+        """App 自訂 URL scheme。可用環境變數覆寫，預設 mywallet。"""
+        return _env("MOBILE_DEEP_LINK_SCHEME", "mywallet") or "mywallet"
+
+    @property
     def normalized_database_url(self) -> str:
         """把常見的 Postgres URL 轉成 SQLAlchemy 的 async 驅動格式。
 

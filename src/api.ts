@@ -19,26 +19,22 @@ import type {
   DividendPreview,
   DividendsResponse,
 } from './types';
+import { clearAuthToken, getAuthToken } from './authToken';
+import { isCloudShell } from './cloudShell';
 
 const FALLBACK_BASE = 'http://127.0.0.1:8756';
 
 let basePromise: Promise<string> | null = null;
 
 /**
- * 後端位址。**只有兩種模式，沒有第三種。**
+ * 後端位址。
  *
- * - 桌面版（Tauri）→ 本機後端。連不上就報錯，**不會退到雲端**。
- * - 瀏覽器版 → 同源的雲端服務（空字串）。`dist/` 由雲端容器自己掛在 `/`。
+ * - 桌面 Tauri（local）→ 本機 `127.0.0.1:8756`。連不上就報錯，**不會退到雲端**。
+ * - iOS Tauri（cloud）→ 雲端 HTTPS（`backend_base_url` 在 Rust 端回雲端）。
+ * - 瀏覽器 → 同源空字串（`dist/` 由雲端容器掛在 `/`）。
  *
- * 刻意砍掉「桌面版本機連不上就退雲端」那個中間模式：桌面版的 origin 是
- * `tauri://localhost`，打雲端是跨站，而 session cookie 是 `SameSite=Lax`，
- * 跨站根本不會送出。要讓它成立就得把 cookie 降成 `None`，而 cookie 只有一份
- * —— 瀏覽器版也會一起變弱。等於拿整個服務的 CSRF 防線去換一個 fallback。
- *
- * 而那個 fallback 換到的是：本機後端掛掉時 agent 也掛了，雲端那份就是同一台
- * 電腦幾分鐘前的舊快照，而使用者人就坐在那台電腦前面。價值接近零。
- *
- * 同源之後 CORS 可以整個關掉，也不需要 VITE_CLOUD_BASE 這個建置期設定。
+ * 桌面版刻意不做「本機掛了就打雲端」：cookie 是 SameSite=Lax，跨站送不出；
+ * 要放寬 cookie 會連累瀏覽器版 CSRF 防線。
  */
 async function resolveBase(): Promise<string> {
   if (!basePromise) {
@@ -46,7 +42,7 @@ async function resolveBase(): Promise<string> {
       try {
         const { invoke } = await import('@tauri-apps/api/core');
         const url = await invoke<string>('backend_base_url');
-        return url || FALLBACK_BASE;
+        return (url || FALLBACK_BASE).replace(/\/$/, '');
       } catch {
         // `npm run dev` 是只跑 Vite、後端自己起的開發模式，仍然指向本機後端。
         // 正式的瀏覽器版才是同源。
@@ -69,6 +65,16 @@ export class AuthError extends ApiError {}
 export class ConflictError extends ApiError {}
 
 export const LOGIN_URL = '/auth/login';
+export const MOBILE_LOGIN_PATH = '/auth/mobile/login';
+
+/** 瀏覽器 cookie 登入；原生殼改走 mobile OAuth + deep link。 */
+export async function loginUrl(): Promise<string> {
+  const base = await resolveBase();
+  if (await isCloudShell()) {
+    return `${base}${MOBILE_LOGIN_PATH}`;
+  }
+  return `${base || ''}${LOGIN_URL}`;
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const base = await resolveBase();
@@ -76,19 +82,31 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // 桌面版打 127.0.0.1 時若 credentials=include，瀏覽器／WebView 會拒絕
   // `Access-Control-Allow-Origin: *`（後端 CORS 設定），整包 fetch 變 TypeError，
   // 畫面上就只看得到「無法連線到後端」—— 其實後端是活的。
+  //
+  // iOS 雲端殼帶 Bearer 打 HTTPS；credentials 對跨站 Bearer 無妨，用 include 亦可。
+  const cloud = await isCloudShell();
   const credentials: RequestCredentials =
-    !base || base.startsWith('/') ? 'include' : 'omit';
+    cloud || !base || base.startsWith('/') ? 'include' : 'omit';
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((init?.headers as Record<string, string>) || {}),
+  };
+  const token = getAuthToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
   let res: Response;
   try {
     res = await fetch(base + path, {
-      headers: { 'Content-Type': 'application/json' },
-      credentials,
       ...init,
+      headers,
+      credentials,
     });
   } catch {
     throw new ApiError('無法連線到後端，請確認後端已啟動');
   }
   if (res.status === 401) {
+    if (token) clearAuthToken();
     throw new AuthError('尚未登入');
   }
   if (!res.ok) {
@@ -125,6 +143,15 @@ export const api = {
   snapshot: () => request<Snapshot>('/api/snapshot'),
   refresh: () => request<Snapshot>('/api/refresh', { method: 'POST' }),
   history: (days = 0) => request<History>(`/api/history?days=${days}`),
+
+  /** 雲端登出：撤銷 Bearer（若有）+ 清 cookie */
+  logout: async () => {
+    try {
+      await request<{ ok: boolean }>('/auth/logout', { method: 'POST' });
+    } finally {
+      clearAuthToken();
+    }
+  },
 
   brokers: () => request<{ suggestions: BrokerOption[] }>('/api/brokers'),
 

@@ -3,5 +3,11 @@
   "identifier": "default",
   "description": "MyWallet 主視窗權限",
   "windows": ["main"],
-  "permissions": ["core:default", "autostart:default", "window-state:default"]
+  "permissions": [
+    "core:default",
+    "autostart:default",
+    "window-state:default",
+    "deep-link:default",
+    "opener:default"
+  ]
 }

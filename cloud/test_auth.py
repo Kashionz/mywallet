@@ -132,6 +132,59 @@ class AuthTest(unittest.TestCase):
         self.client.get("/auth/callback", follow_redirects=False)
         self.assertEqual(self.users().count("owner@example.com"), 1)
 
+    # ── mobile bearer ─────────────────────────────────────────────────
+
+    def test_mobile_login_redirects_to_google(self) -> None:
+        use_google(OWNER)
+        r = self.client.get("/auth/mobile/login?state=abc", follow_redirects=False)
+        self.assertIn(r.status_code, (302, 307))
+        self.assertIn("accounts.google.com", r.headers["location"])
+
+    def test_mobile_callback_issues_bearer_deep_link(self) -> None:
+        use_google(OWNER)
+        self.client.get("/auth/mobile/login?state=client-xyz", follow_redirects=False)
+        r = self.client.get("/auth/mobile/callback", follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        loc = r.headers["location"]
+        self.assertTrue(loc.startswith("mywallet://auth/callback?"), loc)
+        self.assertIn("token=", loc)
+        self.assertIn("state=client-xyz", loc)
+
+        # 從 deep link 抽出 token
+        from urllib.parse import parse_qs, urlparse
+
+        qs = parse_qs(urlparse(loc).query)
+        token = qs["token"][0]
+        me = self.client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(me.status_code, 200)
+        self.assertEqual(me.json()["email"], "owner@example.com")
+
+    def test_mobile_stranger_rejected_no_token(self) -> None:
+        use_google(STRANGER)
+        self.client.get("/auth/mobile/login?state=x", follow_redirects=False)
+        r = self.client.get("/auth/mobile/callback", follow_redirects=False)
+        self.assertEqual(r.status_code, 403)
+        self.assertNotIn("someone.else@example.com", self.users())
+
+    def test_bearer_logout_revokes_token(self) -> None:
+        use_google(OWNER)
+        self.client.get("/auth/mobile/login?state=s", follow_redirects=False)
+        loc = self.client.get("/auth/mobile/callback", follow_redirects=False).headers["location"]
+        from urllib.parse import parse_qs, urlparse
+
+        token = parse_qs(urlparse(loc).query)["token"][0]
+        headers = {"Authorization": f"Bearer {token}"}
+        self.assertEqual(self.client.get("/api/me", headers=headers).status_code, 200)
+        self.assertTrue(self.client.post("/auth/logout", headers=headers).json()["ok"])
+        self.assertEqual(self.client.get("/api/me", headers=headers).status_code, 401)
+
+    def test_agent_bearer_cannot_be_user_session(self) -> None:
+        """agent token 與 session bearer 分家：agent 的 hash 不在 session_token 表。"""
+        from _testenv import AGENT_TOKEN
+
+        r = self.client.get("/api/me", headers={"Authorization": f"Bearer {AGENT_TOKEN}"})
+        self.assertEqual(r.status_code, 401)
+
 
 class ConfigTest(unittest.TestCase):
     def test_postgres_url_is_normalized_for_asyncpg(self) -> None:
