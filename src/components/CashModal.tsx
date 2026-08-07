@@ -69,8 +69,9 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
       {err && <div className="notice err">{err}</div>}
 
       <div className="field">
-        <label>帳戶名稱</label>
+        <label htmlFor="cash-institution">帳戶名稱</label>
         <input
+          id="cash-institution"
           value={institution}
           onChange={(e) => setInstitution(e.target.value)}
           placeholder="例如 國泰、中信、臺銀"
@@ -80,8 +81,8 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
 
       <div className="field-row">
         <div className="field">
-          <label>幣別</label>
-          <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+          <label htmlFor="cash-currency">幣別</label>
+          <select id="cash-currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
             {CURRENCIES.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -90,14 +91,14 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
           </select>
         </div>
         <div className="field">
-          <label>餘額</label>
-          <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
+          <label htmlFor="cash-amount">餘額</label>
+          <input id="cash-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
         </div>
       </div>
 
       <div className="field">
-        <label>備註（選填）</label>
-        <input value={note} onChange={(e) => setNote(e.target.value)} />
+        <label htmlFor="cash-note">備註（選填）</label>
+        <input id="cash-note" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
 
       {currency !== 'TWD' && (

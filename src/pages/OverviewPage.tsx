@@ -7,8 +7,8 @@ import SummaryCards from '../components/SummaryCards';
 import type { PageProps } from './types';
 
 interface Props extends PageProps {
-  /** 每抓到一份新快照就換一次，用來讓走勢圖重新載入 */
-  updatedAt: number;
+  /** 報價或歷史資料有意義地變化時才更新，避免每次輪詢都重抓走勢 */
+  historyRevision: string;
   /** 圓環檢視。狀態放在 App —— 切到別頁再回來要記得住 */
   mode: 'class' | 'holding' | 'broker';
   onMode: (mode: 'class' | 'holding' | 'broker') => void;
@@ -20,7 +20,7 @@ export default function OverviewPage({
   canEdit,
   open,
   goto,
-  updatedAt,
+  historyRevision,
   mode,
   onMode: setMode,
 }: Props) {
@@ -43,13 +43,28 @@ export default function OverviewPage({
             <h2>資產配置</h2>
             <span className="grow" />
             <div className="seg-toggle">
-              <button className={mode === 'class' ? 'on' : ''} onClick={() => setMode('class')}>
+              <button
+                type="button"
+                className={mode === 'class' ? 'on' : ''}
+                aria-pressed={mode === 'class'}
+                onClick={() => setMode('class')}
+              >
                 類別
               </button>
-              <button className={mode === 'holding' ? 'on' : ''} onClick={() => setMode('holding')}>
+              <button
+                type="button"
+                className={mode === 'holding' ? 'on' : ''}
+                aria-pressed={mode === 'holding'}
+                onClick={() => setMode('holding')}
+              >
                 個別
               </button>
-              <button className={mode === 'broker' ? 'on' : ''} onClick={() => setMode('broker')}>
+              <button
+                type="button"
+                className={mode === 'broker' ? 'on' : ''}
+                aria-pressed={mode === 'broker'}
+                onClick={() => setMode('broker')}
+              >
                 券商
               </button>
             </div>
@@ -57,7 +72,7 @@ export default function OverviewPage({
           <AllocationDonut slices={slices} total={totals?.total ?? 0} />
         </MotionPanel>
 
-        <HistoryChart version={Math.floor(updatedAt)} compact />
+        <HistoryChart revision={historyRevision} compact />
       </div>
 
       <div className="grid-2 even">

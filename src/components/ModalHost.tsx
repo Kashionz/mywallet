@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { api } from '../api';
 import { money } from '../format';
 import type { Ledger } from '../hooks/useLedger';
@@ -11,18 +12,19 @@ import type {
   Snapshot,
   TradesResponse,
 } from '../types';
-import CashModal from './CashModal';
-import ConfirmDialog from './ConfirmDialog';
-import DividendClaimModal from './DividendClaimModal';
-import DividendRewardModal from './DividendRewardModal';
-import FxModal from './FxModal';
-import LiabilityModal from './LiabilityModal';
-import RepaymentModal from './RepaymentModal';
-import SettingsModal from './SettingsModal';
-import StockModal from './StockModal';
-import SyncModal from './SyncModal';
-import TargetsModal from './TargetsModal';
-import TradeModal from './TradeModal';
+
+const CashModal = lazy(() => import('./CashModal'));
+const ConfirmDialog = lazy(() => import('./ConfirmDialog'));
+const DividendClaimModal = lazy(() => import('./DividendClaimModal'));
+const DividendRewardModal = lazy(() => import('./DividendRewardModal'));
+const FxModal = lazy(() => import('./FxModal'));
+const LiabilityModal = lazy(() => import('./LiabilityModal'));
+const RepaymentModal = lazy(() => import('./RepaymentModal'));
+const SettingsModal = lazy(() => import('./SettingsModal'));
+const StockModal = lazy(() => import('./StockModal'));
+const SyncModal = lazy(() => import('./SyncModal'));
+const TargetsModal = lazy(() => import('./TargetsModal'));
+const TradeModal = lazy(() => import('./TradeModal'));
 
 interface Props {
   modal: Pending;
@@ -70,7 +72,8 @@ export default function ModalHost({
       : undefined;
 
   return (
-    <>
+    <Suspense fallback={<div className="modal-loading">載入視窗中…</div>}>
+      <>
       {modal.kind === 'stock' && (
         <StockModal
           row={modal.row}
@@ -327,6 +330,7 @@ export default function ModalHost({
           }}
         />
       )}
-    </>
+      </>
+    </Suspense>
   );
 }

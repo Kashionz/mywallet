@@ -15,7 +15,7 @@ interface Props {
 }
 
 export default function AllocationDonut({ slices, total }: Props) {
-  const { focus, bind } = usePointerFocus<string>();
+  const { focus, setFocus, clear, bind } = usePointerFocus<string>();
 
   const visible = useMemo(() => slices.filter((s) => s.value > 0), [slices]);
 
@@ -79,6 +79,18 @@ export default function AllocationDonut({ slices, total }: Props) {
                 onMouseEnter={ptr.onMouseEnter}
                 onMouseLeave={ptr.onMouseLeave}
                 onClick={ptr.onClick}
+                tabIndex={0}
+                role="button"
+                aria-label={`${visible[i]?.label ?? a.key} ${pct(visible[i]?.percent ?? 0)}`}
+                aria-pressed={focus === a.key}
+                onFocus={() => setFocus(a.key)}
+                onBlur={clear}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    ptr.onClick();
+                  }
+                }}
               />
             );
           })}
@@ -96,13 +108,18 @@ export default function AllocationDonut({ slices, total }: Props) {
         {visible.map((s, i) => {
           const ptr = bind(s.key);
           return (
-            <motion.div
+            <motion.button
               key={s.key}
+              type="button"
               className="legend-row"
               data-focus={focus === s.key || undefined}
+              aria-label={`${s.label} ${pct(s.percent)}`}
+              aria-pressed={focus === s.key}
               onMouseEnter={ptr.onMouseEnter}
               onMouseLeave={ptr.onMouseLeave}
               onClick={ptr.onClick}
+              onFocus={() => setFocus(s.key)}
+              onBlur={clear}
               initial={{ opacity: 0, x: 8 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ ...listTween, delay: staggerDelay(i, 0.04, 0.3) }}
@@ -111,7 +128,7 @@ export default function AllocationDonut({ slices, total }: Props) {
               <span className="name">{s.label}</span>
               <span className="amt">{money(s.value)}</span>
               <span className="pc">{s.percent.toFixed(1)}%</span>
-            </motion.div>
+            </motion.button>
           );
         })}
         {visible.length === 0 && <div className="empty">尚無資料</div>}

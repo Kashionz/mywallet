@@ -88,8 +88,8 @@ export default function DividendClaimModal({ reward, cash, onClose, onClaim }: P
       </div>
 
       <div className="field">
-        <label>入帳現金帳戶</label>
-        <select value={cashId} onChange={(e) => setCashId(e.target.value)}>
+        <label htmlFor="dividend-claim-cash">入帳現金帳戶</label>
+        <select id="dividend-claim-cash" value={cashId} onChange={(e) => setCashId(e.target.value)}>
           <option value="">請選擇台幣帳戶</option>
           {twdCash.map((c) => (
             <option key={c.id} value={c.id}>

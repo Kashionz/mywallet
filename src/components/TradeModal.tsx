@@ -9,7 +9,8 @@ import Modal from './Modal';
 /**
  * 記一筆交易（或編輯既有紀錄）。
  *
- * - **賣出一定要指定批次。** 新增多批時可同時勾選多個成本不同的 lot。
+ * - **股數一律填總股數**（例如 7335），不再拆張／零股；整張可用快捷鈕。
+ * - **賣出一定要指定批次。** 新增多批時可同時填多個成本不同的 lot。
  * - **費用試算走後端。** 跨批時費稅依股數比例拆到各流水列。
  * - **可選台幣現金帳戶。** 有選才加減 net。
  * - **編輯**仍是單批；跨批是新記帳才有。
@@ -24,8 +25,6 @@ interface Props {
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
 
-type LotAlloc = { sheets: string; odd: string };
-
 const today = (): string => {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -37,8 +36,11 @@ const num = (v: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const lotShares = (a: LotAlloc | undefined): number =>
-  num(a?.sheets ?? '0') * 1000 + num(a?.odd ?? '0');
+/** 顯示在輸入框旁：與 sheetLabel 一致的人話 */
+const sharesHint = (shares: number): string => {
+  if (shares <= 0) return '';
+  return sheetLabel(shares);
+};
 
 export default function TradeModal({ stocks, cash, editing, onClose, onSave }: Props) {
   const brokerLabel = useBrokerLabel();
@@ -48,13 +50,10 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
   const [name, setName] = useState(editing?.name || '');
   const [market, setMarket] = useState('TSE');
   const [lotId, setLotId] = useState(editing?.lotId || '');
-  /** 跨批賣出：lotId → 張數／零股。新記賣出用；編輯仍走 lotId + sheets/odd */
-  const [alloc, setAlloc] = useState<Record<string, LotAlloc>>({});
-  const [sheets, setSheets] = useState(() =>
-    editing ? String(Math.floor(editing.shares / 1000)) : '1',
-  );
-  const [odd, setOdd] = useState(() =>
-    editing ? String(Math.round(editing.shares % 1000)) : '0',
+  /** 跨批賣出：lotId → 股數字串。新記賣出用；編輯仍走 lotId + sharesText */
+  const [alloc, setAlloc] = useState<Record<string, string>>({});
+  const [sharesText, setSharesText] = useState(() =>
+    editing ? String(Math.round(editing.shares)) : '1000',
   );
   const [priceText, setPriceText] = useState(editing ? String(editing.price) : '');
   const [broker, setBroker] = useState(editing?.broker || '');
@@ -94,14 +93,18 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
     return lots
       .map((l) => {
         const id = l.id ?? '';
-        return { lotId: id, shares: lotShares(alloc[id]), lot: l };
+        return { lotId: id, shares: num(alloc[id] ?? '0'), lot: l };
       })
       .filter((x) => x.lotId && x.shares > 0);
   }, [multiSell, lots, alloc]);
 
+  /** 單一股數欄位上的數字（加減張、快捷、disabled 都以它為準） */
+  const typedShares = num(sharesText);
+
+  /** 送出／試算用的總股數：跨批賣出加總各批，其餘用輸入框 */
   const shares = multiSell
     ? activeAllocs.reduce((s, a) => s + a.shares, 0)
-    : num(sheets) * 1000 + num(odd);
+    : typedShares;
 
   const singleLot = lots.find((l) => l.id === lotId) ?? null;
 
@@ -118,51 +121,52 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
       setLotId(id);
       setBroker(only.broker ?? '');
       if (multiSell && id) {
-        setAlloc({
-          [id]: {
-            sheets: String(Math.floor(only.shares / 1000)),
-            odd: String(Math.round(only.shares % 1000)),
-          },
-        });
+        setAlloc({ [id]: String(Math.round(only.shares)) });
       }
     }
   };
 
-  const setLotAlloc = (id: string, patch: Partial<LotAlloc>) => {
-    setAlloc((prev) => {
-      const cur = prev[id] ?? { sheets: '0', odd: '0' };
-      return { ...prev, [id]: { ...cur, ...patch } };
-    });
+  const setLotShares = (id: string, value: string) => {
+    setAlloc((prev) => ({ ...prev, [id]: value }));
   };
 
   const fillLot = (l: Lot) => {
     const id = l.id ?? '';
     if (!id) return;
-    setLotAlloc(id, {
-      sheets: String(Math.floor(l.shares / 1000)),
-      odd: String(Math.round(l.shares % 1000)),
-    });
+    setLotShares(id, String(Math.round(l.shares)));
     setBroker(l.broker ?? '');
   };
 
   const fillAllLots = () => {
-    const next: Record<string, LotAlloc> = {};
+    const next: Record<string, string> = {};
     for (const l of lots) {
       const id = l.id ?? '';
       if (!id) continue;
-      next[id] = {
-        sheets: String(Math.floor(l.shares / 1000)),
-        odd: String(Math.round(l.shares % 1000)),
-      };
+      next[id] = String(Math.round(l.shares));
     }
     setAlloc(next);
   };
 
   const fillSingleLotAll = () => {
     if (!singleLot) return;
-    setSheets(String(Math.floor(singleLot.shares / 1000)));
-    setOdd(String(Math.round(singleLot.shares % 1000)));
+    setSharesText(String(Math.round(singleLot.shares)));
   };
+
+  /** 加減整張（1 張 = 1000 股），不低於 0；一律依輸入框，不吃跨批合計 */
+  const addSheets = (delta: number) => {
+    setSharesText(String(Math.max(0, typedShares + delta * 1000)));
+  };
+
+  /** 直接設成 N 張 */
+  const setSheets = (n: number) => {
+    setSharesText(String(Math.max(0, Math.round(n) * 1000)));
+  };
+
+  const exactSheets =
+    typedShares > 0 && typedShares % 1000 === 0 ? typedShares / 1000 : null;
+  const PRESET_SHEETS = [1, 5, 10] as const;
+  /** 已是 0 就不能再減；有股數（含不到一張）都可按，按了至少扣到 0 */
+  const canMinusSheet = typedShares > 0;
 
   const previewBody = useMemo((): Record<string, unknown> | null => {
     if (!symbol.trim() || shares <= 0 || num(priceText) <= 0) return null;
@@ -265,6 +269,8 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
   };
 
   const sell = side === 'sell';
+  // 單一欄位旁的提示看輸入框；跨批有 stock 時用合計（該 UI 不會畫這行 label）
+  const sharesLabel = sharesHint(multiSell && stock ? shares : typedShares);
 
   return (
     <Modal
@@ -302,8 +308,10 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
 
       <div className="field-row">
         <div className="field">
-          <label>買賣別</label>
-          <div className="seg-toggle trade-side-toggle">
+          <div id="trade-side-label" className="field-label">
+            買賣別
+          </div>
+          <div className="seg-toggle trade-side-toggle" role="group" aria-labelledby="trade-side-label">
             <button
               type="button"
               className={sell ? 'on down' : ''}
@@ -329,15 +337,15 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
           </div>
         </div>
         <div className="field">
-          <label>交易日期</label>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <label htmlFor="trade-date">交易日期</label>
+          <input id="trade-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
       </div>
 
       {sell ? (
         <div className="field">
-          <label>賣出哪一檔</label>
-          <select value={symbol} onChange={(e) => pickSymbol(e.target.value)}>
+          <label htmlFor="trade-sell-symbol">賣出哪一檔</label>
+          <select id="trade-sell-symbol" value={symbol} onChange={(e) => pickSymbol(e.target.value)}>
             <option value="">請選擇</option>
             {stocks.map((s) => (
               <option key={s.id} value={s.symbol}>
@@ -349,8 +357,9 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
       ) : (
         <div className="field-row">
           <div className="field">
-            <label>股票代碼</label>
+            <label htmlFor="trade-symbol">股票代碼</label>
             <input
+              id="trade-symbol"
               value={symbol}
               onChange={(e) => setSymbol(e.target.value)}
               placeholder="例如 2330"
@@ -358,8 +367,8 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
             />
           </div>
           <div className="field">
-            <label>名稱（新代碼才需要，留空會用 API 名稱）</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
+            <label htmlFor="trade-name">名稱（新代碼才需要，留空會用 API 名稱）</label>
+            <input id="trade-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
           </div>
         </div>
       )}
@@ -367,7 +376,7 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
       {/* 新記賣出：多批配置；編輯仍單選 */}
       {multiSell && stock && (
         <div className="field">
-          <label>
+          <div id="trade-lot-label" className="field-label">
             從哪些批次賣出
             {lots.length > 1 && (
               <button
@@ -379,52 +388,35 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
                 全部賣光
               </button>
             )}
-          </label>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+          </div>
+          <div className="trade-lot-list" aria-labelledby="trade-lot-label">
             {lots.map((l) => {
               const id = l.id ?? '';
-              const a = alloc[id] ?? { sheets: '0', odd: '0' };
-              const want = lotShares(a);
+              const raw = alloc[id] ?? '';
+              const want = num(raw);
               const over = want > l.shares + 1e-6;
               return (
                 <div
                   key={id}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr auto auto auto',
-                    gap: 8,
-                    alignItems: 'center',
-                    padding: '8px 10px',
-                    borderRadius: 8,
-                    background: 'var(--surface-2, rgba(0,0,0,0.04))',
-                    border: over ? '1px solid var(--down)' : '1px solid transparent',
-                  }}
+                  className={`trade-lot-row${over ? ' over' : ''}`}
                 >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600 }}>
+                  <div className="trade-lot-meta">
+                    <div className="trade-lot-title">
                       成本 {price(l.cost)} · {brokerLabel(l.broker)}
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>
+                    <div className="trade-lot-sub">
                       持有 {sheetLabel(l.shares)}
+                      {want > 0 && !over && ` · 賣 ${sheetLabel(want)}`}
                       {over && ' · 超過持有量'}
                     </div>
                   </div>
-                  <label style={{ fontSize: 11, color: 'var(--ink-3)' }}>
-                    張
+                  <label className="trade-lot-shares">
+                    <span>股數</span>
                     <input
-                      style={{ width: 56, marginLeft: 4 }}
-                      value={a.sheets}
-                      onChange={(e) => setLotAlloc(id, { sheets: e.target.value })}
+                      value={raw}
+                      onChange={(e) => setLotShares(id, e.target.value)}
                       inputMode="numeric"
-                    />
-                  </label>
-                  <label style={{ fontSize: 11, color: 'var(--ink-3)' }}>
-                    零股
-                    <input
-                      style={{ width: 56, marginLeft: 4 }}
-                      value={a.odd}
-                      onChange={(e) => setLotAlloc(id, { odd: e.target.value })}
-                      inputMode="numeric"
+                      placeholder="0"
                     />
                   </label>
                   <button type="button" className="btn ghost" onClick={() => fillLot(l)}>
@@ -445,8 +437,8 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
 
       {sell && isEdit && stock && (
         <div className="field">
-          <label>從哪一批賣出</label>
-          <select value={lotId} onChange={(e) => setLotId(e.target.value)}>
+          <label htmlFor="trade-lot">從哪一批賣出</label>
+          <select id="trade-lot" value={lotId} onChange={(e) => setLotId(e.target.value)}>
             <option value="">請選擇</option>
             {lots.map((l) => (
               <option key={l.id} value={l.id ?? ''}>
@@ -460,8 +452,8 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
       {!sell && (
         <div className="field-row">
           <div className="field">
-            <label>市場</label>
-            <select value={market} onChange={(e) => setMarket(e.target.value)}>
+            <label htmlFor="trade-market">市場</label>
+            <select id="trade-market" value={market} onChange={(e) => setMarket(e.target.value)}>
               <option value="TSE">上市 TSE</option>
               <option value="OTC">上櫃 OTC</option>
               <option value="ESB">興櫃一般板 ESB</option>
@@ -470,8 +462,9 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
             </select>
           </div>
           <div className="field">
-            <label>券商</label>
+            <label htmlFor="trade-broker">券商</label>
             <input
+              id="trade-broker"
               value={broker}
               onChange={(e) => setBroker(e.target.value)}
               placeholder="未指定"
@@ -481,24 +474,72 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
         </div>
       )}
 
-      {/* 買進／編輯賣出：單一股數；新記多批賣出股數已在上面各批填 */}
+      {/* 買進／編輯賣出：單一總股數；新記多批賣出已在各批填 */}
       {(!multiSell || !stock) && (
-        <div className="field-row">
-          <div className="field">
-            <label>張數</label>
-            <input value={sheets} onChange={(e) => setSheets(e.target.value)} inputMode="numeric" />
+        <div className="field">
+          <div className="field-label">
+            股數
+            {sharesLabel ? (
+              <span className="field-inline-hint">（{sharesLabel}）</span>
+            ) : null}
           </div>
-          <div className="field">
-            <label>零股</label>
-            <input value={odd} onChange={(e) => setOdd(e.target.value)} inputMode="numeric" />
+          <div className="trade-share-input-row">
+            <button
+              type="button"
+              className="btn ghost trade-share-step"
+              onClick={() => addSheets(-1)}
+              disabled={!canMinusSheet}
+              title="減 1 張（1000 股）"
+            >
+              −1 張
+            </button>
+            <input
+              id="trade-shares"
+              value={sharesText}
+              onChange={(e) => setSharesText(e.target.value)}
+              inputMode="numeric"
+              placeholder="例如 1000 或 7335"
+              className="trade-share-input"
+            />
+            <button
+              type="button"
+              className="btn ghost trade-share-step"
+              onClick={() => addSheets(1)}
+              title="加 1 張（1000 股）"
+            >
+              +1 張
+            </button>
           </div>
+          <div className="trade-share-tools">
+            <div className="trade-share-presets" role="group" aria-label="常用張數">
+              {PRESET_SHEETS.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={`btn ghost chip${exactSheets === n ? ' on' : ''}`}
+                  onClick={() => setSheets(n)}
+                >
+                  {n} 張
+                </button>
+              ))}
+            </div>
+            {sell && isEdit && singleLot && (
+              <button type="button" className="btn ghost chip" onClick={fillSingleLotAll}>
+                這批全賣（{sheetLabel(singleLot.shares)}）
+              </button>
+            )}
+          </div>
+          <p className="hint" style={{ marginTop: 5 }}>
+            可直接填總股數（如 7335）。左右調整張、下方一鍵設成整張。
+          </p>
         </div>
       )}
 
       <div className="field-row">
         <div className="field">
-          <label>成交價（每股）</label>
+          <label htmlFor="trade-price">成交價（每股）</label>
           <input
+            id="trade-price"
             value={priceText}
             onChange={(e) => setPriceText(e.target.value)}
             inputMode="decimal"
@@ -506,19 +547,20 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
           />
         </div>
         <div className="field">
-          <label>備註</label>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
+          <label htmlFor="trade-note">備註</label>
+          <input id="trade-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
         </div>
       </div>
 
       <div className="field-row">
         <div className="field">
-          <label>手續費（留空自動試算）</label>
-          <input value={feeText} onChange={(e) => setFeeText(e.target.value)} inputMode="decimal" />
+          <label htmlFor="trade-fee">手續費（留空自動試算）</label>
+          <input id="trade-fee" value={feeText} onChange={(e) => setFeeText(e.target.value)} inputMode="decimal" />
         </div>
         <div className="field">
-          <label>{sell ? '交易稅（留空自動試算）' : '交易稅（買進不收）'}</label>
+          <label htmlFor="trade-tax">{sell ? '交易稅（留空自動試算）' : '交易稅（買進不收）'}</label>
           <input
+            id="trade-tax"
             value={taxText}
             onChange={(e) => setTaxText(e.target.value)}
             inputMode="decimal"
@@ -528,8 +570,8 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
       </div>
 
       <div className="field">
-        <label>{sell ? '實收撥入現金帳戶' : '實付從現金帳戶扣款'}</label>
-        <select value={cashId} onChange={(e) => setCashId(e.target.value)}>
+        <label htmlFor="trade-cash">{sell ? '實收撥入現金帳戶' : '實付從現金帳戶扣款'}</label>
+        <select id="trade-cash" value={cashId} onChange={(e) => setCashId(e.target.value)}>
           <option value="">不調整現金（只改持股）</option>
           {twdCash.map((c) => (
             <option key={c.id} value={c.id}>
@@ -549,12 +591,6 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
           </p>
         )}
       </div>
-
-      {sell && isEdit && singleLot && (
-        <button className="btn" style={{ marginBottom: 12 }} onClick={fillSingleLotAll}>
-          這批全部賣出（{sheetLabel(singleLot.shares)}）
-        </button>
-      )}
 
       {pv?.warning && <div className="notice err">{pv.warning}</div>}
 

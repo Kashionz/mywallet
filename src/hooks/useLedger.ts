@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError } from '../api';
+import { ApiError, isAbortError } from '../api';
 
 /**
  * 一本流水帳的載入狀態（交易／換匯／還款／股息）。
@@ -29,7 +29,7 @@ export interface Ledger<T> {
  */
 export function useLedger<T>(
   label: string,
-  fetcher: () => Promise<T>,
+  fetcher: (signal?: AbortSignal) => Promise<T>,
   active: boolean,
 ): Ledger<T> {
   const [data, setData] = useState<T | null>(null);
@@ -40,12 +40,19 @@ export function useLedger<T>(
   // 每次都換一個，effect 就變成無限重跑 —— 用 ref 帶著最新的那份。
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
+  const requestRef = useRef<AbortController | null>(null);
 
   const reload = useCallback(async () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     try {
-      setData(await fetcherRef.current());
+      const next = await fetcherRef.current(controller.signal);
+      if (controller.signal.aborted) return;
+      setData(next);
       setError('');
     } catch (e) {
+      if (controller.signal.aborted || isAbortError(e)) return;
       setData(null);
       const msg = e instanceof ApiError ? e.message : `讀取${label}失敗`;
       // 舊後端還沒載入新路由時會 404。Python 不會熱重載，所以提示「重啟」
@@ -55,11 +62,18 @@ export function useLedger<T>(
           ? `${label} API 不存在。請用 npm run app:fresh 重啟本機後端（舊行程不會載入新路由）。`
           : msg,
       );
+    } finally {
+      if (requestRef.current === controller) requestRef.current = null;
     }
   }, [label]);
 
   useEffect(() => {
-    if (active) void reload();
+    if (active) {
+      void reload();
+    } else {
+      requestRef.current?.abort();
+    }
+    return () => requestRef.current?.abort();
   }, [active, reload]);
 
   return { data, error, notice, setNotice, reload };

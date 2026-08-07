@@ -179,8 +179,15 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
         }
       >
         <div className="field">
-          <label>來源券商</label>
-          <div className="seg-toggle" style={{ width: '100%' }}>
+          <div id="sync-provider-label" className="field-label">
+            來源券商
+          </div>
+          <div
+            className="seg-toggle"
+            style={{ width: '100%' }}
+            role="group"
+            aria-labelledby="sync-provider-label"
+          >
             {PROVIDERS.map((p) => {
               const st = connection?.providers?.[p.code];
               const unavailable = st ? !st.sdk_installed : false;

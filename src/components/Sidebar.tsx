@@ -1,9 +1,10 @@
 import { motion } from 'motion/react';
 import type { Page } from '../types';
-import { money, timeAgo } from '../format';
+import { money } from '../format';
 import { NAV_ITEMS, NavGlyph } from '../navIcons';
 import AnimatedNumber from './AnimatedNumber';
 import { hoverLift, listTween, springSidebar, staggerDelay, tapPress } from '../motion';
+import RelativeTime from './RelativeTime';
 
 /**
  * 左側導覽欄。
@@ -259,7 +260,7 @@ export default function Sidebar({
         </motion.button>
         )}
 
-        <p className="side-stamp">{updatedAt ? `更新於 ${timeAgo(updatedAt)}` : '載入中…'}</p>
+        <RelativeTime timestamp={updatedAt} />
       </div>
     </aside>
   );

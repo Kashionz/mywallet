@@ -148,13 +148,13 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
       {err && <div className="notice err">{err}</div>}
 
       <div className="field">
-        <label>日期</label>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <label htmlFor="fx-date">日期</label>
+        <input id="fx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </div>
 
       <div className="field">
-        <label>轉出帳戶</label>
-        <select value={fromCashId} onChange={(e) => setFromCashId(e.target.value)}>
+        <label htmlFor="fx-from-cash">轉出帳戶</label>
+        <select id="fx-from-cash" value={fromCashId} onChange={(e) => setFromCashId(e.target.value)}>
           <option value="">請選擇</option>
           {cash.map((c) => (
             <option key={c.id} value={c.id} disabled={c.id === toCashId}>
@@ -165,8 +165,8 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
       </div>
 
       <div className="field">
-        <label>轉入帳戶</label>
-        <select value={toCashId} onChange={(e) => setToCashId(e.target.value)}>
+        <label htmlFor="fx-to-cash">轉入帳戶</label>
+        <select id="fx-to-cash" value={toCashId} onChange={(e) => setToCashId(e.target.value)}>
           <option value="">請選擇</option>
           {cash.map((c) => (
             <option key={c.id} value={c.id} disabled={c.id === fromCashId}>
@@ -178,8 +178,9 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
 
       <div className="field-row">
         <div className="field">
-          <label>轉出金額{fromAcc ? `（${fromAcc.currency}）` : ''}</label>
+          <label htmlFor="fx-from-amount">轉出金額{fromAcc ? `（${fromAcc.currency}）` : ''}</label>
           <input
+            id="fx-from-amount"
             value={fromAmount}
             onChange={(e) => setFromAmount(e.target.value)}
             inputMode="decimal"
@@ -187,8 +188,9 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
           />
         </div>
         <div className="field">
-          <label>轉入金額{toAcc ? `（${toAcc.currency}）` : ''}</label>
+          <label htmlFor="fx-to-amount">轉入金額{toAcc ? `（${toAcc.currency}）` : ''}</label>
           <input
+            id="fx-to-amount"
             value={toAmount}
             onChange={(e) => setToAmount(e.target.value)}
             inputMode="decimal"
@@ -204,8 +206,8 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
       )}
 
       <div className="field">
-        <label>備註</label>
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
+        <label htmlFor="fx-note">備註</label>
+        <input id="fx-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
       </div>
 
       {pv?.warning && <div className="notice err">{pv.warning}</div>}

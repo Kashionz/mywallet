@@ -57,10 +57,16 @@ export default function CardRow({
             </svg>
           </button>
         )}
-        <div className="card-row-text" onClick={onToggle} role={onToggle ? 'button' : undefined}>
+        <button
+          type="button"
+          className="card-row-text"
+          onClick={onToggle}
+          aria-expanded={onToggle ? expanded : undefined}
+          disabled={!onToggle}
+        >
           <div className="card-row-title">{title}</div>
           {subtitle && <div className="card-row-sub">{subtitle}</div>}
-        </div>
+        </button>
         <div className="card-row-nums">
           {primary != null && <div className="card-row-primary">{primary}</div>}
           {secondary != null && <div className="card-row-secondary">{secondary}</div>}

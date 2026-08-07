@@ -600,6 +600,18 @@ button {
   font-size: 14px;
 }
 
+.btn.icon svg,
+.settings-nav .ico svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* ---------- 摘要卡 ---------- */
 
 .cards {
@@ -806,6 +818,7 @@ button {
 /* 同一排的面板高度對齊，不然右邊比左邊矮一截會很明顯 */
 .grid-2 > * {
   margin-bottom: 0;
+  min-width: 0;
 }
 
 .grid-2 {
@@ -940,13 +953,25 @@ button {
   align-items: center;
   gap: 9px;
   padding: 7px 9px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
   border-radius: var(--r-sm);
   font-size: 12.5px;
   transition: background 0.15s ease;
 }
 
-.legend-row:hover {
+.legend-row:hover,
+.legend-row:focus-visible {
   background: rgba(255, 255, 255, 0.62);
+}
+
+.legend-row:focus-visible,
+.card-row-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .swatch {
@@ -1026,6 +1051,129 @@ button {
   color: var(--down);
   background: color-mix(in srgb, var(--down) 12%, #fff);
   box-shadow: 0 1px 3px color-mix(in srgb, var(--down) 18%, transparent);
+}
+
+/* 記帳：股數快捷與跨批列 */
+.field-inline-hint {
+  font-weight: 500;
+  color: var(--ink-3);
+  margin-left: 4px;
+}
+
+/* 股數：左右 ±1 張 + 中間輸入 */
+.trade-share-input-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.trade-share-step {
+  font-size: 12.5px;
+  padding: 0 12px;
+  white-space: nowrap;
+  min-height: 36px;
+}
+
+.trade-share-input {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.trade-share-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.trade-share-presets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-2, rgba(0, 0, 0, 0.04));
+}
+
+.trade-share-presets .chip {
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  min-width: 3.2em;
+}
+
+.trade-share-presets .chip.on {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, #fff);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 16%, transparent);
+  font-weight: 600;
+}
+
+.trade-lot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.trade-lot-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2, rgba(0, 0, 0, 0.04));
+  border: 1px solid transparent;
+}
+
+.trade-lot-row.over {
+  border-color: var(--down);
+}
+
+.trade-lot-meta {
+  min-width: 0;
+}
+
+.trade-lot-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.trade-lot-sub {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+
+.trade-lot-shares {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.trade-lot-shares input {
+  width: 88px;
+}
+
+@media (max-width: 520px) {
+  .trade-lot-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .trade-lot-shares {
+    grid-column: 1 / -1;
+  }
+
+  .trade-lot-shares input {
+    width: 100%;
+  }
 }
 
 /* ---------- 表格 ---------- */
@@ -1264,6 +1412,10 @@ button {
 }
 
 tr:hover .row-actions {
+  opacity: 1;
+}
+
+tr:focus-within .row-actions {
   opacity: 1;
 }
 
@@ -2228,7 +2380,8 @@ tr:hover .row-actions {
   margin-bottom: 12px;
 }
 
-.field label {
+.field label,
+.field-label {
   display: block;
   font-size: 11.5px;
   color: var(--ink-3);
@@ -2323,8 +2476,11 @@ select:focus {
 
 .settings-nav .ico {
   width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
-  font-size: 13px;
   opacity: 0.75;
   flex: none;
 }
@@ -3065,6 +3221,12 @@ select:focus {
   flex: 1;
   min-width: 0;
   cursor: inherit;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  font: inherit;
 }
 
 .card-row-title {

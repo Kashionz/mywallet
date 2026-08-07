@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { api } from '../api';
+import { api, isAbortError } from '../api';
 import type { History, HistoryPoint } from '../types';
 import { money, pct, pctParen, signed, trendClass } from '../format';
 import { pathDraw, tweenFade } from '../motion';
@@ -19,8 +19,8 @@ const H = 200;
 const PAD = { top: 14, right: 8, bottom: 22, left: 8 };
 
 interface Props {
-  /** 每次抓到新快照就換一次，用來觸發重新載入 */
-  version: number;
+  /** 報價或歷史資料有意義地變化時才觸發重新載入 */
+  revision: string;
   /** 總覽的儀表板格子用：圖矮一點、不放區間統計，避免壓過旁邊的面板 */
   compact?: boolean;
 }
@@ -43,7 +43,7 @@ interface Datum {
 const num = (value: number | null | undefined): number | null =>
   typeof value === 'number' ? value : null;
 
-export default function HistoryChart({ version, compact = false }: Props) {
+export default function HistoryChart({ revision, compact = false }: Props) {
   const [days, setDays] = useState<number>(90);
   const [data, setData] = useState<History | null>(null);
   const [err, setErr] = useState('');
@@ -51,22 +51,19 @@ export default function HistoryChart({ version, compact = false }: Props) {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     void (async () => {
       try {
-        const h = await api.history(days);
-        if (!cancelled) {
-          setData(h);
-          setErr('');
-        }
+        const h = await api.history(days, controller.signal);
+        setData(h);
+        setErr('');
       } catch (e) {
-        if (!cancelled) setErr(e instanceof Error ? e.message : '讀取歷史失敗');
+        if (controller.signal.aborted || isAbortError(e)) return;
+        setErr(e instanceof Error ? e.message : '讀取歷史失敗');
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [days, version]);
+    return () => controller.abort();
+  }, [days, revision]);
 
   // 先把沒有總資產的點濾掉，之後所有索引都以這個序列為準（不再混用 points 的索引）
   const series = useMemo<Datum[]>(
@@ -235,7 +232,9 @@ export default function HistoryChart({ version, compact = false }: Props) {
           {RANGES.map((r) => (
             <button
               key={r.days}
+              type="button"
               className={days === r.days ? 'on' : ''}
+              aria-pressed={days === r.days}
               onClick={() => setDays(r.days)}
             >
               {r.label}

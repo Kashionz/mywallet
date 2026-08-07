@@ -9,6 +9,7 @@ import CardList from './list/CardList';
 import CardMeta from './list/CardMeta';
 import CardRow from './list/CardRow';
 import MiniCandle from './MiniCandle';
+import IconButton from './IconButton';
 
 interface Props {
   rows: StockRow[];
@@ -146,12 +147,8 @@ function rowActions(editable: boolean, onEdit?: () => void, onDelete?: () => voi
   if (!editable) return null;
   return (
     <div className="row-actions">
-      <button type="button" className="btn ghost icon" title="編輯" onClick={onEdit}>
-        ✎
-      </button>
-      <button type="button" className="btn ghost icon" title="刪除" onClick={onDelete}>
-        ✕
-      </button>
+      <IconButton label="編輯" icon="edit" onClick={onEdit} />
+      <IconButton label="刪除" icon="trash" onClick={onDelete} />
     </div>
   );
 }

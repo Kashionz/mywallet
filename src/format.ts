@@ -44,12 +44,16 @@ export const trendClass = (n: number | null | undefined): string => {
   return n > 0 ? 'up' : 'down';
 };
 
+/**
+ * 股數顯示：只有剛好整千（整數張）才寫「N 張」，其餘一律寫總股數。
+ *
+ * 例：7000 →「7 張」；7335 →「7,335 股」（不再拆成「7 張 335 股」）。
+ */
 export const sheetLabel = (shares: number): string => {
-  const lots = Math.floor(shares / 1000);
-  const odd = Math.round(shares % 1000);
-  if (lots && odd) return `${lots} 張 ${odd} 股`;
-  if (lots) return `${lots} 張`;
-  return `${odd} 股`;
+  if (shares === null || shares === undefined || Number.isNaN(shares)) return '—';
+  const n = Math.round(shares);
+  if (n >= 1000 && n % 1000 === 0) return `${n / 1000} 張`;
+  return `${n.toLocaleString('zh-TW')} 股`;
 };
 
 /**

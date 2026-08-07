@@ -22,6 +22,7 @@ import {
 import { getAutostart, setAutostart } from '../tauri';
 import Modal from './Modal';
 import TrendCandlePreview from './TrendCandlePreview';
+import { Icon, type IconName } from './IconButton';
 
 interface Props {
   onClose: () => void;
@@ -36,10 +37,10 @@ interface Props {
 type Msg = { kind: 'ok' | 'err' | 'info'; text: string } | null;
 
 const SECTIONS = [
-  { id: 'connection', icon: '⇄', label: '行情連線' },
-  { id: 'appearance', icon: '◑', label: '外觀' },
-  { id: 'updates', icon: '⟳', label: '更新與資料' },
-  { id: 'cloud', icon: '☁', label: '雲端同步' },
+  { id: 'connection', icon: 'connection', label: '行情連線' },
+  { id: 'appearance', icon: 'appearance', label: '外觀' },
+  { id: 'updates', icon: 'refresh', label: '更新與資料' },
+  { id: 'cloud', icon: 'cloud', label: '雲端同步' },
 ] as const;
 
 const MODES: { value: ProviderMode; label: string; hint: string }[] = [
@@ -273,7 +274,7 @@ export default function SettingsModal({
           {sections.map((s) => (
             <Tabs.Trigger key={s.id} value={s.id}>
               <span className="ico" aria-hidden="true">
-                {s.icon}
+                <Icon name={s.icon as IconName} />
               </span>
               {s.label}
             </Tabs.Trigger>
@@ -346,12 +347,13 @@ export default function SettingsModal({
                 富邦僅作行情備援（永豐 snapshots 有每日上限）。庫存同步只走永豐。
               </div>
               <div className="field">
-                <label>身分證字號 / 登入 ID</label>
-                <input value={accountId} onChange={(e) => setAccountId(e.target.value)} />
+                <label htmlFor="settings-account-id">身分證字號 / 登入 ID</label>
+                <input id="settings-account-id" value={accountId} onChange={(e) => setAccountId(e.target.value)} />
               </div>
               <div className="field">
-                <label>登入密碼（留空則沿用已存的密碼）</label>
+                <label htmlFor="settings-password">登入密碼（留空則沿用已存的密碼）</label>
                 <input
+                  id="settings-password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -359,12 +361,13 @@ export default function SettingsModal({
                 />
               </div>
               <div className="field">
-                <label>憑證位置（資料夾或 .pfx 檔）</label>
-                <input value={certPath} onChange={(e) => setCertPath(e.target.value)} />
+                <label htmlFor="settings-cert-path">憑證位置（資料夾或 .pfx 檔）</label>
+                <input id="settings-cert-path" value={certPath} onChange={(e) => setCertPath(e.target.value)} />
               </div>
               <div className="field">
-                <label>憑證密碼（富邦常見為身分證字號，不一定是空白）</label>
+                <label htmlFor="settings-cert-password">憑證密碼（富邦常見為身分證字號，不一定是空白）</label>
                 <input
+                  id="settings-cert-password"
                   type="password"
                   value={certPassword}
                   onChange={(e) => setCertPassword(e.target.value)}
@@ -379,16 +382,18 @@ export default function SettingsModal({
             <>
               <StatusRows p={status?.providers.sinopac} />
               <div className="field">
-                <label>API Key（留空則沿用已存的金鑰）</label>
+                <label htmlFor="settings-api-key">API Key（留空則沿用已存的金鑰）</label>
                 <input
+                  id="settings-api-key"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   placeholder={status?.settings.sinopac.apiKeyMasked || '貼上永豐 API Key'}
                 />
               </div>
               <div className="field">
-                <label>Secret Key（留空則沿用已存的金鑰）</label>
+                <label htmlFor="settings-secret-key">Secret Key（留空則沿用已存的金鑰）</label>
                 <input
+                  id="settings-secret-key"
                   type="password"
                   value={secretKey}
                   onChange={(e) => setSecretKey(e.target.value)}

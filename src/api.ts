@@ -66,6 +66,9 @@ export class AuthError extends ApiError {}
  */
 export class ConflictError extends ApiError {}
 
+export const isAbortError = (error: unknown): boolean =>
+  error instanceof Error && error.name === 'AbortError';
+
 export const LOGIN_URL = '/auth/login';
 export const MOBILE_LOGIN_PATH = '/auth/mobile/login';
 
@@ -104,7 +107,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers,
       credentials,
     });
-  } catch {
+  } catch (e) {
+    if (isAbortError(e)) throw e;
     throw new ApiError('無法連線到後端，請確認後端已啟動');
   }
   if (res.status === 401) {
@@ -144,7 +148,8 @@ export const api = {
   status: () => request<StatusResponse>('/api/status'),
   snapshot: () => request<Snapshot>('/api/snapshot'),
   refresh: () => request<Snapshot>('/api/refresh', { method: 'POST' }),
-  history: (days = 0) => request<History>(`/api/history?days=${days}`),
+  history: (days = 0, signal?: AbortSignal) =>
+    request<History>(`/api/history?days=${days}`, signal ? { signal } : undefined),
 
   /** 雲端登出：撤銷 Bearer（若有）+ 清 cookie */
   logout: async () => {
@@ -227,9 +232,10 @@ export const api = {
    * deleteTrade **只刪紀錄，不還原持倉** —— 理由見 backend/trades.py。
    * DELETE 不 bump portfolio.version，不必帶 version。
    */
-  trades: (limit = 0, symbol = '') =>
+  trades: (limit = 0, symbol = '', signal?: AbortSignal) =>
     request<TradesResponse>(
       `/api/trades?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`,
+      signal ? { signal } : undefined,
     ),
   previewTrade: (t: Record<string, unknown>) =>
     request<TradePreview>('/api/trades/preview', json(t, 'POST')),
@@ -243,9 +249,10 @@ export const api = {
   /**
    * 已領股息。記一筆會加現金與 stock.dividends；delete **不**還原。
    */
-  dividends: (limit = 0, symbol = '') =>
+  dividends: (limit = 0, symbol = '', signal?: AbortSignal) =>
     request<DividendsResponse>(
       `/api/dividends?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`,
+      signal ? { signal } : undefined,
     ),
   previewDividend: (d: Record<string, unknown>) =>
     request<DividendPreview>('/api/dividends/preview', json(d, 'POST')),
@@ -257,7 +264,8 @@ export const api = {
   /**
    * 股息待領佇列。建立／丟棄不動現金；claim 入帳並清掉待領。
    */
-  dividendRewards: () => request<DividendRewardsResponse>('/api/dividend-rewards'),
+  dividendRewards: (signal?: AbortSignal) =>
+    request<DividendRewardsResponse>('/api/dividend-rewards', signal ? { signal } : undefined),
   createDividendReward: (d: Record<string, unknown>) =>
     request<{ reward: DividendReward }>('/api/dividend-rewards', json(d, 'POST')),
   discardDividendReward: (id: string) =>
@@ -271,8 +279,8 @@ export const api = {
   /**
    * 換匯／轉帳。會改現金帳戶餘額；delete **不**還原。
    */
-  fxTransfers: (limit = 0) =>
-    request<FxTransfersResponse>(`/api/fx-transfers?limit=${limit}`),
+  fxTransfers: (limit = 0, signal?: AbortSignal) =>
+    request<FxTransfersResponse>(`/api/fx-transfers?limit=${limit}`, signal ? { signal } : undefined),
   previewFx: (t: Record<string, unknown>) =>
     request<FxPreview>('/api/fx-transfers/preview', json(t, 'POST')),
   createFx: (t: Record<string, unknown>, version?: number) =>
@@ -286,7 +294,8 @@ export const api = {
    * 負債（貸款／信用卡）與還款。還款會扣現金並減負債餘額；
    * delete **不**還原任何一邊。
    */
-  liabilities: (limit = 0) => request<RepaymentsResponse>(`/api/liabilities?limit=${limit}`),
+  liabilities: (limit = 0, signal?: AbortSignal) =>
+    request<RepaymentsResponse>(`/api/liabilities?limit=${limit}`, signal ? { signal } : undefined),
   createLiability: (l: Record<string, unknown>, version?: number) =>
     request<Snapshot>('/api/liabilities', json(withVersion({ ...l }, version), 'POST')),
   updateLiability: (id: string, l: Record<string, unknown>, version?: number) =>

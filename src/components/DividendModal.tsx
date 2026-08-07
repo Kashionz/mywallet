@@ -129,13 +129,13 @@ export default function DividendModal({
       {err && <div className="notice err">{err}</div>}
 
       <div className="field">
-        <label>日期</label>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <label htmlFor="dividend-date">日期</label>
+        <input id="dividend-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </div>
 
       <div className="field">
-        <label>股票</label>
-        <select value={stockId} onChange={(e) => setStockId(e.target.value)}>
+        <label htmlFor="dividend-stock">股票</label>
+        <select id="dividend-stock" value={stockId} onChange={(e) => setStockId(e.target.value)}>
           <option value="">請選擇</option>
           {stocks.map((s) => (
             <option key={s.id} value={s.id}>
@@ -146,13 +146,13 @@ export default function DividendModal({
       </div>
 
       <div className="field">
-        <label>實領金額（TWD）</label>
-        <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
+        <label htmlFor="dividend-amount">實領金額（TWD）</label>
+        <input id="dividend-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
       </div>
 
       <div className="field">
-        <label>入帳現金帳戶</label>
-        <select value={cashId} onChange={(e) => setCashId(e.target.value)}>
+        <label htmlFor="dividend-cash">入帳現金帳戶</label>
+        <select id="dividend-cash" value={cashId} onChange={(e) => setCashId(e.target.value)}>
           <option value="">請選擇台幣帳戶</option>
           {twdCash.map((c) => (
             <option key={c.id} value={c.id}>
@@ -163,8 +163,8 @@ export default function DividendModal({
       </div>
 
       <div className="field">
-        <label>備註</label>
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
+        <label htmlFor="dividend-note">備註</label>
+        <input id="dividend-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
       </div>
 
       {pv?.warning && <div className="notice err">{pv.warning}</div>}

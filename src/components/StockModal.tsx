@@ -4,6 +4,7 @@ import type { BrokerOption, Lot, StockRow } from '../types';
 import { money, price } from '../format';
 import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
+import IconButton from './IconButton';
 
 interface DraftLot {
   key: string;
@@ -123,8 +124,9 @@ export default function StockModal({ row, onClose, onSave }: Props) {
 
       <div className="field-row">
         <div className="field">
-          <label>股票代碼</label>
+          <label htmlFor="stock-symbol">股票代碼</label>
           <input
+            id="stock-symbol"
             value={symbol}
             onChange={(e) => setSymbol(e.target.value)}
             placeholder="例如 2330"
@@ -132,15 +134,15 @@ export default function StockModal({ row, onClose, onSave }: Props) {
           />
         </div>
         <div className="field">
-          <label>名稱（可留空，會用 API 回傳的名稱）</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
+          <label htmlFor="stock-name">名稱（可留空，會用 API 回傳的名稱）</label>
+          <input id="stock-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
         </div>
       </div>
 
       <div className="field-row">
         <div className="field">
-          <label>市場</label>
-          <select value={market} onChange={(e) => setMarket(e.target.value)}>
+          <label htmlFor="stock-market">市場</label>
+          <select id="stock-market" value={market} onChange={(e) => setMarket(e.target.value)}>
             <option value="TSE">上市 TSE</option>
             <option value="OTC">上櫃 OTC</option>
             <option value="ESB">興櫃一般板 ESB</option>
@@ -149,8 +151,9 @@ export default function StockModal({ row, onClose, onSave }: Props) {
           </select>
         </div>
         <div className="field">
-          <label>累積已領股利（元）</label>
+          <label htmlFor="stock-dividends">累積已領股利（元）</label>
           <input
+            id="stock-dividends"
             value={dividends}
             onChange={(e) => setDividends(e.target.value)}
             inputMode="decimal"
@@ -190,13 +193,11 @@ export default function StockModal({ row, onClose, onSave }: Props) {
               placeholder="未指定"
               list="broker-options"
             />
-            <button
-              className="btn ghost icon"
-              title="移除"
+            <IconButton
+              label="移除批次"
+              icon="remove"
               onClick={() => setLots((p) => (p.length > 1 ? p.filter((x) => x.key !== l.key) : p))}
-            >
-              ✕
-            </button>
+            />
           </div>
         ))}
         <button

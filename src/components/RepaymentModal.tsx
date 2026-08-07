@@ -184,13 +184,13 @@ export default function RepaymentModal({
       {err && <div className="notice err">{err}</div>}
 
       <div className="field">
-        <label>日期</label>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <label htmlFor="repayment-date">日期</label>
+        <input id="repayment-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </div>
 
       <div className="field">
-        <label>負債</label>
-        <select value={liabilityId} onChange={(e) => changeLiability(e.target.value)}>
+        <label htmlFor="repayment-liability">負債</label>
+        <select id="repayment-liability" value={liabilityId} onChange={(e) => changeLiability(e.target.value)}>
           <option value="">請選擇</option>
           {liabilities.map((l) => (
             <option key={l.id} value={l.id}>
@@ -201,8 +201,9 @@ export default function RepaymentModal({
       </div>
 
       <div className="field">
-        <label>實付金額{liability ? `（${liability.currency}）` : ''}</label>
+        <label htmlFor="repayment-amount">實付金額{liability ? `（${liability.currency}）` : ''}</label>
         <input
+          id="repayment-amount"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           inputMode="decimal"
@@ -223,8 +224,8 @@ export default function RepaymentModal({
       </div>
 
       <div className="field">
-        <label>扣款帳戶</label>
-        <select value={cashId} onChange={(e) => setCashId(e.target.value)}>
+        <label htmlFor="repayment-cash">扣款帳戶</label>
+        <select id="repayment-cash" value={cashId} onChange={(e) => setCashId(e.target.value)}>
           <option value="">不動現金</option>
           {options.map((c) => (
             <option key={c.id} value={c.id}>
@@ -235,8 +236,8 @@ export default function RepaymentModal({
       </div>
 
       <div className="field">
-        <label>備註</label>
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
+        <label htmlFor="repayment-note">備註</label>
+        <input id="repayment-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
       </div>
 
       {pv?.warning && <div className="notice err">{pv.warning}</div>}

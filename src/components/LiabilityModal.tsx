@@ -256,8 +256,10 @@ export default function LiabilityModal({
       {err && <div className="notice err">{err}</div>}
 
       <div className="field">
-        <label>種類</label>
-        <div className="kind-toggle" role="group" aria-label="負債種類">
+        <div id="liability-kind-label" className="field-label">
+          種類
+        </div>
+        <div className="kind-toggle" role="group" aria-labelledby="liability-kind-label">
           <button
             type="button"
             className="kind-toggle-btn is-card"
@@ -278,8 +280,9 @@ export default function LiabilityModal({
       </div>
 
       <div className="field">
-        <label>名稱</label>
+        <label htmlFor="liability-institution">名稱</label>
         <input
+          id="liability-institution"
           value={institution}
           onChange={(e) => setInstitution(e.target.value)}
           placeholder={kind === 'card' ? '例如 國泰 CUBE 卡' : '例如 房貸、信貸'}
@@ -297,8 +300,8 @@ export default function LiabilityModal({
 
       <div className="field-row">
         <div className="field">
-          <label>幣別</label>
-          <select value={currency} onChange={(e) => changeCurrency(e.target.value)}>
+          <label htmlFor="liability-currency">幣別</label>
+          <select id="liability-currency" value={currency} onChange={(e) => changeCurrency(e.target.value)}>
             {CURRENCIES.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -307,8 +310,9 @@ export default function LiabilityModal({
           </select>
         </div>
         <div className="field">
-          <label>{kind === 'card' ? '本期應繳' : '剩餘本金'}</label>
+          <label htmlFor="liability-balance">{kind === 'card' ? '本期應繳' : '剩餘本金'}</label>
           <input
+            id="liability-balance"
             value={balance}
             onChange={(e) => onBalanceChange(e.target.value)}
             inputMode="decimal"
@@ -318,8 +322,9 @@ export default function LiabilityModal({
 
       <div className="field-row">
         <div className="field">
-          <label>剩餘期數（月，選填）</label>
+          <label htmlFor="liability-term">剩餘期數（月，選填）</label>
           <input
+            id="liability-term"
             value={termMonths}
             onChange={(e) => onTermChange(e.target.value)}
             inputMode="numeric"
@@ -327,15 +332,16 @@ export default function LiabilityModal({
           />
         </div>
         <div className="field">
-          <label>年利率 %（選填）</label>
-          <input value={rate} onChange={(e) => onRateChange(e.target.value)} inputMode="decimal" />
+          <label htmlFor="liability-rate">年利率 %（選填）</label>
+          <input id="liability-rate" value={rate} onChange={(e) => onRateChange(e.target.value)} inputMode="decimal" />
         </div>
       </div>
 
       <div className="field-row">
         <div className="field">
-          <label>月付金（選填）</label>
+          <label htmlFor="liability-monthly">月付金（選填）</label>
           <input
+            id="liability-monthly"
             value={monthly}
             onChange={(e) => onMonthlyChange(e.target.value)}
             inputMode="decimal"
@@ -343,8 +349,9 @@ export default function LiabilityModal({
           />
         </div>
         <div className="field">
-          <label>繳款日（選填）</label>
+          <label htmlFor="liability-due-day">繳款日（選填）</label>
           <input
+            id="liability-due-day"
             value={dueDay}
             onChange={(e) => setDueDay(e.target.value)}
             inputMode="numeric"
@@ -354,8 +361,8 @@ export default function LiabilityModal({
       </div>
 
       <div className="field">
-        <label>扣款帳戶（選填）</label>
-        <select value={cashId} onChange={(e) => setCashId(e.target.value)}>
+        <label htmlFor="liability-cash">扣款帳戶（選填）</label>
+        <select id="liability-cash" value={cashId} onChange={(e) => setCashId(e.target.value)}>
           <option value="">不指定</option>
           {options.map((c) => (
             <option key={c.id} value={c.id}>
@@ -366,8 +373,8 @@ export default function LiabilityModal({
       </div>
 
       <div className="field">
-        <label>備註（選填）</label>
-        <input value={note} onChange={(e) => setNote(e.target.value)} />
+        <label htmlFor="liability-note">備註（選填）</label>
+        <input id="liability-note" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
 
       {calcHint && <div className="notice err">{calcHint}</div>}

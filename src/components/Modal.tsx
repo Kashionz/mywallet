@@ -5,6 +5,7 @@ import * as VisuallyHidden from 'radix-ui/visually-hidden';
 import { AnimatePresence, motion } from 'motion/react';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { fadeScale, overlayFade, sheetSlide, springSoft, tweenFade } from '../motion';
+import IconButton from './IconButton';
 
 interface Props {
   title: string;
@@ -105,9 +106,7 @@ export default function Modal({
                   </div>
 
                   <Dialog.Close asChild>
-                    <button className="modal-close" aria-label="關閉">
-                      ✕
-                    </button>
+                    <IconButton className="modal-close" label="關閉" icon="close" />
                   </Dialog.Close>
                 </header>
 

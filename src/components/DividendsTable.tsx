@@ -6,6 +6,7 @@ import { listItem, listTween, staggerDelay } from '../motion';
 import CardList from './list/CardList';
 import CardMeta from './list/CardMeta';
 import CardRow from './list/CardRow';
+import IconButton from './IconButton';
 
 interface Props {
   rows: Dividend[];
@@ -44,9 +45,7 @@ export default function DividendsTable({ rows, onDelete }: Props) {
             actions={
               onDelete ? (
                 <div className="row-actions">
-                  <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
-                    ✕
-                  </button>
+                  <IconButton label="刪除" icon="trash" onClick={() => onDelete(r)} />
                 </div>
               ) : null
             }
@@ -91,9 +90,7 @@ export default function DividendsTable({ rows, onDelete }: Props) {
             {onDelete && (
               <td>
                 <div className="row-actions">
-                  <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
-                    ✕
-                  </button>
+                  <IconButton label="刪除" icon="trash" onClick={() => onDelete(r)} />
                 </div>
               </td>
             )}

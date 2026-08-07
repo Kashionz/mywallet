@@ -6,6 +6,7 @@ import { listItem, listTween, staggerDelay } from '../motion';
 import CardList from './list/CardList';
 import CardMeta from './list/CardMeta';
 import CardRow from './list/CardRow';
+import IconButton from './IconButton';
 
 interface Props {
   rows: Repayment[];
@@ -47,14 +48,10 @@ export default function RepaymentTable({ rows, onEdit, onDelete }: Props) {
               canAct ? (
                 <div className="row-actions">
                   {onEdit && (
-                    <button className="btn ghost icon" title="編輯" onClick={() => onEdit(r)}>
-                      ✎
-                    </button>
+                    <IconButton label="編輯" icon="edit" onClick={() => onEdit(r)} />
                   )}
                   {onDelete && (
-                    <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
-                      ✕
-                    </button>
+                    <IconButton label="刪除" icon="trash" onClick={() => onDelete(r)} />
                   )}
                 </div>
               ) : null
@@ -102,14 +99,10 @@ export default function RepaymentTable({ rows, onEdit, onDelete }: Props) {
               <td>
                 <div className="row-actions">
                   {onEdit && (
-                    <button className="btn ghost icon" title="編輯" onClick={() => onEdit(r)}>
-                      ✎
-                    </button>
+                    <IconButton label="編輯" icon="edit" onClick={() => onEdit(r)} />
                   )}
                   {onDelete && (
-                    <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
-                      ✕
-                    </button>
+                    <IconButton label="刪除" icon="trash" onClick={() => onDelete(r)} />
                   )}
                 </div>
               </td>

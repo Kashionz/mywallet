@@ -81,8 +81,8 @@ export default function DividendRewardModal({
       {err && <div className="notice err">{err}</div>}
 
       <div className="field">
-        <label>股票</label>
-        <select value={stockId} onChange={(e) => setStockId(e.target.value)}>
+        <label htmlFor="dividend-reward-stock">股票</label>
+        <select id="dividend-reward-stock" value={stockId} onChange={(e) => setStockId(e.target.value)}>
           <option value="">請選擇</option>
           {stocks.map((s) => (
             <option key={s.id} value={s.id}>
@@ -93,13 +93,13 @@ export default function DividendRewardModal({
       </div>
 
       <div className="field">
-        <label>金額（TWD）</label>
-        <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
+        <label htmlFor="dividend-reward-amount">金額（TWD）</label>
+        <input id="dividend-reward-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
       </div>
 
       <div className="field">
-        <label>備註</label>
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
+        <label htmlFor="dividend-reward-note">備註</label>
+        <input id="dividend-reward-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
       </div>
 
       {selected && num(amount) > 0 && (

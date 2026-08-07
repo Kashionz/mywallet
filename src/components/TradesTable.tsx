@@ -7,6 +7,7 @@ import { listItem, listTween, staggerDelay } from '../motion';
 import CardList from './list/CardList';
 import CardMeta from './list/CardMeta';
 import CardRow from './list/CardRow';
+import IconButton from './IconButton';
 
 /** 單筆賣出報酬率：已實現 / (股數 × 成本價) */
 function realizedPctOf(r: Trade): number | null {
@@ -85,14 +86,10 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
                 canAct ? (
                   <div className="row-actions">
                     {onEdit && (
-                      <button className="btn ghost icon" title="編輯" onClick={() => onEdit(r)}>
-                        ✎
-                      </button>
+                      <IconButton label="編輯" icon="edit" onClick={() => onEdit(r)} />
                     )}
                     {onDelete && (
-                      <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
-                        ✕
-                      </button>
+                      <IconButton label="刪除" icon="trash" onClick={() => onDelete(r)} />
                     )}
                   </div>
                 ) : null
@@ -175,14 +172,10 @@ export default function TradesTable({ rows, onEdit, onDelete }: Props) {
                 <td>
                   <div className="row-actions">
                     {onEdit && (
-                      <button className="btn ghost icon" title="編輯" onClick={() => onEdit(r)}>
-                        ✎
-                      </button>
+                      <IconButton label="編輯" icon="edit" onClick={() => onEdit(r)} />
                     )}
                     {onDelete && (
-                      <button className="btn ghost icon" title="刪除" onClick={() => onDelete(r)}>
-                        ✕
-                      </button>
+                      <IconButton label="刪除" icon="trash" onClick={() => onDelete(r)} />
                     )}
                   </div>
                 </td>

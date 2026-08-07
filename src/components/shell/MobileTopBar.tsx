@@ -1,5 +1,6 @@
 import { money } from '../../format';
 import AnimatedNumber from '../AnimatedNumber';
+import IconButton from '../IconButton';
 
 interface Props {
   total: number;
@@ -25,27 +26,23 @@ export default function MobileTopBar({
         </span>
       </div>
       <div className="mobile-top-actions">
-        <button
-          type="button"
-          className="btn ghost icon"
+        <IconButton
+          icon="refresh"
+          label="重新整理"
           title="重新整理"
-          aria-label="重新整理"
           disabled={busy}
           onClick={onRefresh}
-        >
-          ⟳
-        </button>
+        />
         {onSettings && (
-          <button
-            type="button"
-            className="btn ghost icon mobile-top-settings"
+          <IconButton
+            icon="settings"
+            label="設定"
+            className="mobile-top-settings"
             title="設定"
-            aria-label="設定"
             onClick={onSettings}
           >
-            ⚙
             {alert && <span className="dot-alert" aria-hidden="true" />}
-          </button>
+          </IconButton>
         )}
       </div>
     </header>

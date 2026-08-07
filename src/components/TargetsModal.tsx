@@ -83,8 +83,10 @@ export default function TargetsModal({ rebalance, total, onClose, onSave }: Prop
       {err && <div className="notice err">{err}</div>}
 
       <div className="field">
-        <label>常用比例</label>
-        <div className="interval-grid">
+        <div id="target-presets-label" className="field-label">
+          常用比例
+        </div>
+        <div className="interval-grid" role="group" aria-labelledby="target-presets-label">
           {PRESETS.map((p) => (
             <button
               key={p.stock}
@@ -103,12 +105,12 @@ export default function TargetsModal({ rebalance, total, onClose, onSave }: Prop
 
       <div className="field-row">
         <div className="field">
-          <label>台股（%）</label>
-          <input value={stock} onChange={(e) => setStock(e.target.value)} inputMode="numeric" />
+          <label htmlFor="target-stock">台股（%）</label>
+          <input id="target-stock" value={stock} onChange={(e) => setStock(e.target.value)} inputMode="numeric" />
         </div>
         <div className="field">
-          <label>現金（%）</label>
-          <input value={cash} onChange={(e) => setCash(e.target.value)} inputMode="numeric" />
+          <label htmlFor="target-cash">現金（%）</label>
+          <input id="target-cash" value={cash} onChange={(e) => setCash(e.target.value)} inputMode="numeric" />
         </div>
       </div>
 

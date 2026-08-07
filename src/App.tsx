@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, AuthError, ConflictError } from './api';
 import type { Page, Snapshot } from './types';
 import { isoStamp } from './format';
@@ -12,15 +12,16 @@ import ModalHost from './components/ModalHost';
 import PageTransition from './components/PageTransition';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useLedger } from './hooks/useLedger';
-import { parseAuthCallbackUrl, setAuthToken, takeOAuthState } from './authToken';
+import { clearAuthToken, getAuthToken, parseAuthCallbackUrl, setAuthToken, takeOAuthState } from './authToken';
 import { isCloudShell } from './cloudShell';
-import CashPage from './pages/CashPage';
-import LiabilitiesPage from './pages/LiabilitiesPage';
 import OverviewPage from './pages/OverviewPage';
-import StocksPage from './pages/StocksPage';
-import TargetsPage from './pages/TargetsPage';
-import TradesPage from './pages/TradesPage';
 import type { PageProps, Pending } from './pages/types';
+
+const CashPage = lazy(() => import('./pages/CashPage'));
+const LiabilitiesPage = lazy(() => import('./pages/LiabilitiesPage'));
+const StocksPage = lazy(() => import('./pages/StocksPage'));
+const TargetsPage = lazy(() => import('./pages/TargetsPage'));
+const TradesPage = lazy(() => import('./pages/TradesPage'));
 
 /**
  * 外殼：snapshot 的取得與輪詢、側邊欄、橫幅、分頁切換、modal 掛載。
@@ -83,11 +84,31 @@ export default function App() {
   // 流水帳不跟 snapshot 一起回來 —— 只有看那一頁時才抓。
   // 用 hasSnap 而不是 snap 本身，避免輪詢換 snapshot 時重複請求。
   const hasSnap = Boolean(snap);
-  const trades = useLedger('交易紀錄', api.trades, page === 'trades' && hasSnap);
-  const fx = useLedger('換匯紀錄', api.fxTransfers, page === 'cash' && hasSnap);
-  const repayments = useLedger('還款紀錄', api.liabilities, page === 'liabilities' && hasSnap);
-  const dividends = useLedger('股息紀錄', api.dividends, page === 'stocks' && hasSnap);
-  const rewards = useLedger('待領股息', api.dividendRewards, page === 'stocks' && hasSnap);
+  const trades = useLedger(
+    '交易紀錄',
+    (signal) => api.trades(0, '', signal),
+    page === 'trades' && hasSnap,
+  );
+  const fx = useLedger(
+    '換匯紀錄',
+    (signal) => api.fxTransfers(0, signal),
+    page === 'cash' && hasSnap,
+  );
+  const repayments = useLedger(
+    '還款紀錄',
+    (signal) => api.liabilities(0, signal),
+    page === 'liabilities' && hasSnap,
+  );
+  const dividends = useLedger(
+    '股息紀錄',
+    (signal) => api.dividends(0, '', signal),
+    page === 'stocks' && hasSnap,
+  );
+  const rewards = useLedger(
+    '待領股息',
+    (signal) => api.dividendRewards(signal),
+    page === 'stocks' && hasSnap,
+  );
 
   // 圓環的三種檢視。**留在這裡而不是 OverviewPage** —— 放進去的話切到別頁再
   // 回來就會跳回「類別」，而使用者剛剛才選了「券商」。它沒有存進 localStorage
@@ -100,12 +121,10 @@ export default function App() {
     void (async () => {
       if (!(await isCloudShell())) return;
       // 冷啟若已有 token：可走 Face ID（無硬體則放行）
-      const { getAuthToken } = await import('./authToken');
       if (getAuthToken()) {
         const { unlockWithBiometric } = await import('./nativeExtras');
         const ok = await unlockWithBiometric();
         if (!ok) {
-          const { clearAuthToken } = await import('./authToken');
           clearAuthToken();
           setNeedLogin(true);
           return;
@@ -168,18 +187,19 @@ export default function App() {
   };
 
   const activeProvider = snap?.connection.activeProvider ?? null;
+  const refreshSeconds = snap?.refreshSeconds ?? 15;
 
   useEffect(() => {
     // 尚未連上任何行情來源時（例如 App 剛啟動、券商還在登入）先用短間隔重試，
     // 否則間隔設成 30 分鐘就得枯等半小時才會發現已經連上了
-    const secs = snap && !activeProvider ? 15 : (snap?.refreshSeconds ?? 15);
+    const secs = hasSnap && !activeProvider ? 15 : refreshSeconds;
 
     if (timer.current) window.clearInterval(timer.current);
     timer.current = window.setInterval(() => void pull(), Math.max(5, secs) * 1000);
     return () => {
       if (timer.current) window.clearInterval(timer.current);
     };
-  }, [snap, snap?.refreshSeconds, activeProvider, pull]);
+  }, [activeProvider, hasSnap, refreshSeconds, pull]);
 
   // 系統匣選單的「立即更新」會在視窗裡派這個事件
   useEffect(() => {
@@ -204,14 +224,6 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [canBroker]);
 
-  // 間隔拉長到 30 分鐘後，「更新於 X 前」不能只在抓到新資料時才重算，
-  // 這裡每 30 秒空跑一次 render 讓相對時間保持正確
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => tick((n) => n + 1), 30_000);
-    return () => window.clearInterval(id);
-  }, []);
-
   const manualRefresh = async () => {
     setBusy(true);
     await pull(true);
@@ -221,6 +233,12 @@ export default function App() {
   const conn = snap?.connection;
   const active = conn?.activeProvider ?? null;
   const live = Boolean(active);
+  const historyRevision = snap
+    ? [
+        fresh?.quotesAt ?? '',
+        snap.stocks.map((stock) => `${stock.symbol}:${stock.quoteDate ?? ''}:${stock.price}`).join('|'),
+      ].join('::')
+    : '';
 
   // 全部用選擇性存取。雲端在 agent 還沒推過任何東西之前，connection 是一份
   // 預設值（providers 是空物件）—— 直接 conn.providers.fubon.sdk_installed
@@ -380,29 +398,31 @@ export default function App() {
         )}
 
         <PageTransition page={page}>
-          {page === 'overview' && (
-            <OverviewPage
-              {...pageProps}
-              updatedAt={updatedAt}
-              mode={donutMode}
-              onMode={setDonutMode}
-            />
-          )}
-          {page === 'stocks' && (
-            <StocksPage {...pageProps} dividends={dividends} rewards={rewards} />
-          )}
-          {page === 'cash' && <CashPage {...pageProps} fx={fx} />}
-          {page === 'liabilities' && (
-            <LiabilitiesPage
-              {...pageProps}
-              repayments={repayments}
-              reloadSnapshot={pull}
-              onError={setError}
-            />
-          )}
-          {page === 'targets' && <TargetsPage {...pageProps} />}
-          {page === 'trades' && <TradesPage {...pageProps} trades={trades} />}
-          {page === 'history' && <HistoryChart version={Math.floor(updatedAt)} />}
+          <Suspense fallback={<div className="empty">載入分頁中…</div>}>
+            {page === 'overview' && (
+              <OverviewPage
+                {...pageProps}
+                historyRevision={historyRevision}
+                mode={donutMode}
+                onMode={setDonutMode}
+              />
+            )}
+            {page === 'stocks' && (
+              <StocksPage {...pageProps} dividends={dividends} rewards={rewards} />
+            )}
+            {page === 'cash' && <CashPage {...pageProps} fx={fx} />}
+            {page === 'liabilities' && (
+              <LiabilitiesPage
+                {...pageProps}
+                repayments={repayments}
+                reloadSnapshot={pull}
+                onError={setError}
+              />
+            )}
+            {page === 'targets' && <TargetsPage {...pageProps} />}
+            {page === 'trades' && <TradesPage {...pageProps} trades={trades} />}
+            {page === 'history' && <HistoryChart revision={historyRevision} />}
+          </Suspense>
         </PageTransition>
       </main>
       </div>
