@@ -1,5 +1,8 @@
 node_modules/
 dist/
+test-results/
+playwright-report/
+blob-report/
 src-tauri/target/
 # Tauri 建置時自動產生
 src-tauri/gen/schemas/

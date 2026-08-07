@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   typecheck:
-    name: 前端 typecheck
+    name: 前端 quality
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +34,37 @@ jobs:
         env:
           NODE_ENV: development
       - run: npm run typecheck
+      - run: npm run test:run
+      - run: npm run build
+
+  frontend-visual:
+    name: 前端手機視覺驗證
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+        env:
+          NODE_ENV: development
+      - name: 安裝 Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      # API 全部由 e2e fixture 攔截，測的是前端本身的版面、互動與錯誤狀態，
+      # 不需要啟動券商後端，也不會碰到使用者資料。
+      - name: 執行 desktop / tablet / mobile smoke
+        run: npm run test:visual
+      - name: 上傳視覺驗證 artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-visual-artifacts
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
 
   backend:
     name: 本機後端測試
