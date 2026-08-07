@@ -1,0 +1,125 @@
+import { expect, test } from '@playwright/test';
+import {
+  dividendRewardsFixture,
+  dividendsFixture,
+  historyFixture,
+  snapshotFixture,
+  statusFixture,
+} from './fixtures/snapshot';
+
+const viewports = [
+  { name: 'mobile', width: 390, height: 844 },
+  { name: 'tablet', width: 768, height: 1024 },
+  { name: 'desktop', width: 1280, height: 720 },
+] as const;
+
+for (const viewport of viewports) {
+  test(`首頁 ${viewport.name} 視覺與 layout smoke`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+
+    await page.route('**/api/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/snapshot') {
+        await route.fulfill({ json: snapshotFixture });
+      } else if (path === '/api/history') {
+        await route.fulfill({ json: historyFixture });
+      } else if (path === '/api/status') {
+        await route.fulfill({ json: statusFixture });
+      } else if (path === '/api/dividends') {
+        await route.fulfill({ json: dividendsFixture });
+      } else if (path === '/api/dividend-rewards') {
+        await route.fulfill({ json: dividendRewardsFixture });
+      } else {
+        await route.fulfill({ json: { ok: true } });
+      }
+    });
+
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') consoleErrors.push(message.text());
+    });
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await expect(page).toHaveTitle('MyWallet · 資產配置');
+    await expect(page.getByText('總資產', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('資產配置', { exact: true })).toBeVisible();
+
+    const metrics = await page.evaluate(() => {
+      const scroll = document.querySelector('.scroll');
+      const bottomTab = document.querySelector('.bottom-tab');
+      const sidebar = document.querySelector('.sidebar');
+      const rect = (element: Element | null) => {
+        if (!element) return null;
+        const box = element.getBoundingClientRect();
+        return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width };
+      };
+      return {
+        documentOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        scrollOverflow: scroll ? scroll.scrollWidth - scroll.clientWidth : 0,
+        overflowing: Array.from(document.querySelectorAll('*'))
+          .map((element) => {
+            const box = element.getBoundingClientRect();
+            const parentBox = element.parentElement?.getBoundingClientRect();
+            return {
+              tag: element.tagName,
+              className: element.className,
+              left: box.left,
+              right: box.right,
+              width: box.width,
+              parent: element.parentElement?.className,
+              parentRect: parentBox
+                ? { left: parentBox.left, right: parentBox.right, width: parentBox.width }
+                : null,
+              transform: getComputedStyle(element).transform,
+            };
+          })
+          .filter((item) => item.right > window.innerWidth + 1)
+          .slice(0, 10),
+        bottomTab: rect(bottomTab),
+        sidebar: rect(sidebar),
+        bottomButtons: bottomTab ? bottomTab.querySelectorAll('button').length : 0,
+      };
+    });
+
+    expect(metrics.documentOverflow, JSON.stringify(metrics)).toBeLessThanOrEqual(1);
+    expect(metrics.scrollOverflow, JSON.stringify(metrics)).toBeLessThanOrEqual(1);
+
+    const homeScreenshot = await page.screenshot({
+      fullPage: false,
+      animations: 'disabled',
+      path: testInfo.outputPath(`home-${viewport.name}.png`),
+    });
+    expect(homeScreenshot.byteLength).toBeGreaterThan(1_000);
+
+    if (viewport.width <= 600) {
+      expect(metrics.bottomTab).not.toBeNull();
+      expect(metrics.bottomTab!.bottom).toBeGreaterThanOrEqual(viewport.height - 1);
+      expect(metrics.bottomButtons).toBe(7);
+    } else {
+      expect(metrics.sidebar).not.toBeNull();
+      expect(metrics.sidebar!.right).toBeLessThanOrEqual(viewport.width + 1);
+    }
+
+    if (viewport.width <= 600) {
+      await page.getByRole('button', { name: '持股' }).click();
+      await expect(page.getByRole('heading', { name: '台股持股' })).toBeVisible();
+      await page.getByRole('button', { name: '總覽' }).click();
+      await expect(page.getByText('資產配置', { exact: true })).toBeVisible();
+    } else {
+      await page.getByRole('button', { name: '設定' }).click();
+      await expect(page.getByRole('dialog', { name: '設定' })).toBeVisible();
+    }
+
+    expect(consoleErrors, consoleErrors.join('\n')).toEqual([]);
+    expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+
+    const screenshot = await page.screenshot({
+      fullPage: false,
+      animations: 'disabled',
+      path: testInfo.outputPath(`interaction-${viewport.name}.png`),
+    });
+    expect(screenshot.byteLength).toBeGreaterThan(1_000);
+  });
+}
