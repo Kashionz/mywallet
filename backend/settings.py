@@ -37,6 +37,7 @@ _LEGACY_DATA_NAMES = (
     "dividends.jsonl",
     "fx_transfers.jsonl",
     "cloud_meta.json",
+    "ai_analyses.json",
     "backups",
 )
 
@@ -127,6 +128,11 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "base_url": "",
         "agent_token": "",
     },
+    # AI 資產健檢。金鑰只由後端讀取，不會進 snapshot 或前端 bundle。
+    "openai": {
+        "api_key": "",
+        "model": "gpt-5.6-terra",
+    },
 }
 
 
@@ -160,6 +166,9 @@ class Settings:
     cloud_enabled: bool
     cloud_base_url: str
     cloud_agent_token: str
+    # AI 資產健檢
+    openai_api_key: str
+    openai_model: str
 
     @property
     def cloud_ready(self) -> bool:
@@ -207,6 +216,7 @@ def load() -> Settings:
     cp = _parser()
     f, s, a, x, c = cp["fubon"], cp["sinopac"], cp["app"], cp["fx"], cp["fees"]
     cl = cp["cloud"]
+    ai = cp["openai"]
 
     provider = a.get("provider", PROVIDER_AUTO).strip().lower()
     if provider not in VALID_PROVIDERS:
@@ -235,6 +245,10 @@ def load() -> Settings:
         cloud_enabled=_as_bool(cl.get("enabled", "false")),
         cloud_base_url=cl.get("base_url", "").strip().rstrip("/"),
         cloud_agent_token=cl.get("agent_token", "").strip(),
+        # 環境變數優先，方便打包版與 CI 注入；config.ini 供本機開發使用。
+        openai_api_key=(os.environ.get("OPENAI_API_KEY") or ai.get("api_key", "")).strip(),
+        openai_model=(os.environ.get("OPENAI_MODEL") or ai.get("model", "gpt-5.6-terra")).strip()
+        or "gpt-5.6-terra",
     )
 
 

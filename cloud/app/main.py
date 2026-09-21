@@ -10,6 +10,7 @@ SDK，這是刻意的 —— 憑證與密碼永遠只留在使用者自己那台
 from __future__ import annotations
 
 import secrets
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -27,8 +28,9 @@ import fx_logic  # /srv/shared/fx_logic.py
 import trade_logic  # /srv/shared/trade_logic.py，與本機同一份
 import dividend_logic  # /srv/shared/dividend_logic.py
 import expense_logic  # /srv/shared/expense_logic.py
+import ai_analysis  # /srv/shared/ai_analysis.py
 
-from . import agent_auth, agent_store, auth, db
+from . import agent_auth, agent_store, ai_store, auth, db
 from . import fx_store
 from . import job_store
 from . import liability_store
@@ -204,6 +206,39 @@ async def broker_options(_: User = Depends(auth.current_user)) -> dict[str, Any]
             for c in brokers.SUGGESTIONS
         ]
     }
+
+
+@app.post("/api/ai/analyze")
+async def analyze_portfolio(
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+    cfg: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """分析登入者的最新資產快照；外部 API 呼叫移到 thread，避免卡住 event loop。"""
+    if not cfg.openai_api_key:
+        raise HTTPException(status_code=503, detail="雲端尚未設定 OPENAI_API_KEY")
+    current = await snapshot_api.build(session, user.id)
+    expense_rows = (await expense_store.load(session, user.id, limit=0)).get("expenses") or []
+    try:
+        result = await asyncio.to_thread(
+            ai_analysis.analyze,
+            current,
+            cfg.openai_api_key,
+            cfg.openai_model,
+            expense_rows,
+        )
+        return await ai_store.save(session, user.id, result)
+    except ai_analysis.AnalysisError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/ai/analyses")
+async def list_ai_analyses(
+    limit: int = 20,
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    return await ai_store.load(session, user.id, limit)
 
 
 # ── 消費紀錄（純流水，不改 portfolio）──────────────────────────────────

@@ -313,6 +313,21 @@ class ExpenseCategoryConfig(Base):
     categories: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
 
 
+class AiAnalysisRecord(Base):
+    """已完成的 AI 健檢輸出；不保存送給模型的原始資產或消費 payload。"""
+
+    __tablename__ = "ai_analysis_record"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    result: Mapped[dict] = mapped_column(JSONType, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now(), index=True
+    )
+
+
 class Dividend(Base):
     """一筆已領股息。對齊本機 `dividends.jsonl`。
 

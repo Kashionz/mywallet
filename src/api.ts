@@ -22,6 +22,8 @@ import type {
   DividendsResponse,
   Expense,
   ExpensesResponse,
+  AiAnalysis,
+  AiAnalysesResponse,
 } from './types';
 import { clearAuthToken, getAuthToken } from './authToken';
 import { isCloudShell } from './cloudShell';
@@ -152,6 +154,16 @@ export const api = {
   refresh: () => request<Snapshot>('/api/refresh', { method: 'POST' }),
   history: (days = 0, signal?: AbortSignal) =>
     request<History>(`/api/history?days=${days}`, signal ? { signal } : undefined),
+  analyzePortfolio: (signal?: AbortSignal) =>
+    request<AiAnalysis>('/api/ai/analyze', {
+      method: 'POST',
+      ...(signal ? { signal } : {}),
+    }),
+  aiAnalyses: (limit = 20, signal?: AbortSignal) =>
+    request<AiAnalysesResponse>(
+      `/api/ai/analyses?limit=${limit}`,
+      signal ? { signal } : undefined,
+    ),
 
   /** 雲端登出：撤銷 Bearer（若有）+ 清 cookie */
   logout: async () => {

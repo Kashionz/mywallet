@@ -94,6 +94,18 @@ fly secrets set AGENT_TOKEN_HASH="上面印出來的雜湊"
 `fly deploy`**，否則服務會拒絕啟動。少了它 agent 端點會全數 401，而遠端顯示的
 數字會停在最後一次成功推送 —— 那正是「半殘地跑起來」。
 
+### AI 財務健檢（選用）
+
+瀏覽器版要啟用總覽頁的 AI 健檢，再加上 OpenAI 金鑰：
+
+```bash
+fly secrets set OPENAI_API_KEY="你的 OpenAI API Key" OPENAI_MODEL="gpt-5.6-terra"
+```
+
+`OPENAI_API_KEY` 不是服務啟動的必要條件；未設定時只有 AI 健檢按鈕會提示尚未啟用，
+帳務、行情與同步仍正常運作。金鑰只留在雲端後端，不會傳到瀏覽器。成功結果會保存
+在 `ai_analysis_record`，每位使用者最多保留 20 份；只保存模型輸出，不保存分析輸入。
+
 自訂網域與憑證：
 
 ```bash

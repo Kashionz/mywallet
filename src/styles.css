@@ -3086,6 +3086,280 @@ select:focus {
   color: #2f4bb0;
 }
 
+/* ---------- AI 財務健檢 ---------- */
+
+.ai-insights {
+  position: relative;
+  overflow: hidden;
+}
+
+.ai-insights-head {
+  position: relative;
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+
+.ai-insights-head h2 {
+  margin-top: 3px;
+  font-size: 17px;
+}
+
+.ai-insights-head .sub {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.45;
+}
+
+.ai-eyebrow {
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ai-run {
+  flex: none;
+  min-width: 92px;
+}
+
+.ai-history-select {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.ai-history-select select {
+  min-width: 126px;
+  padding: 7px 26px 7px 9px;
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  outline: none;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink-2);
+  font: inherit;
+}
+
+.ai-privacy,
+.ai-loading,
+.ai-empty {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.32);
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ai-loading {
+  color: var(--ink-2);
+}
+
+.ai-pulse {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent);
+  animation: ai-pulse 1.35s ease-out infinite;
+}
+
+@keyframes ai-pulse {
+  70% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.ai-error small {
+  display: block;
+  margin-top: 5px;
+  color: inherit;
+  opacity: 0.78;
+}
+
+.ai-summary {
+  max-width: 900px;
+  margin: 0 0 16px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.ai-highlights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.ai-highlight {
+  display: flex;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.ai-highlight-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+.ai-highlight.positive .ai-highlight-dot {
+  background: var(--down);
+}
+
+.ai-highlight.attention .ai-highlight-dot {
+  background: #d68816;
+}
+
+.ai-highlight h3,
+.ai-highlight p {
+  margin: 0;
+}
+
+.ai-highlight h3 {
+  margin-bottom: 3px;
+  font-size: 12.5px;
+}
+
+.ai-highlight p {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.ai-suggestions > h3 {
+  margin: 0 0 9px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.ai-suggestion {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--stroke);
+}
+
+.ai-suggestion-number {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.ai-suggestion-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ai-suggestion h4,
+.ai-suggestion p {
+  margin: 0;
+}
+
+.ai-suggestion h4 {
+  font-size: 13px;
+}
+
+.ai-suggestion p {
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.ai-suggestion strong {
+  display: block;
+  margin-top: 5px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.ai-priority {
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(60, 60, 67, 0.07);
+  color: var(--ink-3);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.ai-priority.high {
+  background: rgba(214, 136, 22, 0.12);
+  color: #935400;
+}
+
+.ai-footnote {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+  color: var(--ink-4);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+@media (max-width: 720px) {
+  .ai-insights-head .grow {
+    display: none;
+  }
+
+  .ai-run {
+    width: 100%;
+  }
+
+  .ai-history-select {
+    width: 100%;
+  }
+
+  .ai-history-select select {
+    flex: 1;
+  }
+
+  .ai-highlights {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-footnote {
+    flex-direction: column;
+    gap: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-pulse {
+    animation: none;
+  }
+}
+
 /* ---------- 待繳提醒（負債分頁頂部） ----------
    單列、平面底色（無漸層）。左側色條 + 玻璃感列，金額用小 pill 強調。
    色系走柔和琥珀，不用漲跌紅綠。 */

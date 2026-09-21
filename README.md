@@ -85,6 +85,23 @@ npm run app:build
 
 > ⚠️ `config.ini` 是純文字，內含登入密碼與 API 金鑰。`.gitignore` 已排除它，請勿分享這個檔案。
 
+### AI 財務健檢（選用）
+
+總覽頁底部的「AI 財務健檢」會依目前資產、負債與目標配置，產生風險重點及可執行建議。先在後端設定 OpenAI API Key，再重新啟動後端：
+
+```ini
+[openai]
+api_key = 你的 OpenAI API Key
+model = gpt-5.6-terra
+```
+
+也可以改用環境變數 `OPENAI_API_KEY` 與 `OPENAI_MODEL`。金鑰只由後端讀取，
+不會放進前端；分析時只傳送彙整金額、持股代碼與比例、負債條件，以及最近 12 個月
+按月份／分類／幣別彙整的消費趨勢，**不傳送**帳戶 ID、銀行名稱、商家、消費品項、
+券商憑證、批次備註或其他自由文字。每次分析都由使用者按鈕觸發，
+結果會自動保存並可在總覽切換最近 20 次紀錄，但不寫回或改動任何帳務資料。
+保存內容只有模型輸出，不含送往模型前的資產與消費 payload。這是輔助整理，不是投資建議。
+
 ### 永豐（帳務 + 行情）／富邦（僅行情備援）／其他（手動標記）
 
 ```ini
@@ -458,6 +475,8 @@ fly deploy --config cloud/fly.toml .
 | `ALLOWED_EMAIL` | 白名單，只有這個 email 登得進來 |
 | `AGENT_TOKEN_HASH` | 本機 `agent_token` 的 SHA-256（**存 hash，不存 token**） |
 | `BASE_URL` | 對外網址，OAuth 導回用 |
+
+AI 健檢另使用選填的 `OPENAI_API_KEY`；`OPENAI_MODEL` 可覆寫預設模型。
 
 ### 部署後怎麼確認
 

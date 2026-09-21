@@ -13,7 +13,7 @@ fixture 走的是**真正的遷移路徑**（`POST /api/agent/import`），不�
 
 另外釘住一個本機測不到、只會在部署那一刻炸的東西：共用模組的 import
 白名單。容器裡只有 `portfolio` / `fees` / `brokers` / `trade_logic` / `fx_logic` /
-`liability_logic`，本機 `sys.path` 卻什麼都找得到。
+`liability_logic` / `ai_analysis`，本機 `sys.path` 卻什麼都找得到。
 """
 
 from __future__ import annotations
@@ -99,7 +99,7 @@ class SharedModuleTest(unittest.TestCase):
         )
 
     def test_shared_modules_are_self_contained(self) -> None:
-        for name in ("fees", "brokers", "trade_logic", "fx_logic", "liability_logic", "dividend_logic", "expense_logic"):
+        for name in ("fees", "brokers", "trade_logic", "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "ai_analysis"):
             source = (REPO / "backend" / f"{name}.py").read_text("utf-8")
             found = set()
             for node in ast.walk(ast.parse(source)):
@@ -107,7 +107,8 @@ class SharedModuleTest(unittest.TestCase):
                     found |= {a.name.split(".")[0] for a in node.names}
                 elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
                     found.add(node.module.split(".")[0])
-            self.assertEqual(found - self.ALLOWED, set(), name)
+            allowed = self.ALLOWED | ({"urllib"} if name == "ai_analysis" else set())
+            self.assertEqual(found - allowed, set(), name)
 
 
 class SnapshotShapeTest(unittest.TestCase):

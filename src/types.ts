@@ -366,6 +366,40 @@ export interface Snapshot {
   schemaDrift?: SchemaDrift;
 }
 
+export type AiRiskLevel = 'low' | 'medium' | 'high';
+export type AiInsightTone = 'positive' | 'attention' | 'neutral';
+export type AiSuggestionPriority = 'high' | 'medium' | 'low';
+
+export interface AiAnalysis {
+  id: string;
+  createdAt: string;
+  summary: string;
+  riskLevel: AiRiskLevel;
+  highlights: {
+    title: string;
+    detail: string;
+    tone: AiInsightTone;
+  }[];
+  suggestions: {
+    title: string;
+    reason: string;
+    action: string;
+    priority: AiSuggestionPriority;
+  }[];
+  disclaimer: string;
+  model: string;
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    total_tokens?: number;
+  };
+}
+
+export interface AiAnalysesResponse {
+  analyses: AiAnalysis[];
+  count: number;
+}
+
 export interface HistoryPoint {
   date: string;
   ts?: number;

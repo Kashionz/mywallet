@@ -20,7 +20,7 @@
 
 from fastapi import FastAPI
 
-from . import cash, debt, ledger, providers, stocks, system
+from . import cash, debt, insights, ledger, providers, stocks, system
 
 # 掛載順序不影響行為（路徑沒有重疊），排成跟上表一樣方便對照
 ROUTERS = (
@@ -30,6 +30,7 @@ ROUTERS = (
     cash.router,
     debt.router,
     ledger.router,
+    insights.router,
 )
 
 

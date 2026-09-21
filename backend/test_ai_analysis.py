@@ -1,0 +1,232 @@
+"""AI 健檢資料最小化與 Responses API 解析測試（不打真實網路）。"""
+
+from __future__ import annotations
+
+import json
+import unittest
+from datetime import date
+from unittest import mock
+
+import ai_analysis
+
+
+SNAPSHOT = {
+    "totals": {
+        "total": 1_000_000,
+        "netWorth": 800_000,
+        "stockMarketValue": 700_000,
+        "cashTwd": 300_000,
+        "liabilities": 200_000,
+        "netUnrealizedPct": 12.34,
+        "dayPlPct": -0.5,
+    },
+    "stocks": [
+        {
+            "symbol": "2330",
+            "name": "台積電",
+            "marketValue": 700_000,
+            "netUnrealizedPct": 8.5,
+            "hasLivePrice": True,
+            "lots": [{"broker": "secret-broker", "note": "私人備註"}],
+        }
+    ],
+    "cashByCurrency": [{"currency": "TWD", "twdValue": 300_000, "percent": 30}],
+    "liabilities": [
+        {
+            "kind": "loan",
+            "institution": "不應送出的銀行",
+            "currency": "TWD",
+            "twdValue": 200_000,
+            "rate": 2.5,
+            "monthlyPayment": 10_000,
+            "termMonths": 20,
+            "note": "不應送出的備註",
+        }
+    ],
+    "allocation": [
+        {"key": "stock", "label": "台股", "value": 700_000, "percent": 70}
+    ],
+    "rebalance": {"enabled": True, "targets": {"stock": 60, "cash": 40}, "rows": []},
+    "fx": {"source": "online"},
+}
+
+EXPENSES = [
+    {
+        "id": "exp-1",
+        "date": "2026-09-05",
+        "title": "不應送出的品項",
+        "category": "餐飲聚會",
+        "merchant": "不應送出的商家",
+        "currency": "TWD",
+        "amount": 1200,
+        "note": "不應送出的消費備註",
+    },
+    {
+        "id": "exp-2",
+        "date": "2026-08-10",
+        "title": "Hotel",
+        "category": "旅遊住宿",
+        "merchant": "Private Hotel",
+        "currency": "JPY",
+        "amount": 30000,
+        "note": "private",
+    },
+    {
+        "id": "exp-old",
+        "date": "2024-01-01",
+        "title": "太舊",
+        "category": "其他",
+        "currency": "TWD",
+        "amount": 999,
+    },
+]
+
+
+class SanitizedPortfolioTest(unittest.TestCase):
+    def test_excludes_personal_and_free_text_fields(self) -> None:
+        result = ai_analysis.sanitized_portfolio(SNAPSHOT)
+        encoded = json.dumps(result, ensure_ascii=False)
+
+        self.assertNotIn("不應送出的銀行", encoded)
+        self.assertNotIn("私人備註", encoded)
+        self.assertNotIn("secret-broker", encoded)
+        self.assertEqual(result["holdings"][0]["portfolioPct"], 70)
+        self.assertEqual(result["liabilities"][0]["annualRatePct"], 2.5)
+
+    def test_only_sends_twenty_largest_holdings(self) -> None:
+        snapshot = {**SNAPSHOT, "stocks": []}
+        snapshot["stocks"] = [
+            {"symbol": str(i), "marketValue": i, "name": str(i)} for i in range(25)
+        ]
+        result = ai_analysis.sanitized_portfolio(snapshot)
+
+        self.assertEqual(len(result["holdings"]), 20)
+        self.assertEqual(result["holdings"][0]["symbol"], "24")
+        self.assertEqual(result["holdings"][-1]["symbol"], "5")
+
+    def test_expenses_are_aggregated_without_item_merchant_or_note(self) -> None:
+        result = ai_analysis.sanitized_expenses(
+            EXPENSES, today=date(2026, 9, 21)
+        )
+        encoded = json.dumps(result, ensure_ascii=False)
+
+        self.assertEqual(result["window"], {"from": "2025-10-01", "to": "2026-09-21"})
+        self.assertEqual(result["recordCount"], 2)
+        self.assertIn("餐飲聚會", encoded)
+        self.assertIn("旅遊住宿", encoded)
+        self.assertNotIn("不應送出的品項", encoded)
+        self.assertNotIn("不應送出的商家", encoded)
+        self.assertNotIn("不應送出的消費備註", encoded)
+        self.assertNotIn("太舊", encoded)
+        self.assertEqual([row["month"] for row in result["monthly"]], ["2026-08", "2026-09"])
+
+
+class AnalyzeTest(unittest.TestCase):
+    def test_requires_api_key_before_network_call(self) -> None:
+        with mock.patch("urllib.request.urlopen") as urlopen:
+            with self.assertRaisesRegex(ai_analysis.AnalysisError, "API Key"):
+                ai_analysis.analyze(SNAPSHOT, "", "gpt-5.6-terra")
+        urlopen.assert_not_called()
+
+    def test_parses_structured_output_and_disables_storage(self) -> None:
+        analysis = {
+            "summary": "整體配置尚可。",
+            "riskLevel": "medium",
+            "highlights": [],
+            "suggestions": [
+                {
+                    "title": "檢查集中度",
+                    "reason": "單一持股占比較高。",
+                    "action": "設定可接受的持股上限。",
+                    "priority": "high",
+                }
+            ],
+            "disclaimer": "本內容僅供參考。",
+        }
+        api_payload = {
+            "output": [
+                {
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": json.dumps(analysis)}],
+                }
+            ],
+            "usage": {"total_tokens": 123},
+        }
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(api_payload).encode()
+
+        with mock.patch("urllib.request.urlopen", return_value=response) as urlopen:
+            result = ai_analysis.analyze(
+                SNAPSHOT, "sk-test", "gpt-5.6-terra", EXPENSES
+            )
+
+        request = urlopen.call_args.args[0]
+        sent = json.loads(request.data.decode())
+        self.assertFalse(sent["store"])
+        self.assertEqual(sent["text"]["format"]["type"], "json_schema")
+        self.assertIn("spending", sent["input"])
+        self.assertNotIn("Private Hotel", sent["input"])
+        self.assertEqual(result["riskLevel"], "medium")
+        self.assertEqual(result["model"], "gpt-5.6-terra")
+        self.assertEqual(result["usage"]["total_tokens"], 123)
+
+    def test_retries_when_structured_output_hits_token_limit(self) -> None:
+        analysis = {
+            "summary": "重試後完成。",
+            "riskLevel": "medium",
+            "highlights": [],
+            "suggestions": [
+                {
+                    "title": "檢查配置",
+                    "reason": "需要定期檢視。",
+                    "action": "每季檢查一次。",
+                    "priority": "medium",
+                }
+            ],
+            "disclaimer": "本內容僅供參考。",
+        }
+        incomplete_payload = {
+            "status": "incomplete",
+            "incomplete_details": {"reason": "max_output_tokens"},
+            "output": [
+                {
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": '{"summary":'}],
+                }
+            ],
+        }
+        completed_payload = {
+            "status": "completed",
+            "output": [
+                {
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": json.dumps(analysis)}],
+                }
+            ],
+            "usage": {"total_tokens": 2345},
+        }
+
+        def response_for(payload: dict[str, object]) -> mock.MagicMock:
+            response = mock.MagicMock()
+            response.__enter__.return_value.read.return_value = json.dumps(payload).encode()
+            return response
+
+        with mock.patch(
+            "urllib.request.urlopen",
+            side_effect=[response_for(incomplete_payload), response_for(completed_payload)],
+        ) as urlopen:
+            result = ai_analysis.analyze(
+                SNAPSHOT, "sk-test", "gpt-5.6-terra", EXPENSES
+            )
+
+        self.assertEqual(result["summary"], "重試後完成。")
+        self.assertEqual(urlopen.call_count, 2)
+        first_request = json.loads(urlopen.call_args_list[0].args[0].data.decode())
+        retry_request = json.loads(urlopen.call_args_list[1].args[0].data.decode())
+        self.assertGreater(
+            retry_request["max_output_tokens"], first_request["max_output_tokens"]
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

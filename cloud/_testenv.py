@@ -49,6 +49,7 @@ os.environ.update(
     BASE_URL="http://127.0.0.1:8080",
     DATABASE_URL="sqlite+aiosqlite:///" + str(Path(_TMP) / "test.db"),
     DEV="true",
+    OPENAI_API_KEY="test-openai-key",
 )
 
 

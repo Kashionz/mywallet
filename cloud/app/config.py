@@ -71,6 +71,11 @@ class Settings:
     # ── 資料庫 ────────────────────────────────────────────────────────
     database_url: str = field(default_factory=lambda: _env("DATABASE_URL"))
 
+    # ── AI 資產健檢 ───────────────────────────────────────────────────
+    # 選配；未設定時只有分析功能不可用，不影響帳務與同步。
+    openai_api_key: str = field(default_factory=lambda: _env("OPENAI_API_KEY"))
+    openai_model: str = field(default_factory=lambda: _env("OPENAI_MODEL", "gpt-5.6-terra"))
+
     # ── 環境 ──────────────────────────────────────────────────────────
     # dev 模式會放寬 cookie 的 Secure 旗標，讓 http://127.0.0.1 也能測。
     # 正式環境**絕對不要**打開。

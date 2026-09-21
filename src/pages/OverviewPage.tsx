@@ -4,6 +4,7 @@ import HoldingsBrief from '../components/HoldingsBrief';
 import MotionPanel from '../components/MotionPanel';
 import RebalancePanel from '../components/RebalancePanel';
 import SummaryCards from '../components/SummaryCards';
+import AiInsightsPanel from '../components/AiInsightsPanel';
 import type { PageProps } from './types';
 
 interface Props extends PageProps {
@@ -90,6 +91,8 @@ export default function OverviewPage({
           />
         )}
       </div>
+
+      {snap && <AiInsightsPanel snap={snap} />}
     </>
   );
 }
