@@ -121,17 +121,22 @@ for (const viewport of viewports) {
     const expenseMetrics = await page.evaluate(() => {
       const records = document.querySelector('.expense-records-panel')?.getBoundingClientRect();
       const analytics = document.querySelector('.expense-analytics-panel')?.getBoundingClientRect();
+      const monthly = document.querySelector('.expense-monthly-card')?.getBoundingClientRect();
+      const totalsAndBreakdown = document.querySelector('.expense-analytics-grid')?.getBoundingClientRect();
       const scroll = document.querySelector('.scroll');
       return {
         documentOverflow: document.documentElement.scrollWidth - window.innerWidth,
         scrollOverflow: scroll ? scroll.scrollWidth - scroll.clientWidth : 0,
         recordsBottom: records?.bottom ?? 0,
         analyticsTop: analytics?.top ?? 0,
+        monthlyBottom: monthly?.bottom ?? 0,
+        totalsAndBreakdownTop: totalsAndBreakdown?.top ?? 0,
       };
     });
     expect(expenseMetrics.documentOverflow, JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
     expect(expenseMetrics.scrollOverflow, JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
     expect(expenseMetrics.analyticsTop).toBeGreaterThanOrEqual(expenseMetrics.recordsBottom - 1);
+    expect(expenseMetrics.totalsAndBreakdownTop).toBeGreaterThanOrEqual(expenseMetrics.monthlyBottom - 1);
 
     const expenseScreenshot = await page.screenshot({
       fullPage: true,

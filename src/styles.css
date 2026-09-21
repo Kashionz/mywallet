@@ -3872,9 +3872,14 @@ select:focus {
   grid-template-columns: minmax(230px, 0.72fr) minmax(460px, 1.45fr);
   align-items: stretch;
   gap: 14px;
+  margin-top: 14px;
 }
 
 .expense-monthly-card {
+  margin-top: 0;
+}
+
+.expense-analytics-empty {
   margin-top: 14px;
 }
 
