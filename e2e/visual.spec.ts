@@ -145,6 +145,14 @@ for (const viewport of viewports) {
     await page.getByRole('button', { name: '第 1 頁' }).click();
     await expect(page.getByText('顯示 1–10，共 12 筆')).toBeVisible();
 
+    await page.getByRole('combobox', { name: '年度' }).selectOption('2026');
+    await page.getByRole('combobox', { name: '月份' }).selectOption('2026-09');
+    await expect(page.getByText('顯示 1–4，共 4 筆')).toBeVisible();
+    await expect(page.getByText('日本旅遊住宿', { exact: true })).toBeVisible();
+    await expect(page.getByText('分頁測試項目 5', { exact: true })).not.toBeVisible();
+    await page.getByRole('combobox', { name: '年度' }).selectOption('');
+    await expect(page.getByText('顯示 1–10，共 12 筆')).toBeVisible();
+
     await page.evaluate(() => {
       const scroll = document.querySelector('.scroll');
       if (scroll) scroll.scrollTop = scroll.scrollHeight;

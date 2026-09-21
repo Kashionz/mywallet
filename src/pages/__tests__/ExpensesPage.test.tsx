@@ -8,7 +8,7 @@ import ExpensesPage from '../ExpensesPage';
 const expenses: Expense[] = Array.from({ length: 12 }, (_, index) => ({
   id: `expense-${index + 1}`,
   ts: 1_800_000_000 - index,
-  date: `2026-09-${String(20 - index).padStart(2, '0')}`,
+  date: index === 11 ? '2026-08-31' : `2026-09-${String(20 - index).padStart(2, '0')}`,
   title: `消費項目 ${String(index + 1).padStart(2, '0')}`,
   category: '日常',
   merchant: `商家 ${index + 1}`,
@@ -87,5 +87,13 @@ describe('ExpensesPage pagination', () => {
 
     expect(screen.getByText('顯示 1–1，共 1 筆')).toBeInTheDocument();
     expect(screen.getByText('消費項目 01')).toBeInTheDocument();
+
+    await user.clear(screen.getByRole('textbox', { name: '搜尋消費' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: '年度' }), '2026');
+    await user.selectOptions(screen.getByRole('combobox', { name: '月份' }), '2026-08');
+
+    expect(screen.getByText('顯示 1–1，共 1 筆')).toBeInTheDocument();
+    expect(screen.getByText('消費項目 12')).toBeInTheDocument();
+    expect(screen.queryByText('消費項目 01')).not.toBeInTheDocument();
   });
 });

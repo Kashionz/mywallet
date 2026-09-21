@@ -16,6 +16,7 @@ interface Props extends PageProps {
 
 export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
   const [year, setYear] = useState('');
+  const [month, setMonth] = useState('');
   const [category, setCategory] = useState('');
   const [query, setQuery] = useState('');
   const [breakdownCurrency, setBreakdownCurrency] = useState('TWD');
@@ -68,10 +69,20 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
     () => Array.from(new Set(all.map((row) => row.date.slice(0, 4)))).filter(Boolean).sort().reverse(),
     [all],
   );
+  const months = useMemo(
+    () => Array.from(new Set(all
+      .filter((row) => !year || row.date.startsWith(`${year}-`))
+      .map((row) => row.date.slice(0, 7))))
+      .filter((value) => /^\d{4}-\d{2}$/.test(value))
+      .sort()
+      .reverse(),
+    [all, year],
+  );
   const rows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('zh-Hant');
     return all.filter((row) => {
       if (year && !row.date.startsWith(`${year}-`)) return false;
+      if (month && !row.date.startsWith(`${month}-`)) return false;
       if (category && row.category !== category) return false;
       if (!needle) return true;
       return [row.title, row.category, row.merchant, row.note]
@@ -79,7 +90,7 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
         .toLocaleLowerCase('zh-Hant')
         .includes(needle);
     });
-  }, [all, year, category, query]);
+  }, [all, year, month, category, query]);
   const pageCount = Math.max(1, Math.ceil(rows.length / EXPENSES_PER_PAGE));
   const currentPage = Math.min(page, pageCount);
   const pageRows = useMemo(
@@ -166,9 +177,15 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
       </section>}
 
       <div className="expense-filters" aria-label="篩選消費紀錄">
-        <select aria-label="年度" value={year} onChange={(e) => { setYear(e.target.value); setPage(1); }}>
+        <select aria-label="年度" value={year} onChange={(e) => { setYear(e.target.value); setMonth(''); setPage(1); }}>
           <option value="">全部年度</option>
           {years.map((value) => <option key={value} value={value}>{value} 年</option>)}
+        </select>
+        <select aria-label="月份" value={month} onChange={(e) => { setMonth(e.target.value); setPage(1); }}>
+          <option value="">全部月份</option>
+          {months.map((value) => <option key={value} value={value}>
+            {year ? `${Number(value.slice(5, 7))} 月` : `${value.slice(0, 4)} 年 ${Number(value.slice(5, 7))} 月`}
+          </option>)}
         </select>
         <select aria-label="分類" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
           <option value="">全部分類</option>
@@ -223,7 +240,7 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
       <div className="panel-head">
         <div>
           <h2>消費統計</h2>
-          <span className="sub">依目前的年度、分類與關鍵字篩選結果計算</span>
+          <span className="sub">依目前的年度、月份、分類與關鍵字篩選結果計算</span>
         </div>
       </div>
 

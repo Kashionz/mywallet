@@ -3743,7 +3743,7 @@ select:focus {
 
 .expense-filters {
   display: grid;
-  grid-template-columns: minmax(120px, 0.7fr) minmax(140px, 0.9fr) minmax(200px, 1.8fr);
+  grid-template-columns: minmax(110px, 0.65fr) minmax(120px, 0.7fr) minmax(130px, 0.8fr) minmax(200px, 1.8fr);
   gap: 10px;
   margin: 14px 0 16px;
 }
