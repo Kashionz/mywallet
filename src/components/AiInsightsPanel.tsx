@@ -180,7 +180,7 @@ export default function AiInsightsPanel({ snap }: Props) {
       {!analysis && !loading && hasAssets && !error && (
         <div className="ai-privacy">
           <span aria-hidden="true">◎</span>
-          只傳送彙整金額、持股比例、負債條件與消費分類趨勢；不傳送帳號、銀行名稱、商家、品項、憑證或備註。
+          會傳送彙整金額、持股比例、負債條件，以及最近 12 個月的消費品項與備註；不傳送帳號、銀行名稱、商家或憑證。
         </div>
       )}
     </MotionPanel>

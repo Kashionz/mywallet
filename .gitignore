@@ -28,6 +28,7 @@ backend/data/dividends.jsonl
 backend/data/dividend_rewards.jsonl
 backend/data/expenses.jsonl
 backend/data/expense_categories.json
+backend/data/ai_analyses.json
 backend/data/cloud_meta.json
 backend/data/*.jsonl.tmp
 backend/data/backups/
@@ -47,4 +48,3 @@ cloud/.fly/
 
 # SDD / agent scratch
 .superpowers/
-

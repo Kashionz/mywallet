@@ -104,7 +104,8 @@ fly secrets set OPENAI_API_KEY="你的 OpenAI API Key" OPENAI_MODEL="gpt-5.6-ter
 
 `OPENAI_API_KEY` 不是服務啟動的必要條件；未設定時只有 AI 健檢按鈕會提示尚未啟用，
 帳務、行情與同步仍正常運作。金鑰只留在雲端後端，不會傳到瀏覽器。成功結果會保存
-在 `ai_analysis_record`，每位使用者最多保留 20 份；只保存模型輸出，不保存分析輸入。
+在 `ai_analysis_record`，每位使用者最多保留 20 份；分析輸入包含最近 12 個月的消費
+品項與備註，但不包含商家，只保存模型輸出而不保存分析輸入。
 
 自訂網域與憑證：
 

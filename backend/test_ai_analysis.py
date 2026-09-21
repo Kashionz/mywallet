@@ -104,7 +104,7 @@ class SanitizedPortfolioTest(unittest.TestCase):
         self.assertEqual(result["holdings"][0]["symbol"], "24")
         self.assertEqual(result["holdings"][-1]["symbol"], "5")
 
-    def test_expenses_are_aggregated_without_item_merchant_or_note(self) -> None:
+    def test_expenses_include_item_and_note_but_exclude_merchant(self) -> None:
         result = ai_analysis.sanitized_expenses(
             EXPENSES, today=date(2026, 9, 21)
         )
@@ -114,11 +114,32 @@ class SanitizedPortfolioTest(unittest.TestCase):
         self.assertEqual(result["recordCount"], 2)
         self.assertIn("餐飲聚會", encoded)
         self.assertIn("旅遊住宿", encoded)
-        self.assertNotIn("不應送出的品項", encoded)
+        self.assertIn("不應送出的品項", encoded)
+        self.assertIn("不應送出的消費備註", encoded)
         self.assertNotIn("不應送出的商家", encoded)
-        self.assertNotIn("不應送出的消費備註", encoded)
         self.assertNotIn("太舊", encoded)
         self.assertEqual([row["month"] for row in result["monthly"]], ["2026-08", "2026-09"])
+        self.assertEqual(
+            result["transactions"],
+            [
+                {
+                    "date": "2026-08-10",
+                    "title": "Hotel",
+                    "category": "旅遊住宿",
+                    "currency": "JPY",
+                    "amount": 30000.0,
+                    "note": "private",
+                },
+                {
+                    "date": "2026-09-05",
+                    "title": "不應送出的品項",
+                    "category": "餐飲聚會",
+                    "currency": "TWD",
+                    "amount": 1200.0,
+                    "note": "不應送出的消費備註",
+                },
+            ],
+        )
 
 
 class AnalyzeTest(unittest.TestCase):
@@ -165,6 +186,8 @@ class AnalyzeTest(unittest.TestCase):
         self.assertFalse(sent["store"])
         self.assertEqual(sent["text"]["format"]["type"], "json_schema")
         self.assertIn("spending", sent["input"])
+        self.assertIn("不應送出的品項", sent["input"])
+        self.assertIn("不應送出的消費備註", sent["input"])
         self.assertNotIn("Private Hotel", sent["input"])
         self.assertEqual(result["riskLevel"], "medium")
         self.assertEqual(result["model"], "gpt-5.6-terra")
