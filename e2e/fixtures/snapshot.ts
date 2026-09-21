@@ -1,6 +1,7 @@
 import type {
   DividendRewardsResponse,
   DividendsResponse,
+  Expense,
   ExpensesResponse,
   History,
   Snapshot,
@@ -236,6 +237,17 @@ export const expensesFixture: ExpensesResponse = {
       amount: 36_500,
       note: '',
     },
+    ...Array.from({ length: 8 }, (_, index): Expense => ({
+      id: `exp-${index + 5}`,
+      ts: 1_788_537_600 - index * 86_400,
+      date: `2026-08-${String(31 - index).padStart(2, '0')}`,
+      title: `分頁測試項目 ${index + 5}`,
+      category: '其他',
+      merchant: `測試商家 ${index + 5}`,
+      currency: 'USD',
+      amount: 100 + index,
+      note: '確認分頁切換',
+    })),
   ],
   categories: ['3C', '居家', '旅遊', '醫療'],
   summary: {

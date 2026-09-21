@@ -68,9 +68,9 @@ export default function ExpenseTable({ rows, onEdit, onDelete }: Props) {
               <div className="sym"><span className="n">{row.title}</span></div>
             </td>
             <td><span className="tag" style={{ marginLeft: 0 }}>{row.category}</span></td>
-            <td style={{ color: 'var(--ink-3)', fontSize: 12 }}>{row.merchant || '—'}</td>
+            <td className="expense-compact-cell" title={row.merchant || undefined}>{row.merchant || '—'}</td>
             <td className="num">{money2(row.amount)} <span className="sub">{row.currency}</span></td>
-            <td style={{ color: 'var(--ink-3)', fontSize: 12 }}>{row.note || '—'}</td>
+            <td className="expense-compact-cell" title={row.note || undefined}>{row.note || '—'}</td>
             {canAct && <td><div className="row-actions">
               {onEdit && <IconButton label="編輯" icon="edit" onClick={() => onEdit(row)} />}
               {onDelete && <IconButton label="刪除" icon="trash" onClick={() => onDelete(row)} />}

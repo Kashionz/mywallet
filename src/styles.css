@@ -3762,7 +3762,7 @@ select:focus {
 }
 
 .expense-col-title {
-  width: 22%;
+  width: 33%;
 }
 
 .expense-col-category {
@@ -3770,7 +3770,7 @@ select:focus {
 }
 
 .expense-col-merchant {
-  width: 14%;
+  width: 9%;
 }
 
 .expense-col-amount {
@@ -3778,7 +3778,7 @@ select:focus {
 }
 
 .expense-col-note {
-  width: 17%;
+  width: 11%;
 }
 
 .expense-col-actions {
@@ -3798,10 +3798,65 @@ select:focus {
   white-space: nowrap;
 }
 
+.expense-compact-cell {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .expense-card-title {
   min-width: 0;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.expense-pagination {
+  display: flex;
+  min-height: 34px;
+  margin-top: 14px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.expense-page-summary {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.expense-page-controls,
+.expense-page-slot {
+  display: flex;
+  align-items: center;
+}
+
+.expense-page-controls {
+  gap: 4px;
+}
+
+.expense-page-slot {
+  gap: 4px;
+}
+
+.expense-page-button {
+  width: 30px;
+  padding: 0;
+}
+
+.expense-page-button.active {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline));
+  background: color-mix(in srgb, var(--accent) 10%, var(--glass-strong));
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.expense-page-ellipsis {
+  width: 18px;
+  color: var(--ink-4);
+  text-align: center;
 }
 
 .expense-records-panel {
@@ -4072,6 +4127,20 @@ select:focus {
   .expense-category-input {
     margin-left: 0;
     width: 100%;
+  }
+
+  .expense-pagination {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .expense-page-controls {
+    gap: 3px;
+    justify-content: space-between;
+  }
+
+  .expense-page-controls > .btn {
+    padding-inline: 8px;
   }
 
   .expense-analytics-panel {

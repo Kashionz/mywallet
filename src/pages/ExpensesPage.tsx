@@ -8,6 +8,8 @@ import type { Ledger } from '../hooks/useLedger';
 import type { Expense, ExpensesResponse } from '../types';
 import type { PageProps } from './types';
 
+const EXPENSES_PER_PAGE = 10;
+
 interface Props extends PageProps {
   expenses: Ledger<ExpensesResponse>;
 }
@@ -21,6 +23,7 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
   const [newCategory, setNewCategory] = useState('');
   const [categoryBusy, setCategoryBusy] = useState(false);
   const [categoryError, setCategoryError] = useState('');
+  const [page, setPage] = useState(1);
   const all = expenses.data?.expenses ?? [];
   const managedCategories = expenses.data?.categories ?? [];
   const filterCategories = useMemo(
@@ -77,6 +80,18 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
         .includes(needle);
     });
   }, [all, year, category, query]);
+  const pageCount = Math.max(1, Math.ceil(rows.length / EXPENSES_PER_PAGE));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = useMemo(
+    () => rows.slice((currentPage - 1) * EXPENSES_PER_PAGE, currentPage * EXPENSES_PER_PAGE),
+    [rows, currentPage],
+  );
+  const visiblePages = useMemo(() => {
+    if (pageCount <= 5) return Array.from({ length: pageCount }, (_, index) => index + 1);
+    return Array.from(new Set([1, currentPage - 1, currentPage, currentPage + 1, pageCount]))
+      .filter((value) => value >= 1 && value <= pageCount)
+      .sort((a, b) => a - b);
+  }, [currentPage, pageCount]);
 
   const totals = useMemo(() => {
     const result = new Map<string, { amount: number; count: number; largest: Expense }>();
@@ -151,22 +166,22 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
       </section>}
 
       <div className="expense-filters" aria-label="篩選消費紀錄">
-        <select aria-label="年度" value={year} onChange={(e) => setYear(e.target.value)}>
+        <select aria-label="年度" value={year} onChange={(e) => { setYear(e.target.value); setPage(1); }}>
           <option value="">全部年度</option>
           {years.map((value) => <option key={value} value={value}>{value} 年</option>)}
         </select>
-        <select aria-label="分類" value={category} onChange={(e) => setCategory(e.target.value)}>
+        <select aria-label="分類" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
           <option value="">全部分類</option>
           {filterCategories.map((value) => <option key={value} value={value}>{value}</option>)}
         </select>
-        <input aria-label="搜尋消費" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜尋項目、商家或備註" />
+        <input aria-label="搜尋消費" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder="搜尋項目、商家或備註" />
       </div>
 
       {expenses.notice && <div className="notice info">{expenses.notice}</div>}
       {expenses.error && <div className="notice err">{expenses.error}</div>}
 
       <ExpenseTable
-        rows={rows}
+        rows={pageRows}
         onEdit={canEdit ? (row) => open({ kind: 'expense', row }) : undefined}
         onDelete={canEdit ? (row) => ask(
           '刪除消費紀錄',
@@ -178,6 +193,31 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
           },
         ) : undefined}
       />
+      {rows.length > 0 && <nav className="expense-pagination" aria-label="消費紀錄分頁">
+        <span className="expense-page-summary">
+          顯示 {(currentPage - 1) * EXPENSES_PER_PAGE + 1}–{Math.min(currentPage * EXPENSES_PER_PAGE, rows.length)}，共 {rows.length} 筆
+        </span>
+        {pageCount > 1 && <div className="expense-page-controls">
+          <button className="btn ghost" type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>
+            上一頁
+          </button>
+          {visiblePages.map((pageNumber, index) => <span className="expense-page-slot" key={pageNumber}>
+            {index > 0 && pageNumber - visiblePages[index - 1] > 1 && <span className="expense-page-ellipsis" aria-hidden="true">…</span>}
+            <button
+              className={`btn expense-page-button${pageNumber === currentPage ? ' active' : ''}`}
+              type="button"
+              aria-label={`第 ${pageNumber} 頁`}
+              aria-current={pageNumber === currentPage ? 'page' : undefined}
+              onClick={() => setPage(pageNumber)}
+            >
+              {pageNumber}
+            </button>
+          </span>)}
+          <button className="btn ghost" type="button" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>
+            下一頁
+          </button>
+        </div>}
+      </nav>}
     </MotionPanel>
     <MotionPanel className="glass panel expense-analytics-panel" index={3}>
       <div className="panel-head">

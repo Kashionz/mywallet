@@ -114,6 +114,7 @@ for (const viewport of viewports) {
     await expect(page.getByRole('heading', { name: '消費紀錄' })).toBeVisible();
     await expect(page.getByRole('heading', { name: '消費統計' })).toBeVisible();
     await expect(page.getByRole('img', { name: 'TWD 消費分類圓餅圖，合計 127,400.00' })).toBeVisible();
+    await expect(page.getByText('顯示 1–10，共 12 筆')).toBeVisible();
 
     const expenseMetrics = await page.evaluate(() => {
       const records = document.querySelector('.expense-records-panel')?.getBoundingClientRect();
@@ -136,6 +137,13 @@ for (const viewport of viewports) {
       path: testInfo.outputPath(`expenses-${viewport.name}.png`),
     });
     expect(expenseScreenshot.byteLength).toBeGreaterThan(1_000);
+
+    await page.getByRole('button', { name: '下一頁' }).click();
+    await expect(page.getByText('顯示 11–12，共 12 筆')).toBeVisible();
+    await expect(page.getByText('分頁測試項目 12', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '下一頁' })).toBeDisabled();
+    await page.getByRole('button', { name: '第 1 頁' }).click();
+    await expect(page.getByText('顯示 1–10，共 12 筆')).toBeVisible();
 
     await page.evaluate(() => {
       const scroll = document.querySelector('.scroll');
