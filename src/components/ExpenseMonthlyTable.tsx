@@ -10,27 +10,23 @@ interface Props {
 interface CurrencyTotal {
   currency: string;
   amount: number;
-  count: number;
 }
 
 export default function ExpenseMonthlyTable({ rows, selectedMonth }: Props) {
   const months = useMemo(() => {
-    const result = new Map<string, { count: number; currencies: Map<string, { amount: number; count: number }> }>();
+    const result = new Map<string, { count: number; currencies: Map<string, number> }>();
     for (const row of rows) {
       const key = row.date.slice(0, 7);
       if (!/^\d{4}-\d{2}$/.test(key)) continue;
       const month = result.get(key) ?? { count: 0, currencies: new Map() };
       month.count += 1;
-      const currency = month.currencies.get(row.currency) ?? { amount: 0, count: 0 };
-      currency.amount += row.amount;
-      currency.count += 1;
-      month.currencies.set(row.currency, currency);
+      month.currencies.set(row.currency, (month.currencies.get(row.currency) ?? 0) + row.amount);
       result.set(key, month);
     }
     return Array.from(result, ([key, value]) => ({
       key,
       count: value.count,
-      currencies: Array.from(value.currencies, ([currency, total]): CurrencyTotal => ({ currency, ...total }))
+      currencies: Array.from(value.currencies, ([currency, amount]): CurrencyTotal => ({ currency, amount }))
         .sort((a, b) => a.currency === 'TWD' ? -1 : b.currency === 'TWD' ? 1 : a.currency.localeCompare(b.currency)),
     })).sort((a, b) => b.key.localeCompare(a.key));
   }, [rows]);
@@ -43,13 +39,11 @@ export default function ExpenseMonthlyTable({ rows, selectedMonth }: Props) {
         <col className="expense-monthly-col-month" />
         <col className="expense-monthly-col-count" />
         <col />
-        <col />
       </colgroup>
       <thead><tr>
         <th>月份</th>
         <th className="num">筆數</th>
         <th className="num">支出合計</th>
-        <th className="num">平均每筆</th>
       </tr></thead>
       <tbody>
         {months.map((item) => <tr className={item.key === selectedMonth ? 'active' : undefined} key={item.key}>
@@ -58,19 +52,18 @@ export default function ExpenseMonthlyTable({ rows, selectedMonth }: Props) {
             {item.key === selectedMonth && <small>目前查看</small>}
           </td>
           <td className="num">{item.count}</td>
-          <td><CurrencyValues values={item.currencies} value={(item) => item.amount} /></td>
-          <td><CurrencyValues values={item.currencies} value={(item) => item.amount / item.count} /></td>
+          <td><CurrencyValues values={item.currencies} /></td>
         </tr>)}
       </tbody>
     </table>
   </div>;
 }
 
-function CurrencyValues({ values, value }: { values: CurrencyTotal[]; value: (item: CurrencyTotal) => number }) {
+function CurrencyValues({ values }: { values: CurrencyTotal[] }) {
   return <div className="expense-monthly-values">
     {values.map((item) => <span key={item.currency}>
       <small>{item.currency}</small>
-      <strong>{money2(value(item))}</strong>
+      <strong>{money2(item.amount)}</strong>
     </span>)}
   </div>;
 }

@@ -248,18 +248,19 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
         </div>
       </div>
 
-      <section className="expense-metric-card expense-monthly-card" aria-labelledby="expense-monthly-title">
-        <div className="expense-card-head">
-          <div>
-            <span className="expense-card-kicker">MONTHLY</span>
-            <h3 id="expense-monthly-title">每月支出</h3>
-            <span className="expense-monthly-description">依年度、分類與關鍵字彙整；月份篩選不影響比較表</span>
+      <div className="expense-analytics-grid">
+        <section className="expense-metric-card expense-monthly-card" aria-labelledby="expense-monthly-title">
+          <div className="expense-card-head">
+            <div>
+              <span className="expense-card-kicker">MONTHLY</span>
+              <h3 id="expense-monthly-title">每月支出</h3>
+              <span className="expense-monthly-description">依年度、分類與關鍵字彙整；月份篩選不影響比較表</span>
+            </div>
           </div>
-        </div>
-        <ExpenseMonthlyTable rows={comparableRows} selectedMonth={month} />
-      </section>
-      {totals.length > 0 ? <div className="expense-analytics-grid">
-        <section className="expense-metric-card expense-totals-card" aria-labelledby="expense-total-title">
+          <ExpenseMonthlyTable rows={comparableRows} selectedMonth={month} />
+        </section>
+        {totals.length > 0 ? <>
+          <section className="expense-metric-card expense-totals-card" aria-labelledby="expense-total-title">
           <div className="expense-card-head">
             <div>
               <span className="expense-card-kicker">SUMMARY</span>
@@ -274,9 +275,9 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
               <small>最大單筆：{total.largest.title} · {money2(total.largest.amount)}</small>
             </div>)}
           </div>
-        </section>
+          </section>
 
-        <section className="expense-metric-card expense-breakdown-card" aria-labelledby="expense-breakdown-title">
+          <section className="expense-metric-card expense-breakdown-card" aria-labelledby="expense-breakdown-title">
           <div className="expense-card-head">
             <div>
               <span className="expense-card-kicker">BREAKDOWN</span>
@@ -297,8 +298,9 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
               <strong>{money2(item.amount)}</strong>
             </div>)}
           </div>
-        </section>
-      </div> : <div className="empty expense-analytics-empty">目前的篩選條件沒有可統計的消費紀錄。</div>}
+          </section>
+        </> : <div className="empty expense-analytics-empty">目前的篩選條件沒有可統計的消費紀錄。</div>}
+      </div>
     </MotionPanel>
     </>
   );

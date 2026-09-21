@@ -122,21 +122,30 @@ for (const viewport of viewports) {
       const records = document.querySelector('.expense-records-panel')?.getBoundingClientRect();
       const analytics = document.querySelector('.expense-analytics-panel')?.getBoundingClientRect();
       const monthly = document.querySelector('.expense-monthly-card')?.getBoundingClientRect();
-      const totalsAndBreakdown = document.querySelector('.expense-analytics-grid')?.getBoundingClientRect();
+      const totals = document.querySelector('.expense-totals-card')?.getBoundingClientRect();
+      const breakdown = document.querySelector('.expense-breakdown-card')?.getBoundingClientRect();
       const scroll = document.querySelector('.scroll');
       return {
         documentOverflow: document.documentElement.scrollWidth - window.innerWidth,
         scrollOverflow: scroll ? scroll.scrollWidth - scroll.clientWidth : 0,
         recordsBottom: records?.bottom ?? 0,
         analyticsTop: analytics?.top ?? 0,
-        monthlyBottom: monthly?.bottom ?? 0,
-        totalsAndBreakdownTop: totalsAndBreakdown?.top ?? 0,
+        monthlyTop: monthly?.top ?? 0,
+        totalsTop: totals?.top ?? 0,
+        breakdownTop: breakdown?.top ?? 0,
       };
     });
     expect(expenseMetrics.documentOverflow, JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
     expect(expenseMetrics.scrollOverflow, JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
     expect(expenseMetrics.analyticsTop).toBeGreaterThanOrEqual(expenseMetrics.recordsBottom - 1);
-    expect(expenseMetrics.totalsAndBreakdownTop).toBeGreaterThanOrEqual(expenseMetrics.monthlyBottom - 1);
+    if (viewport.width >= 1200) {
+      expect(Math.abs(expenseMetrics.monthlyTop - expenseMetrics.totalsTop), JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
+      expect(Math.abs(expenseMetrics.monthlyTop - expenseMetrics.breakdownTop), JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
+    } else {
+      expect(expenseMetrics.totalsTop).toBeGreaterThan(expenseMetrics.monthlyTop);
+      expect(expenseMetrics.breakdownTop).toBeGreaterThan(expenseMetrics.totalsTop);
+    }
+    await expect(page.getByRole('table', { name: '每月支出狀況' }).getByText('平均每筆')).toHaveCount(0);
 
     const expenseScreenshot = await page.screenshot({
       fullPage: true,

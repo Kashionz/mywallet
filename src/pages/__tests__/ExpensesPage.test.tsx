@@ -100,5 +100,6 @@ describe('ExpensesPage pagination', () => {
     expect(within(monthlyTable).getByText('2026 年 9 月')).toBeInTheDocument();
     expect(within(monthlyTable).getByText('2026 年 8 月')).toBeInTheDocument();
     expect(within(monthlyTable).getByText('目前查看')).toBeInTheDocument();
+    expect(within(monthlyTable).queryByText('平均每筆')).not.toBeInTheDocument();
   });
 });
