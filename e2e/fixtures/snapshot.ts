@@ -1,6 +1,7 @@
 import type {
   DividendRewardsResponse,
   DividendsResponse,
+  ExpensesResponse,
   History,
   Snapshot,
   StatusResponse,
@@ -187,4 +188,63 @@ export const dividendsFixture: DividendsResponse = {
 export const dividendRewardsFixture: DividendRewardsResponse = {
   rewards: [],
   summary: { count: 0, totalAmount: 0 },
+};
+
+export const expensesFixture: ExpensesResponse = {
+  expenses: [
+    {
+      id: 'exp-1',
+      ts: 1_788_969_600,
+      date: '2026-09-06',
+      title: '日本旅遊住宿',
+      category: '旅遊',
+      merchant: '東京飯店',
+      currency: 'JPY',
+      amount: 86_000,
+      note: '五晚住宿',
+    },
+    {
+      id: 'exp-2',
+      ts: 1_788_796_800,
+      date: '2026-09-04',
+      title: '筆記型電腦',
+      category: '3C',
+      merchant: 'Apple',
+      currency: 'TWD',
+      amount: 72_900,
+      note: '工作設備',
+    },
+    {
+      id: 'exp-3',
+      ts: 1_788_710_400,
+      date: '2026-09-03',
+      title: '年度健康檢查',
+      category: '醫療',
+      merchant: '健檢中心',
+      currency: 'TWD',
+      amount: 18_000,
+      note: '',
+    },
+    {
+      id: 'exp-4',
+      ts: 1_788_624_000,
+      date: '2026-09-02',
+      title: '客廳家具',
+      category: '居家',
+      merchant: '家具行',
+      currency: 'TWD',
+      amount: 36_500,
+      note: '',
+    },
+  ],
+  categories: ['3C', '居家', '旅遊', '醫療'],
+  summary: {
+    count: 4,
+    byCurrency: [
+      { currency: 'TWD', amount: 127_400, count: 3 },
+      { currency: 'JPY', amount: 86_000, count: 1 },
+    ],
+    largestByCurrency: [],
+    byCategory: [],
+  },
 };

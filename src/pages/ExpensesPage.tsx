@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api } from '../api';
+import ExpenseCategoryPie from '../components/ExpenseCategoryPie';
 import ExpenseTable from '../components/ExpenseTable';
 import MotionPanel from '../components/MotionPanel';
 import { money2 } from '../format';
@@ -105,7 +106,8 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
   const categoryMax = categoryTotals[0]?.amount ?? 0;
 
   return (
-    <MotionPanel className="glass panel" index={2}>
+    <>
+    <MotionPanel className="glass panel expense-records-panel" index={2}>
       <div className="panel-head">
         <div>
           <h2>消費紀錄</h2>
@@ -163,30 +165,6 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
       {expenses.notice && <div className="notice info">{expenses.notice}</div>}
       {expenses.error && <div className="notice err">{expenses.error}</div>}
 
-      {totals.length > 0 && <dl className="stat-strip expense-summary">
-        <div><dt>筆數</dt><dd>{rows.length}</dd></div>
-        {totals.map((total) => <div key={total.currency}>
-          <dt>{total.currency} 合計</dt><dd>{money2(total.amount)}</dd>
-          <span className="sub">最大 {total.largest.title} · {money2(total.largest.amount)}</span>
-        </div>)}
-      </dl>}
-
-      {categoryTotals.length > 0 && <section className="expense-breakdown" aria-label="分類分布">
-        <div className="expense-breakdown-head">
-          <h3>分類分布</h3>
-          <select aria-label="分類分布幣別" value={activeCurrency} onChange={(e) => setBreakdownCurrency(e.target.value)}>
-            {totals.map((item) => <option key={item.currency} value={item.currency}>{item.currency}</option>)}
-          </select>
-        </div>
-        <div className="expense-bars">
-          {categoryTotals.map((item) => <div className="expense-bar-row" key={item.name}>
-            <span>{item.name}</span>
-            <span className="expense-bar-track"><i style={{ width: `${categoryMax ? (item.amount / categoryMax) * 100 : 0}%` }} /></span>
-            <strong>{money2(item.amount)}</strong>
-          </div>)}
-        </div>
-      </section>}
-
       <ExpenseTable
         rows={rows}
         onEdit={canEdit ? (row) => open({ kind: 'expense', row }) : undefined}
@@ -201,5 +179,56 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
         ) : undefined}
       />
     </MotionPanel>
+    <MotionPanel className="glass panel expense-analytics-panel" index={3}>
+      <div className="panel-head">
+        <div>
+          <h2>消費統計</h2>
+          <span className="sub">依目前的年度、分類與關鍵字篩選結果計算</span>
+        </div>
+      </div>
+
+      {totals.length > 0 ? <div className="expense-analytics-grid">
+        <section className="expense-metric-card expense-totals-card" aria-labelledby="expense-total-title">
+          <div className="expense-card-head">
+            <div>
+              <span className="expense-card-kicker">SUMMARY</span>
+              <h3 id="expense-total-title">合計</h3>
+            </div>
+            <span className="expense-record-count">{rows.length} 筆</span>
+          </div>
+          <div className="expense-total-list">
+            {totals.map((total) => <div className="expense-total-row" key={total.currency}>
+              <span>{total.currency}</span>
+              <strong>{money2(total.amount)}</strong>
+              <small>最大單筆：{total.largest.title} · {money2(total.largest.amount)}</small>
+            </div>)}
+          </div>
+        </section>
+
+        <section className="expense-metric-card expense-breakdown-card" aria-labelledby="expense-breakdown-title">
+          <div className="expense-card-head">
+            <div>
+              <span className="expense-card-kicker">BREAKDOWN</span>
+              <h3 id="expense-breakdown-title">分類分布</h3>
+            </div>
+            <select aria-label="分類分布幣別" value={activeCurrency} onChange={(e) => setBreakdownCurrency(e.target.value)}>
+              {totals.map((item) => <option key={item.currency} value={item.currency}>{item.currency}</option>)}
+            </select>
+          </div>
+          <ExpenseCategoryPie currency={activeCurrency} slices={categoryTotals} />
+          <div className="expense-bars" aria-label={`${activeCurrency} 分類金額`}>
+            {categoryTotals.map((item, index) => <div className="expense-bar-row" key={item.name}>
+              <span>{item.name}</span>
+              <span className="expense-bar-track"><i style={{
+                width: `${categoryMax ? (item.amount / categoryMax) * 100 : 0}%`,
+                background: `var(--chart-${(index % 8) + 1})`,
+              }} /></span>
+              <strong>{money2(item.amount)}</strong>
+            </div>)}
+          </div>
+        </section>
+      </div> : <div className="empty">目前的篩選條件沒有可統計的消費紀錄。</div>}
+    </MotionPanel>
+    </>
   );
 }

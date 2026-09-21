@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   dividendRewardsFixture,
   dividendsFixture,
+  expensesFixture,
   historyFixture,
   snapshotFixture,
   statusFixture,
@@ -29,6 +30,8 @@ for (const viewport of viewports) {
         await route.fulfill({ json: dividendsFixture });
       } else if (path === '/api/dividend-rewards') {
         await route.fulfill({ json: dividendRewardsFixture });
+      } else if (path === '/api/expenses') {
+        await route.fulfill({ json: expensesFixture });
       } else {
         await route.fulfill({ json: { ok: true } });
       }
@@ -96,11 +99,57 @@ for (const viewport of viewports) {
     if (viewport.width <= 600) {
       expect(metrics.bottomTab).not.toBeNull();
       expect(metrics.bottomTab!.bottom).toBeGreaterThanOrEqual(viewport.height - 1);
-      expect(metrics.bottomButtons).toBe(7);
+      expect(metrics.bottomButtons).toBe(5);
     } else {
       expect(metrics.sidebar).not.toBeNull();
       expect(metrics.sidebar!.right).toBeLessThanOrEqual(viewport.width + 1);
     }
+
+    if (viewport.width <= 600) {
+      await page.getByRole('button', { name: '更多分頁' }).click();
+      await page.getByRole('menuitem', { name: '消費紀錄' }).click();
+    } else {
+      await page.getByRole('button', { name: '消費紀錄' }).click();
+    }
+    await expect(page.getByRole('heading', { name: '消費紀錄' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '消費統計' })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'TWD 消費分類圓餅圖，合計 127,400.00' })).toBeVisible();
+
+    const expenseMetrics = await page.evaluate(() => {
+      const records = document.querySelector('.expense-records-panel')?.getBoundingClientRect();
+      const analytics = document.querySelector('.expense-analytics-panel')?.getBoundingClientRect();
+      const scroll = document.querySelector('.scroll');
+      return {
+        documentOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        scrollOverflow: scroll ? scroll.scrollWidth - scroll.clientWidth : 0,
+        recordsBottom: records?.bottom ?? 0,
+        analyticsTop: analytics?.top ?? 0,
+      };
+    });
+    expect(expenseMetrics.documentOverflow, JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
+    expect(expenseMetrics.scrollOverflow, JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
+    expect(expenseMetrics.analyticsTop).toBeGreaterThanOrEqual(expenseMetrics.recordsBottom - 1);
+
+    const expenseScreenshot = await page.screenshot({
+      fullPage: true,
+      animations: 'disabled',
+      path: testInfo.outputPath(`expenses-${viewport.name}.png`),
+    });
+    expect(expenseScreenshot.byteLength).toBeGreaterThan(1_000);
+
+    await page.evaluate(() => {
+      const scroll = document.querySelector('.scroll');
+      if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    });
+    const expenseSummaryScreenshot = await page.screenshot({
+      fullPage: false,
+      animations: 'disabled',
+      path: testInfo.outputPath(`expenses-summary-${viewport.name}.png`),
+    });
+    expect(expenseSummaryScreenshot.byteLength).toBeGreaterThan(1_000);
+
+    await page.getByRole('button', { name: '總覽' }).click();
+    await expect(page.getByText('資產配置', { exact: true })).toBeVisible();
 
     if (viewport.width <= 600) {
       await page.getByRole('button', { name: '持股' }).click();
