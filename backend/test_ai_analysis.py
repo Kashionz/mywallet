@@ -184,6 +184,10 @@ class AnalyzeTest(unittest.TestCase):
         request = urlopen.call_args.args[0]
         sent = json.loads(request.data.decode())
         self.assertFalse(sent["store"])
+        self.assertEqual(sent["instructions"], ai_analysis.ANALYSIS_INSTRUCTIONS)
+        self.assertIn("必須依 `rebalance.basis`", sent["instructions"])
+        self.assertIn("不得判定現金緩衝", sent["instructions"])
+        self.assertIn("在目前已記錄資料中最高", sent["instructions"])
         self.assertEqual(sent["text"]["format"]["type"], "json_schema")
         self.assertIn("spending", sent["input"])
         self.assertIn("不應送出的品項", sent["input"])
