@@ -11,7 +11,7 @@
 | 能力 | 狀態 |
 |---|---|
 | 身分（Google、email 白名單）、健康檢查 | 已上線 |
-| 持倉／現金／目標／交易／負債（Postgres SoT） | 已上線 |
+| 持倉／現金／目標／交易／負債／消費紀錄（Postgres SoT） | 已上線；自訂消費分類需 schema 7 |
 | Snapshot 重算、agent 推 market／history、agent 拉 portfolio | 已上線 |
 | 遠端記帳與持股寫入（`version` 樂觀鎖、`capabilities.edit=true`） | 已上線 |
 | 遷移 `cloud_migrate.py`（含交易列 upsert，不 re-apply 持倉） | 已上線 |

@@ -63,12 +63,19 @@ class ImportTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.client.__exit__(None, None, None)
 
-    def push(self, portfolio=None, prune=False, history=None, trades=None):
+    def push(
+        self, portfolio=None, prune=False, history=None, trades=None, expenses=None,
+        expense_categories=None,
+    ):
         body = {"portfolio": portfolio if portfolio is not None else PORTFOLIO, "prune": prune}
         if history is not None:
             body["history"] = {"points": history}
         if trades is not None:
             body["trades"] = trades
+        if expenses is not None:
+            body["expenses"] = expenses
+        if expense_categories is not None:
+            body["expenseCategories"] = expense_categories
         r = self.client.post("/api/agent/import", headers=AUTH, json=body)
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()
@@ -307,6 +314,36 @@ class ImportTest(unittest.TestCase):
         }])
         self.push()  # 沒 trades 鍵
         self.assertEqual([t["id"] for t in self.export()["trades"]], ["trd-keep"])
+
+    def test_expenses_import_is_idempotent_and_does_not_bump_version(self) -> None:
+        self.push()
+        version = self.export()["version"]
+        rows = [{
+            "id": "exp-import-1",
+            "ts": 1789948800,
+            "date": "2026-09-21",
+            "title": "日本機票",
+            "category": "旅遊",
+            "merchant": "航空公司",
+            "currency": "TWD",
+            "amount": 32000,
+            "note": "",
+        }]
+        first = self.push(expenses=rows)
+        self.assertEqual(first["expenses"], {"created": 1, "updated": 0})
+        second = self.push(expenses=rows)
+        self.assertEqual(second["expenses"], {"created": 0, "updated": 1})
+        exported = self.export()
+        self.assertEqual(exported["expenses"], rows)
+        self.assertEqual(exported["version"], version)
+
+    def test_expense_categories_round_trip_including_empty_list(self) -> None:
+        self.push(expense_categories=["3C 家電", "攝影器材"])
+        self.assertEqual(
+            self.export()["expenseCategories"], ["3C 家電", "攝影器材"]
+        )
+        self.push(expense_categories=[])
+        self.assertEqual(self.export()["expenseCategories"], [])
 
     # ── 壞資料 ────────────────────────────────────────────────────────
 

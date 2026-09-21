@@ -604,6 +604,31 @@ async def import_all(
 
         reward_result = await reward_store_mod.replace_all(session, user_id, raw_rewards)
 
+    # 消費只 upsert 流水列，不修改 portfolio 或 version。
+    expense_result = {"created": 0, "updated": 0}
+    raw_expenses = payload.get("expenses")
+    if raw_expenses:
+        from . import expense_store as expense_store_mod
+
+        try:
+            expense_result = await expense_store_mod.upsert_many(
+                session, user_id, raw_expenses
+            )
+        except ValueError as exc:
+            raise PayloadError(str(exc)) from exc
+
+    category_result: list[str] | None = None
+    raw_categories = payload.get("expenseCategories")
+    if raw_categories is not None:
+        from . import expense_store as expense_store_mod
+
+        try:
+            category_result = await expense_store_mod.replace_categories(
+                session, user_id, raw_categories, commit=False
+            )
+        except ValueError as exc:
+            raise PayloadError(str(exc)) from exc
+
     await session.commit()
     return {
         "stocks": len(seen_stocks),
@@ -615,6 +640,8 @@ async def import_all(
         "liabilities": lia_result,
         "repayments": repay_result,
         "dividendRewards": reward_result,
+        "expenses": expense_result,
+        "expenseCategories": category_result,
         "pruned": prune,
     }
 
@@ -658,6 +685,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
     )
     trades_payload = await trade_store.load(session, user_id)
     from . import dividend_store as dividend_store_mod
+    from . import expense_store as expense_store_mod
     from . import fx_store as fx_store_mod
     from . import liability_store as liability_store_mod
     from . import reward_store as reward_store_mod
@@ -666,6 +694,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
     repay_payload = await liability_store_mod.load(session, user_id)
     div_payload = await dividend_store_mod.load(session, user_id)
     reward_payload = await reward_store_mod.load(session, user_id)
+    expense_payload = await expense_store_mod.load(session, user_id)
 
     liabilities = (
         (
@@ -679,7 +708,10 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         .all()
     )
 
+    from .schema import SCHEMA_VERSION
+
     return {
+        "schemaVersion": SCHEMA_VERSION,
         "stocks": [
             {
                 "id": s.id,
@@ -735,6 +767,8 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         "repayments": repay_payload["repayments"],
         "dividends": div_payload["dividends"],
         "dividendRewards": reward_payload["rewards"],
+        "expenses": expense_payload["expenses"],
+        "expenseCategories": expense_payload["categories"],
         # 歷史只回摘要 —— 兩千筆逐筆比對沒有意義，日期集合對得起來就夠了
         "history": {
             "count": len(dates),
@@ -768,4 +802,6 @@ async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str
         "repayments": raw.get("repayments") or [],
         "dividends": raw.get("dividends") or [],
         "dividendRewards": raw.get("dividendRewards") or [],
+        "expenses": raw.get("expenses") or [],
+        "expenseCategories": raw.get("expenseCategories") or [],
     }

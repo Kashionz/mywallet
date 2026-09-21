@@ -1,8 +1,8 @@
 """把本機的行情與每日淨值推到雲端，並把雲端持倉拉回本機快取。
 
 雲端沒有券商連線（也永遠不會有），所以它顯示的每一個即時數字都來自這裡。
-持倉與交易紀錄則以**雲端為 SoT**：本機 `portfolio.json` / `trades.jsonl` 只是
-快取。設計見 `docs/cloud-stage-2-4-plan.md` 與
+持倉與各流水帳則以**雲端為 SoT**：本機 `portfolio.json` / `*.jsonl` 只是快取。
+設計見 `docs/cloud-stage-2-4-plan.md` 與
 `docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`。
 
 ## 一、分兩層推送，因為它們回答不同的問題
@@ -48,6 +48,7 @@
 本機定時 `GET /api/agent/portfolio`，把回傳寫進：
 - `data/portfolio.json`（stocks / cash / targets + version）
 - `data/trades.jsonl`（整份覆寫）
+- `data/expenses.jsonl` 等流水帳（整份覆寫）
 - `data/cloud_meta.json`（`{ "version": N }`，給 Task 7 snapshot 注入用）
 """
 
@@ -446,6 +447,21 @@ class CloudAgent:
         if not isinstance(dvr_rows, list):
             raise RuntimeError("雲端 portfolio 的 dividendRewards 必須是陣列")
         dvr_mod.replace_all(dvr_rows)
+
+        import expenses as expense_mod
+
+        expense_rows = body.get("expenses")
+        if expense_rows is None:
+            expense_rows = []
+        if not isinstance(expense_rows, list):
+            raise RuntimeError("雲端 portfolio 的 expenses 必須是陣列")
+        expense_mod.replace_all(expense_rows)
+
+        category_rows = body.get("expenseCategories")
+        if category_rows is not None:
+            if not isinstance(category_rows, list):
+                raise RuntimeError("雲端 portfolio 的 expenseCategories 必須是陣列")
+            expense_mod.replace_categories(category_rows)
 
         META_PATH.parent.mkdir(parents=True, exist_ok=True)
         tmp = META_PATH.with_suffix(".json.tmp")

@@ -501,9 +501,43 @@ export type Page =
   | 'stocks'
   | 'cash'
   | 'liabilities'
+  | 'expenses'
   | 'targets'
   | 'trades'
   | 'history';
+
+/** 純消費流水帳；不連動任何資產或負債。 */
+export interface Expense {
+  id: string;
+  ts: number;
+  date: string;
+  title: string;
+  category: string;
+  merchant: string;
+  currency: string;
+  amount: number;
+  note: string;
+}
+
+export interface ExpenseCurrencySummary {
+  currency: string;
+  amount: number;
+  count: number;
+}
+
+export interface ExpensesResponse {
+  expenses: Expense[];
+  categories: string[];
+  summary: {
+    count: number;
+    byCurrency: ExpenseCurrencySummary[];
+    largestByCurrency: { currency: string; expense: Expense }[];
+    byCategory: {
+      category: string;
+      byCurrency: ExpenseCurrencySummary[];
+    }[];
+  };
+}
 
 export type TradeSide = 'buy' | 'sell';
 

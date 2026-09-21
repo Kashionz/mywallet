@@ -37,8 +37,10 @@
 | 3 | `history_point.liabilities` / `net_worth`（走勢圖的負債與淨資產） |
 | 4 | 券商同步的指令佇列（`job` 表、`/api/jobs`、`/api/agent/jobs/*`） |
 | 5 | 股息待領佇列（`dividend_reward` 表、`/api/dividend-rewards*`、agent pull） |
+| 6 | 純消費流水帳（`expense` 表、`/api/expenses*`、agent pull） |
+| 7 | 可自訂的消費分類（`expense_category_config`、分類 CRUD） |
 """
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 7

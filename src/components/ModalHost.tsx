@@ -6,6 +6,7 @@ import type { Pending } from '../pages/types';
 import type {
   DividendRewardsResponse,
   DividendsResponse,
+  ExpensesResponse,
   FxTransfersResponse,
   Page,
   RepaymentsResponse,
@@ -17,6 +18,7 @@ const CashModal = lazy(() => import('./CashModal'));
 const ConfirmDialog = lazy(() => import('./ConfirmDialog'));
 const DividendClaimModal = lazy(() => import('./DividendClaimModal'));
 const DividendRewardModal = lazy(() => import('./DividendRewardModal'));
+const ExpenseModal = lazy(() => import('./ExpenseModal'));
 const FxModal = lazy(() => import('./FxModal'));
 const LiabilityModal = lazy(() => import('./LiabilityModal'));
 const RepaymentModal = lazy(() => import('./RepaymentModal'));
@@ -40,6 +42,7 @@ interface Props {
   repayments: Ledger<RepaymentsResponse>;
   dividends: Ledger<DividendsResponse>;
   rewards: Ledger<DividendRewardsResponse>;
+  expenses: Ledger<ExpensesResponse>;
 }
 
 /**
@@ -63,6 +66,7 @@ export default function ModalHost({
   repayments,
   dividends,
   rewards,
+  expenses,
 }: Props) {
   if (!modal) return null;
 
@@ -298,6 +302,21 @@ export default function ModalHost({
               if (await handleConflict(e)) return;
               throw e;
             }
+          }}
+        />
+      )}
+
+      {modal.kind === 'expense' && (
+        <ExpenseModal
+          row={modal.row}
+          categories={expenses.data?.categories ?? []}
+          onClose={close}
+          onSave={async (payload) => {
+            if (modal.row?.id) await api.updateExpense(modal.row.id, payload);
+            else await api.createExpense(payload);
+            expenses.setNotice(modal.row?.id ? '已更新消費紀錄。' : '已新增消費紀錄。');
+            await expenses.reload();
+            close();
           }}
         />
       )}

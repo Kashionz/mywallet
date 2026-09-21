@@ -408,6 +408,32 @@ def proxy_ledger_delete(
     return cloud_res if cloud_res else {"ok": True, "removed": row_id}
 
 
+def proxy_ledger_write(
+    path: str,
+    method: str,
+    body: dict[str, Any],
+    local_apply: Callable[[dict[str, Any]], Any],
+) -> dict[str, Any] | None:
+    """只改流水列、不改 portfolio 的雲端寫入。未啟用雲端時回 ``None``。
+
+    與 ``proxy_write`` 不同：不加 version、不重算 snapshot。雲端成功後優先 pull
+    全部快取；pull 失敗時用回應中的列更新本機，讓目前這次操作仍可立即看見。
+    """
+    if not CFG.cloud_ready:
+        return None
+
+    cloud_res = cloud_write(path, method, body or {})
+    try:
+        AGENT.pull_now()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[mywallet] 流水帳寫入後 pull 失敗：{exc}")
+        try:
+            local_apply(cloud_res)
+        except Exception as cache_exc:  # noqa: BLE001
+            print(f"[mywallet] 流水帳本機快取更新失敗：{cache_exc}")
+    return cloud_res
+
+
 # --------------------------------------------------------------------------
 # snapshot
 # --------------------------------------------------------------------------

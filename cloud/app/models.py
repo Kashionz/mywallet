@@ -278,6 +278,41 @@ class Trade(Base):
     )
 
 
+class Expense(Base):
+    """純消費流水帳；不連動 portfolio、現金或負債。"""
+
+    __tablename__ = "expense"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    ts: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    date: Mapped[date] = mapped_column(sa.Date, nullable=False)
+    title: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    category: Mapped[str] = mapped_column(sa.Text, nullable=False, default="其他")
+    merchant: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    currency: Mapped[str] = mapped_column(sa.Text, nullable=False, default="TWD")
+    amount: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
+    note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+
+    __table_args__ = (
+        sa.Index("ix_expense_user_date", "user_id", "date"),
+        sa.Index("ix_expense_user_category", "user_id", "category"),
+    )
+
+
+class ExpenseCategoryConfig(Base):
+    """使用者可管理的消費分類；獨立於既有消費列。"""
+
+    __tablename__ = "expense_category_config"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True
+    )
+    categories: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
+
+
 class Dividend(Base):
     """一筆已領股息。對齊本機 `dividends.jsonl`。
 

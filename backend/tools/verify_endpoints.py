@@ -1,4 +1,4 @@
-"""端點冒煙測試：起一個真的 uvicorn 服務，用 HTTP 打完 51 個端點。
+"""端點冒煙測試：起一個真的 uvicorn 服務，用 HTTP 打完所有端點。
 
 **為什麼不是單元測試就好。** 單元測試直接呼叫 handler 函式，繞過了路由註冊、
 依賴注入與序列化 —— 而「拆 router 之後某個端點沒掛上」正是只有那一層會出的
@@ -476,6 +476,46 @@ try:
         delete(f"/api/liabilities/{lia_id}").json()["liabilities"] == [],
     )
 
+    # ── 消費紀錄（純流水，不改 portfolio）────────────────────────────────
+    before_expense_version = get("/api/snapshot").json()["version"]
+    category_res = post("/api/expense-categories", {"name": "攝影器材"})
+    check(
+        "POST /api/expense-categories",
+        category_res.status_code == 200 and "攝影器材" in category_res.json()["categories"],
+    )
+    check(
+        "DELETE /api/expense-categories",
+        delete("/api/expense-categories", {"name": "攝影器材"}).status_code == 200,
+    )
+    expense_body = {
+        "date": "2026-09-21",
+        "title": "測試消費",
+        "category": "其他",
+        "merchant": "測試商家",
+        "currency": "TWD",
+        "amount": 1234,
+        "note": "端點驗證",
+    }
+    exp_res = post("/api/expenses", expense_body)
+    exp_row = exp_res.json().get("expense") or {}
+    exp_id = exp_row.get("id") or "missing"
+    check("POST /api/expenses", exp_res.status_code == 200 and exp_id.startswith("exp-"))
+    check("GET /api/expenses", get("/api/expenses").json()["summary"]["count"] == 1)
+    expense_body["amount"] = 2345
+    exp_update = put(f"/api/expenses/{exp_id}", expense_body)
+    check(
+        "PUT /api/expenses/{id}",
+        exp_update.status_code == 200 and exp_update.json()["expense"]["amount"] == 2345,
+    )
+    check(
+        "DELETE /api/expenses/{id}",
+        delete(f"/api/expenses/{exp_id}").status_code == 200,
+    )
+    check(
+        "消費 CRUD 不改 portfolio.version",
+        get("/api/snapshot").json()["version"] == before_expense_version,
+    )
+
     # ── 券商與同步（沒有 SDK，走的是錯誤路徑，但路由必須在）─────────────────
     check("POST 未知券商登出 → 404", post("/api/providers/nope/logout").status_code == 404)
     check("GET 未知券商 plan → 404", get("/api/sync/nope/plan").status_code == 404)
@@ -513,9 +553,9 @@ try:
 
     # 順便把端點總數釘住。拆 router 之後最容易發生的錯就是某個
     # 檔案忘了 include，而那不會有任何測試失敗 —— 只會有一個端點安靜地 404。
-    # 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 CRUD+claim +4 → 51。
+    # 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 +4、消費 CRUD +4、分類 +2 → 57。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 51", _n_ops == 51, str(_n_ops))
+    check("端點總數 57", _n_ops == 57, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

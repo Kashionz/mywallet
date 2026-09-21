@@ -1,5 +1,6 @@
 import type {
   CashRow,
+  Expense,
   FxTransfer,
   Liability,
   Page,
@@ -18,6 +19,7 @@ import type {
 export type Pending =
   | { kind: 'stock'; row: StockRow | null }
   | { kind: 'cash'; row: CashRow | null }
+  | { kind: 'expense'; row?: Expense | null }
   | { kind: 'settings' }
   | { kind: 'targets' }
   | { kind: 'sync' }

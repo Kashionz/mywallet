@@ -7,7 +7,7 @@
 | `stocks` | 持股 CRUD、目標配置 |
 | `cash` | 現金帳戶 CRUD |
 | `debt` | 負債 CRUD、還款流水帳 |
-| `ledger` | 交易紀錄、已領股息、換匯／轉帳 |
+| `ledger` | 消費紀錄、交易紀錄、已領股息、換匯／轉帳 |
 
 **檔名刻意跟 `backend/` 底下的同名模組錯開**（`debt` 不叫 `liabilities`、
 `ledger` 不叫 `trades`）。Python 3 的絕對 import 其實不會搞混

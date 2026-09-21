@@ -15,6 +15,7 @@ const PAGES: readonly Page[] = [
   'stocks',
   'cash',
   'liabilities',
+  'expenses',
   'targets',
   'trades',
   'history',

@@ -179,6 +179,7 @@ cache_minutes = 30
 | **台股持股** | 均價、現價、漲跌、市值、未實現損益、報酬率。每一列可展開看**批次明細**與**全部賣出試算**；底部有合計列 |
 | **現金帳戶** | 各幣別餘額、匯率、台幣價值、佔比；可記換匯／轉帳 |
 | **負債** | 貸款／信用卡未償餘額、待繳提示、還款紀錄（扣現金並減負債） |
+| **消費紀錄** | 獨立記錄較大筆的消費，可依年度、分類與關鍵字篩選；不影響現金、負債或淨資產 |
 | **目標配置** | 設定台股／現金目標比例，顯示偏離與要買賣多少 |
 | **交易紀錄** | 手動記錄買進與賣出，會同時扣加持倉；累計已實現損益、手續費與證交稅 |
 | **資產走勢** | 每日總資產折線圖，疊上「成本基準」虛線，另有區間報酬／最高／最低／最大回撤 |
@@ -192,6 +193,7 @@ cache_minutes = 30
 - **記一筆交易**在持股頁與交易紀錄頁都有入口。賣出要指定**從哪一批**扣（整檔只有一批時自動帶入），因為 `lot.broker` 的分佈必須跟券商實際庫存對得上。表單會即時試算費稅與這筆的已實現損益。這只是記帳，**不會對券商下任何單**。
 - **交易紀錄可編輯**（反轉舊影響再套用）；刪除紀錄**不會還原持倉**，得自己到持股頁調整批次。
 - **負債**：新增貸款或信用卡、填未償餘額與（可選）每月繳款日、指定扣款帳戶。繳款日過了而本期還沒記還款時，頂部會出現「待繳」提示 —— **不會自動扣款**，要自己按「記一筆還款」確認。還款可拆利息（選填，留空＝全額扣本金）；刪除還款紀錄**不會還原**現金或負債餘額。
+- **消費紀錄**只保存日期、項目、分類、商家、幣別、金額與備註，可自由新增、編輯、刪除。內建 19 種常用分類，也可自行新增或移除分類選項；移除不會改寫既有紀錄。它不代表扣款，完全不會調整現金、信用卡、負債或資產走勢；多幣別摘要也會分開顯示，不做隱含換算。
 - **成本基準線**是「股票以成本計 ＋ 現金」，跟總資產線的落差就是未實現損益。走勢圖**不含**負債。
 
 配色沿用台股習慣：**漲紅、跌綠**。
@@ -247,9 +249,9 @@ cache_minutes = 30
 
 `broker` 可填代碼（`fubon` / `sinopac` / `yuanta` / `cathay` / `kgi`）或中文（`富邦`、`永豐`、`國泰`…），程式會自己正規化；留空就是「未指定」。
 
-每次存檔前會自動輪替備份到 `backend/data/backups/`（保留 20 份）。每日淨值記在 `backend/data/history.jsonl`，交易流水帳記在 `backend/data/trades.jsonl`。
+每次存檔前會自動輪替備份到 `backend/data/backups/`（保留 20 份）。每日淨值記在 `backend/data/history.jsonl`，交易流水帳記在 `backend/data/trades.jsonl`，消費流水帳記在 `backend/data/expenses.jsonl`，自訂消費分類記在 `backend/data/expense_categories.json`。
 
-`portfolio.example.json` 是可直接複製的範本。`config.ini`、`portfolio.json`、`history.jsonl`、`trades.jsonl`、`backups/` 都在 `.gitignore` 裡。
+`portfolio.example.json` 是可直接複製的範本。`config.ini`、`portfolio.json`、`history.jsonl`、各種 `*.jsonl`、`backups/` 都在 `.gitignore` 裡。
 
 ---
 
@@ -324,7 +326,7 @@ mywallet/
 ├── src/                      React 前端
 │   ├── App.tsx               外殼：輪詢、橫幅、分頁切換、modal 掛載
 │   ├── pages/                每個分頁自己的畫面與狀態
-│   ├── hooks/useLedger.ts    四本流水帳共用的載入邏輯
+│   ├── hooks/useLedger.ts    各流水帳共用的載入邏輯
 │   ├── components/ModalHost.tsx  所有 modal 的掛載點
 │   ├── api.ts                後端 REST 客戶端
 │   ├── remoteSync.ts         遠端請本機同步（指令佇列的前端側）
@@ -339,6 +341,7 @@ mywallet/
 │       ├── AllocationDonut.tsx / HistoryChart.tsx   手繪 SVG，無圖表套件
 │       ├── StockTable.tsx    持股表、批次明細、報價來源、賣出試算
 │       ├── TradesTable.tsx / TradeModal.tsx        交易紀錄與記帳表單
+│       ├── ExpenseTable.tsx / ExpenseModal.tsx      純消費流水帳與表單
 │       ├── CashTable.tsx / RebalancePanel.tsx
 │       └── Modal.tsx 等      Radix Dialog 封裝
 ├── src-tauri/                Tauri 殼層：拉起後端、系統匣、開機自啟
@@ -368,6 +371,8 @@ mywallet/
     ├── fees.py               手續費與證交稅（與雲端共用）
     ├── trade_logic.py        記帳純函式（與雲端共用，無 I/O）
     ├── trades.py             交易紀錄適配器（JSONL 或 proxy 雲端）
+    ├── expense_logic.py      消費驗證、篩選與摘要（與雲端共用，無 I/O）
+    ├── expenses.py           純消費流水帳（JSONL 或 proxy 雲端）
     ├── cloud_agent.py        推行情／拉快取／領指令
     ├── history.py            每日淨值（JSONL）
     ├── fx.py                 匯率
@@ -407,7 +412,7 @@ cd cloud && .venv\Scripts\python -m unittest test_auth test_agent_auth test_snap
 | 能力 | 狀態 |
 |---|---|
 | Google 登入、email 白名單 | 已上線 |
-| 持倉／現金／目標／交易／負債在 Postgres（雲端 SoT） | 已上線 |
+| 持倉／現金／目標／交易／負債／消費紀錄在 Postgres（雲端 SoT） | 已上線；自訂消費分類需 schema 7 |
 | 遠端瀏覽器記帳（買賣、股息、換匯、還款、試算、刪除） | 已上線（會同步扣加持倉與現金） |
 | 遠端改持股／現金／目標／負債；寫入帶 `version`，衝突 409 | 已上線 |
 | 本機 `cloud.enabled=true` 時寫入代理到雲端；agent 拉快取 | 已上線 |

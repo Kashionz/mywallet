@@ -1,8 +1,8 @@
-"""流水帳：交易紀錄、已領股息、待領股息、換匯／轉帳。
+"""流水帳：純消費、交易、已領股息、待領股息、換匯／轉帳。
 
 共同性質，改之前先看懂：
 
-- **記一筆／領取會同時改動持倉／現金**，不是只寫流水帳。
+- 除了純消費紀錄外，記一筆／領取通常會同時改動持倉／現金。
 - **刪一筆不還原任何東西。** 紀錄寫下之後那批 lot 可能已被同步收合、被手動
   編輯、甚至整檔移除，「反向套用」在那些情況下不是失敗就是安靜地寫錯數字。
   UI 的確認框有義務把這件事講出來。
@@ -21,11 +21,106 @@ from fastapi import APIRouter, Body, HTTPException
 
 import dividend_rewards
 import dividends
+import expenses
 import fx_transfers
 import runtime
 import trades
 
 router = APIRouter()
+
+
+# --------------------------------------------------------------------------
+# 消費紀錄（純流水，不改 portfolio）
+# --------------------------------------------------------------------------
+
+
+@router.get("/api/expenses")
+def list_expenses(
+    limit: int = 0, year: int = 0, category: str = "", q: str = ""
+) -> dict[str, Any]:
+    return expenses.load(limit=limit, year=year, category=category, query=q)
+
+
+def _cache_expense_categories(response: dict[str, Any]) -> None:
+    values = response.get("categories") if isinstance(response, dict) else None
+    if isinstance(values, list):
+        expenses.replace_categories(values)
+
+
+@router.post("/api/expense-categories")
+def create_expense_category(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write(
+        "/api/expense-categories", "POST", body, _cache_expense_categories
+    )
+    if proxied is not None:
+        return proxied
+    try:
+        return expenses.add_category(body.get("name"))
+    except expenses.ExpenseError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.delete("/api/expense-categories")
+def remove_expense_category(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write(
+        "/api/expense-categories",
+        "DELETE",
+        body,
+        _cache_expense_categories,
+    )
+    if proxied is not None:
+        return proxied
+    try:
+        return expenses.delete_category(body.get("name"))
+    except expenses.ExpenseError as exc:
+        code = 404 if "找不到" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+
+def _cache_expense_response(response: dict[str, Any]) -> None:
+    row = response.get("expense") if isinstance(response, dict) else None
+    if isinstance(row, dict):
+        expenses.upsert_row(row)
+
+
+@router.post("/api/expenses")
+def create_expense(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write(
+        "/api/expenses", "POST", body, _cache_expense_response
+    )
+    if proxied is not None:
+        return proxied
+    try:
+        return expenses.record(body)
+    except expenses.ExpenseError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.put("/api/expenses/{expense_id}")
+def update_expense(expense_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write(
+        f"/api/expenses/{expense_id}", "PUT", body, _cache_expense_response
+    )
+    if proxied is not None:
+        return proxied
+    try:
+        return expenses.update(expense_id, body)
+    except expenses.ExpenseError as exc:
+        code = 404 if "找不到" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+
+
+@router.delete("/api/expenses/{expense_id}")
+def remove_expense(expense_id: str) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_delete(
+        f"/api/expenses/{expense_id}", expense_id, lambda: expenses.delete(expense_id)
+    )
+    if proxied is not None:
+        return proxied
+    try:
+        return expenses.delete(expense_id)
+    except expenses.ExpenseError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 # --------------------------------------------------------------------------

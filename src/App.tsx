@@ -18,6 +18,7 @@ import OverviewPage from './pages/OverviewPage';
 import type { PageProps, Pending } from './pages/types';
 
 const CashPage = lazy(() => import('./pages/CashPage'));
+const ExpensesPage = lazy(() => import('./pages/ExpensesPage'));
 const LiabilitiesPage = lazy(() => import('./pages/LiabilitiesPage'));
 const StocksPage = lazy(() => import('./pages/StocksPage'));
 const TargetsPage = lazy(() => import('./pages/TargetsPage'));
@@ -26,7 +27,7 @@ const TradesPage = lazy(() => import('./pages/TradesPage'));
 /**
  * 外殼：snapshot 的取得與輪詢、側邊欄、橫幅、分頁切換、modal 掛載。
  *
- * **每一頁自己的畫面與狀態住在 `pages/` 底下**，四本流水帳的載入共用
+ * **每一頁自己的畫面與狀態住在 `pages/` 底下**，各流水帳的載入共用
  * `hooks/useLedger`。這裡只留「所有分頁都需要」的東西 —— 判斷標準是：
  * 加一個新分頁時要不要動到它。
  */
@@ -88,6 +89,11 @@ export default function App() {
     '交易紀錄',
     (signal) => api.trades(0, '', signal),
     page === 'trades' && hasSnap,
+  );
+  const expenses = useLedger(
+    '消費紀錄',
+    (signal) => api.expenses(0, {}, signal),
+    page === 'expenses' && hasSnap,
   );
   const fx = useLedger(
     '換匯紀錄',
@@ -424,6 +430,7 @@ export default function App() {
                 onError={setError}
               />
             )}
+            {page === 'expenses' && <ExpensesPage {...pageProps} expenses={expenses} />}
             {page === 'targets' && <TargetsPage {...pageProps} />}
             {page === 'trades' && <TradesPage {...pageProps} trades={trades} />}
             {page === 'history' && <HistoryChart revision={historyRevision} />}
@@ -450,6 +457,7 @@ export default function App() {
         repayments={repayments}
         dividends={dividends}
         rewards={rewards}
+        expenses={expenses}
       />
     </div>
   );

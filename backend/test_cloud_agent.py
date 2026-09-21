@@ -17,6 +17,7 @@ from typing import Any
 from unittest import mock
 
 import cloud_agent
+import expenses
 import liabilities
 import portfolio
 import trades
@@ -110,6 +111,8 @@ PULL_BODY = {
             "realized": None,
         }
     ],
+    "expenses": [],
+    "expenseCategories": ["3C 家電", "攝影器材"],
 }
 
 
@@ -302,10 +305,14 @@ class PullCacheTest(unittest.TestCase):
         self._portfolio_path = portfolio.DATA_PATH
         self._trades_path = trades.DATA_PATH
         self._repay_path = liabilities.DATA_PATH
+        self._expense_path = expenses.DATA_PATH
+        self._expense_category_path = expenses.CATEGORY_PATH
         self._meta_path = cloud_agent.META_PATH
         portfolio.DATA_PATH = root / "portfolio.json"
         trades.DATA_PATH = root / "trades.jsonl"
         liabilities.DATA_PATH = root / "repayments.jsonl"
+        expenses.DATA_PATH = root / "expenses.jsonl"
+        expenses.CATEGORY_PATH = root / "expense_categories.json"
         cloud_agent.META_PATH = root / "cloud_meta.json"
         self.agent = CloudAgent()
         self.agent._base = "https://cloud.example"
@@ -315,6 +322,8 @@ class PullCacheTest(unittest.TestCase):
         portfolio.DATA_PATH = self._portfolio_path
         trades.DATA_PATH = self._trades_path
         liabilities.DATA_PATH = self._repay_path
+        expenses.DATA_PATH = self._expense_path
+        expenses.CATEGORY_PATH = self._expense_category_path
         cloud_agent.META_PATH = self._meta_path
         self.tmp.cleanup()
 
@@ -330,6 +339,7 @@ class PullCacheTest(unittest.TestCase):
         listed = trades.load()
         self.assertEqual(len(listed["trades"]), 1)
         self.assertEqual(listed["trades"][0]["id"], "trd-1")
+        self.assertEqual(expenses.load_categories(), ["3C 家電", "攝影器材"])
 
         meta = json.loads(cloud_agent.META_PATH.read_text(encoding="utf-8"))
         self.assertEqual(meta, {"version": 7})

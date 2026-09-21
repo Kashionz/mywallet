@@ -1,0 +1,205 @@
+import { useMemo, useState } from 'react';
+import { api } from '../api';
+import ExpenseTable from '../components/ExpenseTable';
+import MotionPanel from '../components/MotionPanel';
+import { money2 } from '../format';
+import type { Ledger } from '../hooks/useLedger';
+import type { Expense, ExpensesResponse } from '../types';
+import type { PageProps } from './types';
+
+interface Props extends PageProps {
+  expenses: Ledger<ExpensesResponse>;
+}
+
+export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
+  const [year, setYear] = useState('');
+  const [category, setCategory] = useState('');
+  const [query, setQuery] = useState('');
+  const [breakdownCurrency, setBreakdownCurrency] = useState('TWD');
+  const [managingCategories, setManagingCategories] = useState(false);
+  const [newCategory, setNewCategory] = useState('');
+  const [categoryBusy, setCategoryBusy] = useState(false);
+  const [categoryError, setCategoryError] = useState('');
+  const all = expenses.data?.expenses ?? [];
+  const managedCategories = expenses.data?.categories ?? [];
+  const filterCategories = useMemo(
+    () => Array.from(new Set([...managedCategories, ...all.map((row) => row.category)])),
+    [managedCategories, all],
+  );
+
+  const addCategory = async () => {
+    const name = newCategory.trim();
+    if (!name || categoryBusy) return;
+    setCategoryBusy(true);
+    setCategoryError('');
+    try {
+      await api.createExpenseCategory(name);
+      setNewCategory('');
+      expenses.setNotice(`已新增分類「${name}」。`);
+      await expenses.reload();
+    } catch (error) {
+      setCategoryError(error instanceof Error ? error.message : '新增分類失敗');
+    } finally {
+      setCategoryBusy(false);
+    }
+  };
+
+  const removeCategory = (name: string) => {
+    const used = all.filter((row) => row.category === name).length;
+    ask(
+      '刪除消費分類',
+      used
+        ? `「${name}」仍有 ${used} 筆紀錄。刪除後既有紀錄不會變更，只會從新增時的選項移除。`
+        : `確定刪除分類「${name}」？`,
+      async () => {
+        await api.deleteExpenseCategory(name);
+        if (category === name) setCategory('');
+        expenses.setNotice(`已刪除分類「${name}」，既有紀錄未變更。`);
+        await expenses.reload();
+      },
+    );
+  };
+
+  const years = useMemo(
+    () => Array.from(new Set(all.map((row) => row.date.slice(0, 4)))).filter(Boolean).sort().reverse(),
+    [all],
+  );
+  const rows = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase('zh-Hant');
+    return all.filter((row) => {
+      if (year && !row.date.startsWith(`${year}-`)) return false;
+      if (category && row.category !== category) return false;
+      if (!needle) return true;
+      return [row.title, row.category, row.merchant, row.note]
+        .join(' ')
+        .toLocaleLowerCase('zh-Hant')
+        .includes(needle);
+    });
+  }, [all, year, category, query]);
+
+  const totals = useMemo(() => {
+    const result = new Map<string, { amount: number; count: number; largest: Expense }>();
+    for (const row of rows) {
+      const hit = result.get(row.currency);
+      if (!hit) result.set(row.currency, { amount: row.amount, count: 1, largest: row });
+      else {
+        hit.amount += row.amount;
+        hit.count += 1;
+        if (row.amount > hit.largest.amount) hit.largest = row;
+      }
+    }
+    return Array.from(result, ([currency, value]) => ({ currency, ...value }))
+      .sort((a, b) => a.currency === 'TWD' ? -1 : b.currency === 'TWD' ? 1 : a.currency.localeCompare(b.currency));
+  }, [rows]);
+  const activeCurrency = totals.some((item) => item.currency === breakdownCurrency)
+    ? breakdownCurrency
+    : totals[0]?.currency ?? 'TWD';
+  const categoryTotals = useMemo(() => {
+    const result = new Map<string, number>();
+    for (const row of rows) {
+      if (row.currency !== activeCurrency) continue;
+      result.set(row.category, (result.get(row.category) ?? 0) + row.amount);
+    }
+    return Array.from(result, ([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
+  }, [rows, activeCurrency]);
+  const categoryMax = categoryTotals[0]?.amount ?? 0;
+
+  return (
+    <MotionPanel className="glass panel" index={2}>
+      <div className="panel-head">
+        <div>
+          <h2>消費紀錄</h2>
+          <span className="sub">大筆消費的獨立流水帳，不影響資產或負債</span>
+        </div>
+        <span className="grow" />
+        {canEdit && <button className="btn" onClick={() => setManagingCategories((value) => !value)}>
+          {managingCategories ? '收合分類' : '管理分類'}
+        </button>}
+        {canEdit && <button className="btn primary" onClick={() => open({ kind: 'expense' })}>＋ 新增消費</button>}
+      </div>
+
+      {managingCategories && <section className="expense-category-manager" aria-label="管理消費分類">
+        <div className="expense-category-add">
+          <div>
+            <strong>消費分類</strong>
+            <span>新增常用分類，或移除不需要的選項；既有紀錄不會被改寫。</span>
+          </div>
+          <div className="expense-category-input">
+            <input
+              aria-label="新分類名稱"
+              value={newCategory}
+              onChange={(e) => setNewCategory(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') void addCategory(); }}
+              placeholder="例如：攝影器材"
+              maxLength={30}
+            />
+            <button className="btn primary" disabled={!newCategory.trim() || categoryBusy} onClick={() => void addCategory()}>
+              {categoryBusy ? '新增中…' : '新增'}
+            </button>
+          </div>
+        </div>
+        {categoryError && <div className="notice err">{categoryError}</div>}
+        <div className="expense-category-chips">
+          {managedCategories.map((name) => <span className="expense-category-chip" key={name}>
+            {name}
+            <button type="button" aria-label={`刪除分類 ${name}`} onClick={() => removeCategory(name)}>×</button>
+          </span>)}
+          {!managedCategories.length && <span className="sub">目前沒有分類，可在上方新增。</span>}
+        </div>
+      </section>}
+
+      <div className="expense-filters" aria-label="篩選消費紀錄">
+        <select aria-label="年度" value={year} onChange={(e) => setYear(e.target.value)}>
+          <option value="">全部年度</option>
+          {years.map((value) => <option key={value} value={value}>{value} 年</option>)}
+        </select>
+        <select aria-label="分類" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">全部分類</option>
+          {filterCategories.map((value) => <option key={value} value={value}>{value}</option>)}
+        </select>
+        <input aria-label="搜尋消費" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜尋項目、商家或備註" />
+      </div>
+
+      {expenses.notice && <div className="notice info">{expenses.notice}</div>}
+      {expenses.error && <div className="notice err">{expenses.error}</div>}
+
+      {totals.length > 0 && <dl className="stat-strip expense-summary">
+        <div><dt>筆數</dt><dd>{rows.length}</dd></div>
+        {totals.map((total) => <div key={total.currency}>
+          <dt>{total.currency} 合計</dt><dd>{money2(total.amount)}</dd>
+          <span className="sub">最大 {total.largest.title} · {money2(total.largest.amount)}</span>
+        </div>)}
+      </dl>}
+
+      {categoryTotals.length > 0 && <section className="expense-breakdown" aria-label="分類分布">
+        <div className="expense-breakdown-head">
+          <h3>分類分布</h3>
+          <select aria-label="分類分布幣別" value={activeCurrency} onChange={(e) => setBreakdownCurrency(e.target.value)}>
+            {totals.map((item) => <option key={item.currency} value={item.currency}>{item.currency}</option>)}
+          </select>
+        </div>
+        <div className="expense-bars">
+          {categoryTotals.map((item) => <div className="expense-bar-row" key={item.name}>
+            <span>{item.name}</span>
+            <span className="expense-bar-track"><i style={{ width: `${categoryMax ? (item.amount / categoryMax) * 100 : 0}%` }} /></span>
+            <strong>{money2(item.amount)}</strong>
+          </div>)}
+        </div>
+      </section>}
+
+      <ExpenseTable
+        rows={rows}
+        onEdit={canEdit ? (row) => open({ kind: 'expense', row }) : undefined}
+        onDelete={canEdit ? (row) => ask(
+          '刪除消費紀錄',
+          `確定刪除 ${row.date}「${row.title} ${money2(row.amount)} ${row.currency}」？`,
+          async () => {
+            await api.deleteExpense(row.id);
+            expenses.setNotice('已刪除消費紀錄。');
+            await expenses.reload();
+          },
+        ) : undefined}
+      />
+    </MotionPanel>
+  );
+}

@@ -51,6 +51,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import history  # noqa: E402
+import expenses  # noqa: E402
 import liabilities  # noqa: E402
 import portfolio  # noqa: E402
 import settings  # noqa: E402
@@ -152,6 +153,15 @@ def local_dividend_rewards() -> list[dict[str, Any]]:
     import dividend_rewards
 
     return list(dividend_rewards.load().get("rewards") or [])
+
+
+def local_expenses() -> list[dict[str, Any]]:
+    """本機 `expenses.jsonl` 全列；純流水，不影響任何餘額。"""
+    return list(expenses.load().get("expenses") or [])
+
+
+def local_expense_categories() -> list[str]:
+    return expenses.load_categories()
 
 
 # ── 比對 ─────────────────────────────────────────────────────────────────
@@ -321,6 +331,39 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
                         f"還款 {rid} 的 {field} 不同：本機 {lv!r}／雲端 {cv!r}"
                     )
 
+    # 消費是純流水，不 prune。
+    if "expenses" in local or "expenses" in cloud:
+        l_ex, c_ex = (
+            _index(local.get("expenses") or []),
+            _index(cloud.get("expenses") or []),
+        )
+        for eid in sorted(set(l_ex) | set(c_ex)):
+            le, ce = l_ex.get(eid), c_ex.get(eid)
+            if le is None:
+                problems.append(f"雲端多出一筆消費 {eid} —— import 不 prune 消費")
+                continue
+            if ce is None:
+                problems.append(f"雲端缺少消費 {eid}")
+                continue
+            for field in (
+                "date", "title", "category", "merchant", "currency", "amount", "note", "ts",
+            ):
+                lv, cv = le.get(field), ce.get(field)
+                if field in ("amount", "ts"):
+                    try:
+                        lv, cv = float(lv or 0), float(cv or 0)
+                    except (TypeError, ValueError):
+                        pass
+                if lv != cv:
+                    problems.append(
+                        f"消費 {eid} 的 {field} 不同：本機 {lv!r}／雲端 {cv!r}"
+                    )
+
+    # 舊的 round-trip 呼叫端可能還沒帶這個鍵；只有本機明確宣告時才比對。
+    if "expenseCategories" in local:
+        if (local.get("expenseCategories") or []) != (cloud.get("expenseCategories") or []):
+            problems.append("消費分類不同")
+
     return problems
 
 
@@ -366,9 +409,13 @@ def cmd_check(session, base: str) -> int:
     local_tr = local_trades()
     local_rp = local_repayments()
     local_dvr = local_dividend_rewards()
+    local_ex = local_expenses()
+    local_ex_categories = local_expense_categories()
     local["trades"] = local_tr
     local["repayments"] = local_rp
     local["dividendRewards"] = local_dvr
+    local["expenses"] = local_ex
+    local["expenseCategories"] = local_ex_categories
     cloud = call(session, "GET", f"{base}/api/agent/export")
 
     print(f"本機　{len(local['stocks'])} 檔、{sum(len(s['lots']) for s in local['stocks'])} 批、"
@@ -384,6 +431,11 @@ def cmd_check(session, base: str) -> int:
     print(f"還款　本機 {len(local_rp)} 筆／雲端 {len(cloud.get('repayments') or [])} 筆")
     print(
         f"待領股息　本機 {len(local_dvr)} 筆／雲端 {len(cloud.get('dividendRewards') or [])} 筆"
+    )
+    print(f"消費　本機 {len(local_ex)} 筆／雲端 {len(cloud.get('expenses') or [])} 筆")
+    print(
+        f"消費分類　本機 {len(local_ex_categories)} 個／"
+        f"雲端 {len(cloud.get('expenseCategories') or [])} 個"
     )
 
     problems = diff(local, cloud)
@@ -405,6 +457,14 @@ def cmd_push(session, base: str, prune: bool) -> int:
     trade_rows = local_trades()
     repay_rows = local_repayments()
     reward_rows = local_dividend_rewards()
+    expense_rows = local_expenses()
+    expense_categories = local_expense_categories()
+
+    cloud_info = call(session, "GET", f"{base}/api/agent/export")
+    if expense_rows and int(cloud_info.get("schemaVersion") or 0) < 6:
+        raise SystemExit("雲端 schema 低於 6，尚不支援消費紀錄；請先部署最新版 cloud")
+    if int(cloud_info.get("schemaVersion") or 0) < 7:
+        raise SystemExit("雲端 schema 低於 7，尚不支援自訂消費分類；請先部署最新版 cloud")
 
     if prune:
         # 刪除前先把要刪的逐筆列出來 —— 不是印一個「將刪除 4 列」的數字
@@ -433,6 +493,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
             "trades": trade_rows,
             "repayments": repay_rows,
             "dividendRewards": reward_rows,
+            "expenses": expense_rows,
+            "expenseCategories": expense_categories,
             "prune": prune,
         },
     )
@@ -443,12 +505,14 @@ def cmd_push(session, base: str, prune: bool) -> int:
     lia = result.get("liabilities") or {}
     rp = result.get("repayments") or {}
     dvr = result.get("dividendRewards") or {}
+    exp = result.get("expenses") or {}
     print(f"寫入　{result.get('stocks')} 檔、{result.get('lots')} 批、{result.get('cash')} 筆現金")
     print(f"負債　新增 {lia.get('created', 0)}、更新 {lia.get('updated', 0)}")
     print(f"歷史　新增 {hist.get('created', 0)}、更新 {hist.get('updated', 0)}")
     print(f"交易　新增 {tr.get('created', 0)}、更新 {tr.get('updated', 0)}")
     print(f"還款　新增 {rp.get('created', 0)}、更新 {rp.get('updated', 0)}")
     print(f"待領股息　新增 {dvr.get('created', 0)}、更新 {dvr.get('updated', 0)}")
+    print(f"消費　新增 {exp.get('created', 0)}、更新 {exp.get('updated', 0)}")
     if prune:
         print(f"刪除　{removed.get('stocks', 0)} 檔、{removed.get('lots', 0)} 批、"
               f"{removed.get('cash', 0)} 筆現金")

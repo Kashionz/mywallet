@@ -31,6 +31,15 @@ export const NAV_ICONS: Record<Page, JSX.Element> = {
       <path d="M9.5 12.5h5" />
     </>
   ),
+  expenses: (
+    <>
+      <path d="M5 3.5h14v17l-3-1.8-4 1.8-4-1.8-3 1.8z" />
+      <path d="M8.5 8h7" />
+      <path d="M8.5 12h4" />
+      <path d="M15.5 14.5v4" />
+      <path d="M13.5 16.5h4" />
+    </>
+  ),
   targets: (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -59,6 +68,7 @@ export const NAV_ITEMS: { id: Page; label: string; short: string }[] = [
   { id: 'stocks', label: '台股持股', short: '持股' },
   { id: 'cash', label: '現金帳戶', short: '現金' },
   { id: 'liabilities', label: '負債', short: '負債' },
+  { id: 'expenses', label: '消費紀錄', short: '消費' },
   { id: 'targets', label: '目標配置', short: '目標' },
   { id: 'trades', label: '交易紀錄', short: '交易' },
   { id: 'history', label: '資產走勢', short: '走勢' },

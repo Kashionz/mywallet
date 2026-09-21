@@ -20,6 +20,8 @@ import type {
   DividendReward,
   DividendRewardsResponse,
   DividendsResponse,
+  Expense,
+  ExpensesResponse,
 } from './types';
 import { clearAuthToken, getAuthToken } from './authToken';
 import { isCloudShell } from './cloudShell';
@@ -245,6 +247,32 @@ export const api = {
     request<Snapshot>(`/api/trades/${id}`, json(withVersion({ ...t }, version), 'PUT')),
   deleteTrade: (id: string) =>
     request<{ ok: boolean }>(`/api/trades/${id}`, { method: 'DELETE' }),
+
+  /** 純消費流水帳；不帶 portfolio.version，也不改任何資產。 */
+  expenses: (
+    limit = 0,
+    filters: { year?: number; category?: string; q?: string } = {},
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (filters.year) params.set('year', String(filters.year));
+    if (filters.category) params.set('category', filters.category);
+    if (filters.q) params.set('q', filters.q);
+    return request<ExpensesResponse>(
+      `/api/expenses?${params.toString()}`,
+      signal ? { signal } : undefined,
+    );
+  },
+  createExpense: (value: Record<string, unknown>) =>
+    request<{ expense: Expense }>('/api/expenses', json(value, 'POST')),
+  updateExpense: (id: string, value: Record<string, unknown>) =>
+    request<{ expense: Expense }>(`/api/expenses/${id}`, json(value, 'PUT')),
+  deleteExpense: (id: string) =>
+    request<{ ok: boolean; removed: string }>(`/api/expenses/${id}`, { method: 'DELETE' }),
+  createExpenseCategory: (name: string) =>
+    request<{ categories: string[] }>('/api/expense-categories', json({ name }, 'POST')),
+  deleteExpenseCategory: (name: string) =>
+    request<{ categories: string[] }>('/api/expense-categories', json({ name }, 'DELETE')),
 
   /**
    * 已領股息。記一筆會加現金與 stock.dividends；delete **不**還原。

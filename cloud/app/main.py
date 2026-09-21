@@ -26,13 +26,14 @@ import brokers  # /srv/shared/brokers.py，與本機同一份
 import fx_logic  # /srv/shared/fx_logic.py
 import trade_logic  # /srv/shared/trade_logic.py，與本機同一份
 import dividend_logic  # /srv/shared/dividend_logic.py
+import expense_logic  # /srv/shared/expense_logic.py
 
 from . import agent_auth, agent_store, auth, db
 from . import fx_store
 from . import job_store
 from . import liability_store
 from . import snapshot as snapshot_api
-from . import dividend_store, reward_store, trade_store, write_store
+from . import dividend_store, expense_store, reward_store, trade_store, write_store
 from .config import Settings, get_settings
 from .models import User
 from .schema import SCHEMA_VERSION
@@ -203,6 +204,88 @@ async def broker_options(_: User = Depends(auth.current_user)) -> dict[str, Any]
             for c in brokers.SUGGESTIONS
         ]
     }
+
+
+# ── 消費紀錄（純流水，不改 portfolio）──────────────────────────────────
+
+
+@app.post("/api/expense-categories")
+async def create_expense_category(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await expense_store.add_category(session, user.id, body.get("name"))
+    except expense_logic.ExpenseError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.delete("/api/expense-categories")
+async def remove_expense_category(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await expense_store.delete_category(session, user.id, body.get("name"))
+    except expense_store.ExpenseNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except expense_logic.ExpenseError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.get("/api/expenses")
+async def list_expenses(
+    limit: int = 0,
+    year: int = 0,
+    category: str = "",
+    q: str = "",
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    return await expense_store.load(
+        session, user.id, limit=limit, year=year, category=category, query=q
+    )
+
+
+@app.post("/api/expenses")
+async def create_expense(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await expense_store.record(session, user.id, body)
+    except expense_logic.ExpenseError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.put("/api/expenses/{expense_id}")
+async def update_expense(
+    expense_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await expense_store.update(session, user.id, expense_id, body)
+    except expense_store.ExpenseNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except expense_logic.ExpenseError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.delete("/api/expenses/{expense_id}")
+async def remove_expense(
+    expense_id: str,
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await expense_store.delete(session, user.id, expense_id)
+    except expense_store.ExpenseNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 
 # ── 交易紀錄 ────────────────────────────────────────────────────────────
@@ -790,7 +873,7 @@ async def agent_history(
         result = await agent_store.push_history(session, user.id, body.get("points") or [])
     except agent_store.PayloadError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
-    return {"ok": True, **result}
+    return {"ok": True, "schemaVersion": SCHEMA_VERSION, **result}
 
 
 @app.post("/api/agent/import")
