@@ -113,6 +113,8 @@ for (const viewport of viewports) {
     }
     await expect(page.getByRole('heading', { name: '消費紀錄' })).toBeVisible();
     await expect(page.getByRole('heading', { name: '消費統計' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '每月支出' })).toBeVisible();
+    await expect(page.getByRole('table', { name: '每月支出狀況' })).toBeVisible();
     await expect(page.getByRole('img', { name: 'TWD 消費分類圓餅圖，合計 127,400.00' })).toBeVisible();
     await expect(page.getByText('顯示 1–10，共 12 筆')).toBeVisible();
 
@@ -150,6 +152,8 @@ for (const viewport of viewports) {
     await expect(page.getByText('顯示 1–4，共 4 筆')).toBeVisible();
     await expect(page.getByText('日本旅遊住宿', { exact: true })).toBeVisible();
     await expect(page.getByText('分頁測試項目 5', { exact: true })).not.toBeVisible();
+    await expect(page.getByRole('table', { name: '每月支出狀況' }).getByText('2026 年 8 月')).toBeVisible();
+    await expect(page.getByRole('table', { name: '每月支出狀況' }).getByText('目前查看')).toBeVisible();
     await page.getByRole('combobox', { name: '年度' }).selectOption('');
     await expect(page.getByText('顯示 1–10，共 12 筆')).toBeVisible();
 

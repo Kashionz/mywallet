@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ledger } from '../../hooks/useLedger';
@@ -95,5 +95,10 @@ describe('ExpensesPage pagination', () => {
     expect(screen.getByText('顯示 1–1，共 1 筆')).toBeInTheDocument();
     expect(screen.getByText('消費項目 12')).toBeInTheDocument();
     expect(screen.queryByText('消費項目 01')).not.toBeInTheDocument();
+
+    const monthlyTable = screen.getByRole('table', { name: '每月支出狀況' });
+    expect(within(monthlyTable).getByText('2026 年 9 月')).toBeInTheDocument();
+    expect(within(monthlyTable).getByText('2026 年 8 月')).toBeInTheDocument();
+    expect(within(monthlyTable).getByText('目前查看')).toBeInTheDocument();
   });
 });

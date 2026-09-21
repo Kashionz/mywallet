@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api } from '../api';
 import ExpenseCategoryPie from '../components/ExpenseCategoryPie';
+import ExpenseMonthlyTable from '../components/ExpenseMonthlyTable';
 import ExpenseTable from '../components/ExpenseTable';
 import MotionPanel from '../components/MotionPanel';
 import { money2 } from '../format';
@@ -78,11 +79,10 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
       .reverse(),
     [all, year],
   );
-  const rows = useMemo(() => {
+  const comparableRows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('zh-Hant');
     return all.filter((row) => {
       if (year && !row.date.startsWith(`${year}-`)) return false;
-      if (month && !row.date.startsWith(`${month}-`)) return false;
       if (category && row.category !== category) return false;
       if (!needle) return true;
       return [row.title, row.category, row.merchant, row.note]
@@ -90,7 +90,11 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
         .toLocaleLowerCase('zh-Hant')
         .includes(needle);
     });
-  }, [all, year, month, category, query]);
+  }, [all, year, category, query]);
+  const rows = useMemo(
+    () => month ? comparableRows.filter((row) => row.date.startsWith(`${month}-`)) : comparableRows,
+    [comparableRows, month],
+  );
   const pageCount = Math.max(1, Math.ceil(rows.length / EXPENSES_PER_PAGE));
   const currentPage = Math.min(page, pageCount);
   const pageRows = useMemo(
@@ -285,6 +289,16 @@ export default function ExpensesPage({ canEdit, open, ask, expenses }: Props) {
           </div>
         </section>
       </div> : <div className="empty">目前的篩選條件沒有可統計的消費紀錄。</div>}
+      <section className="expense-metric-card expense-monthly-card" aria-labelledby="expense-monthly-title">
+        <div className="expense-card-head">
+          <div>
+            <span className="expense-card-kicker">MONTHLY</span>
+            <h3 id="expense-monthly-title">每月支出</h3>
+            <span className="expense-monthly-description">依年度、分類與關鍵字彙整；月份篩選不影響比較表</span>
+          </div>
+        </div>
+        <ExpenseMonthlyTable rows={comparableRows} selectedMonth={month} />
+      </section>
     </MotionPanel>
     </>
   );
