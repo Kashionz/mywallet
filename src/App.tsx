@@ -175,7 +175,7 @@ export default function App() {
   };
 
   /**
-   * 樂觀鎖衝突：提示後重拉 snapshot（與交易列表），不自動重送。
+   * 樂觀鎖衝突：提示後重拉 snapshot 與目前分頁的流水帳，不自動重送。
    * 回傳 true 表示已處理，呼叫端不要再當一般錯誤往上丟。
    */
   const handleConflict = async (e: unknown): Promise<boolean> => {
@@ -183,6 +183,11 @@ export default function App() {
     window.alert(e.message || '資料已被其他地方更新，畫面已重新整理，請再試一次');
     await pull();
     if (page === 'trades') await trades.reload();
+    if (page === 'cash') await fx.reload();
+    if (page === 'liabilities') await repayments.reload();
+    if (page === 'stocks') {
+      await Promise.all([dividends.reload(), rewards.reload()]);
+    }
     return true;
   };
 

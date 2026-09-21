@@ -139,7 +139,7 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
               取消
             </button>
           </Dialog.Close>
-          <button className="btn primary" onClick={submit} disabled={busy}>
+          <button className="btn primary" onClick={submit} disabled={busy || Boolean(pv?.warning)}>
             {busy ? '儲存中…' : isEdit ? '儲存修改' : '記錄'}
           </button>
         </>

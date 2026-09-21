@@ -3,7 +3,7 @@ import MotionPanel from '../components/MotionPanel';
 import TradesTable from '../components/TradesTable';
 import { money, pctParen, signed, trendClass } from '../format';
 import type { Ledger } from '../hooks/useLedger';
-import type { Trade, TradesResponse } from '../types';
+import type { TradesResponse } from '../types';
 import type { PageProps } from './types';
 
 interface Props extends PageProps {
@@ -31,15 +31,14 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, trades 
 
       <TradesTable
         rows={data?.trades ?? []}
-        onEdit={canEdit ? (row: Trade) => open({ kind: 'trade', row }) : undefined}
         onDelete={
           canEdit
-            ? (row: Trade) =>
+            ? (row) =>
                 ask(
                   '刪除交易紀錄',
                   `確定要刪除 ${row.date}「${row.name} ${row.symbol}」這筆${
                     row.side === 'buy' ? '買進' : '賣出'
-                  }嗎？\n\n持倉與現金都不會跟著還原 —— 記錯請用「編輯」或自行到持股／現金頁調整。`,
+                  }嗎？\n\n刪除只會移除流水帳紀錄，不會還原持股或現金；若記錯，請先到持股／現金頁手動調整，再重新記錄。`,
                   async () => {
                     try {
                       await api.deleteTrade(row.id);
