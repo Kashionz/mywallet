@@ -207,7 +207,7 @@ export const expensesFixture: ExpensesResponse = {
       id: 'exp-2',
       ts: 1_788_796_800,
       date: '2026-09-04',
-      title: '筆記型電腦',
+      title: '筆記型電腦與專業顯示器工作站設備升級採購專案',
       category: '3C',
       merchant: 'Apple',
       currency: 'TWD',

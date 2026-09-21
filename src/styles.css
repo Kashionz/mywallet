@@ -3753,6 +3753,57 @@ select:focus {
   min-width: 0;
 }
 
+.expense-table {
+  table-layout: fixed;
+}
+
+.expense-col-date {
+  width: 92px;
+}
+
+.expense-col-title {
+  width: 22%;
+}
+
+.expense-col-category {
+  width: 78px;
+}
+
+.expense-col-merchant {
+  width: 14%;
+}
+
+.expense-col-amount {
+  width: 126px;
+}
+
+.expense-col-note {
+  width: 17%;
+}
+
+.expense-col-actions {
+  width: 72px;
+}
+
+.expense-title-cell {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.expense-title-cell .sym,
+.expense-title-cell .n {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.expense-card-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .expense-records-panel {
   margin-bottom: 16px;
 }

@@ -27,7 +27,7 @@ export default function ExpenseTable({ rows, onEdit, onDelete }: Props) {
           <CardRow
             key={row.id}
             index={index}
-            title={row.title}
+            title={<span className="expense-card-title">{row.title}</span>}
             subtitle={`${row.date} · ${row.category}`}
             primary={money2(row.amount)}
             secondary={row.currency}
@@ -46,7 +46,16 @@ export default function ExpenseTable({ rows, onEdit, onDelete }: Props) {
   }
 
   return (
-    <table className="table">
+    <table className="table expense-table">
+      <colgroup>
+        <col className="expense-col-date" />
+        <col className="expense-col-title" />
+        <col className="expense-col-category" />
+        <col className="expense-col-merchant" />
+        <col className="expense-col-amount" />
+        <col className="expense-col-note" />
+        {canAct && <col className="expense-col-actions" />}
+      </colgroup>
       <thead><tr>
         <th>日期</th><th>項目</th><th>分類</th><th>商家</th><th className="num">金額</th><th>備註</th>
         {canAct && <th style={{ width: onEdit && onDelete ? 72 : 44 }} />}
@@ -55,7 +64,9 @@ export default function ExpenseTable({ rows, onEdit, onDelete }: Props) {
         {rows.map((row, index) => (
           <motion.tr key={row.id} variants={listItem} initial="initial" animate="animate" transition={{ ...listTween, delay: staggerDelay(index) }}>
             <td style={{ fontFamily: 'var(--mono)', fontSize: 11.5 }}>{row.date}</td>
-            <td><div className="sym"><span className="n">{row.title}</span></div></td>
+            <td className="expense-title-cell" title={row.title}>
+              <div className="sym"><span className="n">{row.title}</span></div>
+            </td>
             <td><span className="tag" style={{ marginLeft: 0 }}>{row.category}</span></td>
             <td style={{ color: 'var(--ink-3)', fontSize: 12 }}>{row.merchant || '—'}</td>
             <td className="num">{money2(row.amount)} <span className="sub">{row.currency}</span></td>
