@@ -183,8 +183,9 @@ class MarketState(Base):
     刻意用單列 JSONB 而不是 quote 表：報價永遠是整批推、整批換，從來不會單獨
     查一檔，拆成一列一檔只是多一次 join。
 
-    `envelope` 放的是本機 `_snapshot()` 在 `compute()` 輸出之外疊上去的那四個
-    區塊（`fx` / `fees` / `connection` / `refreshSeconds`），**原樣搬、不拆欄**。
+    `envelope` 放的是本機 `_snapshot()` 在 `compute()` 輸出之外疊上去的區塊
+    （`fx` / `fees` / `connection` / `refreshSeconds` / `sparklines`，清單在本機
+    `cloud_agent.ENVELOPE_KEYS`），**原樣搬、不拆欄**。
 
     拆成欄位的話這輪會漏掉 `fx.source` 與 `refreshSeconds`，而且下次本機在
     `_snapshot()` 多疊一個 key 時還是會漏 —— 症狀是遠端某個畫面空白，沒有任何

@@ -4,7 +4,7 @@
 DB（stock / lot / cash_account / portfolio.targets）+ market_state
     → 組成 portfolio.py 認得的 data dict（數值一律明確 float）
     → portfolio.compute(...)          ← 跟本機同一份 code，不是抄的
-    → 疊回 envelope 的四個區塊
+    → 疊回 envelope（fx / fees / connection / refreshSeconds / sparklines，原樣搬）
     → 加上 version / freshness / capabilities
 ```
 
@@ -50,6 +50,8 @@ ENVELOPE_DEFAULTS: dict[str, Any] = {
         "message": "尚未收到本機的行情狀態",
     },
     "refreshSeconds": 0,
+    # 個股 7 日走勢點（本機 price_history.py 記的，雲端沒有來源）。空的 = 不畫線。
+    "sparklines": {},
 }
 
 

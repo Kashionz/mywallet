@@ -77,7 +77,7 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history -v
 cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ./scripts/check-build-context.sh                 :: Docker context 體積與機密
@@ -226,6 +226,8 @@ interface Repayment {
 **後兩個欄位是後來才加的，之前的每一天都沒有值。`null` ≠ 0。** 把缺值當成 0 會在走勢圖上畫出一段「負債從無到有」的假斜坡，而那段期間只是還沒有這個欄位而已 —— 所以淨資產線從第一筆有值的那天才開始畫（`HistoryChart` 的 `brokenLine`），而且完全沒有負債的日子（`liabilities` 是**有值的 0**）不畫那條線，因為它會跟總資產完全重合。
 
 加欄位要同步三個地方：`history.FIELDS`、`cloud/app/agent_store.HISTORY_FIELDS`、`cloud/app/models.HistoryPoint`，還有 `cloud/app/db._ADDED_COLUMNS`（`create_all` 不會 ALTER 已存在的表）。少一個的症狀是「本機的走勢圖有、遠端的沒有」。
+
+`price_history.json`（`price_history.py`，**本機專屬**，共用模組不得 import）存每檔每個交易日一筆收盤價、留約 40 天；記錄條件跟 `history.record()` 相同（有 `activeProvider` 且該檔 `hasLivePrice`），日期取報價的 `quoteDate`、沒有才用台北今天；台北 09:00 前標著今天的報價不記（富邦盤前回的是昨收）。snapshot 頂層的 `sparklines`（`{代碼: [最近 7 點，舊→新]}`，少於 2 點不給）由它產生，掛在 `runtime.snapshot()` 而不是 `compute()`；雲端靠 `ENVELOPE_KEYS` 原樣搬。缺值＝不畫線。
 
 台股慣例：手續費 0.1425% × 折扣（不低於 `min_fee`）；證交稅股票 0.3%、ETF 0.1%（以代碼 `00` 開頭判斷）。都在 `fees.py`。
 
