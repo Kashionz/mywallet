@@ -63,7 +63,7 @@ describe('IncomesPage', () => {
     expect(screen.getByRole('table', { name: '收支流水明細' })).toHaveClass('table');
     expect(screen.getByRole('heading', { name: '流水明細' })).toBeInTheDocument();
     expect(screen.getByText('九月房租')).toBeInTheDocument();
-    expect(screen.getByText('－TWD 18,000.00')).toBeInTheDocument();
+    expect(screen.getByText('－18,000.00')).toBeInTheDocument();
     expect(screen.queryByText('收入紀錄')).not.toBeInTheDocument();
     expect(screen.queryByText('年度比較')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '編輯 每月薪資' })).toBeInTheDocument();

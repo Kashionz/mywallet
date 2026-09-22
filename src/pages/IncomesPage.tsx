@@ -39,6 +39,16 @@ function searchable(row: FlowRow): string {
   return `${row.title} ${row.category} ${row.detail} ${row.status}`.toLocaleLowerCase('zh-Hant');
 }
 
+function dateParts(date: string): { year: string; monthDay: string } {
+  const [year = '', month = '', day = ''] = date.split('-');
+  return { year, monthDay: month && day ? `${month}/${day}` : date };
+}
+
+function kindLabel(row: FlowRow): string {
+  if (row.income?.status === 'skipped') return '略過';
+  return row.kind === 'income' ? '收入' : '支出';
+}
+
 export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: Props) {
   const isMobile = useIsMobile();
   const [year, setYear] = useState('');
@@ -219,7 +229,7 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: P
         {pageRows.map((row, index) => <CardRow
           key={row.key}
           index={index}
-          title={<span className="cashflow-card-title"><span className={`cashflow-kind ${row.kind}`}>{row.kind === 'income' ? '收入' : '支出'}</span>{row.title}</span>}
+          title={<span className="cashflow-card-title"><span className={`cashflow-kind ${row.kind} ${row.income?.status === 'skipped' ? 'skipped' : ''}`}>{kindLabel(row)}</span>{row.title}</span>}
           subtitle={row.date}
           primary={row.amount == null ? '—' : `${row.kind === 'income' ? '＋' : '－'}${money2(row.amount)}`}
           secondary={row.amount == null ? row.status : row.currency}
@@ -230,10 +240,19 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: P
           ]} />}
           actions={rowActions(row)}
         />)}
-      </CardList> : pageRows.length > 0 ? <div className="cashflow-table-wrap"><table className="table cashflow-table" aria-label="收支流水明細"><thead><tr><th>日期</th><th>類型</th><th>項目</th><th>分類</th><th>說明</th><th className="num">金額</th>{canEdit && <th aria-label="操作" />}</tr></thead><tbody>
-        {pageRows.map((row) => <tr key={row.key}>
-          <td>{row.date}</td><td><span className={`cashflow-kind ${row.kind}`}>{row.kind === 'income' ? '收入' : '支出'}</span></td><td><strong>{row.title}</strong><small>{row.status}</small></td><td>{row.category || '—'}</td><td className="cashflow-detail" title={row.detail || undefined}>{row.detail || '—'}</td><td className={`num cashflow-amount ${row.kind}`}>{row.amount == null ? '—' : `${row.kind === 'income' ? '＋' : '－'}${row.currency} ${money2(row.amount)}`}</td>{canEdit && <td>{rowActions(row)}</td>}
-        </tr>)}
+      </CardList> : pageRows.length > 0 ? <div className="cashflow-table-wrap"><table className="table cashflow-table" aria-label="收支流水明細"><colgroup><col className="cashflow-col-date" /><col className="cashflow-col-item" /><col className="cashflow-col-category" /><col className="cashflow-col-detail" /><col className="cashflow-col-amount" />{canEdit && <col className="cashflow-col-actions" />}</colgroup><thead><tr><th>日期</th><th>項目</th><th>分類</th><th>備註</th><th className="num">金額</th>{canEdit && <th><span className="visually-hidden">操作</span></th>}</tr></thead><tbody>
+        {pageRows.map((row) => {
+          const displayDate = dateParts(row.date);
+          const skipped = row.income?.status === 'skipped';
+          return <tr key={row.key}>
+            <td><time className="cashflow-date" dateTime={row.date}><strong>{displayDate.monthDay}</strong><small>{displayDate.year}</small></time></td>
+            <td><div className="cashflow-item"><span className={`cashflow-kind ${row.kind} ${skipped ? 'skipped' : ''}`}>{kindLabel(row)}</span><div><strong>{row.title}</strong>{skipped && <small>本期未入帳</small>}</div></div></td>
+            <td><span className="cashflow-category">{row.category || '未分類'}</span></td>
+            <td><span className="cashflow-detail" title={row.detail || undefined}>{row.detail || '—'}</span></td>
+            <td className="num"><span className={`cashflow-amount ${row.kind} ${skipped ? 'skipped' : ''}`}>{row.amount == null ? <strong>未入帳</strong> : <><strong>{row.kind === 'income' ? '＋' : '－'}{money2(row.amount)}</strong><small>{row.currency}</small></>}</span></td>
+            {canEdit && <td>{rowActions(row)}</td>}
+          </tr>;
+        })}
       </tbody></table></div> : <div className="cashflow-empty"><span className="cashflow-empty-icon" aria-hidden="true">↕</span><strong>目前沒有符合條件的流水</strong><span>{allRows.length ? '調整篩選條件即可查看其他紀錄。' : '確認收入或新增一筆支出後，會顯示在這裡。'}</span>{canEdit && !allRows.length && <button className="btn primary" onClick={() => open({ kind: 'expense' })}>新增第一筆支出</button>}</div>}
 
       {rows.length > ROWS_PER_PAGE && <nav className="cashflow-pagination" aria-label="流水明細分頁">

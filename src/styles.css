@@ -5334,53 +5334,162 @@ select:focus {
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--stroke);
-  border-radius: var(--r-md);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--glass-soft) 62%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 
 .cashflow-table {
-  min-width: 820px;
+  min-width: 760px;
   margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
 }
 
 .cashflow-table thead th {
-  background: color-mix(in srgb, var(--glass-soft) 86%, transparent);
+  height: 38px;
+  padding: 0 14px;
+  border-bottom-color: color-mix(in srgb, var(--stroke) 86%, transparent);
+  background: color-mix(in srgb, var(--glass-soft) 92%, transparent);
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-align: left;
+}
+
+.cashflow-table thead th:first-child,
+.cashflow-table tbody td:first-child {
+  padding-left: 18px;
+}
+
+.cashflow-table thead th:last-child,
+.cashflow-table tbody td:last-child {
+  padding-right: 18px;
+}
+
+.cashflow-col-date {
+  width: 92px;
+}
+
+.cashflow-col-item {
+  width: 34%;
+}
+
+.cashflow-col-category {
+  width: 120px;
+}
+
+.cashflow-col-detail {
+  width: auto;
+}
+
+.cashflow-col-amount {
+  width: 148px;
+}
+
+.cashflow-col-actions {
+  width: 82px;
+}
+
+.cashflow-table tbody td {
+  height: 68px;
+  padding: 10px 14px;
+  border-bottom-color: color-mix(in srgb, var(--stroke) 68%, transparent);
+  color: var(--ink-2);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.cashflow-table tbody tr {
+  background: color-mix(in srgb, var(--glass) 72%, transparent);
+}
+
+.cashflow-table tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--glass-soft) 74%, transparent);
+}
+
+.cashflow-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 5%, var(--glass-soft));
 }
 
 .cashflow-table td:nth-child(1) {
-  width: 108px;
-  color: var(--ink-3);
-  font-family: var(--mono);
-  font-size: 11px;
   white-space: nowrap;
 }
 
-.cashflow-table td:nth-child(2) {
-  width: 66px;
+.cashflow-date {
+  display: grid;
+  gap: 2px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
-.cashflow-table td:nth-child(3) {
-  min-width: 150px;
+.cashflow-date strong {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.1;
 }
 
-.cashflow-table td:nth-child(3) strong,
-.cashflow-table td:nth-child(3) small {
-  display: block;
-}
-
-.cashflow-table td:nth-child(3) small {
-  margin-top: 3px;
+.cashflow-date small {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 10px;
+  line-height: 1.1;
 }
 
-.cashflow-table td:nth-child(4) {
-  width: 110px;
+.cashflow-item {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.cashflow-item > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.cashflow-item strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cashflow-item small {
+  color: var(--ink-3);
+  font-size: 10px;
+}
+
+.cashflow-category {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 26px;
+  align-items: center;
+  overflow: hidden;
+  padding: 4px 9px;
+  border: 1px solid color-mix(in srgb, var(--stroke) 88%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--glass-soft) 76%, transparent);
+  color: var(--ink-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cashflow-table .cashflow-detail {
-  max-width: 250px;
+  display: block;
+  max-width: 100%;
   overflow: hidden;
   color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -5390,9 +5499,47 @@ select:focus {
   text-align: right;
 }
 
+.cashflow-table .cashflow-amount {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cashflow-table .cashflow-amount strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+.cashflow-table .cashflow-amount.income strong {
+  color: var(--accent);
+}
+
+.cashflow-table .cashflow-amount small {
+  color: var(--ink-3);
+  font-size: 9.5px;
+  font-weight: 550;
+  letter-spacing: 0.06em;
+}
+
+.cashflow-table .cashflow-amount.skipped strong {
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.cashflow-kind.skipped {
+  border-color: var(--stroke);
+  background: var(--glass-soft);
+  color: var(--ink-3);
+}
+
 .cashflow-table th:last-child,
 .cashflow-table td:last-child {
-  width: 74px;
   text-align: right;
 }
 
