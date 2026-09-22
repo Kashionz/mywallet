@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import { groupShell, mobileHero, type ShellLedgers } from '../shell';
+import { daysLabel, daysUntil, mmdd } from '../dates';
+import type { Liability, Snapshot, StockRow } from '../../types';
+
+const NOW = new Date(2026, 8, 22, 12, 0, 0); // 2026-09-22 本地時間
+const INFO = (code?: string) => ({ label: code === 'sinopac' ? '永豐金' : code || '未指定', hasApi: code === 'sinopac' });
+
+const NO_LEDGERS: ShellLedgers = {
+  trades: null,
+  dividends: null,
+  rewards: null,
+  incomes: null,
+  recurringExpenses: null,
+};
+
+function stock(id: string, symbol: string, dayPl: number | null, changePercent: number | null): StockRow {
+  return { id, symbol, name: `名稱${symbol}`, dayPl, changePercent, lots: [], price: 0 } as unknown as StockRow;
+}
+
+function snap(partial: Partial<Snapshot>): Snapshot {
+  return {
+    stocks: [],
+    cash: [],
+    liabilities: [],
+    totals: {
+      total: 1_895_600,
+      stockMarketValue: 1_395_600,
+      stockCostValue: 1_372_400,
+      cashTwd: 500_000,
+      liabilities: 38_957,
+      netWorth: 1_856_643,
+      unrealized: 23_200,
+      unrealizedPct: 1.69,
+      dayPl: 5_580,
+      dayPlPct: 0.4,
+    },
+    ...partial,
+  } as unknown as Snapshot;
+}
+
+describe('dates', () => {
+  it('mmdd', () => {
+    expect(mmdd('2026-10-05')).toBe('10/05');
+    expect(mmdd('bad')).toBe('bad');
+  });
+
+  it('daysUntil 用本地日期，不受時刻影響', () => {
+    expect(daysUntil('2026-10-05', NOW)).toBe(13);
+    expect(daysUntil('2026-09-22', NOW)).toBe(0);
+    expect(daysUntil('2026-09-20', NOW)).toBe(-2);
+    expect(daysUntil('nope', NOW)).toBeNull();
+  });
+
+  it('daysLabel', () => {
+    expect(daysLabel(13)).toBe('13 天後');
+    expect(daysLabel(0)).toBe('今天');
+    expect(daysLabel(-2)).toBe('已過 2 天');
+  });
+});
+
+describe('groupShell', () => {
+  it('投資：今日變動最大依 |今日損益| 排序、跳過沒有報價的檔', () => {
+    const s = snap({
+      stocks: [
+        stock('a', '2882', -600, -0.44),
+        stock('b', '2330', 4000, 0.68),
+        stock('c', '1234', null, null),
+        stock('d', '2454', -1300, -0.98),
+        stock('e', '2603', 2500, 1.23),
+        stock('f', '3008', -180, -0.08),
+      ],
+    });
+    const shell = groupShell('invest', s, NO_LEDGERS, NOW, INFO);
+    expect(shell.asides[0]!.items.map((a) => a.name.split(' ')[0])).toEqual(['2330', '2603', '2454', '2882']);
+    expect(shell.asides[0]!.items[0]).toMatchObject({ amount: '+4,000', tone: 'up', ratio: 1, sub: '+0.68%' });
+    expect(shell.asides[0]!.items[2]).toMatchObject({ amount: '−1,300', tone: 'down' });
+    expect(shell.total).toBe(1_395_600);
+    // 交易紀錄還沒載入時 meta 只講檔數
+    expect(shell.meta).toBe('6 檔');
+  });
+
+  it('資金：總額 = 現金 − 負債，每個帳戶一項', () => {
+    const s = snap({
+      cash: [
+        { id: 'c1', institution: '台新銀行', currency: 'TWD', amount: 268_400, rate: 1, twdValue: 268_400, note: '活存 0021' },
+        { id: 'c2', institution: '現金', currency: 'TWD', amount: 31_000, rate: 1, twdValue: 31_000, note: '' },
+      ],
+      liabilities: [{} as Liability, {} as Liability],
+    });
+    const shell = groupShell('funds', s, NO_LEDGERS, NOW, INFO);
+    expect(shell.total).toBe(461_043);
+    expect(shell.meta).toBe('2 帳戶 · 2 負債');
+    expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.cashId])).toEqual([
+      ['台新銀行', '268,400', '活存 0021', 'c1'],
+      ['現金', '31,000', 'TWD', 'c2'],
+    ]);
+  });
+
+  it('總覽：待繳排在沒有日期的待領股利前面', () => {
+    const card = {
+      id: 'l1',
+      institution: '信用卡',
+      balance: 28_457,
+      due: { tracked: true, pending: true, dueDate: '2026-10-05', suggested: 28_457 },
+    } as unknown as Liability;
+    const shell = groupShell('overview', snap({ liabilities: [card] }), {
+      ...NO_LEDGERS,
+      rewards: {
+        rewards: [{ id: 'r1', ts: 0, stockId: 's', symbol: '2330', name: '台積電', amount: 3_500, note: '' }],
+        summary: { count: 1, totalAmount: 3_500 },
+      },
+    }, NOW, INFO);
+    expect(shell.meta).toBe('2026-09-22');
+    expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.tone])).toEqual([
+      ['信用卡', '28,457', '10/05 · 13 天後', 'warn'],
+      ['2330 股利', '3,500', '待領', 'default'],
+    ]);
+  });
+
+  it('沒有 snapshot 時總額是 null', () => {
+    expect(groupShell('overview', null, NO_LEDGERS, NOW, INFO).total).toBeNull();
+  });
+});
+
+describe('mobileHero', () => {
+  it('資金：可動用與兩個中性 KPI', () => {
+    const hero = mobileHero('funds', snap({}), NOW);
+    expect(hero.big).toBe(461_043);
+    expect(hero.kpis.map((k) => [k.value, k.caption, k.tone])).toEqual([
+      ['500,000', '現金', undefined],
+      ['−38,957', '負債', undefined],
+    ]);
+  });
+
+  it('收支的 eyebrow 帶年月', () => {
+    expect(mobileHero('flow', snap({}), NOW).eyebrow).toBe('收支 · 2026 年 9 月');
+  });
+});

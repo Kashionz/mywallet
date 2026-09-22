@@ -1,0 +1,121 @@
+/**
+ * 持股表：排序狀態機與每一列要顯示的值。純函式。
+ *
+ * 金額都是後端 `compute()` 算好的（市值、未實現、今日、已領息），這裡只做
+ * 排序、比例（佔總資產、熱度條長度）與 7 日走勢的方向判斷。
+ */
+
+import type { Snapshot, StockRow } from '../types';
+
+export type HoldSortKey = 'code' | 'qty' | 'mv' | 'pl' | 'day' | 'div';
+
+export interface HoldSort {
+  key: HoldSortKey;
+  /** 1 = 升冪、-1 = 降冪 */
+  dir: 1 | -1;
+}
+
+/** 預設：市值由大到小 */
+export const DEFAULT_HOLD_SORT: HoldSort = { key: 'mv', dir: -1 };
+
+/**
+ * 點表頭：同一欄反轉方向；換欄以降冪開始。
+ *
+ * 例外是「股票」（代號）：文字欄的「降冪」是 9→0，第一次點就把 3008 排最上面
+ * 很反直覺，所以代號從小到大開始（箭頭顯示 ↑，跟實際方向一致）。
+ */
+export function nextSort(current: HoldSort, key: HoldSortKey): HoldSort {
+  if (current.key === key) return { key, dir: current.dir === 1 ? -1 : 1 };
+  return { key, dir: key === 'code' ? 1 : -1 };
+}
+
+const numeric: Record<Exclude<HoldSortKey, 'code'>, (r: StockRow) => number | null> = {
+  qty: (r) => r.shares,
+  mv: (r) => r.marketValue,
+  pl: (r) => r.unrealized,
+  day: (r) => r.dayPl,
+  div: (r) => r.dividends,
+};
+
+/**
+ * 穩定排序。沒有即時報價的今日損益是 null —— 不管升降冪都排最後，
+ * 不當成 0（那會讓它們夾在漲跌中間，看起來像「今天沒動」）。
+ */
+export function sortHoldings(rows: readonly StockRow[], sort: HoldSort): StockRow[] {
+  const indexed = rows.map((row, index) => ({ row, index }));
+  indexed.sort((a, b) => {
+    let diff: number;
+    if (sort.key === 'code') {
+      // 純字串比較：00878、006208、009816 這類 ETF 代號要排在 2330 前面，
+      // 當數字比（numeric collation）會把它們排到最後
+      const x = a.row.symbol;
+      const y = b.row.symbol;
+      diff = (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
+    } else {
+      const va = numeric[sort.key](a.row);
+      const vb = numeric[sort.key](b.row);
+      if (va === null || vb === null) {
+        diff = va === vb ? 0 : va === null ? 1 : -1;
+      } else {
+        diff = (va - vb) * sort.dir;
+      }
+    }
+    return diff !== 0 ? diff : a.index - b.index;
+  });
+  return indexed.map((x) => x.row);
+}
+
+export type Trend = 'up' | 'down' | 'flat';
+
+export const trendOf = (n: number | null | undefined): Trend =>
+  n === null || n === undefined || Math.abs(n) < 1e-9 ? 'flat' : n > 0 ? 'up' : 'down';
+
+export interface HoldingView {
+  row: StockRow;
+  /** 市值 ÷ 總資產（0..1），熱度條右邊那個百分比 */
+  weight: number;
+  /** 市值 ÷ 最大那一檔的市值（0..1），熱度條的長度 */
+  heat: number;
+  /** 7 日收盤；少於 2 點就是 null（不畫線） */
+  spark: number[] | null;
+  /** 走勢線的顏色看這 7 天的方向，不是看未實現損益 */
+  sparkTrend: Trend;
+}
+
+export function holdingViews(snap: Snapshot, rows: readonly StockRow[]): HoldingView[] {
+  const total = snap.totals.total || 1;
+  const maxMv = Math.max(1, ...snap.stocks.map((s) => s.marketValue));
+  return rows.map((row) => {
+    const series = snap.sparklines?.[row.symbol];
+    const spark = series && series.length >= 2 ? series : null;
+    return {
+      row,
+      weight: row.marketValue / total,
+      heat: row.marketValue / maxMv,
+      spark,
+      sparkTrend: spark ? trendOf(spark[spark.length - 1]! - spark[0]!) : 'flat',
+    };
+  });
+}
+
+/** 投資佔比（市值 ÷ 股票總市值），手機個股明細用 */
+export const investWeight = (snap: Snapshot, row: StockRow): number =>
+  snap.totals.stockMarketValue > 0 ? row.marketValue / snap.totals.stockMarketValue : 0;
+
+/**
+ * 把一段序列畫成 SVG path（`M x,y L x,y …`），上下各留 `pad`。
+ * 全部同一個值時畫在正中間的一條水平線。
+ */
+export function sparkPath(values: readonly number[], width: number, height: number, pad: number): string {
+  if (values.length < 2) return '';
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min;
+  return values
+    .map((v, i) => {
+      const x = (i / (values.length - 1)) * width;
+      const y = range === 0 ? height / 2 : pad + (height - 2 * pad) * (1 - (v - min) / range);
+      return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+}

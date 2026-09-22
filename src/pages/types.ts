@@ -5,7 +5,6 @@ import type {
   IncomeOccurrence,
   FxTransfer,
   Liability,
-  Page,
   Repayment,
   Snapshot,
   RecurringIncome,
@@ -13,6 +12,15 @@ import type {
   StockRow,
   Trade,
 } from '../types';
+import type { View } from '../nav';
+
+/** 從別處開「記一筆交易」時預先帶好的值（個股明細的加碼／賣出、帳戶頁的記一筆） */
+export interface TradePreset {
+  side?: 'buy' | 'sell';
+  symbol?: string;
+  /** 連動的台幣現金帳戶 */
+  cashId?: string;
+}
 
 /**
  * 目前開著哪一個 modal。`null` = 沒有。
@@ -31,7 +39,9 @@ export type Pending =
   | { kind: 'settings' }
   | { kind: 'targets' }
   | { kind: 'sync' }
-  | { kind: 'trade'; row?: Trade | null }
+  | { kind: 'trade'; row?: Trade | null; preset?: TradePreset }
+  /** 手機：點持股列開的個股明細（底部彈出）。桌機是就地展開，不用這個 */
+  | { kind: 'stockDetail'; stockId: string }
   | { kind: 'dividendReward'; stockId?: string }
   | { kind: 'dividendClaim'; rewardId: string }
   | { kind: 'fx'; row?: FxTransfer | null }
@@ -47,8 +57,8 @@ export type Pending =
 /**
  * 每一頁都需要的東西。
  *
- * 刻意不做成 context：分頁只有六個、層級只有一層，context 換來的是「這個值
- * 從哪來的」要翻三個檔案才知道。明著傳反而讀得懂。
+ * 刻意不做成 context：頁面只有一層（群組 × 子分頁由 App 選好才渲染），
+ * context 換來的是「這個值從哪來的」要翻三個檔案才知道。明著傳反而讀得懂。
  */
 export interface PageProps {
   snap: Snapshot | null;
@@ -66,5 +76,6 @@ export interface PageProps {
   ask: (title: string, body: string, run: () => Promise<void>) => void;
   /** 樂觀鎖衝突的統一處理。回 true 代表已經處理掉了，呼叫端不要再往上丟 */
   handleConflict: (e: unknown) => Promise<boolean>;
-  goto: (page: Page) => void;
+  /** 跳到另一個群組／子分頁 */
+  goto: (view: View) => void;
 }

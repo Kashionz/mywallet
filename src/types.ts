@@ -364,6 +364,12 @@ export interface Snapshot {
   schemaVersion?: number;
   /** **只有落後時才有。** 有值就代表該去部署雲端了。 */
   schemaDrift?: SchemaDrift;
+  /**
+   * 每檔最近幾個交易日的收盤（舊→新，最後一點是現價），給持股表的 7 日走勢線。
+   * 本機 `price_history.py` 每天記一次、只記有即時報價的；剛開始用的前幾天
+   * 點數不足、或舊後端沒有這個欄位時就是缺的 —— 畫面上不畫線，不補假資料。
+   */
+  sparklines?: Record<string, number[]>;
 }
 
 export type AiRiskLevel = 'low' | 'medium' | 'high';
@@ -528,18 +534,6 @@ export interface CloudStatus {
   /** 只有落後時才有值 */
   schemaDrift?: SchemaDrift | null;
 }
-
-/** 側邊欄的分頁。 */
-export type Page =
-  | 'overview'
-  | 'stocks'
-  | 'cash'
-  | 'income'
-  | 'liabilities'
-  | 'expenses'
-  | 'targets'
-  | 'trades'
-  | 'history';
 
 /** 純消費流水帳；不連動任何資產或負債。 */
 export interface Expense {

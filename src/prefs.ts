@@ -1,26 +1,15 @@
 /**
  * 介面偏好設定（存這台電腦，不寫進 config.ini）。
  *
- * 主題色系在 theme.ts 自己管，這裡放其他顯示相關的開關。
+ * 主題色系在 theme.ts 自己管，表格密度在 density.ts，這裡放其他顯示相關的開關。
  */
 
-import type { Page } from './types';
+import { DEFAULT_VIEW, migrateLegacyPage, parseView, viewKey, type View } from './nav';
 
 const KEY_DIVIDENDS = 'mywallet.includeDividends';
-const KEY_PAGE = 'mywallet.page';
-const KEY_COLLAPSED = 'mywallet.sidebarCollapsed';
-
-const PAGES: readonly Page[] = [
-  'overview',
-  'stocks',
-  'cash',
-  'income',
-  'liabilities',
-  'expenses',
-  'targets',
-  'trades',
-  'history',
-];
+const KEY_VIEW = 'mywallet.view';
+/** 舊版的平排分頁。只讀不寫，用來把升級前的最後位置帶過來 */
+const KEY_LEGACY_PAGE = 'mywallet.page';
 
 function read(key: string, fallback: boolean): boolean {
   try {
@@ -43,24 +32,27 @@ function write(key: string, value: boolean): void {
 export const loadIncludeDividends = (): boolean => read(KEY_DIVIDENDS, false);
 export const saveIncludeDividends = (value: boolean): void => write(KEY_DIVIDENDS, value);
 
-/** 側邊欄是否收合成圖示條。 */
-export const loadSidebarCollapsed = (): boolean => read(KEY_COLLAPSED, false);
-export const saveSidebarCollapsed = (value: boolean): void => write(KEY_COLLAPSED, value);
-
-/** 上次看的分頁，下次開 App 直接回到那裡。 */
-export function loadPage(): Page {
+/**
+ * 上次看的群組／子分頁，下次開 App 直接回到那裡。
+ *
+ * 新 key 沒有值時讀舊的 `mywallet.page`（8 個平排分頁）換算過來 —— 升級後
+ * 第一次打開還是停在原本那一頁，而不是被丟回總覽。
+ */
+export function loadView(): View {
   try {
-    const v = localStorage.getItem(KEY_PAGE);
-    if (v === 'expenses') return 'income';
-    return PAGES.includes(v as Page) ? (v as Page) : 'overview';
+    return (
+      parseView(localStorage.getItem(KEY_VIEW)) ??
+      migrateLegacyPage(localStorage.getItem(KEY_LEGACY_PAGE)) ??
+      DEFAULT_VIEW
+    );
   } catch {
-    return 'overview';
+    return DEFAULT_VIEW;
   }
 }
 
-export function savePage(value: Page): void {
+export function saveView(value: View): void {
   try {
-    localStorage.setItem(KEY_PAGE, value);
+    localStorage.setItem(KEY_VIEW, viewKey(value));
   } catch {
     /* 忽略 */
   }

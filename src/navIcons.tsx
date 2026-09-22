@@ -1,8 +1,13 @@
 import type { JSX } from 'react';
-import type { Page } from './types';
+import type { Group } from './nav';
 
-/** 24×24 線條圖示。用 SVG 而不是符號字元，Windows 字型替補會讓大小不一。 */
-export const NAV_ICONS: Record<Page, JSX.Element> = {
+/**
+ * 24×24 線條圖示。用 SVG 而不是符號字元，Windows 字型替補會讓大小不一。
+ *
+ * 只剩 4 個群組；子分頁沒有圖示（第二層清單是文字列）。
+ */
+export const GROUP_ICONS: Record<Group, JSX.Element> = {
+  // 四個圓角方塊
   overview: (
     <>
       <rect x="3" y="3" width="7.5" height="7.5" rx="1.6" />
@@ -11,83 +16,67 @@ export const NAV_ICONS: Record<Page, JSX.Element> = {
       <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6" />
     </>
   ),
-  stocks: (
+  // 折線 + 右上箭頭
+  invest: (
     <>
       <path d="M3 17.5 9 11l4 3.5L21 6" />
       <path d="M15.5 6H21v5.5" />
     </>
   ),
-  cash: (
+  // 卡片外框 + 橫線 + 小圓點
+  funds: (
     <>
       <rect x="2.5" y="5.5" width="19" height="13" rx="3" />
       <path d="M2.5 10h19" />
       <circle cx="17" cy="14.5" r="1.2" />
     </>
   ),
-  income: (
+  // 圓 + 貨幣符號
+  flow: (
     <>
       <circle cx="12" cy="12" r="8.5" />
       <path d="M8.5 9.5c0-1.4 1.4-2.4 3.5-2.4s3.5.9 3.5 2.3c0 3.6-7 1.5-7 5.1 0 1.4 1.4 2.4 3.5 2.4s3.5-1 3.5-2.4" />
       <path d="M12 5.5v13" />
     </>
   ),
-  liabilities: (
-    <>
-      <path d="M6 3.5h12v17l-3-1.8-3 1.8-3-1.8-3 1.8z" />
-      <path d="M9.5 8.5h5" />
-      <path d="M9.5 12.5h5" />
-    </>
-  ),
-  expenses: (
-    <>
-      <path d="M5 3.5h14v17l-3-1.8-4 1.8-4-1.8-3 1.8z" />
-      <path d="M8.5 8h7" />
-      <path d="M8.5 12h4" />
-      <path d="M15.5 14.5v4" />
-      <path d="M13.5 16.5h4" />
-    </>
-  ),
-  targets: (
-    <>
-      <circle cx="12" cy="12" r="8.5" />
-      <circle cx="12" cy="12" r="4.5" />
-      <circle cx="12" cy="12" r="0.9" />
-    </>
-  ),
-  trades: (
-    <>
-      <path d="M7.5 20.5V5" />
-      <path d="M3.5 9 7.5 5l4 4" />
-      <path d="M16.5 3.5V19" />
-      <path d="M20.5 15l-4 4-4-4" />
-    </>
-  ),
-  history: (
-    <>
-      <path d="M3.5 3.5v17h17" />
-      <path d="M7 15l3.5-4.5 3 2.5L20 6.5" />
-    </>
-  ),
 };
 
-export const NAV_ITEMS: { id: Page; label: string; short: string }[] = [
-  { id: 'overview', label: '總覽', short: '總覽' },
-  { id: 'stocks', label: '台股持股', short: '持股' },
-  { id: 'cash', label: '現金帳戶', short: '現金' },
-  { id: 'income', label: '收支流水', short: '收支' },
-  { id: 'liabilities', label: '負債', short: '負債' },
-  { id: 'targets', label: '目標配置', short: '目標' },
-  { id: 'trades', label: '交易紀錄', short: '交易' },
-  { id: 'history', label: '資產走勢', short: '走勢' },
-];
+export function GroupGlyph({ group, className = 'ico' }: { group: Group; className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {GROUP_ICONS[group]}
+    </svg>
+  );
+}
 
-export function NavGlyph({
-  page,
-  className = 'ico',
-}: {
-  page: Page;
-  className?: string;
-}) {
+/** ＋：窄軌「記一筆」、手機 FAB */
+export function PlusGlyph({ className = 'ico', strokeWidth = 2.2 }: { className?: string; strokeWidth?: number }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M12 5.5v13M5.5 12h13" />
+    </svg>
+  );
+}
+
+/** 循環箭頭：弧線的終點要正好落在箭頭那一折上，不然看起來會像斷掉的盾牌 */
+export function RefreshGlyph({ className = 'ico' }: { className?: string }) {
   return (
     <svg
       className={className}
@@ -99,7 +88,49 @@ export function NavGlyph({
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {NAV_ICONS[page]}
+      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+    </svg>
+  );
+}
+
+/** 齒輪。齒要跟外圈連在一起 —— 圓圈加八條分離的放射線畫出來是太陽不是齒輪 */
+export function GearGlyph({ className = 'ico' }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+    </svg>
+  );
+}
+
+/**
+ * 品牌標記。跟 src-tauri/icons 的 App 圖示同一個圓環造型，但這裡用 SVG 畫，
+ * 所以會跟著主題色走、也不會在高解析度下模糊。
+ */
+export function BrandMark({ className = 'brand-logo' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="8.5" fill="var(--accent)" />
+      <circle
+        cx="16"
+        cy="16"
+        r="8.5"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="5"
+        strokeDasharray="25.5 3.2 21.5 3.2"
+        transform="rotate(-90 16 16)"
+      />
     </svg>
   );
 }

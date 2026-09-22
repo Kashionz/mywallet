@@ -4,12 +4,14 @@ import { MotionConfig } from 'motion/react';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import { applyTheme, applyTrendPalette, loadTheme, loadTrendPalette } from './theme';
+import { applyDensity, loadDensity } from './density';
 import { springPop } from './motion';
 import './styles.css';
 
-// 在第一次 render 前就套用，避免看到預設色閃一下
+// 在第一次 render 前就套用，避免看到預設色／預設列高閃一下
 applyTheme(loadTheme());
 applyTrendPalette(loadTrendPalette());
+applyDensity(loadDensity());
 
 const el = document.getElementById('root');
 if (!el) throw new Error('找不到 #root');

@@ -1,0 +1,142 @@
+/**
+ * 工作台畫面的互動：投資 › 持股（排序、展開批次、賣出試算）、資金 › 帳戶
+ * （側欄切換帳戶、篩選收支）、手機個股明細（點列 → 底部彈出 → 加碼帶入記一筆）。
+ */
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { DESIGN_NOW, DESIGN_TIMEZONE, designData } from './fixtures/design-data';
+import { collectPageErrors, mockApi, type MockApi } from './fixtures/mock-api';
+
+const SHOTS_DIR = process.env.SHOTS_DIR ? path.resolve(process.env.SHOTS_DIR) : '';
+
+test.use({
+  locale: 'zh-TW',
+  timezoneId: DESIGN_TIMEZONE,
+  contextOptions: { reducedMotion: 'reduce' },
+});
+
+let api: MockApi;
+let errors: string[];
+
+test.beforeEach(async ({ page }) => {
+  errors = collectPageErrors(page);
+  api = await mockApi(page, designData);
+  await page.clock.setFixedTime(DESIGN_NOW);
+});
+
+test.afterEach(() => {
+  expect(api.unmocked, '有請求沒被 mock 到').toEqual([]);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+async function openView(page: Page, view: string, size: { width: number; height: number }) {
+  await page.setViewportSize(size);
+  await page.addInitScript((v) => localStorage.setItem('mywallet.view', v), view);
+  await page.goto('/', { waitUntil: 'networkidle' });
+}
+
+async function shoot(page: Page, name: string) {
+  if (!SHOTS_DIR) return;
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(SHOTS_DIR, `${name}.png`), animations: 'disabled' });
+}
+
+const DESKTOP = { width: 1320, height: 864 };
+const MOBILE = { width: 390, height: 844 };
+
+const codesInTable = (page: Page) =>
+  page.locator('.ht-row .c-sym .code').allInnerTexts();
+
+test.describe('投資 › 持股', () => {
+  test('表頭排序：預設市值降冪、同欄反轉、換欄降冪、均價不能點', async ({ page }) => {
+    await openView(page, 'invest/holdings', DESKTOP);
+    await expect(page.getByRole('columnheader', { name: '市值 ↓' })).toHaveAttribute('aria-sort', 'descending');
+    expect(await codesInTable(page)).toEqual(['2330', '2603', '0050', '2882', '2454', '2412', '3008']);
+
+    await page.getByRole('button', { name: '股數', exact: true }).click();
+    expect(await codesInTable(page)).toEqual(['2882', '2603', '2412', '0050', '2330', '2454', '3008']);
+    await page.getByRole('button', { name: '股數 ↓' }).click();
+    await expect(page.getByRole('columnheader', { name: '股數 ↑' })).toHaveAttribute('aria-sort', 'ascending');
+    expect((await codesInTable(page))[0]).toBe('3008');
+
+    await page.getByRole('button', { name: '股票', exact: true }).click();
+    expect(await codesInTable(page)).toEqual(['0050', '2330', '2412', '2454', '2603', '2882', '3008']);
+
+    // 均價、現價、7 日不是按鈕
+    await expect(page.getByRole('columnheader', { name: '均價' }).getByRole('button')).toHaveCount(0);
+  });
+
+  test('點一列就地展開批次明細；TOTAL 列展開全部賣出試算', async ({ page }) => {
+    await openView(page, 'invest/holdings', DESKTOP);
+    const row = page.locator('.ht-row', { hasText: '2330' });
+    await row.click();
+    await expect(row).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('heading', { name: '批次明細' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '編輯持股' })).toBeVisible();
+    await page.locator('.ht-total').click();
+    await expect(page.locator('.ht-sell')).toContainText('實收淨額');
+    await shoot(page, 'invest-holdings-expanded');
+  });
+
+  test('⋯ 選單：新增持股', async ({ page }) => {
+    await openView(page, 'invest/holdings', DESKTOP);
+    await page.getByRole('button', { name: '更多動作' }).click();
+    await page.getByRole('menuitem', { name: '新增持股' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+});
+
+test.describe('資金 › 帳戶', () => {
+  test('側欄切換帳戶，hero 與近期流水跟著換；篩選收入', async ({ page }) => {
+    await openView(page, 'funds/accounts', DESKTOP);
+    await expect(page.locator('.wb-eyebrow')).toHaveText('台新銀行 · 活存 0021');
+    // 只列這個月（9/10、9/05 還款、9/03 轉出）；往前翻到 8 月
+    await expect(page.locator('.af-row')).toHaveCount(3);
+    await page.getByRole('button', { name: '上個月' }).click();
+    await expect(page.locator('.af-row')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: '下個月' })).toBeEnabled();
+    await page.getByRole('button', { name: '下個月' }).click();
+    await expect(page.getByRole('button', { name: '下個月' })).toBeDisabled();
+
+    await page.getByRole('button', { name: /永豐證券/ }).click();
+    await expect(page.locator('.wb-eyebrow')).toHaveText('永豐證券 · 交割戶 3302');
+    await expect(page.locator('.af-row').first()).toContainText('2330 台積電');
+
+    await page.getByRole('group', { name: '篩選收支' }).getByRole('button', { name: '收入' }).click();
+    const amounts = await page.locator('.af-row .amt').allInnerTexts();
+    expect(amounts.length).toBeGreaterThan(0);
+    expect(amounts.every((a) => a.startsWith('+'))).toBe(true);
+    await shoot(page, 'funds-accounts-sinopac-in');
+  });
+});
+
+test.describe('手機', () => {
+  test('持股列 → 個股明細彈出 → 加碼帶入記一筆', async ({ page }) => {
+    await openView(page, 'invest/holdings', MOBILE);
+    await page.getByRole('button', { name: '2603 長榮 明細' }).click();
+    const sheet = page.getByRole('dialog', { name: '2603 長榮' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText('佔投資')).toBeVisible();
+    await expect(sheet.getByRole('heading', { name: '批次明細' })).toBeVisible();
+    await shoot(page, 'mobile-stock-detail');
+
+    await sheet.getByRole('button', { name: '加碼' }).click();
+    await expect(page.getByRole('heading', { name: '新增交易紀錄' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '買進' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('股票代碼')).toHaveValue('2603');
+  });
+
+  test('手機 hero 的 ⋯：持股頁有新增持股與同步庫存', async ({ page }) => {
+    await openView(page, 'invest/holdings', MOBILE);
+    await page.getByRole('button', { name: '更多動作' }).click();
+    await expect(page.getByRole('menuitem', { name: '新增持股' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '同步庫存' })).toBeVisible();
+  });
+
+  test('帳戶卡點選切換', async ({ page }) => {
+    await openView(page, 'funds/accounts', MOBILE);
+    await page.getByRole('button', { name: /國泰世華/ }).click();
+    await expect(page.getByRole('button', { name: /國泰世華/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.mf .m-card-title')).toContainText('國泰世華');
+  });
+});

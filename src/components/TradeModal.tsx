@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import type { BrokerOption, CashRow, Lot, StockRow, Trade, TradePreview } from '../types';
+import type { TradePreset } from '../pages/types';
 import { money, price, sheetLabel, signed, trendClass } from '../format';
 import { useBrokerLabel } from '../brokers';
 import * as Dialog from 'radix-ui/dialog';
@@ -21,6 +22,8 @@ interface Props {
   cash: CashRow[];
   /** 有值 = 編輯模式，表單預填且儲存走 update */
   editing?: Trade | null;
+  /** 新增時預先帶好的買賣別／股票／現金帳戶 */
+  preset?: TradePreset;
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
@@ -42,9 +45,11 @@ const sharesHint = (shares: number): string => {
   return sheetLabel(shares);
 };
 
-export default function TradeModal({ stocks, cash, editing, onClose, onSave }: Props) {
+export default function TradeModal({ stocks, cash, editing, preset, onClose, onSave }: Props) {
   const brokerLabel = useBrokerLabel();
-  const [side, setSide] = useState<'buy' | 'sell'>(editing?.side === 'sell' ? 'sell' : 'buy');
+  const [side, setSide] = useState<'buy' | 'sell'>(
+    editing ? (editing.side === 'sell' ? 'sell' : 'buy') : (preset?.side ?? 'buy'),
+  );
   const [date, setDate] = useState(editing?.date || today);
   const [symbol, setSymbol] = useState(editing?.symbol || '');
   const [name, setName] = useState(editing?.name || '');
@@ -64,7 +69,7 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
     editing && editing.tax != null ? String(editing.tax) : '',
   );
   const [note, setNote] = useState(editing?.note || '');
-  const [cashId, setCashId] = useState(editing?.cashId || '');
+  const [cashId, setCashId] = useState(editing?.cashId || preset?.cashId || '');
   const [options, setOptions] = useState<BrokerOption[]>([]);
   const [pv, setPv] = useState<TradePreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -125,6 +130,12 @@ export default function TradeModal({ stocks, cash, editing, onClose, onSave }: P
       setBroker(only.broker ?? '');
     }
   };
+
+  // 預填股票：跟使用者自己選一樣走 pickSymbol（帶現價、只有一批時自動選批次）
+  useEffect(() => {
+    if (!editing && preset?.symbol) pickSymbol(preset.symbol);
+    // 只在打開時帶一次；之後使用者改什麼都不該被蓋回去
+  }, []);
 
   const setLotShares = (id: string, value: string) => {
     setAlloc((prev) => ({ ...prev, [id]: value }));

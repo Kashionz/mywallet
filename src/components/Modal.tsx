@@ -9,6 +9,11 @@ import IconButton from './IconButton';
 
 interface Props {
   title: string;
+  /**
+   * 取代標題列的文字（例如個股明細的「代號＋名稱＋佔比」）。`title` 仍是
+   * 對話框的無障礙名稱。
+   */
+  head?: ReactNode;
   /** 標題下方的說明文字；省略時仍會提供給螢幕閱讀器使用的隱藏描述 */
   description?: string;
   maxWidth?: number;
@@ -37,6 +42,7 @@ interface Props {
  */
 export default function Modal({
   title,
+  head,
   description,
   maxWidth,
   height,
@@ -62,7 +68,7 @@ export default function Modal({
           <Dialog.Portal forceMount>
             <Dialog.Overlay asChild forceMount>
               <motion.div
-                className="overlay"
+                className={sheet ? 'overlay overlay--sheet' : 'overlay'}
                 variants={overlayFade}
                 initial="initial"
                 animate="animate"
@@ -90,9 +96,18 @@ export default function Modal({
               >
                 <header className="modal-head">
                   <div className="modal-head-text">
-                    <Dialog.Title asChild>
-                      <h3>{title}</h3>
-                    </Dialog.Title>
+                    {head ? (
+                      <>
+                        <VisuallyHidden.Root>
+                          <Dialog.Title>{title}</Dialog.Title>
+                        </VisuallyHidden.Root>
+                        {head}
+                      </>
+                    ) : (
+                      <Dialog.Title asChild>
+                        <h3>{title}</h3>
+                      </Dialog.Title>
+                    )}
 
                     {description ? (
                       <Dialog.Description asChild>

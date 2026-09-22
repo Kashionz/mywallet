@@ -15,6 +15,28 @@ export const price = (n: number | null | undefined): string => {
   return n.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
+/**
+ * 股價：小數位數跟著台股跳動單位走，而不是一律兩位 ——
+ * 股票 ≥500 整數（1,180）、50–500 一位（205.0、68.5）、<50 兩位（32.15）；
+ * ETF 跳動單位是 0.01／0.05，一律兩位（198.05 不能被四捨五入成 198.1）。
+ * 持股表是等寬字右對齊，同一檔每天的位數要固定，所以看價位不看數值本身。
+ */
+export const stockPrice = (n: number | null | undefined, isEtf = false): string => {
+  if (n === null || n === undefined || Number.isNaN(n)) return '—';
+  const digits = isEtf ? 2 : n >= 500 ? 0 : n >= 50 ? 1 : 2;
+  return n.toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+};
+
+/** 均價：最多一位小數（1,080、236、68.5） */
+export const avgPrice = (n: number | null | undefined): string => {
+  if (n === null || n === undefined || Number.isNaN(n)) return '—';
+  return n.toLocaleString('zh-TW', { maximumFractionDigits: 1 });
+};
+
+/** 0..1 的比例 → 「31.1%」 */
+export const ratioPct = (ratio: number | null | undefined, digits = 1): string =>
+  ratio === null || ratio === undefined || Number.isNaN(ratio) ? '—' : `${(ratio * 100).toFixed(digits)}%`;
+
 export const signed = (n: number | null | undefined): string => {
   if (n === null || n === undefined || Number.isNaN(n)) return '—';
   const s = money(Math.abs(n));

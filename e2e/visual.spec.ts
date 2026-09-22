@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { collectPageErrors, mockApi, type MockApi } from './fixtures/mock-api';
 import {
   dividendRewardsFixture,
   dividendsFixture,
@@ -8,201 +9,137 @@ import {
   statusFixture,
 } from './fixtures/snapshot';
 
+/**
+ * 殼層 smoke：三種寬度下版面不破、兩層導覽走得到收支流水與設定。
+ *
+ * 768 與 1280 都比桌機殼層的 min-width 1320 窄 —— 設計上是**殼層自己橫向捲動**
+ * （欄位不壓縮），所以檢查的是整份文件沒有被撐開，而不是 .wb 沒有溢出。
+ */
 const viewports = [
   { name: 'mobile', width: 390, height: 844 },
   { name: 'tablet', width: 768, height: 1024 },
   { name: 'desktop', width: 1280, height: 720 },
 ] as const;
 
+let api: MockApi;
+let errors: string[];
+
+test.beforeEach(async ({ page }) => {
+  errors = collectPageErrors(page);
+  api = await mockApi(page, {
+    snapshot: snapshotFixture,
+    history: historyFixture,
+    status: statusFixture,
+    dividends: dividendsFixture,
+    dividendRewards: dividendRewardsFixture,
+    expenses: expensesFixture,
+  });
+});
+
+test.afterEach(() => {
+  expect(api.unmocked, '有請求沒被 mock 到').toEqual([]);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+const isMobile = (width: number) => width <= 720;
+
+async function gotoView(page: Page, width: number, group: string, sub: string) {
+  if (isMobile(width)) {
+    await page.getByRole('navigation', { name: '主選單' }).getByRole('button', { name: group, exact: true }).click();
+    await page.getByRole('navigation', { name: '子頁' }).getByRole('button', { name: sub, exact: true }).click();
+  } else {
+    await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: group, exact: true }).click();
+    await page.getByRole('navigation', { name: `${group}分頁` }).getByRole('button', { name: sub, exact: true }).click();
+  }
+}
+
 for (const viewport of viewports) {
   test(`首頁 ${viewport.name} 視覺與 layout smoke`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
 
-    await page.route('**/api/**', async (route) => {
-      const path = new URL(route.request().url()).pathname;
-      if (path === '/api/snapshot') {
-        await route.fulfill({ json: snapshotFixture });
-      } else if (path === '/api/history') {
-        await route.fulfill({ json: historyFixture });
-      } else if (path === '/api/status') {
-        await route.fulfill({ json: statusFixture });
-      } else if (path === '/api/dividends') {
-        await route.fulfill({ json: dividendsFixture });
-      } else if (path === '/api/dividend-rewards') {
-        await route.fulfill({ json: dividendRewardsFixture });
-      } else if (path === '/api/expenses') {
-        await route.fulfill({ json: expensesFixture });
-      } else {
-        await route.fulfill({ json: { ok: true } });
-      }
-    });
-
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-    page.on('console', (message) => {
-      if (message.type() === 'error') consoleErrors.push(message.text());
-    });
-    page.on('pageerror', (error) => pageErrors.push(error.message));
-
     await page.goto('/', { waitUntil: 'networkidle' });
     await expect(page).toHaveTitle('MyWallet · 資產配置');
-    await expect(page.getByText('總資產', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('資產配置', { exact: true })).toBeVisible();
 
     const metrics = await page.evaluate(() => {
-      const scroll = document.querySelector('.scroll');
-      const bottomTab = document.querySelector('.bottom-tab');
-      const sidebar = document.querySelector('.sidebar');
       const rect = (element: Element | null) => {
         if (!element) return null;
         const box = element.getBoundingClientRect();
         return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width };
       };
+      const tabbar = document.querySelector('.m-tabbar');
+      const content = document.querySelector('.m-content');
+      const wb = document.querySelector('.wb');
       return {
         documentOverflow: document.documentElement.scrollWidth - window.innerWidth,
-        scrollOverflow: scroll ? scroll.scrollWidth - scroll.clientWidth : 0,
-        overflowing: Array.from(document.querySelectorAll('*'))
-          .map((element) => {
-            const box = element.getBoundingClientRect();
-            const parentBox = element.parentElement?.getBoundingClientRect();
-            return {
-              tag: element.tagName,
-              className: element.className,
-              left: box.left,
-              right: box.right,
-              width: box.width,
-              parent: element.parentElement?.className,
-              parentRect: parentBox
-                ? { left: parentBox.left, right: parentBox.right, width: parentBox.width }
-                : null,
-              transform: getComputedStyle(element).transform,
-            };
-          })
-          .filter((item) => item.right > window.innerWidth + 1)
-          .slice(0, 10),
-        bottomTab: rect(bottomTab),
-        sidebar: rect(sidebar),
-        bottomButtons: bottomTab ? bottomTab.querySelectorAll('button').length : 0,
+        mobileContentOverflow: content ? content.scrollWidth - content.clientWidth : 0,
+        tabbar: rect(tabbar),
+        tabbarButtons: tabbar ? tabbar.querySelectorAll('button').length : 0,
+        rail: rect(document.querySelector('.wb-rail')),
+        list: rect(document.querySelector('.wb-list')),
+        shellWidth: document.querySelector('.wb-shell')?.getBoundingClientRect().width ?? 0,
+        wbScrolls: wb ? wb.scrollWidth > wb.clientWidth : false,
       };
     });
 
+    // 文件本身永遠不被撐開：手機是單欄，桌機的橫捲發生在 .wb 裡面
     expect(metrics.documentOverflow, JSON.stringify(metrics)).toBeLessThanOrEqual(1);
-    expect(metrics.scrollOverflow, JSON.stringify(metrics)).toBeLessThanOrEqual(1);
 
-    const homeScreenshot = await page.screenshot({
+    await page.screenshot({
       fullPage: false,
       animations: 'disabled',
       path: testInfo.outputPath(`home-${viewport.name}.png`),
     });
-    expect(homeScreenshot.byteLength).toBeGreaterThan(1_000);
 
-    if (viewport.width <= 600) {
-      expect(metrics.bottomTab).not.toBeNull();
-      expect(metrics.bottomTab!.bottom).toBeGreaterThanOrEqual(viewport.height - 1);
-      expect(metrics.bottomButtons).toBe(5);
+    if (isMobile(viewport.width)) {
+      expect(metrics.mobileContentOverflow, JSON.stringify(metrics)).toBeLessThanOrEqual(1);
+      expect(metrics.tabbar).not.toBeNull();
+      expect(metrics.tabbar!.bottom).toBeGreaterThanOrEqual(viewport.height - 1);
+      // 4 個群組 tab ＋ 中間的記一筆
+      expect(metrics.tabbarButtons).toBe(5);
     } else {
-      expect(metrics.sidebar).not.toBeNull();
-      expect(metrics.sidebar!.right).toBeLessThanOrEqual(viewport.width + 1);
+      expect(metrics.rail).toMatchObject({ left: 0, width: 58 });
+      expect(metrics.list?.width).toBe(236);
+      // 比 1320 窄：殼層維持 1320，由 .wb 橫向捲動，欄位不壓縮
+      expect(metrics.shellWidth).toBeGreaterThanOrEqual(1320);
+      expect(metrics.wbScrolls).toBe(true);
     }
 
-    if (viewport.width <= 600) {
-      await page.getByRole('button', { name: '更多分頁' }).click();
-      await page.getByRole('menuitem', { name: '消費紀錄' }).click();
-    } else {
-      await page.getByRole('button', { name: '消費紀錄' }).click();
-    }
-    await expect(page.getByRole('heading', { name: '消費紀錄' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '消費統計' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '每月支出' })).toBeVisible();
-    await expect(page.getByRole('table', { name: '每月支出狀況' })).toBeVisible();
-    await expect(page.getByRole('img', { name: 'TWD 消費分類圓餅圖，合計 127,400.00' })).toBeVisible();
-    await expect(page.getByText('顯示 1–10，共 12 筆')).toBeVisible();
+    // 收支 › 流水
+    await gotoView(page, viewport.width, '收支', '流水');
+    await expect(page.getByRole('heading', { name: '流水明細', exact: true })).toBeVisible();
+    // 手機是卡片清單（標題跟「支出」徽章同一行），桌面是表格 —— 用子字串比對兩邊都認得
+    await expect(page.locator('main').getByText('日本旅遊住宿').first()).toBeVisible();
+    expect(api.requests).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^GET \/api\/expenses\?/),
+        expect.stringMatching(/^GET \/api\/incomes/),
+        expect.stringMatching(/^GET \/api\/recurring-expenses/),
+      ]),
+    );
 
-    const expenseMetrics = await page.evaluate(() => {
-      const records = document.querySelector('.expense-records-panel')?.getBoundingClientRect();
-      const analytics = document.querySelector('.expense-analytics-panel')?.getBoundingClientRect();
-      const monthly = document.querySelector('.expense-monthly-card')?.getBoundingClientRect();
-      const totals = document.querySelector('.expense-totals-card')?.getBoundingClientRect();
-      const breakdown = document.querySelector('.expense-breakdown-card')?.getBoundingClientRect();
-      const scroll = document.querySelector('.scroll');
-      return {
-        documentOverflow: document.documentElement.scrollWidth - window.innerWidth,
-        scrollOverflow: scroll ? scroll.scrollWidth - scroll.clientWidth : 0,
-        recordsBottom: records?.bottom ?? 0,
-        analyticsTop: analytics?.top ?? 0,
-        monthlyTop: monthly?.top ?? 0,
-        totalsTop: totals?.top ?? 0,
-        breakdownTop: breakdown?.top ?? 0,
-      };
-    });
-    expect(expenseMetrics.documentOverflow, JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
-    expect(expenseMetrics.scrollOverflow, JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
-    expect(expenseMetrics.analyticsTop).toBeGreaterThanOrEqual(expenseMetrics.recordsBottom - 1);
-    if (viewport.width >= 1200) {
-      expect(Math.abs(expenseMetrics.monthlyTop - expenseMetrics.totalsTop), JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
-      expect(Math.abs(expenseMetrics.monthlyTop - expenseMetrics.breakdownTop), JSON.stringify(expenseMetrics)).toBeLessThanOrEqual(1);
-    } else {
-      expect(expenseMetrics.totalsTop).toBeGreaterThan(expenseMetrics.monthlyTop);
-      expect(expenseMetrics.breakdownTop).toBeGreaterThan(expenseMetrics.totalsTop);
-    }
-    await expect(page.getByRole('table', { name: '每月支出狀況' }).getByText('平均每筆')).toHaveCount(0);
+    // 固定收支拆成另一個子分頁
+    await gotoView(page, viewport.width, '收支', isMobile(viewport.width) ? '固定' : '固定收支');
+    await expect(page.getByRole('heading', { name: '固定收支', exact: true })).toBeVisible();
 
-    const expenseScreenshot = await page.screenshot({
-      fullPage: true,
-      animations: 'disabled',
-      path: testInfo.outputPath(`expenses-${viewport.name}.png`),
-    });
-    expect(expenseScreenshot.byteLength).toBeGreaterThan(1_000);
-
-    await page.getByRole('button', { name: '下一頁' }).click();
-    await expect(page.getByText('顯示 11–12，共 12 筆')).toBeVisible();
-    await expect(page.getByText('分頁測試項目 12', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: '下一頁' })).toBeDisabled();
-    await page.getByRole('button', { name: '第 1 頁' }).click();
-    await expect(page.getByText('顯示 1–10，共 12 筆')).toBeVisible();
-
-    await page.getByRole('combobox', { name: '年度' }).selectOption('2026');
-    await page.getByRole('combobox', { name: '月份' }).selectOption('2026-09');
-    await expect(page.getByText('顯示 1–4，共 4 筆')).toBeVisible();
-    await expect(page.getByText('日本旅遊住宿', { exact: true })).toBeVisible();
-    await expect(page.getByText('分頁測試項目 5', { exact: true })).not.toBeVisible();
-    await expect(page.getByRole('table', { name: '每月支出狀況' }).getByText('2026 年 8 月')).toBeVisible();
-    await expect(page.getByRole('table', { name: '每月支出狀況' }).getByText('目前查看')).toBeVisible();
-    await page.getByRole('combobox', { name: '年度' }).selectOption('');
-    await expect(page.getByText('顯示 1–10，共 12 筆')).toBeVisible();
-
-    await page.evaluate(() => {
-      const scroll = document.querySelector('.scroll');
-      if (scroll) scroll.scrollTop = scroll.scrollHeight;
-    });
-    const expenseSummaryScreenshot = await page.screenshot({
+    await page.screenshot({
       fullPage: false,
       animations: 'disabled',
-      path: testInfo.outputPath(`expenses-summary-${viewport.name}.png`),
+      path: testInfo.outputPath(`cashflow-${viewport.name}.png`),
     });
-    expect(expenseSummaryScreenshot.byteLength).toBeGreaterThan(1_000);
 
-    await page.getByRole('button', { name: '總覽' }).click();
-    await expect(page.getByText('資產配置', { exact: true })).toBeVisible();
-
-    if (viewport.width <= 600) {
-      await page.getByRole('button', { name: '持股' }).click();
-      await expect(page.getByRole('heading', { name: '台股持股' })).toBeVisible();
-      await page.getByRole('button', { name: '總覽' }).click();
-      await expect(page.getByText('資產配置', { exact: true })).toBeVisible();
-    } else {
-      await page.getByRole('button', { name: '設定' }).click();
-      await expect(page.getByRole('dialog', { name: '設定' })).toBeVisible();
+    if (isMobile(viewport.width)) {
+      await gotoView(page, viewport.width, '投資', '持股');
+      await expect(page.getByText('點一列看股數、均價、現價與 7 日走勢')).toBeVisible();
     }
 
-    expect(consoleErrors, consoleErrors.join('\n')).toEqual([]);
-    expect(pageErrors, pageErrors.join('\n')).toEqual([]);
+    await page.getByRole('button', { name: '設定', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: '設定' })).toBeVisible();
 
-    const screenshot = await page.screenshot({
+    await page.screenshot({
       fullPage: false,
       animations: 'disabled',
       path: testInfo.outputPath(`interaction-${viewport.name}.png`),
     });
-    expect(screenshot.byteLength).toBeGreaterThan(1_000);
   });
 }

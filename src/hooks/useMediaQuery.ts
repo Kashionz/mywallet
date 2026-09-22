@@ -3,24 +3,31 @@ import { useEffect, useState } from 'react';
 /** 手機版面斷點。CSS 必須用同一值，禁止漂移。 */
 export const MOBILE_QUERY = '(max-width: 720px)';
 
+function matches(query: string): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(query).matches
+    : false;
+}
+
 /**
  * 訂閱 `matchMedia`。
  *
- * 首幀固定 `false`（當桌面），避免 SSR／水合與「先 flash 成手機再變桌面」。
- * 真正結果在 effect 裡同步。
+ * 首幀就用真正的結果（這個 App 沒有 SSR）：以前固定先當桌面，手機一打開
+ * 會先渲染一次桌機殼層再換成手機，第一頁因此掛載兩次、資料抓兩次。
  */
 export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(false);
+  const [state, setState] = useState(() => matches(query));
 
   useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
     const mq = window.matchMedia(query);
-    const sync = () => setMatches(mq.matches);
+    const sync = () => setState(mq.matches);
     sync();
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
   }, [query]);
 
-  return matches;
+  return state;
 }
 
 export function useIsMobile(): boolean {
