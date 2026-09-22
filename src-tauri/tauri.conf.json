@@ -15,8 +15,8 @@
       {
         "label": "main",
         "title": "MyWallet · 資產配置",
-        "width": 1240,
-        "height": 840,
+        "width": 1440,
+        "height": 900,
         "minWidth": 980,
         "minHeight": 660,
         "resizable": true,

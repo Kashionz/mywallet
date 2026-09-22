@@ -1,0 +1,51 @@
+import type { ReactNode } from 'react';
+import type { Trend } from '../../selectors/holdings';
+
+export interface WbKpi {
+  key: string;
+  value: ReactNode;
+  /** 滑過數字時的說明 */
+  title?: string;
+  /** 文字說明；數字部分請用 `<span className="num">` 包起來（等寬） */
+  caption: ReactNode;
+  tone?: Trend;
+}
+
+interface Props {
+  eyebrow: ReactNode;
+  value: ReactNode;
+  kpis?: readonly WbKpi[];
+  /** 右上的按鈕列 */
+  actions?: ReactNode;
+  /** 滑過主數字時的說明（放在主數字上，不放整個 header —— 否則按鈕也會跳出來） */
+  valueTitle?: string;
+  /** hero 下方的一行提示（例如匯率是備援值） */
+  note?: ReactNode;
+}
+
+/**
+ * 子分頁的 hero：eyebrow ＋ 54px 主數字 ＋ KPI，右上是動作鈕。
+ * （總覽的 62px hero 是另一個元件，版面不同。）
+ */
+export default function WbHero({ eyebrow, value, kpis = [], actions, valueTitle, note }: Props) {
+  return (
+    <header className="wb-hero">
+      <div className="wb-hero-main">
+        <div className="wb-eyebrow">{eyebrow}</div>
+        <div className="wb-hero-row">
+          <div className="wb-big" title={valueTitle}>
+            {value}
+          </div>
+          {kpis.map((k) => (
+            <div key={k.key} className="wb-kpi" title={k.title}>
+              <span className={`v${k.tone && k.tone !== 'flat' ? ` ${k.tone}` : ''}`}>{k.value}</span>
+              <span className="c">{k.caption}</span>
+            </div>
+          ))}
+        </div>
+        {note && <div className="wb-hero-note">{note}</div>}
+      </div>
+      {actions && <div className="wb-hero-actions">{actions}</div>}
+    </header>
+  );
+}

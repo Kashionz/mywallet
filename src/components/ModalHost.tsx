@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { api } from '../api';
 import { money } from '../format';
 import type { Ledger } from '../hooks/useLedger';
@@ -10,7 +10,6 @@ import type {
   IncomesResponse,
   RecurringExpensesResponse,
   FxTransfersResponse,
-  Page,
   RepaymentsResponse,
   Snapshot,
   TradesResponse,
@@ -29,6 +28,7 @@ const FxModal = lazy(() => import('./FxModal'));
 const LiabilityModal = lazy(() => import('./LiabilityModal'));
 const RepaymentModal = lazy(() => import('./RepaymentModal'));
 const SettingsModal = lazy(() => import('./SettingsModal'));
+const StockDetailSheet = lazy(() => import('./StockDetailSheet'));
 const StockModal = lazy(() => import('./StockModal'));
 const SyncModal = lazy(() => import('./SyncModal'));
 const TargetsModal = lazy(() => import('./TargetsModal'));
@@ -38,11 +38,18 @@ interface Props {
   modal: Pending;
   snap: Snapshot | null;
   canBroker: boolean;
+  canEdit: boolean;
+  /** 從一個 modal 轉開另一個（個股明細 → 記一筆／編輯／刪除確認） */
+  open: (modal: Pending) => void;
+  /**
+   * 殼層層級的提示（右下角）。記帳入口現在散在好幾頁（窄軌 ＋、持股、帳戶、
+   * 手機明細），存完不能再把人帶去交易紀錄頁才看得到結果。
+   */
+  notify: (text: string) => void;
   close: () => void;
   apply: (snap: Snapshot) => void;
   handleConflict: (e: unknown) => Promise<boolean>;
   reloadSnapshot: (force?: boolean) => Promise<void>;
-  goto: (page: Page) => void;
   trades: Ledger<TradesResponse>;
   fx: Ledger<FxTransfersResponse>;
   repayments: Ledger<RepaymentsResponse>;
@@ -64,11 +71,13 @@ export default function ModalHost({
   modal,
   snap,
   canBroker,
+  canEdit,
+  open,
+  notify,
   close,
   apply,
   handleConflict,
   reloadSnapshot,
-  goto,
   trades,
   fx,
   repayments,
@@ -88,6 +97,39 @@ export default function ModalHost({
   return (
     <Suspense fallback={null}>
       <>
+      {modal.kind === 'stockDetail' &&
+        snap &&
+        (() => {
+          const row = snap.stocks.find((s) => s.id === modal.stockId);
+          // 開著的時候這檔被同步或別的裝置移除了：正常關掉，不要留一個看不到的 modal
+          if (!row) return <CloseNow close={close} />;
+          return (
+            <StockDetailSheet
+              row={row}
+              snap={snap}
+              canEdit={canEdit}
+              onClose={close}
+              onTrade={(side) => open({ kind: 'trade', preset: { side, symbol: row.symbol } })}
+              onEdit={() => open({ kind: 'stock', row })}
+              onDelete={() =>
+                open({
+                  kind: 'confirm',
+                  title: '刪除持股',
+                  body: `確定要刪除「${row.name} ${row.symbol}」嗎？此動作無法復原。`,
+                  run: async () => {
+                    try {
+                      apply(await api.deleteStock(row.id, snap.version));
+                    } catch (e) {
+                      if (await handleConflict(e)) return;
+                      throw e;
+                    }
+                  },
+                })
+              }
+            />
+          );
+        })()}
+
       {modal.kind === 'stock' && (
         <StockModal
           row={modal.row}
@@ -269,6 +311,7 @@ export default function ModalHost({
           stocks={snap?.stocks ?? []}
           cash={snap?.cash ?? []}
           editing={modal.row}
+          preset={modal.preset}
           onClose={close}
           onSave={async (payload) => {
             try {
@@ -304,9 +347,9 @@ export default function ModalHost({
                 );
               }
               trades.setNotice(parts.join(''));
+              notify(parts.join(''));
 
               await trades.reload();
-              goto('trades');
               close();
             } catch (e) {
               if (await handleConflict(e)) return;
@@ -425,4 +468,11 @@ export default function ModalHost({
       </>
     </Suspense>
   );
+}
+
+function CloseNow({ close }: { close: () => void }) {
+  useEffect(() => {
+    close();
+  }, [close]);
+  return null;
 }

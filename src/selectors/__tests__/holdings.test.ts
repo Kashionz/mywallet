@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_HOLD_SORT,
+  holdingViews,
+  nextSort,
+  sortHoldings,
+  sparkPath,
+  type HoldSort,
+} from '../holdings';
+import { avgPrice, ratioPct, stockPrice } from '../../format';
+import type { Snapshot, StockRow } from '../../types';
+
+// README 畫面 6 的七檔
+const RAW: [string, number, number, number, number | null, number][] = [
+  // symbol, shares, marketValue, unrealized, dayPl, dividends
+  ['2330', 500, 590_000, 50_000, 4_000, 0],
+  ['2603', 1_000, 205_000, -31_000, 2_500, 0],
+  ['0050', 800, 158_400, 8_000, 960, 2_400],
+  ['2882', 2_000, 137_000, 7_000, -600, 2_600],
+  ['2454', 100, 131_000, -11_000, -1_300, 0],
+  ['2412', 1_000, 128_000, 4_000, 200, 0],
+  ['3008', 20, 46_200, -3_800, -180, 0],
+];
+
+const rows: StockRow[] = RAW.map(([symbol, shares, marketValue, unrealized, dayPl, dividends]) => ({
+  id: symbol,
+  symbol,
+  shares,
+  marketValue,
+  unrealized,
+  dayPl,
+  dividends,
+}) as unknown as StockRow);
+
+const codes = (sort: HoldSort) => sortHoldings(rows, sort).map((r) => r.symbol);
+
+describe('持股排序狀態機', () => {
+  it('預設市值降冪', () => {
+    expect(DEFAULT_HOLD_SORT).toEqual({ key: 'mv', dir: -1 });
+    expect(codes(DEFAULT_HOLD_SORT)).toEqual(['2330', '2603', '0050', '2882', '2454', '2412', '3008']);
+  });
+
+  it('換欄以降冪開始、同欄再點反轉', () => {
+    const qty = nextSort(DEFAULT_HOLD_SORT, 'qty');
+    expect(qty).toEqual({ key: 'qty', dir: -1 });
+    // 同股數保持原本順序（2603 在 2412 前面）
+    expect(codes(qty)).toEqual(['2882', '2603', '2412', '0050', '2330', '2454', '3008']);
+    const qtyUp = nextSort(qty, 'qty');
+    expect(qtyUp).toEqual({ key: 'qty', dir: 1 });
+    expect(codes(qtyUp)).toEqual(['3008', '2454', '2330', '0050', '2603', '2412', '2882']);
+    expect(nextSort(qtyUp, 'mv')).toEqual({ key: 'mv', dir: -1 });
+  });
+
+  it('代號用字串比：0 開頭的 ETF 代號排在前面', () => {
+    const etfs = ['2330', '009816', '0050', '006208', '3008', '00878'].map(
+      (symbol) => ({ id: symbol, symbol }) as unknown as StockRow,
+    );
+    expect(sortHoldings(etfs, { key: 'code', dir: 1 }).map((r) => r.symbol)).toEqual([
+      '0050',
+      '006208',
+      '00878',
+      '009816',
+      '2330',
+      '3008',
+    ]);
+  });
+
+  it('代號第一次點由小到大（箭頭 ↑），再點反過來', () => {
+    const code = nextSort(DEFAULT_HOLD_SORT, 'code');
+    expect(code).toEqual({ key: 'code', dir: 1 });
+    expect(codes(code)).toEqual(['0050', '2330', '2412', '2454', '2603', '2882', '3008']);
+    expect(codes(nextSort(code, 'code'))).toEqual(['3008', '2882', '2603', '2454', '2412', '2330', '0050']);
+  });
+
+  it('未實現、今日、已領息', () => {
+    expect(codes({ key: 'pl', dir: -1 })[0]).toBe('2330');
+    expect(codes({ key: 'pl', dir: 1 })[0]).toBe('2603');
+    expect(codes({ key: 'day', dir: -1 }).slice(0, 2)).toEqual(['2330', '2603']);
+    expect(codes({ key: 'div', dir: -1 }).slice(0, 2)).toEqual(['2882', '0050']);
+  });
+
+  it('沒有報價（今日 null）不管升降冪都排最後', () => {
+    const withNull = [...rows, { id: 'x', symbol: '9999', dayPl: null } as unknown as StockRow];
+    expect(sortHoldings(withNull, { key: 'day', dir: -1 }).at(-1)!.symbol).toBe('9999');
+    expect(sortHoldings(withNull, { key: 'day', dir: 1 }).at(-1)!.symbol).toBe('9999');
+  });
+});
+
+describe('holdingViews', () => {
+  const snap = {
+    stocks: rows,
+    totals: { total: 1_895_600 },
+    sparklines: { '2330': [1040, 1062, 1055, 1090, 1120, 1148, 1180], '2603': [236, 205], '0050': [198] },
+  } as unknown as Snapshot;
+
+  it('佔比 = 市值 ÷ 總資產；熱度 = 市值 ÷ 最大市值', () => {
+    const [tsmc, evergreen] = holdingViews(snap, rows);
+    expect(ratioPct(tsmc!.weight)).toBe('31.1%');
+    expect(tsmc!.heat).toBe(1);
+    expect(ratioPct(evergreen!.heat)).toBe('34.7%');
+  });
+
+  it('走勢線顏色看 7 日方向；少於 2 點不畫', () => {
+    const [tsmc, evergreen, etf, cathay] = holdingViews(snap, rows);
+    expect(tsmc!.sparkTrend).toBe('up');
+    expect(evergreen!.sparkTrend).toBe('down');
+    expect(etf!.spark).toBeNull();
+    expect(cathay!.spark).toBeNull();
+  });
+
+  it('sparkPath 上下留白、水平線置中', () => {
+    expect(sparkPath([1, 2], 72, 20, 2.5)).toBe('M0.0,17.5 L72.0,2.5');
+    expect(sparkPath([5, 5, 5], 10, 20, 2)).toBe('M0.0,10.0 L5.0,10.0 L10.0,10.0');
+    expect(sparkPath([1], 10, 10, 1)).toBe('');
+  });
+});
+
+describe('股價格式跟著跳動單位', () => {
+  it.each([
+    [1180, '1,180'],
+    [580, '580'],
+    [205, '205.0'],
+    [68.5, '68.5'],
+    [32.15, '32.15'],
+    [2310, '2,310'],
+  ])('%s → %s', (n, s) => {
+    expect(stockPrice(n)).toBe(s);
+  });
+
+  it('ETF 一律兩位小數', () => {
+    expect(stockPrice(198.05, true)).toBe('198.05');
+    expect(stockPrice(198, true)).toBe('198.00');
+  });
+
+  it('均價最多一位小數', () => {
+    expect(avgPrice(540_000 / 500)).toBe('1,080');
+    expect(avgPrice(130_000 / 2_000)).toBe('65');
+    expect(avgPrice(36.874)).toBe('36.9');
+  });
+});

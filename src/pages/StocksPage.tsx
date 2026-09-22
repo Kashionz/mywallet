@@ -18,6 +18,8 @@ import type { PageProps } from './types';
 interface Props extends PageProps {
   dividends: Ledger<DividendsResponse>;
   rewards: Ledger<DividendRewardsResponse>;
+  /** 投資群組把持股與股息拆成兩個子分頁；省略 = 全部顯示 */
+  section?: 'all' | 'holdings' | 'dividends';
 }
 
 export default function StocksPage({
@@ -31,13 +33,17 @@ export default function StocksPage({
   handleConflict,
   dividends,
   rewards,
+  section = 'all',
 }: Props) {
   const totals = snap?.totals;
   // 沒有即時報價的持股：市值是用平均成本推的，損益必然是 0，要講清楚
   const estimated = (snap?.stocks ?? []).filter((s) => !s.hasLivePrice);
+  const showHoldings = section !== 'dividends';
+  const showDividends = section !== 'holdings';
 
   return (
     <>
+      {showHoldings && (
       <MotionPanel className="glass panel" index={1}>
         <div className="panel-head">
           <h2>台股持股</h2>
@@ -103,8 +109,10 @@ export default function StocksPage({
           </div>
         )}
       </MotionPanel>
+      )}
 
-      <div className="grid-2 even" style={{ marginTop: 16 }}>
+      {showDividends && (
+      <div className="grid-2 even" style={showHoldings ? { marginTop: 16 } : undefined}>
         <MotionPanel className="glass panel" index={2}>
           <div className="panel-head">
             <h2>待領股息</h2>
@@ -185,8 +193,9 @@ export default function StocksPage({
           />
         </MotionPanel>
       </div>
+      )}
 
-      {totals && (snap?.stocks.length ?? 0) > 0 && (
+      {showHoldings && totals && (snap?.stocks.length ?? 0) > 0 && (
         <div className="grid-2 even">
           <BrokerBreakdown
             rows={snap?.stocks ?? []}

@@ -17,6 +17,8 @@ interface Props extends PageProps {
   incomes: Ledger<IncomesResponse>;
   expenses: Ledger<ExpensesResponse>;
   recurringExpenses: Ledger<RecurringExpensesResponse>;
+  /** 收支群組把固定收支與流水拆成兩個子分頁；省略 = 兩段都顯示 */
+  section?: 'all' | 'ledger' | 'recurring';
 }
 
 type FlowKind = 'income' | 'expense';
@@ -51,7 +53,7 @@ function kindLabel(row: FlowRow): string {
   return row.kind === 'income' ? '收入' : '支出';
 }
 
-export default function IncomesPage({ canEdit, open, ask, incomes, expenses, recurringExpenses }: Props) {
+export default function IncomesPage({ canEdit, open, ask, incomes, expenses, recurringExpenses, section = 'all' }: Props) {
   const isMobile = useIsMobile();
   const [recurringMode, setRecurringMode] = useState<'income' | 'expense'>('income');
   const [year, setYear] = useState('');
@@ -167,7 +169,7 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses, rec
   </div> : null;
 
   return <>
-    <MotionPanel className="glass panel cashflow-rules-panel" index={2}>
+    {section !== 'ledger' && <MotionPanel className="glass panel cashflow-rules-panel" index={2}>
       <div className="panel-head cashflow-panel-head">
         <div>
           <span className="panel-kicker">RECURRING</span>
@@ -264,9 +266,9 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses, rec
           <div><strong>{recurringMode === 'income' ? '尚未建立固定收入' : '尚未建立固定支出'}</strong><small>{recurringMode === 'income' ? '新增後可在這裡管理來源。' : '新增後可在這裡管理項目。'}</small></div>
         </div>}
       </section>
-    </MotionPanel>
+    </MotionPanel>}
 
-    <MotionPanel className="glass panel cashflow-ledger-panel" index={3}>
+    {section !== 'recurring' && <MotionPanel className="glass panel cashflow-ledger-panel" index={3}>
       <div className="panel-head cashflow-panel-head">
         <div>
           <span className="panel-kicker">LEDGER</span>
@@ -278,6 +280,13 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses, rec
       </div>
       {expenses.notice && <div className="notice info">{expenses.notice}</div>}
       {expenses.error && <div className="notice err">{expenses.error}</div>}
+      {/* 固定收支拆到另一個子分頁時，流水裡的收入／固定支出刪改訊息與讀取錯誤要在這裡講 */}
+      {section === 'ledger' && <>
+        {incomes.notice && <div className="notice info">{incomes.notice}</div>}
+        {incomes.error && <div className="notice err">{incomes.error}</div>}
+        {recurringExpenses.notice && <div className="notice info">{recurringExpenses.notice}</div>}
+        {recurringExpenses.error && <div className="notice err">{recurringExpenses.error}</div>}
+      </>}
 
       <div className="cashflow-toolbar" aria-label="篩選流水明細">
         <select aria-label="流水年度" value={year} onChange={(e) => { setYear(e.target.value); resetPage(); }}>
@@ -324,6 +333,6 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses, rec
       {rows.length > ROWS_PER_PAGE && <nav className="cashflow-pagination" aria-label="流水明細分頁">
         <span>第 {currentPage}／{pageCount} 頁</span><div><button className="btn ghost" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>上一頁</button><button className="btn ghost" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>下一頁</button></div>
       </nav>}
-    </MotionPanel>
+    </MotionPanel>}
   </>;
 }
