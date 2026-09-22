@@ -101,18 +101,13 @@ describe('IncomesPage', () => {
     expect(screen.getByRole('button', { name: '＋ 新增固定支出' })).toBeInTheDocument();
   });
 
-  it('keeps rule management collapsed until requested', async () => {
-    const user = userEvent.setup();
+  it('shows recurring rules directly without an expand control', () => {
     render(<IncomesPage {...props} incomes={ledger} expenses={expenseLedger} recurringExpenses={recurringExpenseLedger} />);
 
-    const details = screen.getByRole('heading', { name: '收入來源' }).closest('details');
-    expect(details).not.toHaveAttribute('open');
-    expect(screen.getByText('1 個規則 · 修改只影響未來月份')).toBeInTheDocument();
-    expect(details?.querySelector('.cashflow-rule-chevron')).toBeInTheDocument();
-    expect(details).not.toHaveTextContent('⌄');
-
-    await user.click(screen.getByText('管理規則'));
-    expect(details).toHaveAttribute('open');
+    const section = screen.getByRole('heading', { name: '收入來源' }).closest('section');
+    expect(section?.querySelector('details')).not.toBeInTheDocument();
+    expect(screen.queryByText('管理規則')).not.toBeInTheDocument();
+    expect(screen.getByText('1 項')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '停用' })).toBeInTheDocument();
     const ruleRow = screen.getAllByText('每月薪資').find((node) => node.closest('.income-rule-row'))?.closest('.income-rule-row');
     expect(ruleRow).toHaveTextContent('啟用中 · 薪資 · 每月 5 日');

@@ -5126,84 +5126,35 @@ select:focus {
   border-top: 1px solid var(--stroke);
 }
 
-.cashflow-rule-disclosure > summary {
+.cashflow-rule-heading {
   display: flex;
-  min-height: 52px;
+  min-height: 38px;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 7px 4px;
-  color: var(--ink);
-  cursor: pointer;
-  list-style: none;
+  gap: 10px;
+  padding: 5px 4px 3px;
 }
 
-.cashflow-rule-disclosure > summary::-webkit-details-marker {
-  display: none;
-}
-
-.cashflow-rule-disclosure > summary:focus-visible {
-  border-radius: var(--r-sm);
-  outline: 2px solid color-mix(in srgb, var(--accent) 72%, white);
-  outline-offset: 2px;
-}
-
-.cashflow-rule-summary-copy {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.cashflow-rule-summary-copy strong {
-  font-size: 13px;
-  font-weight: 680;
-}
-
-.cashflow-rule-summary-copy small,
-.cashflow-rule-empty small {
-  overflow: hidden;
-  color: var(--ink-3);
-  font-size: 11.5px;
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cashflow-rule-summary-action {
-  display: inline-flex;
-  flex: none;
-  min-height: 32px;
-  align-items: center;
-  gap: 7px;
-  padding: 0 9px;
-  border-radius: 8px;
-  color: var(--accent);
-  font-size: 11.5px;
+.cashflow-rule-heading h3 {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
   font-weight: 650;
 }
 
-.cashflow-rule-chevron {
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
-  transform-origin: center;
-  transition: transform 150ms ease;
+.cashflow-rule-heading > span {
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
 }
 
-.cashflow-rule-disclosure[open] .cashflow-rule-chevron {
-  transform: translateY(2px) rotate(225deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cashflow-rule-chevron {
-    transition-duration: 0.01ms;
-  }
-}
-
-.cashflow-rule-disclosure[open] > summary {
-  border-bottom: 1px solid var(--stroke);
+.cashflow-rule-empty small {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cashflow-rule-empty {
@@ -5421,7 +5372,10 @@ select:focus {
 
 .income-rule-list {
   display: grid;
-  padding: 2px 0;
+  overflow: hidden;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--glass-soft) 58%, transparent);
 }
 
 .income-rule-row {
@@ -5429,8 +5383,8 @@ select:focus {
   grid-template-columns: minmax(160px, 1fr) auto auto;
   align-items: center;
   gap: 12px;
-  min-height: 44px;
-  padding: 5px 4px;
+  min-height: 42px;
+  padding: 5px 9px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -5441,20 +5395,20 @@ select:focus {
 }
 
 .income-rule-row:hover {
-  background: var(--glass-soft);
+  background: color-mix(in srgb, white 56%, var(--glass-soft));
 }
 
 .income-rule-row[data-inactive] {
   opacity: 0.58;
 }
 
-.income-rule-status {
+.income-rule-row .income-rule-identity .income-rule-status {
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 650;
 }
 
-.income-rule-status.inactive {
+.income-rule-row .income-rule-identity .income-rule-status.inactive {
   color: var(--ink-3);
 }
 
@@ -5466,9 +5420,34 @@ select:focus {
 }
 
 .income-rule-controls .btn {
-  height: 28px;
-  padding: 0 7px;
+  height: 26px;
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+
+.income-rule-identity strong {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 620;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.income-rule-identity > div {
+  gap: 1px;
+}
+
+.income-rule-row .income-rule-identity > div > span {
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+.income-rule-amount {
+  color: var(--ink-2);
   font-size: 11.5px;
+  font-weight: 650;
 }
 
 .cashflow-toolbar {
@@ -5832,8 +5811,8 @@ select:focus {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
     gap: 0 10px;
-    min-height: 48px;
-    padding: 5px 4px;
+    min-height: 46px;
+    padding: 5px 8px;
   }
 
   .income-due-main {

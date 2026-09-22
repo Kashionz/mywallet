@@ -236,16 +236,12 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses, rec
         </div>
       </section>
 
-      <section className="cashflow-rule-section" aria-label={`${recurringMode === 'income' ? '收入來源' : '支出項目'}管理`}>
-        {(recurringMode === 'income' ? rules.length : expenseRules.length) > 0 ? <details className="cashflow-rule-disclosure">
-          <summary>
-            <span className="cashflow-rule-summary-copy">
-              <strong role="heading" aria-level={3}>{recurringMode === 'income' ? '收入來源' : '支出項目'}</strong>
-              <small>{recurringMode === 'income' ? rules.length : expenseRules.length} 個規則 · 修改只影響未來月份</small>
-            </span>
-            <span className="cashflow-rule-summary-action">管理規則<span className="cashflow-rule-chevron" aria-hidden="true" /></span>
-          </summary>
-          <div className="income-rule-list">
+      <section className="cashflow-rule-section" aria-labelledby="cashflow-rules-title">
+        <div className="cashflow-rule-heading">
+          <h3 id="cashflow-rules-title">{recurringMode === 'income' ? '收入來源' : '支出項目'}</h3>
+          <span>{recurringMode === 'income' ? rules.length : expenseRules.length} 項</span>
+        </div>
+        {(recurringMode === 'income' ? rules.length : expenseRules.length) > 0 ? <div className="income-rule-list">
           {recurringMode === 'income' ? rules.map((rule) => <article className="income-rule-row" key={rule.id} data-inactive={!rule.active || undefined}>
             <div className="income-rule-identity"><div><strong>{rule.name}</strong><span><span className={`income-rule-status ${rule.active ? 'active' : 'inactive'}`}>{rule.active ? '啟用中' : '已停用'}</span><span aria-hidden="true"> · </span>{rule.category} · 每月 {rule.dayOfMonth} 日</span></div></div>
             <strong className="income-rule-amount">{rule.currency} {money2(rule.expectedAmount)}</strong>
@@ -263,8 +259,7 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses, rec
                 await recurringExpenses.reload();
               })}>停用</button></div>}
           </article>)}
-          </div>
-        </details> : <div className="cashflow-rule-empty">
+        </div> : <div className="cashflow-rule-empty">
           <span aria-hidden="true">＋</span>
           <div><strong>{recurringMode === 'income' ? '尚未建立固定收入' : '尚未建立固定支出'}</strong><small>{recurringMode === 'income' ? '新增後可在這裡管理來源。' : '新增後可在這裡管理項目。'}</small></div>
         </div>}
