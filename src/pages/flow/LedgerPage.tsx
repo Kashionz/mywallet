@@ -112,7 +112,7 @@ export default function LedgerPage(props: FlowPageProps) {
           <>
             <MoreMenu items={ledgerMenu(props)} />
             {canEdit && (
-              <button type="button" className="pill primary" onClick={() => open({ kind: 'expense' })}>
+              <button type="button" className="pill primary" onClick={() => open({ kind: 'record', tab: 'expense' })}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
                   <path d="M12 5.5v13M5.5 12h13" />
                 </svg>
@@ -183,7 +183,7 @@ export default function LedgerPage(props: FlowPageProps) {
                     <>
                       {monthLabel(month)}還沒有收支紀錄。
                       {canEdit && month === current && (
-                        <button type="button" className="pill primary" onClick={() => open({ kind: 'expense' })}>
+                        <button type="button" className="pill primary" onClick={() => open({ kind: 'record', tab: 'expense' })}>
                           記一筆
                         </button>
                       )}

@@ -8,6 +8,11 @@ interface Props {
   title: string;
   body: string;
   confirmLabel?: string;
+  /**
+   * 確認鈕的顏色。預設 `'danger'`（--danger 底）—— 會開這個框的都是刪除、略過、
+   * 停用這類做了就回不去的動作。
+   */
+  tone?: 'danger' | 'accent';
   onCancel: () => void;
   onConfirm: () => Promise<void> | void;
 }
@@ -17,7 +22,9 @@ interface Props {
  *
  * 用 AlertDialog 而非 Dialog：語意是 role="alertdialog"，且刻意不支援
  * 點背景關閉 —— 刪除這種不可復原的動作應該要明確選擇，所以這裡也不放右上角的 X。
+ * Esc 仍可取消（跟按「取消」一樣）。
  *
+ * 外觀跟 Modal 同一套（置中卡片、17px/660 標題、右下藥丸鈕），寬 380px。
  * 進出用 Motion；取消走 AlertDialog.Cancel → 退場後 onCancel。
  *
  * `onConfirm` 丟錯（寫入失敗）時確認框留著、把錯誤講出來，可以再按一次 ——
@@ -28,6 +35,7 @@ export default function ConfirmDialog({
   title,
   body,
   confirmLabel = '確定刪除',
+  tone = 'danger',
   onCancel,
   onConfirm,
 }: Props) {
@@ -60,63 +68,66 @@ export default function ConfirmDialog({
                 transition={tweenFade}
               />
             </AlertDialog.Overlay>
-            <AlertDialog.Content asChild forceMount onCloseAutoFocus={returnFocus}>
-              <motion.div
-                className="modal"
-                style={{ maxWidth: 380 }}
-                variants={fadeScale}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-                transition={springSoft}
-              >
-                <header className="modal-head">
-                  <div className="modal-head-text">
-                    <AlertDialog.Title asChild>
-                      <h3>{title}</h3>
-                    </AlertDialog.Title>
+            <div className="modal-pos">
+              <AlertDialog.Content asChild forceMount onCloseAutoFocus={returnFocus}>
+                <motion.div
+                  className="modal modal--confirm"
+                  style={{ width: 380 }}
+                  variants={fadeScale}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  transition={springSoft}
+                >
+                  <header className="modal-head">
+                    <div className="modal-head-text">
+                      <AlertDialog.Title asChild>
+                        <h3>{title}</h3>
+                      </AlertDialog.Title>
+                    </div>
+                  </header>
+
+                  <div className="modal-body">
                     <AlertDialog.Description asChild>
                       {/* pre-line：讓呼叫端可以用換行逐條列出將被刪除的東西 */}
-                      <p className="hint" style={{ whiteSpace: 'pre-line' }}>
-                        {body}
-                      </p>
+                      <p className="confirm-body">{body}</p>
                     </AlertDialog.Description>
-                  </div>
-                </header>
 
-                {err && (
-                  <div className="notice err" role="alert">
-                    {err}
+                    {err && (
+                      <div className="notice err confirm-err" role="alert">
+                        {err}
+                      </div>
+                    )}
                   </div>
-                )}
 
-                <footer className="modal-actions">
-                  <span className="grow" />
-                  <AlertDialog.Cancel asChild>
-                    <button className="btn" disabled={busy}>
-                      取消
+                  <footer className="modal-actions">
+                    <AlertDialog.Cancel asChild>
+                      <button type="button" className="btn" disabled={busy}>
+                        取消
+                      </button>
+                    </AlertDialog.Cancel>
+                    <button
+                      type="button"
+                      className={tone === 'danger' ? 'btn primary danger-fill' : 'btn primary'}
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        setErr('');
+                        try {
+                          await onConfirm();
+                        } catch (e) {
+                          setErr(e instanceof Error && e.message ? e.message : '操作失敗，請再試一次。');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {busy ? '處理中…' : confirmLabel}
                     </button>
-                  </AlertDialog.Cancel>
-                  <button
-                    className="btn primary"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
-                      setErr('');
-                      try {
-                        await onConfirm();
-                      } catch (e) {
-                        setErr(e instanceof Error && e.message ? e.message : '操作失敗，請再試一次。');
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                  >
-                    {busy ? '處理中…' : confirmLabel}
-                  </button>
-                </footer>
-              </motion.div>
-            </AlertDialog.Content>
+                  </footer>
+                </motion.div>
+              </AlertDialog.Content>
+            </div>
           </AlertDialog.Portal>
         )}
       </AnimatePresence>

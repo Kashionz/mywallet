@@ -1,13 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api';
 import type { CashRow, FxPreview, FxTransfer } from '../types';
 import { formatCrossRate, money } from '../format';
-import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
+import { Field, NumberInput, SummaryBlock, TextInput } from './form';
+import { FormError, FormFooter, PickField, type PickOption } from './modals/parts';
+import { groupDigits } from './record/recordUtils';
 
 /**
  * 記一筆換匯或同幣轉帳。
  * 轉出／轉入金額都由使用者填（真實成交匯差各行不同，不代填猜匯率）。
+ *
+ * 560px：轉出帳戶 → 轉入帳戶（帳戶少時是 chips）→ 轉出金額｜轉入金額 → 日期｜備註
+ * → 試算（後端 `/api/fx-transfers/preview`：類型、成交匯率、兩邊的餘額）。
  */
 
 interface Props {
@@ -29,30 +34,20 @@ const num = (v: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const label = (c: CashRow) =>
-  `${c.institution} · ${c.currency} ${money(c.amount)}`;
-
 export default function FxModal({ cash, rates, editing, onClose, onSave }: Props) {
+  const formId = `fx-${useId().replace(/:/g, '')}`;
   const [date, setDate] = useState(editing?.date || today());
   const [fromCashId, setFromCashId] = useState(editing?.fromCashId || '');
   const [toCashId, setToCashId] = useState(editing?.toCashId || '');
-  const [fromAmount, setFromAmount] = useState(
-    editing ? String(editing.fromAmount) : '',
-  );
-  const [toAmount, setToAmount] = useState(editing ? String(editing.toAmount) : '');
+  const [fromAmount, setFromAmount] = useState(editing ? groupDigits(String(editing.fromAmount)) : '');
+  const [toAmount, setToAmount] = useState(editing ? groupDigits(String(editing.toAmount)) : '');
   const [note, setNote] = useState(editing?.note || '');
   const [pv, setPv] = useState<FxPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  const fromAcc = useMemo(
-    () => cash.find((c) => c.id === fromCashId) ?? null,
-    [cash, fromCashId],
-  );
-  const toAcc = useMemo(
-    () => cash.find((c) => c.id === toCashId) ?? null,
-    [cash, toCashId],
-  );
+  const fromAcc = useMemo(() => cash.find((c) => c.id === fromCashId) ?? null, [cash, fromCashId]);
+  const toAcc = useMemo(() => cash.find((c) => c.id === toCashId) ?? null, [cash, toCashId]);
 
   const isEdit = Boolean(editing?.id);
 
@@ -98,7 +93,9 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
     };
   }, [date, fromCashId, toCashId, fromAmount, toAmount, note]);
 
-  const submit = async () => {
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || pv?.warning) return;
     if (!fromCashId || !toCashId) {
       setErr('請選擇轉出與轉入帳戶');
       return;
@@ -118,123 +115,147 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
         toAmount: num(toAmount),
         note: note.trim(),
       });
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : '儲存失敗');
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : '儲存失敗');
     } finally {
       setBusy(false);
     }
   };
+
+  // 帳戶都同一個幣別時 chips 只寫名稱；混了外幣才把幣別接在後面
+  const mixed = new Set(cash.map((c) => c.currency)).size > 1;
+  const accountOptions = (other: string): PickOption[] =>
+    cash.map((c) => ({
+      value: c.id,
+      label: mixed ? `${c.institution} ${c.currency}` : c.institution,
+      title: `${c.currency} ${money(c.amount)}`,
+      disabled: c.id === other,
+    }));
+  const balanceHint = (acc: CashRow | null): ReactNode =>
+    acc ? (
+      <>
+        {acc.institution} 目前 <span className="num">{money(acc.amount)}</span> {acc.currency}
+      </>
+    ) : undefined;
+  const showSuggest = Boolean(fromAcc && toAcc && fromAcc.currency !== toAcc.currency);
 
   return (
     <Modal
       title={isEdit ? '編輯換匯／轉帳' : '記一筆換匯／轉帳'}
       description="會同時加減兩個現金帳戶餘額。編輯會先還原舊影響再套用；刪除紀錄不還原餘額。"
       maxWidth={560}
+      className="mf-modal"
       onClose={onClose}
       footer={
-        <>
-          <span className="grow" />
-          <Dialog.Close asChild>
-            <button className="btn" disabled={busy}>
-              取消
-            </button>
-          </Dialog.Close>
-          <button className="btn primary" onClick={submit} disabled={busy || Boolean(pv?.warning)}>
-            {busy ? '儲存中…' : isEdit ? '儲存修改' : '記錄'}
-          </button>
-        </>
+        <FormFooter
+          formId={formId}
+          busy={busy}
+          disabled={Boolean(pv?.warning)}
+          label={isEdit ? '儲存修改' : '記錄'}
+        />
       }
     >
-      {err && <div className="notice err">{err}</div>}
+      <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="換匯／轉帳">
+        <PickField
+          label="轉出帳戶"
+          variant="accent2"
+          options={accountOptions(toCashId)}
+          value={fromCashId}
+          onChange={setFromCashId}
+          placeholder="請選擇"
+          hint={balanceHint(fromAcc)}
+        />
+        <PickField
+          label="轉入帳戶"
+          variant="accent2"
+          options={accountOptions(fromCashId)}
+          value={toCashId}
+          onChange={setToCashId}
+          placeholder="請選擇"
+          hint={balanceHint(toAcc)}
+        />
 
-      <div className="field">
-        <label htmlFor="fx-date">日期</label>
-        <input id="fx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-      </div>
-
-      <div className="field">
-        <label htmlFor="fx-from-cash">轉出帳戶</label>
-        <select id="fx-from-cash" value={fromCashId} onChange={(e) => setFromCashId(e.target.value)}>
-          <option value="">請選擇</option>
-          {cash.map((c) => (
-            <option key={c.id} value={c.id} disabled={c.id === toCashId}>
-              {label(c)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="field">
-        <label htmlFor="fx-to-cash">轉入帳戶</label>
-        <select id="fx-to-cash" value={toCashId} onChange={(e) => setToCashId(e.target.value)}>
-          <option value="">請選擇</option>
-          {cash.map((c) => (
-            <option key={c.id} value={c.id} disabled={c.id === fromCashId}>
-              {label(c)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="fx-from-amount">轉出金額{fromAcc ? `（${fromAcc.currency}）` : ''}</label>
-          <input
-            id="fx-from-amount"
-            value={fromAmount}
-            onChange={(e) => setFromAmount(e.target.value)}
-            inputMode="decimal"
-            placeholder="例如 10000"
-          />
+        <div className="rec-grid-2">
+          <Field label={`轉出金額${fromAcc ? `（${fromAcc.currency}）` : ''}`}>
+            <NumberInput
+              emphasis
+              value={fromAmount}
+              onChange={(e) => setFromAmount(e.target.value)}
+              onBlur={() => setFromAmount(groupDigits)}
+              placeholder="例如 10,000"
+            />
+          </Field>
+          <Field
+            label={`轉入金額${toAcc ? `（${toAcc.currency}）` : ''}`}
+            aside={
+              showSuggest ? (
+                <button
+                  type="button"
+                  className="fm-link"
+                  aria-label="用目前匯率粗估轉入"
+                  title="用目前匯率粗估轉入金額（可再改）"
+                  onClick={suggestTo}
+                >
+                  粗估
+                </button>
+              ) : undefined
+            }
+          >
+            <NumberInput
+              emphasis
+              value={toAmount}
+              onChange={(e) => setToAmount(e.target.value)}
+              onBlur={() => setToAmount(groupDigits)}
+              placeholder="例如 45,000"
+            />
+          </Field>
         </div>
-        <div className="field">
-          <label htmlFor="fx-to-amount">轉入金額{toAcc ? `（${toAcc.currency}）` : ''}</label>
-          <input
-            id="fx-to-amount"
-            value={toAmount}
-            onChange={(e) => setToAmount(e.target.value)}
-            inputMode="decimal"
-            placeholder="例如 45000"
-          />
+
+        <div className="rec-grid-2">
+          <Field label="日期">
+            <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field label="備註">
+            <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
+          </Field>
         </div>
-      </div>
 
-      {fromAcc && toAcc && fromAcc.currency !== toAcc.currency && (
-        <button className="btn" style={{ marginBottom: 12 }} type="button" onClick={suggestTo}>
-          用目前匯率粗估轉入金額
-        </button>
-      )}
+        <SummaryBlock
+          label={pv ? (pv.isFx ? '換匯 · 成交匯率' : '同幣轉帳') : '試算'}
+          value={pv && !pv.warning ? (pv.isFx ? formatCrossRate(pv.fromCurrency, pv.toCurrency, pv.rate) : money(pv.toAmount)) : '—'}
+          detail={
+            pv
+              ? pv.isFx
+                ? `${pv.fromCurrency} → ${pv.toCurrency}`
+                : pv.toCurrency
+              : '選好兩個帳戶、填好金額後試算'
+          }
+        >
+          {pv && !pv.warning && (
+            <>
+              <div className="fm-summary-row">
+                <span>轉出後餘額</span>
+                <span className="fm-summary-num">
+                  <span className="num">{money(pv.fromBalance - pv.fromAmount)}</span> {pv.fromCurrency}
+                </span>
+              </div>
+              <div className="fm-summary-row">
+                <span>轉入後餘額</span>
+                <span className="fm-summary-num">
+                  <span className="num">{money(pv.toBalance + pv.toAmount)}</span> {pv.toCurrency}
+                </span>
+              </div>
+            </>
+          )}
+          {pv?.warning ? (
+            <div className="fm-summary-warn" role="alert">
+              {pv.warning}
+            </div>
+          ) : null}
+        </SummaryBlock>
 
-      <div className="field">
-        <label htmlFor="fx-note">備註</label>
-        <input id="fx-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
-      </div>
-
-      {pv?.warning && <div className="notice err">{pv.warning}</div>}
-      {pv && !pv.warning && (
-        <>
-          <div className="kv">
-            <span>類型</span>
-            <span>{pv.isFx ? '換匯' : '同幣轉帳'}</span>
-          </div>
-          <div className="kv">
-            <span>成交匯率</span>
-            <span>{formatCrossRate(pv.fromCurrency, pv.toCurrency, pv.rate)}</span>
-          </div>
-          <div className="kv">
-            <span>轉出後餘額</span>
-            <span>
-              {money(pv.fromBalance - pv.fromAmount)} {pv.fromCurrency}
-            </span>
-          </div>
-          <div className="kv">
-            <span>轉入後餘額</span>
-            <span>
-              {money(pv.toBalance + pv.toAmount)} {pv.toCurrency}
-            </span>
-          </div>
-        </>
-      )}
+        <FormError>{err}</FormError>
+      </form>
     </Modal>
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
 import type { CashRow, Liability, LiabilityKind } from '../types';
 import {
   annualRateFromPayment,
@@ -6,9 +6,10 @@ import {
   monthlyPaymentFromRate,
 } from '../loanMath';
 import { formatFxRateToTwd, money } from '../format';
-import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
-import LiabilityKindBadge from './LiabilityKindBadge';
+import { Disclosure, Field, FormSegmented, NumberInput, TextInput } from './form';
+import { FormError, FormFooter, PickField } from './modals/parts';
+import { groupDigits } from './record/recordUtils';
 
 const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD'];
 const SUGGEST_LIST_ID = 'liability-institution-suggestions';
@@ -27,6 +28,12 @@ interface Props {
 
 const num = (raw: string) => Number(String(raw).replace(/,/g, '')) || 0;
 
+/**
+ * 互推算出來的月付金也要補千分位 —— 同一個欄位打開時是「1,500」、動了年利率
+ * 之後變成「1500」的話，看起來像換了一種數字。年利率不套（不會到四位數）。
+ */
+const pmtText = (value: number) => groupDigits(formatCalcNumber(value, 2));
+
 export default function LiabilityModal({
   row,
   liabilities,
@@ -35,12 +42,13 @@ export default function LiabilityModal({
   onClose,
   onSave,
 }: Props) {
+  const formId = `liability-${useId().replace(/:/g, '')}`;
   const [kind, setKind] = useState<LiabilityKind>(row?.kind ?? 'card');
   const [institution, setInstitution] = useState(row?.institution ?? '');
   const [currency, setCurrency] = useState(row?.currency ?? 'TWD');
-  const [balance, setBalance] = useState(String(row?.balance ?? ''));
+  const [balance, setBalance] = useState(groupDigits(String(row?.balance ?? '')));
   const [rate, setRate] = useState(row?.rate ? String(row.rate) : '');
-  const [monthly, setMonthly] = useState(row?.monthlyPayment ? String(row.monthlyPayment) : '');
+  const [monthly, setMonthly] = useState(row?.monthlyPayment ? groupDigits(String(row.monthlyPayment)) : '');
   const [termMonths, setTermMonths] = useState(row?.termMonths ? String(row.termMonths) : '');
   const [dueDay, setDueDay] = useState(row?.dueDay ? String(row.dueDay) : '');
   const [cashId, setCashId] = useState(row?.cashId ?? '');
@@ -111,7 +119,7 @@ export default function LiabilityModal({
           hint: '無法由年利率推算月付，請檢查餘額與期數。',
         };
       }
-      return { rate: rateStr, monthly: formatCalcNumber(pmt, 2), hint: '' };
+      return { rate: rateStr, monthly: pmtText(pmt), hint: '' };
     }
 
     if (mode === 'payment' && monthlyStr.trim() !== '') {
@@ -167,7 +175,7 @@ export default function LiabilityModal({
       setCalcHint('無法由年利率推算月付，請檢查餘額與期數。');
       return;
     }
-    setMonthly(formatCalcNumber(pmt, 2));
+    setMonthly(pmtText(pmt));
     setCalcHint('');
   };
 
@@ -193,7 +201,9 @@ export default function LiabilityModal({
     setCalcHint('');
   };
 
-  const submit = async () => {
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
     if (!institution.trim()) {
       setErr('請填寫負債名稱');
       return;
@@ -225,70 +235,47 @@ export default function LiabilityModal({
         dueAckDate: row?.dueAckDate ?? '',
         note: note.trim(),
       });
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : '儲存失敗');
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : '儲存失敗');
     } finally {
       // 成功時 App 會關 modal；409 衝突處理完不關、也不 throw，要解掉 busy
       setBusy(false);
     }
   };
 
+  const calcOn = balanceValue > 0 && termValue > 0 && !calcHint && (num(rate) > 0 || num(monthly) > 0);
+
   return (
     <Modal
       title={row ? '編輯負債' : '新增負債'}
       description="餘額手動維護。負債不計入總資產，而是另外算出淨資產。"
-      maxWidth={520}
+      maxWidth={560}
+      className="mf-modal"
       onClose={onClose}
-      footer={
-        <>
-          <span className="grow" />
-          <Dialog.Close asChild>
-            <button className="btn" disabled={busy}>
-              取消
-            </button>
-          </Dialog.Close>
-          <button className="btn primary" onClick={submit} disabled={busy}>
-            {busy ? '儲存中…' : '儲存'}
-          </button>
-        </>
-      }
+      footer={<FormFooter formId={formId} busy={busy} label="儲存" />}
     >
-      {err && <div className="notice err">{err}</div>}
-
-      <div className="field">
-        <div id="liability-kind-label" className="field-label">
-          種類
+      <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="負債">
+        <div className="rec-grid-2">
+          <Field label="種類" kind="group">
+            <FormSegmented<LiabilityKind>
+              options={[
+                { value: 'card', label: '信用卡' },
+                { value: 'loan', label: '貸款' },
+              ]}
+              value={kind}
+              onChange={setKind}
+            />
+          </Field>
+          <Field label="名稱">
+            <TextInput
+              value={institution}
+              onChange={(e) => setInstitution(e.target.value)}
+              placeholder={kind === 'card' ? '例如 國泰 CUBE 卡' : '例如 房貸、信貸'}
+              autoFocus={!row}
+              list={!row ? SUGGEST_LIST_ID : undefined}
+            />
+          </Field>
         </div>
-        <div className="kind-toggle" role="group" aria-labelledby="liability-kind-label">
-          <button
-            type="button"
-            className="kind-toggle-btn is-card"
-            aria-pressed={kind === 'card'}
-            onClick={() => setKind('card')}
-          >
-            <LiabilityKindBadge kind="card" size="md" />
-          </button>
-          <button
-            type="button"
-            className="kind-toggle-btn is-loan"
-            aria-pressed={kind === 'loan'}
-            onClick={() => setKind('loan')}
-          >
-            <LiabilityKindBadge kind="loan" size="md" />
-          </button>
-        </div>
-      </div>
-
-      <div className="field">
-        <label htmlFor="liability-institution">名稱</label>
-        <input
-          id="liability-institution"
-          value={institution}
-          onChange={(e) => setInstitution(e.target.value)}
-          placeholder={kind === 'card' ? '例如 國泰 CUBE 卡' : '例如 房貸、信貸'}
-          autoFocus={!row}
-          list={!row ? SUGGEST_LIST_ID : undefined}
-        />
         {!row && (
           <datalist id={SUGGEST_LIST_ID}>
             {nameSuggestions.map((name) => (
@@ -296,109 +283,125 @@ export default function LiabilityModal({
             ))}
           </datalist>
         )}
-      </div>
 
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="liability-currency">幣別</label>
-          <select id="liability-currency" value={currency} onChange={(e) => changeCurrency(e.target.value)}>
-            {CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+        <div className="rec-grid-2">
+          <Field label="幣別">
+            <select
+              className="fm-input fm-select"
+              value={currency}
+              onChange={(e) => changeCurrency(e.target.value)}
+            >
+              {CURRENCIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label={kind === 'card' ? '本期應繳' : '剩餘本金'}
+            hint={
+              currency !== 'TWD' ? (
+                <>
+                  匯率 <span className="num">{formatFxRateToTwd(currency, fxRate)}</span>，約合台幣{' '}
+                  <span className="num">{money(balanceValue * fxRate)}</span>
+                </>
+              ) : undefined
+            }
+          >
+            <NumberInput
+              emphasis
+              value={balance}
+              onChange={(e) => onBalanceChange(e.target.value)}
+              onBlur={() => setBalance(groupDigits)}
+              placeholder="0"
+            />
+          </Field>
         </div>
-        <div className="field">
-          <label htmlFor="liability-balance">{kind === 'card' ? '本期應繳' : '剩餘本金'}</label>
-          <input
-            id="liability-balance"
-            value={balance}
-            onChange={(e) => onBalanceChange(e.target.value)}
-            inputMode="decimal"
+
+        {/* 互推三欄排在同一列：改任一格，另一格跟著變 */}
+        <div className="mf-calc">
+          <div className="rec-grid-3">
+            <Field label="剩餘期數（月）">
+              <NumberInput
+                inputMode="numeric"
+                value={termMonths}
+                onChange={(e) => onTermChange(e.target.value)}
+                placeholder="例如 240"
+              />
+            </Field>
+            <Field label="年利率 %">
+              <NumberInput value={rate} onChange={(e) => onRateChange(e.target.value)} placeholder="選填" />
+            </Field>
+            <Field label="月付金">
+              <NumberInput
+                value={monthly}
+                onChange={(e) => onMonthlyChange(e.target.value)}
+                onBlur={() => setMonthly(groupDigits)}
+                placeholder={kind === 'card' ? '可留空' : '選填'}
+              />
+            </Field>
+          </div>
+          {calcHint ? (
+            <p className="fm-error mf-row-hint" role="alert">
+              {calcHint}
+            </p>
+          ) : (
+            <p className="fm-hint mf-row-hint">
+              {calcOn ? (
+                <>
+                  年利率與月付依<strong>本息平均攤還</strong>互推（需餘額與剩餘期數）。改一邊會重算另一邊。
+                </>
+              ) : (
+                '都可留空。填了餘額與剩餘期數，年利率與月付會依本息平均攤還互推。'
+              )}
+            </p>
+          )}
+        </div>
+
+        <div className="mf-due-row">
+          <Field label="繳款日">
+            <NumberInput
+              inputMode="numeric"
+              value={dueDay}
+              onChange={(e) => setDueDay(e.target.value)}
+              placeholder="每月幾號"
+            />
+          </Field>
+          <PickField
+            label="扣款帳戶"
+            variant="accent2"
+            options={options.map((c) => ({
+              value: c.id,
+              label: c.institution,
+              title: `${c.currency} ${money(c.amount)}`,
+            }))}
+            value={cashId}
+            onChange={setCashId}
+            noneLabel="不指定"
+            noneTitle="每次記還款時自己選"
+            hint={
+              cleared
+                ? '幣別改了，原本的扣款帳戶幣別不符已清空，請重選。'
+                : options.length === 0
+                  ? `沒有 ${currency} 的現金帳戶；扣款帳戶必須跟負債同幣別。`
+                  : undefined
+            }
           />
         </div>
-      </div>
+        <p className="fm-hint mf-row-hint">
+          繳款日留空＝不提醒。利率與月付金用來顯示、預填與互推，<strong>不會自動扣款</strong> ——
+          繳款日到了會在負債頁提示，由你按下確認才記一筆還款。
+        </p>
 
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="liability-term">剩餘期數（月，選填）</label>
-          <input
-            id="liability-term"
-            value={termMonths}
-            onChange={(e) => onTermChange(e.target.value)}
-            inputMode="numeric"
-            placeholder="例如 240；留空 = 不互推"
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="liability-rate">年利率 %（選填）</label>
-          <input id="liability-rate" value={rate} onChange={(e) => onRateChange(e.target.value)} inputMode="decimal" />
-        </div>
-      </div>
+        <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(row?.note)}>
+          <Field label="備註（選填）">
+            <TextInput value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+        </Disclosure>
 
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="liability-monthly">月付金（選填）</label>
-          <input
-            id="liability-monthly"
-            value={monthly}
-            onChange={(e) => onMonthlyChange(e.target.value)}
-            inputMode="decimal"
-            placeholder={kind === 'card' ? '卡費每月不同，可留空' : ''}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="liability-due-day">繳款日（選填）</label>
-          <input
-            id="liability-due-day"
-            value={dueDay}
-            onChange={(e) => setDueDay(e.target.value)}
-            inputMode="numeric"
-            placeholder="每月幾號，留空 = 不提醒"
-          />
-        </div>
-      </div>
-
-      <div className="field">
-        <label htmlFor="liability-cash">扣款帳戶（選填）</label>
-        <select id="liability-cash" value={cashId} onChange={(e) => setCashId(e.target.value)}>
-          <option value="">不指定</option>
-          {options.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.institution} {c.currency}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="field">
-        <label htmlFor="liability-note">備註（選填）</label>
-        <input id="liability-note" value={note} onChange={(e) => setNote(e.target.value)} />
-      </div>
-
-      {calcHint && <div className="notice err">{calcHint}</div>}
-
-      {balanceValue > 0 && termValue > 0 && !calcHint && (num(rate) > 0 || num(monthly) > 0) && (
-        <div className="notice info">
-          年利率與月付依<strong>本息平均攤還</strong>互推（需餘額與剩餘期數）。改一邊會重算另一邊。
-        </div>
-      )}
-
-      {cleared && (
-        <div className="notice info">幣別改了，原本的扣款帳戶幣別不符已清空，請重選。</div>
-      )}
-
-      {currency !== 'TWD' && (
-        <div className="notice info">
-          匯率 {formatFxRateToTwd(currency, fxRate)}，約合台幣 {money(balanceValue * fxRate)}
-        </div>
-      )}
-
-      <div className="notice info">
-        利率與月付金用來顯示、預填與互推，<strong>不會自動扣款</strong> —— 繳款日到了會在這一頁
-        提示，由你按下確認才記一筆還款。
-      </div>
+        <FormError>{err}</FormError>
+      </form>
     </Modal>
   );
 }

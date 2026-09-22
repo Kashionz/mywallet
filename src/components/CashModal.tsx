@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import type { CashRow } from '../types';
 import { formatFxRateToTwd, money } from '../format';
-import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
+import { Field, NumberInput, SummaryBlock, TextInput } from './form';
+import { FormError, FormFooter } from './modals/parts';
+import { groupDigits } from './record/recordUtils';
 
 const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD'];
 
@@ -13,10 +15,16 @@ interface Props {
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
 
+/**
+ * 新增／編輯現金帳戶（資金 › 帳戶的「調整餘額」與 ⋯「新增帳戶」）。
+ *
+ * 440px：帳戶名稱 → 幣別｜餘額 → 外幣時的台幣換算（彙總塊）→ 備註。
+ */
 export default function CashModal({ row, rates, onClose, onSave }: Props) {
+  const formId = `cash-${useId().replace(/:/g, '')}`;
   const [institution, setInstitution] = useState(row?.institution ?? '');
   const [currency, setCurrency] = useState(row?.currency ?? 'TWD');
-  const [amount, setAmount] = useState(String(row?.amount ?? ''));
+  const [amount, setAmount] = useState(groupDigits(String(row?.amount ?? '')));
   const [note, setNote] = useState(row?.note ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -24,7 +32,9 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
   const value = Number(String(amount).replace(/,/g, '')) || 0;
   const rate = rates[currency] ?? 1;
 
-  const submit = async () => {
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
     if (!institution.trim()) {
       setErr('請填寫帳戶名稱');
       return;
@@ -38,8 +48,8 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
         amount: value,
         note: note.trim(),
       });
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : '儲存失敗');
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : '儲存失敗');
     } finally {
       // 成功時 App 會關 modal；409 衝突處理完不關、也不 throw，要解掉 busy
       setBusy(false);
@@ -51,62 +61,60 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
       title={row ? '編輯現金帳戶' : '新增現金帳戶'}
       description="外幣會依即時匯率換算成台幣計入總資產。"
       maxWidth={440}
+      className="mf-modal"
       onClose={onClose}
-      footer={
-        <>
-          <span className="grow" />
-          <Dialog.Close asChild>
-            <button className="btn" disabled={busy}>
-              取消
-            </button>
-          </Dialog.Close>
-          <button className="btn primary" onClick={submit} disabled={busy}>
-            {busy ? '儲存中…' : '儲存'}
-          </button>
-        </>
-      }
+      footer={<FormFooter formId={formId} busy={busy} label="儲存" />}
     >
-      {err && <div className="notice err">{err}</div>}
+      <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="現金帳戶">
+        <Field label="帳戶名稱">
+          <TextInput
+            value={institution}
+            onChange={(e) => setInstitution(e.target.value)}
+            placeholder="例如 國泰、中信、臺銀"
+            autoFocus={!row}
+          />
+        </Field>
 
-      <div className="field">
-        <label htmlFor="cash-institution">帳戶名稱</label>
-        <input
-          id="cash-institution"
-          value={institution}
-          onChange={(e) => setInstitution(e.target.value)}
-          placeholder="例如 國泰、中信、臺銀"
-          autoFocus={!row}
-        />
-      </div>
-
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="cash-currency">幣別</label>
-          <select id="cash-currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-            {CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+        <div className="rec-grid-2">
+          <Field label="幣別">
+            <select className="fm-input fm-select" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+              {CURRENCIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="餘額">
+            <NumberInput
+              emphasis
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              onBlur={() => setAmount(groupDigits)}
+              placeholder="0"
+            />
+          </Field>
         </div>
-        <div className="field">
-          <label htmlFor="cash-amount">餘額</label>
-          <input id="cash-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
-        </div>
-      </div>
 
-      <div className="field">
-        <label htmlFor="cash-note">備註（選填）</label>
-        <input id="cash-note" value={note} onChange={(e) => setNote(e.target.value)} />
-      </div>
+        {/* 備註不收進「更多」：帳戶頁把它當帳戶的副標（「活存 0021」），不是次要欄位 */}
+        <Field label="備註（選填）">
+          <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如 活存 0021" />
+        </Field>
 
-      {currency !== 'TWD' && (
-        <div className="notice info">
-          匯率 {formatFxRateToTwd(currency, rate)}，約合台幣 {money(value * rate)}
-        </div>
-      )}
+        {currency !== 'TWD' && (
+          <SummaryBlock
+            label="約合台幣"
+            detail={
+              <>
+                匯率 <span className="num">{formatFxRateToTwd(currency, rate)}</span>
+              </>
+            }
+            value={money(value * rate)}
+          />
+        )}
 
+        <FormError>{err}</FormError>
+      </form>
     </Modal>
   );
 }

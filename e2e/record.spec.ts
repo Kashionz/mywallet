@@ -1,0 +1,667 @@
+/**
+ * 記一筆（交易／消費）Modal：各入口、分頁切換保留草稿、後端試算的手續費與「修改」、
+ * 多批賣出、消費的送出內容、編輯既有消費、唯讀時沒有入口、關閉方式與焦點回到開啟鈕。
+ *
+ * 餵設計稿資料集，時間固定在 2026-09-22 台北。寫入端點全部用 overrides 接住，
+ * 斷言「送出去的內容」而不只是「有打到」。費用試算照後端 trade_logic.costs 的公式
+ * （0.1425%、最低 20、證交稅 0.3%／ETF 0.1%）在這裡回 —— 前端本身不算。
+ */
+import { expect, test, type Page, type Route } from '@playwright/test';
+import type { ApiData } from './fixtures/mock-api';
+import { collectPageErrors, fulfillJson, mockApi, type MockApi } from './fixtures/mock-api';
+import { DESIGN_IDS, DESIGN_NOW, DESIGN_TIMEZONE, designData } from './fixtures/design-data';
+
+test.use({
+  locale: 'zh-TW',
+  timezoneId: DESIGN_TIMEZONE,
+  contextOptions: { reducedMotion: 'reduce' },
+});
+
+const DESKTOP = { width: 1440, height: 900 };
+const MOBILE = { width: 390, height: 844 };
+
+type Body = Record<string, unknown>;
+
+let api: MockApi;
+let errors: string[];
+/** 寫入端點：`'POST /api/trades'` → 送出的 body */
+let writes: { key: string; body: Body }[];
+let previews: Body[];
+
+const bodyOf = (route: Route): Body => JSON.parse(route.request().postData() ?? '{}') as Body;
+const keyOf = (route: Route) => `${route.request().method()} ${new URL(route.request().url()).pathname}`;
+
+/** trade_logic.costs 的鏡像（discount 1、最低 20） */
+function preview(route: Route) {
+  const body = bodyOf(route);
+  previews.push(body);
+  const shares = Number(body.shares);
+  const price = Number(body.price);
+  const amount = shares * price;
+  const sell = body.side === 'sell';
+  const etf = String(body.symbol).startsWith('00');
+  const r = (n: number) => Math.round(n * 100) / 100;
+  const fee = r(body.fee == null ? Math.max(20, amount * 0.001425) : Number(body.fee));
+  const tax = sell ? r(body.tax == null ? amount * (etf ? 0.001 : 0.003) : Number(body.tax)) : 0;
+  return fulfillJson(route, {
+    side: body.side,
+    symbol: body.symbol,
+    shares,
+    price,
+    amount: r(amount),
+    fee,
+    tax,
+    net: r(sell ? amount - fee - tax : amount + fee),
+    isEtf: etf,
+    feeRate: amount ? r((fee / amount) * 100) : 0,
+    costBasis: null,
+    realized: null,
+    realizedPct: null,
+    lotShares: null,
+    warning: '',
+  });
+}
+
+const record =
+  (response: (body: Body) => unknown) =>
+  async (route: Route) => {
+    const body = bodyOf(route);
+    writes.push({ key: keyOf(route), body });
+    await fulfillJson(route, response(body));
+  };
+
+async function start(
+  page: Page,
+  view: string,
+  size: { width: number; height: number },
+  opts: { data?: ApiData; overrides?: Record<string, (route: Route) => Promise<void> | void> } = {},
+) {
+  errors = collectPageErrors(page);
+  writes = [];
+  previews = [];
+  api = await mockApi(page, opts.data ?? designData, {
+    overrides: {
+      'POST /api/trades/preview': preview,
+      'POST /api/trades': record((body) => ({
+        ...designData.snapshot,
+        tradeResult: {
+          trade: { symbol: body.symbol },
+          lotClosed: false,
+          stockRemoved: false,
+          lostDividends: 0,
+          cashDelta: 0,
+        },
+      })),
+      'POST /api/expenses': record((body) => ({ expense: { id: 'exp-new', ts: 1, ...body } })),
+      'PUT /api/expenses/:id': record((body) => ({ expense: { id: 'exp-x', ts: 1, ...body } })),
+      ...opts.overrides,
+    },
+  });
+  await page.clock.setFixedTime(DESIGN_NOW);
+  await page.setViewportSize(size);
+  await page.addInitScript((v) => localStorage.setItem('mywallet.view', v), view);
+  await page.goto('/', { waitUntil: 'networkidle' });
+}
+
+test.afterEach(() => {
+  expect(api.unmocked, '有請求沒被 mock 到').toEqual([]);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+const railRecord = (page: Page) =>
+  page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '記一筆' });
+const recordDialog = (page: Page) => page.getByRole('dialog', { name: '記一筆' });
+
+test.describe('桌機', () => {
+  test('窄軌 ＋：開在交易分頁；Esc 關閉、焦點回到 ＋', async ({ page }) => {
+    await start(page, 'overview/all', DESKTOP);
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    await expect(dlg).toBeVisible();
+    await expect(dlg.getByRole('tab', { name: '交易' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dlg.getByRole('combobox', { name: '股票' })).toBeFocused();
+    // 桌機是置中的 560px 卡片、底部沒有彈出把手
+    const box = (await dlg.boundingBox())!;
+    expect(Math.round(box.width)).toBe(560);
+    expect(Math.round(box.x + box.width / 2)).toBe(DESKTOP.width / 2);
+
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    await expect(railRecord(page)).toBeFocused();
+  });
+
+  test('遮罩點擊關閉；卡片內點擊不關；焦點回到「新增交易」', async ({ page }) => {
+    await start(page, 'invest/holdings', DESKTOP);
+    const opener = page.getByRole('button', { name: '新增交易' });
+    await opener.click();
+    const dlg = recordDialog(page);
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('heading', { name: '記一筆' }).click();
+    await dlg.locator('.modal-body').click({ position: { x: 5, y: 5 } });
+    await expect(dlg).toBeVisible();
+    await page.mouse.click(30, 450);
+    await expect(dlg).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  });
+
+  test('買進：手續費是後端試算、可「修改」；儲存送出的內容、提示、刷新交易紀錄', async ({ page }) => {
+    await start(page, 'invest/trades', DESKTOP);
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    await dlg.getByRole('combobox', { name: '股票' }).fill('23');
+    await dlg.getByRole('option', { name: /2330/ }).click();
+    await expect(dlg.getByRole('combobox', { name: '股票' })).toHaveValue('2330');
+    await expect(dlg.getByText('現價 1,180')).toBeVisible();
+    await expect(dlg.getByLabel('成交價')).toHaveValue('1,180');
+    await dlg.getByLabel('股數', { exact: true }).fill('100');
+
+    const fee = dlg.getByLabel('手續費', { exact: true });
+    await expect(fee).toHaveValue('168');
+    await expect(fee).toHaveAttribute('readonly', '');
+    await expect(dlg.getByText('−118,168')).toBeVisible();
+    expect(previews.at(-1)).toMatchObject({ side: 'buy', symbol: '2330', shares: 100, price: 1180, fee: null });
+
+    await dlg.getByRole('button', { name: '修改手續費' }).click();
+    await expect(fee).toBeFocused();
+    await fee.fill('150');
+    await expect(dlg.getByText('−118,150')).toBeVisible();
+    expect(previews.at(-1)).toMatchObject({ fee: 150 });
+
+    await dlg.getByRole('radio', { name: '永豐' }).click();
+    const tradesBefore = api.requests.filter((r) => r.startsWith('GET /api/trades')).length;
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes.map((w) => w.key)).toEqual(['POST /api/trades']);
+    expect(writes[0]!.body).toMatchObject({
+      side: 'buy',
+      date: '2026-09-22',
+      symbol: '2330',
+      shares: 100,
+      price: 1180,
+      fee: 150,
+      tax: null,
+      broker: 'sinopac',
+      version: designData.snapshot.version,
+    });
+    await expect(page.getByText('已記錄交易。').first()).toBeVisible();
+    expect(api.requests.filter((r) => r.startsWith('GET /api/trades')).length).toBeGreaterThan(tradesBefore);
+  });
+
+  test('賣出多批：全部賣出 → 各批分配送出；整檔移除時講出累計股利', async ({ page }) => {
+    await start(page, 'invest/holdings', DESKTOP, {
+      overrides: {
+        'POST /api/trades': record((body) => ({
+          ...designData.snapshot,
+          tradeResult: {
+            trade: { symbol: body.symbol },
+            trades: [{}, {}],
+            lotClosed: true,
+            stockRemoved: true,
+            lostDividends: 1200,
+            cashDelta: 0,
+          },
+        })),
+      },
+    });
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    await dlg.getByRole('radio', { name: '賣出' }).click();
+    await expect(dlg.getByRole('radio', { name: '賣出' })).toHaveAttribute('aria-checked', 'true');
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
+    await dlg.getByRole('option', { name: /2330/ }).click();
+    await expect(dlg.getByText('從哪些批次賣出')).toBeVisible();
+    await dlg.getByRole('button', { name: '全部賣出' }).click();
+    await expect(dlg.getByLabel('股數', { exact: true })).toHaveValue('500');
+    await expect(dlg.getByText('已分配 500 股 ／ 總股數 500 股')).toBeVisible();
+    // 賣出多了證交稅那格
+    await expect(dlg.getByLabel('證交稅', { exact: true })).toHaveValue('1,770');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes[0]!.body).toMatchObject({
+      side: 'sell',
+      symbol: '2330',
+      shares: 500,
+      broker: '',
+      lotAllocations: [
+        { lotId: DESIGN_IDS.lot.tsmcOld, shares: 400 },
+        { lotId: DESIGN_IDS.lot.tsmcNew, shares: 100 },
+      ],
+    });
+    await expect(page.getByText(/累計已領股利 1,200 元也跟著消失/).first()).toBeVisible();
+  });
+
+  test('分頁切換保留各自的草稿；消費送出分類／對象／幣別，並刷新流水', async ({ page }) => {
+    await start(page, 'flow/ledger', DESKTOP);
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    await dlg.getByLabel('股數', { exact: true }).fill('300');
+    await dlg.getByRole('tab', { name: '消費' }).click();
+    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
+    await dlg.getByLabel('金額').fill('320');
+    await dlg.getByLabel('項目').fill('晚餐 · 拉麵');
+    await dlg.getByRole('tab', { name: '交易' }).click();
+    await expect(dlg.getByLabel('股數', { exact: true })).toHaveValue('300');
+    await dlg.getByRole('tab', { name: '消費' }).click();
+    await expect(dlg.getByLabel('項目')).toHaveValue('晚餐 · 拉麵');
+
+    await dlg.getByLabel('幣別').selectOption('JPY');
+    await dlg.getByRole('radiogroup', { name: '分類' }).getByRole('radio', { name: '交通' }).click();
+    const merchants = dlg.getByRole('radiogroup', { name: '對象' }).getByRole('radio');
+    await expect(merchants).toHaveCount(4);
+    const first = (await merchants.first().textContent())!;
+    await merchants.first().click();
+    await dlg.getByRole('button', { name: /更多/ }).click();
+    // 交易分頁（藏著）也有一格備註：限定在消費分頁裡找
+    await dlg.getByRole('tabpanel', { name: '消費' }).getByLabel('備註').fill('朋友請客一半');
+
+    const before = api.requests.filter((r) => r.startsWith('GET /api/expenses')).length;
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes).toEqual([
+      {
+        key: 'POST /api/expenses',
+        body: {
+          date: '2026-09-22',
+          title: '晚餐 · 拉麵',
+          category: '交通',
+          merchant: first,
+          currency: 'JPY',
+          amount: 320,
+          note: '朋友請客一半',
+        },
+      },
+    ]);
+    await expect(page.getByText('已新增支出；現金餘額未變更。').first()).toBeVisible();
+    expect(api.requests.filter((r) => r.startsWith('GET /api/expenses')).length).toBeGreaterThan(before);
+  });
+
+  test('收支 › 流水「記一筆」開在消費分頁；編輯既有消費走 PUT', async ({ page }) => {
+    await start(page, 'flow/ledger', DESKTOP);
+    await page.getByRole('button', { name: '記一筆' }).last().click();
+    const dlg = recordDialog(page);
+    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+
+    const lunch = page.locator('.fl-body .fl-row').filter({ has: page.locator('.t', { hasText: /^午餐$/ }) });
+    await lunch.hover();
+    await lunch.getByRole('button', { name: '編輯 午餐' }).click();
+    const edit = page.getByRole('dialog', { name: '編輯消費' });
+    await expect(edit).toBeVisible();
+    await expect(edit.getByRole('tablist')).toHaveCount(0);
+    await expect(edit.getByLabel('金額')).toHaveValue('180');
+    await edit.getByLabel('金額').fill('1250');
+    await edit.getByRole('button', { name: '儲存' }).click();
+    await expect(edit).toHaveCount(0);
+    const id = designData.expenses!.expenses.find((e) => e.title === '午餐')!.id;
+    expect(writes).toEqual([
+      {
+        key: `PUT /api/expenses/${id}`,
+        body: expect.objectContaining({ title: '午餐', category: '餐飲', merchant: '自助餐', amount: 1250, currency: 'TWD' }),
+      },
+    ]);
+    await expect(page.getByText('已更新支出。').first()).toBeVisible();
+  });
+
+  test('資金 › 帳戶「記一筆」：帶入這個台幣帳戶（「更多」自動展開）', async ({ page }) => {
+    await start(page, 'funds/accounts', DESKTOP);
+    await page.locator('.wb-main').getByRole('button', { name: '記一筆' }).click();
+    const dlg = recordDialog(page);
+    await expect(dlg.getByRole('button', { name: /更多/ })).toHaveAttribute('aria-expanded', 'true');
+    await expect(
+      dlg.getByRole('radiogroup', { name: '實付從現金帳戶扣款' }).getByRole('radio', { name: '台新銀行' }),
+    ).toHaveAttribute('aria-checked', 'true');
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2412');
+    await dlg.getByRole('option', { name: /2412/ }).click();
+    await dlg.getByLabel('股數', { exact: true }).fill('1000');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes[0]!.body).toMatchObject({ symbol: '2412', shares: 1000, cashId: DESIGN_IDS.cash.taishin });
+  });
+
+  test('409：提示並重拉 snapshot，視窗留著（不自動重送）', async ({ page }) => {
+    await start(page, 'invest/trades', DESKTOP, {
+      overrides: {
+        'POST /api/trades': async (route) => {
+          writes.push({ key: keyOf(route), body: bodyOf(route) });
+          await fulfillJson(route, { detail: '資料已被其他裝置更新' }, 409);
+        },
+      },
+    });
+    const alerts: string[] = [];
+    page.on('dialog', (d) => {
+      alerts.push(d.message());
+      void d.accept();
+    });
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
+    await dlg.getByLabel('股數', { exact: true }).fill('1');
+    await dlg.getByLabel('成交價').fill('1000');
+    const snapsBefore = api.requests.filter((r) => r.startsWith('GET /api/snapshot')).length;
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect.poll(() => alerts).toEqual(['資料已被其他裝置更新']);
+    await expect.poll(() => api.requests.filter((r) => r.startsWith('GET /api/snapshot')).length).toBeGreaterThan(snapsBefore);
+    expect(writes).toHaveLength(1);
+    await expect(dlg).toBeVisible();
+    // 409 是預期中的回應，瀏覽器照樣會在 console 記一筆 —— 只放過這一個
+    errors.splice(0, errors.length, ...errors.filter((e) => !/status of 409/.test(e)));
+  });
+
+  test('唯讀（edit:false）：窄軌沒有 ＋', async ({ page }) => {
+    const data = structuredClone(designData);
+    data.snapshot.capabilities = { ...data.snapshot.capabilities!, edit: false };
+    await start(page, 'overview/all', DESKTOP, { data });
+    await expect(page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '設定' })).toBeVisible();
+    await expect(railRecord(page)).toHaveCount(0);
+  });
+});
+
+test.describe('手機', () => {
+  test('FAB → 記一筆（底部彈出、交易分頁）；點遮罩關閉、焦點回到 FAB', async ({ page }) => {
+    await start(page, 'overview/today', MOBILE);
+    const fab = page.locator('.m-fab');
+    await fab.click();
+    const dlg = recordDialog(page);
+    await expect(dlg).toBeVisible();
+    await expect(dlg).toHaveClass(/modal--sheet/);
+    await expect(dlg.getByRole('tab', { name: '交易' })).toHaveAttribute('aria-selected', 'true');
+    const box = (await dlg.boundingBox())!;
+    expect(Math.round(box.y + box.height)).toBe(MOBILE.height);
+    // 卡片內點擊不關；上方的遮罩點了關
+    await dlg.getByRole('heading', { name: '記一筆' }).click();
+    await expect(dlg).toBeVisible();
+    await page.mouse.click(195, 40);
+    await expect(dlg).toHaveCount(0);
+    await expect(fab).toBeFocused();
+  });
+
+  test('個股明細「賣出」→ 記一筆帶好賣出、代號與那一批', async ({ page }) => {
+    await start(page, 'invest/holdings', MOBILE);
+    await page.getByRole('button', { name: '2603 長榮 明細' }).click();
+    await page.getByRole('dialog', { name: '2603 長榮' }).getByRole('button', { name: '賣出' }).click();
+    const dlg = recordDialog(page);
+    await expect(dlg).toBeVisible();
+    await expect(dlg.getByRole('radio', { name: '賣出' })).toHaveAttribute('aria-checked', 'true');
+    await expect(dlg.getByRole('combobox', { name: '股票' })).toHaveValue('2603');
+    await expect(dlg.getByText(/批次 · 永豐/)).toBeVisible();
+    await expect(dlg.getByLabel('股數', { exact: true })).toBeFocused();
+    await dlg.getByRole('button', { name: '這批全賣' }).click();
+    await expect(dlg.getByLabel('股數', { exact: true })).toHaveValue('1,000');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes[0]!.body).toMatchObject({ side: 'sell', symbol: '2603', shares: 1000, lotId: DESIGN_IDS.lot.evergreen });
+  });
+
+  test('⋯「記一筆消費」開在消費分頁', async ({ page }) => {
+    await start(page, 'flow/ledger', MOBILE);
+    await page.getByRole('button', { name: '更多動作' }).click();
+    await page.getByRole('menuitem', { name: '記一筆消費' }).click();
+    const dlg = recordDialog(page);
+    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dlg.getByLabel('金額')).toBeFocused();
+  });
+
+  test('唯讀（edit:false）：沒有 FAB', async ({ page }) => {
+    const data = structuredClone(designData);
+    data.snapshot.capabilities = { ...data.snapshot.capabilities!, edit: false };
+    await start(page, 'overview/today', MOBILE, { data });
+    await expect(page.getByRole('navigation').first()).toBeVisible();
+    await expect(page.locator('.m-fab')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '記一筆' })).toHaveCount(0);
+  });
+
+  test('個股明細「加碼」→ 買進、帶好代號與現價；Esc 關閉後焦點回到那一列', async ({ page }) => {
+    await start(page, 'invest/holdings', MOBILE);
+    const row = page.getByRole('button', { name: '2603 長榮 明細' });
+    await row.click();
+    await page.getByRole('dialog', { name: '2603 長榮' }).getByRole('button', { name: '加碼' }).click();
+    const dlg = recordDialog(page);
+    await expect(dlg).toBeVisible();
+    await expect(dlg.getByRole('radio', { name: '買進' })).toHaveAttribute('aria-checked', 'true');
+    await expect(dlg.getByRole('combobox', { name: '股票' })).toHaveValue('2603');
+    await expect(dlg.getByLabel('成交價')).not.toHaveValue('');
+    await expect(dlg.getByLabel('股數', { exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    await expect(row).toBeFocused();
+    expect(writes).toEqual([]);
+  });
+
+  test('底部彈出：多批賣出內容很長時，操作列仍在畫面內、內容區自己捲', async ({ page }) => {
+    await start(page, 'overview/today', MOBILE);
+    await page.locator('.m-fab').click();
+    const dlg = recordDialog(page);
+    await dlg.getByRole('radio', { name: '賣出' }).click();
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
+    await dlg.getByRole('option', { name: /2330/ }).click();
+    await dlg.getByRole('button', { name: '全部賣出' }).click();
+    await dlg.getByRole('button', { name: /更多/ }).click();
+    const box = (await dlg.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    const saveBox = (await dlg.getByRole('button', { name: '儲存' }).boundingBox())!;
+    expect(saveBox.y + saveBox.height).toBeLessThanOrEqual(MOBILE.height);
+    // 最底下的備註捲得到、打得進去
+    const note = dlg.getByRole('tabpanel', { name: '交易' }).getByLabel('備註');
+    await note.scrollIntoViewIfNeeded();
+    await expect(note).toBeInViewport();
+    await note.fill('手機記的');
+    await expect(dlg.getByRole('button', { name: '儲存' })).toBeInViewport();
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes[0]!.body).toMatchObject({ side: 'sell', symbol: '2330', shares: 500, note: '手機記的' });
+  });
+});
+
+/**
+ * 舊版 TradeModal／ExpenseModal 的每一項功能都還在（位置換了，功能沒少）：
+ * 單批賣出、證交稅手填、實收撥入現金帳戶、備註、新代碼的名稱與市場、常用張數、
+ * 手動券商；消費的清單外分類、自由輸入對象、外幣、編輯。一律斷言送出去的內容。
+ */
+test.describe('舊功能都還在（桌機）', () => {
+  test('賣出單批：這批全賣、證交稅「修改」、實收撥入帳戶、備註；提示講出現金撥入', async ({ page }) => {
+    await start(page, 'invest/holdings', DESKTOP, {
+      overrides: {
+        'POST /api/trades': record((body) => ({
+          ...designData.snapshot,
+          tradeResult: {
+            trade: { symbol: body.symbol },
+            lotClosed: true,
+            stockRemoved: false,
+            lostDividends: 0,
+            cashDelta: 235_000,
+          },
+        })),
+      },
+    });
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    await dlg.getByRole('radio', { name: '賣出' }).click();
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2603');
+    await dlg.getByRole('option', { name: /2603/ }).click();
+    await expect(dlg.getByText(/批次 · 永豐/)).toBeVisible();
+    // 單批：不出現多批分配
+    await expect(dlg.getByText('從哪些批次賣出')).toHaveCount(0);
+    await dlg.getByRole('button', { name: '這批全賣' }).click();
+    await expect(dlg.getByLabel('股數', { exact: true })).toHaveValue('1,000');
+
+    const tax = dlg.getByLabel('證交稅', { exact: true });
+    await expect(tax).toHaveAttribute('readonly', '');
+    await dlg.getByRole('button', { name: '修改證交稅' }).click();
+    await expect(tax).toBeFocused();
+    await tax.fill('500');
+    await expect.poll(() => previews.at(-1)).toMatchObject({ side: 'sell', symbol: '2603', tax: 500, fee: null });
+
+    await dlg.getByRole('button', { name: /更多/ }).click();
+    await dlg.getByRole('radiogroup', { name: '實收撥入現金帳戶' }).getByRole('radio', { name: '永豐證券' }).click();
+    await dlg.getByRole('tabpanel', { name: '交易' }).getByLabel('備註').fill('停利出場');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes.map((w) => w.key)).toEqual(['POST /api/trades']);
+    expect(writes[0]!.body).toMatchObject({
+      side: 'sell',
+      symbol: '2603',
+      shares: 1000,
+      lotId: DESIGN_IDS.lot.evergreen,
+      fee: null,
+      tax: 500,
+      cashId: DESIGN_IDS.cash.sinopac,
+      note: '停利出場',
+      broker: '',
+    });
+    expect(writes[0]!.body).not.toHaveProperty('lotAllocations');
+    await expect(page.getByText(/有批次已全部賣出並移除。已將實收 235,000 撥入選定的現金帳戶/).first()).toBeVisible();
+  });
+
+  test('買進新代碼：名稱／市場、常用張數、手動券商都送出去', async ({ page }) => {
+    await start(page, 'overview/all', DESKTOP);
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    // 名稱／市場只在新代碼時出現
+    await expect(dlg.getByLabel('市場')).toHaveCount(0);
+    await dlg.getByRole('combobox', { name: '股票' }).fill('6488');
+    await expect(dlg.getByText('新代碼', { exact: true })).toBeVisible();
+    await dlg.getByLabel('名稱（新代碼才需要）').fill('環球晶');
+    await dlg.getByLabel('市場').selectOption('OTC');
+
+    await dlg.getByRole('button', { name: /更多/ }).click();
+    await dlg.getByRole('button', { name: '1 張', exact: true }).click();
+    await expect(dlg.getByLabel('股數', { exact: true })).toHaveValue('1,000');
+    await dlg.getByRole('button', { name: '+1 張', exact: true }).click();
+    await expect(dlg.getByLabel('股數', { exact: true })).toHaveValue('2,000');
+    await expect(dlg.getByText('2 張', { exact: true })).toBeVisible();
+    await dlg.getByLabel('成交價').fill('480');
+
+    await dlg.getByRole('radiogroup', { name: '券商' }).getByRole('radio', { name: '手動' }).click();
+    const manual = dlg.getByLabel('券商名稱');
+    await expect(manual).toBeFocused();
+    await manual.fill('元大');
+    await expect.poll(() => previews.at(-1)).toMatchObject({ side: 'buy', symbol: '6488', shares: 2000, price: 480 });
+    await expect(dlg.getByText('−961,368')).toBeVisible();
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes[0]!.body).toMatchObject({
+      side: 'buy',
+      symbol: '6488',
+      name: '環球晶',
+      market: 'OTC',
+      shares: 2000,
+      price: 480,
+      broker: '元大',
+      fee: null,
+      tax: null,
+      note: '',
+    });
+    expect(writes[0]!.body.cashId).toBeUndefined();
+  });
+
+  test('消費：「＋」清單外分類、自由輸入對象、外幣、千分位小數金額', async ({ page }) => {
+    await start(page, 'flow/ledger', DESKTOP);
+    await page.locator('.wb-main').getByRole('button', { name: '記一筆' }).first().click();
+    const dlg = recordDialog(page);
+    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
+    await dlg.getByLabel('金額').fill('1250.5');
+    await dlg.getByLabel('項目').click();
+    await expect(dlg.getByLabel('金額')).toHaveValue('1,250.5');
+    await dlg.getByLabel('項目').fill('貓砂');
+    await dlg.getByRole('button', { name: '其他分類' }).click();
+    const custom = dlg.getByRole('textbox', { name: '新分類名稱' });
+    await expect(custom).toBeFocused();
+    await custom.fill('寵物');
+    // 清單外分類時，清單裡沒有一顆是選中的
+    await expect(dlg.getByRole('radiogroup', { name: '分類' }).getByRole('radio', { checked: true })).toHaveCount(0);
+    await dlg.getByRole('textbox', { name: '其他對象' }).fill('動物醫院');
+    await dlg.getByLabel('幣別').selectOption('USD');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes).toEqual([
+      {
+        key: 'POST /api/expenses',
+        body: { date: '2026-09-22', title: '貓砂', category: '寵物', merchant: '動物醫院', currency: 'USD', amount: 1250.5, note: '' },
+      },
+    ]);
+  });
+
+  test('編輯消費：改幣別、清單外分類、備註都走 PUT', async ({ page }) => {
+    await start(page, 'flow/ledger', DESKTOP);
+    const lunch = page.locator('.fl-body .fl-row').filter({ has: page.locator('.t', { hasText: /^午餐$/ }) });
+    await lunch.hover();
+    await lunch.getByRole('button', { name: '編輯 午餐' }).click();
+    const edit = page.getByRole('dialog', { name: '編輯消費' });
+    await expect(edit.getByRole('radiogroup', { name: '分類' }).getByRole('radio', { name: '餐飲' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await edit.getByLabel('幣別').selectOption('JPY');
+    await edit.getByRole('button', { name: '其他分類' }).click();
+    await edit.getByRole('textbox', { name: '新分類名稱' }).fill('外食');
+    // 這筆有備註：「更多」一打開就是展開的，備註帶著原本的值
+    await expect(edit.getByRole('button', { name: /更多/ })).toHaveAttribute('aria-expanded', 'true');
+    await expect(edit.getByLabel('備註')).toHaveValue('台新 0021');
+    await edit.getByLabel('備註').fill('出差');
+    await edit.getByRole('button', { name: '儲存' }).click();
+    await expect(edit).toHaveCount(0);
+    const id = designData.expenses!.expenses.find((e) => e.title === '午餐')!.id;
+    expect(writes).toEqual([
+      {
+        key: `PUT /api/expenses/${id}`,
+        body: expect.objectContaining({ title: '午餐', currency: 'JPY', category: '外食', note: '出差', amount: 180 }),
+      },
+    ]);
+  });
+
+  test('確認框：點遮罩不關、Esc 取消（不送出）、焦點回到刪除鈕', async ({ page }) => {
+    await start(page, 'flow/ledger', DESKTOP, {
+      overrides: { 'DELETE /api/expenses/:id': record(() => ({ ok: true })) },
+    });
+    const lunch = page.locator('.fl-body .fl-row').filter({ has: page.locator('.t', { hasText: /^午餐$/ }) });
+    await lunch.hover();
+    const del = lunch.getByRole('button', { name: '刪除 午餐' });
+    await del.click();
+    const confirm = page.getByRole('alertdialog');
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole('button', { name: '確定刪除' })).toBeVisible();
+    await page.mouse.click(30, 450);
+    await expect(confirm).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(confirm).toHaveCount(0);
+    await expect(del).toBeFocused();
+    expect(writes).toEqual([]);
+  });
+
+  test('鍵盤與無障礙：分頁左右鍵、買賣別方向鍵；每個控制項都有名稱', async ({ page }) => {
+    await start(page, 'invest/holdings', DESKTOP);
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    const tradeTab = dlg.getByRole('tab', { name: '交易' });
+    await tradeTab.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(dlg.getByRole('tab', { name: '消費' })).toBeFocused();
+    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dlg.getByRole('tabpanel', { name: '消費' })).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(tradeTab).toHaveAttribute('aria-selected', 'true');
+
+    const buy = dlg.getByRole('radio', { name: '買進' });
+    await buy.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(dlg.getByRole('radio', { name: '賣出' })).toBeFocused();
+    await expect(dlg.getByRole('radio', { name: '賣出' })).toHaveAttribute('aria-checked', 'true');
+
+    // 最長的狀態：賣出多批 ＋ 更多展開；再看新代碼與消費分頁
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
+    await dlg.getByRole('option', { name: /2330/ }).click();
+    await expect(dlg.getByRole('combobox', { name: '股票' })).toHaveAccessibleDescription(/台積電.*現價 1,180/);
+    await dlg.getByRole('button', { name: /更多/ }).click();
+    const unnamed = /^\s*- (textbox|combobox|radio|radiogroup|button|tab|tablist|group|region|listbox|option)(?=\s*(:|\[|$))/m;
+    expect(await dlg.ariaSnapshot()).not.toMatch(unnamed);
+    await dlg.getByRole('radio', { name: '買進' }).click();
+    await dlg.getByRole('combobox', { name: '股票' }).fill('6488');
+    await expect(dlg.getByText('新代碼', { exact: true })).toBeVisible();
+    expect(await dlg.ariaSnapshot()).not.toMatch(unnamed);
+    await dlg.getByRole('tab', { name: '消費' }).click();
+    await dlg.getByRole('button', { name: '其他分類' }).click();
+    await dlg.getByRole('tabpanel', { name: '消費' }).getByRole('button', { name: /更多/ }).click();
+    expect(await dlg.ariaSnapshot()).not.toMatch(unnamed);
+  });
+});

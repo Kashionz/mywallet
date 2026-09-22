@@ -13,6 +13,8 @@ import { money, price, sheetLabel } from '../format';
 import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
+import Badge from './wb/Badge';
+import { Chips, Field } from './form';
 
 interface Props {
   connection?: Connection;
@@ -160,187 +162,186 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
             ? '指令送到那台電腦執行，先比對再套用，只處理勾選的項目。'
             : '先比對再套用，只處理勾選的項目。'
         }
-        maxWidth={720}
-        height={560}
+        maxWidth={620}
+        height={620}
+        className="mf-modal"
         onClose={onClose}
         footer={
           <>
             <span className="footer-note">只替換 {plan?.providerLabel ?? '該券商'} 的批次</span>
-            <span className="grow" />
             <Dialog.Close asChild>
-            <button className="btn" disabled={busy}>
-              取消
-            </button>
-          </Dialog.Close>
-            <button className="btn primary" onClick={apply} disabled={busy || total === 0}>
+              <button type="button" className="btn" disabled={busy}>
+                取消
+              </button>
+            </Dialog.Close>
+            <button type="button" className="btn primary" onClick={apply} disabled={busy || total === 0}>
               {busy ? '處理中…' : `套用 ${total} 檔`}
             </button>
           </>
         }
       >
-        <div className="field">
-          <div id="sync-provider-label" className="field-label">
-            來源券商
-          </div>
-          <div
-            className="seg-toggle"
-            style={{ width: '100%' }}
-            role="group"
-            aria-labelledby="sync-provider-label"
+        <div className="mf-stack">
+          <Field
+            label="來源券商"
+            kind="group"
+            hint={
+              <>
+                {providerNote ? `${providerNote}　·　` : ''}
+                同步只支援永豐。富邦、元大、國泰、凱基等批次靠手動維護，永遠不會被動到。
+              </>
+            }
           >
-            {PROVIDERS.map((p) => {
-              const st = connection?.providers?.[p.code];
-              const unavailable = st ? !st.sdk_installed : false;
-              return (
-                <button
-                  key={p.code}
-                  className={provider === p.code ? 'on' : ''}
-                  style={{ flex: 1, opacity: unavailable ? 0.45 : undefined }}
-                  disabled={busy || unavailable}
-                  aria-pressed={provider === p.code}
-                  title={unavailable ? `${p.label}：SDK 未安裝，無法同步` : st?.message}
-                  onClick={() => setProvider(p.code)}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="hint" style={{ marginTop: 6 }}>
-            {providerNote ? `${providerNote}　·　` : ''}
-            同步只支援永豐。富邦、元大、國泰、凱基等批次靠手動維護，永遠不會被動到。
-          </div>
-        </div>
-
-        {/* 遠端模式的兩件事一次講完：為什麼會等、以及為什麼不能刪。
-            擺在最上面而不是等使用者去找 —— 「勾不到移除」不解釋的話看起來像壞了。 */}
-        {remote && (
-          <div className="notice info">
-            券商憑證只在那台電腦上，所以這裡是<strong>下指令</strong>請它去查，
-            本機每 30 秒領一次，要等一下。<strong>遠端不能移除持倉</strong>
-            —— 移除是唯一會讓股數變少的路徑，只能在那台電腦上操作。
-          </div>
-        )}
-
-        {msg && <div className={`notice ${msg.kind}`}>{msg.text}</div>}
-
-        {plan?.needsTagging && plan.needsTagging.length > 0 && (
-          <div className="notice err">
-            {plan.needsTagging.join('、')} 有批次未指定券商，請先在編輯持股裡標上券商，否則會重複計算。
-          </div>
-        )}
-
-        {plan?.balance?.ok && typeof plan.balance.amount === 'number' && (
-          <div className="kv">
-            <span>該券商交割帳戶餘額</span>
-            <span>
-              {money(plan.balance.amount)} {plan.balance.currency}
-            </span>
-          </div>
-        )}
-
-        {plan && plan.items.length > 0 && (
-          <table className="table" style={{ marginTop: 14 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 30 }} />
-                <th>商品</th>
-                <th>狀態</th>
-                <th>這裡記的</th>
-                <th>券商回報</th>
-              </tr>
-            </thead>
-            <tbody>
-              {plan.items.map((it) => {
-                const actionable = it.action === 'add' || it.action === 'update';
-                // 遠端沒有移除路徑 —— 不給勾選框，也不假裝勾了會有事發生
-                const removable = it.action === 'local-only' && !remote;
-                const checked = removable ? toRemove.has(it.symbol) : selected.has(it.symbol);
-                const onChange = removable
-                  ? toggle(toRemove, setToRemove)
-                  : toggle(selected, setSelected);
-                return (
-                  <tr key={it.symbol}>
-                    <td>
-                      {(actionable || removable) && (
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => onChange(it.symbol)}
-                          aria-label={`${removable ? '移除' : '同步'} ${it.name}`}
-                          style={{ width: 15, height: 15 }}
-                        />
-                      )}
-                    </td>
-                    <td>
-                      <div className="sym">
-                        <span className="n">{it.name}</span>
-                        <span className="c">{it.symbol}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <span
-                        className={`tag${
-                          it.action === 'untagged' || removable ? ' warn' : ''
-                        }`}
-                        style={{ marginLeft: 0 }}
-                        title={ACTION[it.action].hint}
-                      >
-                        {ACTION[it.action].label}
-                      </span>
-                      {it.otherShares > 0 && (
-                        <div style={{ fontSize: 10, color: 'var(--ink-3)', marginTop: 2 }}>
-                          別家 {it.otherShares.toLocaleString('zh-TW')} 股
-                        </div>
-                      )}
-                      {removable && (
-                        <div style={{ fontSize: 10, color: 'var(--ink-3)', marginTop: 2 }}>
-                          勾選＝刪除這家的批次
-                          {it.removesStock ? '，整檔會一併移除' : ''}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      {it.local ? (
-                        <>
-                          {sheetLabel(it.local.shares)}
-                          <div style={{ fontSize: 10.5, color: 'var(--ink-3)' }}>
-                            {price(it.local.avgCost)}
-                          </div>
-                        </>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                    <td>
-                      {it.broker ? (
-                        <>
-                          {sheetLabel(it.broker.shares)}
-                          <div style={{ fontSize: 10.5, color: 'var(--ink-3)' }}>
-                            {price(it.broker.avgCost)}
-                          </div>
-                        </>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                  </tr>
-                );
+            <Chips<AccountProvider>
+              options={PROVIDERS.map((p) => {
+                const st = connection?.providers?.[p.code];
+                const unavailable = st ? !st.sdk_installed : false;
+                return {
+                  value: p.code,
+                  label: p.label,
+                  disabled: unavailable,
+                  title: unavailable ? `${p.label}：SDK 未安裝，無法同步` : st?.message,
+                };
               })}
-            </tbody>
-          </table>
-        )}
-
-        {plan?.items.some((i) => typeof i.dividends === 'number') && (
-          <label className="check" style={{ marginTop: 14 }}>
-            <input
-              type="checkbox"
-              checked={importDividends}
-              onChange={(e) => setImportDividends(e.target.checked)}
+              value={provider}
+              disabled={busy}
+              onChange={(v) => {
+                if (v) setProvider(v);
+              }}
             />
-            一併匯入券商的除息金額（會覆蓋手動填的股利）
-          </label>
-        )}
+          </Field>
+
+          {/* 遠端模式的兩件事一次講完：為什麼會等、以及為什麼不能刪。
+              擺在最上面而不是等使用者去找 —— 「勾不到移除」不解釋的話看起來像壞了。 */}
+          {remote && (
+            <div className="notice info">
+              券商憑證只在那台電腦上，所以這裡是<strong>下指令</strong>請它去查，
+              本機每 30 秒領一次，要等一下。<strong>遠端不能移除持倉</strong>
+              —— 移除是唯一會讓股數變少的路徑，只能在那台電腦上操作。
+            </div>
+          )}
+
+          {msg && (
+            <div className={`notice ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
+              {msg.text}
+            </div>
+          )}
+
+          {plan?.needsTagging && plan.needsTagging.length > 0 && (
+            <div className="notice err">
+              {plan.needsTagging.join('、')} 有批次未指定券商，請先在編輯持股裡標上券商，否則會重複計算。
+            </div>
+          )}
+
+          {plan?.balance?.ok && typeof plan.balance.amount === 'number' && (
+            <dl className="mf-facts">
+              <div>
+                <dt>該券商交割帳戶餘額</dt>
+                <dd>
+                  <span className="num">{money(plan.balance.amount)}</span> {plan.balance.currency}
+                </dd>
+              </div>
+            </dl>
+          )}
+
+          {plan && plan.items.length > 0 && (
+            <table className="mf-table">
+              <thead>
+                <tr>
+                  <th className="mf-table-check">
+                    <span className="visually-hidden">勾選</span>
+                  </th>
+                  <th>商品</th>
+                  <th>狀態</th>
+                  <th className="r">這裡記的</th>
+                  <th className="r">券商回報</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plan.items.map((it) => {
+                  const actionable = it.action === 'add' || it.action === 'update';
+                  // 遠端沒有移除路徑 —— 不給勾選框，也不假裝勾了會有事發生
+                  const removable = it.action === 'local-only' && !remote;
+                  const checked = removable ? toRemove.has(it.symbol) : selected.has(it.symbol);
+                  const onChange = removable
+                    ? toggle(toRemove, setToRemove)
+                    : toggle(selected, setSelected);
+                  return (
+                    <tr key={it.symbol} className={removable && checked ? 'is-removing' : undefined}>
+                      <td className="mf-table-check">
+                        {(actionable || removable) && (
+                          <input
+                            type="checkbox"
+                            className="mf-checkbox"
+                            checked={checked}
+                            onChange={() => onChange(it.symbol)}
+                            aria-label={`${removable ? '移除' : '同步'} ${it.name}`}
+                          />
+                        )}
+                      </td>
+                      <td>
+                        <div className="mf-sym">
+                          <span className="c">{it.symbol}</span>
+                          <span className="n">{it.name}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <Badge
+                          tone={it.action === 'untagged' || removable ? 'warn' : 'neutral'}
+                          title={ACTION[it.action].hint}
+                        >
+                          {ACTION[it.action].label}
+                        </Badge>
+                        {it.otherShares > 0 && (
+                          <div className="mf-table-sub">
+                            別家 <span className="num">{it.otherShares.toLocaleString('zh-TW')}</span> 股
+                          </div>
+                        )}
+                        {removable && (
+                          <div className="mf-table-sub">
+                            勾選＝刪除這家的批次
+                            {it.removesStock ? '，整檔會一併移除' : ''}
+                          </div>
+                        )}
+                      </td>
+                      <td className="r num">
+                        {it.local ? (
+                          <>
+                            {sheetLabel(it.local.shares)}
+                            <div className="mf-table-sub">{price(it.local.avgCost)}</div>
+                          </>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="r num">
+                        {it.broker ? (
+                          <>
+                            {sheetLabel(it.broker.shares)}
+                            <div className="mf-table-sub">{price(it.broker.avgCost)}</div>
+                          </>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+
+          {plan?.items.some((i) => typeof i.dividends === 'number') && (
+            <label className="mf-check">
+              <input
+                type="checkbox"
+                className="mf-checkbox"
+                checked={importDividends}
+                onChange={(e) => setImportDividends(e.target.checked)}
+              />
+              <span>一併匯入券商的除息金額（會覆蓋手動填的股利）</span>
+            </label>
+          )}
+        </div>
       </Modal>
 
       {confirming && (

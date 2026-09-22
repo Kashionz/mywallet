@@ -177,7 +177,7 @@ test.describe('桌機 1440×900', () => {
     await page.getByRole('menuitem', { name: '記一筆還款 · 信用卡' }).click();
     const dialog = page.getByRole('dialog', { name: '記一筆還款' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel(/實付金額/)).toHaveValue('28457');
+    await expect(dialog.getByLabel(/實付金額/)).toHaveValue('28,457');
     await page.keyboard.press('Escape');
 
     await hero(page).getByRole('button', { name: '更多動作' }).click();

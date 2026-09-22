@@ -204,8 +204,11 @@ const GROUP_LEDGERS: Readonly<Record<Group, readonly LedgerId[]>> = {
 
 /** 開著的 modal 需要哪本帳（分類清單、要找的那筆待領、存檔後要刷新的列表） */
 const MODAL_LEDGERS: Readonly<Record<string, readonly LedgerId[]>> = {
-  trade: ['trades'],
+  // 記一筆：交易存完要刷新交易紀錄；消費分頁要分類清單與常用對象
   record: ['trades', 'expenses'],
+  // 沒帶 row 的舊寫法會開成記一筆（兩個分頁都在），消費分頁要分類清單。
+  // 反過來不用：交易分頁不讀交易紀錄，存完 reload() 不看它載入了沒
+  trade: ['trades', 'expenses'],
   expense: ['expenses'],
   expenseCategories: ['expenses'],
   incomeRule: ['incomes'],

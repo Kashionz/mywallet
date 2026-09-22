@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api } from '../../../api';
 import Modal from '../../../components/Modal';
+import { TextInput } from '../../../components/form';
+import { FormError } from '../../../components/modals/parts';
 import type { Ledger } from '../../../hooks/useLedger';
 import type { ExpensesResponse } from '../../../types';
 
@@ -16,8 +18,11 @@ interface Props {
  *
  * 刪除在視窗裡就地確認，不走共用的確認框 —— 那會把這個視窗換掉，刪一個
  * 就得重開一次。只動「新增時的選項」，既有紀錄的分類不會被改寫。
+ *
+ * 440px：目前的分類（藥丸 ＋ ×）→ 就地確認 → 新增分類（輸入框 ＋ 新增）。操作列只有「完成」。
  */
 export default function CategoriesModal({ expenses, onClose }: Props) {
+  const listId = `catm-${useId().replace(/:/g, '')}`;
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -69,74 +74,98 @@ export default function CategoriesModal({ expenses, onClose }: Props) {
     <Modal
       title="管理分類"
       description="新增常用的消費分類，或移除不需要的選項；既有紀錄的分類不會被改寫。"
-      maxWidth={460}
+      maxWidth={440}
+      className="mf-modal"
       onClose={onClose}
       footer={
-        <>
-          <span className="grow" />
-          <Dialog.Close asChild>
-            <button type="button" className="btn primary">
-              完成
-            </button>
-          </Dialog.Close>
-        </>
+        <Dialog.Close asChild>
+          <button type="button" className="btn primary">
+            完成
+          </button>
+        </Dialog.Close>
       }
     >
-      {error && <div className="notice err">{error}</div>}
-      <div className="fl-catm-chips" aria-label="消費分類">
-        {categories.length === 0 && <span className="fl-catm-empty">目前沒有分類，可以在下面新增。</span>}
-        {categories.map((c) => (
-          <span key={c} className="fl-catm-chip" data-pending={pending === c || undefined}>
-            {c}
-            <button
-              type="button"
-              aria-label={`刪除分類 ${c}`}
-              disabled={busy}
-              onClick={() => setPending(pending === c ? null : c)}
-            >
-              ×
-            </button>
-          </span>
-        ))}
-      </div>
-
-      {pending && (
-        <div className="fl-catm-confirm" role="alert">
-          <span className="t">
-            刪除「{pending}」？
-            {n > 0 ? (
-              <>
-                仍有 <span className="num">{n}</span> 筆紀錄使用這個分類，那些紀錄不會變更，只是之後新增時不再出現這個選項。
-              </>
-            ) : (
-              '目前沒有紀錄使用這個分類。'
-            )}
-          </span>
-          <span className="a">
-            <button type="button" className="pill sm" disabled={busy} onClick={() => setPending(null)}>
-              取消
-            </button>
-            <button type="button" className="pill sm danger" disabled={busy} onClick={() => void remove(pending)}>
-              刪除
-            </button>
-          </span>
+      <div className="rec-form">
+        <div className="fm-field">
+          <div className="fm-label-row">
+            <span id={listId} className="fm-label">
+              目前的分類
+            </span>
+            <span className="fm-aside">
+              <span className="num">{categories.length}</span> 個
+            </span>
+          </div>
+          <div className="mf-tags" role="list" aria-labelledby={listId}>
+            {categories.length === 0 && <span className="mf-tags-empty">目前沒有分類，可以在下面新增。</span>}
+            {categories.map((c) => (
+              <span key={c} role="listitem" className="mf-tag" data-pending={pending === c || undefined}>
+                {c}
+                <button
+                  type="button"
+                  aria-label={`刪除分類 ${c}`}
+                  title={`刪除分類 ${c}`}
+                  disabled={busy}
+                  onClick={() => setPending(pending === c ? null : c)}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 7l10 10M17 7L7 17" />
+                  </svg>
+                </button>
+              </span>
+            ))}
+          </div>
         </div>
-      )}
 
-      <div className="fl-catm-add">
-        <input
-          aria-label="新分類名稱"
-          value={name}
-          maxLength={30}
-          placeholder="例如：攝影器材"
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') add();
-          }}
-        />
-        <button type="button" className="pill primary" disabled={!name.trim() || busy} onClick={add}>
-          {busy ? '處理中…' : '新增'}
-        </button>
+        {pending && (
+          <div className="mf-inline-confirm" role="alert">
+            <span className="t">
+              刪除「{pending}」？
+              {n > 0 ? (
+                <>
+                  仍有 <span className="num">{n}</span> 筆紀錄使用這個分類，那些紀錄不會變更，只是之後新增時不再出現這個選項。
+                </>
+              ) : (
+                '目前沒有紀錄使用這個分類。'
+              )}
+            </span>
+            <span className="a">
+              <button type="button" className="pill sm" disabled={busy} onClick={() => setPending(null)}>
+                取消
+              </button>
+              <button type="button" className="pill sm mf-danger-fill" disabled={busy} onClick={() => void remove(pending)}>
+                刪除
+              </button>
+            </span>
+          </div>
+        )}
+
+        <div className="fm-field">
+          <div className="fm-label-row">
+            <label className="fm-label" htmlFor={`${listId}-new`}>
+              新增分類
+            </label>
+          </div>
+          <div className="mf-add-row">
+            <TextInput
+              id={`${listId}-new`}
+              value={name}
+              maxLength={30}
+              placeholder="例如：攝影器材"
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  add();
+                }
+              }}
+            />
+            <button type="button" className="pill primary" disabled={!name.trim() || busy} onClick={add}>
+              {busy ? '處理中…' : '新增'}
+            </button>
+          </div>
+        </div>
+
+        <FormError>{error}</FormError>
       </div>
     </Modal>
   );

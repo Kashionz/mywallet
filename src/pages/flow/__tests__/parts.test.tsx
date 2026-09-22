@@ -109,7 +109,7 @@ describe('管理分類', () => {
     const user = userEvent.setup();
     const expenses = setup();
     expect(screen.getByRole('button', { name: '刪除分類 餐飲' })).toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: '新分類名稱' }), '攝影器材{Enter}');
+    await user.type(screen.getByRole('textbox', { name: '新增分類' }), '攝影器材{Enter}');
     await waitFor(() => expect(api.createExpenseCategory).toHaveBeenCalledWith('攝影器材'));
     await waitFor(() => expect(expenses.reload).toHaveBeenCalled());
     expect(expenses.setNotice).toHaveBeenCalledWith('已新增分類「攝影器材」。');
@@ -118,7 +118,7 @@ describe('管理分類', () => {
   it('重複的名稱直接擋下', async () => {
     const user = userEvent.setup();
     setup();
-    await user.type(screen.getByRole('textbox', { name: '新分類名稱' }), '餐飲');
+    await user.type(screen.getByRole('textbox', { name: '新增分類' }), '餐飲');
     await user.click(screen.getByRole('button', { name: '新增' }));
     expect(screen.getByText('已經有「餐飲」這個分類。')).toBeInTheDocument();
     expect(api.createExpenseCategory).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ describe('管理分類', () => {
     const user = userEvent.setup();
     const expenses = ledger<ExpensesResponse>({ ...designData.expenses!, categories: ['Netflix'] });
     render(<CategoriesModal expenses={expenses} onClose={vi.fn()} />);
-    await user.type(screen.getByRole('textbox', { name: '新分類名稱' }), 'netflix{Enter}');
+    await user.type(screen.getByRole('textbox', { name: '新增分類' }), 'netflix{Enter}');
     expect(screen.getByText('已經有「Netflix」這個分類。')).toBeInTheDocument();
     expect(api.createExpenseCategory).not.toHaveBeenCalled();
   });

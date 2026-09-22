@@ -144,7 +144,8 @@ test.describe('桌機 收支 › 流水', () => {
     const lunch = ledgerRows(page).filter({ has: page.locator('.t', { hasText: /^午餐$/ }) });
     await lunch.hover();
     await lunch.getByRole('button', { name: '編輯 午餐' }).click();
-    await expect(page.getByRole('dialog', { name: '編輯支出' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '編輯消費' })).toBeVisible();
+    await expect(page.getByRole('dialog').getByLabel('項目')).toHaveValue('午餐');
     await page.getByRole('dialog').getByRole('button', { name: '關閉' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -170,7 +171,7 @@ test.describe('桌機 收支 › 流水', () => {
     await page.getByRole('button', { name: '管理分類' }).click();
     const dialog = page.getByRole('dialog', { name: '管理分類' });
     await expect(dialog.getByRole('button', { name: '刪除分類 餐飲' })).toBeVisible();
-    await dialog.getByRole('textbox', { name: '新分類名稱' }).fill('攝影器材');
+    await dialog.getByRole('textbox', { name: '新增分類' }).fill('攝影器材');
     await dialog.getByRole('button', { name: '新增' }).click();
     await expect.poll(() => writes).toEqual(['POST /api/expense-categories']);
 
@@ -183,7 +184,8 @@ test.describe('桌機 收支 › 流水', () => {
   test('記一筆與 ⋯：消費視窗、新增固定收入', async ({ page }) => {
     await start(page, 'flow/ledger', DESKTOP);
     await page.getByRole('button', { name: '記一筆' }).last().click();
-    await expect(page.getByRole('dialog', { name: '新增支出' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '記一筆' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('dialog').getByRole('button', { name: '關閉' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await page.getByRole('button', { name: '更多動作' }).click();
@@ -299,7 +301,8 @@ test.describe('手機 收支', () => {
     await page.getByRole('button', { name: '更多動作' }).click();
     await expect(page.getByRole('menuitem')).toHaveText(['記一筆消費', '新增固定收入', '新增固定支出', '管理分類']);
     await page.getByRole('menuitem', { name: '記一筆消費' }).click();
-    await expect(page.getByRole('dialog', { name: '新增支出' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '記一筆' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('固定：列、表尾、關開關先確認', async ({ page }) => {

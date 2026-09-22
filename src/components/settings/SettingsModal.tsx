@@ -1,0 +1,502 @@
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import * as Dialog from 'radix-ui/dialog';
+import { api } from '../../api';
+import type { ProviderMode, ProviderName, Snapshot, StatusResponse } from '../../types';
+import type { SettingsView } from '../../pages/types';
+import { intervalLabel, money } from '../../format';
+import {
+  THEMES,
+  TREND_PALETTES,
+  applyTheme,
+  applyTrendPalette,
+  loadTheme,
+  loadTrendPalette,
+  saveTheme,
+  saveTrendPalette,
+  type TrendPalette,
+} from '../../theme';
+import { DENSITIES, applyDensity, loadDensity, saveDensity, type Density } from '../../density';
+import { getAutostart, setAutostart } from '../../tauri';
+import { useIsMobile } from '../../hooks/useMediaQuery';
+import Modal from '../Modal';
+import DataExportPanel from '../DataExportPanel';
+import { FormSegmented, cx } from '../form';
+import ConnectionView, { type Credentials } from './ConnectionView';
+import UpdatesView from './UpdatesView';
+import CloudView from './CloudView';
+import { DrillRow, List, Notice, Section, type Msg } from './parts';
+import { PROVIDERS, TAX_TEXT, cloudSummary, discountLabel, providerStatusText } from './settingsText';
+
+interface Props {
+  onClose: () => void;
+  /** 改了會影響 snapshot 的設定（行情來源、登入、更新間隔）之後重拉 */
+  onChanged: () => void;
+  /**
+   * 桌面版才有券商／更新間隔／雲端 agent 設定。
+   * 瀏覽器版（遠端）只留外觀、費率與資料匯出，否則設定鈕被藏起來、外觀也進不去。
+   */
+  showBrokerSettings?: boolean;
+  snapshot: Snapshot | null;
+  /** 直接開在某個鑽入頁（「尚未連上行情」橫幅的前往設定 → 券商連線） */
+  initialView?: SettingsView;
+}
+
+type DrillView = Exclude<SettingsView, 'main'>;
+
+/** 鑽入頁的標題；`local` = 只有桌面版（直連本機後端）才有 */
+const VIEWS: Record<DrillView, { title: string; local: boolean }> = {
+  connection: { title: '券商連線', local: true },
+  updates: { title: '更新與背景', local: true },
+  cloud: { title: '雲端同步', local: true },
+  export: { title: '資料匯出', local: false },
+};
+
+/** 主畫面上可以按的列 → 它鑽進哪一頁。返回時焦點回到按下去的那一列 */
+type RowKey = ProviderName | 'interval' | 'cloud' | 'export';
+const ROW_VIEW: Record<RowKey, DrillView> = {
+  sinopac: 'connection',
+  fubon: 'connection',
+  interval: 'updates',
+  cloud: 'cloud',
+  export: 'export',
+};
+
+const EMPTY_CREDS: Credentials = {
+  accountId: '',
+  password: '',
+  certPath: '',
+  certPassword: '',
+  apiKey: '',
+  secretKey: '',
+  simulation: false,
+  save: true,
+};
+
+/**
+ * 一按就送的設定（更新間隔、行情來源）：依序送、只算最後一次。
+ *
+ * 那兩排 segmented 是 radiogroup，方向鍵移動就等於選取 —— 鍵盤從「15 分鐘」按到
+ * 「1 小時」會連選三次。舊寫法是「送出中就停用整排」，停用會把焦點從剛按的那顆
+ * 踢到 body；改成排隊，還沒輪到就已經被更新的選擇蓋掉的那幾次直接不送。
+ */
+function useLatest() {
+  const seq = useRef(0);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  return useCallback((task: (isLatest: () => boolean) => Promise<void>) => {
+    const mine = ++seq.current;
+    const isLatest = () => mine === seq.current;
+    chain.current = chain.current.then(() => (isLatest() ? task(isLatest) : undefined)).catch(() => undefined);
+  }, []);
+}
+
+const FOOT_NOTE: Partial<Record<SettingsView, string>> = {
+  main: '變更已即時生效',
+  updates: '變更已即時生效',
+  export: '匯出只會在此裝置產生檔案，不會修改任何資料',
+};
+
+/**
+ * 設定（設計稿「Modal 2 — 設定」，桌機 620px）。
+ *
+ * 主畫面照設計稿：主題色系（六個色圓）→ 漲跌色 → 表格密度 → 行情與帳務（兩家券商 ＋
+ * 更新間隔）→ 費率（三張唯讀小卡）→ 資料（雲端同步、資料匯出）。設計稿沒畫的舊設定
+ * 從列鑽進去（標題左邊 ‹ 返回）：券商連線、更新與背景、雲端同步、資料匯出。
+ *
+ * **所有設定一按就生效**（主題、漲跌色、密度寫 localStorage；間隔、行情來源打後端），
+ * 所以操作列只有一顆「完成」—— 設計稿的「關閉＋儲存」會讓人以為還有東西沒存。
+ *
+ * 瀏覽器版（`showBrokerSettings = false`）沒有本機後端的 /api/status，行情與帳務、
+ * 雲端同步、更新與背景都不出現，也不去問。
+ */
+export default function SettingsModal({
+  onClose,
+  onChanged,
+  showBrokerSettings = true,
+  snapshot,
+  initialView = 'main',
+}: Props) {
+  const isMobile = useIsMobile();
+  const allowed = (v: SettingsView) => v === 'main' || !VIEWS[v].local || showBrokerSettings;
+  const [view, setView] = useState<SettingsView>(() => (allowed(initialView) ? initialView : 'main'));
+  // 返回主畫面時焦點回到哪一列（深連結直接開在鑽入頁時，就是那一頁對應的列）
+  const [origin, setOrigin] = useState<RowKey>(() =>
+    initialView === 'updates' ? 'interval' : initialView === 'cloud' || initialView === 'export' ? initialView : 'sinopac',
+  );
+  const focusNext = useRef<'back' | RowKey | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  const [status, setStatus] = useState<StatusResponse | null>(null);
+  const [tab, setTab] = useState<ProviderName>('sinopac');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [theme, setTheme] = useState(loadTheme);
+  const [trend, setTrend] = useState<TrendPalette>(loadTrendPalette);
+  const [density, setDensity] = useState<Density>(loadDensity);
+  const [interval, setIntervalSeconds] = useState<number | null>(null);
+  // 行情來源按下去就換，不等 status 重讀回來（送出中不停用那排鈕，見 useLatest）
+  const [pendingMode, setPendingMode] = useState<ProviderMode | null>(null);
+  const [autostart, setAutostartState] = useState<boolean | null>(null);
+  const [creds, setCreds] = useState<Credentials>(EMPTY_CREDS);
+  const onCreds = useCallback((patch: Partial<Credentials>) => setCreds((cur) => ({ ...cur, ...patch })), []);
+
+  const reload = async () => {
+    try {
+      const s = await api.status();
+      setStatus(s);
+      setCreds((cur) => ({
+        ...cur,
+        accountId: s.settings.fubon.accountId,
+        certPath: s.settings.fubon.certPath,
+        simulation: s.settings.sinopac.simulation,
+      }));
+      setIntervalSeconds(s.settings.refreshSeconds);
+    } catch (e) {
+      setMsg({ kind: 'err', text: e instanceof Error ? e.message : '讀取狀態失敗' });
+    }
+  };
+
+  useEffect(() => {
+    // 瀏覽器版沒有本機的 status／autostart，不必問
+    if (!showBrokerSettings) return;
+    void reload();
+    void getAutostart().then(setAutostartState);
+    // reload 只讀 setter，掛載時跑一次就好
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showBrokerSettings]);
+
+  // 換頁之後：捲回頂端；鑽進去焦點放在 ‹，返回時回到剛剛按的那一列
+  useEffect(() => {
+    const target = focusNext.current;
+    focusNext.current = null;
+    const body = rootRef.current?.closest('.modal-body');
+    if (body) body.scrollTop = 0;
+    if (!target) return;
+    const dialog = rootRef.current?.closest('[role="dialog"]');
+    const el =
+      target === 'back'
+        ? dialog?.querySelector<HTMLElement>('.modal-back')
+        : dialog?.querySelector<HTMLElement>(`[data-st-row="${target}"]`);
+    el?.focus();
+  }, [view]);
+
+  const drill = (row: RowKey) => {
+    if (row === 'sinopac' || row === 'fubon') setTab(row);
+    setOrigin(row);
+    setMsg(null);
+    focusNext.current = 'back';
+    setView(ROW_VIEW[row]);
+  };
+
+  const back = () => {
+    setMsg(null);
+    focusNext.current = origin;
+    setView('main');
+  };
+
+  const pickTheme = (id: string) => {
+    setTheme(id);
+    applyTheme(id);
+    saveTheme(id);
+  };
+
+  const pickTrend = (id: TrendPalette) => {
+    setTrend(id);
+    applyTrendPalette(id);
+    saveTrendPalette(id);
+  };
+
+  const pickDensity = (id: Density) => {
+    setDensity(id);
+    applyDensity(id);
+    saveDensity(id);
+  };
+
+  const toggleAutostart = async (next: boolean) => {
+    const result = await setAutostart(next);
+    if (result === null) {
+      setMsg({ kind: 'err', text: '瀏覽器模式無法設定開機啟動' });
+      return;
+    }
+    setAutostartState(result);
+    setMsg({ kind: 'ok', text: result ? '已設定開機時自動啟動' : '已取消開機自動啟動' });
+  };
+
+  const runInterval = useLatest();
+  const pickInterval = (seconds: number) => {
+    setIntervalSeconds(seconds);
+    runInterval(async (isLatest) => {
+      try {
+        await api.setRefreshSeconds(seconds);
+        if (!isLatest()) return;
+        await reload();
+        onChanged();
+        setMsg({ kind: 'ok', text: `自動更新間隔已改為每 ${intervalLabel(seconds)}` });
+      } catch (e) {
+        if (!isLatest()) return;
+        setMsg({ kind: 'err', text: e instanceof Error ? e.message : '設定失敗' });
+        await reload();
+      }
+    });
+  };
+
+  const runMode = useLatest();
+  const changeMode = (next: ProviderMode) => {
+    setPendingMode(next);
+    runMode(async (isLatest) => {
+      try {
+        await api.setProvider(next);
+        if (!isLatest()) return;
+        await reload();
+        onChanged();
+      } catch (e) {
+        if (isLatest()) setMsg({ kind: 'err', text: e instanceof Error ? e.message : '切換失敗' });
+      } finally {
+        if (isLatest()) setPendingMode(null);
+      }
+    });
+  };
+
+  const doLogin = async () => {
+    if (busy) return;
+    setBusy(true);
+    setMsg({ kind: 'info', text: '連線中，可能需要幾秒…' });
+    try {
+      const r =
+        tab === 'fubon'
+          ? await api.loginFubon({
+              accountId: creds.accountId,
+              password: creds.password || undefined,
+              certPath: creds.certPath,
+              certPassword: creds.certPassword,
+              save: creds.save,
+            })
+          : await api.loginSinopac({
+              apiKey: creds.apiKey || undefined,
+              secretKey: creds.secretKey || undefined,
+              simulation: creds.simulation,
+              save: creds.save,
+            });
+      setMsg({ kind: r.ok ? 'ok' : 'err', text: r.message });
+      setCreds((cur) => ({ ...cur, password: '', secretKey: '' }));
+      await reload();
+      onChanged();
+    } catch (e) {
+      setMsg({ kind: 'err', text: e instanceof Error ? e.message : '登入失敗' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doLogout = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api.logoutProvider(tab);
+      await reload();
+      onChanged();
+      setMsg({ kind: 'info', text: '已登出' });
+    } catch (e) {
+      setMsg({ kind: 'err', text: e instanceof Error ? e.message : '登出失敗' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // 主畫面的券商列：status 還沒回來前先用 snapshot 帶的連線狀態，不要一開就一片「讀取中」
+  const conn = status ?? snapshot?.connection ?? null;
+  const mode: ProviderMode = pendingMode ?? conn?.provider ?? 'auto';
+  const shownInterval = interval ?? snapshot?.refreshSeconds ?? null;
+  const fees = snapshot?.fees;
+  const cloud = cloudSummary(status?.cloud);
+
+  const done = (
+    <Dialog.Close asChild>
+      <button type="button" className="btn primary">
+        完成
+      </button>
+    </Dialog.Close>
+  );
+
+  const note = FOOT_NOTE[view];
+  let footer: ReactNode = (
+    <>
+      {note && <span className="footer-note">{note}</span>}
+      {done}
+    </>
+  );
+  if (view === 'connection') {
+    const current = status?.providers[tab];
+    footer = (
+      <>
+        <button type="button" className="btn danger" onClick={() => void doLogout()} disabled={!current?.logged_in}>
+          登出
+        </button>
+        <span className="grow" />
+        <button type="button" className="btn primary" onClick={() => void doLogin()} aria-disabled={busy || undefined}>
+          {busy ? '連線中…' : '登入 / 重新連線'}
+        </button>
+      </>
+    );
+  }
+
+  const main = (
+    <div className="st-main">
+      <Section label="主題色系">
+        {(id) => (
+          <div className="st-swatches" role="group" aria-labelledby={id}>
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className="st-swatch"
+                style={{ '--sw': t.swatch } as CSSProperties}
+                aria-pressed={theme === t.id}
+                aria-label={t.label}
+                title={t.label}
+                onClick={() => pickTheme(t.id)}
+              />
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section label="漲跌色">
+        {(id) => (
+          <FormSegmented
+            aria-labelledby={id}
+            options={TREND_PALETTES.map((p) => ({ value: p.id, label: p.label, sub: p.hint }))}
+            value={trend}
+            onChange={pickTrend}
+            className="st-seg"
+          />
+        )}
+      </Section>
+
+      {/* 表格密度只管桌機表格的列高；手機列高固定（density.ts），那裡不給這個選項 */}
+      {!isMobile && (
+        <Section label="表格密度">
+          {(id) => (
+            <FormSegmented
+              aria-labelledby={id}
+              options={DENSITIES.map((d) => ({ value: d.id, label: d.label }))}
+              value={density}
+              onChange={pickDensity}
+              className="st-seg"
+            />
+          )}
+        </Section>
+      )}
+
+      {showBrokerSettings && (
+        <Section label="行情與帳務">
+          {(id) => (
+            <List labelledBy={id}>
+              {PROVIDERS.map((p) => {
+                const st = conn?.providers?.[p.code];
+                return (
+                  <DrillRow
+                    key={p.code}
+                    rowKey={p.code}
+                    name={p.name}
+                    dot={st?.logged_in ? 'live' : 'off'}
+                    status={providerStatusText(st, p.code, mode, isMobile)}
+                    onClick={() => drill(p.code)}
+                  />
+                );
+              })}
+              <DrillRow
+                rowKey="interval"
+                name="更新間隔"
+                muted
+                value={shownInterval ? intervalLabel(shownInterval) : '—'}
+                onClick={() => drill('interval')}
+              />
+            </List>
+          )}
+        </Section>
+      )}
+
+      <Section label="費率">
+        {(id) => (
+          <>
+            <div className="st-fees" role="group" aria-labelledby={id}>
+              <div className="st-fee">
+                <span className="st-fee-label">手續費折扣</span>
+                <span className="st-fee-value">{discountLabel(fees?.discount)}</span>
+              </div>
+              <div className="st-fee">
+                <span className="st-fee-label">最低手續費</span>
+                <span className="st-fee-value">{fees ? money(fees.minFee) : '—'}</span>
+              </div>
+              <div className="st-fee">
+                <span className="st-fee-label">證交稅</span>
+                <span className="st-fee-value">
+                  {TAX_TEXT.stock}
+                  <span className="st-fee-cap">{TAX_TEXT.etf}</span>
+                </span>
+              </div>
+            </div>
+            <p className="st-note">費率由本機 config.ini 的 [fees] 段設定，這裡只顯示。</p>
+          </>
+        )}
+      </Section>
+
+      <Section label="資料">
+        {(id) => (
+          <List labelledBy={id}>
+            {showBrokerSettings && (
+              <DrillRow
+                rowKey="cloud"
+                name="雲端同步"
+                muted
+                status={status ? cloud.text : null}
+                statusTone={cloud.tone === 'err' ? 'err' : cloud.tone === 'warn' ? 'warn' : undefined}
+                onClick={() => drill('cloud')}
+              />
+            )}
+            <DrillRow rowKey="export" name="資料匯出" muted onClick={() => drill('export')} />
+          </List>
+        )}
+      </Section>
+    </div>
+  );
+
+  let body: ReactNode = main;
+  if (view === 'connection') {
+    body = (
+      <ConnectionView status={status} mode={mode} tab={tab} onTab={setTab} onMode={(m) => void changeMode(m)} creds={creds} onCreds={onCreds} />
+    );
+  } else if (view === 'updates') {
+    body = (
+      <UpdatesView
+        // 用跟主畫面那列同一個值：status 還沒回來（或讀不到）時照 snapshot 的間隔，
+        // 不然整排會是停用又沒有選中的狀態，連改都改不了
+        interval={shownInterval}
+        onInterval={(s) => void pickInterval(s)}
+        autostart={autostart}
+        onAutostart={(next) => void toggleAutostart(next)}
+      />
+    );
+  } else if (view === 'cloud') {
+    body = <CloudView cloud={status?.cloud} />;
+  } else if (view === 'export') {
+    body = <DataExportPanel snapshot={snapshot} />;
+  }
+
+  return (
+    <Modal
+      title={view === 'main' ? '設定' : VIEWS[view].title}
+      maxWidth={620}
+      className={cx('st-modal', `st-modal--${view}`)}
+      onBack={view === 'main' ? undefined : back}
+      backLabel="返回設定"
+      onClose={onClose}
+      footer={footer}
+    >
+      <div ref={rootRef} className="st-body">
+        {msg && <Notice msg={msg} />}
+        {body}
+      </div>
+    </Modal>
+  );
+}

@@ -111,7 +111,7 @@ export default function AccountsPage(props: Props) {
               <button
                 type="button"
                 className="pill primary"
-                onClick={() => open({ kind: 'trade', preset: isTwd ? { cashId: account.id } : undefined })}
+                onClick={() => open({ kind: 'record', tab: 'trade', preset: isTwd ? { cashId: account.id } : undefined })}
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
                   <path d="M12 5.5v13M5.5 12h13" />

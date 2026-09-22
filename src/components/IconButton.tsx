@@ -7,8 +7,6 @@ export type IconName =
   | 'remove'
   | 'refresh'
   | 'settings'
-  | 'connection'
-  | 'appearance'
   | 'export'
   | 'cloud';
 
@@ -49,25 +47,6 @@ export function Icon({ name }: { name: IconName }) {
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="m9.7 4.5.5-1.5h3.6l.5 1.5 1.5.9 1.5-.4 1.8 3.1-1.1 1.1v1.8l1.1 1.1-1.8 3.1-1.5-.4-1.5.9-.5 1.5h-3.6l-.5-1.5-1.5-.9-1.5.4-1.8-3.1 1.1-1.1V9.2L4.9 8.1l1.8-3.1 1.5.4 1.5-.9Z" />
         <circle cx="12" cy="10.1" r="2.5" />
-      </svg>
-    );
-  }
-
-  if (name === 'connection') {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M8.5 8.5 5 5m10.5 10.5L19 19M5 19l3.5-3.5M15.5 8.5 19 5" />
-        <circle cx="12" cy="12" r="3.2" />
-      </svg>
-    );
-  }
-
-  if (name === 'appearance') {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 3a9 9 0 1 0 9 9c0-.7-.6-1.2-1.3-1.2H17a3 3 0 0 1-3-3V4.3C14 3.6 13.4 3 12.7 3H12Z" />
-        <circle cx="7.2" cy="11" r=".8" />
-        <circle cx="9" cy="7.2" r=".8" />
       </svg>
     );
   }

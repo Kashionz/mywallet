@@ -167,7 +167,7 @@ describe('收支 › 流水（桌機）', () => {
     const user = userEvent.setup();
     const props = setup();
     await user.click(screen.getByRole('button', { name: '記一筆' }));
-    expect(props.open).toHaveBeenLastCalledWith({ kind: 'expense' });
+    expect(props.open).toHaveBeenLastCalledWith({ kind: 'record', tab: 'expense' });
     await user.click(screen.getByRole('button', { name: '管理分類' }));
     expect(props.open).toHaveBeenLastCalledWith({ kind: 'expenseCategories' });
     expect(screen.getByRole('button', { name: '更多動作' })).toBeInTheDocument();

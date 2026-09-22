@@ -101,20 +101,26 @@ test('新增交易工作台可一次賣出全部批次並編輯費用', async ({
   // 交易紀錄頁照設計稿不放按鈕；記一筆從窄軌的「＋」開
   await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '記一筆' }).click();
 
-  await expect(page.getByRole('heading', { name: '新增交易紀錄' })).toBeVisible();
-  await page.getByRole('button', { name: '賣出' }).click();
-  await page.getByLabel('賣出哪一檔').selectOption('2330');
-  await page.getByRole('button', { name: '全部賣出' }).click();
+  const dialog = page.getByRole('dialog', { name: '記一筆' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('radio', { name: '賣出' }).click();
+  // 賣出從持股挑：打代號 → 清單選那一檔
+  await dialog.getByRole('combobox', { name: '股票' }).fill('2330');
+  await dialog.getByRole('option', { name: /2330/ }).click();
+  await dialog.getByRole('button', { name: '全部賣出' }).click();
 
-  const shares = page.getByPlaceholder('例如 1000 或 7335');
+  const shares = dialog.getByLabel('股數', { exact: true });
   await expect(shares).toHaveValue('800');
-  await expect(page.getByText('已分配 800 股 ／ 總股數 800 股')).toBeVisible();
+  await expect(dialog.getByText('已分配 800 股 ／ 總股數 800 股')).toBeVisible();
 
-  await page.getByLabel('手續費（留空自動試算）').fill('7');
-  await page.getByLabel('證交稅（留空自動試算）').fill('3');
-  await expect(page.getByText('804,000', { exact: true })).toBeVisible();
-  await expect(page.getByText('803,990', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '記錄交易' })).toBeEnabled();
+  // 手續費／證交稅預設是後端試算的唯讀值，「修改」後才可手填
+  await dialog.getByRole('button', { name: '修改手續費' }).click();
+  await dialog.getByLabel('手續費', { exact: true }).fill('7');
+  await dialog.getByRole('button', { name: '修改證交稅' }).click();
+  await dialog.getByLabel('證交稅', { exact: true }).fill('3');
+  await expect(dialog.getByText('804,000', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('+803,990', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '儲存' })).toBeEnabled();
   expect(api.requests).toContain('POST /api/trades/preview');
 
   await page.screenshot({
@@ -124,10 +130,10 @@ test('新增交易工作台可一次賣出全部批次並編輯費用', async ({
 
   // 跨過 720px 殼層會整個換成手機版，但 modal 的掛載點在殼層外面 —— 填到一半的表單要還在
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole('heading', { name: '新增交易紀錄' })).toBeVisible();
+  await expect(dialog).toBeVisible();
   await expect(shares).toBeVisible();
   await expect(shares).toHaveValue('800');
-  await expect(page.getByLabel('手續費（留空自動試算）')).toBeVisible();
+  await expect(dialog.getByLabel('手續費', { exact: true })).toHaveValue('7');
   await page.screenshot({
     animations: 'disabled',
     path: testInfo.outputPath('trade-modal-mobile.png'),

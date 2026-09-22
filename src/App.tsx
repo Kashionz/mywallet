@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, AuthError, ConflictError } from './api';
 import type { Snapshot } from './types';
 import { isoStamp } from './format';
@@ -357,8 +357,8 @@ export default function App() {
   if (needLogin) return <LoginScreen />;
 
   const openSettings = () => setModal({ kind: 'settings' });
-  // 記一筆的合併視窗（交易／消費）在階段 4；在那之前先開交易
-  const openRecord = canEdit ? () => setModal({ kind: 'trade' }) : undefined;
+  // 窄軌 ＋／手機 FAB：記一筆（交易／消費兩個分頁，預設交易）
+  const openRecord = canEdit ? () => setModal({ kind: 'record', tab: 'trade' }) : undefined;
 
   const now = new Date();
   const shell = groupShell(
@@ -457,7 +457,8 @@ export default function App() {
       {!error && !fresh && snap && !live && (
         <div className="banner">
           <span className="grow">尚未連上行情，以成本價估算中。{conn?.message}</span>
-          <button className="btn" onClick={openSettings}>
+          {/* 直接開在「券商連線」那一頁（舊設定預設就停在行情連線） */}
+          <button className="btn" onClick={() => setModal({ kind: 'settings', view: 'connection' })}>
             前往設定
           </button>
         </div>
@@ -501,7 +502,10 @@ export default function App() {
       snap={snap}
       canBroker={canBroker}
       canEdit={canEdit}
-      open={setModal}
+      // 對話框轉開對話框（個股明細 → 記一筆）用 transition：新的那個第一次打開時 chunk
+      // 還在載，一般更新會讓 Suspense 先把舊的藏起來 —— 焦點掉到 body，新的就不知道
+      // 關掉後要回哪裡（useReturnFocus）。transition 讓舊的留著直到新的畫好。
+      open={(next) => startTransition(() => setModal(next))}
       close={() => setModal(null)}
       apply={apply}
       handleConflict={handleConflict}

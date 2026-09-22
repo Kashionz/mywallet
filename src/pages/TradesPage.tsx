@@ -20,7 +20,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, trades 
         <span className="sub">{data ? `${data.summary.count} 筆 · 手動記錄` : '手動記錄'}</span>
         <span className="grow" />
         {canEdit && (
-          <button className="btn primary" onClick={() => open({ kind: 'trade' })}>
+          <button className="btn primary" onClick={() => open({ kind: 'record', tab: 'trade' })}>
             ＋ 記一筆交易
           </button>
         )}

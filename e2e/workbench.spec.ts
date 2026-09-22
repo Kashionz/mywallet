@@ -121,9 +121,11 @@ test.describe('手機', () => {
     await shoot(page, 'mobile-stock-detail');
 
     await sheet.getByRole('button', { name: '加碼' }).click();
-    await expect(page.getByRole('heading', { name: '新增交易紀錄' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '買進' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByLabel('股票代碼')).toHaveValue('2603');
+    const record = page.getByRole('dialog', { name: '記一筆' });
+    await expect(record).toBeVisible();
+    await expect(record.getByRole('tab', { name: '交易' })).toHaveAttribute('aria-selected', 'true');
+    await expect(record.getByRole('radio', { name: '買進' })).toHaveAttribute('aria-checked', 'true');
+    await expect(record.getByRole('combobox', { name: '股票' })).toHaveValue('2603');
   });
 
   test('手機 hero 的 ⋯：持股頁有新增持股與同步庫存', async ({ page }) => {
