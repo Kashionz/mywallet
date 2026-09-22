@@ -243,7 +243,7 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses, rec
               <strong role="heading" aria-level={3}>{recurringMode === 'income' ? '收入來源' : '支出項目'}</strong>
               <small>{recurringMode === 'income' ? rules.length : expenseRules.length} 個規則 · 修改只影響未來月份</small>
             </span>
-            <span className="cashflow-rule-summary-action">管理規則<span aria-hidden="true">⌄</span></span>
+            <span className="cashflow-rule-summary-action">管理規則<span className="cashflow-rule-chevron" aria-hidden="true" /></span>
           </summary>
           <div className="income-rule-list">
           {recurringMode === 'income' ? rules.map((rule) => <article className="income-rule-row" key={rule.id} data-inactive={!rule.active || undefined}>

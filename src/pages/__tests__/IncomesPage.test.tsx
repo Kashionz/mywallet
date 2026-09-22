@@ -108,6 +108,8 @@ describe('IncomesPage', () => {
     const details = screen.getByRole('heading', { name: '收入來源' }).closest('details');
     expect(details).not.toHaveAttribute('open');
     expect(screen.getByText('1 個規則 · 修改只影響未來月份')).toBeInTheDocument();
+    expect(details?.querySelector('.cashflow-rule-chevron')).toBeInTheDocument();
+    expect(details).not.toHaveTextContent('⌄');
 
     await user.click(screen.getByText('管理規則'));
     expect(details).toHaveAttribute('open');

@@ -5181,18 +5181,22 @@ select:focus {
   font-weight: 650;
 }
 
-.cashflow-rule-summary-action > span {
-  font-size: 15px;
-  line-height: 1;
+.cashflow-rule-chevron {
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transform-origin: center;
   transition: transform 150ms ease;
 }
 
-.cashflow-rule-disclosure[open] .cashflow-rule-summary-action > span {
-  transform: rotate(180deg);
+.cashflow-rule-disclosure[open] .cashflow-rule-chevron {
+  transform: translateY(2px) rotate(225deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cashflow-rule-summary-action > span {
+  .cashflow-rule-chevron {
     transition-duration: 0.01ms;
   }
 }
