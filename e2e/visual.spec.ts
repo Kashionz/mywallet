@@ -49,7 +49,11 @@ async function gotoView(page: Page, width: number, group: string, sub: string) {
     await page.getByRole('navigation', { name: '子頁' }).getByRole('button', { name: sub, exact: true }).click();
   } else {
     await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: group, exact: true }).click();
-    await page.getByRole('navigation', { name: `${group}分頁` }).getByRole('button', { name: sub, exact: true }).click();
+    // 桌機的子分頁鈕後面帶筆數（「流水 4」），名稱要容許那一段
+    await page
+      .getByRole('navigation', { name: `${group}分頁` })
+      .getByRole('button', { name: new RegExp(`^${sub}(\\s+\\d+)?$`) })
+      .click();
   }
 }
 

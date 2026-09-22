@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, AuthError, ConflictError } from './api';
 import type { Snapshot } from './types';
 import { isoStamp } from './format';
@@ -16,6 +16,8 @@ import {
   type View,
 } from './nav';
 import { groupShell, mobileHero } from './selectors/shell';
+import { flowReady, flowRows } from './selectors/cashflow';
+import { trendSeries } from './selectors/history';
 import { DEFAULT_HOLD_SORT, nextSort, type HoldSort, type HoldSortKey } from './selectors/holdings';
 import { useBrokerInfo } from './brokers';
 import { accountsMenu, holdingsMenu, syncItem } from './pages/pageActions';
@@ -30,6 +32,7 @@ import ModalHost from './components/ModalHost';
 import PageTransition from './components/PageTransition';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useLedger, type Ledger } from './hooks/useLedger';
+import { useHistory } from './hooks/useHistory';
 import { clearAuthToken, getAuthToken, parseAuthCallbackUrl, setAuthToken, takeOAuthState } from './authToken';
 import { isCloudShell } from './cloudShell';
 import OverviewPage from './pages/OverviewPage';
@@ -132,6 +135,25 @@ export default function App() {
   const repayments = useLedger('還款紀錄', (signal) => api.liabilities(0, signal), on('repayments'));
   const dividends = useLedger('股息紀錄', (signal) => api.dividends(0, '', signal), on('dividends'));
   const rewards = useLedger('待領股息', (signal) => api.dividendRewards(signal), on('rewards'));
+
+  // 本月收支（淨流入、分類、筆數）：四本帳合成一份。任一本還沒回來就是 null，
+  // 殼層顯示「—」而不是一個少算了一本的數字。
+  // 匯率依**內容**換：每次輪詢的 snapshot 都是新物件，拿 `snap.fx.rates` 當依賴
+  // 會讓整份流水每 15 秒重建一次（下游拿 flow 做 memo 的也跟著全部失效）。
+  const ratesKey = snap ? JSON.stringify(snap.fx.rates) : '';
+  const fxRates = useMemo<Record<string, number> | undefined>(
+    () => (ratesKey ? (JSON.parse(ratesKey) as Record<string, number>) : undefined),
+    [ratesKey],
+  );
+  const flow = useMemo(() => {
+    const books = {
+      expenses: expenses.data,
+      incomes: incomes.data,
+      recurringExpenses: recurringExpenses.data,
+      repayments: repayments.data,
+    };
+    return flowReady(books) ? flowRows(books, fxRates) : null;
+  }, [expenses.data, incomes.data, recurringExpenses.data, repayments.data, fxRates]);
 
   const ledgers: Record<LedgerId, Ledger<unknown>> = {
     trades,
@@ -280,6 +302,15 @@ export default function App() {
       ].join('::')
     : '';
 
+  // 淨資產的 90 天變化（總覽 hero 的第二個 KPI）。走勢圖換區間是它自己的事。
+  // 只在總覽群組抓：historyRevision 每次報價更新都會換，不擋的話在別的群組
+  // 也會每 15 秒多打一次 /api/history。離開時保留上一份，回來再重抓。
+  const history90 = useHistory(90, historyRevision, hasSnap && shown.group === 'overview');
+  const trend90 = useMemo(
+    () => (history90.data ? trendSeries(history90.data.points, '90D') : null),
+    [history90.data],
+  );
+
   // 全部用選擇性存取。雲端在 agent 還沒推過任何東西之前，connection 是一份
   // 預設值（providers 是空物件）—— 直接 conn.providers.fubon.sdk_installed
   // 會丟 TypeError，整頁會變空白。
@@ -341,6 +372,7 @@ export default function App() {
       rewards: rewards.data,
       incomes: incomes.data,
       recurringExpenses: recurringExpenses.data,
+      flow,
     },
     now,
     brokerInfo,
@@ -554,7 +586,7 @@ export default function App() {
     />
   );
 
-  const mobileHeroData = mobileHero(shown.group, snap, now);
+  const mobileHeroData = mobileHero(shown.group, snap, now, { trend90, flow });
   // 手機沒有 hero 右上的動作鈕列，設計稿沒畫的既有入口收在 ⋯
   const selectedAccount = snap?.cash.find((c) => c.id === selectedCashId) ?? null;
   const sync = syncItem(pageProps);

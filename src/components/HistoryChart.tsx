@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { api, isAbortError } from '../api';
-import type { History, HistoryPoint } from '../types';
+import type { HistoryPoint } from '../types';
+import { useHistory } from '../hooks/useHistory';
+import { seriesStats } from '../selectors/history';
 import { money, pct, pctParen, signed, trendClass } from '../format';
 import { pathDraw, tweenFade } from '../motion';
 import MotionPanel from './MotionPanel';
@@ -45,25 +46,9 @@ const num = (value: number | null | undefined): number | null =>
 
 export default function HistoryChart({ revision, compact = false }: Props) {
   const [days, setDays] = useState<number>(90);
-  const [data, setData] = useState<History | null>(null);
-  const [err, setErr] = useState('');
+  const { data, error: err } = useHistory(days, revision);
   const [hover, setHover] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const h = await api.history(days, controller.signal);
-        setData(h);
-        setErr('');
-      } catch (e) {
-        if (controller.signal.aborted || isAbortError(e)) return;
-        setErr(e instanceof Error ? e.message : '讀取歷史失敗');
-      }
-    })();
-    return () => controller.abort();
-  }, [days, revision]);
 
   // 先把沒有總資產的點濾掉，之後所有索引都以這個序列為準（不再混用 points 的索引）
   const series = useMemo<Datum[]>(
@@ -167,20 +152,14 @@ export default function HistoryChart({ revision, compact = false }: Props) {
     if (series.length === 0) return null;
     const first = series[0]!.total;
     const lastVal = series.at(-1)!.total;
-
-    let peak = -Infinity;
-    let drawdown = 0;
-    for (const d of series) {
-      if (d.total > peak) peak = d.total;
-      if (peak > 0) drawdown = Math.min(drawdown, ((d.total - peak) / peak) * 100);
-    }
+    const s = seriesStats(series.map((d) => d.total))!;
 
     return {
       change: lastVal - first,
       changePct: first > 0 ? ((lastVal - first) / first) * 100 : null,
-      high: Math.max(...series.map((d) => d.total)),
-      low: Math.min(...series.map((d) => d.total)),
-      drawdown,
+      high: s.max,
+      low: s.min,
+      drawdown: s.maxDrawdownPct,
     };
   }, [series]);
 

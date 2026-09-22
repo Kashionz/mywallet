@@ -318,7 +318,13 @@ def sanitized_portfolio(
             for row in snapshot.get("allocation") or []
             if isinstance(row, dict)
         ],
-        "rebalance": snapshot.get("rebalance") or {"enabled": False},
+        # 逐檔買賣股數（holdings）不送：指示禁止模型要求買賣特定證券，而且
+        # 那份清單帶內部 stockId、不受上面 20 檔的上限約束。類別層級照舊。
+        "rebalance": (
+            {k: v for k, v in snapshot["rebalance"].items() if k != "holdings"}
+            if isinstance(snapshot.get("rebalance"), dict) and snapshot["rebalance"]
+            else {"enabled": False}
+        ),
         "dataQuality": {
             "priceBasis": (snapshot.get("freshness") or {}).get("basis", "quote"),
             "fxSource": (snapshot.get("fx") or {}).get("source", "unknown"),

@@ -1,0 +1,91 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import Switch from '../Switch';
+import CategoryBars from '../CategoryBars';
+import TargetsSplit, { targetHint } from '../TargetsSplit';
+import type { Rebalance } from '../../../types';
+
+afterEach(cleanup);
+
+const rebalance = (over: Partial<Rebalance> = {}): Rebalance => ({
+  enabled: true,
+  band: 2,
+  targets: { stock: 70, cash: 30 },
+  balanced: false,
+  rows: [
+    { key: 'stock', label: '台股', current: 1_395_600, currentPct: 73.62, targetPct: 70, targetValue: 1_326_920, drift: 68_680, driftPct: 3.62, action: 'reduce', amount: -68_680 },
+    { key: 'cash', label: '現金', current: 500_000, currentPct: 26.38, targetPct: 30, targetValue: 568_680, drift: -68_680, driftPct: -3.62, action: 'add', amount: 68_680 },
+  ],
+  ...over,
+});
+
+describe('Switch', () => {
+  it('role=switch、aria-checked、點了回傳相反值', () => {
+    const onChange = vi.fn();
+    render(<Switch checked label="薪資 啟用狀態" onChange={onChange} />);
+    const sw = screen.getByRole('switch', { name: '薪資 啟用狀態' });
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(sw).toHaveTextContent('啟用');
+    fireEvent.click(sw);
+    expect(onChange).toHaveBeenCalledWith(false);
+  });
+
+  it('沒有 onChange 就是唯讀', () => {
+    render(<Switch checked={false} label="健身房" />);
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByRole('switch')).toHaveTextContent('停用');
+  });
+});
+
+describe('CategoryBars', () => {
+  it('依排名配色、條寬＝佔比', () => {
+    const { container } = render(
+      <CategoryBars items={[{ key: 'a', label: '居住', amount: 18_000, share: 0.436 }]} />,
+    );
+    expect(screen.getByText('居住')).toBeInTheDocument();
+    expect(screen.getByText('43.6%')).toBeInTheDocument();
+    const fill = container.querySelector('.fill') as HTMLElement;
+    expect(fill.style.width).toBe('43.6%');
+    expect(fill.style.background).toBe('var(--chart-1)');
+  });
+});
+
+describe('目標配置', () => {
+  it('建議文字：台股超配', () => {
+    expect(targetHint(rebalance())).toBe('台股超配 3.6pp。賣出約 68,680 台股轉入現金即可回到 70 / 30。');
+  });
+
+  it('建議文字：已達標', () => {
+    expect(targetHint(rebalance({ balanced: true }))).toBe('兩類都在目標 ±2pp 以內，不需要調整。');
+  });
+
+  it('目標條：比重、刻度、超配 / 低配；舊後端沒有每檔建議時退回類別金額', () => {
+    render(<TargetsSplit rebalance={rebalance()} title="目標偏離" />);
+    expect(screen.getByText('需調整')).toBeInTheDocument();
+    expect(screen.getByText('超配 +3.6pp · 賣出 68,680')).toBeInTheDocument();
+    expect(screen.getByText('低配 −3.6pp')).toBeInTheDocument();
+    expect(screen.getByText(/建議賣出台股約 68,680/)).toBeInTheDocument();
+  });
+
+  it('有每檔建議時列出股數與合計', () => {
+    const r = {
+      ...rebalance(),
+      holdings: [
+        { stockId: 's1', symbol: '2330', name: '台積電', action: 'reduce', shares: 24, price: 1180, amount: 28_320 },
+        { stockId: 's2', symbol: '2603', name: '長榮', action: 'reduce', shares: 49, price: 205, amount: 10_045 },
+      ],
+    } as Rebalance;
+    render(<TargetsSplit rebalance={r} title="類別配置" />);
+    expect(screen.getByText('2330')).toBeInTheDocument();
+    expect(screen.getAllByText('賣出')).toHaveLength(2);
+    expect(screen.getByText('合計賣出')).toBeInTheDocument();
+    expect(screen.getByText('38,365')).toBeInTheDocument();
+  });
+
+  it('沒設目標：給設定入口', () => {
+    const onEdit = vi.fn();
+    render(<TargetsSplit rebalance={rebalance({ enabled: false })} title="目標偏離" onEditTargets={onEdit} />);
+    fireEvent.click(screen.getByRole('button', { name: '設定目標' }));
+    expect(onEdit).toHaveBeenCalled();
+  });
+});

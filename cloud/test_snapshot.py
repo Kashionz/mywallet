@@ -225,6 +225,38 @@ class SnapshotShapeTest(unittest.TestCase):
         self.assertFalse(body["capabilities"]["brokerActions"])
         self.assertTrue(body["capabilities"]["edit"])
 
+    def test_snapshot_carries_rebalance_holdings(self) -> None:
+        """逐檔再平衡建議是 compute() 算的，雲端要原樣帶出、跟本機一致。
+
+        fixture：2330 3,000 股 × 1,085 = 3,255,000；現金 100,000 + 50,000 JPY × 0.21
+        = 110,500；目標 80/20 → 台股減碼 562,600 → 562,600 / 1,085 = 518.5 → 518 股。
+        """
+        self.login()
+        reb = self.client.get("/api/snapshot").json()["rebalance"]
+        self.assertEqual(
+            reb["holdings"],
+            [
+                {
+                    "stockId": "stk-2330",
+                    "symbol": "2330",
+                    "name": "台積電",
+                    "action": "reduce",
+                    "shares": 518,
+                    "price": 1085.0,
+                    "amount": 562030.0,
+                    "hasLivePrice": True,
+                }
+            ],
+        )
+        local = portfolio.compute(
+            {**EXAMPLE, "targets": {"stock": 80, "cash": 20}},
+            QUOTES,
+            RATES,
+            fee_discount=0.35,
+            min_fee=20,
+        )
+        self.assertEqual(reb, local["rebalance"])
+
     def test_envelope_passes_through_unknown_keys(self) -> None:
         """本機哪天在 _snapshot() 多疊一個 key，雲端要自動就有。"""
         self.client.post(

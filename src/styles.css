@@ -8033,3 +8033,379 @@ button.wb-aside-item[aria-pressed='true'] {
   font-size: 13px;
   line-height: 1;
 }
+
+/* ==========================================================================
+   工作台 — 共用零件（二）：徽章、開關、分類佔比條、目標條、再平衡建議
+   ========================================================================== */
+
+.wb-badge {
+  display: inline-block;
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--fill-3);
+  color: var(--ink-2);
+  font-family: var(--font);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.wb-badge.up {
+  background: color-mix(in srgb, var(--up) 12%, transparent);
+  color: var(--up);
+}
+
+.wb-badge.down {
+  background: color-mix(in srgb, var(--down) 12%, transparent);
+  color: var(--down);
+}
+
+.wb-badge.warn {
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+}
+
+.wb-badge.accent2 {
+  background: color-mix(in srgb, var(--accent-2) 13%, transparent);
+  color: var(--accent-2);
+}
+
+.wb-badge.pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+/* 開關：軌 34×19、鈕 15×15 */
+.wb-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font);
+}
+
+.wb-switch .track {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 19px;
+  border-radius: 999px;
+  background: rgba(60, 60, 67, 0.18);
+  box-shadow: inset 0 1px 2px rgba(35, 45, 90, 0.12);
+  transition: background-color 0.15s ease;
+}
+
+.wb-switch[aria-checked='true'] .track {
+  background: var(--accent);
+}
+
+.wb-switch .knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(35, 45, 90, 0.2);
+  transition: left 0.15s ease;
+}
+
+.wb-switch[aria-checked='true'] .knob {
+  left: 17px;
+}
+
+.wb-switch .txt {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.wb-switch[data-readonly] {
+  cursor: default;
+}
+
+.wb-switch:disabled:not([data-readonly]) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.wb-switch:focus-visible .track {
+  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-offset: 2px;
+}
+
+/* 分類佔比 */
+.wb-cats {
+  display: flex;
+  flex-direction: column;
+}
+
+.wb-cat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wb-cat .row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wb-cat .n {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.wb-cat .v {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.wb-cat .p {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.wb-cat .track {
+  border-radius: 999px;
+  background: var(--fill-3);
+}
+
+.wb-cat .fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+/* 目標配置：左 7 右 5 */
+.tg-split {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+.tg-card {
+  gap: 18px;
+  padding: 16px 18px;
+}
+
+.tg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tg-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tg-row .top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.tg-row .n {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.tg-row .p {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.tg-row .p .t {
+  color: var(--ink-4);
+}
+
+.tg-row .bar {
+  position: relative;
+  height: 13px;
+  border-radius: 4px;
+  background: var(--fill-3);
+  box-shadow: inset 0 1px 2px rgba(35, 45, 90, 0.08);
+}
+
+.tg-row .fill {
+  height: 100%;
+  border-radius: 4px;
+}
+
+/* 目標刻度線：比條上下各凸出 4px */
+.tg-row .tick {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.tg-row .bot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tg-row .bot .v {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.tg-row .bot .g {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+
+.tg-row .bot .g.warn {
+  color: var(--warn);
+}
+
+.tg-row.sm .n {
+  font-size: 13px;
+}
+
+.tg-row.sm .p {
+  font-size: 12px;
+}
+
+.tg-row.sm .bar {
+  height: 12px;
+}
+
+.tg-row.sm .bot .g {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tg-hint {
+  margin-top: auto;
+  padding: 12px 14px;
+  border-radius: var(--r-tile);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.tg-empty {
+  flex: none;
+}
+
+.rb-title {
+  flex: none;
+  padding: 14px 16px 10px;
+}
+
+.rb-head,
+.rb-row {
+  display: grid;
+  grid-template-columns: 100px 1fr 76px 88px;
+  gap: 10px;
+}
+
+.rb-head {
+  flex: none;
+  padding: 0 16px 7px;
+  border-bottom: 1px solid var(--sep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.rb-head .r {
+  text-align: right;
+}
+
+.rb-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.rb-row {
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--row-line);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.rb-row .sym {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.rb-row .code {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.rb-row .name {
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 10.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rb-row .q {
+  font-size: 12px;
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.rb-row .a {
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.rb-foot.wb-card-foot {
+  margin-top: auto;
+  padding: 12px 16px;
+}
+
+/* 手機：標的 ＋ 名稱堆疊，沒有表頭 */
+.rb-head.sm {
+  display: none;
+}
+
+.rb-row.sm {
+  grid-template-columns: minmax(0, 1fr) 52px 56px 84px;
+  padding: 10px 14px;
+  border-bottom: 0;
+  border-top: 1px solid var(--row-line-m);
+}
+
+.rb-row.sm .sym {
+  flex-direction: column;
+  gap: 0;
+}
+
+.rb-row.sm .q {
+  font-size: 11.5px;
+}

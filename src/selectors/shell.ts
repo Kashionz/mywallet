@@ -15,7 +15,11 @@ import type {
   Snapshot,
   TradesResponse,
 } from '../types';
-import { daysLabel, daysUntil, isoDate, mmdd } from './dates';
+import { categoryColor, categoryShares, monthFlow, type FlowRow } from './cashflow';
+import { isoDate, isoMonth } from './dates';
+import type { TrendSeries } from './history';
+import { liabilityRows } from './recurring';
+import { upcomingAside, upcomingItems } from './upcoming';
 
 export type AsideTone = 'default' | 'warn' | 'up' | 'down';
 
@@ -38,6 +42,11 @@ export interface ShellLedgers {
   rewards: DividendRewardsResponse | null;
   incomes: IncomesResponse | null;
   recurringExpenses: RecurringExpensesResponse | null;
+  /**
+   * 四本收支流水帳合併後的列（`cashflow.flowRows`）。任一本還沒回來就是
+   * null —— 少一本的月合計是錯的數字，寧可顯示「—」。
+   */
+  flow?: readonly FlowRow[] | null;
 }
 
 export interface AsideSection {
@@ -61,10 +70,6 @@ export type BrokerInfo = (code?: string) => { label: string; hasApi: boolean };
 
 const count = (n: number | null | undefined): string | undefined =>
   n === null || n === undefined || n <= 0 ? undefined : String(n);
-
-/** 台幣直接顯示金額；外幣在前面加幣別，免得 USD 1,000 被看成台幣 */
-const amountIn = (currency: string, n: number): string =>
-  currency && currency !== 'TWD' ? `${currency} ${money(n)}` : money(n);
 
 const tone = (n: number | null | undefined): AsideTone =>
   n === null || n === undefined || n === 0 ? 'default' : n > 0 ? 'up' : 'down';
@@ -133,69 +138,19 @@ function accounts(snap: Snapshot): AsideDatum[] {
   }));
 }
 
-/**
- * 總覽：即將發生。
- * 待繳（有到期日）→ 固定收入下一次 → 待領股利（沒有日期，排最後）。
- */
-function upcoming(snap: Snapshot, ledgers: ShellLedgers, now: Date): AsideDatum[] {
-  type Dated = AsideDatum & { sortKey: number };
-  const items: Dated[] = [];
-
-  for (const l of snap.liabilities ?? []) {
-    const due = l.due;
-    if (!due?.tracked || !due.pending || !due.dueDate) continue;
-    const days = daysUntil(due.dueDate, now) ?? 0;
-    // 後端一定會回 suggested；沒填月付的貸款是 0，那就不講金額（跟負債頁的提示一致）
-    const suggested = due.suggested ?? 0;
-    items.push({
-      key: `lia-${l.id}`,
-      name: l.institution,
-      amount: suggested > 0 ? amountIn(l.currency, suggested) : '—',
-      tone: 'warn',
-      barColor: 'var(--warn)',
-      ratio: 1,
-      sub: `${mmdd(due.dueDate)} · ${daysLabel(days)}`,
-      sortKey: days,
-    });
-  }
-
-  const incomes = ledgers.incomes;
-  if (incomes) {
-    for (const d of incomes.due) {
-      const rule = incomes.rules.find((r) => r.id === d.recurringIncomeId);
-      if (!rule) continue;
-      const days = daysUntil(d.dueDate, now) ?? 0;
-      items.push({
-        key: `inc-${d.recurringIncomeId}-${d.period}`,
-        name: rule.name,
-        amount: amountIn(rule.currency, rule.expectedAmount),
-        tone: 'default',
-        barColor: 'var(--accent-2)',
-        ratio: 1,
-        sub: `${mmdd(d.dueDate)} · 固定收入`,
-        sortKey: days,
-      });
-    }
-  }
-
-  const rewards = ledgers.rewards?.rewards ?? [];
-  const maxReward = Math.max(1, ...rewards.map((r) => r.amount));
-  for (const r of rewards) {
-    items.push({
-      key: `rw-${r.id}`,
-      name: `${r.symbol} 股利`,
-      amount: money(r.amount),
-      tone: 'default',
-      ratio: r.amount / maxReward,
-      sub: '待領',
-      sortKey: Number.MAX_SAFE_INTEGER,
-    });
-  }
-
-  return items
-    .sort((a, b) => a.sortKey - b.sortKey)
-    .slice(0, 5)
-    .map(({ sortKey: _sortKey, ...rest }) => rest);
+/** 收支：本月支出分類前四名，進度條 = 金額 ÷ 第一名 */
+function monthCategories(flow: readonly FlowRow[], month: string): AsideDatum[] {
+  const shares = categoryShares(flow, month).slice(0, 4);
+  const top = shares[0]?.amount || 1;
+  return shares.map((c, i) => ({
+    key: `cat-${c.category}`,
+    name: c.category,
+    amount: money(c.amount),
+    tone: 'default',
+    barColor: categoryColor(i),
+    ratio: c.amount / top,
+    sub: ratioPct(c.share),
+  }));
 }
 
 export function groupShell(
@@ -214,7 +169,7 @@ export function groupShell(
         total: t ? t.netWorth : null,
         totalSigned: false,
         counts: { holdings: count(snap?.stocks.length) },
-        asides: [{ title: '即將發生', items: snap ? upcoming(snap, ledgers, now) : [] }],
+        asides: [{ title: '即將發生', items: upcomingAside(upcomingItems(snap, ledgers, now)) }],
       };
     case 'invest': {
       const trades = ledgers.trades?.summary.count;
@@ -250,18 +205,24 @@ export function groupShell(
       };
     }
     case 'flow': {
+      // 固定收支表的列數：兩種規則 ＋ 從負債推出來的唯讀「還款」列
       const rules =
-        (ledgers.incomes?.rules.length ?? 0) + (ledgers.recurringExpenses?.rules.length ?? 0);
+        (ledgers.incomes?.rules.length ?? 0) +
+        (ledgers.recurringExpenses?.rules.length ?? 0) +
+        liabilityRows(snap, now).length;
+      const month = isoMonth(now);
+      const flow = ledgers.flow ?? null;
+      const m = flow ? monthFlow(flow, month) : null;
       return {
         title: '收支',
-        meta: `${now.getMonth() + 1} 月`,
-        // 本月淨流入要合併四本帳，階段 3 由 cashflow selector 提供
-        total: null,
+        meta: m ? `${now.getMonth() + 1} 月 · ${m.count} 筆` : `${now.getMonth() + 1} 月`,
+        total: m ? m.net : null,
         totalSigned: true,
         counts: {
+          ledger: m ? count(m.count) : undefined,
           recurring: ledgers.incomes || ledgers.recurringExpenses ? count(rules) : undefined,
         },
-        asides: [{ title: '本月分類', items: [] }],
+        asides: [{ title: '本月分類', items: flow ? monthCategories(flow, month) : [] }],
       };
     }
   }
@@ -277,8 +238,29 @@ export interface HeroDatum {
 const trendTone = (n: number | null | undefined): 'up' | 'down' | 'flat' =>
   n === null || n === undefined || Math.abs(n) < 1e-9 ? 'flat' : n > 0 ? 'up' : 'down';
 
+export interface HeroContext {
+  /** 90 天的走勢（`trendSeries(points, '90D')`）；還沒抓到 → null，不顯示那個 KPI */
+  trend90?: Pick<TrendSeries, 'delta' | 'pct' | 'basis'> | null;
+  /** 同 {@link ShellLedgers.flow} */
+  flow?: readonly FlowRow[] | null;
+}
+
+/** 90 天變化的 KPI。區間變化用的是總資產（那段期間還沒有淨資產欄位）時要講出來 */
+function trendKpi(trend: HeroContext['trend90']): HeroDatum['kpis'] {
+  if (!trend || trend.delta === null) return [];
+  const label = trend.basis === 'total' ? '90 天 總資產' : '90 天';
+  return [
+    {
+      key: 'trend',
+      value: signed(trend.delta),
+      caption: trend.pct === null ? label : `${label} ${pct(trend.pct)}`,
+      tone: trendTone(trend.delta),
+    },
+  ];
+}
+
 /** 手機 hero：每個群組一組主數字 ＋ 兩個 KPI */
-export function mobileHero(group: Group, snap: Snapshot | null, now: Date): HeroDatum {
+export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: HeroContext = {}): HeroDatum {
   const t = snap?.totals;
   switch (group) {
     case 'overview':
@@ -286,9 +268,11 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date): Hero
         eyebrow: '淨資產 · TWD',
         big: t ? t.netWorth : null,
         bigSigned: false,
-        // 第二個 KPI（90 天變化）要走勢資料，階段 2 的 useHistory 接上
         kpis: t
-          ? [{ key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendTone(t.dayPl) }]
+          ? [
+              { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendTone(t.dayPl) },
+              ...trendKpi(ctx.trend90),
+            ]
           : [],
       };
     case 'invest':
@@ -320,12 +304,19 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date): Hero
             ]
           : [],
       };
-    case 'flow':
+    case 'flow': {
+      const m = ctx.flow ? monthFlow(ctx.flow, isoMonth(now)) : null;
       return {
         eyebrow: `收支 · ${now.getFullYear()} 年 ${now.getMonth() + 1} 月`,
-        big: null,
+        big: m ? m.net : null,
         bigSigned: true,
-        kpis: [],
+        kpis: m
+          ? [
+              { key: 'income', value: money(m.income), caption: '收入' },
+              { key: 'expense', value: money(m.expense), caption: '支出' },
+            ]
+          : [],
       };
+    }
   }
 }

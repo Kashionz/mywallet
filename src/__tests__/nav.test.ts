@@ -142,6 +142,24 @@ describe('ledgerNeeds：子分頁 ∪ 群組 ∪ modal', () => {
     expect(needs.has('incomes')).toBe(true);
   });
 
+  it('總覽與收支群組：本月淨流入要四本收支帳（任一子分頁都一樣）', () => {
+    const flowBooks = ['expenses', 'incomes', 'recurringExpenses', 'repayments'] as const;
+    const views = [
+      { group: 'overview', sub: 'all' },
+      { group: 'overview', sub: 'today' },
+      { group: 'flow', sub: 'ledger' },
+      { group: 'flow', sub: 'recurring' },
+      { group: 'flow', sub: 'categories' },
+    ] as const;
+    for (const view of views) {
+      const needs = ledgerNeeds(view, null);
+      expect(flowBooks.filter((id) => !needs.has(id)), `${view.group}/${view.sub}`).toEqual([]);
+    }
+    // 收支群組用不到交易與換匯
+    expect(ledgerNeeds({ group: 'flow', sub: 'ledger' }, null).has('trades')).toBe(false);
+    expect(ledgerNeeds({ group: 'flow', sub: 'ledger' }, null).has('fx')).toBe(false);
+  });
+
   it('資金群組只看負債時不抓換匯', () => {
     expect(ledgerNeeds({ group: 'funds', sub: 'liabilities' }, null).has('fx')).toBe(false);
   });

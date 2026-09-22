@@ -216,7 +216,7 @@ interface Repayment {
 |---|---|
 | `sellFee` / `sellTax` / `netProceeds` / `netUnrealized` | 賣出試算（每檔與總計都有） |
 | `allocation` / `holdingAllocation` / `brokerAllocation` | 圓環的三種檢視 |
-| `rebalance` | 目標配置的偏離與買賣金額 |
+| `rebalance` | 目標配置的偏離與買賣金額；`holdings` 把台股那列的金額按市值攤成逐檔股數（捨去、毛額不含費稅；沒報價的以成本價參與並標 `hasLivePrice:false`；不送 AI 健檢） |
 | `unrealized` vs `totalPl` | 不含息 vs 含息 |
 | `dayPl` | 今日損益 |
 | `liabilities[]` / `totals.liabilities` / `totals.netWorth` | 負債列表（含 `twdValue`）、負債台幣總額、淨資產＝`total − liabilities`。**`total` 本身不含負債** |

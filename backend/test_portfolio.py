@@ -219,6 +219,237 @@ class TestRebalance(unittest.TestCase):
         self.assertEqual(t2, {"stock": 0.0, "cash": 0.0})
 
 
+# 設計稿（design_handoff README 畫面 6）的七檔持股：代號、名稱、股數、成本、現價
+DESIGN_STOCKS = [
+    ("2330", "台積電", 500, 540_000, 1180.0),
+    ("2603", "長榮", 1000, 236_000, 205.0),
+    ("0050", "元大台灣50", 800, 150_400, 198.0),
+    ("2882", "國泰金", 2000, 130_000, 68.5),
+    ("2454", "聯發科", 100, 142_000, 1310.0),
+    ("2412", "中華電", 1000, 124_000, 128.0),
+    ("3008", "大立光", 20, 50_000, 2310.0),
+]
+
+
+class TestRebalanceHoldings(unittest.TestCase):
+    """rebalance.holdings：台股那一列的買賣金額按市值攤成逐檔股數。
+
+    設計稿的數字：台股 1,395,600、現金 500,000、總資產 1,895,600，目標 70/30
+    → 台股超配 +3.62pp，減碼 68,680。
+    """
+
+    def _compute(
+        self,
+        targets: dict[str, Any] | None,
+        stocks: list[tuple] = DESIGN_STOCKS,
+        cash: float = 500_000,
+        quotes: dict[str, dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "stocks": [
+                {
+                    "id": f"stk-{sym}",
+                    "symbol": sym,
+                    "name": name,
+                    "lots": [{"shares": shares, "cost": cost / shares if shares else 0}],
+                }
+                for sym, name, shares, cost, _ in stocks
+            ],
+            "cash": [{"id": "c1", "institution": "銀行", "currency": "TWD", "amount": cash}],
+        }
+        if targets is not None:
+            data["targets"] = targets
+        if quotes is None:
+            quotes = {sym: {"price": price} for sym, _, _, _, price in stocks}
+        return portfolio.compute(data, quotes, {"TWD": 1.0})
+
+    def test_reduce_splits_the_stock_amount_by_market_value(self) -> None:
+        out = self._compute({"stock": 70, "cash": 30})
+        r = out["rebalance"]
+        stock = next(x for x in r["rows"] if x["key"] == "stock")
+        self.assertEqual(stock["action"], "reduce")
+        self.assertEqual(stock["amount"], 68_680.0)
+
+        self.assertEqual(
+            r["holdings"],
+            [
+                {"stockId": "stk-2330", "symbol": "2330", "name": "台積電", "action": "reduce",
+                 "shares": 24, "price": 1180.0, "amount": 28_320.0, "hasLivePrice": True},
+                {"stockId": "stk-2603", "symbol": "2603", "name": "長榮", "action": "reduce",
+                 "shares": 49, "price": 205.0, "amount": 10_045.0, "hasLivePrice": True},
+                {"stockId": "stk-0050", "symbol": "0050", "name": "元大台灣50", "action": "reduce",
+                 "shares": 39, "price": 198.0, "amount": 7_722.0, "hasLivePrice": True},
+                {"stockId": "stk-2882", "symbol": "2882", "name": "國泰金", "action": "reduce",
+                 "shares": 98, "price": 68.5, "amount": 6_713.0, "hasLivePrice": True},
+                {"stockId": "stk-2412", "symbol": "2412", "name": "中華電", "action": "reduce",
+                 "shares": 49, "price": 128.0, "amount": 6_272.0, "hasLivePrice": True},
+                {"stockId": "stk-2454", "symbol": "2454", "name": "聯發科", "action": "reduce",
+                 "shares": 4, "price": 1310.0, "amount": 5_240.0, "hasLivePrice": True},
+            ],
+        )
+        # 無條件捨去 → 合計不超過類別金額
+        self.assertLessEqual(sum(h["amount"] for h in r["holdings"]), stock["amount"])
+
+    def test_add_uses_the_same_proportions(self) -> None:
+        # 目標 90/10 → 台股低配，要加碼
+        r = self._compute({"stock": 90, "cash": 10})["rebalance"]
+        stock = next(x for x in r["rows"] if x["key"] == "stock")
+        self.assertEqual(stock["action"], "add")
+        self.assertTrue(r["holdings"])
+        self.assertTrue(all(h["action"] == "add" for h in r["holdings"]))
+        mv = {sym: shares * price for sym, _, shares, _, price in DESIGN_STOCKS}
+        total_mv = sum(mv.values())
+        for h in r["holdings"]:
+            allocated = stock["amount"] * mv[h["symbol"]] / total_mv
+            self.assertEqual(h["shares"], int(allocated // h["price"]), h["symbol"])
+            self.assertLessEqual(h["amount"], allocated + 1e-6, h["symbol"])
+        self.assertLessEqual(sum(h["amount"] for h in r["holdings"]), stock["amount"])
+
+    def test_balanced_has_no_holdings(self) -> None:
+        out = self._compute({"stock": 70, "cash": 30})
+        pct = out["totals"]["stockMarketValue"] / out["totals"]["total"] * 100
+        r = self._compute({"stock": pct, "cash": 100 - pct})["rebalance"]
+        self.assertTrue(r["balanced"])
+        self.assertEqual(r["holdings"], [])
+
+    def test_within_band_counts_as_hold(self) -> None:
+        # 73.62% vs 目標 73%：偏離 0.62pp < 1pp 的門檻
+        r = self._compute({"stock": 73, "cash": 27})["rebalance"]
+        self.assertTrue(all(x["action"] == "hold" for x in r["rows"]))
+        self.assertEqual(r["holdings"], [])
+
+    def test_disabled_has_empty_holdings(self) -> None:
+        for targets in (None, {"stock": 0, "cash": 0}):
+            r = self._compute(targets)["rebalance"]
+            self.assertFalse(r["enabled"])
+            self.assertEqual(r["holdings"], [])
+        # 總資產 0 也是停用
+        r = self._compute({"stock": 70, "cash": 30}, stocks=[], cash=0)["rebalance"]
+        self.assertFalse(r["enabled"])
+        self.assertEqual(r["holdings"], [])
+
+    def test_zero_price_stock_is_skipped(self) -> None:
+        stocks = DESIGN_STOCKS + [("9999", "沒價格", 1000, 0, 0.0)]
+        r = self._compute({"stock": 70, "cash": 30}, stocks=stocks)["rebalance"]
+        self.assertNotIn("9999", [h["symbol"] for h in r["holdings"]])
+        # 價格 0 的那檔市值也是 0，不影響其他檔的比例
+        baseline = self._compute({"stock": 70, "cash": 30})["rebalance"]
+        self.assertEqual(r["holdings"], baseline["holdings"])
+
+    def test_no_priced_holdings_means_no_suggestions(self) -> None:
+        # 台股整檔都沒價格也沒成本 → 市值 0；現金全押 → 台股要「加碼」但沒得攤
+        stocks = [("9999", "沒價格", 1000, 0, 0.0)]
+        r = self._compute({"stock": 50, "cash": 50}, stocks=stocks)["rebalance"]
+        stock = next(x for x in r["rows"] if x["key"] == "stock")
+        self.assertEqual(stock["action"], "add")
+        self.assertEqual(r["holdings"], [])
+
+    def test_shares_are_floored_and_zero_rows_dropped(self) -> None:
+        r = self._compute({"stock": 70, "cash": 30})["rebalance"]
+        by_symbol = {h["symbol"]: h for h in r["holdings"]}
+        # 聯發科分到 6,446.7 / 1,310 = 4.92 股 → 4，不是四捨五入的 5
+        self.assertEqual(by_symbol["2454"]["shares"], 4)
+        # 大立光分到 2,273.6 / 2,310 = 0.98 股 → 0 → 整列不出
+        self.assertNotIn("3008", by_symbol)
+        for h in r["holdings"]:
+            self.assertIsInstance(h["shares"], int)
+            self.assertGreater(h["shares"], 0)
+            self.assertEqual(h["amount"], round(h["shares"] * h["price"], 2))
+
+    def test_exact_division_is_not_lost_to_float_error(self) -> None:
+        # 3 × (0.3 / 0.1) 在浮點是 8.999999999999998
+        rows = portfolio._rebalance_holdings(
+            [{"id": "a", "symbol": "A", "name": "A", "price": 0.1, "marketValue": 0.3,
+              "shares": 3, "hasLivePrice": True}],
+            "add",
+            0.3,
+            0.1,
+        )
+        self.assertEqual(rows[0]["shares"], 9)
+
+    def test_reducing_to_zero_sells_exactly_what_is_held(self) -> None:
+        # 目標台股 0% → 全部賣掉；股數不能超過、也不該因浮點少一股
+        r = self._compute({"stock": 0, "cash": 100})["rebalance"]
+        held = {sym: shares for sym, _, shares, _, _ in DESIGN_STOCKS}
+        self.assertEqual({h["symbol"]: h["shares"] for h in r["holdings"]}, held)
+
+    def test_reducing_to_zero_at_cost_price_sells_every_share(self) -> None:
+        """沒報價、多批不同成本 → 價格是只留四位小數的成本均價。
+
+        拿「金額 ÷ 那個價格」算股數的話，0050 會變成 1,136 / 1,137 股
+        （全部賣掉卻剩一股）；按同比例乘股數就不經過那個四捨五入。
+        """
+        data = {
+            "stocks": [
+                {"id": "stk-2330", "symbol": "2330", "name": "台積電",
+                 "lots": [{"shares": 3000, "cost": 512.3}, {"shares": 2000, "cost": 987.65}]},
+                {"id": "stk-0050", "symbol": "0050", "name": "元大台灣50",
+                 "lots": [{"shares": 1000, "cost": 131.7}, {"shares": 137, "cost": 152.35}]},
+                {"id": "stk-2412", "symbol": "2412", "name": "中華電",
+                 "lots": [{"shares": 1000, "cost": 118.5}]},
+            ],
+            "cash": [{"id": "c1", "institution": "銀行", "currency": "TWD", "amount": 100_000}],
+            "targets": {"stock": 0, "cash": 100},
+        }
+        out = portfolio.compute(data, {}, {"TWD": 1.0})
+        by_symbol = {h["symbol"]: h for h in out["rebalance"]["holdings"]}
+        self.assertEqual(
+            {sym: h["shares"] for sym, h in by_symbol.items()},
+            {"2330": 5000, "0050": 1137, "2412": 1000},
+        )
+        self.assertEqual(by_symbol["0050"]["price"], 134.1882)  # 均價 134.18821…
+
+    def test_stocks_without_live_price_participate_and_are_flagged(self) -> None:
+        # 台積電沒報價 → 以成本價（1,080）計市值，類別金額也是用這個市值算的
+        quotes = {sym: {"price": price} for sym, _, _, _, price in DESIGN_STOCKS if sym != "2330"}
+        out = self._compute({"stock": 0, "cash": 100}, quotes=quotes)
+        tsmc = next(s for s in out["stocks"] if s["symbol"] == "2330")
+        self.assertFalse(tsmc["hasLivePrice"])
+        rows = {h["symbol"]: h for h in out["rebalance"]["holdings"]}
+        self.assertEqual(rows["2330"]["price"], 1080.0)
+        self.assertEqual(rows["2330"]["shares"], 500)
+        self.assertFalse(rows["2330"]["hasLivePrice"])
+        self.assertTrue(all(h["hasLivePrice"] for s, h in rows.items() if s != "2330"))
+
+    def test_negative_market_value_gives_no_suggestions(self) -> None:
+        # 成本填成負數又沒報價 → 市值 < 0，類別金額本身沒有意義
+        stocks = DESIGN_STOCKS + [("9999", "壞資料", 1000, -50_000, 0.0)]
+        quotes = {sym: {"price": price} for sym, _, _, _, price in DESIGN_STOCKS}
+        r = self._compute({"stock": 50, "cash": 50}, stocks=stocks, quotes=quotes)["rebalance"]
+        self.assertEqual(r["holdings"], [])
+
+    def test_sorted_by_amount_desc_then_symbol(self) -> None:
+        # 兩檔市值相同 → 金額相同，以代號排；最大的一檔在最前
+        stocks = [
+            ("2412", "中華電", 1000, 100_000, 100.0),
+            ("1101", "台泥", 1000, 100_000, 100.0),
+            ("2330", "台積電", 1000, 1_000_000, 1000.0),
+        ]
+        r = self._compute({"stock": 50, "cash": 50}, stocks=stocks, cash=0)["rebalance"]
+        amounts = [h["amount"] for h in r["holdings"]]
+        self.assertEqual(amounts, sorted(amounts, reverse=True))
+        self.assertEqual([h["symbol"] for h in r["holdings"]], ["2330", "1101", "2412"])
+
+    def test_existing_rebalance_fields_are_unchanged(self) -> None:
+        out = self._compute({"stock": 70, "cash": 30})
+        totals = out["totals"]
+        without = portfolio._rebalance(
+            {"stock": 70, "cash": 30},
+            totals["stockMarketValue"],
+            totals["cashTwd"],
+            totals["total"],
+        )
+        self.assertEqual(without["holdings"], [])
+        strip = lambda d: {k: v for k, v in d.items() if k != "holdings"}  # noqa: E731
+        self.assertEqual(strip(out["rebalance"]), strip(without))
+
+    def test_amount_is_gross_without_fees(self) -> None:
+        # 手續費／證交稅只在 trades preview 算；這裡是 股數 × 價格
+        r = self._compute({"stock": 70, "cash": 30})["rebalance"]
+        tsmc = next(h for h in r["holdings"] if h["symbol"] == "2330")
+        self.assertEqual(tsmc["amount"], 24 * 1180.0)
+
+
 class TestHistory(unittest.TestCase):
     """用臨時檔案測，不動到真正的 history.jsonl。"""
 

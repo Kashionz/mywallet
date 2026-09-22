@@ -277,18 +277,90 @@ def _pct(part: float, whole: float) -> float:
     return round(part / whole * 100, 2) if whole else 0.0
 
 
+def _rebalance_holdings(
+    stocks: list[dict[str, Any]], action: str, amount: float, stock_value: float
+) -> list[dict[str, Any]]:
+    """把台股那一列要買賣的金額，按市值比例攤到現有持股，換算成股數。
+
+    按市值比例攤，等於每一檔都動**同一個比例的股數**：
+    `amount × 市值ᵢ ÷ 台股市值 ÷ 價格ᵢ ＝ 股數ᵢ × (amount ÷ 台股市值)`。
+    所以直接拿這個比例乘股數，不做「金額 ÷ 價格」—— 沒報價時價格是成本均價，
+    輸出只留小數四位，拿它去除的話，目標台股 0%（全部賣掉）會每檔少賣一股。
+    `amount` 與 `stock_value` 要傳**未四捨五入**的值，全賣時比例才會剛好是 1。
+
+    - 只攤到 `price > 0` 的持股；股數無條件捨去（允許零股），0 股的列不出。
+      捨去的關係，合計會略少於類別金額 —— 不補零頭，補了就得猜要補在哪一檔。
+      （價格超過四位小數時，例如多批成本的均價，`股數 × price` 可能比類別金額
+      多幾毛：那是 `price` 輸出只留四位的誤差，不是多賣。）
+    - 每列的 `amount` 是 **股數 × 價格 的毛額，不含手續費與證交稅**。費用試算
+      只有 `/api/trades/preview` 那一份，這裡不再算一次。
+    - 沒有即時報價的持股**照樣參與**，`price` 是成本價、`hasLivePrice: false`。
+      上面那一列的類別金額就是用同一個成本價市值算的：把它排除等於把它那份
+      轉嫁到別檔；整個 App 沒行情時更會變成「類別說要賣、逐檔一列都沒有」。
+      要不要標「以成本價估算」由畫面看 `hasLivePrice` 決定。
+    - 減碼不會超過現有股數；加碼是「照現在的比例加」，不是選股建議。
+    """
+    if action not in ("reduce", "add") or amount <= 0 or stock_value <= 0:
+        return []
+    # 成本填成負數之類的壞資料會讓某檔市值 < 0，類別金額本身就沒有意義了，
+    # 不要把它攤成一份看起來很精確的股數
+    if any(float(s.get("marketValue") or 0) < 0 for s in stocks):
+        return []
+
+    fraction = amount / stock_value
+    out: list[dict[str, Any]] = []
+    for s in stocks:
+        price = float(s.get("price") or 0)
+        held = float(s.get("shares") or 0)
+        if price <= 0 or held <= 0 or float(s.get("marketValue") or 0) <= 0:
+            continue
+        exact = held * fraction
+        # 正數的 int() 就是 floor；相對容忍吸收「剛好整除卻算成 8.999…」的浮點誤差
+        shares = int(exact + 1e-9 * max(1.0, exact))
+        if action == "reduce":
+            shares = min(shares, int(held + 1e-9))
+        if shares <= 0:
+            continue
+        out.append(
+            {
+                "stockId": s.get("id"),
+                "symbol": s.get("symbol"),
+                "name": s.get("name"),
+                "action": action,
+                "shares": shares,
+                "price": round(price, 4),
+                "amount": round(shares * price, 2),
+                "hasLivePrice": bool(s.get("hasLivePrice")),
+            }
+        )
+
+    out.sort(key=lambda r: (-r["amount"], str(r["symbol"] or "")))
+    return out
+
+
 def _rebalance(
     targets: dict[str, Any] | None,
     stock_value: float,
     cash_value: float,
     total: float,
+    stocks: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """算出各類別偏離目標多少，以及要買賣多少才能回到目標。"""
+    """算出各類別偏離目標多少，以及要買賣多少才能回到目標。
+
+    `stocks` 是 compute() 算好的持股列（要有 id/symbol/name/price/marketValue/
+    shares/hasLivePrice），用來把台股的買賣金額攤成逐檔股數（`holdings`）。
+    """
     t = normalize_targets(targets or {})
     weight = t["stock"] + t["cash"]
 
     if weight <= 0 or total <= 0:
-        return {"enabled": False, "band": REBALANCE_BAND, "targets": t, "rows": []}
+        return {
+            "enabled": False,
+            "band": REBALANCE_BAND,
+            "targets": t,
+            "rows": [],
+            "holdings": [],
+        }
 
     # 允許使用者只填「台股 70」這種寫法，內部自動補成 100
     scale = 100.0 / weight
@@ -298,10 +370,13 @@ def _rebalance(
     ]
 
     rows: list[dict[str, Any]] = []
+    stock_drift = 0.0  # 未四捨五入，給 holdings 用
     for key, label, current, target_pct in plan:
         target_value = total * target_pct / 100
         drift = current - target_value
         drift_pct = _pct(drift, total)
+        if key == "stock":
+            stock_drift = drift
 
         if abs(drift_pct) < REBALANCE_BAND:
             action = "hold"
@@ -325,12 +400,16 @@ def _rebalance(
             }
         )
 
+    stock_row = next(r for r in rows if r["key"] == "stock")
     return {
         "enabled": True,
         "band": REBALANCE_BAND,
         "targets": {"stock": round(t["stock"] * scale, 2), "cash": round(t["cash"] * scale, 2)},
         "rows": rows,
         "balanced": all(r["action"] == "hold" for r in rows),
+        "holdings": _rebalance_holdings(
+            stocks or [], stock_row["action"], abs(stock_drift), stock_value
+        ),
     }
 
 
@@ -567,7 +646,9 @@ def compute(
             for c in cash
             if c["twdValue"] > 0
         ],
-        "rebalance": _rebalance(data.get("targets"), stock_market_value, cash_total_twd, total),
+        "rebalance": _rebalance(
+            data.get("targets"), stock_market_value, cash_total_twd, total, stocks
+        ),
         "totals": {
             "total": round(total, 2),
             "stockMarketValue": round(stock_market_value, 2),
