@@ -42,7 +42,7 @@ const SECTIONS = [
   { id: 'connection', icon: 'connection', label: '行情連線' },
   { id: 'appearance', icon: 'appearance', label: '外觀' },
   { id: 'updates', icon: 'refresh', label: '更新與資料' },
-  { id: 'export', icon: 'export', label: 'AI 資料匯出' },
+  { id: 'export', icon: 'export', label: '資料匯出' },
   { id: 'cloud', icon: 'cloud', label: '雲端同步' },
 ] as const;
 
@@ -523,7 +523,7 @@ export default function SettingsModal({
           </div>
         </Tabs.Content>
 
-        {/* ---------------- AI 資料匯出 ---------------- */}
+        {/* ---------------- 資料匯出 ---------------- */}
         <Tabs.Content className="settings-pane" value="export">
           <DataExportPanel snapshot={snapshot} />
         </Tabs.Content>

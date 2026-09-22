@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildAiExport, type ExportOptions } from '../../dataExport';
-import type { Expense, Snapshot } from '../../types';
+import { buildDataExport, type CashflowExportData, type ExportOptions } from '../../dataExport';
+import type { Snapshot } from '../../types';
 
 const snapshot = {
   stocks: [{
@@ -14,35 +14,54 @@ const snapshot = {
   totals: { total: 10000, liabilities: 2000, netWorth: 8000 },
 } as Snapshot;
 
-const expenses: Expense[] = [{ id: 'exp-secret', ts: 1, date: '2026-09-22', title: '私人品項', category: '旅遊', merchant: '私人商家', currency: 'TWD', amount: 3000, note: '私人消費備註' }];
+const cashflow: CashflowExportData = {
+  incomes: [{
+    id: 'inc-secret', ts: 3, recurringIncomeId: 'rin-secret', period: '2026-09', status: 'received', receivedDate: '2026-09-25',
+    amount: 50000, sourceName: '私人薪資', category: '薪資', currency: 'TWD', note: '私人收入備註',
+  }],
+  expenses: [{ id: 'exp-secret', ts: 1, date: '2026-09-22', title: '私人品項', category: '旅遊', merchant: '私人商家', currency: 'TWD', amount: 3000, note: '私人消費備註' }],
+  recurringExpenses: [{
+    id: 'exo-secret', ts: 2, recurringExpenseId: 'rex-secret', period: '2026-09', status: 'paid', paidDate: '2026-09-05',
+    amount: 18000, itemName: '私人房租', category: '房租居住', merchant: '私人房東', currency: 'TWD', note: '私人固定支出備註',
+  }],
+};
 
 const privateOptions: ExportOptions = {
-  sections: { holdings: true, cash: true, liabilities: true, expenses: true },
+  sections: { holdings: true, cash: true, liabilities: true, cashflow: true },
   privacy: { hideInstitutions: true, hideSecurities: true, hideAmounts: true, monthOnly: true, hideDescriptions: true },
 };
 
-describe('AI data export', () => {
+describe('data export', () => {
   it('實際移除識別、金額、日期與自由文字，不輸出內部 id', () => {
-    const output = JSON.stringify(buildAiExport(snapshot, expenses, privateOptions, '2026-09-22T00:00:00.000Z'));
-    for (const secret of ['stk-secret', 'lot-secret', 'cash-secret', 'lia-secret', 'exp-secret', '台積電', '2330', '私人銀行', '私人品項', '私人商家', '私人備註', '私人批次', '私人消費備註']) expect(output).not.toContain(secret);
+    const output = JSON.stringify(buildDataExport(snapshot, cashflow, privateOptions, '2026-09-22T00:00:00.000Z'));
+    for (const secret of ['stk-secret', 'lot-secret', 'cash-secret', 'lia-secret', 'inc-secret', 'exp-secret', 'exo-secret', '台積電', '2330', '私人銀行', '私人薪資', '私人品項', '私人商家', '私人房租', '私人房東', '私人備註', '私人批次', '私人收入備註', '私人消費備註', '私人固定支出備註']) expect(output).not.toContain(secret);
     expect(output).toContain('持股 1');
     expect(output).toContain('金融機構 1');
     expect(output).toContain('2026-09');
-    const parsed = JSON.parse(output) as { data: { expenses: Record<string, unknown>[] } };
-    expect(parsed.data.expenses[0]).toMatchObject({ month: '2026-09' });
-    expect(parsed.data.expenses[0]).not.toHaveProperty('date');
+    const parsed = JSON.parse(output) as { data: { cashflow: Record<string, unknown>[] } };
+    expect(parsed.data.cashflow).toHaveLength(3);
+    expect(parsed.data.cashflow[0]).toMatchObject({ kind: 'income', month: '2026-09' });
+    expect(parsed.data.cashflow[0]).not.toHaveProperty('date');
     expect(output).not.toContain('"amount"');
     expect(output).not.toContain('"balance"');
     expect(output).not.toContain('"shares"');
   });
 
   it('未隱藏時保留可供分析的欄位，但仍不包含 id', () => {
-    const output = buildAiExport(snapshot, expenses, {
-      sections: { holdings: true, cash: false, liabilities: false, expenses: true },
+    const output = buildDataExport(snapshot, cashflow, {
+      sections: { holdings: true, cash: false, liabilities: false, cashflow: true },
       privacy: { hideInstitutions: false, hideSecurities: false, hideAmounts: false, monthOnly: false, hideDescriptions: false },
-    }) as { data: { holdings: Record<string, unknown>[]; expenses: Record<string, unknown>[] } };
+    }) as {
+      overview: { cashflowEntriesCount: number; incomeEntriesCount: number; expenseEntriesCount: number };
+      data: { holdings: Record<string, unknown>[]; cashflow: Record<string, unknown>[] };
+    };
     expect(output.data.holdings[0]).toMatchObject({ symbol: '2330', marketValue: 6000 });
-    expect(output.data.expenses[0]).toMatchObject({ date: '2026-09-22', title: '私人品項', merchant: '私人商家', amount: 3000 });
-    expect(JSON.stringify(output)).not.toContain('exp-secret');
+    expect(output.data.cashflow).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'income', source: 'recurring-income', title: '私人薪資', amount: 50000 }),
+      expect.objectContaining({ kind: 'expense', source: 'manual-expense', title: '私人品項', amount: 3000 }),
+      expect.objectContaining({ kind: 'expense', source: 'recurring-expense', title: '私人房租', amount: 18000 }),
+    ]));
+    expect(output.overview).toMatchObject({ cashflowEntriesCount: 3, incomeEntriesCount: 1, expenseEntriesCount: 2 });
+    expect(JSON.stringify(output)).not.toMatch(/inc-secret|exp-secret|exo-secret/);
   });
 });

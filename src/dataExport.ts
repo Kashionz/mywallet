@@ -1,10 +1,16 @@
-import type { Expense, Snapshot } from './types';
+import type { Expense, ExpenseOccurrence, IncomeOccurrence, Snapshot } from './types';
 
 export interface ExportSections {
   holdings: boolean;
   cash: boolean;
   liabilities: boolean;
-  expenses: boolean;
+  cashflow: boolean;
+}
+
+export interface CashflowExportData {
+  incomes: IncomeOccurrence[];
+  expenses: Expense[];
+  recurringExpenses: ExpenseOccurrence[];
 }
 
 export interface ExportPrivacy {
@@ -21,7 +27,7 @@ export interface ExportOptions {
 }
 
 export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
-  sections: { holdings: true, cash: true, liabilities: true, expenses: true },
+  sections: { holdings: true, cash: true, liabilities: true, cashflow: true },
   privacy: {
     hideInstitutions: true,
     hideSecurities: false,
@@ -55,9 +61,9 @@ function anonymizer(label: string) {
  * 建立只供分享的資料副本。永遠不輸出內部 id、連線狀態、憑證或版本資訊。
  * 隱私選項是在產生物件時就移除欄位，不是只在畫面上遮字。
  */
-export function buildAiExport(
+export function buildDataExport(
   snapshot: Snapshot,
-  expenses: Expense[],
+  cashflow: CashflowExportData,
   options: ExportOptions,
   generatedAt = new Date().toISOString(),
 ): Record<string, unknown> {
@@ -126,21 +132,78 @@ export function buildAiExport(
     }));
   }
 
-  if (sections.expenses) {
-    data.expenses = expenses.map((row) => ({
-      ...(privacy.monthOnly ? { month: row.date.slice(0, 7) } : { date: row.date }),
-      category: row.category,
-      currency: row.currency,
-      ...(!privacy.hideAmounts ? { amount: rounded(row.amount) } : {}),
-      ...(!privacy.hideDescriptions
-        ? { title: row.title, ...(row.merchant ? { merchant: row.merchant } : {}), ...(row.note ? { note: row.note } : {}) }
-        : {}),
-    }));
+  const incomeCount = cashflow.incomes.length;
+  const expenseCount = cashflow.expenses.length + cashflow.recurringExpenses.length;
+
+  if (sections.cashflow) {
+    const rows = [
+      ...cashflow.incomes.map((row) => {
+        const date = row.receivedDate || `${row.period}-01`;
+        return {
+          date,
+          ts: row.ts,
+          value: {
+            kind: 'income',
+            source: 'recurring-income',
+            status: row.status,
+            ...(privacy.monthOnly ? { month: date.slice(0, 7) } : { date }),
+            category: row.category,
+            currency: row.currency,
+            ...(!privacy.hideAmounts && row.status === 'received' ? { amount: rounded(row.amount) } : {}),
+            ...(!privacy.hideDescriptions
+              ? { title: row.sourceName, ...(row.note ? { note: row.note } : {}) }
+              : {}),
+          },
+        };
+      }),
+      ...cashflow.expenses.map((row) => ({
+        date: row.date,
+        ts: row.ts,
+        value: {
+          kind: 'expense',
+          source: 'manual-expense',
+          status: 'paid',
+          ...(privacy.monthOnly ? { month: row.date.slice(0, 7) } : { date: row.date }),
+          category: row.category,
+          currency: row.currency,
+          ...(!privacy.hideAmounts ? { amount: rounded(row.amount) } : {}),
+          ...(!privacy.hideDescriptions
+            ? { title: row.title, ...(row.merchant ? { merchant: row.merchant } : {}), ...(row.note ? { note: row.note } : {}) }
+            : {}),
+        },
+      })),
+      ...cashflow.recurringExpenses.map((row) => {
+        const date = row.paidDate || `${row.period}-01`;
+        return {
+          date,
+          ts: row.ts,
+          value: {
+            kind: 'expense',
+            source: 'recurring-expense',
+            status: row.status,
+            ...(privacy.monthOnly ? { month: date.slice(0, 7) } : { date }),
+            category: row.category,
+            currency: row.currency,
+            ...(!privacy.hideAmounts && row.status === 'paid' ? { amount: rounded(row.amount) } : {}),
+            ...(!privacy.hideDescriptions
+              ? {
+                  title: row.itemName,
+                  ...(row.merchant ? { merchant: row.merchant } : {}),
+                  ...(row.note ? { note: row.note } : {}),
+                }
+              : {}),
+          },
+        };
+      }),
+    ];
+    data.cashflow = rows
+      .sort((left, right) => right.date.localeCompare(left.date) || right.ts - left.ts)
+      .map((row) => row.value);
   }
 
   return {
-    exportType: 'mywallet-ai-analysis',
-    schemaVersion: 1,
+    exportType: 'mywallet-data-export',
+    schemaVersion: 2,
     generatedAt,
     language: 'zh-TW',
     valuationCurrency: 'TWD',
@@ -149,7 +212,9 @@ export function buildAiExport(
       ...(sections.holdings ? { holdingsCount: snapshot.stocks.length } : {}),
       ...(sections.cash ? { cashAccountsCount: snapshot.cash.length } : {}),
       ...(sections.liabilities ? { liabilitiesCount: snapshot.liabilities.length } : {}),
-      ...(sections.expenses ? { expensesCount: expenses.length } : {}),
+      ...(sections.cashflow
+        ? { cashflowEntriesCount: incomeCount + expenseCount, incomeEntriesCount: incomeCount, expenseEntriesCount: expenseCount }
+        : {}),
       ...(!privacy.hideAmounts
         ? {
             ...(sections.holdings || sections.cash ? { totalAssetsTwd: rounded(snapshot.totals.total) } : {}),
@@ -163,6 +228,6 @@ export function buildAiExport(
   };
 }
 
-export function serializeAiExport(value: Record<string, unknown>): string {
+export function serializeDataExport(value: Record<string, unknown>): string {
   return JSON.stringify(value, null, 2);
 }
