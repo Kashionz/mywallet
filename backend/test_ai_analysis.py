@@ -93,6 +93,27 @@ class SanitizedPortfolioTest(unittest.TestCase):
         self.assertEqual(result["holdings"][0]["portfolioPct"], 70)
         self.assertEqual(result["liabilities"][0]["annualRatePct"], 2.5)
 
+    def test_rebalance_holdings_are_not_sent(self) -> None:
+        """逐檔買賣股數不給模型 —— 指示禁止它要求買賣特定證券；類別層級照舊。"""
+        rebalance = {
+            **SNAPSHOT["rebalance"],
+            "holdings": [
+                {"stockId": "stk-secret-id", "symbol": "2330", "name": "台積電",
+                 "action": "reduce", "shares": 24, "price": 1180.0, "amount": 28320.0}
+            ],
+        }
+        result = ai_analysis.sanitized_portfolio({**SNAPSHOT, "rebalance": rebalance})
+
+        self.assertNotIn("holdings", result["rebalance"])
+        self.assertNotIn("stk-secret-id", json.dumps(result, ensure_ascii=False))
+        self.assertEqual(result["rebalance"], SNAPSHOT["rebalance"])
+
+    def test_missing_rebalance_is_reported_as_disabled(self) -> None:
+        snapshot = {k: v for k, v in SNAPSHOT.items() if k != "rebalance"}
+        self.assertEqual(
+            ai_analysis.sanitized_portfolio(snapshot)["rebalance"], {"enabled": False}
+        )
+
     def test_only_sends_twenty_largest_holdings(self) -> None:
         snapshot = {**SNAPSHOT, "stocks": []}
         snapshot["stocks"] = [

@@ -9,7 +9,7 @@
  * 對照來源（改後端公式時這裡要跟著改）：
  * - `backend/fees.py`            sellCosts / buyFee / isEtf
  * - `backend/brokers.py`         normalizeBroker / brokerLabel / brokerHasApi
- * - `backend/portfolio.py`       compute / _rebalance / _pct
+ * - `backend/portfolio.py`       compute / _rebalance / _rebalance_holdings / _pct
  * - `backend/liability_logic.py` dueStatus / attachDue
  * - `backend/trade_logic.py`     summarizeTrades
  * - `backend/expense_logic.py`   summarizeExpenses / filterExpenses
@@ -32,6 +32,7 @@ import type {
   IncomeOccurrence,
   IncomesResponse,
   Lot,
+  RebalanceHolding,
   RecurringExpense,
   RecurringExpenseDueItem,
   RecurringIncome,
@@ -264,11 +265,12 @@ function rebalance(
   stockValue: number,
   cashValue: number,
   total: number,
+  stocks: readonly HoldingSource[] = [],
 ) {
   const t = normalizeTargets(targets);
   const weight = t.stock + t.cash;
   if (weight <= 0 || total <= 0) {
-    return { enabled: false, band: REBALANCE_BAND, targets: t, rows: [] };
+    return { enabled: false, band: REBALANCE_BAND, targets: t, rows: [], holdings: [] as RebalanceHolding[] };
   }
   const scale = 100 / weight;
   const plan = [
@@ -293,13 +295,71 @@ function rebalance(
       amount: pyRound(Math.abs(drift), 2),
     } as const;
   });
+  const stockRow = rows[0]!;
+  const stockDrift = stockValue - (total * t.stock * scale) / 100; // 未四捨五入，給 holdings 用
   return {
     enabled: true,
     band: REBALANCE_BAND,
     targets: { stock: pyRound(t.stock * scale, 2), cash: pyRound(t.cash * scale, 2) },
     rows,
     balanced: rows.every((r) => r.action === 'hold'),
+    holdings: holdingsFor(stocks, stockRow.action, Math.abs(stockDrift), stockValue),
   };
+}
+
+interface HoldingSource {
+  id: string;
+  symbol: string;
+  name: string;
+  shares: number;
+  price: number;
+  marketValue: number;
+  hasLivePrice?: boolean;
+}
+
+/**
+ * `_rebalance_holdings`：股票類別要減碼（加碼）的金額依各檔市值比例分攤。
+ * 按市值比例攤＝每一檔動同一個比例的股數，所以直接 `floor(股數 × 金額 ÷ 台股市值)`，
+ * `amount = shares × price`。只列 ≥ 1 股的，金額大到小；減碼不超過現有股數。
+ */
+function holdingsFor(
+  stocks: readonly HoldingSource[],
+  action: string,
+  amount: number,
+  stockValue: number,
+): RebalanceHolding[] {
+  if ((action !== 'reduce' && action !== 'add') || amount <= 0 || stockValue <= 0) return [];
+  if (stocks.some((s) => s.marketValue < 0)) return [];
+  const fraction = amount / stockValue;
+  const out: RebalanceHolding[] = [];
+  for (const s of stocks) {
+    if (s.price <= 0 || s.shares <= 0 || s.marketValue <= 0) continue;
+    const exact = s.shares * fraction;
+    let shares = Math.floor(exact + 1e-9 * Math.max(1, exact));
+    if (action === 'reduce') shares = Math.min(shares, Math.floor(s.shares + 1e-9));
+    if (shares <= 0) continue;
+    out.push({
+      stockId: s.id,
+      symbol: s.symbol,
+      name: s.name,
+      action,
+      shares,
+      price: pyRound(s.price, 4),
+      amount: pyRound(shares * s.price, 2),
+      hasLivePrice: Boolean(s.hasLivePrice),
+    });
+  }
+  return out.sort((a, b) => b.amount - a.amount || byText(a.symbol, b.symbol));
+}
+
+/** 從已算好的 `rebalance` 反推個股建議（測試「類別是 hold 就沒有」用） */
+export function rebalanceHoldings(
+  rb: { enabled: boolean; rows: readonly { key: string; action: string; amount: number }[] },
+  stocks: readonly HoldingSource[],
+): RebalanceHolding[] {
+  const row = rb.rows.find((r) => r.key === 'stock');
+  if (!rb.enabled || !row) return [];
+  return holdingsFor(stocks, row.action, row.amount, sum(stocks.map((s) => s.marketValue)));
 }
 
 /** `portfolio.compute()` 的逐行移植。回傳形狀與後端相同（不含 snapshot 層補的欄位）。 */
@@ -480,7 +540,7 @@ export function compute(
           hasApi: false,
         })),
     ],
-    rebalance: rebalance(data.targets, stockMarketValue, cashTotalTwd, total),
+    rebalance: rebalance(data.targets, stockMarketValue, cashTotalTwd, total, stocks),
     totals: {
       total: pyRound(total, 2),
       stockMarketValue: pyRound(stockMarketValue, 2),

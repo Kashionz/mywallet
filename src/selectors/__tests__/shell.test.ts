@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { designData } from '../../../e2e/fixtures/design-data';
+import { sliceHistory } from '../../../e2e/fixtures/backend-logic';
 import { groupShell, mobileHero, type ShellLedgers } from '../shell';
+import { flowRows } from '../cashflow';
 import { daysLabel, daysUntil, mmdd } from '../dates';
+import { trendSeries } from '../history';
 import type { Liability, Snapshot, StockRow } from '../../types';
 
 const NOW = new Date(2026, 8, 22, 12, 0, 0); // 2026-09-22 本地時間
@@ -12,6 +16,25 @@ const NO_LEDGERS: ShellLedgers = {
   rewards: null,
   incomes: null,
   recurringExpenses: null,
+};
+
+const DESIGN_FLOW = flowRows(
+  {
+    expenses: designData.expenses,
+    incomes: designData.incomes,
+    recurringExpenses: designData.recurringExpenses,
+    repayments: designData.repayments,
+  },
+  designData.snapshot.fx.rates,
+);
+
+const DESIGN_LEDGERS: ShellLedgers = {
+  trades: designData.trades!,
+  dividends: designData.dividends!,
+  rewards: designData.dividendRewards!,
+  incomes: designData.incomes!,
+  recurringExpenses: designData.recurringExpenses!,
+  flow: DESIGN_FLOW,
 };
 
 function stock(id: string, symbol: string, dayPl: number | null, changePercent: number | null): StockRow {
@@ -100,8 +123,11 @@ describe('groupShell', () => {
   it('總覽：待繳排在沒有日期的待領股利前面', () => {
     const card = {
       id: 'l1',
+      kind: 'card',
       institution: '信用卡',
+      currency: 'TWD',
       balance: 28_457,
+      dueDay: 5,
       due: { tracked: true, pending: true, dueDate: '2026-10-05', suggested: 28_457 },
     } as unknown as Liability;
     const shell = groupShell('overview', snap({ liabilities: [card] }), {
@@ -121,6 +147,40 @@ describe('groupShell', () => {
   it('沒有 snapshot 時總額是 null', () => {
     expect(groupShell('overview', null, NO_LEDGERS, NOW, INFO).total).toBeNull();
   });
+
+  it('總覽（設計稿資料）：即將發生四筆', () => {
+    const shell = groupShell('overview', designData.snapshot, DESIGN_LEDGERS, NOW, INFO);
+    expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.tone])).toEqual([
+      ['信用卡', '28,457', '10/05 · 13 天後', 'warn'],
+      ['薪資', '68,000', '10/05 · 固定收入', 'default'],
+      ['學貸', '1,500', '10/10 · 18 天後', 'default'],
+      ['2330 股利', '3,500', '待領', 'default'],
+    ]);
+  });
+
+  it('收支（設計稿資料）：本月淨流入、筆數、固定收支列數、本月分類前四', () => {
+    const shell = groupShell('flow', designData.snapshot, DESIGN_LEDGERS, NOW, INFO);
+    expect(shell.total).toBe(20_220);
+    expect(shell.totalSigned).toBe(true);
+    expect(shell.meta).toBe('9 月 · 24 筆');
+    // 固定收支：薪資、房租、Netflix、健身房 ＋ 學貸（從負債推的還款列）
+    expect(shell.counts).toEqual({ ledger: '24', recurring: '5' });
+    expect(shell.asides[0]!.title).toBe('本月分類');
+    expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.barColor, a.ratio.toFixed(2)])).toEqual([
+      ['居住', '18,000', '43.6%', 'var(--chart-1)', '1.00'],
+      ['生活', '9,400', '22.8%', 'var(--accent-2)', '0.52'],
+      ['餐飲', '6,100', '14.8%', 'var(--chart-3)', '0.34'],
+      ['交通', '3,280', '7.9%', 'var(--chart-4)', '0.18'],
+    ]);
+  });
+
+  it('收支：四本帳還沒到齊 → 總額「—」、不講筆數', () => {
+    const shell = groupShell('flow', designData.snapshot, { ...DESIGN_LEDGERS, flow: null }, NOW, INFO);
+    expect(shell.total).toBeNull();
+    expect(shell.meta).toBe('9 月');
+    expect(shell.counts.ledger).toBeUndefined();
+    expect(shell.asides[0]!.items).toEqual([]);
+  });
 });
 
 describe('mobileHero', () => {
@@ -135,5 +195,31 @@ describe('mobileHero', () => {
 
   it('收支的 eyebrow 帶年月', () => {
     expect(mobileHero('flow', snap({}), NOW).eyebrow).toBe('收支 · 2026 年 9 月');
+  });
+
+  it('總覽：第二個 KPI 是淨資產 90 天變化', () => {
+    const trend90 = trendSeries(sliceHistory(designData.history.points, 90).points, '90D');
+    const hero = mobileHero('overview', snap({}), NOW, { trend90 });
+    expect(hero.kpis.map((k) => [k.value, k.caption, k.tone])).toEqual([
+      ['+5,580', '今日 +0.40%', 'up'],
+      ['+144,643', '90 天 +8.45%', 'up'],
+    ]);
+  });
+
+  it('總覽：90 天還抓不到 → 只有今日；以總資產算時講出來', () => {
+    expect(mobileHero('overview', snap({}), NOW).kpis).toHaveLength(1);
+    const hero = mobileHero('overview', snap({}), NOW, { trend90: { delta: -2_000, pct: -1.5, basis: 'total' } });
+    expect(hero.kpis[1]).toMatchObject({ value: '−2,000', caption: '90 天 總資產 −1.50%', tone: 'down' });
+  });
+
+  it('收支：主數字是本月淨流入，KPI 收入／支出', () => {
+    const hero = mobileHero('flow', snap({}), NOW, { flow: DESIGN_FLOW });
+    expect(hero.big).toBe(20_220);
+    expect(hero.bigSigned).toBe(true);
+    expect(hero.kpis.map((k) => [k.value, k.caption])).toEqual([
+      ['68,000', '收入'],
+      ['41,280', '支出'],
+    ]);
+    expect(mobileHero('flow', snap({}), NOW, { flow: null })).toMatchObject({ big: null, kpis: [] });
   });
 });

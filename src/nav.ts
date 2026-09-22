@@ -181,22 +181,25 @@ const SUB_LEDGERS: Readonly<Record<string, readonly LedgerId[]>> = {
   // 帳戶的現金異動：連動現金的交易、股利、還款、換匯轉帳
   'funds/accounts': ['fx', 'trades', 'repayments', 'dividends'],
   'funds/liabilities': ['repayments'],
-  'flow/ledger': ['expenses', 'incomes', 'recurringExpenses'],
+  'flow/ledger': ['expenses', 'incomes', 'recurringExpenses', 'repayments'],
   'flow/recurring': ['incomes', 'recurringExpenses'],
 };
+
+/** 本月收支（淨流入、分類）要合併的四本帳 —— 少一本合計就是錯的 */
+const FLOW_LEDGERS: readonly LedgerId[] = ['expenses', 'incomes', 'recurringExpenses', 'repayments'];
 
 /**
  * 群組層級：第二層清單的筆數、情境側欄、hero 的彙總。切子分頁時這些不能
  * 重抓，所以跟著群組走，不跟著子分頁走。
  */
 const GROUP_LEDGERS: Readonly<Record<Group, readonly LedgerId[]>> = {
-  // 即將發生（待繳在 snapshot 裡；待領股利、固定收入要抓）
-  overview: ['rewards', 'incomes'],
+  // 即將發生（待繳在 snapshot 裡；待領股利、固定收入要抓）＋ 本月淨流入 KPI
+  overview: ['rewards', ...FLOW_LEDGERS],
   // 交易紀錄／股息筆數
   invest: ['trades', 'dividends', 'rewards'],
   funds: [],
-  // 流水／固定收支筆數、本月分類
-  flow: ['expenses', 'incomes', 'recurringExpenses'],
+  // 本月淨流入、流水筆數、固定收支筆數、本月分類
+  flow: FLOW_LEDGERS,
 };
 
 /** 開著的 modal 需要哪本帳（分類清單、要找的那筆待領、存檔後要刷新的列表） */

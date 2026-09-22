@@ -192,12 +192,33 @@ export interface RebalanceRow {
   amount: number;
 }
 
+/**
+ * 再平衡建議落到個股：股票類別要減碼（加碼）的金額，依各檔市值比例分攤，
+ * 換成整股。`amount = shares × price`，所以合計會略小於類別的差額（零股捨去）。
+ */
+export interface RebalanceHolding {
+  stockId: string;
+  symbol: string;
+  name: string;
+  action: 'reduce' | 'add';
+  shares: number;
+  price: number;
+  amount: number;
+  /** false = 沒有即時報價，`price` 是成本價（新後端才有） */
+  hasLivePrice?: boolean;
+}
+
 export interface Rebalance {
   enabled: boolean;
   band: number;
   targets: { stock: number; cash: number };
   rows: RebalanceRow[];
   balanced?: boolean;
+  /**
+   * 個股層級的建議（依金額大到小，只列 ≥ 1 股的）。**舊後端與雲端不會回傳** ——
+   * 沒有這個欄位時畫面只講類別層級的金額，不要自己在前端分攤。
+   */
+  holdings?: RebalanceHolding[];
 }
 
 export interface Totals {
