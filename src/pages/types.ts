@@ -35,6 +35,15 @@ export interface TradePreset {
   cashId?: string;
 }
 
+/** 記一筆 Modal 的兩個分頁 */
+export type RecordTab = 'trade' | 'expense';
+
+/**
+ * 設定 Modal 的檢視：`main` 是設計稿那一頁（主題／漲跌色／密度／行情與帳務／費率），
+ * 其餘是從它鑽進去的舊設定（‹ 返回）。
+ */
+export type SettingsView = 'main' | 'connection' | 'updates' | 'cloud' | 'export';
+
 /**
  * 目前開著哪一個 modal。`null` = 沒有。
  *
@@ -44,6 +53,15 @@ export interface TradePreset {
 export type Pending =
   | { kind: 'stock'; row: StockRow | null }
   | { kind: 'cash'; row: CashRow | null }
+  /**
+   * 記一筆（交易／消費兩個分頁，預設交易）。窄軌 ＋、手機 FAB、各頁的記一筆／
+   * 新增交易／加碼／賣出都開這個；`preset` 帶進交易分頁。
+   */
+  | { kind: 'record'; tab?: RecordTab; preset?: TradePreset }
+  /**
+   * 編輯一筆消費：同一個記一筆視窗、同一份表單，但沒有分頁。
+   * 沒帶 `row` 的舊寫法等同 `{ kind: 'record', tab: 'expense' }`。
+   */
   | { kind: 'expense'; row?: Expense | null }
   /** 收支：新增／刪除消費分類 */
   | { kind: 'expenseCategories' }
@@ -51,9 +69,14 @@ export type Pending =
   | { kind: 'incomeReceive'; rule?: RecurringIncome; period?: string; row?: IncomeOccurrence }
   | { kind: 'expenseRule'; row?: RecurringExpense | null }
   | { kind: 'expensePay'; rule?: RecurringExpense; period?: string; row?: ExpenseOccurrence }
-  | { kind: 'settings' }
+  /** `view`：直接開在某個鑽入檢視（「尚未連上行情」橫幅的前往設定 → 券商連線） */
+  | { kind: 'settings'; view?: SettingsView }
   | { kind: 'targets' }
   | { kind: 'sync' }
+  /**
+   * 編輯一筆交易：同一個記一筆視窗、同一份表單，但沒有分頁。
+   * 沒帶 `row` 的舊寫法等同 `{ kind: 'record', tab: 'trade', preset }`。
+   */
   | { kind: 'trade'; row?: Trade | null; preset?: TradePreset }
   /** 手機：點持股列開的個股明細（底部彈出）。桌機是就地展開，不用這個 */
   | { kind: 'stockDetail'; stockId: string }

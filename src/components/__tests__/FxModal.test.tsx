@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import FxModal from '../FxModal';
@@ -61,17 +61,67 @@ beforeEach(() => {
   vi.spyOn(api, 'previewFx').mockResolvedValue(preview);
 });
 
+/** 帳戶少（≤ 6）時是 chips：radiogroup 用欄名命名，選項用帳戶名稱 ＋ 幣別（幣別混用時） */
+const pickAccount = async (user: ReturnType<typeof userEvent.setup>, field: string, account: string) =>
+  user.click(within(screen.getByRole('radiogroup', { name: field })).getByRole('radio', { name: account }));
+
 describe('FxModal transfer flow', () => {
   it('blocks recording when the preview reports insufficient source cash', async () => {
     const user = userEvent.setup();
     render(<FxModal cash={cash} rates={{ TWD: 1, USD: 32 }} onClose={vi.fn()} onSave={vi.fn()} />);
 
-    await user.selectOptions(screen.getByLabelText('轉出帳戶'), 'cash-from');
-    await user.selectOptions(screen.getByLabelText('轉入帳戶'), 'cash-to');
+    await pickAccount(user, '轉出帳戶', '轉出帳戶 TWD');
+    await pickAccount(user, '轉入帳戶', '轉入帳戶 USD');
     await user.type(screen.getByLabelText(/轉出金額/), '200');
     await user.type(screen.getByLabelText(/轉入金額/), '6');
 
     await waitFor(() => expect(screen.getByText(preview.warning)).toBeInTheDocument());
     expect(screen.getByRole('button', { name: '記錄' })).toBeDisabled();
+  });
+
+  it('另一邊選了的帳戶不能再選；送出的內容跟舊版一樣（金額去掉千分位）', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.previewFx).mockResolvedValue({ ...preview, warning: '' });
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<FxModal cash={cash} rates={{ TWD: 1, USD: 32 }} onClose={vi.fn()} onSave={onSave} />);
+
+    await pickAccount(user, '轉出帳戶', '轉出帳戶 TWD');
+    expect(within(screen.getByRole('radiogroup', { name: '轉入帳戶' })).getByRole('radio', { name: '轉出帳戶 TWD' })).toBeDisabled();
+    await pickAccount(user, '轉入帳戶', '轉入帳戶 USD');
+    await user.type(screen.getByLabelText(/轉出金額/), '10000');
+    await user.tab();
+    expect(screen.getByLabelText(/轉出金額/)).toHaveValue('10,000');
+    // 幣別不同才有「粗估」：10000 × 1 ÷ 32 = 312.5
+    await user.click(screen.getByRole('button', { name: '用目前匯率粗估轉入' }));
+    expect(screen.getByLabelText(/轉入金額/)).toHaveValue('312.5');
+    await user.type(screen.getByLabelText('備註'), ' 旅費 ');
+    await user.click(screen.getByRole('button', { name: '記錄' }));
+
+    expect(onSave).toHaveBeenCalledWith({
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      fromCashId: 'cash-from',
+      toCashId: 'cash-to',
+      fromAmount: 10000,
+      toAmount: 312.5,
+      note: '旅費',
+    });
+  });
+
+  it('帳戶多於 6 個時換成下拉，值一樣是帳戶 id', async () => {
+    const user = userEvent.setup();
+    const many: CashRow[] = Array.from({ length: 7 }, (_, i) => ({
+      id: `c${i}`,
+      institution: `帳戶${i}`,
+      currency: 'TWD',
+      amount: 1000 * i,
+      rate: 1,
+      twdValue: 1000 * i,
+      note: '',
+    }));
+    render(<FxModal cash={many} rates={{ TWD: 1 }} onClose={vi.fn()} onSave={vi.fn()} />);
+    expect(screen.queryByRole('radiogroup', { name: '轉出帳戶' })).toBeNull();
+    await user.selectOptions(screen.getByLabelText('轉出帳戶'), 'c3');
+    expect(screen.getByLabelText('轉出帳戶')).toHaveValue('c3');
+    expect(screen.getByText(/帳戶3 目前/)).toBeInTheDocument();
   });
 });

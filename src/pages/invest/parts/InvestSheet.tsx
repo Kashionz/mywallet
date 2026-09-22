@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { useBrokerLabel } from '../../../brokers';
 import Modal from '../../../components/Modal';
+import { Field } from '../../../components/form';
+import { UnitAmount } from '../../../components/modals/parts';
 import Badge from '../../../components/wb/Badge';
 import { isEtfSymbol, money, pctParen, ratioPct, signed } from '../../../format';
 import type { Ledger } from '../../../hooks/useLedger';
@@ -225,7 +227,7 @@ function TradeStatsSheet({ close, trades }: Props) {
   const years = tradeYears(all, current);
 
   return (
-    <Modal title="交易統計" description="全部交易紀錄的累計數字（手動記錄的部分）" maxWidth={520} onClose={close}>
+    <Modal title="交易統計" description="全部交易紀錄的累計數字（手動記錄的部分）" maxWidth={560} className="mf-modal" onClose={close}>
       {!s ? (
         <div className="wb-empty">{trades.error || '讀取中…'}</div>
       ) : (
@@ -311,46 +313,42 @@ function RebalanceSimSheet({ snap, close }: Props) {
     <Modal
       title="再平衡試算"
       description="在台股與現金之間搬一筆錢，看配置會變成什麼樣。正數買進、負數賣出；不含手續費與證交稅。"
-      maxWidth={500}
+      maxWidth={440}
+      className="mf-modal"
       onClose={close}
       footer={
-        <>
-          <span className="grow" />
-          <Dialog.Close asChild>
-            <button type="button" className="btn">
-              完成
-            </button>
-          </Dialog.Close>
-        </>
+        <Dialog.Close asChild>
+          <button type="button" className="btn primary">
+            完成
+          </button>
+        </Dialog.Close>
       }
     >
       {!r.enabled ? (
         <div className="wb-empty">設定目標比例後，這裡可以試算要搬多少錢。</div>
       ) : (
         <div className="sd">
-          <div className="iv-sim-input">
-            <input
-              type="text"
-              inputMode="numeric"
-              value={raw}
-              placeholder="0"
-              onChange={(e) => setRaw(e.target.value)}
-              aria-label="要買進或賣出的金額"
-            />
-            <span className="unit">TWD</span>
-          </div>
-          <div className="iv-sim-quick">
-            {suggested !== 0 && (
-              <button type="button" className="pill sm" onClick={() => setRaw(String(suggested))}>
+          <Field
+            label="要買進或賣出的金額"
+            aside={
+              raw ? (
+                <button type="button" className="fm-link" onClick={() => setRaw('')}>
+                  清除
+                </button>
+              ) : undefined
+            }
+          >
+            <UnitAmount unit="TWD" inputMode="numeric" value={raw} onChange={setRaw} className="mf-sim-amount" />
+          </Field>
+          {suggested !== 0 && (
+            <div className="rec-sheets mf-sim-quick">
+              {/* 帶進去的字跟鈕上的字一字不差（`suggestedMove` 已四捨五入成整數，
+                  `parseAmount` 吃得下千分位與 U+2212） */}
+              <button type="button" className="fm-mini" onClick={() => setRaw(signed(suggested))}>
                 {suggested > 0 ? '套用加碼' : '套用減碼'} {signed(suggested)}
               </button>
-            )}
-            {raw && (
-              <button type="button" className="pill sm" onClick={() => setRaw('')}>
-                清除
-              </button>
-            )}
-          </div>
+            </div>
+          )}
 
           {sim.invalid ? (
             <div className="wb-inline-notice err iv-sim-notice">

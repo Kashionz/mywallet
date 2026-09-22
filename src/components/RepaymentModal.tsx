@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import type { CashRow, Liability, Repayment, RepaymentPreview } from '../types';
 import { money } from '../format';
-import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
+import { Disclosure, Field, NumberInput, SummaryBlock, TextInput } from './form';
+import { FormError, FormFooter, PickField } from './modals/parts';
+import { groupDigits } from './record/recordUtils';
 
 /**
  * 記一筆還款（含繳卡費）。
@@ -55,6 +57,7 @@ export default function RepaymentModal({
   onClose,
   onSave,
 }: Props) {
+  const formId = `repayment-${useId().replace(/:/g, '')}`;
   const isEdit = Boolean(editing?.id);
   const initialLiability = editing?.liabilityId || preset?.liabilityId || '';
   const initialTarget = liabilities.find((l) => l.id === initialLiability);
@@ -69,7 +72,7 @@ export default function RepaymentModal({
 
   const [date, setDate] = useState(editing?.date || today());
   const [liabilityId, setLiabilityId] = useState(initialLiability);
-  const [amount, setAmount] = useState(initialAmount);
+  const [amount, setAmount] = useState(groupDigits(initialAmount));
   const [cashId, setCashId] = useState(
     editing?.cashId ?? initialTarget?.cashId ?? '',
   );
@@ -96,7 +99,7 @@ export default function RepaymentModal({
     // 新增／從待繳開：換負債時帶入應繳；編輯舊紀錄不覆蓋使用者已填金額
     if (!isEdit && target) {
       const sug = suggestedPayAmount(target);
-      if (sug) setAmount(sug);
+      if (sug) setAmount(groupDigits(sug));
     }
   };
 
@@ -130,7 +133,9 @@ export default function RepaymentModal({
     };
   }, [date, liabilityId, cashId, amount, note]);
 
-  const submit = async () => {
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || pv?.warning) return;
     if (!liabilityId) {
       setErr('請選擇要還款的負債');
       return;
@@ -150,8 +155,8 @@ export default function RepaymentModal({
         interest: 0,
         note: note.trim(),
       });
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : '儲存失敗');
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : '儲存失敗');
     } finally {
       setBusy(false);
     }
@@ -162,103 +167,115 @@ export default function RepaymentModal({
       title={isEdit ? '編輯還款紀錄' : '記一筆還款'}
       description="扣現金帳戶並減負債餘額。編輯會先還原舊影響再套用；刪除紀錄不還原任何一邊。"
       maxWidth={560}
+      className="mf-modal"
       onClose={onClose}
       footer={
-        <>
-          <span className="grow" />
-          <Dialog.Close asChild>
-            <button className="btn" disabled={busy}>
-              取消
-            </button>
-          </Dialog.Close>
-          <button
-            className="btn primary"
-            onClick={submit}
-            disabled={busy || Boolean(pv?.warning)}
-          >
-            {busy ? '儲存中…' : isEdit ? '儲存修改' : '記錄'}
-          </button>
-        </>
+        <FormFooter
+          formId={formId}
+          busy={busy}
+          disabled={Boolean(pv?.warning)}
+          label={isEdit ? '儲存修改' : '記錄'}
+        />
       }
     >
-      {err && <div className="notice err">{err}</div>}
-
-      <div className="field">
-        <label htmlFor="repayment-date">日期</label>
-        <input id="repayment-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-      </div>
-
-      <div className="field">
-        <label htmlFor="repayment-liability">負債</label>
-        <select id="repayment-liability" value={liabilityId} onChange={(e) => changeLiability(e.target.value)}>
-          <option value="">請選擇</option>
-          {liabilities.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.institution} · 餘額 {money(l.balance)} {l.currency}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="field">
-        <label htmlFor="repayment-amount">實付金額{liability ? `（${liability.currency}）` : ''}</label>
-        <input
-          id="repayment-amount"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          inputMode="decimal"
-          placeholder={
-            liability?.kind === 'card'
-              ? '選信用卡後會帶入餘額（本期應繳）'
-              : liability
-                ? '選貸款後會帶入月付／待繳建議'
-                : ''
+      <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="還款">
+        <PickField
+          label="負債"
+          options={liabilities.map((l) => ({
+            value: l.id,
+            label: l.institution,
+            title: `餘額 ${money(l.balance)} ${l.currency}`,
+          }))}
+          value={liabilityId}
+          onChange={changeLiability}
+          placeholder="請選擇"
+          hint={
+            liability ? (
+              <>
+                目前餘額 <span className="num">{money(liability.balance)}</span> {liability.currency}
+              </>
+            ) : undefined
           }
         />
-        {!isEdit && liability?.kind === 'card' && liability.balance > 0 && (
-          <p className="hint" style={{ margin: '6px 0 0' }}>
-            已帶入本期餘額 {money(liability.balance)}
-            {liability.currency}，可再改。
-          </p>
-        )}
-      </div>
 
-      <div className="field">
-        <label htmlFor="repayment-cash">扣款帳戶</label>
-        <select id="repayment-cash" value={cashId} onChange={(e) => setCashId(e.target.value)}>
-          <option value="">不動現金</option>
-          {options.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.institution} · {c.currency} {money(c.amount)}
-            </option>
-          ))}
-        </select>
-      </div>
+        <div className="rec-grid-2">
+          <Field label="日期">
+            <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field
+            label={`實付金額${liability ? `（${liability.currency}）` : ''}`}
+            hint={
+              !isEdit && liability?.kind === 'card' && liability.balance > 0 ? (
+                <>
+                  已帶入本期餘額 <span className="num">{money(liability.balance)}</span>
+                  {liability.currency}，可再改。
+                </>
+              ) : undefined
+            }
+          >
+            <NumberInput
+              emphasis
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              onBlur={() => setAmount(groupDigits)}
+              placeholder={
+                liability?.kind === 'card'
+                  ? '選信用卡後會帶入餘額'
+                  : liability
+                    ? '選貸款後會帶入月付'
+                    : '0'
+              }
+            />
+          </Field>
+        </div>
 
-      <div className="field">
-        <label htmlFor="repayment-note">備註</label>
-        <input id="repayment-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
-      </div>
+        <PickField
+          label="扣款帳戶"
+          variant="accent2"
+          options={options.map((c) => ({
+            value: c.id,
+            label: c.institution,
+            title: `${c.currency} ${money(c.amount)}`,
+          }))}
+          value={cashId}
+          onChange={setCashId}
+          noneLabel="不動現金"
+          noneTitle="只減負債餘額，不扣任何現金帳戶"
+          hint={
+            liability && options.length === 0
+              ? `沒有 ${liability.currency} 的現金帳戶；扣款帳戶必須跟負債同幣別。`
+              : undefined
+          }
+        />
 
-      {pv?.warning && <div className="notice err">{pv.warning}</div>}
-      {pv && !pv.warning && (
-        <>
-          <div className="kv">
-            <span>還款後負債餘額</span>
-            <span>
-              {money(pv.balanceAfter)} {pv.currency}
-            </span>
-          </div>
-          {pv.cashId && (
-            <div className="kv">
+        <SummaryBlock
+          label="還款後負債餘額"
+          value={pv && !pv.warning ? money(pv.balanceAfter) : '—'}
+          detail={pv ? pv.currency : '選好負債、填好金額後試算'}
+        >
+          {pv && !pv.warning && pv.cashId && (
+            <div className="fm-summary-row">
               <span>扣款後帳戶餘額</span>
-              <span>
-                {money(pv.cashAfter)} {pv.currency}
+              <span className="fm-summary-num">
+                <span className="num">{money(pv.cashAfter)}</span> {pv.currency}
               </span>
             </div>
           )}
-        </>
-      )}
+          {pv?.warning ? (
+            <div className="fm-summary-warn" role="alert">
+              {pv.warning}
+            </div>
+          ) : null}
+        </SummaryBlock>
+
+        <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(editing?.note)}>
+          <Field label="備註">
+            <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
+          </Field>
+        </Disclosure>
+
+        <FormError>{err}</FormError>
+      </form>
     </Modal>
   );
 }

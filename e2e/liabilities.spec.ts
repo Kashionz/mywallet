@@ -6,7 +6,7 @@
  * 要順便存截圖：`SHOTS_DIR=/some/dir E2E_PORT=1443 npx playwright test e2e/liabilities.spec.ts`
  */
 import path from 'node:path';
-import { expect, test, type Page, type Request } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
 import { DESIGN_IDS, DESIGN_NOW, DESIGN_TIMEZONE, designData } from './fixtures/design-data';
 import { collectPageErrors, fulfillJson, mockApi, type MockApi, type MockApiOptions } from './fixtures/mock-api';
 import type { ApiData } from './fixtures/mock-api';
@@ -25,6 +25,10 @@ test.use({
 
 let api: MockApi;
 let errors: string[];
+
+/** 還款視窗的「負債」是 chips（radiogroup）：選中的那一顆就是帶進來的負債 */
+const pickedLiability = (dialog: Locator) =>
+  dialog.getByRole('radiogroup', { name: '負債' }).getByRole('radio', { checked: true });
 
 test.beforeEach(({ page }) => {
   errors = collectPageErrors(page);
@@ -222,8 +226,8 @@ test.describe('桌機 1440×900', () => {
     await page.getByRole('button', { name: '登記還款' }).click();
     const dialog = page.getByRole('dialog', { name: '記一筆還款' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel('負債')).toHaveValue(DESIGN_IDS.card);
-    await expect(dialog.getByLabel(/實付金額/)).toHaveValue('28457');
+    await expect(pickedLiability(dialog)).toHaveAccessibleName('信用卡');
+    await expect(dialog.getByLabel(/實付金額/)).toHaveValue('28,457');
     await expect(dialog.getByText('還款後負債餘額')).toBeVisible();
   });
 
@@ -260,8 +264,8 @@ test.describe('桌機 1440×900', () => {
 
     await detail.getByRole('button', { name: '記一筆還款' }).click();
     const pay = page.getByRole('dialog', { name: '記一筆還款' });
-    await expect(pay.getByLabel('負債')).toHaveValue(DESIGN_IDS.loan);
-    await expect(pay.getByLabel(/實付金額/)).toHaveValue('1500');
+    await expect(pickedLiability(pay)).toHaveAccessibleName('學貸');
+    await expect(pay.getByLabel(/實付金額/)).toHaveValue('1,500');
     await pay.getByRole('button', { name: '取消' }).click();
     await expect(pay).toHaveCount(0);
 
@@ -341,7 +345,7 @@ test.describe('桌機 1440×900', () => {
 
     await tools.getByRole('button', { name: '編輯還款紀錄' }).click();
     const edit = page.getByRole('dialog', { name: '編輯還款紀錄' });
-    await expect(edit.getByLabel(/實付金額/)).toHaveValue('5000');
+    await expect(edit.getByLabel(/實付金額/)).toHaveValue('5,000');
     await edit.getByRole('button', { name: '取消' }).click();
     await expect(edit).toHaveCount(0);
 
@@ -436,7 +440,7 @@ test.describe('手機 390×844', () => {
     await shoot(page, 'liabilities-mobile-expanded');
     await loan.getByRole('button', { name: '記一筆還款' }).click();
     const pay = page.getByRole('dialog', { name: '記一筆還款' });
-    await expect(pay.getByLabel('負債')).toHaveValue(DESIGN_IDS.loan);
+    await expect(pickedLiability(pay)).toHaveAccessibleName('學貸');
   });
 
   test('點一筆還款出編輯／刪除；刪除要確認', async ({ page }) => {
@@ -456,6 +460,6 @@ test.describe('手機 390×844', () => {
     await expect(page.getByRole('menuitem', { name: '新增負債' })).toBeVisible();
     await page.getByRole('menuitem', { name: '登記還款' }).click();
     const pay = page.getByRole('dialog', { name: '記一筆還款' });
-    await expect(pay.getByLabel('負債')).toHaveValue(DESIGN_IDS.card);
+    await expect(pickedLiability(pay)).toHaveAccessibleName('信用卡');
   });
 });

@@ -48,7 +48,7 @@ const categoriesItem = (ctx: Ctx): MoreItem => ({
 const recordItem = (ctx: Ctx): MoreItem => ({
   key: 'record',
   label: '記一筆消費',
-  onSelect: () => ctx.open({ kind: 'expense' }),
+  onSelect: () => ctx.open({ kind: 'record', tab: 'expense' }),
 });
 
 /** 桌機 流水 hero 的 ⋯（「記一筆」已經是主鈕） */
@@ -58,7 +58,7 @@ export function ledgerMenu(ctx: Ctx): MoreItem[] {
 }
 
 /**
- * 手機 hero 的 ⋯。手機的 ＋ 開的是記一筆交易，消費要從這裡記；
+ * 手機 hero 的 ⋯。手機的 ＋ 開的是記一筆的交易分頁，這裡直接開到消費分頁；
  * 固定收支沒有 hero 鈕列，新增規則也在這裡。
  */
 export function mobileFlowMenu(ctx: Ctx, sub: string): MoreItem[] {

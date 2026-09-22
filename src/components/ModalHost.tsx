@@ -4,6 +4,7 @@ import { money } from '../format';
 import type { Ledger } from '../hooks/useLedger';
 import type { Pending } from '../pages/types';
 import { isInvestSheet } from '../pages/invest/parts/sheetKinds';
+import { tradeNotice } from './record/notices';
 import type {
   DividendRewardsResponse,
   DividendsResponse,
@@ -21,7 +22,6 @@ const CategoriesModal = lazy(() => import('../pages/flow/parts/CategoriesModal')
 const ConfirmDialog = lazy(() => import('./ConfirmDialog'));
 const DividendClaimModal = lazy(() => import('./DividendClaimModal'));
 const DividendRewardModal = lazy(() => import('./DividendRewardModal'));
-const ExpenseModal = lazy(() => import('./ExpenseModal'));
 const ExpensePayModal = lazy(() => import('./ExpensePayModal'));
 const IncomeReceiveModal = lazy(() => import('./IncomeReceiveModal'));
 const RecurringIncomeModal = lazy(() => import('./RecurringIncomeModal'));
@@ -29,13 +29,33 @@ const RecurringExpenseModal = lazy(() => import('./RecurringExpenseModal'));
 const FxModal = lazy(() => import('./FxModal'));
 const LiabilityModal = lazy(() => import('./LiabilityModal'));
 const RepaymentModal = lazy(() => import('./RepaymentModal'));
-const SettingsModal = lazy(() => import('./SettingsModal'));
+const SettingsModal = lazy(() => import('./settings/SettingsModal'));
 const StockDetailSheet = lazy(() => import('./StockDetailSheet'));
 const StockModal = lazy(() => import('./StockModal'));
 const SyncModal = lazy(() => import('./SyncModal'));
 const TargetsModal = lazy(() => import('./TargetsModal'));
-const TradeModal = lazy(() => import('./TradeModal'));
+const RecordModal = lazy(() => import('./record/RecordModal'));
 const InvestSheet = lazy(() => import('../pages/invest/parts/InvestSheet'));
+
+/**
+ * 會寫入的視窗（記一筆另外在下面擋）。同步不在這裡：它看的是 canBroker／remoteSync，
+ * 不是 edit。
+ */
+const WRITE_KINDS: ReadonlySet<NonNullable<Pending>['kind']> = new Set([
+  'stock',
+  'cash',
+  'targets',
+  'fx',
+  'liability',
+  'repayment',
+  'dividendReward',
+  'dividendClaim',
+  'incomeRule',
+  'incomeReceive',
+  'expenseRule',
+  'expensePay',
+  'expenseCategories',
+]);
 
 interface Props {
   modal: Pending;
@@ -91,6 +111,8 @@ export default function ModalHost({
   recurringExpenses,
 }: Props) {
   if (!modal) return null;
+  // 唯讀（edit:false）時會寫入的視窗不該開得起來；入口都有擋，這裡再擋一次
+  if (!canEdit && WRITE_KINDS.has(modal.kind)) return <CloseNow close={close} />;
 
   const claimReward =
     modal.kind === 'dividendClaim'
@@ -112,7 +134,7 @@ export default function ModalHost({
               snap={snap}
               canEdit={canEdit}
               onClose={close}
-              onTrade={(side) => open({ kind: 'trade', preset: { side, symbol: row.symbol } })}
+              onTrade={(side) => open({ kind: 'record', tab: 'trade', preset: { side, symbol: row.symbol } })}
               onEdit={() => open({ kind: 'stock', row })}
               onDelete={() =>
                 open({
@@ -309,73 +331,54 @@ export default function ModalHost({
         />
       )}
 
-      {modal.kind === 'trade' && (
-        <TradeModal
-          stocks={snap?.stocks ?? []}
-          cash={snap?.cash ?? []}
-          editing={modal.row}
-          preset={modal.preset}
-          onClose={close}
-          onSave={async (payload) => {
-            try {
-              const next = modal.row?.id
-                ? await api.updateTrade(modal.row.id, payload, snap?.version)
-                : await api.createTrade(payload, snap?.version);
-              apply(next);
+      {(modal.kind === 'record' || modal.kind === 'trade' || modal.kind === 'expense') &&
+        // 唯讀（edit:false）時不該開得起來；入口都有擋，這裡再擋一次
+        (!canEdit ? (
+          <CloseNow close={close} />
+        ) : (
+          <RecordModal
+            tab={modal.kind === 'record' ? (modal.tab ?? 'trade') : modal.kind}
+            editTrade={modal.kind === 'trade' ? modal.row : null}
+            editExpense={modal.kind === 'expense' ? modal.row : null}
+            preset={modal.kind === 'expense' ? undefined : modal.preset}
+            stocks={snap?.stocks ?? []}
+            cash={snap?.cash ?? []}
+            categories={expenses.data?.categories ?? []}
+            expenses={expenses.data?.expenses ?? []}
+            onClose={close}
+            onSaveTrade={async (payload) => {
+              const editing = modal.kind === 'trade' ? modal.row : null;
+              try {
+                const next = editing?.id
+                  ? await api.updateTrade(editing.id, payload, snap?.version)
+                  : await api.createTrade(payload, snap?.version);
+                apply(next);
 
-              // 賣光一批、甚至整檔被移除，都是「按了記錄」的連帶後果。
-              // 使用者不會預期記一筆帳會讓某檔從清單上消失，所以要明說。
-              const r = next.tradeResult;
-              const parts: string[] = [];
-              if (modal.row?.id) {
-                parts.push('已更新這筆交易紀錄。');
-              } else {
-                const n = r?.trades?.length ?? 1;
-                parts.push(n > 1 ? `已記錄 ${n} 筆賣出（各批一列）。` : '已記錄交易。');
-              }
-              if (r?.lotClosed) parts.push('有批次已全部賣出並移除。');
-              if (r?.stockRemoved) {
-                parts.push(
-                  `${r.trade.symbol} 已無任何持有批次，該檔一併從持股移除` +
-                    (r.lostDividends > 0
-                      ? `，累計已領股利 ${money(r.lostDividends)} 元也跟著消失。`
-                      : '。'),
-                );
-              }
-              if (r?.cashDelta && r.cashDelta !== 0) {
-                parts.push(
-                  r.cashDelta > 0
-                    ? `已將實收 ${money(r.cashDelta)} 撥入選定的現金帳戶。`
-                    : `已從選定的現金帳戶扣除實付 ${money(-r.cashDelta)}。`,
-                );
-              }
-              trades.setNotice(parts.join(''));
-              notify(parts.join(''));
+                // 賣光一批、甚至整檔被移除，都是「按了記錄」的連帶後果。
+                // 使用者不會預期記一筆帳會讓某檔從清單上消失，所以要明說。
+                const text = tradeNotice(next.tradeResult, Boolean(editing?.id));
+                trades.setNotice(text);
+                notify(text);
 
-              await trades.reload();
+                await trades.reload();
+                close();
+              } catch (e) {
+                if (await handleConflict(e)) return;
+                throw e;
+              }
+            }}
+            onSaveExpense={async (payload) => {
+              const editing = modal.kind === 'expense' ? modal.row : null;
+              if (editing?.id) await api.updateExpense(editing.id, payload);
+              else await api.createExpense(payload);
+              const text = editing?.id ? '已更新支出。' : '已新增支出；現金餘額未變更。';
+              expenses.setNotice(text);
+              notify(text);
+              await expenses.reload();
               close();
-            } catch (e) {
-              if (await handleConflict(e)) return;
-              throw e;
-            }
-          }}
-        />
-      )}
-
-      {modal.kind === 'expense' && (
-        <ExpenseModal
-          row={modal.row}
-          categories={expenses.data?.categories ?? []}
-          onClose={close}
-          onSave={async (payload) => {
-            if (modal.row?.id) await api.updateExpense(modal.row.id, payload);
-            else await api.createExpense(payload);
-            expenses.setNotice(modal.row?.id ? '已更新支出。' : '已新增支出；現金餘額未變更。');
-            await expenses.reload();
-            close();
-          }}
-        />
-      )}
+            }}
+          />
+        ))}
 
       {modal.kind === 'expenseCategories' && <CategoriesModal expenses={expenses} onClose={close} />}
 
@@ -456,6 +459,7 @@ export default function ModalHost({
           onChanged={() => void reloadSnapshot(true)}
           showBrokerSettings={canBroker}
           snapshot={snap}
+          initialView={modal.view}
         />
       )}
 

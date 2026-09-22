@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import type { BrokerOption, Lot, StockRow } from '../types';
 import { money, price } from '../format';
-import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 import IconButton from './IconButton';
+import { Field, NumberInput, SummaryBlock, TextInput } from './form';
+import { FormError, FormFooter } from './modals/parts';
+import { groupDigits } from './record/recordUtils';
 
 interface DraftLot {
   key: string;
@@ -28,17 +30,34 @@ const num = (v: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+const MARKETS = [
+  { value: 'TSE', label: '上市 TSE' },
+  { value: 'OTC', label: '上櫃 OTC' },
+  { value: 'ESB', label: '興櫃一般板 ESB' },
+  { value: 'TIB', label: '創新板 TIB' },
+  { value: 'PSB', label: '興櫃戰略新板 PSB' },
+];
+
 interface Props {
   row: StockRow | null;
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
 
+/**
+ * 新增／編輯持股（批次編輯器）。記一筆是「記帳」，這裡是直接改持倉數字 ——
+ * 多券商的批次（lot.broker）只能在這裡標。
+ *
+ * 560px：代碼｜名稱 → 市場｜累積已領股利 → 持有部位（每批 張數／零股／成本價／券商）
+ * → 平均成本（彙總塊）。
+ */
 export default function StockModal({ row, onClose, onSave }: Props) {
+  const base = useId().replace(/:/g, '');
+  const formId = `stock-${base}`;
   const [symbol, setSymbol] = useState(row?.symbol ?? '');
   const [name, setName] = useState(row?.name ?? '');
   const [market, setMarket] = useState(row?.market ?? 'TSE');
-  const [dividends, setDividends] = useState(String(row?.dividends ?? 0));
+  const [dividends, setDividends] = useState(groupDigits(String(row?.dividends ?? 0)));
   const [lots, setLots] = useState<DraftLot[]>(toDraft(row?.lots ?? []));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -61,7 +80,9 @@ export default function StockModal({ row, onClose, onSave }: Props) {
   );
   const avg = totalShares ? totalCost / totalShares : 0;
 
-  const submit = async () => {
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
     if (!symbol.trim()) {
       setErr('請填寫股票代碼');
       return;
@@ -87,152 +108,158 @@ export default function StockModal({ row, onClose, onSave }: Props) {
     setErr('');
     try {
       await onSave(payload);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : '儲存失敗');
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : '儲存失敗');
     } finally {
       // 成功時 App 會關 modal；409 衝突處理完不關、也不 throw，要解掉 busy
       setBusy(false);
     }
   };
 
+  const brokersId = `${base}-brokers`;
+  const lotsTitle = `${base}-lots`;
+
   return (
     <Modal
       title={row ? '編輯持股' : '新增持股'}
       description="可分批輸入不同成本，自動加權平均。1 張 = 1000 股。"
+      maxWidth={560}
+      className="mf-modal"
       onClose={onClose}
-      footer={
-        <>
-          <span className="grow" />
-          <Dialog.Close asChild>
-            <button className="btn" disabled={busy}>
-              取消
-            </button>
-          </Dialog.Close>
-          <button className="btn primary" onClick={submit} disabled={busy}>
-            {busy ? '儲存中…' : '儲存'}
-          </button>
-        </>
-      }
+      footer={<FormFooter formId={formId} busy={busy} label="儲存" />}
     >
-      {err && <div className="notice err">{err}</div>}
+      <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="持股">
+        <datalist id={brokersId}>
+          {options.map((o) => (
+            <option key={o.code} value={o.label} />
+          ))}
+        </datalist>
 
-      <datalist id="broker-options">
-        {options.map((o) => (
-          <option key={o.code} value={o.label} />
-        ))}
-      </datalist>
+        <div className="rec-grid-2">
+          <Field label="股票代碼">
+            <TextInput
+              mono
+              value={symbol}
+              onChange={(e) => setSymbol(e.target.value)}
+              placeholder="例如 2330"
+              autoFocus={!row}
+            />
+          </Field>
+          <Field label="名稱" aside={<span title="留空會用行情 API 回傳的名稱">可留空</span>}>
+            <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
+          </Field>
+        </div>
 
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="stock-symbol">股票代碼</label>
-          <input
-            id="stock-symbol"
-            value={symbol}
-            onChange={(e) => setSymbol(e.target.value)}
-            placeholder="例如 2330"
-            autoFocus={!row}
-          />
+        <div className="rec-grid-2">
+          <Field label="市場">
+            <select className="fm-input fm-select" value={market} onChange={(e) => setMarket(e.target.value)}>
+              {MARKETS.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="累積已領股利（元）">
+            <NumberInput
+              value={dividends}
+              onChange={(e) => setDividends(e.target.value)}
+              onBlur={() => setDividends(groupDigits)}
+            />
+          </Field>
         </div>
-        <div className="field">
-          <label htmlFor="stock-name">名稱（可留空，會用 API 回傳的名稱）</label>
-          <input id="stock-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
-        </div>
-      </div>
 
-      <div className="field-row">
-        <div className="field">
-          <label htmlFor="stock-market">市場</label>
-          <select id="stock-market" value={market} onChange={(e) => setMarket(e.target.value)}>
-            <option value="TSE">上市 TSE</option>
-            <option value="OTC">上櫃 OTC</option>
-            <option value="ESB">興櫃一般板 ESB</option>
-            <option value="TIB">創新板 TIB</option>
-            <option value="PSB">興櫃戰略新板 PSB</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="stock-dividends">累積已領股利（元）</label>
-          <input
-            id="stock-dividends"
-            value={dividends}
-            onChange={(e) => setDividends(e.target.value)}
-            inputMode="decimal"
-          />
-        </div>
-      </div>
-
-      <div className="field">
-        <label>持有部位</label>
-        <div className="lot-row" style={{ fontSize: 10.5, color: 'var(--ink-3)', marginBottom: 4 }}>
-          <span>張數</span>
-          <span>零股</span>
-          <span>成本價</span>
-          <span>券商</span>
-          <span />
-        </div>
-        {lots.map((l) => (
-          <div className="lot-row" key={l.key}>
-            <input
-              value={l.sheets}
-              onChange={(e) => patch(l.key, 'sheets', e.target.value)}
-              inputMode="numeric"
-            />
-            <input
-              value={l.odd}
-              onChange={(e) => patch(l.key, 'odd', e.target.value)}
-              inputMode="numeric"
-            />
-            <input
-              value={l.cost}
-              onChange={(e) => patch(l.key, 'cost', e.target.value)}
-              inputMode="decimal"
-            />
-            <input
-              value={l.broker}
-              onChange={(e) => patch(l.key, 'broker', e.target.value)}
-              placeholder="未指定"
-              list="broker-options"
-            />
-            <IconButton
-              label="移除批次"
-              icon="remove"
-              onClick={() => setLots((p) => (p.length > 1 ? p.filter((x) => x.key !== l.key) : p))}
-            />
+        <section className="mf-lots" aria-labelledby={lotsTitle}>
+          <div className="mf-lots-head">
+            <span id={lotsTitle} className="fm-label">
+              持有部位
+            </span>
+            <span className="fm-aside">券商留空＝未指定，同步時不會動這一批</span>
           </div>
-        ))}
-        <button
-          className="btn"
-          style={{ marginTop: 4 }}
-          onClick={() =>
-            setLots((p) => [
-              ...p,
-              {
-                key: Math.random().toString(36).slice(2, 9),
-                sheets: '1',
-                odd: '0',
-                cost: '',
-                broker: '',
-              },
-            ])
+          <div className="mf-lot mf-lot-cols" aria-hidden="true">
+            <span>張數</span>
+            <span>零股</span>
+            <span>成本價</span>
+            <span>券商</span>
+            <span />
+          </div>
+          {lots.map((l, i) => {
+            const n = `第 ${i + 1} 批`;
+            return (
+              <div className="mf-lot" key={l.key} role="group" aria-label={n}>
+                <NumberInput
+                  inputMode="numeric"
+                  aria-label={`${n} 張數`}
+                  value={l.sheets}
+                  onChange={(e) => patch(l.key, 'sheets', e.target.value)}
+                />
+                <NumberInput
+                  inputMode="numeric"
+                  aria-label={`${n} 零股`}
+                  value={l.odd}
+                  onChange={(e) => patch(l.key, 'odd', e.target.value)}
+                />
+                <NumberInput
+                  aria-label={`${n} 成本價`}
+                  value={l.cost}
+                  onChange={(e) => patch(l.key, 'cost', e.target.value)}
+                />
+                <TextInput
+                  aria-label={`${n} 券商`}
+                  value={l.broker}
+                  onChange={(e) => patch(l.key, 'broker', e.target.value)}
+                  placeholder="未指定"
+                  list={brokersId}
+                />
+                <IconButton
+                  label={`移除${n}`}
+                  icon="remove"
+                  className="mf-lot-remove"
+                  disabled={lots.length <= 1}
+                  title={lots.length <= 1 ? '至少要留一批' : undefined}
+                  onClick={() => setLots((p) => (p.length > 1 ? p.filter((x) => x.key !== l.key) : p))}
+                />
+              </div>
+            );
+          })}
+          <button
+            type="button"
+            className="fm-link mf-lots-add"
+            onClick={() =>
+              setLots((p) => [
+                ...p,
+                {
+                  key: Math.random().toString(36).slice(2, 9),
+                  sheets: '1',
+                  odd: '0',
+                  cost: '',
+                  broker: '',
+                },
+              ])
+            }
+          >
+            ＋ 加一筆
+          </button>
+        </section>
+
+        <SummaryBlock
+          label="平均成本"
+          value={price(avg)}
+          detail={
+            <>
+              合計 <span className="num">{money(totalShares)}</span> 股（
+              <span className="num">{(totalShares / 1000).toFixed(3)}</span> 張）
+            </>
           }
         >
-          ＋ 加一筆
-        </button>
-      </div>
+          <div className="fm-summary-row">
+            <span>總成本</span>
+            <span className="num fm-summary-num">{money(totalCost)}</span>
+          </div>
+        </SummaryBlock>
 
-      <div className="kv">
-        <span>合計持有</span>
-        <span>
-          {money(totalShares)} 股（{(totalShares / 1000).toFixed(3)} 張）
-        </span>
-      </div>
-      <div className="kv">
-        <span>總成本 ／ 平均成本</span>
-        <span>
-          {money(totalCost)} ／ {price(avg)}
-        </span>
-      </div>
-
+        <FormError>{err}</FormError>
+      </form>
     </Modal>
   );
 }

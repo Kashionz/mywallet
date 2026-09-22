@@ -1,0 +1,182 @@
+import type { ProviderMode, ProviderName, StatusResponse } from '../../types';
+import { Field, FormSegmented, TabPanel, Tabs, TextInput, cx } from '../form';
+import { KvRow, List } from './parts';
+import { MODES, PROVIDERS } from './settingsText';
+
+/** 富邦／永豐的登入欄位（狀態住在 SettingsModal：切去別頁再回來不會掉） */
+export interface Credentials {
+  accountId: string;
+  password: string;
+  certPath: string;
+  certPassword: string;
+  apiKey: string;
+  secretKey: string;
+  simulation: boolean;
+  /** 將這些設定寫回 config.ini */
+  save: boolean;
+}
+
+interface Props {
+  status: StatusResponse | null;
+  /** 行情來源（按下去立刻換，不等 status 重讀回來） */
+  mode: ProviderMode;
+  tab: ProviderName;
+  onTab: (tab: ProviderName) => void;
+  onMode: (mode: ProviderMode) => void;
+  creds: Credentials;
+  onCreds: (patch: Partial<Credentials>) => void;
+}
+
+const ID_BASE = 'st-conn';
+
+/**
+ * 券商連線（鑽入頁）：舊設定的「行情連線」整頁，行為不變。
+ *
+ * 行情來源（自動／只用永豐／只用富邦）→ 券商分頁（永豐／富邦）→ 該家的狀態表與
+ * 登入欄位 → 寫回 config.ini。登入／登出在操作列（SettingsModal），對象是目前的分頁。
+ *
+ * 憑證密碼用本機驗證、不試登入是後端的事（CLAUDE.md 規則 4）；這裡只是把欄位送出去。
+ */
+export default function ConnectionView({ status, mode, tab, onTab, onMode, creds, onCreds }: Props) {
+  const active = status?.activeProvider ? status.providers[status.activeProvider] : null;
+  const modeHint = [
+    MODES.find((m) => m.value === mode)?.hint,
+    active ? `目前供應報價：${active.label}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const statusRows = (code: ProviderName) => {
+    const p = status?.providers[code];
+    return (
+      <List>
+        <KvRow name="套件安裝狀態">{p ? (p.sdk_installed ? '已安裝' : '未安裝') : '—'}</KvRow>
+        <KvRow name="登入狀態">{p ? (p.logged_in ? '已連線' : '未連線') : '—'}</KvRow>
+        {p?.accounts?.length ? (
+          <KvRow name="帳戶" mono>
+            {p.accounts.join('、')}
+          </KvRow>
+        ) : null}
+        <KvRow name="訊息">{p?.message || '—'}</KvRow>
+      </List>
+    );
+  };
+
+  return (
+    <div className="st-view">
+      <Field label="行情來源" kind="group" hint={modeHint || undefined}>
+        <FormSegmented
+          options={MODES.map((m) => ({ value: m.value, label: m.label }))}
+          value={mode}
+          // 送出中不停用（停用會把焦點從剛按的那顆踢到 body）；連按由 SettingsModal 排隊、只送最後一次
+          onChange={onMode}
+          className="st-seg"
+        />
+      </Field>
+
+      <div className="st-conn">
+        <Tabs
+          items={PROVIDERS.map((p) => {
+            const st = status?.providers[p.code];
+            return {
+              value: p.code,
+              label: (
+                <>
+                  <span className={cx('st-dot', st?.logged_in && 'is-live')} aria-hidden="true" />
+                  {p.code === 'fubon' ? `${p.name}（行情）` : p.name}
+                </>
+              ),
+            };
+          })}
+          value={tab}
+          onChange={onTab}
+          label="券商"
+          idBase={ID_BASE}
+          className="st-conn-tabs"
+        />
+
+        <TabPanel idBase={ID_BASE} value="sinopac" active={tab === 'sinopac'} className="st-conn-panel">
+          {statusRows('sinopac')}
+          <div className="st-grid-2">
+            <Field label="API Key" hint="留空則沿用已存的金鑰">
+              <TextInput
+                value={creds.apiKey}
+                onChange={(e) => onCreds({ apiKey: e.target.value })}
+                placeholder={status?.settings.sinopac.apiKeyMasked || '貼上永豐 API Key'}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </Field>
+            <Field label="Secret Key" hint="留空則沿用已存的金鑰">
+              <TextInput
+                type="password"
+                value={creds.secretKey}
+                onChange={(e) => onCreds({ secretKey: e.target.value })}
+                placeholder="••••••••"
+                autoComplete="off"
+              />
+            </Field>
+          </div>
+          <label className="check st-check">
+            <input
+              type="checkbox"
+              checked={creds.simulation}
+              onChange={(e) => onCreds({ simulation: e.target.checked })}
+            />
+            使用模擬環境（simulation）
+          </label>
+        </TabPanel>
+
+        <TabPanel idBase={ID_BASE} value="fubon" active={tab === 'fubon'} className="st-conn-panel">
+          {statusRows('fubon')}
+          <div className="notice info st-notice">富邦僅作行情備援（永豐 snapshots 有每日上限）。庫存同步只走永豐。</div>
+          <div className="st-grid-2">
+            <Field label="身分證字號 / 登入 ID">
+              <TextInput
+                value={creds.accountId}
+                onChange={(e) => onCreds({ accountId: e.target.value })}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </Field>
+            <Field label="登入密碼" hint="留空則沿用已存的密碼">
+              <TextInput
+                type="password"
+                value={creds.password}
+                onChange={(e) => onCreds({ password: e.target.value })}
+                placeholder="••••••••"
+                autoComplete="off"
+              />
+            </Field>
+            <Field label="憑證位置" hint="資料夾或 .pfx 檔">
+              <TextInput
+                value={creds.certPath}
+                onChange={(e) => onCreds({ certPath: e.target.value })}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </Field>
+            <Field label="憑證密碼" hint="富邦常見為身分證字號，不一定是空白">
+              <TextInput
+                type="password"
+                value={creds.certPassword}
+                onChange={(e) => onCreds({ certPassword: e.target.value })}
+                autoComplete="off"
+              />
+            </Field>
+          </div>
+          <List>
+            <KvRow name="實際使用的憑證檔" mono>
+              {status?.settings.fubon.resolvedCertPath || '—'}
+            </KvRow>
+          </List>
+        </TabPanel>
+      </div>
+
+      <label className="check st-check">
+        <input type="checkbox" checked={creds.save} onChange={(e) => onCreds({ save: e.target.checked })} />
+        將這些設定寫回 config.ini
+      </label>
+    </div>
+  );
+}

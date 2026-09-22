@@ -126,7 +126,7 @@ export default function HoldingsPage({
               onClick={() => open({ kind: 'sync' })}
             />
             {canEdit && (
-              <button type="button" className="pill primary" onClick={() => open({ kind: 'trade' })}>
+              <button type="button" className="pill primary" onClick={() => open({ kind: 'record', tab: 'trade' })}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
                   <path d="M12 5.5v13M5.5 12h13" />
                 </svg>
