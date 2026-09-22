@@ -1,11 +1,12 @@
-import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api';
 import type { CashRow, FxPreview, FxTransfer } from '../types';
 import { formatCrossRate, money } from '../format';
 import Modal from './Modal';
 import { Field, NumberInput, SummaryBlock, TextInput } from './form';
 import { FormError, FormFooter, PickField, type PickOption } from './modals/parts';
-import { groupDigits } from './record/recordUtils';
+import { usePreview } from './modals/usePreview';
+import { groupDigits, localToday, num } from './record/recordUtils';
 
 /**
  * 記一筆換匯或同幣轉帳。
@@ -23,35 +24,33 @@ interface Props {
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
 
-const today = (): string => {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
-
-const num = (v: string): number => {
-  const n = Number(String(v).replace(/,/g, '').trim());
-  return Number.isFinite(n) ? n : 0;
-};
-
 export default function FxModal({ cash, rates, editing, onClose, onSave }: Props) {
   const formId = `fx-${useId().replace(/:/g, '')}`;
-  const [date, setDate] = useState(editing?.date || today());
+  const [date, setDate] = useState(editing?.date || localToday());
   const [fromCashId, setFromCashId] = useState(editing?.fromCashId || '');
   const [toCashId, setToCashId] = useState(editing?.toCashId || '');
   const [fromAmount, setFromAmount] = useState(editing ? groupDigits(String(editing.fromAmount)) : '');
   const [toAmount, setToAmount] = useState(editing ? groupDigits(String(editing.toAmount)) : '');
   const [note, setNote] = useState(editing?.note || '');
-  const [pv, setPv] = useState<FxPreview | null>(null);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
+  const [err, setErr] = useState<{ field: string; message: string } | null>(null);
+
+  const errorFor = (field: string) => (err?.field === field ? err.message : undefined);
+  /** 改動某一格就把那一格的錯誤收掉 */
+  const clearErr = (field: string) => setErr((cur) => (cur?.field === field ? null : cur));
 
   const fromAcc = useMemo(() => cash.find((c) => c.id === fromCashId) ?? null, [cash, fromCashId]);
   const toAcc = useMemo(() => cash.find((c) => c.id === toCashId) ?? null, [cash, toCashId]);
 
   const isEdit = Boolean(editing?.id);
 
-  /** 依市價匯率粗估轉入金額，可再改 */
+  /**
+   * 依市價匯率粗估轉入金額，可再改。
+   *
+   * 走 `groupDigits`：粗估鈕在欄名旁邊（`aside`），按下去焦點留在鈕上，輸入框的
+   * `onBlur` 補千分位永遠不會觸發 —— 不自己補的話同一列會一個 10,000 一個 45454.5455。
+   */
   const suggestTo = () => {
     if (!fromAcc || !toAcc) return;
     const fa = num(fromAmount);
@@ -61,51 +60,41 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
     if (toRate <= 0) return;
     // amount_from * fromRate(TWD) / toRate = amount_to
     const est = (fa * fromRate) / toRate;
-    setToAmount(String(Math.round(est * 10000) / 10000));
+    setToAmount(groupDigits(String(Math.round(est * 10000) / 10000)));
   };
 
-  useEffect(() => {
-    if (!fromCashId || !toCashId || num(fromAmount) <= 0 || num(toAmount) <= 0) {
-      setPv(null);
-      return;
-    }
-    let alive = true;
-    const id = window.setTimeout(() => {
-      void api
-        .previewFx({
-          date,
-          fromCashId,
-          toCashId,
-          fromAmount: num(fromAmount),
-          toAmount: num(toAmount),
-          note,
-        })
-        .then((r) => {
-          if (alive) setPv(r);
-        })
-        .catch(() => {
-          if (alive) setPv(null);
-        });
-    }, 220);
-    return () => {
-      alive = false;
-      window.clearTimeout(id);
+  // 備註不影響任何試算結果，所以不進 body —— 進去的話打備註就會重送一次。
+  const previewBody = useMemo((): Record<string, unknown> | null => {
+    if (!fromCashId || !toCashId || num(fromAmount) <= 0 || num(toAmount) <= 0) return null;
+    return {
+      date,
+      fromCashId,
+      toCashId,
+      fromAmount: num(fromAmount),
+      toAmount: num(toAmount),
     };
-  }, [date, fromCashId, toCashId, fromAmount, toAmount, note]);
+  }, [date, fromCashId, toCashId, fromAmount, toAmount]);
+
+  const { pv, pvErr, pending: pvPending } = usePreview<FxPreview>(previewBody, (body, signal) =>
+    api.previewFx(body, signal),
+  );
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || pv?.warning) return;
     if (!fromCashId || !toCashId) {
-      setErr('請選擇轉出與轉入帳戶');
+      setErr({ field: fromCashId ? 'toCash' : 'fromCash', message: '請選擇轉出與轉入帳戶' });
       return;
     }
     if (num(fromAmount) <= 0 || num(toAmount) <= 0) {
-      setErr('轉出／轉入金額都要大於 0');
+      setErr({
+        field: num(fromAmount) > 0 ? 'toAmount' : 'fromAmount',
+        message: '轉出／轉入金額都要大於 0',
+      });
       return;
     }
     setBusy(true);
-    setErr('');
+    setErr(null);
     try {
       await onSave({
         date,
@@ -116,7 +105,7 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
         note: note.trim(),
       });
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : '儲存失敗');
+      setErr({ field: '', message: e2 instanceof Error ? e2.message : '儲存失敗' });
     } finally {
       setBusy(false);
     }
@@ -161,32 +150,44 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
           variant="accent2"
           options={accountOptions(toCashId)}
           value={fromCashId}
-          onChange={setFromCashId}
+          onChange={(v) => {
+            setFromCashId(v);
+            clearErr('fromCash');
+          }}
           placeholder="請選擇"
           hint={balanceHint(fromAcc)}
+          error={errorFor('fromCash')}
         />
         <PickField
           label="轉入帳戶"
           variant="accent2"
           options={accountOptions(fromCashId)}
           value={toCashId}
-          onChange={setToCashId}
+          onChange={(v) => {
+            setToCashId(v);
+            clearErr('toCash');
+          }}
           placeholder="請選擇"
           hint={balanceHint(toAcc)}
+          error={errorFor('toCash')}
         />
 
         <div className="rec-grid-2">
-          <Field label={`轉出金額${fromAcc ? `（${fromAcc.currency}）` : ''}`}>
+          <Field label={`轉出金額${fromAcc ? `（${fromAcc.currency}）` : ''}`} error={errorFor('fromAmount')}>
             <NumberInput
               emphasis
               value={fromAmount}
-              onChange={(e) => setFromAmount(e.target.value)}
+              onChange={(e) => {
+                setFromAmount(e.target.value);
+                clearErr('fromAmount');
+              }}
               onBlur={() => setFromAmount(groupDigits)}
               placeholder="例如 10,000"
             />
           </Field>
           <Field
             label={`轉入金額${toAcc ? `（${toAcc.currency}）` : ''}`}
+            error={errorFor('toAmount')}
             aside={
               showSuggest ? (
                 <button
@@ -204,7 +205,10 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
             <NumberInput
               emphasis
               value={toAmount}
-              onChange={(e) => setToAmount(e.target.value)}
+              onChange={(e) => {
+                setToAmount(e.target.value);
+                clearErr('toAmount');
+              }}
               onBlur={() => setToAmount(groupDigits)}
               placeholder="例如 45,000"
             />
@@ -228,7 +232,11 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
               ? pv.isFx
                 ? `${pv.fromCurrency} → ${pv.toCurrency}`
                 : pv.toCurrency
-              : '選好兩個帳戶、填好金額後試算'
+              : pvErr
+                ? `試算失敗：${pvErr}`
+                : pvPending
+                  ? '試算中…'
+                  : '選好兩個帳戶、填好金額後試算'
           }
         >
           {pv && !pv.warning && (
@@ -254,7 +262,7 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
           ) : null}
         </SummaryBlock>
 
-        <FormError>{err}</FormError>
+        <FormError>{err && !err.field ? err.message : ''}</FormError>
       </form>
     </Modal>
   );

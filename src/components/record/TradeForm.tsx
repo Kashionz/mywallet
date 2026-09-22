@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api } from '../../api';
-import type { BrokerOption, CashRow, Lot, StockRow, Trade, TradePreview } from '../../types';
+import type { CashRow, Lot, StockRow, Trade, TradePreview } from '../../types';
 import type { TradePreset } from '../../pages/types';
 import { money, pctParen, price, sheetLabel, signed, trendClass } from '../../format';
-import { useBrokerLabel } from '../../brokers';
-import { Chips, Disclosure, Field, FormSegmented, NumberInput, SummaryBlock, TextInput } from '../form';
+import { useBrokerLabel, useBrokerOptions } from '../../brokers';
+import { Chips, Disclosure, Field, FormSegmented, NumberInput, Select, SummaryBlock, TextInput } from '../form';
+import { FormError, PickField } from '../modals/parts';
+import { usePreview } from '../modals/usePreview';
 import StockCombobox from './StockCombobox';
 import { groupDigits, localToday, num } from './recordUtils';
 
@@ -32,7 +34,6 @@ interface Props {
 type Side = 'buy' | 'sell';
 
 const MANUAL = '__manual__';
-const NO_CASH = '__none__';
 const PRESET_SHEETS = [1, 5, 10] as const;
 const MARKETS = [
   { value: 'TSE', label: '上市 TSE' },
@@ -83,32 +84,16 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
   const [taxText, setTaxText] = useState(editing && editing.tax != null ? String(editing.tax) : '');
   const [note, setNote] = useState(editing?.note || '');
   const [cashId, setCashId] = useState(editing?.cashId || preset?.cashId || '');
-  const [options, setOptions] = useState<BrokerOption[]>([]);
-  const [lastPv, setPv] = useState<TradePreview | null>(null);
-  const [pvErr, setPvErr] = useState('');
+  const options = useBrokerOptions();
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
+  const [err, setErr] = useState<{ field: string; message: string } | null>(null);
   const feeInput = useRef<HTMLInputElement>(null);
   const taxInput = useRef<HTMLInputElement>(null);
   const brokerInput = useRef<HTMLInputElement>(null);
   const focusNext = useRef<'fee' | 'tax' | 'broker' | null>(null);
 
   const twdCash = useMemo(() => cash.filter((c) => (c.currency || 'TWD').toUpperCase() === 'TWD'), [cash]);
-
-  useEffect(() => {
-    let alive = true;
-    void api
-      .brokers()
-      .then((r) => {
-        if (alive) setOptions(r.suggestions);
-      })
-      .catch(() => {
-        if (alive) setOptions([]);
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   // 「修改」之後把焦點放進剛變成可編輯的那一格
   useEffect(() => {
@@ -216,56 +201,38 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
     return { ...base, lotId };
   }, [side, sell, stock, symbol, shares, priceText, feeValue, taxValue, multiSell, activeAllocs, allocationMismatch, lotId]);
 
-  // 表單已經湊不成一筆試算（例如剛切到賣出、還沒分配批次）時，上一次的結果不能留在畫面上 ——
-  // 切換的那一刻會出現買進的數字配上賣出的正負號
-  const pv = previewBody ? lastPv : null;
-
-  useEffect(() => {
-    if (!previewBody) {
-      setPv(null);
-      setPvErr('');
-      return;
-    }
-    let alive = true;
-    const id = window.setTimeout(() => {
-      void api
-        .previewTrade(previewBody)
-        .then((r) => {
-          if (!alive) return;
-          setPv(r);
-          setPvErr('');
-        })
-        .catch((e: unknown) => {
-          if (!alive) return;
-          setPv(null);
-          setPvErr(e instanceof Error && e.message ? e.message : '試算失敗');
-        });
-    }, 220);
-    return () => {
-      alive = false;
-      window.clearTimeout(id);
-    };
-  }, [previewBody]);
+  // `usePreview` 把結果跟「產生它的那份 body」綁在一起：body 一變（例如剛按下賣出、
+  // 批次還沒分配）畫面就先回到「試算中…」，不會出現買進的數字配上賣出的正負號與 0 稅。
+  const { pv, pvErr, pending: pvPending } = usePreview<TradePreview>(previewBody, (body, signal) =>
+    api.previewTrade(body, signal),
+  );
 
   const lotMissing = sell && !multiSell && !lotId && lots.length !== 1;
 
-  const validate = (): string => {
-    if (!symbol.trim()) return sell ? '請從持股選擇要賣出的股票' : '請選擇或填寫股票代碼';
-    if (sell && !stock) return `持股裡沒有 ${symbol.trim()}，無法記錄賣出`;
-    if (shares <= 0) return '股數要大於 0';
-    if (num(priceText) <= 0) return '請填寫成交價';
-    if (lotMissing) return '請指定要從哪一批賣出';
-    if (multiSell && activeAllocs.length === 0) return '請至少指定一批要賣的持有批次';
-    if (hasOverAllocation) return '每一批賣出股數不可超過目前持有量';
-    if (multiSell && allocationMismatch) return '各批分配股數合計要等於上方股數';
-    return '';
+  const errorFor = (field: string) => (err?.field === field ? err.message : undefined);
+  /** 改動某一格就把那一格的錯誤收掉 */
+  const clearErr = (field: string) => setErr((cur) => (cur?.field === field ? null : cur));
+
+  /** 送不出去的理由；`field` 指到該負責的那一格（多批分配那一段沒有 Field，走空字串） */
+  const validate = (): { field: string; message: string } | null => {
+    if (!symbol.trim())
+      return { field: 'symbol', message: sell ? '請從持股選擇要賣出的股票' : '請選擇或填寫股票代碼' };
+    if (sell && !stock) return { field: 'symbol', message: `持股裡沒有 ${symbol.trim()}，無法記錄賣出` };
+    if (shares <= 0) return { field: 'shares', message: '股數要大於 0' };
+    if (num(priceText) <= 0) return { field: 'price', message: '請填寫成交價' };
+    if (lotMissing) return { field: 'lot', message: '請指定要從哪一批賣出' };
+    if (multiSell && activeAllocs.length === 0) return { field: '', message: '請至少指定一批要賣的持有批次' };
+    if (hasOverAllocation) return { field: '', message: '每一批賣出股數不可超過目前持有量' };
+    if (multiSell && allocationMismatch) return { field: '', message: '各批分配股數合計要等於上方股數' };
+    return null;
   };
 
-  const canSubmit = !busy && validate() === '' && !pv?.warning;
-
+  // 操作列的「儲存」只在送出中停用。停用的按鈕不會說自己為什麼停用 —— 少指定一個
+  // 批次、分配超過持有量都看不出來；而且它連 Enter 送出都擋掉，下面的
+  // `setErr(problem)` 因此永遠跑不到。消費分頁本來就是「按得下去、按了才說」。
   useEffect(() => {
-    onState({ canSubmit, busy });
-  }, [canSubmit, busy, onState]);
+    onState({ canSubmit: !busy, busy });
+  }, [busy, onState]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -275,8 +242,12 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
       setErr(problem);
       return;
     }
+    if (pv?.warning) {
+      setErr({ field: '', message: pv.warning });
+      return;
+    }
     setBusy(true);
-    setErr('');
+    setErr(null);
     try {
       const payload: Record<string, unknown> = {
         side,
@@ -301,7 +272,7 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
       }
       await onSave(payload);
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : '儲存失敗');
+      setErr({ field: '', message: e2 instanceof Error ? e2.message : '儲存失敗' });
     } finally {
       setBusy(false);
     }
@@ -325,10 +296,6 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
   /* ---------- 現金帳戶 ---------- */
 
   const cashRow = twdCash.find((c) => c.id === cashId) ?? null;
-  const cashChips = [
-    { value: NO_CASH, label: '不調整', title: '不調整現金（只改持股）' },
-    ...twdCash.map((c) => ({ value: c.id, label: c.institution, title: `${c.institution} · TWD ${money(c.amount)}` })),
-  ];
 
   /* ---------- 預估總金額 ---------- */
 
@@ -346,6 +313,8 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
     </>
   ) : pvErr ? (
     `試算失敗：${pvErr}`
+  ) : pvPending ? (
+    '試算中…'
   ) : (
     '填好股票、股數與成交價後試算'
   );
@@ -377,7 +346,7 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
             onChange={(next) => {
               setSide(next);
               setAlloc({});
-              setErr('');
+              setErr(null);
             }}
           />
         </Field>
@@ -386,11 +355,17 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
         </Field>
       </div>
 
-      <Field label="股票">
+      <Field label="股票" error={errorFor('symbol')}>
         <StockCombobox
           value={symbol}
-          onChange={typeSymbol}
-          onPick={pickSymbol}
+          onChange={(text) => {
+            typeSymbol(text);
+            clearErr('symbol');
+          }}
+          onPick={(next) => {
+            pickSymbol(next);
+            clearErr('symbol');
+          }}
           stocks={stocks}
           mode={side}
           autoFocus={focusStock}
@@ -403,32 +378,42 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
             <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
           </Field>
           <Field label="市場">
-            <select className="fm-input fm-select" value={market} onChange={(e) => setMarket(e.target.value)}>
+            <Select value={market} onChange={(e) => setMarket(e.target.value)}>
               {MARKETS.map((m) => (
                 <option key={m.value} value={m.value}>
                   {m.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         </div>
       )}
 
       <div className={sell ? 'rec-grid-4' : 'rec-grid-3'}>
-        <Field label="股數" aside={exactSheets ? <span className="num">{exactSheets} 張</span> : undefined}>
+        <Field
+          label="股數"
+          error={errorFor('shares')}
+          aside={exactSheets ? <span className="num">{exactSheets} 張</span> : undefined}
+        >
           <NumberInput
             inputMode="numeric"
             value={sharesText}
-            onChange={(e) => setSharesText(e.target.value)}
+            onChange={(e) => {
+              setSharesText(e.target.value);
+              clearErr('shares');
+            }}
             onBlur={() => setSharesText(groupDigits)}
             placeholder="0"
             autoFocus={focusShares}
           />
         </Field>
-        <Field label="成交價">
+        <Field label="成交價" error={errorFor('price')}>
           <NumberInput
             value={priceText}
-            onChange={(e) => setPriceText(e.target.value)}
+            onChange={(e) => {
+              setPriceText(e.target.value);
+              clearErr('price');
+            }}
             onBlur={() => setPriceText(groupDigits)}
             placeholder="0"
           />
@@ -579,15 +564,21 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
       )}
 
       {sell && !multiSell && stock && lots.length > 1 && (
-        <Field label="從哪一批賣出">
-          <select className="fm-input fm-select" value={lotId} onChange={(e) => setLotId(e.target.value)}>
+        <Field label="從哪一批賣出" error={errorFor('lot')}>
+          <Select
+            value={lotId}
+            onChange={(e) => {
+              setLotId(e.target.value);
+              clearErr('lot');
+            }}
+          >
             <option value="">請選擇</option>
             {lots.map((l) => (
               <option key={l.id} value={l.id ?? ''}>
                 {sheetLabel(l.shares)} · 成本 {price(l.cost)} · {brokerLabel(l.broker)}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
       )}
 
@@ -668,9 +659,21 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
       </SummaryBlock>
 
       <Disclosure summary={moreSummary} defaultOpen={Boolean(preset?.cashId || editing?.cashId || editing?.note)}>
-        <Field
+        {/* 帳戶數量是使用者資料決定的：六個以內是 chips，再多 PickField 自己換成
+            下拉 —— 跟換匯／還款／負債的同一個欄位一致（以前這裡是裸 Chips，
+            十個帳戶就排成一片 chip 牆）。 */}
+        <PickField
           label={sell ? '實收撥入現金帳戶' : '實付從現金帳戶扣款'}
-          kind="group"
+          variant="accent2"
+          options={twdCash.map((c) => ({
+            value: c.id,
+            label: c.institution,
+            title: `${c.institution} · TWD ${money(c.amount)}`,
+          }))}
+          value={cashId}
+          onChange={setCashId}
+          noneLabel="不調整"
+          noneTitle="不調整現金（只改持股）"
           hint={
             twdCash.length === 0
               ? '目前沒有台幣現金帳戶。若要讓總資產跟著交割款變動，請先到資金 › 帳戶新增一筆。'
@@ -687,14 +690,7 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
                     </>
                   )
           }
-        >
-          <Chips
-            variant="accent2"
-            options={cashChips}
-            value={cashId || NO_CASH}
-            onChange={(v) => setCashId(v === NO_CASH || v === '' ? '' : v)}
-          />
-        </Field>
+        />
 
         <Field label="常用張數" kind="group">
           <div className="rec-sheets" role="group">
@@ -723,11 +719,7 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
         </Field>
       </Disclosure>
 
-      {err && (
-        <div className="notice err rec-error" role="alert">
-          {err}
-        </div>
-      )}
+      <FormError>{err && !err.field ? err.message : ''}</FormError>
     </form>
   );
 }

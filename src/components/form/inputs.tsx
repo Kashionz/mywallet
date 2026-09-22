@@ -38,3 +38,26 @@ export function NumberInput({ className, emphasis = false, readOnly, inputMode =
     />
   );
 }
+
+export interface SelectProps extends ComponentPropsWithRef<'select'> {
+  /** 等寬字（年月、代號這類對齊比較重要的下拉） */
+  mono?: boolean;
+}
+
+/**
+ * 原生下拉，套 `fm-input fm-select` 的樣式。
+ *
+ * 刻意包一層而不是每個呼叫端自己寫 `<select className="fm-input fm-select">`：
+ * `...rest` 放在最後，`Field` 用 `cloneElement` 補上的 id／aria-describedby／
+ * aria-invalid 才會一致地落在控制項上。
+ */
+export function Select({ className, mono = false, ...rest }: SelectProps) {
+  return <select className={cx('fm-input', 'fm-select', mono && 'fm-mono', className)} {...rest} />;
+}
+
+export type TextareaProps = ComponentPropsWithRef<'textarea'>;
+
+/** 多行輸入（備註），同樣讓 `Field` 的 aria-* 落得進來 */
+export function Textarea({ className, ...rest }: TextareaProps) {
+  return <textarea className={cx('fm-input', 'fm-textarea', className)} {...rest} />;
+}

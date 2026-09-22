@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type FormEvent } from 'react';
 import type { StockRow } from '../types';
 import { money } from '../format';
 import Modal from './Modal';
-import { Disclosure, Field, NumberInput, SummaryBlock, TextInput } from './form';
+import { Disclosure, Field, NumberInput, Select, SummaryBlock, TextInput } from './form';
 import { FormError, FormFooter } from './modals/parts';
 import { groupDigits } from './record/recordUtils';
 
@@ -87,14 +87,14 @@ export default function DividendRewardModal({
             ) : undefined
           }
         >
-          <select className="fm-input fm-select" value={stockId} onChange={(e) => setStockId(e.target.value)}>
+          <Select value={stockId} onChange={(e) => setStockId(e.target.value)}>
             <option value="">請選擇</option>
             {stocks.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.symbol} {s.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
 
         <Field label="金額（TWD）">

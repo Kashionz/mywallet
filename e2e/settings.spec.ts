@@ -99,6 +99,16 @@ const gear = (page: Page) => page.getByRole('navigation', { name: '主導覽' })
 const settingsDialog = (page: Page, name = '設定') => page.getByRole('dialog', { name });
 const rootVar = (page: Page, name: string) =>
   page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
+/** token 的值可能是 color-mix()，要掛到元素上才解得出 rgb() */
+const rootVarColor = (page: Page, name: string) =>
+  page.evaluate((n) => {
+    const el = document.createElement('span');
+    el.style.color = `var(${n})`;
+    document.body.append(el);
+    const v = getComputedStyle(el).color;
+    el.remove();
+    return v;
+  }, name);
 const unnamed = /^\s*- (textbox|combobox|radio|radiogroup|button|tab|tablist|group|region|checkbox|switch)(?=\s*(:|\[|$))/m;
 
 /** 讀到連續兩次一樣為止（殼層開場的請求都落地了） */
@@ -292,6 +302,44 @@ test.describe('桌機', () => {
     await expect(settingsDialog(page).getByRole('button', { name: /^永豐金 Shioaji/ })).toBeFocused();
   });
 
+  test('券商連線：登入還在跑的時候，「登出」看得出來是停用的，而且按了不會送出', async ({ page }) => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    await start(page, DESKTOP, {
+      overrides: {
+        'POST /api/providers/:name/login': async (route: Route) => {
+          writes.push({ key: 'POST /api/providers/sinopac/login', body: {} });
+          await gate;
+          await fulfillJson(route, { ok: true, message: '登入成功（測試）' });
+        },
+      },
+    });
+    await gear(page).click();
+    await settingsDialog(page).getByRole('button', { name: /^永豐金 Shioaji/ }).click();
+    const conn = settingsDialog(page, '券商連線');
+    const logout = conn.getByRole('button', { name: '登出' });
+    // 永豐在設計稿資料裡是已登入的：一開始按得下去
+    await expect(logout).not.toHaveAttribute('aria-disabled', 'true');
+
+    await conn.getByRole('button', { name: '登入 / 重新連線' }).click();
+    await expect(conn.getByRole('button', { name: '連線中…' })).toBeVisible();
+    await expect(logout).toHaveAttribute('aria-disabled', 'true');
+    // 看得出來是停用的（不是只有 aria）
+    expect(await logout.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(1);
+    await logout.click({ force: true });
+    await page.waitForTimeout(300);
+    expect(writes.filter((w) => w.key.endsWith('/logout'))).toEqual([]);
+
+    release();
+    await expect(conn.getByRole('status')).toHaveText('登入成功（測試）');
+    await expect(logout).not.toHaveAttribute('aria-disabled', 'true');
+    await logout.click();
+    await expect(conn.getByRole('status')).toHaveText('已登出');
+    expect(writes.filter((w) => w.key.endsWith('/logout')).length).toBe(1);
+  });
+
   test('雲端同步與資料匯出：從「資料」那張卡鑽進去；Esc 在鑽入頁也整個關掉、焦點回到齒輪', async ({ page }) => {
     await start(page, DESKTOP);
     await gear(page).click();
@@ -300,11 +348,44 @@ test.describe('桌機', () => {
     await data.getByRole('button', { name: /^雲端同步/ }).click();
     const cloud = settingsDialog(page, '雲端同步');
     await expect(cloud.getByText(/尚未啟用。在/)).toBeVisible();
+    // JSX 會把「文字 ↵ <code>」之間的換行吃掉 —— 沒有 {' '} 就會黏成「段設定enabled」
+    await expect(cloud.locator('.notice.info')).toContainText('段設定 enabled');
+    // 提示塊的顏色走 token，跟著主題色系換（不是寫死的靛藍）
+    const info = await cloud.locator('.notice.info').evaluate((el) => getComputedStyle(el).color);
+    expect(info).toBe(await rootVarColor(page, '--accent-ink'));
+
     await cloud.getByRole('button', { name: '返回設定' }).click();
     await data.getByRole('button', { name: /^資料匯出/ }).click();
     const exp = settingsDialog(page, '資料匯出');
     await expect(exp.getByRole('button', { name: '下載 JSON' })).toBeEnabled();
     expect(await exp.ariaSnapshot()).not.toMatch(unnamed);
+    // 「選擇資料」「隱私處理」是設定的「段」，不是舊設定頁那種有框的 fieldset
+    const legend = await exp.locator('.export-fieldset legend').first().evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const box = getComputedStyle(el.parentElement!);
+      return {
+        fontSize: cs.fontSize,
+        fontWeight: cs.fontWeight,
+        letterSpacing: cs.letterSpacing,
+        color: cs.color,
+        border: box.borderTopWidth,
+      };
+    });
+    const sec = await settingsDialog(page, '資料匯出').evaluate(() => {
+      const probe = document.createElement('h4');
+      probe.className = 'st-sec-label';
+      document.body.append(probe);
+      const cs = getComputedStyle(probe);
+      const v = {
+        fontSize: cs.fontSize,
+        fontWeight: cs.fontWeight,
+        letterSpacing: cs.letterSpacing,
+        color: cs.color,
+      };
+      probe.remove();
+      return v;
+    });
+    expect(legend).toEqual({ ...sec, border: '0px' });
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(gear(page)).toBeFocused();

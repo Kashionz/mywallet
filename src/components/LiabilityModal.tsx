@@ -7,11 +7,11 @@ import {
 } from '../loanMath';
 import { formatFxRateToTwd, money } from '../format';
 import Modal from './Modal';
-import { Disclosure, Field, FormSegmented, NumberInput, TextInput } from './form';
+import { Disclosure, Field, FormSegmented, NumberInput, Select, TextInput } from './form';
+import { CURRENCIES } from './modals/constants';
 import { FormError, FormFooter, PickField } from './modals/parts';
-import { groupDigits } from './record/recordUtils';
+import { groupDigits, num } from './record/recordUtils';
 
-const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD'];
 const SUGGEST_LIST_ID = 'liability-institution-suggestions';
 
 type Driver = 'rate' | 'payment' | null;
@@ -25,8 +25,6 @@ interface Props {
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
-
-const num = (raw: string) => Number(String(raw).replace(/,/g, '')) || 0;
 
 /**
  * 互推算出來的月付金也要補千分位 —— 同一個欄位打開時是「1,500」、動了年利率
@@ -57,7 +55,12 @@ export default function LiabilityModal({
   const [calcHint, setCalcHint] = useState('');
   const [cleared, setCleared] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
+  const [err, setErr] = useState<{ field: string; message: string } | null>(null);
+
+  const errorFor = (field: string) => (err?.field === field ? err.message : undefined);
+  /** 改動某一格就把那一格的錯誤收掉 */
+  const clearErr = (field: string) => setErr((cur) => (cur?.field === field ? null : cur));
 
   // 新增模式：同 kind 既有名稱去重後當 datalist 建議（只帶名稱，見 spec）。
   const nameSuggestions = useMemo(() => {
@@ -205,21 +208,21 @@ export default function LiabilityModal({
     e.preventDefault();
     if (busy) return;
     if (!institution.trim()) {
-      setErr('請填寫負債名稱');
+      setErr({ field: 'institution', message: '請填寫負債名稱' });
       return;
     }
     const day = Math.trunc(num(dueDay));
     if (day < 0 || day > 31) {
-      setErr('繳款日要在 1–31 之間，留空代表不追蹤到期');
+      setErr({ field: 'dueDay', message: '繳款日要在 1–31 之間，留空代表不追蹤到期' });
       return;
     }
     const term = Math.trunc(num(termMonths));
     if (term < 0 || term > 600) {
-      setErr('剩餘期數要在 1–600 個月之間，留空代表不互推');
+      setErr({ field: 'termMonths', message: '剩餘期數要在 1–600 個月之間，留空代表不互推' });
       return;
     }
     setBusy(true);
-    setErr('');
+    setErr(null);
     try {
       await onSave({
         kind,
@@ -236,7 +239,7 @@ export default function LiabilityModal({
         note: note.trim(),
       });
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : '儲存失敗');
+      setErr({ field: '', message: e2 instanceof Error ? e2.message : '儲存失敗' });
     } finally {
       // 成功時 App 會關 modal；409 衝突處理完不關、也不 throw，要解掉 busy
       setBusy(false);
@@ -266,10 +269,13 @@ export default function LiabilityModal({
               onChange={setKind}
             />
           </Field>
-          <Field label="名稱">
+          <Field label="名稱" error={errorFor('institution')}>
             <TextInput
               value={institution}
-              onChange={(e) => setInstitution(e.target.value)}
+              onChange={(e) => {
+                setInstitution(e.target.value);
+                clearErr('institution');
+              }}
               placeholder={kind === 'card' ? '例如 國泰 CUBE 卡' : '例如 房貸、信貸'}
               autoFocus={!row}
               list={!row ? SUGGEST_LIST_ID : undefined}
@@ -286,17 +292,13 @@ export default function LiabilityModal({
 
         <div className="rec-grid-2">
           <Field label="幣別">
-            <select
-              className="fm-input fm-select"
-              value={currency}
-              onChange={(e) => changeCurrency(e.target.value)}
-            >
+            <Select value={currency} onChange={(e) => changeCurrency(e.target.value)}>
               {CURRENCIES.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field
             label={kind === 'card' ? '本期應繳' : '剩餘本金'}
@@ -322,11 +324,14 @@ export default function LiabilityModal({
         {/* 互推三欄排在同一列：改任一格，另一格跟著變 */}
         <div className="mf-calc">
           <div className="rec-grid-3">
-            <Field label="剩餘期數（月）">
+            <Field label="剩餘期數（月）" error={errorFor('termMonths')}>
               <NumberInput
                 inputMode="numeric"
                 value={termMonths}
-                onChange={(e) => onTermChange(e.target.value)}
+                onChange={(e) => {
+                  onTermChange(e.target.value);
+                  clearErr('termMonths');
+                }}
                 placeholder="例如 240"
               />
             </Field>
@@ -360,11 +365,14 @@ export default function LiabilityModal({
         </div>
 
         <div className="mf-due-row">
-          <Field label="繳款日">
+          <Field label="繳款日" error={errorFor('dueDay')}>
             <NumberInput
               inputMode="numeric"
               value={dueDay}
-              onChange={(e) => setDueDay(e.target.value)}
+              onChange={(e) => {
+                setDueDay(e.target.value);
+                clearErr('dueDay');
+              }}
               placeholder="每月幾號"
             />
           </Field>
@@ -400,7 +408,7 @@ export default function LiabilityModal({
           </Field>
         </Disclosure>
 
-        <FormError>{err}</FormError>
+        <FormError>{err && !err.field ? err.message : ''}</FormError>
       </form>
     </Modal>
   );

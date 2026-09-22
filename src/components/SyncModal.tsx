@@ -112,8 +112,12 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
     [plan, toRemove],
   );
 
+  /**
+   * 套用。**不自己關確認框** —— 從確認框進來時，同步關掉它會讓那個 AlertDialog
+   * 整個被卸掉：退場動畫不播，`onCloseAutoFocus` 也不跑，焦點回不到「套用」。
+   * 關閉交給呼叫端在 await 之後做（失敗則整個往上丟，確認框自己會把錯誤講出來、留著）。
+   */
   const run = async () => {
-    setConfirming(false);
     setBusy(true);
     try {
       let r: SyncResult | undefined;
@@ -143,13 +147,15 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
       await load(provider, true);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '同步失敗' });
+      throw e;
     } finally {
       setBusy(false);
     }
   };
 
   // 有東西要刪就先攔下來確認，其他情況直接跑
-  const apply = () => (toRemove.size > 0 ? setConfirming(true) : void run());
+  // 直接套用（沒有要移除的）時錯誤已經寫進 msg 了，往上丟只是為了讓確認框看得到
+  const apply = () => (toRemove.size > 0 ? setConfirming(true) : void run().catch(() => {}));
 
   const total = selected.size + toRemove.size;
 

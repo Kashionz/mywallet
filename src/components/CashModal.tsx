@@ -2,11 +2,10 @@ import { useId, useState, type FormEvent } from 'react';
 import type { CashRow } from '../types';
 import { formatFxRateToTwd, money } from '../format';
 import Modal from './Modal';
-import { Field, NumberInput, SummaryBlock, TextInput } from './form';
+import { Field, NumberInput, Select, SummaryBlock, TextInput } from './form';
+import { CURRENCIES } from './modals/constants';
 import { FormError, FormFooter } from './modals/parts';
 import { groupDigits } from './record/recordUtils';
-
-const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD'];
 
 interface Props {
   row: CashRow | null;
@@ -27,7 +26,12 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
   const [amount, setAmount] = useState(groupDigits(String(row?.amount ?? '')));
   const [note, setNote] = useState(row?.note ?? '');
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
+  const [err, setErr] = useState<{ field: string; message: string } | null>(null);
+
+  const errorFor = (field: string) => (err?.field === field ? err.message : undefined);
+  /** 改動某一格就把那一格的錯誤收掉 */
+  const clearErr = (field: string) => setErr((cur) => (cur?.field === field ? null : cur));
 
   const value = Number(String(amount).replace(/,/g, '')) || 0;
   const rate = rates[currency] ?? 1;
@@ -36,11 +40,11 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
     e.preventDefault();
     if (busy) return;
     if (!institution.trim()) {
-      setErr('請填寫帳戶名稱');
+      setErr({ field: 'institution', message: '請填寫帳戶名稱' });
       return;
     }
     setBusy(true);
-    setErr('');
+    setErr(null);
     try {
       await onSave({
         institution: institution.trim(),
@@ -49,7 +53,7 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
         note: note.trim(),
       });
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : '儲存失敗');
+      setErr({ field: '', message: e2 instanceof Error ? e2.message : '儲存失敗' });
     } finally {
       // 成功時 App 會關 modal；409 衝突處理完不關、也不 throw，要解掉 busy
       setBusy(false);
@@ -66,10 +70,13 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
       footer={<FormFooter formId={formId} busy={busy} label="儲存" />}
     >
       <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="現金帳戶">
-        <Field label="帳戶名稱">
+        <Field label="帳戶名稱" error={errorFor('institution')}>
           <TextInput
             value={institution}
-            onChange={(e) => setInstitution(e.target.value)}
+            onChange={(e) => {
+              setInstitution(e.target.value);
+              clearErr('institution');
+            }}
             placeholder="例如 國泰、中信、臺銀"
             autoFocus={!row}
           />
@@ -77,13 +84,13 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
 
         <div className="rec-grid-2">
           <Field label="幣別">
-            <select className="fm-input fm-select" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            <Select value={currency} onChange={(e) => setCurrency(e.target.value)}>
               {CURRENCIES.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="餘額">
             <NumberInput
@@ -113,7 +120,7 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
           />
         )}
 
-        <FormError>{err}</FormError>
+        <FormError>{err && !err.field ? err.message : ''}</FormError>
       </form>
     </Modal>
   );

@@ -160,7 +160,8 @@ describe('記一筆：外框與分頁', () => {
     expect(within(dialog()).getByLabelText('手續費', { exact: true })).toHaveAttribute('readonly');
     // 焦點直接在股票欄
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox', { name: '股票' })));
-    expect(save()).toBeDisabled();
+    // 兩個分頁同一個契約：按鈕按得下去，缺什麼按了才說（停用的按鈕不會講理由）
+    expect(save()).toBeEnabled();
     // 這是記帳，不是下單
     expect(dialog()).toHaveTextContent('不會對券商下單');
   });
@@ -206,6 +207,7 @@ describe('記一筆 › 交易', () => {
     await waitFor(() => expect(within(dialog()).getByLabelText('手續費', { exact: true })).toHaveValue('168'));
     expect(api.previewTrade).toHaveBeenLastCalledWith(
       expect.objectContaining({ side: 'buy', symbol: '2330', shares: 100, price: 1180, fee: null, tax: null }),
+      expect.any(AbortSignal),
     );
     expect(dialog()).toHaveTextContent('−118,168');
     expect(dialog()).toHaveTextContent('含費 168');
@@ -312,24 +314,35 @@ describe('記一筆 › 交易', () => {
     expect(combo).toHaveValue('009816');
   });
 
-  it('新的賣出、只有一批：股數照舊空白、儲存不能按', async () => {
+  it('新的賣出、只有一批：股數照舊空白、按了儲存才說缺什麼（不是無聲停用）', async () => {
     const user = userEvent.setup();
-    renderModal();
+    const { onSaveTrade } = renderModal();
     await user.click(screen.getByRole('radio', { name: '賣出' }));
     await pickHolding(user, '3010');
     expect(shares()).toHaveValue('');
     expect(dialog()).toHaveTextContent('這批全賣');
-    await waitFor(() => expect(save()).toBeDisabled());
+    expect(save()).toBeEnabled();
+    await user.click(save());
+    expect(onSaveTrade).not.toHaveBeenCalled();
+    // 錯誤掛在「股數」那一格上，不是只丟一條孤零零的橫幅
+    const sharesInput = shares();
+    expect(sharesInput).toHaveAttribute('aria-invalid', 'true');
+    const ids = sharesInput.getAttribute('aria-describedby')!.split(' ');
+    expect(ids.map((id) => document.getElementById(id)?.textContent).join(' ')).toContain('股數要大於 0');
   });
 
-  it('多批持股：出現「從哪些批次賣出」、沒分配前不能存', async () => {
+  it('多批持股：出現「從哪些批次賣出」、沒分配時按儲存會說出理由', async () => {
     const user = userEvent.setup();
-    renderModal();
+    const { onSaveTrade } = renderModal();
     await user.click(screen.getByRole('radio', { name: '賣出' }));
     await pickHolding(user, '009816');
     expect(shares()).toHaveValue('');
     expect(screen.getByText('從哪些批次賣出')).toBeInTheDocument();
-    expect(save()).toBeDisabled();
+    await user.type(shares(), '7');
+    await user.type(within(dialog()).getByLabelText('成交價'), '12');
+    await user.click(save());
+    expect(onSaveTrade).not.toHaveBeenCalled();
+    expect(await within(dialog()).findByText('請至少指定一批要賣的持有批次')).toBeInTheDocument();
   });
 
   it('多批賣出：股數與各批分配一起送出', async () => {
@@ -402,25 +415,37 @@ describe('記一筆 › 交易', () => {
     await user.click(screen.getByRole('button', { name: '修改證交稅' }));
     await user.type(within(dialog()).getByLabelText('證交稅', { exact: true }), '3');
 
-    await waitFor(() => expect(api.previewTrade).toHaveBeenCalledWith(expect.objectContaining({ fee: 7, tax: 3 })));
+    await waitFor(() =>
+      expect(api.previewTrade).toHaveBeenCalledWith(
+        expect.objectContaining({ fee: 7, tax: 3 }),
+        expect.any(AbortSignal),
+      ),
+    );
     expect(within(dialog()).getByLabelText('手續費', { exact: true })).toHaveValue('7');
     expect(within(dialog()).getByLabelText('證交稅', { exact: true })).toHaveValue('3');
 
     await user.click(screen.getByRole('button', { name: '手續費改回自動試算' }));
-    await waitFor(() => expect(api.previewTrade).toHaveBeenLastCalledWith(expect.objectContaining({ fee: null, tax: 3 })));
+    await waitFor(() =>
+      expect(api.previewTrade).toHaveBeenLastCalledWith(
+        expect.objectContaining({ fee: null, tax: 3 }),
+        expect.any(AbortSignal),
+      ),
+    );
     expect(within(dialog()).getByLabelText('手續費', { exact: true })).toHaveAttribute('readonly');
   });
 
-  it('試算回警告：講出來、不能存', async () => {
+  it('試算回警告：講出來、存不進去', async () => {
     const user = userEvent.setup();
     vi.mocked(api.previewTrade).mockResolvedValue(preview({ warning: '這批只有 1 股，不夠賣 5 股。' }));
-    renderModal();
+    const { onSaveTrade } = renderModal();
     await user.click(screen.getByRole('radio', { name: '賣出' }));
     await pickHolding(user, '3010');
     await user.type(shares(), '5');
     await user.type(within(dialog()).getByLabelText('成交價'), '12');
     expect(await screen.findByText('這批只有 1 股，不夠賣 5 股。')).toBeInTheDocument();
-    expect(save()).toBeDisabled();
+    await user.click(save());
+    expect(onSaveTrade).not.toHaveBeenCalled();
+    expect(within(dialog()).getAllByText('這批只有 1 股，不夠賣 5 股。').length).toBeGreaterThan(0);
   });
 
   it('試算失敗：摘要講「試算失敗」', async () => {

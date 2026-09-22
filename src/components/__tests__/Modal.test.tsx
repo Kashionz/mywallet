@@ -103,6 +103,40 @@ describe('Modal 外殼', () => {
     expect(dialog.parentElement).toHaveClass('modal-pos', 'modal-pos--sheet');
     expect(document.querySelector('.overlay')).toHaveClass('overlay--sheet');
   });
+
+  it('description：aria-describedby 指到那行說明（不是被清掉）', () => {
+    render(
+      <Modal title="編輯持股" description="可分批輸入不同成本，自動加權平均。" onClose={vi.fn()}>
+        <p>內容</p>
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog', { name: '編輯持股' });
+    const id = dialog.getAttribute('aria-describedby');
+    expect(id).toBeTruthy();
+    expect(document.getElementById(id!)).toHaveTextContent('可分批輸入不同成本');
+    expect(dialog).toHaveAccessibleDescription(/自動加權平均/);
+  });
+
+  it('沒有 description：仍有隱藏描述，id 是 Radix 產的（不是寫死的常數，疊兩個也不會撞）', () => {
+    const { unmount } = render(
+      <Modal title="記一筆" onClose={vi.fn()}>
+        <p>內容</p>
+      </Modal>,
+    );
+    const first = screen.getByRole('dialog', { name: '記一筆' }).getAttribute('aria-describedby');
+    expect(first).toBeTruthy();
+    expect(first).not.toBe('modal-desc');
+    expect(document.getElementById(first!)).toHaveTextContent('記一筆');
+    expect(document.querySelectorAll('#modal-desc')).toHaveLength(0);
+    unmount();
+
+    render(
+      <Modal title="設定" onClose={vi.fn()}>
+        <p>內容</p>
+      </Modal>,
+    );
+    expect(screen.getByRole('dialog', { name: '設定' }).getAttribute('aria-describedby')).not.toBe(first);
+  });
 });
 
 describe('ConfirmDialog 外觀與行為', () => {

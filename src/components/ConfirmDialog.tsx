@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import * as AlertDialog from 'radix-ui/alert-dialog';
 import { AnimatePresence, motion } from 'motion/react';
 import { useReturnFocus } from '../hooks/useReturnFocus';
@@ -90,7 +90,7 @@ export default function ConfirmDialog({
                   <div className="modal-body">
                     <AlertDialog.Description asChild>
                       {/* pre-line：讓呼叫端可以用換行逐條列出將被刪除的東西 */}
-                      <p className="confirm-body">{body}</p>
+                      <p className="confirm-body">{withNums(body)}</p>
                     </AlertDialog.Description>
 
                     {err && (
@@ -115,9 +115,13 @@ export default function ConfirmDialog({
                         setErr('');
                         try {
                           await onConfirm();
+                          // 成功之後**自己**關：退場動畫才會播，`onCloseAutoFocus`
+                          // 才會把焦點送回打開它的那顆鈕。呼叫端直接把這個元件從樹上
+                          // 拿掉的話兩者都會被跳過（退場是硬切、焦點掉到對話框本體）。
+                          // 拆掉這一層要在 `onCancel` 做，那是退場結束後才呼叫的。
+                          setOpen(false);
                         } catch (e) {
                           setErr(e instanceof Error && e.message ? e.message : '操作失敗，請再試一次。');
-                        } finally {
                           setBusy(false);
                         }
                       }}
@@ -132,5 +136,30 @@ export default function ConfirmDialog({
         )}
       </AnimatePresence>
     </AlertDialog.Root>
+  );
+}
+
+/** 金額、股數、日期、代號…：數字一律 --mono + tabular-nums */
+const NUM_RUN = /(\d[\d,./-]*)/g;
+
+/**
+ * 把內文裡的數字段落包成 `.num`。
+ *
+ * `body` 是字串（它走 `Pending` 聯集、好幾處測試也斷言它是字串），所以呼叫端
+ * 沒辦法自己塞 `<span className="num">`。可是「確定要刪除 2026-09-18『台積電
+ * 2330』這筆買進嗎？」裡的日期與代號一樣要等寬 —— 那是硬規定，不分是不是設計稿
+ * 畫過的畫面。`<p>` 的 `white-space: pre-line` 不受子元素影響，換行照舊。
+ */
+function withNums(body: string): ReactNode {
+  const parts = body.split(NUM_RUN);
+  if (parts.length === 1) return body;
+  return parts.map((part, i) =>
+    i % 2 === 1 ? (
+      <span key={i} className="num">
+        {part}
+      </span>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    ),
   );
 }

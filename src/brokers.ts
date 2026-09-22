@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import type { BrokerOption } from './types';
 
 /**
  * 券商代碼 → 顯示名稱。
@@ -57,6 +58,33 @@ export function useBrokerLabel(): (code?: string) => string {
     if (!key) return '未指定';
     return map[key]?.label ?? key;
   };
+}
+
+/**
+ * 建議清單（`/api/brokers` 的 `suggestions`）原樣回傳，給需要 code＋label＋hasApi
+ * 的表單（記一筆的券商 chips、編輯持股的 datalist）。抓不到時是空陣列。
+ *
+ * 不用 `useBrokerMap()` 是因為那份是代碼 → 名稱的對照表，這裡要的是「有哪些、順序如何」。
+ */
+export function useBrokerOptions(): BrokerOption[] {
+  const [options, setOptions] = useState<BrokerOption[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    void api
+      .brokers()
+      .then((r) => {
+        if (alive) setOptions(r.suggestions);
+      })
+      .catch(() => {
+        if (alive) setOptions([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return options;
 }
 
 /** 名稱與「有沒有 API」一起拿。認不出來的代碼一律當成沒有 API。 */

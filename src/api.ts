@@ -141,9 +141,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-const json = (body: unknown, method: string): RequestInit => ({
+const json = (body: unknown, method: string, signal?: AbortSignal): RequestInit => ({
   method,
   body: JSON.stringify(body),
+  ...(signal ? { signal } : null),
 });
 
 /** 寫入 body 夾 version（有值才帶）。雲端 / 本機 cloud 代理都靠樂觀鎖。 */
@@ -257,8 +258,8 @@ export const api = {
       `/api/trades?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`,
       signal ? { signal } : undefined,
     ),
-  previewTrade: (t: Record<string, unknown>) =>
-    request<TradePreview>('/api/trades/preview', json(t, 'POST')),
+  previewTrade: (t: Record<string, unknown>, signal?: AbortSignal) =>
+    request<TradePreview>('/api/trades/preview', json(t, 'POST', signal)),
   createTrade: (t: Record<string, unknown>, version?: number) =>
     request<Snapshot>('/api/trades', json(withVersion({ ...t }, version), 'POST')),
   updateTrade: (id: string, t: Record<string, unknown>, version?: number) =>
@@ -377,8 +378,8 @@ export const api = {
    */
   fxTransfers: (limit = 0, signal?: AbortSignal) =>
     request<FxTransfersResponse>(`/api/fx-transfers?limit=${limit}`, signal ? { signal } : undefined),
-  previewFx: (t: Record<string, unknown>) =>
-    request<FxPreview>('/api/fx-transfers/preview', json(t, 'POST')),
+  previewFx: (t: Record<string, unknown>, signal?: AbortSignal) =>
+    request<FxPreview>('/api/fx-transfers/preview', json(t, 'POST', signal)),
   createFx: (t: Record<string, unknown>, version?: number) =>
     request<Snapshot>('/api/fx-transfers', json(withVersion({ ...t }, version), 'POST')),
   updateFx: (id: string, t: Record<string, unknown>, version?: number) =>
@@ -401,8 +402,8 @@ export const api = {
       `/api/liabilities/${id}`,
       version != null ? json({ version }, 'DELETE') : { method: 'DELETE' },
     ),
-  previewRepayment: (r: Record<string, unknown>) =>
-    request<RepaymentPreview>('/api/repayments/preview', json(r, 'POST')),
+  previewRepayment: (r: Record<string, unknown>, signal?: AbortSignal) =>
+    request<RepaymentPreview>('/api/repayments/preview', json(r, 'POST', signal)),
   createRepayment: (r: Record<string, unknown>, version?: number) =>
     request<Snapshot>('/api/repayments', json(withVersion({ ...r }, version), 'POST')),
   updateRepayment: (id: string, r: Record<string, unknown>, version?: number) =>
