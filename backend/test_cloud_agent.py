@@ -19,6 +19,7 @@ from unittest import mock
 import cloud_agent
 import expenses
 import incomes
+import recurring_expenses
 import liabilities
 import portfolio
 import trades
@@ -123,6 +124,16 @@ PULL_BODY = {
         "id": "inc-1", "ts": 2, "recurringIncomeId": "rin-1", "period": "2026-08",
         "status": "received", "receivedDate": "2026-08-05", "amount": 50000,
         "sourceName": "月薪", "category": "薪資", "currency": "TWD", "note": "",
+    }],
+    "recurringExpenses": [{
+        "id": "rex-1", "ts": 3, "name": "房租", "category": "房租居住", "merchant": "房東",
+        "currency": "TWD", "expectedAmount": 18000, "dayOfMonth": 5,
+        "startMonth": "2026-08", "endMonth": "", "active": True, "note": "",
+    }],
+    "expenseOccurrences": [{
+        "id": "exo-1", "ts": 4, "recurringExpenseId": "rex-1", "period": "2026-08",
+        "status": "paid", "paidDate": "2026-08-05", "amount": 18000,
+        "itemName": "房租", "category": "房租居住", "merchant": "房東", "currency": "TWD", "note": "",
     }],
 }
 
@@ -320,6 +331,8 @@ class PullCacheTest(unittest.TestCase):
         self._expense_category_path = expenses.CATEGORY_PATH
         self._income_rules_path = incomes.RULES_PATH
         self._income_occurrences_path = incomes.OCCURRENCES_PATH
+        self._recurring_expense_rules_path = recurring_expenses.RULES_PATH
+        self._expense_occurrences_path = recurring_expenses.OCCURRENCES_PATH
         self._meta_path = cloud_agent.META_PATH
         portfolio.DATA_PATH = root / "portfolio.json"
         trades.DATA_PATH = root / "trades.jsonl"
@@ -328,6 +341,8 @@ class PullCacheTest(unittest.TestCase):
         expenses.CATEGORY_PATH = root / "expense_categories.json"
         incomes.RULES_PATH = root / "recurring_incomes.json"
         incomes.OCCURRENCES_PATH = root / "income_occurrences.jsonl"
+        recurring_expenses.RULES_PATH = root / "recurring_expenses.json"
+        recurring_expenses.OCCURRENCES_PATH = root / "expense_occurrences.jsonl"
         cloud_agent.META_PATH = root / "cloud_meta.json"
         self.agent = CloudAgent()
         self.agent._base = "https://cloud.example"
@@ -341,6 +356,8 @@ class PullCacheTest(unittest.TestCase):
         expenses.CATEGORY_PATH = self._expense_category_path
         incomes.RULES_PATH = self._income_rules_path
         incomes.OCCURRENCES_PATH = self._income_occurrences_path
+        recurring_expenses.RULES_PATH = self._recurring_expense_rules_path
+        recurring_expenses.OCCURRENCES_PATH = self._expense_occurrences_path
         cloud_agent.META_PATH = self._meta_path
         self.tmp.cleanup()
 
@@ -360,6 +377,9 @@ class PullCacheTest(unittest.TestCase):
         income_data = incomes.load()
         self.assertEqual(income_data["rules"][0]["id"], "rin-1")
         self.assertEqual(income_data["occurrences"][0]["id"], "inc-1")
+        recurring_expense_data = recurring_expenses.load()
+        self.assertEqual(recurring_expense_data["rules"][0]["id"], "rex-1")
+        self.assertEqual(recurring_expense_data["occurrences"][0]["id"], "exo-1")
 
         meta = json.loads(cloud_agent.META_PATH.read_text(encoding="utf-8"))
         self.assertEqual(meta, {"version": 7})

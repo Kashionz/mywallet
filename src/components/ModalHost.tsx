@@ -8,6 +8,7 @@ import type {
   DividendsResponse,
   ExpensesResponse,
   IncomesResponse,
+  RecurringExpensesResponse,
   FxTransfersResponse,
   Page,
   RepaymentsResponse,
@@ -20,8 +21,10 @@ const ConfirmDialog = lazy(() => import('./ConfirmDialog'));
 const DividendClaimModal = lazy(() => import('./DividendClaimModal'));
 const DividendRewardModal = lazy(() => import('./DividendRewardModal'));
 const ExpenseModal = lazy(() => import('./ExpenseModal'));
+const ExpensePayModal = lazy(() => import('./ExpensePayModal'));
 const IncomeReceiveModal = lazy(() => import('./IncomeReceiveModal'));
 const RecurringIncomeModal = lazy(() => import('./RecurringIncomeModal'));
+const RecurringExpenseModal = lazy(() => import('./RecurringExpenseModal'));
 const FxModal = lazy(() => import('./FxModal'));
 const LiabilityModal = lazy(() => import('./LiabilityModal'));
 const RepaymentModal = lazy(() => import('./RepaymentModal'));
@@ -47,6 +50,7 @@ interface Props {
   rewards: Ledger<DividendRewardsResponse>;
   expenses: Ledger<ExpensesResponse>;
   incomes: Ledger<IncomesResponse>;
+  recurringExpenses: Ledger<RecurringExpensesResponse>;
 }
 
 /**
@@ -72,6 +76,7 @@ export default function ModalHost({
   rewards,
   expenses,
   incomes,
+  recurringExpenses,
 }: Props) {
   if (!modal) return null;
 
@@ -352,6 +357,37 @@ export default function ModalHost({
             else if (modal.rule && modal.period) await api.receiveIncome(modal.rule.id, modal.period, payload);
             incomes.setNotice(modal.row ? '已更新收入流水。' : '已確認收到收入；現金餘額未變更。');
             await incomes.reload();
+            close();
+          }}
+        />
+      )}
+
+      {modal.kind === 'expenseRule' && (
+        <RecurringExpenseModal
+          row={modal.row}
+          categories={recurringExpenses.data?.categories ?? expenses.data?.categories ?? ['房租居住', '其他']}
+          onClose={close}
+          onSave={async (payload) => {
+            if (modal.row?.id) await api.updateRecurringExpense(modal.row.id, payload);
+            else await api.createRecurringExpense(payload);
+            recurringExpenses.setNotice(modal.row?.id ? '已更新固定支出。' : '已新增固定支出。');
+            await recurringExpenses.reload();
+            close();
+          }}
+        />
+      )}
+
+      {modal.kind === 'expensePay' && (
+        <ExpensePayModal
+          rule={modal.rule}
+          period={modal.period}
+          row={modal.row}
+          onClose={close}
+          onSave={async (payload) => {
+            if (modal.row) await api.updateExpenseOccurrence(modal.row.id, payload);
+            else if (modal.rule && modal.period) await api.payRecurringExpense(modal.rule.id, modal.period, payload);
+            recurringExpenses.setNotice(modal.row ? '已更新固定支出流水。' : '已確認支付；現金餘額未變更。');
+            await recurringExpenses.reload();
             close();
           }}
         />

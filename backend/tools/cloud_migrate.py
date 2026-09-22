@@ -53,6 +53,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import history  # noqa: E402
 import expenses  # noqa: E402
 import incomes  # noqa: E402
+import recurring_expenses  # noqa: E402
 import liabilities  # noqa: E402
 import portfolio  # noqa: E402
 import settings  # noqa: E402
@@ -167,6 +168,11 @@ def local_expense_categories() -> list[str]:
 
 def local_incomes() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     loaded = incomes.load()
+    return list(loaded.get("rules") or []), list(loaded.get("occurrences") or [])
+
+
+def local_recurring_expenses() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    loaded = recurring_expenses.load()
     return list(loaded.get("rules") or []), list(loaded.get("occurrences") or [])
 
 
@@ -370,7 +376,8 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
         if (local.get("expenseCategories") or []) != (cloud.get("expenseCategories") or []):
             problems.append("消費分類不同")
 
-    for key, label in (("recurringIncomes", "固定收入規則"), ("incomeOccurrences", "收入紀錄")):
+    for key, label in (("recurringIncomes", "固定收入規則"), ("incomeOccurrences", "收入紀錄"),
+                       ("recurringExpenses", "固定支出規則"), ("expenseOccurrences", "固定支出紀錄")):
         if key not in local and key not in cloud:
             continue
         left, right = _index(local.get(key) or []), _index(cloud.get(key) or [])
@@ -430,6 +437,7 @@ def cmd_check(session, base: str) -> int:
     local_ex = local_expenses()
     local_ex_categories = local_expense_categories()
     local_income_rules, local_income_occurrences = local_incomes()
+    local_recurring_expense_rules, local_expense_occurrences = local_recurring_expenses()
     local["trades"] = local_tr
     local["repayments"] = local_rp
     local["dividendRewards"] = local_dvr
@@ -437,6 +445,8 @@ def cmd_check(session, base: str) -> int:
     local["expenseCategories"] = local_ex_categories
     local["recurringIncomes"] = local_income_rules
     local["incomeOccurrences"] = local_income_occurrences
+    local["recurringExpenses"] = local_recurring_expense_rules
+    local["expenseOccurrences"] = local_expense_occurrences
     cloud = call(session, "GET", f"{base}/api/agent/export")
 
     print(f"本機　{len(local['stocks'])} 檔、{sum(len(s['lots']) for s in local['stocks'])} 批、"
@@ -460,6 +470,8 @@ def cmd_check(session, base: str) -> int:
     )
     print(f"固定收入　本機 {len(local_income_rules)} 個來源、{len(local_income_occurrences)} 筆紀錄／"
           f"雲端 {len(cloud.get('recurringIncomes') or [])} 個來源、{len(cloud.get('incomeOccurrences') or [])} 筆紀錄")
+    print(f"固定支出　本機 {len(local_recurring_expense_rules)} 個項目、{len(local_expense_occurrences)} 筆紀錄／"
+          f"雲端 {len(cloud.get('recurringExpenses') or [])} 個項目、{len(cloud.get('expenseOccurrences') or [])} 筆紀錄")
 
     problems = diff(local, cloud)
     if not problems:
@@ -483,6 +495,7 @@ def cmd_push(session, base: str, prune: bool) -> int:
     expense_rows = local_expenses()
     expense_categories = local_expense_categories()
     income_rules, income_occurrences = local_incomes()
+    recurring_expense_rules, expense_occurrences = local_recurring_expenses()
 
     cloud_info = call(session, "GET", f"{base}/api/agent/export")
     if expense_rows and int(cloud_info.get("schemaVersion") or 0) < 6:
@@ -491,6 +504,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
         raise SystemExit("雲端 schema 低於 7，尚不支援自訂消費分類；請先部署最新版 cloud")
     if (income_rules or income_occurrences) and int(cloud_info.get("schemaVersion") or 0) < 8:
         raise SystemExit("雲端 schema 低於 8，尚不支援固定收入；請先部署最新版 cloud")
+    if (recurring_expense_rules or expense_occurrences) and int(cloud_info.get("schemaVersion") or 0) < 9:
+        raise SystemExit("雲端 schema 低於 9，尚不支援固定支出；請先部署最新版 cloud")
 
     if prune:
         # 刪除前先把要刪的逐筆列出來 —— 不是印一個「將刪除 4 列」的數字
@@ -523,6 +538,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
             "expenseCategories": expense_categories,
             "recurringIncomes": income_rules,
             "incomeOccurrences": income_occurrences,
+            "recurringExpenses": recurring_expense_rules,
+            "expenseOccurrences": expense_occurrences,
             "prune": prune,
         },
     )

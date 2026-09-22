@@ -40,8 +40,9 @@
 | 6 | 純消費流水帳（`expense` 表、`/api/expenses*`、agent pull） |
 | 7 | 可自訂的消費分類（`expense_category_config`、分類 CRUD） |
 | 8 | 固定收入規則與每月處理結果（`recurring_income`、`income_occurrence`） |
+| 9 | 固定支出規則與每月處理結果（`recurring_expense`、`expense_occurrence`） |
 """
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9

@@ -630,6 +630,52 @@ export interface IncomesResponse {
   };
 }
 
+export interface RecurringExpense {
+  id: string;
+  ts: number;
+  name: string;
+  category: string;
+  merchant: string;
+  currency: string;
+  expectedAmount: number;
+  dayOfMonth: number;
+  startMonth: string;
+  endMonth: string;
+  active: boolean;
+  note: string;
+}
+
+export type ExpenseOccurrenceStatus = 'paid' | 'skipped';
+
+export interface ExpenseOccurrence {
+  id: string;
+  ts: number;
+  recurringExpenseId: string;
+  period: string;
+  status: ExpenseOccurrenceStatus;
+  paidDate: string;
+  amount: number;
+  itemName: string;
+  category: string;
+  merchant: string;
+  currency: string;
+  note: string;
+}
+
+export interface RecurringExpenseDueItem {
+  recurringExpenseId: string;
+  period: string;
+  dueDate: string;
+  state: 'upcoming' | 'due' | 'overdue';
+}
+
+export interface RecurringExpensesResponse {
+  rules: RecurringExpense[];
+  occurrences: ExpenseOccurrence[];
+  due: RecurringExpenseDueItem[];
+  categories: string[];
+}
+
 export type TradeSide = 'buy' | 'sell';
 
 /** 已領股息流水帳：實領入現金並累加 stock.dividends */

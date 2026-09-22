@@ -472,6 +472,16 @@ class CloudAgent:
                 raise RuntimeError("雲端 portfolio 的固定收入資料必須是陣列")
             income_mod.replace_all(income_rules, income_occurrences)
 
+        # schema 9 才有固定支出；舊雲端缺鍵時保留本機資料。
+        if "recurringExpenses" in body or "expenseOccurrences" in body:
+            import recurring_expenses as recurring_expense_mod
+
+            recurring_expense_rules = body.get("recurringExpenses") or []
+            expense_occurrences = body.get("expenseOccurrences") or []
+            if not isinstance(recurring_expense_rules, list) or not isinstance(expense_occurrences, list):
+                raise RuntimeError("雲端 portfolio 的固定支出資料必須是陣列")
+            recurring_expense_mod.replace_all(recurring_expense_rules, expense_occurrences)
+
         META_PATH.parent.mkdir(parents=True, exist_ok=True)
         tmp = META_PATH.with_suffix(".json.tmp")
         tmp.write_text(

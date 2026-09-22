@@ -641,6 +641,18 @@ async def import_all(
         except ValueError as exc:
             raise PayloadError(str(exc)) from exc
 
+    recurring_expense_result = {"created": 0, "updated": 0}
+    raw_recurring_expense_rules = payload.get("recurringExpenses")
+    raw_expense_occurrences = payload.get("expenseOccurrences")
+    if raw_recurring_expense_rules or raw_expense_occurrences:
+        from . import recurring_expense_store as recurring_expense_store_mod
+        try:
+            recurring_expense_result = await recurring_expense_store_mod.upsert_many(
+                session, user_id, raw_recurring_expense_rules or [], raw_expense_occurrences or []
+            )
+        except ValueError as exc:
+            raise PayloadError(str(exc)) from exc
+
     await session.commit()
     return {
         "stocks": len(seen_stocks),
@@ -655,6 +667,7 @@ async def import_all(
         "expenses": expense_result,
         "expenseCategories": category_result,
         "incomes": income_result,
+        "recurringExpenses": recurring_expense_result,
         "pruned": prune,
     }
 
@@ -710,6 +723,8 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
     expense_payload = await expense_store_mod.load(session, user_id)
     from . import income_store as income_store_mod
     income_payload = await income_store_mod.load(session, user_id)
+    from . import recurring_expense_store as recurring_expense_store_mod
+    recurring_expense_payload = await recurring_expense_store_mod.load(session, user_id)
 
     liabilities = (
         (
@@ -786,6 +801,8 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         "expenseCategories": expense_payload["categories"],
         "recurringIncomes": income_payload["rules"],
         "incomeOccurrences": income_payload["occurrences"],
+        "recurringExpenses": recurring_expense_payload["rules"],
+        "expenseOccurrences": recurring_expense_payload["occurrences"],
         # 歷史只回摘要 —— 兩千筆逐筆比對沒有意義，日期集合對得起來就夠了
         "history": {
             "count": len(dates),
@@ -823,4 +840,6 @@ async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str
         "expenseCategories": raw.get("expenseCategories") or [],
         "recurringIncomes": raw.get("recurringIncomes") or [],
         "incomeOccurrences": raw.get("incomeOccurrences") or [],
+        "recurringExpenses": raw.get("recurringExpenses") or [],
+        "expenseOccurrences": raw.get("expenseOccurrences") or [],
     }

@@ -24,6 +24,7 @@ import dividends
 import expenses
 import fx_transfers
 import incomes
+import recurring_expenses
 import runtime
 import trades
 
@@ -140,6 +141,110 @@ def remove_income_occurrence(occurrence_id: str) -> dict[str, Any]:
     try:
         return incomes.delete_occurrence(occurrence_id)
     except incomes.IncomeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+# --------------------------------------------------------------------------
+# 固定支出（純流水，不改 portfolio）
+# --------------------------------------------------------------------------
+
+
+@router.get("/api/recurring-expenses")
+def list_recurring_expenses(year: int = 0, q: str = "") -> dict[str, Any]:
+    return recurring_expenses.load(year=year, query=q)
+
+
+def _cache_recurring_expense_rule(response: dict[str, Any]) -> None:
+    row = response.get("rule") if isinstance(response, dict) else None
+    if isinstance(row, dict):
+        recurring_expenses.upsert_rule(row)
+
+
+def _cache_expense_occurrence(response: dict[str, Any]) -> None:
+    row = response.get("occurrence") if isinstance(response, dict) else None
+    if isinstance(row, dict):
+        recurring_expenses.upsert_occurrence(row)
+
+
+@router.post("/api/recurring-expenses")
+def create_recurring_expense(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write("/api/recurring-expenses", "POST", body, _cache_recurring_expense_rule)
+    if proxied is not None:
+        return proxied
+    try:
+        return recurring_expenses.create_rule(body)
+    except recurring_expenses.RecurringExpenseError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.put("/api/recurring-expenses/{rule_id}")
+def update_recurring_expense(rule_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write(f"/api/recurring-expenses/{rule_id}", "PUT", body, _cache_recurring_expense_rule)
+    if proxied is not None:
+        return proxied
+    try:
+        return recurring_expenses.update_rule(rule_id, body)
+    except recurring_expenses.RecurringExpenseError as exc:
+        raise HTTPException(status_code=404 if "找不到" in str(exc) else 400, detail=str(exc)) from exc
+
+
+@router.post("/api/recurring-expenses/{rule_id}/archive")
+def archive_recurring_expense(rule_id: str) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write(f"/api/recurring-expenses/{rule_id}/archive", "POST", {}, _cache_recurring_expense_rule)
+    if proxied is not None:
+        return proxied
+    try:
+        return recurring_expenses.archive_rule(rule_id)
+    except recurring_expenses.RecurringExpenseError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/api/recurring-expenses/{rule_id}/periods/{period}/pay")
+def pay_recurring_expense(rule_id: str, period: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    path = f"/api/recurring-expenses/{rule_id}/periods/{period}/pay"
+    proxied = runtime.proxy_ledger_write(path, "POST", body, _cache_expense_occurrence)
+    if proxied is not None:
+        return proxied
+    try:
+        return recurring_expenses.resolve_period(rule_id, period, "paid", body)
+    except recurring_expenses.RecurringExpenseError as exc:
+        raise HTTPException(status_code=404 if "找不到" in str(exc) else 400, detail=str(exc)) from exc
+
+
+@router.post("/api/recurring-expenses/{rule_id}/periods/{period}/skip")
+def skip_recurring_expense(rule_id: str, period: str, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    path = f"/api/recurring-expenses/{rule_id}/periods/{period}/skip"
+    proxied = runtime.proxy_ledger_write(path, "POST", body, _cache_expense_occurrence)
+    if proxied is not None:
+        return proxied
+    try:
+        return recurring_expenses.resolve_period(rule_id, period, "skipped", body)
+    except recurring_expenses.RecurringExpenseError as exc:
+        raise HTTPException(status_code=404 if "找不到" in str(exc) else 400, detail=str(exc)) from exc
+
+
+@router.put("/api/expense-occurrences/{occurrence_id}")
+def update_expense_occurrence(occurrence_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write(f"/api/expense-occurrences/{occurrence_id}", "PUT", body, _cache_expense_occurrence)
+    if proxied is not None:
+        return proxied
+    try:
+        return recurring_expenses.update_occurrence(occurrence_id, body)
+    except recurring_expenses.RecurringExpenseError as exc:
+        raise HTTPException(status_code=404 if "找不到" in str(exc) else 400, detail=str(exc)) from exc
+
+
+@router.delete("/api/expense-occurrences/{occurrence_id}")
+def remove_expense_occurrence(occurrence_id: str) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_delete(
+        f"/api/expense-occurrences/{occurrence_id}", occurrence_id,
+        lambda: recurring_expenses.delete_occurrence(occurrence_id),
+    )
+    if proxied is not None:
+        return proxied
+    try:
+        return recurring_expenses.delete_occurrence(occurrence_id)
+    except recurring_expenses.RecurringExpenseError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 

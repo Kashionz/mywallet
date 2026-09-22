@@ -29,6 +29,7 @@ import trade_logic  # /srv/shared/trade_logic.py，與本機同一份
 import dividend_logic  # /srv/shared/dividend_logic.py
 import expense_logic  # /srv/shared/expense_logic.py
 import income_logic  # /srv/shared/income_logic.py
+import recurring_expense_logic  # /srv/shared/recurring_expense_logic.py
 import ai_analysis  # /srv/shared/ai_analysis.py
 
 from . import agent_auth, agent_store, ai_store, auth, db
@@ -36,7 +37,7 @@ from . import fx_store
 from . import job_store
 from . import liability_store
 from . import snapshot as snapshot_api
-from . import dividend_store, expense_store, income_store, reward_store, trade_store, write_store
+from . import dividend_store, expense_store, income_store, recurring_expense_store, reward_store, trade_store, write_store
 from .config import Settings, get_settings
 from .models import User
 from .schema import SCHEMA_VERSION
@@ -375,6 +376,59 @@ async def update_income_occurrence(occurrence_id: str, body: dict[str, Any] = Bo
 async def delete_income_occurrence(occurrence_id: str, user: User = Depends(agent_auth.require_session_or_agent), session: AsyncSession = Depends(db.get_session)) -> dict[str, Any]:
     try: return await income_store.delete_occurrence(session, user.id, occurrence_id)
     except income_store.IncomeNotFound as exc: raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+# ── 固定支出（純流水，不改 portfolio）──────────────────────────────────
+
+@app.get("/api/recurring-expenses")
+async def list_recurring_expenses(year: int = 0, q: str = "", user: User = Depends(auth.current_user), session: AsyncSession = Depends(db.get_session)) -> dict[str, Any]:
+    return await recurring_expense_store.load(session, user.id, year=year, query=q)
+
+
+@app.post("/api/recurring-expenses")
+async def create_recurring_expense(body: dict[str, Any] = Body(...), user: User = Depends(agent_auth.require_session_or_agent), session: AsyncSession = Depends(db.get_session)) -> dict[str, Any]:
+    try: return await recurring_expense_store.create_rule(session, user.id, body)
+    except recurring_expense_logic.RecurringExpenseError as exc: raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.put("/api/recurring-expenses/{rule_id}")
+async def update_recurring_expense(rule_id: str, body: dict[str, Any] = Body(...), user: User = Depends(agent_auth.require_session_or_agent), session: AsyncSession = Depends(db.get_session)) -> dict[str, Any]:
+    try: return await recurring_expense_store.update_rule(session, user.id, rule_id, body)
+    except recurring_expense_store.RecurringExpenseNotFound as exc: raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except recurring_expense_logic.RecurringExpenseError as exc: raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.post("/api/recurring-expenses/{rule_id}/archive")
+async def archive_recurring_expense(rule_id: str, user: User = Depends(agent_auth.require_session_or_agent), session: AsyncSession = Depends(db.get_session)) -> dict[str, Any]:
+    try: return await recurring_expense_store.archive_rule(session, user.id, rule_id)
+    except recurring_expense_store.RecurringExpenseNotFound as exc: raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+@app.post("/api/recurring-expenses/{rule_id}/periods/{period}/pay")
+async def pay_recurring_expense(rule_id: str, period: str, body: dict[str, Any] = Body(...), user: User = Depends(agent_auth.require_session_or_agent), session: AsyncSession = Depends(db.get_session)) -> dict[str, Any]:
+    try: return await recurring_expense_store.resolve(session, user.id, rule_id, period, "paid", body)
+    except recurring_expense_store.RecurringExpenseNotFound as exc: raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except recurring_expense_logic.RecurringExpenseError as exc: raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.post("/api/recurring-expenses/{rule_id}/periods/{period}/skip")
+async def skip_recurring_expense(rule_id: str, period: str, body: dict[str, Any] = Body(default={}), user: User = Depends(agent_auth.require_session_or_agent), session: AsyncSession = Depends(db.get_session)) -> dict[str, Any]:
+    try: return await recurring_expense_store.resolve(session, user.id, rule_id, period, "skipped", body)
+    except recurring_expense_store.RecurringExpenseNotFound as exc: raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except recurring_expense_logic.RecurringExpenseError as exc: raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.put("/api/expense-occurrences/{occurrence_id}")
+async def update_expense_occurrence(occurrence_id: str, body: dict[str, Any] = Body(...), user: User = Depends(agent_auth.require_session_or_agent), session: AsyncSession = Depends(db.get_session)) -> dict[str, Any]:
+    try: return await recurring_expense_store.update_occurrence(session, user.id, occurrence_id, body)
+    except recurring_expense_store.RecurringExpenseNotFound as exc: raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except recurring_expense_logic.RecurringExpenseError as exc: raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@app.delete("/api/expense-occurrences/{occurrence_id}")
+async def delete_expense_occurrence(occurrence_id: str, user: User = Depends(agent_auth.require_session_or_agent), session: AsyncSession = Depends(db.get_session)) -> dict[str, Any]:
+    try: return await recurring_expense_store.delete_occurrence(session, user.id, occurrence_id)
+    except recurring_expense_store.RecurringExpenseNotFound as exc: raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 
 # ── 交易紀錄 ────────────────────────────────────────────────────────────

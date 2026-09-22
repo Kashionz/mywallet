@@ -356,6 +356,51 @@ class IncomeOccurrence(Base):
     )
 
 
+class RecurringExpense(Base):
+    """固定支出規則；不連動現金或 portfolio。"""
+
+    __tablename__ = "recurring_expense"
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True)
+    ts: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    name: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    category: Mapped[str] = mapped_column(sa.Text, nullable=False, default="其他")
+    merchant: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    currency: Mapped[str] = mapped_column(sa.Text, nullable=False, default="TWD")
+    expected_amount: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
+    day_of_month: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    start_month: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    end_month: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    active: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=True)
+    note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+
+    __table_args__ = (sa.Index("ix_recurring_expense_user_active", "user_id", "active"),)
+
+
+class ExpenseOccurrence(Base):
+    """某個固定支出月份已支付或略過；保存規則快照。"""
+
+    __tablename__ = "expense_occurrence"
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True)
+    recurring_expense_id: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    ts: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    period: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    status: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    paid_date: Mapped[date | None] = mapped_column(sa.Date)
+    amount: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
+    item_name: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    category: Mapped[str] = mapped_column(sa.Text, nullable=False, default="其他")
+    merchant: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    currency: Mapped[str] = mapped_column(sa.Text, nullable=False, default="TWD")
+    note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+
+    __table_args__ = (
+        sa.UniqueConstraint("user_id", "recurring_expense_id", "period", name="uq_expense_occurrence_user_rule_period"),
+        sa.Index("ix_expense_occurrence_user_period", "user_id", "period"),
+    )
+
+
 class AiAnalysisRecord(Base):
     """已完成的 AI 健檢輸出；不保存送給模型的原始資產或消費 payload。"""
 

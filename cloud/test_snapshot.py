@@ -79,6 +79,7 @@ class SharedModuleTest(unittest.TestCase):
         "json", "os", "shutil", "threading", "time", "uuid", "pathlib", "typing",
         "datetime", "calendar", "__future__", "brokers", "fees", "trade_logic",
         "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "income_logic",
+        "recurring_expense_logic",
     }
 
     def test_portfolio_imports_nothing_outside_the_container(self) -> None:
@@ -99,7 +100,7 @@ class SharedModuleTest(unittest.TestCase):
         )
 
     def test_shared_modules_are_self_contained(self) -> None:
-        for name in ("fees", "brokers", "trade_logic", "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "income_logic", "ai_analysis"):
+        for name in ("fees", "brokers", "trade_logic", "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "income_logic", "recurring_expense_logic", "ai_analysis"):
             source = (REPO / "backend" / f"{name}.py").read_text("utf-8")
             found = set()
             for node in ast.walk(ast.parse(source)):

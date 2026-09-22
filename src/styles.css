@@ -5076,6 +5076,50 @@ select:focus {
   padding-top: 18px;
 }
 
+.cashflow-recurring-switch {
+  display: inline-flex;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 4px;
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  background: var(--glass-soft);
+}
+
+.cashflow-recurring-switch button {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.cashflow-recurring-switch button.active {
+  background: var(--glass);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(20, 24, 36, 0.08);
+}
+
+.cashflow-recurring-switch button span {
+  display: grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--glass-soft));
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 9.5px;
+}
+
 .cashflow-rule-section {
   margin-top: 20px;
   border-top: 1px solid var(--stroke);
@@ -5300,6 +5344,11 @@ select:focus {
   background: color-mix(in srgb, var(--accent) 9%, var(--glass-soft));
   color: var(--accent);
   font-size: 15px;
+}
+
+.income-rule-icon.expense {
+  background: color-mix(in srgb, var(--down) 9%, var(--glass-soft));
+  color: var(--down);
 }
 
 .income-rule-controls {
@@ -5647,6 +5696,17 @@ select:focus {
 
   .cashflow-subsection {
     padding-top: 14px;
+  }
+
+  .cashflow-recurring-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .cashflow-recurring-switch button {
+    min-height: 42px;
+    justify-content: center;
   }
 
   .income-due-card,

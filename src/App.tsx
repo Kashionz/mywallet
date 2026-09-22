@@ -101,6 +101,11 @@ export default function App() {
     (signal) => api.incomes(0, '', signal),
     page === 'income' && hasSnap,
   );
+  const recurringExpenses = useLedger(
+    '固定支出',
+    (signal) => api.recurringExpenses(0, '', signal),
+    page === 'income' && hasSnap,
+  );
   const fx = useLedger(
     '換匯紀錄',
     (signal) => api.fxTransfers(0, signal),
@@ -428,7 +433,7 @@ export default function App() {
               <StocksPage {...pageProps} dividends={dividends} rewards={rewards} />
             )}
             {page === 'cash' && <CashPage {...pageProps} fx={fx} />}
-            {page === 'income' && <IncomesPage {...pageProps} incomes={incomes} expenses={expenses} />}
+            {page === 'income' && <IncomesPage {...pageProps} incomes={incomes} expenses={expenses} recurringExpenses={recurringExpenses} />}
             {page === 'liabilities' && (
               <LiabilitiesPage
                 {...pageProps}
@@ -466,6 +471,7 @@ export default function App() {
         rewards={rewards}
         expenses={expenses}
         incomes={incomes}
+        recurringExpenses={recurringExpenses}
       />
     </div>
   );

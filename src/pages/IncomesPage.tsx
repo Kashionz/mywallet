@@ -8,7 +8,7 @@ import MotionPanel from '../components/MotionPanel';
 import { money2 } from '../format';
 import type { Ledger } from '../hooks/useLedger';
 import { useIsMobile } from '../hooks/useMediaQuery';
-import type { Expense, ExpensesResponse, IncomeOccurrence, IncomesResponse } from '../types';
+import type { Expense, ExpenseOccurrence, ExpensesResponse, IncomeOccurrence, IncomesResponse, RecurringExpensesResponse } from '../types';
 import type { PageProps } from './types';
 
 const ROWS_PER_PAGE = 15;
@@ -16,6 +16,7 @@ const ROWS_PER_PAGE = 15;
 interface Props extends PageProps {
   incomes: Ledger<IncomesResponse>;
   expenses: Ledger<ExpensesResponse>;
+  recurringExpenses: Ledger<RecurringExpensesResponse>;
 }
 
 type FlowKind = 'income' | 'expense';
@@ -33,6 +34,7 @@ interface FlowRow {
   status: string;
   income?: IncomeOccurrence;
   expense?: Expense;
+  recurringExpense?: ExpenseOccurrence;
 }
 
 function searchable(row: FlowRow): string {
@@ -45,12 +47,13 @@ function dateParts(date: string): { year: string; monthDay: string } {
 }
 
 function kindLabel(row: FlowRow): string {
-  if (row.income?.status === 'skipped') return '略過';
+  if (row.income?.status === 'skipped' || row.recurringExpense?.status === 'skipped') return '略過';
   return row.kind === 'income' ? '收入' : '支出';
 }
 
-export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: Props) {
+export default function IncomesPage({ canEdit, open, ask, incomes, expenses, recurringExpenses }: Props) {
   const isMobile = useIsMobile();
+  const [recurringMode, setRecurringMode] = useState<'income' | 'expense'>('income');
   const [year, setYear] = useState('');
   const [kind, setKind] = useState<'' | FlowKind>('');
   const [query, setQuery] = useState('');
@@ -58,6 +61,9 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: P
   const incomeData = incomes.data;
   const rules = incomeData?.rules ?? [];
   const due = incomeData?.due ?? [];
+  const recurringExpenseData = recurringExpenses.data;
+  const expenseRules = recurringExpenseData?.rules ?? [];
+  const expenseDue = recurringExpenseData?.due ?? [];
 
   const allRows = useMemo<FlowRow[]>(() => {
     const incomeRows: FlowRow[] = (incomeData?.occurrences ?? []).map((row) => ({
@@ -86,8 +92,21 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: P
       status: '已支出',
       expense: row,
     }));
-    return [...incomeRows, ...expenseRows].sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
-  }, [expenses.data?.expenses, incomeData?.occurrences]);
+    const recurringExpenseRows: FlowRow[] = (recurringExpenseData?.occurrences ?? []).map((row) => ({
+      key: `recurring-expense-${row.id}`,
+      kind: 'expense',
+      date: row.paidDate || `${row.period}-01`,
+      ts: row.ts,
+      title: row.itemName,
+      category: row.category,
+      detail: [row.merchant, row.note].filter(Boolean).join(' · '),
+      currency: row.currency,
+      amount: row.status === 'paid' ? row.amount : null,
+      status: row.status === 'paid' ? '已支付' : '已略過',
+      recurringExpense: row,
+    }));
+    return [...incomeRows, ...expenseRows, ...recurringExpenseRows].sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
+  }, [expenses.data?.expenses, incomeData?.occurrences, recurringExpenseData?.occurrences]);
 
   const rows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('zh-Hant');
@@ -105,10 +124,12 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: P
   const currentPage = Math.min(page, pageCount);
   const pageRows = rows.slice((currentPage - 1) * ROWS_PER_PAGE, currentPage * ROWS_PER_PAGE);
   const ruleFor = (id: string) => rules.find((row) => row.id === id);
+  const expenseRuleFor = (id: string) => expenseRules.find((row) => row.id === id);
   const resetPage = () => setPage(1);
 
   const editRow = (row: FlowRow) => {
     if (row.expense) open({ kind: 'expense', row: row.expense });
+    else if (row.recurringExpense?.status === 'paid') open({ kind: 'expensePay', row: row.recurringExpense });
     else if (row.income?.status === 'received') open({ kind: 'incomeReceive', row: row.income });
   };
 
@@ -127,11 +148,19 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: P
         incomes.setNotice('已刪除收入流水。');
         await incomes.reload();
       });
+      return;
+    }
+    if (row.recurringExpense) {
+      ask('刪除固定支出流水', `刪除後 ${row.recurringExpense.period} 會重新出現在待確認清單。`, async () => {
+        await api.deleteExpenseOccurrence(row.recurringExpense!.id);
+        recurringExpenses.setNotice('已刪除固定支出流水。');
+        await recurringExpenses.reload();
+      });
     }
   };
 
   const rowActions = (row: FlowRow) => canEdit ? <div className="row-actions">
-    {(row.expense || row.income?.status === 'received') && (
+    {(row.expense || row.income?.status === 'received' || row.recurringExpense?.status === 'paid') && (
       <IconButton label={`編輯 ${row.title}`} icon="edit" onClick={() => editRow(row)} />
     )}
     <IconButton className="danger" label={`刪除 ${row.title}`} icon="trash" onClick={() => deleteRow(row)} />
@@ -142,22 +171,28 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: P
       <div className="panel-head cashflow-panel-head">
         <div>
           <span className="panel-kicker">RECURRING</span>
-          <h2>固定收入</h2>
-          <span className="sub">每月確認後寫入流水，不會自動增加現金或淨資產</span>
+          <h2>固定收支</h2>
+          <span className="sub">每月確認後寫入流水，不會自動調整現金或淨資產</span>
         </div>
         <span className="grow" />
-        {canEdit && <button className="btn primary" onClick={() => open({ kind: 'incomeRule' })}>＋ 新增固定收入</button>}
+        {canEdit && <button className="btn primary" onClick={() => open({ kind: recurringMode === 'income' ? 'incomeRule' : 'expenseRule' })}>＋ 新增固定{recurringMode === 'income' ? '收入' : '支出'}</button>}
       </div>
-      {incomes.notice && <div className="notice info">{incomes.notice}</div>}
-      {incomes.error && <div className="notice err">{incomes.error}</div>}
+      <div className="cashflow-recurring-switch" role="tablist" aria-label="固定收支類型">
+        <button role="tab" aria-selected={recurringMode === 'income'} className={recurringMode === 'income' ? 'active' : ''} onClick={() => setRecurringMode('income')}>固定收入<span>{due.length}</span></button>
+        <button role="tab" aria-selected={recurringMode === 'expense'} className={recurringMode === 'expense' ? 'active' : ''} onClick={() => setRecurringMode('expense')}>固定支出<span>{expenseDue.length}</span></button>
+      </div>
+      {recurringMode === 'income' && incomes.notice && <div className="notice info">{incomes.notice}</div>}
+      {recurringMode === 'income' && incomes.error && <div className="notice err">{incomes.error}</div>}
+      {recurringMode === 'expense' && recurringExpenses.notice && <div className="notice info">{recurringExpenses.notice}</div>}
+      {recurringMode === 'expense' && recurringExpenses.error && <div className="notice err">{recurringExpenses.error}</div>}
 
       <section className="cashflow-subsection" aria-labelledby="cashflow-due-title">
         <div className="cashflow-section-head">
-          <div><h3 id="cashflow-due-title">待確認</h3><span>依預定日期排列本期收入</span></div>
-          <span className="cashflow-count">{due.length} 筆</span>
+          <div><h3 id="cashflow-due-title">待確認</h3><span>依預定日期排列本期{recurringMode === 'income' ? '收入' : '支出'}</span></div>
+          <span className="cashflow-count">{recurringMode === 'income' ? due.length : expenseDue.length} 筆</span>
         </div>
         <div className="income-due-grid">
-          {due.map((item) => {
+          {recurringMode === 'income' ? due.map((item) => {
             const rule = ruleFor(item.recurringIncomeId);
             if (!rule) return null;
             const stateLabel = item.state === 'overdue' ? '逾期' : item.state === 'due' ? '今日到期' : '本月待確認';
@@ -176,15 +211,35 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: P
                 })}>略過</button>
               </div>}
             </article>;
+          }) : expenseDue.map((item) => {
+            const rule = expenseRuleFor(item.recurringExpenseId);
+            if (!rule) return null;
+            const stateLabel = item.state === 'overdue' ? '逾期' : item.state === 'due' ? '今日到期' : '本月待確認';
+            return <article className={`income-due-card ${item.state}`} key={`${item.recurringExpenseId}-${item.period}`}>
+              <div className="income-due-main">
+                <span className={`cashflow-state ${item.state}`}>{stateLabel}</span>
+                <div><h4>{rule.name}</h4><span>{rule.category} · 預定 {item.dueDate}{rule.merchant ? ` · ${rule.merchant}` : ''}</span></div>
+              </div>
+              <strong className="cashflow-amount expense">－{rule.currency} {money2(rule.expectedAmount)}</strong>
+              {canEdit && <div className="income-actions">
+                <button className="btn primary" onClick={() => open({ kind: 'expensePay', rule, period: item.period })}>確認支付</button>
+                <button className="btn ghost" onClick={() => ask('略過本期', `確定略過 ${item.period} 的「${rule.name}」？`, async () => {
+                  await api.skipRecurringExpense(rule.id, item.period);
+                  recurringExpenses.setNotice('已略過本期支出。');
+                  await recurringExpenses.reload();
+                })}>略過</button>
+              </div>}
+            </article>;
           })}
-          {!due.length && <div className="cashflow-quiet-empty"><span>✓</span><div><strong>本月已處理完成</strong><small>目前沒有待確認的固定收入。</small></div></div>}
+          {recurringMode === 'income' && !due.length && <div className="cashflow-quiet-empty"><span>✓</span><div><strong>本月已處理完成</strong><small>目前沒有待確認的固定收入。</small></div></div>}
+          {recurringMode === 'expense' && !expenseDue.length && <div className="cashflow-quiet-empty"><span>✓</span><div><strong>本月已處理完成</strong><small>目前沒有待確認的固定支出。</small></div></div>}
         </div>
       </section>
 
       <section className="cashflow-subsection cashflow-rule-section" aria-labelledby="cashflow-rules-title">
-        <div className="cashflow-section-head"><div><h3 id="cashflow-rules-title">收入來源</h3><span>修改規則只影響未來月份</span></div></div>
+        <div className="cashflow-section-head"><div><h3 id="cashflow-rules-title">{recurringMode === 'income' ? '收入來源' : '支出項目'}</h3><span>修改規則只影響未來月份</span></div></div>
         <div className="income-rule-list">
-          {rules.map((rule) => <article className="income-rule-row" key={rule.id} data-inactive={!rule.active || undefined}>
+          {recurringMode === 'income' ? rules.map((rule) => <article className="income-rule-row" key={rule.id} data-inactive={!rule.active || undefined}>
             <div className="income-rule-identity"><span className="income-rule-icon" aria-hidden="true">↗</span><div><strong>{rule.name}</strong><span>{rule.category} · 每月 {rule.dayOfMonth} 日</span></div></div>
             <strong className="income-rule-amount">{rule.currency} {money2(rule.expectedAmount)}</strong>
             <div className="income-rule-controls"><span className={`cashflow-state ${rule.active ? 'active' : 'inactive'}`}>{rule.active ? '啟用中' : '已停用'}</span>
@@ -194,8 +249,19 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: P
                 await incomes.reload();
               })}>停用</button></>}
             </div>
+          </article>) : expenseRules.map((rule) => <article className="income-rule-row" key={rule.id} data-inactive={!rule.active || undefined}>
+            <div className="income-rule-identity"><span className="income-rule-icon expense" aria-hidden="true">↘</span><div><strong>{rule.name}</strong><span>{rule.category} · 每月 {rule.dayOfMonth} 日{rule.merchant ? ` · ${rule.merchant}` : ''}</span></div></div>
+            <strong className="income-rule-amount">{rule.currency} {money2(rule.expectedAmount)}</strong>
+            <div className="income-rule-controls"><span className={`cashflow-state ${rule.active ? 'active' : 'inactive'}`}>{rule.active ? '啟用中' : '已停用'}</span>
+              {canEdit && rule.active && <><button className="btn ghost" onClick={() => open({ kind: 'expenseRule', row: rule })}>編輯</button><button className="btn ghost" onClick={() => ask('停用固定支出', `停用「${rule.name}」後不再產生未來待確認項目，歷史流水會保留。`, async () => {
+                await api.archiveRecurringExpense(rule.id);
+                recurringExpenses.setNotice('已停用固定支出。');
+                await recurringExpenses.reload();
+              })}>停用</button></>}
+            </div>
           </article>)}
-          {!rules.length && <div className="cashflow-quiet-empty"><span>＋</span><div><strong>尚未建立固定收入</strong><small>建立薪資、租金或其他每月收入來源。</small></div></div>}
+          {recurringMode === 'income' && !rules.length && <div className="cashflow-quiet-empty"><span>＋</span><div><strong>尚未建立固定收入</strong><small>建立薪資、租金或其他每月收入來源。</small></div></div>}
+          {recurringMode === 'expense' && !expenseRules.length && <div className="cashflow-quiet-empty"><span>＋</span><div><strong>尚未建立固定支出</strong><small>建立房租、保險或訂閱等每月支出。</small></div></div>}
         </div>
       </section>
     </MotionPanel>
@@ -229,7 +295,7 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: P
         {pageRows.map((row, index) => <CardRow
           key={row.key}
           index={index}
-          title={<span className="cashflow-card-title"><span className={`cashflow-kind ${row.kind} ${row.income?.status === 'skipped' ? 'skipped' : ''}`}>{kindLabel(row)}</span>{row.title}</span>}
+          title={<span className="cashflow-card-title"><span className={`cashflow-kind ${row.kind} ${row.status === '已略過' ? 'skipped' : ''}`}>{kindLabel(row)}</span>{row.title}</span>}
           subtitle={row.date}
           primary={row.amount == null ? '—' : `${row.kind === 'income' ? '＋' : '－'}${money2(row.amount)}`}
           secondary={row.amount == null ? row.status : row.currency}
@@ -243,7 +309,7 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses }: P
       </CardList> : pageRows.length > 0 ? <div className="cashflow-table-wrap"><table className="table cashflow-table" aria-label="收支流水明細"><colgroup><col className="cashflow-col-date" /><col className="cashflow-col-item" /><col className="cashflow-col-category" /><col className="cashflow-col-detail" /><col className="cashflow-col-amount" />{canEdit && <col className="cashflow-col-actions" />}</colgroup><thead><tr><th>日期</th><th>項目</th><th>分類</th><th>備註</th><th className="num">金額</th>{canEdit && <th><span className="visually-hidden">操作</span></th>}</tr></thead><tbody>
         {pageRows.map((row) => {
           const displayDate = dateParts(row.date);
-          const skipped = row.income?.status === 'skipped';
+          const skipped = row.status === '已略過';
           return <tr key={row.key}>
             <td><time className="cashflow-date" dateTime={row.date}><strong>{displayDate.monthDay}</strong><small>{displayDate.year}</small></time></td>
             <td><div className="cashflow-item"><span className={`cashflow-kind ${row.kind} ${skipped ? 'skipped' : ''}`}>{kindLabel(row)}</span><div><strong>{row.title}</strong>{skipped && <small>本期未入帳</small>}</div></div></td>

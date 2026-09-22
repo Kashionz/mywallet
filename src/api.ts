@@ -25,6 +25,9 @@ import type {
   IncomeOccurrence,
   IncomesResponse,
   RecurringIncome,
+  ExpenseOccurrence,
+  RecurringExpense,
+  RecurringExpensesResponse,
   AiAnalysis,
   AiAnalysesResponse,
 } from './types';
@@ -315,6 +318,29 @@ export const api = {
     request<{ occurrence: IncomeOccurrence }>(`/api/income-occurrences/${id}`, json(value, 'PUT')),
   deleteIncomeOccurrence: (id: string) =>
     request<{ ok: boolean; removed: string }>(`/api/income-occurrences/${id}`, { method: 'DELETE' }),
+
+  /** 固定支出純流水帳；確認支付也不扣現金。 */
+  recurringExpenses: (year = 0, q = '', signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+    if (year) params.set('year', String(year));
+    if (q) params.set('q', q);
+    const suffix = params.size ? `?${params.toString()}` : '';
+    return request<RecurringExpensesResponse>(`/api/recurring-expenses${suffix}`, signal ? { signal } : undefined);
+  },
+  createRecurringExpense: (value: Record<string, unknown>) =>
+    request<{ rule: RecurringExpense }>('/api/recurring-expenses', json(value, 'POST')),
+  updateRecurringExpense: (id: string, value: Record<string, unknown>) =>
+    request<{ rule: RecurringExpense }>(`/api/recurring-expenses/${id}`, json(value, 'PUT')),
+  archiveRecurringExpense: (id: string) =>
+    request<{ rule: RecurringExpense }>(`/api/recurring-expenses/${id}/archive`, json({}, 'POST')),
+  payRecurringExpense: (id: string, period: string, value: Record<string, unknown>) =>
+    request<{ occurrence: ExpenseOccurrence }>(`/api/recurring-expenses/${id}/periods/${period}/pay`, json(value, 'POST')),
+  skipRecurringExpense: (id: string, period: string) =>
+    request<{ occurrence: ExpenseOccurrence }>(`/api/recurring-expenses/${id}/periods/${period}/skip`, json({}, 'POST')),
+  updateExpenseOccurrence: (id: string, value: Record<string, unknown>) =>
+    request<{ occurrence: ExpenseOccurrence }>(`/api/expense-occurrences/${id}`, json(value, 'PUT')),
+  deleteExpenseOccurrence: (id: string) =>
+    request<{ ok: boolean; removed: string }>(`/api/expense-occurrences/${id}`, { method: 'DELETE' }),
 
   /**
    * 已領股息。記一筆會加現金與 stock.dividends；delete **不**還原。
