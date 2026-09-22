@@ -1,6 +1,14 @@
 import type {
   CashRow,
+  DividendRewardsResponse,
+  DividendsResponse,
   Expense,
+  ExpensesResponse,
+  FxTransfersResponse,
+  IncomesResponse,
+  RecurringExpensesResponse,
+  RepaymentsResponse,
+  TradesResponse,
   ExpenseOccurrence,
   IncomeOccurrence,
   FxTransfer,
@@ -12,7 +20,12 @@ import type {
   StockRow,
   Trade,
 } from '../types';
-import type { View } from '../nav';
+import type { SubId, View } from '../nav';
+import type { Ledger } from '../hooks/useLedger';
+import type { HistoryState } from '../hooks/useHistory';
+import type { FlowRow } from '../selectors/cashflow';
+import type { TrendSeries } from '../selectors/history';
+import type { HoldSort, HoldSortKey } from '../selectors/holdings';
 
 /** 從別處開「記一筆交易」時預先帶好的值（個股明細的加碼／賣出、帳戶頁的記一筆） */
 export interface TradePreset {
@@ -78,4 +91,49 @@ export interface PageProps {
   handleConflict: (e: unknown) => Promise<boolean>;
   /** 跳到另一個群組／子分頁 */
   goto: (view: View) => void;
+}
+
+/** 八本流水帳。要載哪幾本由 `nav.ledgerNeeds()` 決定；沒載的 `data` 是 null */
+export interface Ledgers {
+  trades: Ledger<TradesResponse>;
+  expenses: Ledger<ExpensesResponse>;
+  incomes: Ledger<IncomesResponse>;
+  recurringExpenses: Ledger<RecurringExpensesResponse>;
+  fx: Ledger<FxTransfersResponse>;
+  repayments: Ledger<RepaymentsResponse>;
+  dividends: Ledger<DividendsResponse>;
+  rewards: Ledger<DividendRewardsResponse>;
+}
+
+/**
+ * 子分頁路由（`pages/{group}/routes.tsx`）拿到的整包：每一頁的 `PageProps`
+ * ＋ App 持有、跨子分頁要記得住的狀態。各群組的路由檔自己挑要傳哪些給頁面。
+ */
+export interface ScreenProps extends PageProps {
+  sub: SubId;
+  isMobile: boolean;
+  ledgers: Ledgers;
+  /** 四本收支帳合成的一份流水（台幣）。任一本還沒回來就是 null */
+  flow: FlowRow[] | null;
+  /** 報價或歷史有意義地變化時才換，給走勢圖決定要不要重抓 */
+  historyRevision: string;
+  /** 淨資產 90 天（只在總覽群組抓） */
+  history90: HistoryState;
+  trend90: TrendSeries | null;
+  /** 持股表排序（總覽／投資／手機共用一份） */
+  holdSort: HoldSort;
+  onHoldSort: (key: HoldSortKey) => void;
+  /** 資金群組選中的帳戶（第二層側欄與帳戶頁共用） */
+  cashId: string | null;
+  onCashId: (cashId: string) => void;
+  /** 圓環檢視（舊總覽用） */
+  donutMode: 'class' | 'holding' | 'broker';
+  onDonutMode: (mode: 'class' | 'holding' | 'broker') => void;
+  /** 重新拉整份 snapshot（刪了會動餘額的紀錄之後） */
+  reloadSnapshot: () => Promise<void>;
+  /** 頁面層級的錯誤，顯示在橫幅 */
+  onError: (message: string) => void;
+  /** 殼層的一行提示（幾秒後消失） */
+  notify: (text: string) => void;
+  openSettings: () => void;
 }
