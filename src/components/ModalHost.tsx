@@ -335,6 +335,7 @@ export default function ModalHost({
           onClose={close}
           onChanged={() => void reloadSnapshot(true)}
           showBrokerSettings={canBroker}
+          snapshot={snap}
         />
       )}
 

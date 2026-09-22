@@ -9,6 +9,7 @@ export type IconName =
   | 'settings'
   | 'connection'
   | 'appearance'
+  | 'export'
   | 'cloud';
 
 interface Props extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> {
@@ -75,6 +76,14 @@ export function Icon({ name }: { name: IconName }) {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M7.2 18.2h9.7a4.1 4.1 0 0 0 .6-8.1 5.8 5.8 0 0 0-11.1 1A3.6 3.6 0 0 0 7.2 18.2Z" />
+      </svg>
+    );
+  }
+
+  if (name === 'export') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 18v2h14v-2" />
       </svg>
     );
   }

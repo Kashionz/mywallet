@@ -3043,6 +3043,40 @@ select:focus {
   cursor: pointer;
 }
 
+/* ---------- AI 分析資料匯出 ---------- */
+.data-export { display: flex; flex-direction: column; gap: 14px; }
+.data-export-intro { display: flex; align-items: flex-start; gap: 11px; }
+.data-export-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; flex: none; border-radius: 11px;
+  color: #fff; background: var(--accent); font-size: 11px; font-weight: 760;
+  letter-spacing: 0.5px; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.data-export-intro .pane-hint { margin-bottom: 0; }
+.export-fieldset {
+  min-width: 0; margin: 0; padding: 11px 12px 12px;
+  border: 1px solid var(--stroke); border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.42);
+}
+.export-fieldset legend { padding: 0 5px; color: var(--ink-2); font-size: 11px; font-weight: 680; }
+.export-option-grid, .export-privacy-list { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.export-option {
+  display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 8px 9px;
+  border-radius: var(--r-sm); color: var(--ink-2); cursor: pointer; transition: background 0.15s ease;
+}
+.export-option:hover { background: rgba(255, 255, 255, 0.72); }
+.export-option input { width: 15px; height: 15px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
+.export-option span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.export-option strong { color: var(--ink); font-size: 12px; font-weight: 620; }
+.export-option small { color: var(--ink-3); font-size: 10.5px; line-height: 1.4; }
+.data-export-summary, .data-export-actions { display: flex; align-items: center; gap: 10px; }
+.data-export-summary { justify-content: space-between; color: var(--ink-3); font-size: 11px; }
+.data-export-actions { justify-content: flex-end; }
+
+@media (max-width: 720px) {
+  .export-option-grid, .export-privacy-list { grid-template-columns: 1fr; }
+}
+
 .modal-actions {
   display: flex;
   align-items: center;

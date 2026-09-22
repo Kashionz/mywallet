@@ -21,6 +21,7 @@ import {
 } from '../theme';
 import { getAutostart, setAutostart } from '../tauri';
 import Modal from './Modal';
+import DataExportPanel from './DataExportPanel';
 import TrendCandlePreview from './TrendCandlePreview';
 import { Icon, type IconName } from './IconButton';
 
@@ -32,6 +33,7 @@ interface Props {
    * 瀏覽器版只留「外觀」（主題＋漲跌色），否則設定鈕被藏起來、外觀也進不去。
    */
   showBrokerSettings?: boolean;
+  snapshot: import('../types').Snapshot | null;
 }
 
 type Msg = { kind: 'ok' | 'err' | 'info'; text: string } | null;
@@ -40,6 +42,7 @@ const SECTIONS = [
   { id: 'connection', icon: 'connection', label: '行情連線' },
   { id: 'appearance', icon: 'appearance', label: '外觀' },
   { id: 'updates', icon: 'refresh', label: '更新與資料' },
+  { id: 'export', icon: 'export', label: 'AI 資料匯出' },
   { id: 'cloud', icon: 'cloud', label: '雲端同步' },
 ] as const;
 
@@ -80,6 +83,7 @@ export default function SettingsModal({
   onClose,
   onChanged,
   showBrokerSettings = true,
+  snapshot,
 }: Props) {
   const [status, setStatus] = useState<StatusResponse | null>(null);
   // 只有外觀可看時，預設就開在外觀，不要停在被藏起來的「行情連線」
@@ -94,7 +98,7 @@ export default function SettingsModal({
 
   const sections = SECTIONS.filter((s) => {
     if (showBrokerSettings) return true;
-    return s.id === 'appearance';
+    return s.id === 'appearance' || s.id === 'export';
   });
   const [interval, setIntervalSeconds] = useState<number | null>(null);
   const [autostart, setAutostartState] = useState<boolean | null>(null);
@@ -254,6 +258,8 @@ export default function SettingsModal({
               {busy ? '連線中…' : '登入 / 重新連線'}
             </button>
           </>
+        ) : section === 'export' ? (
+          <span className="footer-note">匯出只會在此裝置產生檔案，不會修改任何資料</span>
         ) : (
           <span className="footer-note">變更已即時生效並自動儲存</span>
         )
@@ -515,6 +521,11 @@ export default function SettingsModal({
             <span>持倉資料</span>
             <span>backend／data／portfolio.json</span>
           </div>
+        </Tabs.Content>
+
+        {/* ---------------- AI 資料匯出 ---------------- */}
+        <Tabs.Content className="settings-pane" value="export">
+          <DataExportPanel snapshot={snapshot} />
         </Tabs.Content>
 
         {/* ---------------- 雲端同步 ---------------- */}
