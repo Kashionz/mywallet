@@ -17,7 +17,7 @@ const SECTION_OPTIONS: { key: keyof ExportSections; label: string; hint: string 
   { key: 'holdings', label: '持股', hint: '部位、成本、市值與報酬' },
   { key: 'cash', label: '持有現金', hint: '幣別、餘額與資產占比' },
   { key: 'liabilities', label: '負債', hint: '餘額、利率、期數與月付' },
-  { key: 'cashflow', label: '收支流水', hint: '收入、一般支出與固定支出處理紀錄' },
+  { key: 'cashflow', label: '收支流水', hint: '收入、一般支出、固定支出項目與處理紀錄' },
 ];
 
 const PRIVACY_OPTIONS: { key: keyof ExportPrivacy; label: string; hint: string }[] = [
@@ -28,7 +28,12 @@ const PRIVACY_OPTIONS: { key: keyof ExportPrivacy; label: string; hint: string }
   { key: 'hideDescriptions', label: '隱藏來源、品項與備註', hint: '保留收支分類，但不匯出自由輸入的文字。' },
 ];
 
-const EMPTY_CASHFLOW: CashflowExportData = { incomes: [], expenses: [], recurringExpenses: [] };
+const EMPTY_CASHFLOW: CashflowExportData = {
+  incomes: [],
+  expenses: [],
+  recurringExpenseRules: [],
+  recurringExpenseOccurrences: [],
+};
 
 async function copyText(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
@@ -59,7 +64,8 @@ export default function DataExportPanel({ snapshot }: Props) {
       .then(([expenseResponse, incomeResponse, recurringExpenseResponse]) => setCashflow({
         incomes: incomeResponse.occurrences,
         expenses: expenseResponse.expenses,
-        recurringExpenses: recurringExpenseResponse.occurrences,
+        recurringExpenseRules: recurringExpenseResponse.rules,
+        recurringExpenseOccurrences: recurringExpenseResponse.occurrences,
       }))
       .catch((cause) => { if (!isAbortError(cause)) setError('無法讀取收支流水，請稍後再試。'); })
       .finally(() => setLoading(false));
@@ -70,7 +76,8 @@ export default function DataExportPanel({ snapshot }: Props) {
   const cashflowUnavailable = options.sections.cashflow && Boolean(error);
   const waitingForCashflow = options.sections.cashflow && loading;
   const incomeCount = cashflow.incomes.length;
-  const expenseCount = cashflow.expenses.length + cashflow.recurringExpenses.length;
+  const expenseCount = cashflow.expenses.length + cashflow.recurringExpenseOccurrences.length;
+  const recurringExpenseCount = cashflow.recurringExpenseRules.length;
   const output = useMemo(() => {
     if (!snapshot || selectedCount === 0) return '';
     return serializeDataExport(buildDataExport(snapshot, cashflow, options));
@@ -138,7 +145,7 @@ export default function DataExportPanel({ snapshot }: Props) {
       {notice && <div className="notice ok" role="status">{notice}</div>}
       <div className="data-export-summary">
         <span>{selectedCount ? `已選 ${selectedCount} 類資料` : '請至少選擇一類資料'}</span>
-        <span>{loading ? '正在整理收支流水…' : `共 ${incomeCount + expenseCount} 筆流水（收入 ${incomeCount}、支出 ${expenseCount}）`}</span>
+        <span>{loading ? '正在整理收支流水…' : `共 ${incomeCount + expenseCount} 筆流水（收入 ${incomeCount}、支出 ${expenseCount}），固定支出 ${recurringExpenseCount} 項`}</span>
       </div>
       <div className="data-export-actions">
         <button type="button" className="btn" disabled={!output || waitingForCashflow || cashflowUnavailable} onClick={() => void copy()}>複製 JSON</button>

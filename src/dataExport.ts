@@ -1,4 +1,4 @@
-import type { Expense, ExpenseOccurrence, IncomeOccurrence, Snapshot } from './types';
+import type { Expense, ExpenseOccurrence, IncomeOccurrence, RecurringExpense, Snapshot } from './types';
 
 export interface ExportSections {
   holdings: boolean;
@@ -10,7 +10,8 @@ export interface ExportSections {
 export interface CashflowExportData {
   incomes: IncomeOccurrence[];
   expenses: Expense[];
-  recurringExpenses: ExpenseOccurrence[];
+  recurringExpenseRules: RecurringExpense[];
+  recurringExpenseOccurrences: ExpenseOccurrence[];
 }
 
 export interface ExportPrivacy {
@@ -133,9 +134,27 @@ export function buildDataExport(
   }
 
   const incomeCount = cashflow.incomes.length;
-  const expenseCount = cashflow.expenses.length + cashflow.recurringExpenses.length;
+  const recurringExpenseCount = cashflow.recurringExpenseRules.length;
+  const expenseCount = cashflow.expenses.length + cashflow.recurringExpenseOccurrences.length;
 
   if (sections.cashflow) {
+    data.recurringExpenses = cashflow.recurringExpenseRules.map((row) => ({
+      category: row.category,
+      currency: row.currency,
+      active: row.active,
+      startMonth: row.startMonth,
+      ...(row.endMonth ? { endMonth: row.endMonth } : { openEnded: true }),
+      ...(!privacy.monthOnly ? { dayOfMonth: row.dayOfMonth } : {}),
+      ...(!privacy.hideAmounts ? { expectedAmount: rounded(row.expectedAmount) } : {}),
+      ...(!privacy.hideDescriptions
+        ? {
+            name: row.name,
+            ...(row.merchant ? { merchant: row.merchant } : {}),
+            ...(row.note ? { note: row.note } : {}),
+          }
+        : {}),
+    }));
+
     const rows = [
       ...cashflow.incomes.map((row) => {
         const date = row.receivedDate || `${row.period}-01`;
@@ -172,7 +191,7 @@ export function buildDataExport(
             : {}),
         },
       })),
-      ...cashflow.recurringExpenses.map((row) => {
+      ...cashflow.recurringExpenseOccurrences.map((row) => {
         const date = row.paidDate || `${row.period}-01`;
         return {
           date,
@@ -203,7 +222,7 @@ export function buildDataExport(
 
   return {
     exportType: 'mywallet-data-export',
-    schemaVersion: 2,
+    schemaVersion: 3,
     generatedAt,
     language: 'zh-TW',
     valuationCurrency: 'TWD',
@@ -213,7 +232,12 @@ export function buildDataExport(
       ...(sections.cash ? { cashAccountsCount: snapshot.cash.length } : {}),
       ...(sections.liabilities ? { liabilitiesCount: snapshot.liabilities.length } : {}),
       ...(sections.cashflow
-        ? { cashflowEntriesCount: incomeCount + expenseCount, incomeEntriesCount: incomeCount, expenseEntriesCount: expenseCount }
+        ? {
+            cashflowEntriesCount: incomeCount + expenseCount,
+            incomeEntriesCount: incomeCount,
+            expenseEntriesCount: expenseCount,
+            recurringExpensesCount: recurringExpenseCount,
+          }
         : {}),
       ...(!privacy.hideAmounts
         ? {

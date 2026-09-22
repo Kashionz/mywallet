@@ -20,7 +20,11 @@ const cashflow: CashflowExportData = {
     amount: 50000, sourceName: '私人薪資', category: '薪資', currency: 'TWD', note: '私人收入備註',
   }],
   expenses: [{ id: 'exp-secret', ts: 1, date: '2026-09-22', title: '私人品項', category: '旅遊', merchant: '私人商家', currency: 'TWD', amount: 3000, note: '私人消費備註' }],
-  recurringExpenses: [{
+  recurringExpenseRules: [{
+    id: 'rex-secret', ts: 4, name: '私人房租', category: '房租居住', merchant: '私人房東', currency: 'TWD',
+    expectedAmount: 18000, dayOfMonth: 5, startMonth: '2026-01', endMonth: '', active: true, note: '私人固定支出規則備註',
+  }],
+  recurringExpenseOccurrences: [{
     id: 'exo-secret', ts: 2, recurringExpenseId: 'rex-secret', period: '2026-09', status: 'paid', paidDate: '2026-09-05',
     amount: 18000, itemName: '私人房租', category: '房租居住', merchant: '私人房東', currency: 'TWD', note: '私人固定支出備註',
   }],
@@ -34,14 +38,18 @@ const privateOptions: ExportOptions = {
 describe('data export', () => {
   it('實際移除識別、金額、日期與自由文字，不輸出內部 id', () => {
     const output = JSON.stringify(buildDataExport(snapshot, cashflow, privateOptions, '2026-09-22T00:00:00.000Z'));
-    for (const secret of ['stk-secret', 'lot-secret', 'cash-secret', 'lia-secret', 'inc-secret', 'exp-secret', 'exo-secret', '台積電', '2330', '私人銀行', '私人薪資', '私人品項', '私人商家', '私人房租', '私人房東', '私人備註', '私人批次', '私人收入備註', '私人消費備註', '私人固定支出備註']) expect(output).not.toContain(secret);
+    for (const secret of ['stk-secret', 'lot-secret', 'cash-secret', 'lia-secret', 'inc-secret', 'exp-secret', 'rex-secret', 'exo-secret', '台積電', '2330', '私人銀行', '私人薪資', '私人品項', '私人商家', '私人房租', '私人房東', '私人備註', '私人批次', '私人收入備註', '私人消費備註', '私人固定支出規則備註', '私人固定支出備註']) expect(output).not.toContain(secret);
     expect(output).toContain('持股 1');
     expect(output).toContain('金融機構 1');
     expect(output).toContain('2026-09');
-    const parsed = JSON.parse(output) as { data: { cashflow: Record<string, unknown>[] } };
+    const parsed = JSON.parse(output) as { data: { cashflow: Record<string, unknown>[]; recurringExpenses: Record<string, unknown>[] } };
     expect(parsed.data.cashflow).toHaveLength(3);
     expect(parsed.data.cashflow[0]).toMatchObject({ kind: 'income', month: '2026-09' });
     expect(parsed.data.cashflow[0]).not.toHaveProperty('date');
+    expect(parsed.data.recurringExpenses).toEqual([expect.objectContaining({
+      category: '房租居住', currency: 'TWD', active: true, startMonth: '2026-01', openEnded: true,
+    })]);
+    expect(parsed.data.recurringExpenses[0]).not.toHaveProperty('dayOfMonth');
     expect(output).not.toContain('"amount"');
     expect(output).not.toContain('"balance"');
     expect(output).not.toContain('"shares"');
@@ -52,16 +60,29 @@ describe('data export', () => {
       sections: { holdings: true, cash: false, liabilities: false, cashflow: true },
       privacy: { hideInstitutions: false, hideSecurities: false, hideAmounts: false, monthOnly: false, hideDescriptions: false },
     }) as {
-      overview: { cashflowEntriesCount: number; incomeEntriesCount: number; expenseEntriesCount: number };
-      data: { holdings: Record<string, unknown>[]; cashflow: Record<string, unknown>[] };
+      schemaVersion: number;
+      overview: { cashflowEntriesCount: number; incomeEntriesCount: number; expenseEntriesCount: number; recurringExpensesCount: number };
+      data: { holdings: Record<string, unknown>[]; cashflow: Record<string, unknown>[]; recurringExpenses: Record<string, unknown>[] };
     };
+    expect(output.schemaVersion).toBe(3);
     expect(output.data.holdings[0]).toMatchObject({ symbol: '2330', marketValue: 6000 });
     expect(output.data.cashflow).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'income', source: 'recurring-income', title: '私人薪資', amount: 50000 }),
       expect.objectContaining({ kind: 'expense', source: 'manual-expense', title: '私人品項', amount: 3000 }),
       expect.objectContaining({ kind: 'expense', source: 'recurring-expense', title: '私人房租', amount: 18000 }),
     ]));
-    expect(output.overview).toMatchObject({ cashflowEntriesCount: 3, incomeEntriesCount: 1, expenseEntriesCount: 2 });
-    expect(JSON.stringify(output)).not.toMatch(/inc-secret|exp-secret|exo-secret/);
+    expect(output.data.recurringExpenses).toEqual([
+      expect.objectContaining({
+        name: '私人房租', merchant: '私人房東', expectedAmount: 18000, dayOfMonth: 5,
+        startMonth: '2026-01', openEnded: true, active: true,
+      }),
+    ]);
+    expect(output.overview).toMatchObject({
+      cashflowEntriesCount: 3,
+      incomeEntriesCount: 1,
+      expenseEntriesCount: 2,
+      recurringExpensesCount: 1,
+    });
+    expect(JSON.stringify(output)).not.toMatch(/inc-secret|exp-secret|rex-secret|exo-secret/);
   });
 });
