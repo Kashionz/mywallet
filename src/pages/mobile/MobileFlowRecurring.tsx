@@ -8,7 +8,7 @@ import { archiveRule, confirmDue, skipDue } from '../flow/actions';
 import type { FixedPageProps } from '../flow/FixedPage';
 import { KIND_BADGE, RuleSwitch, clickable, fixedData, openFixedRow } from '../flow/parts/fixed';
 import FlowNotices from '../flow/parts/FlowNotices';
-import { pendingText } from '../flow/parts/pending';
+import { pendingText } from '../../hooks/ledgerStatus';
 
 /**
  * 手機 收支 › 固定：名稱＋類型＋「週期 · 下次」／金額／開關。待確認的期別

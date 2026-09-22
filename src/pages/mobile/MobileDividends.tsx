@@ -6,7 +6,7 @@ import { mmdd } from '../../selectors/dates';
 import { dividendView, dividendYears, perShareText } from '../../selectors/dividends';
 import { hasOtherYears, shownYear } from '../../selectors/trades';
 import type { DividendRewardsResponse, DividendsResponse } from '../../types';
-import YearStepper from '../invest/parts/YearStepper';
+import { YearStepper } from '../../components/wb/Stepper';
 import type { PageProps } from '../types';
 
 interface Props extends PageProps {

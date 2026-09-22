@@ -5,7 +5,7 @@ import Badge from '../../components/wb/Badge';
 import MoreMenu from '../../components/wb/MoreMenu';
 import Segmented from '../../components/wb/Segmented';
 import WbHero from '../../components/wb/WbHero';
-import { money, pctParen, signed } from '../../format';
+import { isEtfSymbol, money, pctParen, signed } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import { mmdd } from '../../selectors/dates';
 import { trendOf } from '../../selectors/holdings';
@@ -25,7 +25,8 @@ import type { TradesResponse } from '../../types';
 import { deleteTrade } from './actions';
 import { tradesMenu } from './menus';
 import { FactStrip } from './parts/Facts';
-import YearStepper from './parts/YearStepper';
+import { YearStepper } from '../../components/wb/Stepper';
+import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import type { PageProps } from '../types';
 
 interface Props extends PageProps {
@@ -55,6 +56,8 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
   // 還沒讀到（讀取中或讀取失敗）：數字一律「—」，不是 0；也不說「沒有紀錄」
   const ready = trades.data !== null;
   const loading = !ready && !trades.error;
+  // 表格欄數：8 欄 ＋ 能改資料時列尾的操作欄（空白列的 colspan 用）
+  const cols = canEdit ? 9 : 8;
   const cashName = (id?: string) => (id ? (snap?.cash.find((c) => c.id === id)?.institution ?? '已刪除的帳戶') : '');
 
   const toggle = (id: string) =>
@@ -99,80 +102,83 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
         }
       />
 
-      <section className="wb-card iv-tt" role="table" aria-label="交易紀錄">
+      <section className="wb-card iv-tt">
         {trades.notice && <div className="wb-inline-notice iv-notice">{trades.notice}</div>}
         {trades.error && <div className="wb-inline-notice err iv-notice">{trades.error}</div>}
 
-        <div className="iv-tt-head" role="row">
-          <span role="columnheader">日期</span>
-          <span role="columnheader">別</span>
-          <span role="columnheader">股票</span>
-          <span role="columnheader" className="r">股數</span>
-          <span role="columnheader" className="r">成交價</span>
-          <span role="columnheader" className="r">金額</span>
-          <span role="columnheader" className="r">費用</span>
-          <span role="columnheader">券商</span>
-        </div>
+        <div className="iv-table" role="table" aria-label="交易紀錄">
+          <div className="iv-tt-head" role="row">
+            <span role="columnheader">日期</span>
+            <span role="columnheader">別</span>
+            <span role="columnheader">股票</span>
+            <span role="columnheader" className="r">股數</span>
+            <span role="columnheader" className="r">成交價</span>
+            <span role="columnheader" className="r">金額</span>
+            <span role="columnheader" className="r">費用</span>
+            <span role="columnheader">券商</span>
+            {canEdit && <ToolsHead />}
+          </div>
 
-        <div className="iv-tt-body" role="rowgroup">
-          {loading && <div className="wb-empty">讀取中…</div>}
-          {ready && rows.length === 0 && (
-            <div className="wb-empty">
-              {inYear.length === 0
-                ? `${year === current ? '今年' : `${year} 年`}還沒有交易紀錄。${canEdit ? '按左側「＋」記一筆。' : ''}`
-                : '沒有符合的紀錄。'}
-            </div>
-          )}
-          {rows.map((t) => {
-            const expanded = openRows.has(t.id);
-            const buy = t.side === 'buy';
-            return (
-              <Fragment key={t.id}>
-                <div
-                  className={`iv-tt-row${expanded ? ' open' : ''}`}
-                  role="row"
-                  tabIndex={0}
-                  aria-expanded={expanded}
-                  title="點一下看實付／實收、已實現與備註"
-                  onClick={() => toggle(t.id)}
-                  onKeyDown={(e) => onRowKey(e, t.id)}
-                >
-                  <span role="cell" className="d">{mmdd(t.date)}</span>
-                  <span role="cell" className="s">
-                    <Badge tone={buy ? 'up' : 'down'}>{buy ? '買' : '賣'}</Badge>
-                  </span>
-                  <span role="cell" className="stk">
-                    <span className="code">{t.symbol}</span>
-                    <span className="name">{t.name}</span>
-                  </span>
-                  <span role="cell" className="q">{t.shares.toLocaleString('zh-TW')}</span>
-                  <span role="cell" className="p">{tradePrice(t.price)}</span>
-                  <span role="cell" className="a">{signed(signedAmount(t))}</span>
-                  <span role="cell" className="f" title={t.tax > 0 ? `手續費 ${money(t.fee)} ＋ 交易稅 ${money(t.tax)}` : undefined}>
-                    {money(t.fee + t.tax)}
-                  </span>
-                  <span role="cell" className="b">{brokerLabel(t.broker)}</span>
-                  {canEdit && (
-                    <span className="row-tools" onClick={(e) => e.stopPropagation()}>
-                      <IconButton
-                        className="danger"
-                        label={`刪除 ${t.date} ${t.symbol} 這筆紀錄`}
-                        icon="trash"
-                        onClick={() => deleteTrade(ask, handleConflict, trades, t)}
-                      />
+          <div className="iv-tt-body" role="rowgroup">
+            {loading && <EmptyRow cols={cols}>讀取中…</EmptyRow>}
+            {ready && rows.length === 0 && (
+              <EmptyRow cols={cols}>
+                {inYear.length === 0
+                  ? `${year === current ? '今年' : `${year} 年`}還沒有交易紀錄。${canEdit ? '按左側「＋」記一筆。' : ''}`
+                  : '沒有符合的紀錄。'}
+              </EmptyRow>
+            )}
+            {rows.map((t) => {
+              const expanded = openRows.has(t.id);
+              const buy = t.side === 'buy';
+              return (
+                <Fragment key={t.id}>
+                  <div
+                    className={`iv-tt-row${expanded ? ' open' : ''}`}
+                    role="row"
+                    tabIndex={0}
+                    aria-expanded={expanded}
+                    title="點一下看實付／實收、已實現與備註"
+                    onClick={() => toggle(t.id)}
+                    onKeyDown={(e) => onRowKey(e, t.id)}
+                  >
+                    <span role="cell" className="d">{mmdd(t.date)}</span>
+                    <span role="cell" className="s">
+                      <Badge tone={buy ? 'up' : 'down'}>{buy ? '買' : '賣'}</Badge>
                     </span>
-                  )}
-                </div>
-                {expanded && (
-                  <div className="iv-tt-detail" role="row">
-                    <div role="cell">
-                      <FactStrip facts={tradeFacts(t, cashName(t.cashId))} />
-                    </div>
+                    <span role="cell" className="stk">
+                      <span className="code">{t.symbol}</span>
+                      <span className="name">{t.name}</span>
+                    </span>
+                    <span role="cell" className="q">{t.shares.toLocaleString('zh-TW')}</span>
+                    <span role="cell" className="p">{tradePrice(t.price, isEtfSymbol(t.symbol))}</span>
+                    <span role="cell" className="a">{signed(signedAmount(t))}</span>
+                    <span role="cell" className="f" title={t.tax > 0 ? `手續費 ${money(t.fee)} ＋ 交易稅 ${money(t.tax)}` : undefined}>
+                      {money(t.fee + t.tax)}
+                    </span>
+                    <span role="cell" className="b">{brokerLabel(t.broker)}</span>
+                    {canEdit && (
+                      <span className="row-tools" role="cell" onClick={(e) => e.stopPropagation()}>
+                        <IconButton
+                          className="danger"
+                          label={`刪除 ${t.date} ${t.symbol} 這筆紀錄`}
+                          icon="trash"
+                          onClick={() => deleteTrade(ask, handleConflict, trades, t)}
+                        />
+                      </span>
+                    )}
                   </div>
-                )}
-              </Fragment>
-            );
-          })}
+                  {expanded && (
+                    <div className="iv-tt-detail" role="row">
+                      <div role="cell" aria-colspan={cols}>
+                        <FactStrip facts={tradeFacts(t, cashName(t.cashId))} />
+                      </div>
+                    </div>
+                  )}
+                </Fragment>
+              );
+            })}
+          </div>
         </div>
 
         <div className="wb-card-foot">

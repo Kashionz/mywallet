@@ -951,7 +951,7 @@ button {
 }
 
 .btn.danger {
-  color: var(--up);
+  color: var(--danger);
 }
 
 .btn.ghost {
@@ -964,6 +964,13 @@ button {
 .btn.ghost:hover {
   background: rgba(255, 255, 255, 0.7);
   color: var(--ink);
+}
+
+/* 刪除用 --danger，不是 --up：綠漲紅跌時 --up 是綠的。ghost 的灰色（與 hover 的
+   墨色）不能蓋掉它 —— 列上的刪除／丟棄鈕都是 ghost */
+.btn.ghost.danger,
+.btn.ghost.danger:hover {
+  color: var(--danger);
 }
 
 .btn.icon {
@@ -6234,6 +6241,14 @@ select:focus {
   gap: 7px;
 }
 
+/* 側欄清單是空的（「近期沒有待辦」） */
+.wb-aside-empty {
+  margin: 0;
+  padding: 2px 2px 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
 .wb-aside-item {
   display: flex;
   flex-direction: column;
@@ -6395,6 +6410,8 @@ button.wb-aside-item[aria-pressed='true'] {
    ========================================================================== */
 
 .m-app {
+  /* 表格密度只管桌機表格；手機列高照手機慣例固定在標準密度（density.ts） */
+  --rpy: 7px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -6925,6 +6942,44 @@ button.wb-aside-item[aria-pressed='true'] {
   box-shadow: var(--shadow-seg);
 }
 
+/* ‹ 標籤 ›：月份（收支 › 流水、資金 › 帳戶）與年份（交易紀錄、股息）的前後切換 */
+.wb-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ‹ 2026 ›：只有往年有紀錄時才出現 */
+.wb-stepper-year {
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.wb-step {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.wb-step:hover:not(:disabled) {
+  background: var(--fill-2);
+  color: var(--ink);
+}
+
+.wb-step:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
 /* ==========================================================================
    投資 › 持股（桌機）
    ========================================================================== */
@@ -7412,6 +7467,26 @@ button.wb-aside-item[aria-pressed='true'] {
   color: var(--ink-3);
 }
 
+/* 標題太長時截斷，右邊的連結與筆數不換行（「調整餘額」不會被擠成兩行） */
+.m-card-title > .t {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.m-card-title .m-link,
+.m-card-meta {
+  flex: none;
+  white-space: nowrap;
+}
+
+.m-card-meta {
+  margin-left: auto;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
 .m-card-foot {
   display: flex;
   align-items: center;
@@ -7620,8 +7695,17 @@ button.wb-aside-item[aria-pressed='true'] {
 
 .m-acct .who {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
+}
+
+/* 名稱與備註一行，放不下截斷（跟其他手機清單一樣，不換行） */
+.m-acct .n,
+.m-acct .s {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .m-acct .n {
@@ -7946,35 +8030,6 @@ button.wb-aside-item[aria-pressed='true'] {
 .wb-hero-note {
   font-size: 11.5px;
   color: var(--warn);
-}
-
-/* 近期流水的月份：‹ 9 月 · 3 筆 › */
-.af-month {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.af-step {
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink-3);
-  font-size: 14px;
-  line-height: 1;
-}
-
-.af-step:hover:not(:disabled) {
-  background: var(--fill-2);
-  color: var(--ink);
-}
-
-.af-step:disabled {
-  opacity: 0.3;
-  cursor: default;
 }
 
 /* 手機 hero 的 ⋯ 跟齒輪同一種圓鈕 */
@@ -8403,6 +8458,9 @@ button.wb-aside-item[aria-pressed='true'] {
 
 .rb-row.sm .sym {
   flex-direction: column;
+  /* 直排時要撐滿欄寬，名稱的省略號才有寬度可以截（baseline 會讓它用 max-content，
+     長名稱直接壓到「賣出」徽章上） */
+  align-items: stretch;
   gap: 0;
 }
 
@@ -9417,39 +9475,6 @@ button.ov-trow:hover {
   color: var(--warn);
 }
 
-/* ‹ 2026 ›：只有往年有紀錄時才出現 */
-.iv-year {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--ink-3);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0;
-}
-
-.iv-step {
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink-3);
-  font-size: 14px;
-  line-height: 1;
-}
-
-.iv-step:hover:not(:disabled) {
-  background: var(--fill-2);
-  color: var(--ink);
-}
-
-.iv-step:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-
 .iv-notice {
   margin-top: 10px;
 }
@@ -9487,6 +9512,14 @@ button.ov-trow:hover {
 .iv-tt-head .r,
 .iv-dt-head .r {
   text-align: right;
+}
+
+/* role="table" 只包表頭與表身（通知列與表尾在表格外面），卡片的上下結構不變 */
+.iv-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 
 .iv-tt-body,
@@ -10578,7 +10611,8 @@ button.ov-trow:hover {
   gap: 9px;
   align-items: center;
   width: 100%;
-  padding: calc(var(--rpy) + 3px) 14px;
+  /* 手機列高固定，不跟表格密度 */
+  padding: 10px 14px;
   border: 0;
   border-top: 1px solid var(--row-line-m);
   background: transparent;
@@ -10899,11 +10933,6 @@ button.lb-mrow[aria-expanded='true'] {
 .fl-row .row-tools .btn.icon svg {
   width: 13px;
   height: 13px;
-}
-
-/* 刪除用 --danger：綠漲紅跌時 --up 是綠的 */
-.fl-row .row-tools .btn.danger {
-  color: var(--danger);
 }
 
 .fl-tool-link {
@@ -11228,7 +11257,7 @@ button.lb-mrow[aria-expanded='true'] {
   font-size: 10.5px;
 }
 
-.fl-m-month .af-step {
+.fl-m-month .wb-step {
   width: 18px;
   height: 18px;
   font-size: 13px;
@@ -11278,7 +11307,8 @@ button.lb-mrow[aria-expanded='true'] {
   gap: 9px;
   align-items: center;
   width: 100%;
-  padding: calc(var(--rpy) + 2px) 14px;
+  /* 手機列高固定，不跟表格密度 */
+  padding: 9px 14px;
   border: 0;
   border-top: 1px solid var(--row-line-m);
   background: transparent;
@@ -11398,7 +11428,7 @@ button.lb-mrow[aria-expanded='true'] {
   grid-template-columns: minmax(0, 1fr) 88px 44px;
   gap: 9px;
   align-items: center;
-  padding: calc(var(--rpy) + 4px) 14px;
+  padding: 11px 14px;
   border-top: 1px solid var(--row-line-m);
 }
 
@@ -11485,7 +11515,7 @@ button.lb-mrow[aria-expanded='true'] {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: calc(var(--rpy) - 1px) 10px;
+  padding: 6px 10px;
 }
 
 .fl-m-due-row .who {

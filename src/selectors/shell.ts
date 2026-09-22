@@ -15,10 +15,12 @@ import type {
   Snapshot,
   TradesResponse,
 } from '../types';
-import { categoryColor, categoryShares, monthFlow, type FlowRow } from './cashflow';
+import { categoryColor, categoryShares, monthFlow, monthLabel, type FlowRow } from './cashflow';
 import { isoDate, isoMonth } from './dates';
+import { dividendView } from './dividends';
 import type { TrendSeries } from './history';
 import { liabilityRows } from './recurring';
+import { tradesInYear } from './trades';
 import { upcomingAside, upcomingItems } from './upcoming';
 
 export type AsideTone = 'default' | 'warn' | 'up' | 'down';
@@ -47,11 +49,15 @@ export interface ShellLedgers {
    * null —— 少一本的月合計是錯的數字，寧可顯示「—」。
    */
   flow?: readonly FlowRow[] | null;
+  /** 讀取失敗的帳（「即將發生」的佔位要說「讀取失敗」而不是「讀取中…」） */
+  failed?: { rewards?: boolean; incomes?: boolean };
 }
 
 export interface AsideSection {
   title: string;
   items: AsideDatum[];
+  /** 清單是空的時候那一行字；省略 = 什麼都不放 */
+  empty?: string;
 }
 
 export interface GroupShell {
@@ -169,12 +175,26 @@ export function groupShell(
         total: t ? t.netWorth : null,
         totalSigned: false,
         counts: { holdings: count(snap?.stocks.length) },
-        asides: [{ title: '即將發生', items: upcomingAside(upcomingItems(snap, ledgers, now)) }],
+        asides: [
+          {
+            title: '即將發生',
+            items: upcomingAside(upcomingItems(snap, ledgers, now)),
+            // 帳還沒讀到時清單裡有佔位列，所以空的就真的是沒事
+            empty: snap ? '近期沒有待辦' : undefined,
+          },
+        ],
       };
     case 'invest': {
-      const trades = ledgers.trades?.summary.count;
-      const dividendRows =
-        (ledgers.dividends?.summary.count ?? 0) + (ledgers.rewards?.summary.count ?? 0);
+      // 筆數跟頁面講的是同一群：交易紀錄與股息預設看**今年**（hero 也是今年），
+      // 這裡不能數全部年份 —— 1 月 1 日側欄說 7 筆、頁面說今年 0 筆就對不上了。
+      const year = String(now.getFullYear());
+      const trades = ledgers.trades ? tradesInYear(ledgers.trades.trades, year).length : undefined;
+      // 股息 = 今年入帳 ＋ 目前待領。兩本帳都讀到才數：少一本的筆數是錯的數字
+      const dv =
+        ledgers.dividends && ledgers.rewards
+          ? dividendView(ledgers.dividends.dividends, ledgers.rewards.rewards, year, year)
+          : null;
+      const dividendRows = dv ? (dv.receivedCount ?? 0) + (dv.pendingCount ?? 0) : undefined;
       const nStocks = snap?.stocks.length ?? 0;
       return {
         title: '投資',
@@ -184,7 +204,7 @@ export function groupShell(
         counts: {
           holdings: count(nStocks),
           trades: count(trades),
-          dividends: ledgers.dividends || ledgers.rewards ? count(dividendRows) : undefined,
+          dividends: count(dividendRows),
         },
         asides: [
           { title: '今日變動最大', items: snap ? topMovers(snap) : [] },
@@ -220,7 +240,8 @@ export function groupShell(
         totalSigned: true,
         counts: {
           ledger: m ? count(m.count) : undefined,
-          recurring: ledgers.incomes || ledgers.recurringExpenses ? count(rules) : undefined,
+          // 兩種規則都讀到才數（跟股息一樣，少一本的筆數不顯示）
+          recurring: ledgers.incomes && ledgers.recurringExpenses ? count(rules) : undefined,
         },
         asides: [{ title: '本月分類', items: flow ? monthCategories(flow, month) : [] }],
       };
@@ -239,27 +260,40 @@ const trendTone = (n: number | null | undefined): 'up' | 'down' | 'flat' =>
   n === null || n === undefined || Math.abs(n) < 1e-9 ? 'flat' : n > 0 ? 'up' : 'down';
 
 export interface HeroContext {
-  /** 90 天的走勢（`trendSeries(points, '90D')`）；還沒抓到 → null，不顯示那個 KPI */
+  /** 90 天的走勢（`trendSeries(points, '90D')`）；還沒抓到 → null，KPI 顯示「—」 */
   trend90?: Pick<TrendSeries, 'delta' | 'pct' | 'basis'> | null;
   /** 同 {@link ShellLedgers.flow} */
   flow?: readonly FlowRow[] | null;
+  /**
+   * 收支群組正在看的月（YYYY-MM，流水與分類共用的那一份）。省略 = 本月。
+   * hero 講的月要跟下面的清單同一個 —— 翻到 8 月時 hero 還寫 9 月的合計，
+   * 等於畫面上方跟下方各說各話。
+   */
+  flowMonth?: string;
 }
 
-/** 90 天變化的 KPI。區間變化用的是總資產（那段期間還沒有淨資產欄位）時要講出來 */
-function trendKpi(trend: HeroContext['trend90']): HeroDatum['kpis'] {
-  if (!trend || trend.delta === null) return [];
+/**
+ * 90 天變化的 KPI。區間變化用的是總資產（那段期間還沒有淨資產欄位）時要講出來。
+ * 還沒抓到或算不出來一樣留著這一格、顯示「—」（跟桌機 hero 一樣）—— 拿掉的話
+ * 資料回來那一刻 hero 會長高，把下面的分頁往下推。
+ */
+function trendKpi(trend: HeroContext['trend90']): HeroDatum['kpis'][number] {
+  if (!trend || trend.delta === null) return { key: 'trend', value: '—', caption: '90 天', tone: 'flat' };
   const label = trend.basis === 'total' ? '90 天 總資產' : '90 天';
-  return [
-    {
-      key: 'trend',
-      value: signed(trend.delta),
-      caption: trend.pct === null ? label : `${label} ${pct(trend.pct)}`,
-      tone: trendTone(trend.delta),
-    },
-  ];
+  return {
+    key: 'trend',
+    value: signed(trend.delta),
+    caption: trend.pct === null ? label : `${label} ${pct(trend.pct)}`,
+    tone: trendTone(trend.delta),
+  };
 }
 
-/** 手機 hero：每個群組一組主數字 ＋ 兩個 KPI */
+/**
+ * 手機 hero：每個群組一組主數字 ＋ 兩個 KPI。
+ *
+ * **KPI 的格子永遠都在**，資料還沒有時值是「—」、說明照寫 —— 跟桌機的 WbHero
+ * 一樣。不這樣做的話 hero 的高度會在資料回來時改變，分頁與卡片跟著跳。
+ */
 export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: HeroContext = {}): HeroDatum {
   const t = snap?.totals;
   switch (group) {
@@ -268,12 +302,12 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
         eyebrow: '淨資產 · TWD',
         big: t ? t.netWorth : null,
         bigSigned: false,
-        kpis: t
-          ? [
-              { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendTone(t.dayPl) },
-              ...trendKpi(ctx.trend90),
-            ]
-          : [],
+        kpis: [
+          t
+            ? { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendTone(t.dayPl) }
+            : { key: 'day', value: '—', caption: '今日' },
+          trendKpi(t ? ctx.trend90 : null),
+        ],
       };
     case 'invest':
       return {
@@ -290,32 +324,32 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
               },
               { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendTone(t.dayPl) },
             ]
-          : [],
+          : [
+              { key: 'pl', value: '—', caption: '未實現' },
+              { key: 'day', value: '—', caption: '今日' },
+            ],
       };
     case 'funds':
       return {
         eyebrow: '資金 · 可動用',
         big: t ? t.cashTwd - t.liabilities : null,
         bigSigned: false,
-        kpis: t
-          ? [
-              { key: 'cash', value: money(t.cashTwd), caption: '現金' },
-              { key: 'lia', value: t.liabilities ? `−${money(t.liabilities)}` : '0', caption: '負債' },
-            ]
-          : [],
+        kpis: [
+          { key: 'cash', value: t ? money(t.cashTwd) : '—', caption: '現金' },
+          { key: 'lia', value: t ? (t.liabilities ? `−${money(t.liabilities)}` : '0') : '—', caption: '負債' },
+        ],
       };
     case 'flow': {
-      const m = ctx.flow ? monthFlow(ctx.flow, isoMonth(now)) : null;
+      const month = ctx.flowMonth ?? isoMonth(now);
+      const m = ctx.flow ? monthFlow(ctx.flow, month) : null;
       return {
-        eyebrow: `收支 · ${now.getFullYear()} 年 ${now.getMonth() + 1} 月`,
+        eyebrow: `收支 · ${monthLabel(month, true)}`,
         big: m ? m.net : null,
         bigSigned: true,
-        kpis: m
-          ? [
-              { key: 'income', value: money(m.income), caption: '收入' },
-              { key: 'expense', value: money(m.expense), caption: '支出' },
-            ]
-          : [],
+        kpis: [
+          { key: 'income', value: m ? money(m.income) : '—', caption: '收入' },
+          { key: 'expense', value: m ? money(m.expense) : '—', caption: '支出' },
+        ],
       };
     }
   }

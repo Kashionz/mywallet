@@ -3,8 +3,10 @@ import AnimatedNumber from '../../components/AnimatedNumber';
 import IconButton from '../../components/IconButton';
 import MoreMenu from '../../components/wb/MoreMenu';
 import Segmented from '../../components/wb/Segmented';
+import { MonthStepper } from '../../components/wb/Stepper';
 import WbHero from '../../components/wb/WbHero';
 import { money, money2, ratioPct } from '../../format';
+import { pendingText } from '../../hooks/ledgerStatus';
 import { useAccountFlow, type AccountLedgerProps } from '../../hooks/useAccountFlow';
 import {
   FLOW_FILTERS,
@@ -15,7 +17,8 @@ import {
   signedIn,
   type FlowFilter,
 } from '../../selectors/accounts';
-import { mmdd, shiftMonth } from '../../selectors/dates';
+import { monthBounds, monthLabel } from '../../selectors/cashflow';
+import { mmdd } from '../../selectors/dates';
 import { accountsMenu, deleteTransfer } from '../pageActions';
 import type { PageProps } from '../types';
 
@@ -24,12 +27,14 @@ interface Props extends PageProps, AccountLedgerProps {
   cashId: string | null;
 }
 
-const monthName = (ym: string) => `${Number(ym.slice(5, 7))} 月`;
-
 /**
  * 資金 › 帳戶。hero 是側欄選中的那個帳戶；下面的「近期流水」是這個帳戶
- * **這個月**的現金異動（連動現金的交易、股利、還款、換匯轉帳），可以往前翻月。
+ * **這個月**的現金異動（連動現金的交易、股利、還款、換匯轉帳），可以往前翻到
+ * 這個帳戶最早有紀錄的月（不是今年的月份會帶年份，免得去年 9 月看起來像本月）。
  * 支出流水帳不動現金、沒有帳戶欄位，不在這裡 —— 在收支 › 流水。
+ *
+ * 四本帳任一本還沒有資料（讀取中或讀取失敗），本月變動、筆數與支出合計都是
+ * 「—」，也不說「沒有紀錄」—— 少了一本的數字是錯的，而且錯得看不出來。
  */
 export default function AccountsPage(props: Props) {
   const { snap, canEdit, open, cashId, fx } = props;
@@ -38,7 +43,7 @@ export default function AccountsPage(props: Props) {
   const [month, setMonth] = useState<string | null>(null);
 
   if (!snap) return null;
-  const { account, events, loading } = flow;
+  const { account, events, ready } = flow;
 
   if (!account) {
     return (
@@ -55,8 +60,10 @@ export default function AccountsPage(props: Props) {
     );
   }
 
-  const shown = month ?? flow.month;
-  const isCurrent = shown === flow.month;
+  const bounds = monthBounds(events, flow.month);
+  // 換了帳戶（範圍變了）或還在讀：選的月不在範圍內就先看本月，選擇本身留著
+  const shown = month && month >= bounds.min && month <= bounds.max ? month : flow.month;
+  const label = (ym: string) => monthLabel(ym, ym.slice(0, 4) !== flow.month.slice(0, 4));
   const inMonth = events.filter((e) => e.date.startsWith(shown));
   const summary = monthSummary(events, shown);
   const thisMonth = monthSummary(events, flow.month);
@@ -79,7 +86,7 @@ export default function AccountsPage(props: Props) {
         kpis={[
           {
             key: 'chg',
-            value: loading ? '—' : signedIn(account, thisMonth.net),
+            value: ready ? signedIn(account, thisMonth.net) : '—',
             caption: '本月變動',
             title: '這個月連動這個帳戶的記帳淨額（交易、股利、還款、換匯轉帳）；手動調整餘額不計入',
           },
@@ -120,28 +127,15 @@ export default function AccountsPage(props: Props) {
         <div className="wb-card-head">
           <span className="wb-card-title">近期流水</span>
           <Segmented options={FLOW_FILTERS} value={filter} onChange={setFilter} label="篩選收支" />
-          <span className="wb-card-meta af-month">
-            <button
-              type="button"
-              className="af-step"
-              aria-label="上個月"
-              onClick={() => setMonth(shiftMonth(shown, -1))}
-            >
-              ‹
-            </button>
-            <span>
-              {monthName(shown)} · {loading ? '—' : summary.count} 筆
-            </span>
-            <button
-              type="button"
-              className="af-step"
-              aria-label="下個月"
-              disabled={isCurrent}
-              onClick={() => setMonth(shiftMonth(shown, 1))}
-            >
-              ›
-            </button>
-          </span>
+          <MonthStepper
+            className="wb-card-meta"
+            month={shown}
+            min={bounds.min}
+            max={bounds.max}
+            onChange={(m) => setMonth(m === flow.month ? null : m)}
+          >
+            {label(shown)} · {ready ? summary.count : '—'} 筆
+          </MonthStepper>
         </div>
 
         {fx.notice && <div className="wb-inline-notice">{fx.notice}</div>}
@@ -158,10 +152,10 @@ export default function AccountsPage(props: Props) {
         <div className="af-body">
           {rows.length === 0 && (
             <div className="wb-empty">
-              {loading
-                ? '讀取中…'
+              {!ready
+                ? pendingText(flow.books)
                 : filter === 'all'
-                  ? `${monthName(shown)}沒有連動這個帳戶的紀錄。交易、股利、還款、換匯轉帳有指定這個帳戶時會列在這裡。`
+                  ? `${label(shown)}沒有連動這個帳戶的紀錄。交易、股利、還款、換匯轉帳有指定這個帳戶時會列在這裡。`
                   : '沒有符合的紀錄。'}
             </div>
           )}
@@ -196,8 +190,8 @@ export default function AccountsPage(props: Props) {
         </div>
 
         <div className="wb-card-foot">
-          <span className="k">{monthName(shown)}支出合計</span>
-          <span className="v">{loading ? '—' : signedIn(account, summary.outflow)}</span>
+          <span className="k">{label(shown)}支出合計</span>
+          <span className="v">{ready ? signedIn(account, summary.outflow) : '—'}</span>
         </div>
       </section>
     </div>

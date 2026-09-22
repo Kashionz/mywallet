@@ -200,13 +200,14 @@ export function tradeFacts(t: Trade, cashLabel: string): Fact[] {
 }
 
 /**
- * 成交價：位數照台股跳動單位（≥500 整數、50–500 一位、<50 兩位，跟持股表的
- * 現價同一套），但**不丟精度** —— 記帳時打的 188.05 不能顯示成 188.1。
- * 所以取「跳動單位的位數」與「這個數字實際的小數位數」較大的那個（最多四位）。
+ * 成交價：位數照台股跳動單位（≥500 整數、50–500 一位、<50 兩位；ETF 一律兩位 ——
+ * 跟持股表的現價 `format.stockPrice` 同一套），但**不丟精度** —— 記帳時打的
+ * 188.05 不能顯示成 188.1。所以取「跳動單位的位數」與「這個數字實際的小數位數」
+ * 較大的那個（最多四位）。
  */
-export function tradePrice(n: number | null | undefined): string {
+export function tradePrice(n: number | null | undefined, isEtf = false): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '—';
-  const tick = n >= 500 ? 0 : n >= 50 ? 1 : 2;
+  const tick = isEtf ? 2 : n >= 500 ? 0 : n >= 50 ? 1 : 2;
   const exact = Number(n.toFixed(4));
   const frac = String(exact).split('.')[1] ?? '';
   const digits = Math.max(tick, frac.length);

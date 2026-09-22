@@ -6,7 +6,7 @@
  * 本身的幣別，進帳為正、出帳為負。手動「調整餘額」沒有留紀錄，不在這裡。
  */
 
-import { money, money2, signed } from '../format';
+import { ccyAmount } from '../format';
 import type {
   CashRow,
   DividendsResponse,
@@ -170,16 +170,12 @@ export const FLOW_FILTERS = [
   { value: 'in', label: '收入' },
 ] as const satisfies readonly { value: FlowFilter; label: string }[];
 
-/** 帳戶幣別的金額：台幣整數，外幣兩位小數 */
-export const inCurrency = (row: CashRow, n: number): string =>
-  row.currency === 'TWD' ? money(n) : money2(n);
+/** 帳戶幣別的金額：台幣整數，外幣兩位小數（`format.ccyAmount`，不寫幣別） */
+export const inCurrency = (row: CashRow, n: number): string => ccyAmount(n, row.currency, { code: false });
 
 /** 帶正負號（U+2212）的帳戶幣別金額 */
-export function signedIn(row: CashRow, n: number): string {
-  if (row.currency === 'TWD') return signed(n);
-  if (Math.abs(n) < 0.005) return money2(0);
-  return `${n > 0 ? '+' : '−'}${money2(Math.abs(n))}`;
-}
+export const signedIn = (row: CashRow, n: number): string =>
+  ccyAmount(n, row.currency, { signed: true, code: false });
 
 /** 「台新銀行 · 活存 0021」 */
 export const accountTitle = (row: CashRow): string =>

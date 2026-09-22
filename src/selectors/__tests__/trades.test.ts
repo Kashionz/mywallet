@@ -13,6 +13,7 @@ import {
   tradesInYear,
   yearsWithData,
 } from '../trades';
+import { isEtfSymbol, stockPrice } from '../../format';
 import type { Trade } from '../../types';
 
 const t = (over: Partial<Trade>): Trade => ({
@@ -139,6 +140,15 @@ describe('單筆', () => {
     expect(tradePrice(188.05)).toBe('188.05');
     expect(tradePrice(1150.5)).toBe('1,150.5');
     expect(tradePrice(null)).toBe('—');
+  });
+
+  it('ETF 一律兩位小數（跟持股表的現價 stockPrice 同一條），但一樣不丟精度', () => {
+    expect(tradePrice(188, true)).toBe('188.00');
+    expect(tradePrice(188.05, true)).toBe('188.05');
+    expect(tradePrice(18.123, true)).toBe('18.123');
+    expect(tradePrice(188, true)).toBe(stockPrice(188, true));
+    expect(tradePrice(1150)).toBe('1,150');
+    expect([isEtfSymbol('0050'), isEtfSymbol('00878'), isEtfSymbol('2330'), isEtfSymbol('')]).toEqual([true, true, false, false]);
   });
 
   it('展開欄位：賣出有交易稅、實收、已實現（帶報酬率與漲跌色）、成本價', () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Badge from '../../components/wb/Badge';
 import Segmented from '../../components/wb/Segmented';
-import { money, signed } from '../../format';
+import { isEtfSymbol, money, signed } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import { mmdd } from '../../selectors/dates';
 import {
@@ -16,7 +16,7 @@ import {
   type TradeFilter,
 } from '../../selectors/trades';
 import type { TradesResponse } from '../../types';
-import YearStepper from '../invest/parts/YearStepper';
+import { YearStepper } from '../../components/wb/Stepper';
 import type { PageProps } from '../types';
 
 interface Props extends PageProps {
@@ -78,7 +78,7 @@ export default function MobileTrades({ open, trades }: Props) {
                   <span className="name">{t.name}</span>
                 </span>
                 <span className="l2">
-                  {t.shares.toLocaleString('zh-TW')} 股 @ {tradePrice(t.price)}
+                  {t.shares.toLocaleString('zh-TW')} 股 @ {tradePrice(t.price, isEtfSymbol(t.symbol))}
                 </span>
               </span>
               <span className="a">{signed(signedAmount(t))}</span>

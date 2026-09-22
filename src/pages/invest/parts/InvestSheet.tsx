@@ -3,7 +3,7 @@ import * as Dialog from 'radix-ui/dialog';
 import { useBrokerLabel } from '../../../brokers';
 import Modal from '../../../components/Modal';
 import Badge from '../../../components/wb/Badge';
-import { money, pctParen, ratioPct, signed } from '../../../format';
+import { isEtfSymbol, money, pctParen, ratioPct, signed } from '../../../format';
 import type { Ledger } from '../../../hooks/useLedger';
 import {
   dividendFacts,
@@ -88,7 +88,7 @@ function TradeDetailSheet({ tradeId, snap, canEdit, open, close, handleConflict,
   const buy = t.side === 'buy';
   const cash = t.cashId ? (snap?.cash.find((c) => c.id === t.cashId)?.institution ?? '已刪除的帳戶') : '';
   const facts: Fact[] = [
-    { key: 'qty', label: '股數 × 成交價', value: `${t.shares.toLocaleString('zh-TW')} × ${tradePrice(t.price)}` },
+    { key: 'qty', label: '股數 × 成交價', value: `${t.shares.toLocaleString('zh-TW')} × ${tradePrice(t.price, isEtfSymbol(t.symbol))}` },
     ...tradeFacts(t, cash),
   ];
 

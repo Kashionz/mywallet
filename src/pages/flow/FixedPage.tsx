@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import AnimatedNumber from '../../components/AnimatedNumber';
 import Badge from '../../components/wb/Badge';
+import { EmptyRow } from '../../components/wb/Table';
 import WbHero from '../../components/wb/WbHero';
 import { money, signed } from '../../format';
 import { ccySigned } from '../../selectors/cashflow';
@@ -11,7 +12,7 @@ import { archiveRule, confirmDue, ruleItems, skipDue } from './actions';
 import AddRuleMenu from './parts/AddRuleMenu';
 import { KIND_BADGE, RuleSwitch, clickable, fixedData, openFixedRow, ruleDetail } from './parts/fixed';
 import FlowNotices from './parts/FlowNotices';
-import { pendingText } from './parts/pending';
+import { pendingText } from '../../hooks/ledgerStatus';
 
 export interface FixedPageProps extends PageProps {
   ledgers: Pick<Ledgers, 'expenses' | 'incomes' | 'recurringExpenses'>;
@@ -25,7 +26,8 @@ function DueStrip({ due, props }: { due: DueRow[]; props: FixedPageProps }) {
   if (due.length === 0) return null;
   return (
     <div className="fl-due" role="rowgroup" aria-label="待確認">
-      <div className="fl-due-title">
+      {/* 標題就是這一組的名稱（aria-label）；rowgroup 底下只能有列，筆數由列數講 */}
+      <div className="fl-due-title" aria-hidden="true">
         待確認 · <span className="num">{due.length}</span> 筆
       </div>
       {due.map((d) => (
@@ -110,13 +112,13 @@ export default function FixedPage(props: FixedPageProps) {
           </div>
           <div className="fl-fbody" role="rowgroup">
             {rows.length === 0 && (
-              <div className="wb-empty">
+              <EmptyRow cols={6}>
                 {!ready
                   ? pendingText([ledgers.incomes, ledgers.recurringExpenses])
                   : canEdit
                     ? '還沒有固定收支。按右上「新增規則」建立每月的薪資、房租、訂閱。'
                     : '還沒有固定收支。'}
-              </div>
+              </EmptyRow>
             )}
             {rows.map((row) => {
               const can = clickable(row, canEdit);

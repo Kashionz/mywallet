@@ -24,9 +24,10 @@ import type { Ledgers, PageProps } from '../types';
 import { canDelete, deleteFlowRow, editTarget, ledgerMenu } from './actions';
 import { categoryItems } from './parts/categories';
 import FlowNotices from './parts/FlowNotices';
-import { useFlowMonth } from './parts/flowMonth';
-import MonthStepper from './parts/MonthStepper';
-import { pendingText } from './parts/pending';
+import { useFlowMonth } from '../../state/flowMonth';
+import { MonthStepper } from '../../components/wb/Stepper';
+import { EmptyRow, ToolsHead } from '../../components/wb/Table';
+import { pendingText } from '../../hooks/ledgerStatus';
 
 export interface FlowPageProps extends PageProps {
   /** 四本收支帳合成的一份（台幣）；任一本還沒回來就是 null */
@@ -79,7 +80,8 @@ export default function LedgerPage(props: FlowPageProps) {
         </span>
       );
     }
-    if (!canEdit || (!target && !canDelete(row))) return null;
+    // 沒有可做的事也留一格（空的），每一列的格子數才跟表頭一樣
+    if (!canEdit || (!target && !canDelete(row))) return <span className="visually-hidden" role="cell" />;
     return (
       <span className="row-tools" role="cell">
         {target && <IconButton label={`編輯 ${row.title}`} icon="edit" onClick={() => open(target)} />}
@@ -168,10 +170,11 @@ export default function LedgerPage(props: FlowPageProps) {
               <span role="columnheader" className="r">
                 金額
               </span>
+              <ToolsHead />
             </div>
             <div className="fl-body" role="rowgroup">
               {rows.length === 0 && (
-                <div className="wb-empty">
+                <EmptyRow cols={6}>
                   {!flow ? (
                     pendingText(books)
                   ) : m && m.count > 0 ? (
@@ -186,7 +189,7 @@ export default function LedgerPage(props: FlowPageProps) {
                       )}
                     </>
                   )}
-                </div>
+                </EmptyRow>
               )}
               {rows.map((row) => {
                 const skipped = row.status === 'skipped';
@@ -220,7 +223,7 @@ export default function LedgerPage(props: FlowPageProps) {
 
           <div className="wb-card-foot">
             <span className="k">
-              顯示 {rows.length} / {m ? m.count : '—'} 筆
+              {m ? `顯示 ${rows.length} / ${m.count} 筆` : '—'}
             </span>
             <span className="v" title={`${monthLabel(month)}支出合計（單筆消費 ＋ 固定支出，不含還款）`}>
               {m ? signed(-m.expense) : '—'}

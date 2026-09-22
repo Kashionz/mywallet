@@ -23,7 +23,7 @@ import type {
   Repayment,
   RepaymentsResponse,
 } from '../types';
-import { money2, signed } from '../format';
+import { ccyAmount } from '../format';
 import type { FlowFilter } from './accounts';
 import { shiftMonth } from './dates';
 
@@ -316,9 +316,9 @@ export function filterCategory(rows: readonly FlowRow[], category: string | null
 
 /**
  * 月份切換的範圍：最早有紀錄的月 ～ max(本月, 最晚有紀錄的月)。
- * 沒有紀錄時兩端都是本月（‹ › 都不能按）。
+ * 沒有紀錄時兩端都是本月（‹ › 都不能按）。收支流水與帳戶的現金異動共用。
  */
-export function monthBounds(rows: readonly FlowRow[], current: string): { min: string; max: string } {
+export function monthBounds(rows: readonly { date: string }[], current: string): { min: string; max: string } {
   let min = current;
   let max = current;
   for (const r of rows) {
@@ -340,12 +340,8 @@ export function monthLabel(month: string, withYear = false): string {
  * 帶號（U+2212）的原幣金額：台幣整數（`−18,000`）；外幣兩位小數加幣別
  * （`USD −12.50`）—— 不寫幣別的話 12.50 會被當成台幣。
  */
-export function ccySigned(amount: number, currency: string): string {
-  const ccy = (currency || 'TWD').toUpperCase();
-  if (ccy === 'TWD') return signed(amount);
-  const sign = Math.abs(amount) < 0.005 ? '' : amount > 0 ? '+' : '−';
-  return `${ccy} ${sign}${money2(Math.abs(amount))}`;
-}
+export const ccySigned = (amount: number, currency: string): string =>
+  ccyAmount(amount, currency, { signed: true });
 
 /** 流水一列的金額文字。略過的那一期沒有金額（不是 0 元） */
 export const flowAmountText = (row: FlowRow): string =>

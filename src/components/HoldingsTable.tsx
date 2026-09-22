@@ -3,6 +3,7 @@ import type { Snapshot } from '../types';
 import { avgPrice, money, pctParen, ratioPct, signed, stockPrice } from '../format';
 import { trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
 import Sparkline from './wb/Sparkline';
+import { EmptyRow } from './wb/Table';
 import StockDetail from './StockDetail';
 
 /**
@@ -142,7 +143,9 @@ export default function HoldingsTable({
 
       <div className="ht-body" role="rowgroup">
         {views.length === 0 && (
-          <div className="wb-empty">{invest ? '還沒有持股。按右上「新增交易」記一筆買進。' : '還沒有持股。'}</div>
+          <EmptyRow cols={columns.length}>
+            {invest ? '還沒有持股。按右上「新增交易」記一筆買進。' : '還沒有持股。'}
+          </EmptyRow>
         )}
         {views.map((v) => {
           const r = v.row;
@@ -185,7 +188,7 @@ export default function HoldingsTable({
               </div>
               {expanded && (
                 <div className="ht-detail" role="row">
-                  <div role="cell">
+                  <div role="cell" aria-colspan={columns.length}>
                     <StockDetail r={r} brokerLabel={brokerLabel} />
                     {(onEdit || onDelete) && (
                       <div className="ht-detail-actions">

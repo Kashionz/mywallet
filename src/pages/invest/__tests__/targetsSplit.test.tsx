@@ -39,8 +39,22 @@ describe('TargetsSplit（投資 › 目標配置的調整）', () => {
 
   it('現金超配：寫「投入台股」而不是「賣出」', () => {
     const r = rebalance();
-    render(<TargetBar row={{ ...r.rows[1]!, driftPct: 3.62, action: 'reduce' }} />);
+    render(<TargetBar row={{ ...r.rows[1]!, driftPct: 3.62, action: 'reduce' }} current="26.4%" />);
     expect(screen.getByText('超配 +3.6pp · 投入台股 68,680')).toBeInTheDocument();
+  });
+
+  it('偏離 3.65：hero、目標條、建議句子都寫 3.7pp；兩條的比重加起來 100%', () => {
+    const r = rebalance();
+    // 台股 73.65% 的邊界：以前目標條 toFixed 成 +3.6pp、hero 寫 +3.7pp，比重 73.7% + 26.4%
+    r.rows[0] = { ...r.rows[0]!, current: 736_500, currentPct: 73.65, driftPct: 3.65 };
+    r.rows[1] = { ...r.rows[1]!, current: 263_500, currentPct: 26.35, driftPct: -3.65 };
+    const { container } = render(<TargetsSplit rebalance={r} title="目標偏離" />);
+    const gaps = [...container.querySelectorAll('.tg-row .g')].map((g) => g.textContent);
+    expect(gaps[0]).toBe('超配 +3.7pp · 賣出 68,680');
+    expect(gaps[1]).toBe('低配 −3.7pp');
+    expect(container.querySelector('.tg-hint b')!.textContent).toBe('3.7pp');
+    const pcts = [...container.querySelectorAll('.tg-row .p')].map((p) => p.firstChild!.textContent!.trim());
+    expect(pcts).toEqual(['73.7%', '26.3%']);
   });
 
   it('目標比例文字', () => {

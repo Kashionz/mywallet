@@ -39,16 +39,22 @@ const reward = (id: string, symbol: string, amount: number): DividendReward => (
   note: '',
 });
 
-const NONE: UpcomingLedgers = { rewards: null, incomes: null };
+/** 兩本帳都讀到了、都是空的（負債的測試不想看到「讀取中」的佔位） */
+const NONE: UpcomingLedgers = {
+  rewards: { rewards: [], summary: { count: 0, totalAmount: 0 } },
+  incomes: { ...designData.incomes!, rules: [], occurrences: [], due: [] },
+};
+/** 兩本帳都還沒讀到 */
+const LOADING: UpcomingLedgers = { rewards: null, incomes: null };
 
 describe('設計稿資料集', () => {
   const items = upcomingItems(designData.snapshot, design, NOW);
 
-  it('設計稿的四筆：快到期的信用卡 → 兩筆待領股利 → 薪資', () => {
+  it('設計稿的四筆：快到期的信用卡 → 兩筆待領股利（備註裡的發放日）→ 薪資', () => {
     expect(items.map((i) => [i.kind, i.name, i.amount, i.date, i.sub, i.warn])).toEqual([
       ['liability', '信用卡', 28_457, '2026-10-05', '10/05 · 13 天後', true],
-      ['reward', '2330 股利', 3_500, null, '待領', false],
-      ['reward', '2412 股利', 4_000, null, '待領', false],
+      ['reward', '2330 股利', 3_500, '2026-09-25', '09/25 · 3 天後', false],
+      ['reward', '2412 股利', 4_000, '2026-10-12', '10/12 · 20 天後', false],
       ['income', '薪資', 68_000, '2026-10-05', '10/05 · 固定收入', false],
     ]);
   });
@@ -66,13 +72,13 @@ describe('設計稿資料集', () => {
   it('側欄：信用卡亮提醒色，股利的條相對最大那一筆，薪資用 accent-2', () => {
     expect(upcomingAside(items).map((a) => [a.name, a.amount, a.sub, a.tone, a.barColor, a.ratio])).toEqual([
       ['信用卡', '28,457', '10/05 · 13 天後', 'warn', 'var(--warn)', 1],
-      ['2330 股利', '3,500', '待領', 'default', undefined, 0.875],
-      ['2412 股利', '4,000', '待領', 'default', undefined, 1],
+      ['2330 股利', '3,500', '09/25 · 3 天後', 'default', undefined, 0.875],
+      ['2412 股利', '4,000', '10/12 · 20 天後', 'default', undefined, 1],
       ['薪資', '68,000', '10/05 · 固定收入', 'default', 'var(--accent-2)', 1],
     ]);
   });
 
-  it('limit 放寬時兩筆待領股利都在，依帳本順序', () => {
+  it('limit 放寬時兩筆待領股利都在，依發放日', () => {
     const all = upcomingItems(designData.snapshot, design, NOW, 10);
     expect(all.filter((i) => i.kind === 'reward').map((i) => i.name)).toEqual(['2330 股利', '2412 股利']);
     expect(UPCOMING_LIMIT).toBe(4);
@@ -128,7 +134,8 @@ describe('負債', () => {
   it('外幣負債在側欄帶幣別', () => {
     const paid = { tracked: true, dueDate: '2026-09-01', paid: true, pending: false };
     const l = lia({ currency: 'USD', monthlyPayment: 200, dueDay: 1, due: paid });
-    expect(upcomingAside(upcomingItems(snapWith([l]), NONE, NOW))[0]!.amount).toBe('USD 200');
+    // 外幣兩位小數（跟收支流水、負債頁同一個寫法）
+    expect(upcomingAside(upcomingItems(snapWith([l]), NONE, NOW))[0]!.amount).toBe('USD 200.00');
   });
 });
 
@@ -163,11 +170,66 @@ describe('固定收入與待領股利', () => {
   });
 
   it('待領股利的進度條相對最大那一筆', () => {
-    const items = upcomingItems(snapWith([]), { incomes: null, rewards: { rewards: [reward('a', '2330', 3_500), reward('b', '2412', 7_000)], summary: { count: 2, totalAmount: 10_500 } } }, NOW);
+    const items = upcomingItems(snapWith([]), { incomes: NONE.incomes, rewards: { rewards: [reward('a', '2330', 3_500), reward('b', '2412', 7_000)], summary: { count: 2, totalAmount: 10_500 } } }, NOW);
     expect(upcomingAside(items).map((a) => a.ratio)).toEqual([0.5, 1]);
   });
 
   it('沒有 snapshot → 空', () => {
     expect(upcomingItems(null, design, NOW)).toEqual([]);
+  });
+
+  it('待領股利依備註裡的發放日排；沒寫日期的排後面、只說「待領」', () => {
+    const rw = (id: string, symbol: string, note: string): DividendReward => ({ ...reward(id, symbol, 1_000), note });
+    const items = upcomingItems(
+      snapWith([]),
+      {
+        incomes: NONE.incomes,
+        rewards: {
+          rewards: [rw('a', '1101', ''), rw('b', '2412', '預計 2026-10-12 發放'), rw('c', '2330', '預計 2026/9/25 發放')],
+          summary: { count: 3, totalAmount: 3_000 },
+        },
+      },
+      NOW,
+    );
+    expect(items.map((i) => [i.name, i.date, i.sub])).toEqual([
+      ['2330 股利', '2026-09-25', '09/25 · 3 天後'],
+      ['2412 股利', '2026-10-12', '10/12 · 20 天後'],
+      ['1101 股利', null, '待領'],
+    ]);
+  });
+});
+
+describe('帳還沒讀到（或讀取失敗）：不能當成「沒有」', () => {
+  it('讀取中：待領股息、固定收入各一列「—」的佔位，排最後', () => {
+    const card = lia({ kind: 'card', dueDay: 5, due: { tracked: true, dueDate: '2026-09-05', paid: true, pending: false } });
+    const items = upcomingItems(snapWith([card]), LOADING, NOW);
+    expect(items.map((i) => [i.kind, i.name, i.amount, i.sub])).toEqual([
+      ['liability', '貸款', 100_000, '10/05 · 13 天後'],
+      ['placeholder', '待領股息', null, '讀取中…'],
+      ['placeholder', '固定收入', null, '讀取中…'],
+    ]);
+    expect(upcomingAside(items).slice(1).map((a) => [a.amount, a.ratio])).toEqual([
+      ['—', 0],
+      ['—', 0],
+    ]);
+  });
+
+  it('讀取失敗：佔位說「讀取失敗」', () => {
+    const items = upcomingItems(snapWith([]), { ...LOADING, failed: { rewards: true, incomes: true } }, NOW);
+    expect(items.map((i) => i.sub)).toEqual(['讀取失敗', '讀取失敗']);
+  });
+
+  it('佔位一定留位子：真的項目很多時先擠掉真的，不擠掉佔位', () => {
+    const many = ['a', 'b', 'c', 'd', 'e'].map((id, i) =>
+      lia({ id, dueDay: 1 + i, due: { tracked: true, dueDate: `2026-09-0${1 + i}`, paid: false, pending: true, suggested: 1_000 } }),
+    );
+    const items = upcomingItems(snapWith(many), { ...LOADING, incomes: NONE.incomes }, NOW);
+    expect(items).toHaveLength(UPCOMING_LIMIT);
+    expect(items.at(-1)).toMatchObject({ kind: 'placeholder', name: '待領股息' });
+  });
+
+  it('只列負債的地方（dueLiabilities）用 kind 篩掉佔位', () => {
+    const items = upcomingItems(snapWith([]), LOADING, NOW, Number.POSITIVE_INFINITY);
+    expect(items.filter((i) => i.kind === 'liability')).toEqual([]);
   });
 });

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import * as AlertDialog from 'radix-ui/alert-dialog';
 import { AnimatePresence, motion } from 'motion/react';
+import { useReturnFocus } from '../hooks/useReturnFocus';
 import { fadeScale, overlayFade, springSoft, tweenFade } from '../motion';
 
 interface Props {
@@ -18,6 +19,10 @@ interface Props {
  * 點背景關閉 —— 刪除這種不可復原的動作應該要明確選擇，所以這裡也不放右上角的 X。
  *
  * 進出用 Motion；取消走 AlertDialog.Cancel → 退場後 onCancel。
+ *
+ * `onConfirm` 丟錯（寫入失敗）時確認框留著、把錯誤講出來，可以再按一次 ——
+ * 不能讓按鈕從「處理中…」變回原樣卻什麼都沒說。409 由呼叫端的
+ * `handleConflict` 處理掉，不會丟到這裡。關閉後焦點回到打開它的那顆鈕。
  */
 export default function ConfirmDialog({
   title,
@@ -28,6 +33,8 @@ export default function ConfirmDialog({
 }: Props) {
   const [open, setOpen] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const returnFocus = useReturnFocus();
 
   const requestClose = useCallback(() => {
     if (!busy) setOpen(false);
@@ -53,7 +60,7 @@ export default function ConfirmDialog({
                 transition={tweenFade}
               />
             </AlertDialog.Overlay>
-            <AlertDialog.Content asChild forceMount>
+            <AlertDialog.Content asChild forceMount onCloseAutoFocus={returnFocus}>
               <motion.div
                 className="modal"
                 style={{ maxWidth: 380 }}
@@ -77,6 +84,12 @@ export default function ConfirmDialog({
                   </div>
                 </header>
 
+                {err && (
+                  <div className="notice err" role="alert">
+                    {err}
+                  </div>
+                )}
+
                 <footer className="modal-actions">
                   <span className="grow" />
                   <AlertDialog.Cancel asChild>
@@ -89,8 +102,11 @@ export default function ConfirmDialog({
                     disabled={busy}
                     onClick={async () => {
                       setBusy(true);
+                      setErr('');
                       try {
                         await onConfirm();
+                      } catch (e) {
+                        setErr(e instanceof Error && e.message ? e.message : '操作失敗，請再試一次。');
                       } finally {
                         setBusy(false);
                       }

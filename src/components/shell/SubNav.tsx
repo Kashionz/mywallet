@@ -25,7 +25,7 @@ interface Props {
   subs: readonly SubItem[];
   sub: SubId;
   onSub: (sub: SubId) => void;
-  asides: readonly { title: string; items: readonly AsideItem[] }[];
+  asides: readonly { title: string; items: readonly AsideItem[]; empty?: string }[];
   /** 「永豐行情」之類的來源名稱 */
   sourceLabel: string;
   updatedAt: number;
@@ -68,7 +68,7 @@ export default function SubNav({
       <div className="wb-list-sep" aria-hidden="true" />
       <div className="wb-asides">
         {asides.map((a) => (
-          <ContextAside key={a.title} title={a.title} items={a.items} />
+          <ContextAside key={a.title} title={a.title} items={a.items} empty={a.empty} />
         ))}
       </div>
 

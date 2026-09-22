@@ -6,11 +6,12 @@
  * 不重算任何損益。
  */
 
-import { money, money2, pct, signed } from '../format';
+import { ccyAmount, money, money2, pct, signed } from '../format';
 import type { DividendRewardsResponse, Liability, Rebalance, Snapshot, StockRow, Totals } from '../types';
 import type { MonthFlow } from './cashflow';
 import { mmdd } from './dates';
 import { rangeDef, type RangeId, type TrendSeries } from './history';
+import { currentLabels, driftWarn, ppText } from './rebalance';
 import type { UpcomingItem } from './upcoming';
 
 export type OvTone = 'up' | 'down' | 'warn' | 'flat';
@@ -36,12 +37,6 @@ export function structureSplit(t: Pick<Totals, 'total' | 'stockMarketValue' | 'c
 
 /* ---------- 目標偏離 ---------- */
 
-/** 「+3.6pp」「−1.2pp」「0.0pp」 */
-export function ppText(n: number): string {
-  const r = Math.round(n * 10) / 10;
-  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(1)}pp`;
-}
-
 export interface DriftKpi {
   /** 「+3.6pp」；沒設目標 → 「—」 */
   value: string;
@@ -51,19 +46,17 @@ export interface DriftKpi {
 }
 
 /**
- * 台股相對目標的偏離（現金剛好是它的相反數）。`balanced` 舊後端沒有 →
- * 看每一列是不是都「已達標」。
+ * 台股相對目標的偏離（現金剛好是它的相反數）。數字與提醒色的規則在
+ * `selectors/rebalance`，跟投資 › 目標配置、目標條同一份。
  */
 export function driftKpi(r: Rebalance | null | undefined): DriftKpi {
   if (!r || !r.enabled) return { value: '—', tone: 'flat', title: '還沒有設定目標配置' };
   const stock = r.rows.find((row) => row.key === 'stock');
   if (!stock) return { value: '—', tone: 'flat', title: '還沒有設定目標配置' };
-  const balanced = r.balanced ?? r.rows.every((row) => row.action === 'hold');
-  const cur = Number.isInteger(stock.currentPct) ? `${stock.currentPct}` : stock.currentPct.toFixed(1);
   return {
     value: ppText(stock.driftPct),
-    tone: balanced ? 'flat' : 'warn',
-    title: `台股 ${cur}% → 目標 ${r.targets.stock}%（±${r.band}pp 以內算達標）`,
+    tone: driftWarn(r) ? 'warn' : 'flat',
+    title: `台股 ${currentLabels(r.rows).stock} → 目標 ${r.targets.stock}%（±${r.band}pp 以內算達標）`,
   };
 }
 
@@ -206,9 +199,6 @@ export interface TodayRow {
   amount?: number;
 }
 
-const amountIn = (currency: string, n: number | null): string =>
-  n === null ? '—' : currency && currency !== 'TWD' ? `${currency} ${money(n)}` : money(n);
-
 /**
  * 「今天」清單：每一筆要處理的負債（本期未繳或快到期，同即將發生的規則）→
  * 待領股息（筆數與合計）→ 本月淨流入 → 目標偏離。
@@ -228,7 +218,7 @@ export function todayRows(
       key: i.key,
       kind: 'due',
       label: `待繳 · ${i.name} ${i.date ? mmdd(i.date) : ''}`.trim(),
-      value: amountIn(i.currency, i.amount),
+      value: ccyAmount(i.amount, i.currency),
       tone: 'flat',
       liability: i.liability,
       amount: i.amount ?? 0,
