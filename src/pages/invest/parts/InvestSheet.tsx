@@ -1,0 +1,390 @@
+import { useEffect, useState } from 'react';
+import * as Dialog from 'radix-ui/dialog';
+import { useBrokerLabel } from '../../../brokers';
+import Modal from '../../../components/Modal';
+import Badge from '../../../components/wb/Badge';
+import { money, pctParen, ratioPct, signed } from '../../../format';
+import type { Ledger } from '../../../hooks/useLedger';
+import {
+  dividendFacts,
+  pendingRow,
+  perShareText,
+  receivedRow,
+  type DividendRow,
+} from '../../../selectors/dividends';
+import { trendOf } from '../../../selectors/holdings';
+import {
+  signedAmount,
+  summarizeTrades,
+  tradeFacts,
+  tradePrice,
+  tradeYears,
+  tradesInYear,
+  type Fact,
+} from '../../../selectors/trades';
+import type {
+  DividendRewardsResponse,
+  DividendsResponse,
+  Snapshot,
+  Trade,
+  TradesResponse,
+} from '../../../types';
+import type { Pending } from '../../types';
+import { deleteDividend, deleteTrade, discardReward } from '../actions';
+import { FactList } from './Facts';
+import { parseAmount, simMessage, simulate, suggestedMove } from './rebalanceSim';
+import type { InvestSheetModal } from './sheetKinds';
+
+interface Props {
+  modal: InvestSheetModal;
+  snap: Snapshot | null;
+  canEdit: boolean;
+  open: (modal: Pending) => void;
+  close: () => void;
+  handleConflict: (e: unknown) => Promise<boolean>;
+  trades: Ledger<TradesResponse>;
+  dividends: Ledger<DividendsResponse>;
+  rewards: Ledger<DividendRewardsResponse>;
+}
+
+/**
+ * 投資群組的彈出視窗（手機是底部彈出）：交易／股息的列明細、交易累計統計、
+ * 再平衡試算。掛在 ModalHost —— 刪除確認要**取代**這個視窗（Pending 是聯集），
+ * 所以確認走 `open({ kind: 'confirm' })`，不是頁面的 `ask`。
+ */
+export default function InvestSheet(props: Props) {
+  const { modal } = props;
+  switch (modal.kind) {
+    case 'tradeDetail':
+      return <TradeDetailSheet {...props} tradeId={modal.tradeId} />;
+    case 'dividendDetail':
+      return <DividendDetailSheet {...props} status={modal.status} id={modal.id} />;
+    case 'tradeStats':
+      return <TradeStatsSheet {...props} />;
+    case 'rebalanceSim':
+      return <RebalanceSimSheet {...props} />;
+  }
+}
+
+function CloseNow({ close }: { close: () => void }) {
+  useEffect(() => {
+    close();
+  }, [close]);
+  return null;
+}
+
+const askVia =
+  (open: Props['open']) =>
+  (title: string, body: string, run: () => Promise<void>) =>
+    open({ kind: 'confirm', title, body, run });
+
+/* ---------- 交易明細 ---------- */
+
+function TradeDetailSheet({ tradeId, snap, canEdit, open, close, handleConflict, trades }: Props & { tradeId: string }) {
+  const brokerLabel = useBrokerLabel();
+  const t: Trade | undefined = trades.data?.trades.find((x) => x.id === tradeId);
+  // 開著的時候被刪掉（別的裝置）：正常關掉
+  if (!t) return trades.data ? <CloseNow close={close} /> : null;
+  const buy = t.side === 'buy';
+  const cash = t.cashId ? (snap?.cash.find((c) => c.id === t.cashId)?.institution ?? '已刪除的帳戶') : '';
+  const facts: Fact[] = [
+    { key: 'qty', label: '股數 × 成交價', value: `${t.shares.toLocaleString('zh-TW')} × ${tradePrice(t.price)}` },
+    ...tradeFacts(t, cash),
+  ];
+
+  return (
+    <Modal
+      title={`${t.symbol} ${t.name} ${buy ? '買進' : '賣出'}`}
+      head={
+        <div className="sd-head">
+          <div className="sd-title">
+            <span className="code">{t.symbol}</span> <span className="name">{t.name}</span>
+          </div>
+          <div className="sd-sub">
+            {t.date} · {brokerLabel(t.broker)}
+          </div>
+        </div>
+      }
+      onClose={close}
+    >
+      <div className="sd">
+        <div className="sd-num iv-sheet-num">
+          <span className="mv">{signed(signedAmount(t))}</span>
+          <Badge tone={buy ? 'up' : 'down'}>{buy ? '買進' : '賣出'}</Badge>
+        </div>
+        <FactList facts={facts} />
+        {canEdit && (
+          <div className="sd-more">
+            <button
+              type="button"
+              className="m-link danger"
+              onClick={() => deleteTrade(askVia(open), handleConflict, trades, t)}
+            >
+              刪除這筆紀錄
+            </button>
+          </div>
+        )}
+        {canEdit && <p className="iv-sheet-hint">刪除只移除紀錄，不會還原持股或現金。</p>}
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- 股息明細 ---------- */
+
+function DividendDetailSheet({
+  status,
+  id,
+  canEdit,
+  open,
+  close,
+  dividends,
+  rewards,
+}: Props & { status: 'pending' | 'received'; id: string }) {
+  const source = status === 'pending' ? rewards.data : dividends.data;
+  let row: DividendRow | null = null;
+  if (status === 'pending') {
+    const r = rewards.data?.rewards.find((x) => x.id === id);
+    row = r ? pendingRow(r) : null;
+  } else {
+    const d = dividends.data?.dividends.find((x) => x.id === id);
+    row = d ? receivedRow(d) : null;
+  }
+  if (!row) return source ? <CloseNow close={close} /> : null;
+  const pending = row.status === 'pending';
+  const facts: Fact[] = [
+    { key: 'kind', label: '種類', value: row.kind, text: true },
+    { key: 'per', label: '每股', value: perShareText(row.perShare) },
+    { key: 'shares', label: '股數', value: row.shares === null ? '—' : row.shares.toLocaleString('zh-TW') },
+    ...dividendFacts(row),
+  ];
+
+  return (
+    <Modal
+      title={`${row.symbol} ${row.name} 股息`}
+      head={
+        <div className="sd-head">
+          <div className="sd-title">
+            <span className="code">{row.symbol}</span> <span className="name">{row.name}</span>
+          </div>
+          <div className="sd-sub">{pending ? '待領 · 還沒入帳' : '已領 · 已入帳'}</div>
+        </div>
+      }
+      onClose={close}
+    >
+      <div className="sd">
+        <div className="sd-num iv-sheet-num">
+          <span className="mv">{money(row.amount)}</span>
+          <Badge tone={pending ? 'warn' : 'neutral'}>{pending ? '待領' : '已領'}</Badge>
+        </div>
+        <FactList facts={facts} />
+        {canEdit && pending && row.reward && (
+          <div className="sd-actions">
+            <button type="button" className="sd-btn" onClick={() => discardReward(askVia(open), rewards, row.reward!)}>
+              丟棄
+            </button>
+            <button
+              type="button"
+              className="sd-btn primary"
+              onClick={() => open({ kind: 'dividendClaim', rewardId: row.id })}
+            >
+              領取
+            </button>
+          </div>
+        )}
+        {canEdit && !pending && row.dividend && (
+          <div className="sd-more">
+            <button
+              type="button"
+              className="m-link danger"
+              onClick={() => deleteDividend(askVia(open), dividends, row.dividend!)}
+            >
+              刪除這筆紀錄
+            </button>
+          </div>
+        )}
+        {canEdit && (
+          <p className="iv-sheet-hint">
+            {pending
+              ? '領取時再選入帳的台幣帳戶；丟棄只從佇列移除，不動現金。'
+              : '刪除紀錄不會還原現金餘額與該檔累計已領股利。'}
+          </p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- 交易累計統計 ---------- */
+
+function TradeStatsSheet({ close, trades }: Props) {
+  const data = trades.data;
+  const s = data?.summary;
+  const current = String(new Date().getFullYear());
+  const all = data?.trades ?? [];
+  const years = tradeYears(all, current);
+
+  return (
+    <Modal title="交易統計" description="全部交易紀錄的累計數字（手動記錄的部分）" maxWidth={520} onClose={close}>
+      {!s ? (
+        <div className="wb-empty">{trades.error || '讀取中…'}</div>
+      ) : (
+        <div className="sd">
+          <dl className="sd-list iv-factlist">
+            <div>
+              <dt>已實現損益（累計）</dt>
+              <dd className={`num ${trendOf(s.realized)}`}>
+                {signed(s.realized)} {pctParen(s.realizedPct)}
+              </dd>
+            </div>
+            <div>
+              <dt>{s.year} 年已實現</dt>
+              <dd className={`num ${trendOf(s.realizedYtd)}`}>
+                {signed(s.realizedYtd)} {pctParen(s.realizedYtdPct)}
+              </dd>
+            </div>
+            <div>
+              <dt>買進 ／ 賣出</dt>
+              <dd className="num">
+                {s.buys} ／ {s.sells} 筆
+              </dd>
+            </div>
+            <div>
+              <dt>累計手續費</dt>
+              <dd className="num">{money(s.feeTotal)}</dd>
+            </div>
+            <div>
+              <dt>累計交易稅</dt>
+              <dd className="num">{money(s.taxTotal)}</dd>
+            </div>
+          </dl>
+
+          <div className="iv-years" role="table" aria-label="各年度">
+            <div className="iv-years-head" role="row">
+              <span role="columnheader">年度</span>
+              <span role="columnheader" className="r">筆數</span>
+              <span role="columnheader" className="r">淨投入</span>
+              <span role="columnheader" className="r">費用</span>
+              <span role="columnheader" className="r">已實現</span>
+            </div>
+            {years.map((y) => {
+              const ys = summarizeTrades(tradesInYear(all, y));
+              return (
+                <div key={y} className="iv-years-row" role="row">
+                  <span role="cell">{y}</span>
+                  <span role="cell" className="r">{ys.count}</span>
+                  <span role="cell" className="r">{money(ys.netInvested)}</span>
+                  <span role="cell" className="r">{money(ys.costs)}</span>
+                  <span role="cell" className={`r ${ys.realized === null ? '' : trendOf(ys.realized)}`}>
+                    {ys.realized === null ? '—' : signed(ys.realized)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {s.sells > 0 && (
+            <p className="iv-sheet-hint">
+              已實現損益只涵蓋這份清單裡的賣出；報酬率＝已實現 ÷ 賣出部位成本（股數 × 成本價）。已扣賣出手續費與交易稅，但不含當初買進手續費，也不含股利。
+            </p>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/* ---------- 再平衡試算 ---------- */
+
+function RebalanceSimSheet({ snap, close }: Props) {
+  const [raw, setRaw] = useState('');
+  if (!snap) return null;
+  const r = snap.rebalance;
+  const stockValue = snap.totals.stockMarketValue;
+  const cashTwd = snap.totals.cashTwd;
+  const amount = parseAmount(raw);
+  const suggested = suggestedMove(r);
+  const sim = simulate(r, stockValue, cashTwd, amount);
+  const pct1 = (n: number) => ratioPct(n / 100);
+
+  return (
+    <Modal
+      title="再平衡試算"
+      description="在台股與現金之間搬一筆錢，看配置會變成什麼樣。正數買進、負數賣出；不含手續費與證交稅。"
+      maxWidth={500}
+      onClose={close}
+      footer={
+        <>
+          <span className="grow" />
+          <Dialog.Close asChild>
+            <button type="button" className="btn">
+              完成
+            </button>
+          </Dialog.Close>
+        </>
+      }
+    >
+      {!r.enabled ? (
+        <div className="wb-empty">設定目標比例後，這裡可以試算要搬多少錢。</div>
+      ) : (
+        <div className="sd">
+          <div className="iv-sim-input">
+            <input
+              type="text"
+              inputMode="numeric"
+              value={raw}
+              placeholder="0"
+              onChange={(e) => setRaw(e.target.value)}
+              aria-label="要買進或賣出的金額"
+            />
+            <span className="unit">TWD</span>
+          </div>
+          <div className="iv-sim-quick">
+            {suggested !== 0 && (
+              <button type="button" className="pill sm" onClick={() => setRaw(String(suggested))}>
+                {suggested > 0 ? '套用加碼' : '套用減碼'} {signed(suggested)}
+              </button>
+            )}
+            {raw && (
+              <button type="button" className="pill sm" onClick={() => setRaw('')}>
+                清除
+              </button>
+            )}
+          </div>
+
+          {sim.invalid ? (
+            <div className="wb-inline-notice err iv-sim-notice">
+              {sim.invalid === 'cash' ? '現金不夠買這麼多。' : '持股不夠賣這麼多。'}
+            </div>
+          ) : (
+            <>
+              <dl className="sd-list iv-factlist">
+                <div>
+                  <dt>台股</dt>
+                  <dd className="num">
+                    {money(stockValue)} → {money(sim.stock)}{' '}
+                    <span className="iv-muted">
+                      {pct1(sim.stockPctNow)} → {pct1(sim.stockPct)}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>現金</dt>
+                  <dd className="num">
+                    {money(cashTwd)} → {money(sim.cash)}{' '}
+                    <span className="iv-muted">
+                      {pct1(sim.cashPctNow)} → {pct1(sim.cashPct)}
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+              <div className="wb-inline-notice iv-sim-notice">
+                {simMessage(r, sim, amount)}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}

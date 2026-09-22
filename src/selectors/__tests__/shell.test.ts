@@ -148,13 +148,13 @@ describe('groupShell', () => {
     expect(groupShell('overview', null, NO_LEDGERS, NOW, INFO).total).toBeNull();
   });
 
-  it('總覽（設計稿資料）：即將發生四筆', () => {
+  it('總覽（設計稿資料）：即將發生四筆（信用卡 → 2330／2412 股利 → 薪資）', () => {
     const shell = groupShell('overview', designData.snapshot, DESIGN_LEDGERS, NOW, INFO);
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.tone])).toEqual([
       ['信用卡', '28,457', '10/05 · 13 天後', 'warn'],
-      ['薪資', '68,000', '10/05 · 固定收入', 'default'],
-      ['學貸', '1,500', '10/10 · 18 天後', 'default'],
       ['2330 股利', '3,500', '待領', 'default'],
+      ['2412 股利', '4,000', '待領', 'default'],
+      ['薪資', '68,000', '10/05 · 固定收入', 'default'],
     ]);
   });
 

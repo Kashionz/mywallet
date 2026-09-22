@@ -1,48 +1,20 @@
-import { lazy } from 'react';
 import type { MoreItem } from '../../components/wb/MoreMenu';
-import HistoryChart from '../../components/HistoryChart';
-import OverviewPage from '../OverviewPage';
+import MobileOverview from '../mobile/MobileOverview';
 import type { ScreenProps } from '../types';
-import { pendingScreen } from '../pendingScreen';
-
-const AiInsightsPanel = lazy(() => import('../../components/AiInsightsPanel'));
-const StocksPage = lazy(() => import('../StocksPage'));
-const TargetsPage = lazy(() => import('../TargetsPage'));
+import { overviewActions } from './actions';
+import DesktopOverview from './DesktopOverview';
 
 /**
- * 總覽群組的子分頁。桌機：全部／淨值走勢／持股／目標偏離／現金流／AI 健檢；
- * 手機：今天／結構／走勢／AI。
+ * 總覽群組的子分頁。桌機：全部／淨值走勢／持股／目標偏離／現金流／AI 健檢
+ * （同一個 hero ＋ 下面換內容）；手機：今天／結構／走勢／AI。
+ *
+ * 不 lazy：總覽是開 App 第一個看到的畫面，多一段「載入分頁中」只是閃一下。
  */
 export default function OverviewScreen(props: ScreenProps) {
-  const { sub, snap, ledgers } = props;
-  switch (sub) {
-    case 'all':
-    case 'today':
-    case 'structure':
-      return (
-        <OverviewPage
-          {...props}
-          historyRevision={props.historyRevision}
-          mode={props.donutMode}
-          onMode={props.onDonutMode}
-        />
-      );
-    case 'trend':
-      return <HistoryChart revision={props.historyRevision} />;
-    case 'holdings':
-      return <StocksPage {...props} dividends={ledgers.dividends} rewards={ledgers.rewards} section="holdings" />;
-    case 'drift':
-      return <TargetsPage {...props} />;
-    case 'cashflow':
-      return pendingScreen('現金流');
-    case 'ai':
-      return snap ? <AiInsightsPanel snap={snap} /> : null;
-    default:
-      return null;
-  }
+  return props.isMobile ? <MobileOverview {...props} /> : <DesktopOverview {...props} />;
 }
 
-/** 手機 hero 右上「⋯」：設計稿沒畫、但這個子分頁需要的既有入口 */
-export function overviewMenu(_props: ScreenProps): MoreItem[] {
-  return [];
+/** 手機 hero 右上「⋯」：跟桌機 hero 的「⋯」同一份清單 */
+export function overviewMenu(props: ScreenProps): MoreItem[] {
+  return overviewActions(props);
 }

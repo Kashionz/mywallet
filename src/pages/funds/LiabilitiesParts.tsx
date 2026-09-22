@@ -1,0 +1,226 @@
+import { api } from '../../api';
+import type { MoreItem } from '../../components/wb/MoreMenu';
+import { money } from '../../format';
+import type { Ledger } from '../../hooks/useLedger';
+import {
+  KIND_LABEL,
+  ackPayload,
+  dueStatusText,
+  kindTone,
+  payPreset,
+  presetFor,
+  repaymentAmount,
+  repaymentInterest,
+  withCurrency,
+} from '../../selectors/liabilities';
+import type { Liability, LiabilityKind, Repayment, RepaymentsResponse } from '../../types';
+import type { PageProps } from '../types';
+
+/**
+ * 資金 › 負債：桌機與手機共用的零件與動作。
+ *
+ * **這裡的任何東西都不套 `--up` / `--down`** —— 那是漲跌慣例，負債是中性資訊。
+ * 按鈕的字用「記一筆還款」不用「繳款」：這是記帳，不會對任何機構送出指令。
+ */
+
+export interface LiabilityScreenProps extends PageProps {
+  repayments: Ledger<RepaymentsResponse>;
+  /** 刪了還款紀錄之後重拉 snapshot（待繳狀態是拿還款紀錄算的） */
+  reloadSnapshot: () => Promise<void>;
+  onError: (message: string) => void;
+  notify?: (text: string) => void;
+}
+
+type Ctx = Pick<
+  LiabilityScreenProps,
+  'snap' | 'canEdit' | 'open' | 'ask' | 'apply' | 'handleConflict' | 'repayments' | 'reloadSnapshot' | 'onError' | 'notify'
+>;
+
+/* ---------- 動作 ---------- */
+
+/** 記一筆還款，帶好這筆負債與這期應繳 */
+export function payFor(ctx: Pick<Ctx, 'open'>, l: Liability, now: Date): void {
+  ctx.open({ kind: 'repayment', preset: presetFor(l, now) });
+}
+
+/**
+ * 忽略本期：只把 `dueAckDate` 寫成本期繳款日。不扣現金、不改餘額；下一期到了
+ * 還是會提醒。送出的是**整筆**負債（見 `ackPayload`）。
+ */
+export async function ackDue(ctx: Ctx, l: Liability): Promise<void> {
+  const payload = ackPayload(l);
+  if (!payload) return;
+  try {
+    ctx.apply(await api.updateLiability(l.id, payload, ctx.snap?.version));
+    ctx.notify?.(`已忽略「${l.institution}」這期的提醒；下一期到期仍會提示。`);
+  } catch (e) {
+    if (await ctx.handleConflict(e)) return;
+    ctx.onError(e instanceof Error ? e.message : '忽略本期失敗');
+  }
+}
+
+export function removeLiability(ctx: Ctx, l: Liability): void {
+  ctx.ask('刪除負債', `確定要刪除「${l.institution}」嗎？\n\n既有的還款紀錄會保留，不會跟著刪。`, async () => {
+    try {
+      ctx.apply(await api.deleteLiability(l.id, ctx.snap?.version));
+    } catch (e) {
+      if (await ctx.handleConflict(e)) return;
+      throw e;
+    }
+  });
+}
+
+/** 刪還款紀錄：跟交易、換匯一樣**不還原**現金與負債餘額，確認框要講出來 */
+export function removeRepayment(ctx: Ctx, r: Repayment): void {
+  ctx.ask(
+    '刪除還款紀錄',
+    `確定刪除 ${r.date}「${r.liabilityName || '還款'} ${repaymentAmount(r)}」？\n\n只刪這筆紀錄，不還原現金與負債：扣掉的現金不會加回帳戶，負債餘額也不會變回去。要修正餘額請到帳戶或負債直接調整。`,
+    async () => {
+      try {
+        await api.deleteRepayment(r.id);
+        ctx.repayments.setNotice('已刪除還款紀錄（現金與負債餘額未還原）。');
+        await ctx.repayments.reload();
+        // 待繳狀態是拿還款紀錄算的：刪掉這期那筆，這期就又變成未繳
+        await ctx.reloadSnapshot();
+      } catch (e) {
+        if (await ctx.handleConflict(e)) return;
+        throw e;
+      }
+    },
+  );
+}
+
+/**
+ * hero「⋯」（桌機）與手機 hero 右上「⋯」共用。桌機的「登記還款」是主鈕，
+ * 手機沒有主鈕，所以手機把它放在第一項。
+ */
+export function liabilitiesMenu(
+  ctx: Pick<Ctx, 'snap' | 'canEdit' | 'open'>,
+  now: Date,
+  opts: { withPay: boolean },
+): MoreItem[] {
+  if (!ctx.canEdit) return [];
+  const rows = ctx.snap?.liabilities ?? [];
+  const items: MoreItem[] = [];
+  if (opts.withPay) {
+    items.push({
+      key: 'pay',
+      label: '登記還款',
+      disabled: rows.length === 0,
+      onSelect: () => ctx.open({ kind: 'repayment', preset: payPreset(rows, now) }),
+    });
+  }
+  items.push({ key: 'add', label: '新增負債', onSelect: () => ctx.open({ kind: 'liability', row: null }) });
+  return items;
+}
+
+/* ---------- 零件 ---------- */
+
+export function KindBadge({ kind }: { kind: LiabilityKind }) {
+  return (
+    <span className={`wb-badge ${kindTone(kind)} lb-kind`} title={kind === 'card' ? '信用卡' : '貸款'}>
+      {KIND_LABEL[kind]}
+    </span>
+  );
+}
+
+/**
+ * 還款紀錄來源帳戶後面的淡色附註：「 · 含利息 18 · 備註」。利息金額走等寬字；
+ * 兩樣都沒有就不畫。
+ */
+export function RepaymentExtras({ r }: { r: Pick<Repayment, 'interest' | 'note' | 'currency'> }) {
+  const interest = repaymentInterest(r);
+  if (!interest && !r.note) return null;
+  return (
+    <span className="lb-extras">
+      {interest && (
+        <>
+          {' · 含利息 '}
+          <span className="num">{interest}</span>
+        </>
+      )}
+      {r.note && ` · ${r.note}`}
+    </span>
+  );
+}
+
+/** 細進度條：填色是次色（不是漲跌色） */
+export function ProgressBar({ ratio, label }: { ratio: number; label: string }) {
+  return (
+    <span
+      className="lb-bar"
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(ratio * 100)}
+    >
+      <span className="fill" style={{ width: `${Math.round(ratio * 1000) / 10}%` }} />
+    </span>
+  );
+}
+
+interface DetailProps {
+  l: Liability;
+  ctx: Ctx;
+  now: Date;
+  /** 手機：兩欄、按鈕換行 */
+  compact?: boolean;
+}
+
+/**
+ * 點一列展開的明細：設計稿沒畫、但舊負債頁有的欄位（年利率、剩餘期數、扣款帳戶、
+ * 備註、台幣值、待繳狀態）與動作（記一筆還款、忽略本期、編輯、刪除）。
+ */
+export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
+  const cash = ctx.snap?.cash.find((c) => c.id === l.cashId);
+  const foreign = l.currency !== 'TWD';
+  const canAck = Boolean(ackPayload(l));
+  const rows: { k: string; v: string; num?: boolean; wide?: boolean }[] = [
+    { k: '年利率', v: l.rate > 0 ? `${l.rate}%` : '—', num: true },
+    { k: '月付', v: l.monthlyPayment > 0 ? withCurrency(l.currency, money(l.monthlyPayment)) : '—', num: true },
+    { k: '剩餘期數', v: l.termMonths > 0 ? `${l.termMonths} 期` : '—', num: true },
+    { k: '繳款日', v: l.dueDay > 0 ? `每月 ${l.dueDay} 日` : '不追蹤', num: l.dueDay > 0 },
+    { k: '扣款帳戶', v: l.cashId ? (cash?.institution ?? l.cashId) : '每次自己選' },
+    ...(foreign ? [{ k: '台幣約', v: money(l.twdValue), num: true }] : []),
+    // 日期與金額混在一句裡：整句走等寬字（跟負債表「到期」欄一樣）
+    { k: '本期', v: dueStatusText(l, now), num: true, wide: true },
+    { k: '備註', v: l.note || '—', wide: true },
+  ];
+
+  return (
+    <div className={`lb-detail${compact ? ' compact' : ''}`}>
+      <dl className="lb-kv">
+        {rows.map((r) => (
+          <div key={r.k} className={r.wide ? 'wide' : undefined}>
+            <dt>{r.k}</dt>
+            <dd className={r.num ? 'num' : undefined}>{r.v}</dd>
+          </div>
+        ))}
+      </dl>
+      {ctx.canEdit && (
+        <div className="lb-actions">
+          <button type="button" className="pill sm primary" onClick={() => payFor(ctx, l, now)}>
+            記一筆還款
+          </button>
+          {canAck && (
+            <button
+              type="button"
+              className="pill sm"
+              title="本期不再提醒；不扣現金、不改負債餘額。下期到期仍會提示。"
+              onClick={() => void ackDue(ctx, l)}
+            >
+              忽略本期
+            </button>
+          )}
+          <button type="button" className="pill sm" onClick={() => ctx.open({ kind: 'liability', row: l })}>
+            編輯
+          </button>
+          <button type="button" className="pill sm danger" onClick={() => removeLiability(ctx, l)}>
+            刪除
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

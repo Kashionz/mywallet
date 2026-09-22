@@ -23,6 +23,7 @@ import type {
   Repayment,
   RepaymentsResponse,
 } from '../types';
+import { money2, signed } from '../format';
 import type { FlowFilter } from './accounts';
 import { shiftMonth } from './dates';
 
@@ -281,3 +282,71 @@ export const CATEGORY_COLORS = [
 
 export const categoryColor = (rank: number): string =>
   CATEGORY_COLORS[((rank % CATEGORY_COLORS.length) + CATEGORY_COLORS.length) % CATEGORY_COLORS.length]!;
+
+/* ---------- 收支 › 流水（畫面 12）：月份、搜尋、分類篩選、金額文字 ---------- */
+
+/** 某個月（YYYY-MM，依實際收付日）的列，順序不變 */
+export const monthRows = (rows: readonly FlowRow[], month: string): FlowRow[] =>
+  rows.filter((r) => inMonth(r, month));
+
+/**
+ * 流水搜尋：項目、分類、對象、扣款帳戶、備註，略過的那一期也搜得到「略過」
+ * （跟舊版流水頁的範圍一樣，不分大小寫）。空白 = 不篩。
+ */
+export function searchFlow(rows: readonly FlowRow[], q: string): FlowRow[] {
+  const needle = q.trim().toLocaleLowerCase('zh-Hant');
+  if (!needle) return [...rows];
+  return rows.filter((r) =>
+    [r.title, r.category, r.counterparty, r.account, r.note, r.status === 'skipped' ? '略過' : '']
+      .join(' ')
+      .toLocaleLowerCase('zh-Hant')
+      .includes(needle),
+  );
+}
+
+/**
+ * 只看某個支出分類（點「分類佔比」的一列）。分類佔比只算支出，所以這裡也
+ * 只留支出 —— 同名的收入分類（例如都叫「其他」）不會混進來。null = 不篩。
+ * 空分類跟 {@link categoryShares} 一樣歸「未分類」。
+ */
+export function filterCategory(rows: readonly FlowRow[], category: string | null): FlowRow[] {
+  if (category === null) return [...rows];
+  return rows.filter((r) => r.kind === 'expense' && (r.category.trim() || UNCATEGORIZED) === category);
+}
+
+/**
+ * 月份切換的範圍：最早有紀錄的月 ～ max(本月, 最晚有紀錄的月)。
+ * 沒有紀錄時兩端都是本月（‹ › 都不能按）。
+ */
+export function monthBounds(rows: readonly FlowRow[], current: string): { min: string; max: string } {
+  let min = current;
+  let max = current;
+  for (const r of rows) {
+    const m = r.date.slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) continue;
+    if (m < min) min = m;
+    if (m > max) max = m;
+  }
+  return { min, max };
+}
+
+/** 「9 月」／「2026 年 9 月」 */
+export function monthLabel(month: string, withYear = false): string {
+  const m = `${Number(month.slice(5, 7))} 月`;
+  return withYear ? `${month.slice(0, 4)} 年 ${m}` : m;
+}
+
+/**
+ * 帶號（U+2212）的原幣金額：台幣整數（`−18,000`）；外幣兩位小數加幣別
+ * （`USD −12.50`）—— 不寫幣別的話 12.50 會被當成台幣。
+ */
+export function ccySigned(amount: number, currency: string): string {
+  const ccy = (currency || 'TWD').toUpperCase();
+  if (ccy === 'TWD') return signed(amount);
+  const sign = Math.abs(amount) < 0.005 ? '' : amount > 0 ? '+' : '−';
+  return `${ccy} ${sign}${money2(Math.abs(amount))}`;
+}
+
+/** 流水一列的金額文字。略過的那一期沒有金額（不是 0 元） */
+export const flowAmountText = (row: FlowRow): string =>
+  row.amount === null ? '略過' : ccySigned(row.amount, row.currency);

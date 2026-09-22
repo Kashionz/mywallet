@@ -1,4 +1,4 @@
-import { Fragment, useState, type KeyboardEvent } from 'react';
+import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Snapshot } from '../types';
 import { avgPrice, money, pctParen, ratioPct, signed, stockPrice } from '../format';
 import { trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
@@ -32,6 +32,28 @@ const COLUMNS: Column[] = [
   { key: 'div', label: '已領息', align: 'right', sort: 'div' },
 ];
 
+/**
+ * - `invest`（預設）：投資 › 持股的 9 欄，表頭可排序、TOTAL 列可展開全部賣出試算；
+ * - `overview`：總覽 › 全部的 7 欄（沒有均價、已領息）＋ 合計列；
+ * - `overviewFull`：總覽 › 持股的 8 欄（多了均價），沒有合計列。
+ *
+ * 總覽的兩種表頭不能點（跟設計稿一樣是靜態的；排序跟著投資頁那一份），
+ * 列一樣可以點開看批次明細。
+ */
+export type HoldingsVariant = 'invest' | 'overview' | 'overviewFull';
+
+const VARIANT_COLUMNS: Record<HoldingsVariant, readonly string[] | null> = {
+  invest: null,
+  overview: ['code', 'qty', 'price', 'spark', 'mv', 'pl', 'day'],
+  overviewFull: ['code', 'qty', 'avg', 'price', 'spark', 'mv', 'pl', 'day'],
+};
+
+const VARIANT_CLASS: Record<HoldingsVariant, string> = {
+  invest: 'wb-card ht',
+  overview: 'wb-card ht ov-ht ov-ht7',
+  overviewFull: 'wb-card ht ov-ht ov-ht8',
+};
+
 interface Props {
   snap: Snapshot;
   views: readonly HoldingView[];
@@ -41,9 +63,12 @@ interface Props {
   /** 省略 = 唯讀，展開區不放編輯／刪除 */
   onEdit?: (id: string) => void;
   onDelete?: (id: string) => void;
-  /** 全部賣出試算那一條要不要展開（狀態在頁面，⋯ 選單也能切） */
-  showSell: boolean;
-  onToggleSell: () => void;
+  /** 全部賣出試算那一條要不要展開（狀態在頁面，⋯ 選單也能切）。只有 `invest` 有 */
+  showSell?: boolean;
+  onToggleSell?: () => void;
+  variant?: HoldingsVariant;
+  /** 卡片最上面、表頭之前的一列（總覽的「持股 · 7 檔 ／ 看明細 →」） */
+  head?: ReactNode;
 }
 
 const tone = (n: number | null | undefined) => trendOf(n);
@@ -56,10 +81,16 @@ export default function HoldingsTable({
   brokerLabel,
   onEdit,
   onDelete,
-  showSell,
-  onToggleSell,
+  showSell = false,
+  onToggleSell = () => {},
+  variant = 'invest',
+  head,
 }: Props) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const invest = variant === 'invest';
+  const keys = VARIANT_COLUMNS[variant];
+  const has = (key: string) => !keys || keys.includes(key);
+  const columns = keys ? COLUMNS.filter((c) => keys.includes(c.key)) : COLUMNS;
   const t = snap.totals;
   const estimated = views.filter((v) => !v.row.hasLivePrice).map((v) => v.row.symbol);
   const sellFee = snap.stocks.reduce((a, r) => a + r.sellFee, 0);
@@ -81,10 +112,13 @@ export default function HoldingsTable({
   };
 
   return (
-    <div className="wb-card ht" role="table" aria-label="持股明細">
+    <div className={VARIANT_CLASS[variant]} role="table" aria-label="持股明細">
+      {head}
       <div className="ht-head" role="row">
-        {COLUMNS.map((c) => {
-          const active = c.sort && sort.key === c.sort;
+        {columns.map((c) => {
+          // 總覽的表頭是靜態的：沒有排序鈕、沒有箭頭
+          const sortKey = invest ? c.sort : undefined;
+          const active = sortKey && sort.key === sortKey;
           const arrow = active ? (sort.dir === -1 ? ' ↓' : ' ↑') : '';
           return (
             <span
@@ -93,8 +127,8 @@ export default function HoldingsTable({
               className={`th${c.align ? ' r' : ''}${active ? ' on' : ''}`}
               aria-sort={active ? (sort.dir === -1 ? 'descending' : 'ascending') : undefined}
             >
-              {c.sort ? (
-                <button type="button" className="th-sort" onClick={() => onSort(c.sort!)}>
+              {sortKey ? (
+                <button type="button" className="th-sort" onClick={() => onSort(sortKey)}>
                   {c.label}
                   {arrow}
                 </button>
@@ -107,7 +141,9 @@ export default function HoldingsTable({
       </div>
 
       <div className="ht-body" role="rowgroup">
-        {views.length === 0 && <div className="wb-empty">還沒有持股。按右上「新增交易」記一筆買進。</div>}
+        {views.length === 0 && (
+          <div className="wb-empty">{invest ? '還沒有持股。按右上「新增交易」記一筆買進。' : '還沒有持股。'}</div>
+        )}
         {views.map((v) => {
           const r = v.row;
           const expanded = open.has(r.id);
@@ -127,7 +163,7 @@ export default function HoldingsTable({
                   <span className="name">{r.name}</span>
                 </span>
                 <span role="cell" className="c-qty">{r.shares.toLocaleString('zh-TW')}</span>
-                <span role="cell" className="c-avg">{avgPrice(r.avgCost)}</span>
+                {has('avg') && <span role="cell" className="c-avg">{avgPrice(r.avgCost)}</span>}
                 <span role="cell" className="c-price" title={r.hasLivePrice ? undefined : '無即時報價，以成本價估算'}>
                   {stockPrice(r.price, r.isEtf)}
                 </span>
@@ -145,7 +181,7 @@ export default function HoldingsTable({
                 <span role="cell" className={`c-day ${tone(r.dayPl)}`}>
                   {r.dayPl === null ? '—' : signed(r.dayPl)}
                 </span>
-                <span role="cell" className="c-div">{r.dividends ? money(r.dividends) : '—'}</span>
+                {has('div') && <span role="cell" className="c-div">{r.dividends ? money(r.dividends) : '—'}</span>}
               </div>
               {expanded && (
                 <div className="ht-detail" role="row">
@@ -181,32 +217,47 @@ export default function HoldingsTable({
         </div>
       )}
 
-      <div
-        className="ht-total"
-        role="row"
-        tabIndex={0}
-        aria-expanded={showSell}
-        title="點一下看全部賣出試算"
-        onClick={onToggleSell}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onToggleSell();
-          }
-        }}
-      >
-        <span role="cell" className="t-label">TOTAL {snap.stocks.length}</span>
-        <span role="cell" />
-        <span role="cell" />
-        <span role="cell" />
-        <span role="cell" className="t-cost">投入成本 {money(t.stockCostValue)}</span>
-        <span role="cell" className="t-mv">{money(t.stockMarketValue)}</span>
-        <span role="cell" className={`t-pl ${tone(t.unrealized)}`}>{signed(t.unrealized)}</span>
-        <span role="cell" className={`t-day ${tone(t.dayPl)}`}>{signed(t.dayPl)}</span>
-        <span role="cell" className="t-div">{money(t.dividends)}</span>
-      </div>
+      {invest && (
+        <div
+          className="ht-total"
+          role="row"
+          tabIndex={0}
+          aria-expanded={showSell}
+          title="點一下看全部賣出試算"
+          onClick={onToggleSell}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onToggleSell();
+            }
+          }}
+        >
+          <span role="cell" className="t-label">TOTAL {snap.stocks.length}</span>
+          <span role="cell" />
+          <span role="cell" />
+          <span role="cell" />
+          <span role="cell" className="t-cost">投入成本 {money(t.stockCostValue)}</span>
+          <span role="cell" className="t-mv">{money(t.stockMarketValue)}</span>
+          <span role="cell" className={`t-pl ${tone(t.unrealized)}`}>{signed(t.unrealized)}</span>
+          <span role="cell" className={`t-day ${tone(t.dayPl)}`}>{signed(t.dayPl)}</span>
+          <span role="cell" className="t-div">{money(t.dividends)}</span>
+        </div>
+      )}
 
-      {showSell && (
+      {/* 總覽 › 全部的合計列：只是數字，不開賣出試算（那在投資頁） */}
+      {variant === 'overview' && (
+        <div className="ht-total" role="row">
+          <span role="cell" className="t-label">TOTAL</span>
+          <span role="cell" />
+          <span role="cell" />
+          <span role="cell" className="t-cost">成本 {money(t.stockCostValue)}</span>
+          <span role="cell" className="t-mv">{money(t.stockMarketValue)}</span>
+          <span role="cell" className={`t-pl ${tone(t.unrealized)}`}>{signed(t.unrealized)}</span>
+          <span role="cell" className={`t-day ${tone(t.dayPl)}`}>{signed(t.dayPl)}</span>
+        </div>
+      )}
+
+      {invest && showSell && (
         <div className="ht-sell" role="row" aria-label="全部賣出試算">
           <span role="cell" className="k">全部賣出試算</span>
           <span role="cell">

@@ -45,6 +45,8 @@ export type Pending =
   | { kind: 'stock'; row: StockRow | null }
   | { kind: 'cash'; row: CashRow | null }
   | { kind: 'expense'; row?: Expense | null }
+  /** 收支：新增／刪除消費分類 */
+  | { kind: 'expenseCategories' }
   | { kind: 'incomeRule'; row?: RecurringIncome | null }
   | { kind: 'incomeReceive'; rule?: RecurringIncome; period?: string; row?: IncomeOccurrence }
   | { kind: 'expenseRule'; row?: RecurringExpense | null }
@@ -57,6 +59,11 @@ export type Pending =
   | { kind: 'stockDetail'; stockId: string }
   | { kind: 'dividendReward'; stockId?: string }
   | { kind: 'dividendClaim'; rewardId: string }
+  /** 投資：手機點交易／股息列開的明細（桌機是就地展開）、累計統計、再平衡試算 */
+  | { kind: 'tradeDetail'; tradeId: string }
+  | { kind: 'dividendDetail'; status: 'pending' | 'received'; id: string }
+  | { kind: 'tradeStats' }
+  | { kind: 'rebalanceSim' }
   | { kind: 'fx'; row?: FxTransfer | null }
   | { kind: 'liability'; row?: Liability | null }
   | {
@@ -64,7 +71,14 @@ export type Pending =
       row?: Repayment | null;
       preset?: { liabilityId: string; amount: number } | null;
     }
-  | { kind: 'confirm'; title: string; body: string; run: () => Promise<void> }
+  | {
+      kind: 'confirm';
+      title: string;
+      body: string;
+      run: () => Promise<void>;
+      /** 確認鈕的字；省略 =「確定刪除」。略過、停用這種不是刪除的動作要改寫 */
+      confirmLabel?: string;
+    }
   | null;
 
 /**
