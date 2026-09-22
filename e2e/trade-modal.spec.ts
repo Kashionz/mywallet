@@ -98,7 +98,8 @@ test('新增交易工作台可一次賣出全部批次並編輯費用', async ({
   await page.goto('/', { waitUntil: 'networkidle' });
   await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '投資', exact: true }).click();
   await page.getByRole('navigation', { name: '投資分頁' }).getByRole('button', { name: '交易紀錄' }).click();
-  await page.getByRole('button', { name: /記一筆交易/ }).click();
+  // 交易紀錄頁照設計稿不放按鈕；記一筆從窄軌的「＋」開
+  await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '記一筆' }).click();
 
   await expect(page.getByRole('heading', { name: '新增交易紀錄' })).toBeVisible();
   await page.getByRole('button', { name: '賣出' }).click();

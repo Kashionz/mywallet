@@ -1,0 +1,143 @@
+import { useState } from 'react';
+import * as Dialog from 'radix-ui/dialog';
+import { api } from '../../../api';
+import Modal from '../../../components/Modal';
+import type { Ledger } from '../../../hooks/useLedger';
+import type { ExpensesResponse } from '../../../types';
+
+interface Props {
+  expenses: Ledger<ExpensesResponse>;
+  onClose: () => void;
+}
+
+/**
+ * 管理消費分類（新增／刪除）。舊的消費頁有這個功能，新版收支沒有地方放，
+ * 從「分類佔比」卡的「管理分類」或手機 ⋯ 打開。
+ *
+ * 刪除在視窗裡就地確認，不走共用的確認框 —— 那會把這個視窗換掉，刪一個
+ * 就得重開一次。只動「新增時的選項」，既有紀錄的分類不會被改寫。
+ */
+export default function CategoriesModal({ expenses, onClose }: Props) {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState<string | null>(null);
+  const categories = expenses.data?.categories ?? [];
+  const used = (category: string) =>
+    (expenses.data?.expenses ?? []).filter((e) => e.category === category).length;
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setError('');
+    try {
+      await work();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '操作失敗');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const add = () => {
+    const value = name.trim();
+    if (!value || busy) return;
+    // 後端比對不分大小寫（Netflix = netflix），重複時它會默默不加 —— 這裡先講出來
+    const same = categories.find((c) => c.toLocaleLowerCase() === value.toLocaleLowerCase());
+    if (same) {
+      setError(`已經有「${same}」這個分類。`);
+      return;
+    }
+    void run(async () => {
+      await api.createExpenseCategory(value);
+      setName('');
+      expenses.setNotice(`已新增分類「${value}」。`);
+      await expenses.reload();
+    });
+  };
+
+  const remove = (category: string) =>
+    run(async () => {
+      await api.deleteExpenseCategory(category);
+      setPending(null);
+      expenses.setNotice(`已刪除分類「${category}」，既有紀錄未變更。`);
+      await expenses.reload();
+    });
+
+  const n = pending ? used(pending) : 0;
+
+  return (
+    <Modal
+      title="管理分類"
+      description="新增常用的消費分類，或移除不需要的選項；既有紀錄的分類不會被改寫。"
+      maxWidth={460}
+      onClose={onClose}
+      footer={
+        <>
+          <span className="grow" />
+          <Dialog.Close asChild>
+            <button type="button" className="btn primary">
+              完成
+            </button>
+          </Dialog.Close>
+        </>
+      }
+    >
+      {error && <div className="notice err">{error}</div>}
+      <div className="fl-catm-chips" aria-label="消費分類">
+        {categories.length === 0 && <span className="fl-catm-empty">目前沒有分類，可以在下面新增。</span>}
+        {categories.map((c) => (
+          <span key={c} className="fl-catm-chip" data-pending={pending === c || undefined}>
+            {c}
+            <button
+              type="button"
+              aria-label={`刪除分類 ${c}`}
+              disabled={busy}
+              onClick={() => setPending(pending === c ? null : c)}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+      </div>
+
+      {pending && (
+        <div className="fl-catm-confirm" role="alert">
+          <span className="t">
+            刪除「{pending}」？
+            {n > 0 ? (
+              <>
+                仍有 <span className="num">{n}</span> 筆紀錄使用這個分類，那些紀錄不會變更，只是之後新增時不再出現這個選項。
+              </>
+            ) : (
+              '目前沒有紀錄使用這個分類。'
+            )}
+          </span>
+          <span className="a">
+            <button type="button" className="pill sm" disabled={busy} onClick={() => setPending(null)}>
+              取消
+            </button>
+            <button type="button" className="pill sm danger" disabled={busy} onClick={() => void remove(pending)}>
+              刪除
+            </button>
+          </span>
+        </div>
+      )}
+
+      <div className="fl-catm-add">
+        <input
+          aria-label="新分類名稱"
+          value={name}
+          maxLength={30}
+          placeholder="例如：攝影器材"
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') add();
+          }}
+        />
+        <button type="button" className="pill primary" disabled={!name.trim() || busy} onClick={add}>
+          {busy ? '處理中…' : '新增'}
+        </button>
+      </div>
+    </Modal>
+  );
+}

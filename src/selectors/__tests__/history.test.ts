@@ -4,8 +4,12 @@ import { sliceHistory } from '../../../e2e/fixtures/backend-logic';
 import {
   DEFAULT_RANGE,
   RANGES,
+  costBaseline,
+  hoverIndex,
   rangeDef,
   seriesStats,
+  trendGeometry,
+  trendPointAt,
   trendSeries,
   trendTicks,
   type RangeId,
@@ -148,5 +152,135 @@ describe('seriesStats', () => {
 
   it('空序列 → null', () => {
     expect(seriesStats([])).toBeNull();
+  });
+});
+
+describe('trendGeometry（手畫走勢圖）', () => {
+  const BOX = { width: 760, height: 116, pad: 10 };
+  const s = (net: (number | null)[], total: number[], cost: (number | null)[] = total.map(() => null)) => ({
+    net,
+    total,
+    cost,
+  });
+
+  it('線從左邊畫到右邊（第一點 x=0、最後一點 x=寬）：圖跟卡片一樣寬', () => {
+    const g = trendGeometry(trendSeries(inRange('90D'), '90D'), BOX, { cost: true })!;
+    expect(g.primary).toBe('net');
+    expect(g.line.startsWith('M0.0,')).toBe(true);
+    expect(g.line).toMatch(/L760\.0,[\d.]+$/);
+    expect(g.cost.startsWith('M0.0,')).toBe(true);
+    expect(g.context).toBe('');
+  });
+
+  it('值域：最小值貼底（高 − pad）、最大值貼頂（pad）', () => {
+    const g = trendGeometry(s([100, 200, 150], [110, 210, 160]), BOX)!;
+    expect(g.y(100)).toBe(106);
+    expect(g.y(200)).toBe(10);
+    expect(g.line).toBe('M0.0,106.0 L380.0,10.0 L760.0,58.0');
+    // 面積封閉到 viewBox 底
+    expect(g.area).toBe('M0.0,106.0 L380.0,10.0 L760.0,58.0 L760.0,116 L0.0,116 Z');
+  });
+
+  it('成本虛線跟主線比得起來：有淨資產的日子扣負債，還沒有的日子不扣；落差都是未實現', () => {
+    // 第 0 天還沒有淨資產欄位（總資產 100、成本基準 90）；第 1 天總資產 120、負債 20、成本基準 105
+    const series = s([null, 100], [100, 120], [90, 105]);
+    expect(costBaseline(series, 0)).toBe(90);
+    expect(costBaseline(series, 1)).toBe(85);
+    expect(costBaseline(s([100], [100], [null]), 0)).toBeNull();
+    const g = trendGeometry(series, { width: 100, height: 100, pad: 0 }, { cost: true })!;
+    // 虛線畫的是 90 → 85（不是原始成本基準 90 → 105）
+    expect(g.cost).toBe(`M0.0,${g.y(90).toFixed(1)} L100.0,${g.y(85).toFixed(1)}`);
+    // 設計稿資料：淨資產線永遠在虛線上面（未實現為正），不會被負債誤畫成虧損
+    const t = trendSeries(inRange('90D'), '90D');
+    const last = t.dates.length - 1;
+    expect(costBaseline(t, last)!).toBeLessThan(t.net[last]!);
+  });
+
+  it('要畫成本線時值域也容納它', () => {
+    const g = trendGeometry(s([100, 200], [100, 200], [50, 60]), BOX, { cost: true })!;
+    expect(g.y(50)).toBe(106);
+    // 60 → 10 + 96 × (1 − 10/150) = 99.6
+    expect(g.cost).toBe('M0.0,106.0 L760.0,99.6');
+    expect(trendGeometry(s([100, 200], [100, 200], [50, 60]), BOX)!.cost).toBe('');
+  });
+
+  it('淨資產缺值：斷開重新起筆、不補 0；缺值那段另外畫總資產脈絡線（接到淨資產起點那天為止）', () => {
+    const g = trendGeometry(s([null, null, 100, 120], [90, 95, 110, 130]), { width: 300, height: 100, pad: 0 })!;
+    expect(g.primary).toBe('net');
+    expect(g.line.startsWith('M200.0,')).toBe(true);
+    expect(g.line).not.toContain('L0.0');
+    expect(g.context.startsWith('M0.0,')).toBe(true);
+    expect(g.context).toMatch(/L200\.0,[\d.]+$/);
+    expect(g.context).not.toContain('300.0');
+    expect(g.area.startsWith('M200.0,')).toBe(true);
+    // 值域只算畫出來的：130（總資產最後一天）沒有畫，最高是淨資產 120
+    expect(g.y(120)).toBe(0);
+  });
+
+  it('中間斷一段：兩段各自一塊面積', () => {
+    const g = trendGeometry(s([1, 2, null, 3, 4], [1, 2, 2, 3, 4]), BOX)!;
+    expect(g.line.match(/M/g)).toHaveLength(2);
+    expect(g.area.match(/Z/g)).toHaveLength(2);
+  });
+
+  it('設計稿「全部」：前兩年沒有淨資產 → 主線從欄位出現那天開始，脈絡線畫滿', () => {
+    const g = trendGeometry(trendSeries(inRange('ALL'), 'ALL'), BOX, { cost: true })!;
+    expect(g.primary).toBe('net');
+    expect(g.line.startsWith('M0.0')).toBe(false);
+    expect(g.context.startsWith('M0.0,')).toBe(true);
+  });
+
+  it('整段都沒有淨資產（舊紀錄）→ 主線退回總資產', () => {
+    const g = trendGeometry(s([null, null], [100, 120]), BOX)!;
+    expect(g.primary).toBe('total');
+    expect(g.line).toBe('M0.0,106.0 L760.0,10.0');
+    expect(g.context).toBe('');
+  });
+
+  it('一個點：畫在正中間；全部同一個值：畫在高度中間', () => {
+    const one = trendGeometry(s([100], [100]), BOX)!;
+    expect(one.x(0)).toBe(380);
+    expect(one.y(100)).toBe(58);
+    expect(one.area).toBe('');
+    const flat = trendGeometry(s([5, 5, 5], [5, 5, 5]), BOX)!;
+    expect(flat.line).toBe('M0.0,58.0 L380.0,58.0 L760.0,58.0');
+  });
+
+  it('沒有點 → null', () => {
+    expect(trendGeometry(s([], []), BOX)).toBeNull();
+  });
+});
+
+describe('hoverIndex', () => {
+  it('水平位置 → 最近的索引，超出範圍夾住', () => {
+    expect([0, 0.5, 1, 0.24, -0.3, 1.7].map((r) => hoverIndex(r, 5))).toEqual([0, 2, 4, 1, 0, 4]);
+  });
+
+  it('只有一點 → 0；沒有點或 NaN → null', () => {
+    expect(hoverIndex(0.8, 1)).toBe(0);
+    expect(hoverIndex(0.5, 0)).toBeNull();
+    expect(hoverIndex(Number.NaN, 5)).toBeNull();
+  });
+});
+
+describe('trendPointAt（讀數）', () => {
+  it('今天：淨資產、成本基準（扣負債，跟淨資產比）、未實現（兩線落差）、負債（總資產 − 淨資產）', () => {
+    const t = trendSeries(inRange('30D'), '30D');
+    const p = trendPointAt(t, t.dates.length - 1)!;
+    const totals = designData.snapshot.totals;
+    expect(p.date).toBe('2026-09-22');
+    expect(p.net).toBe(totals.netWorth);
+    // 1,372,400 ＋ 500,000 − 38,957 = 1,833,443：在淨資產 1,856,643 的下面
+    expect(Math.round(p.cost!)).toBe(Math.round(totals.stockCostValue + totals.cashTwd - totals.liabilities));
+    expect(p.cost!).toBeLessThan(p.net!);
+    expect(Math.round(p.unrealized!)).toBe(Math.round(totals.unrealized));
+    expect(Math.round(p.net! - p.cost!)).toBe(Math.round(totals.unrealized));
+    expect(Math.round(p.liabilities!)).toBe(Math.round(totals.liabilities));
+  });
+
+  it('那天還沒有淨資產欄位：負債是 null（不是 0）；超出範圍 → null', () => {
+    const t = trendSeries([point('2025-01-02', { netWorth: null, liabilities: null })], 'ALL');
+    expect(trendPointAt(t, 0)).toMatchObject({ net: null, liabilities: null, unrealized: 10 });
+    expect(trendPointAt(t, 3)).toBeNull();
   });
 });

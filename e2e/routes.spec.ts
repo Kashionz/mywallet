@@ -32,36 +32,36 @@ interface Route {
  * 而不是默默跟著變。
  */
 const DESKTOP_ROUTES: Route[] = [
-  { group: 'overview', groupLabel: '總覽', sub: 'all', subLabel: '全部', marker: '資產配置' },
-  { group: 'overview', groupLabel: '總覽', sub: 'trend', subLabel: '淨值走勢', marker: '淨值走勢' },
-  { group: 'overview', groupLabel: '總覽', sub: 'holdings', subLabel: '持股', marker: '台股持股' },
-  { group: 'overview', groupLabel: '總覽', sub: 'drift', subLabel: '目標偏離', marker: '目前配置' },
-  { group: 'overview', groupLabel: '總覽', sub: 'cashflow', subLabel: '現金流', marker: '現金流畫面重構中' },
+  { group: 'overview', groupLabel: '總覽', sub: 'all', subLabel: '全部', marker: '看明細 →' },
+  { group: 'overview', groupLabel: '總覽', sub: 'trend', subLabel: '淨值走勢', marker: '最大回撤' },
+  { group: 'overview', groupLabel: '總覽', sub: 'holdings', subLabel: '持股', marker: '到投資分頁 →' },
+  { group: 'overview', groupLabel: '總覽', sub: 'drift', subLabel: '目標偏離', marker: '再平衡建議' },
+  { group: 'overview', groupLabel: '總覽', sub: 'cashflow', subLabel: '現金流', marker: '分類佔比' },
   { group: 'overview', groupLabel: '總覽', sub: 'ai', subLabel: 'AI 健檢', marker: '即時分析資產配置' },
   { group: 'invest', groupLabel: '投資', sub: 'holdings', subLabel: '持股', marker: '投資 › 持股 · 市值' },
   { group: 'invest', groupLabel: '投資', sub: 'trades', subLabel: '交易紀錄', marker: '長榮' },
-  { group: 'invest', groupLabel: '投資', sub: 'targets', subLabel: '目標配置', marker: '目前配置' },
-  { group: 'invest', groupLabel: '投資', sub: 'dividends', subLabel: '股息', marker: '已領股息' },
+  { group: 'invest', groupLabel: '投資', sub: 'targets', subLabel: '目標配置', marker: '類別配置' },
+  { group: 'invest', groupLabel: '投資', sub: 'dividends', subLabel: '股息', marker: '投資 › 股息 · 今年' },
   { group: 'funds', groupLabel: '資金', sub: 'accounts', subLabel: '帳戶', marker: '近期流水' },
   { group: 'funds', groupLabel: '資金', sub: 'liabilities', subLabel: '負債', marker: '還款紀錄' },
-  { group: 'flow', groupLabel: '收支', sub: 'ledger', subLabel: '流水', marker: '流水明細' },
-  { group: 'flow', groupLabel: '收支', sub: 'recurring', subLabel: '固定收支', marker: '收入來源' },
+  { group: 'flow', groupLabel: '收支', sub: 'ledger', subLabel: '流水', marker: '收支 › 流水' },
+  { group: 'flow', groupLabel: '收支', sub: 'recurring', subLabel: '固定收支', marker: '收支 › 固定收支' },
 ];
 
 const MOBILE_ROUTES: Route[] = [
-  { group: 'overview', groupLabel: '總覽', sub: 'today', subLabel: '今天', marker: '資產配置' },
-  { group: 'overview', groupLabel: '總覽', sub: 'structure', subLabel: '結構', marker: '資產配置' },
-  { group: 'overview', groupLabel: '總覽', sub: 'trend', subLabel: '走勢', marker: '淨值走勢' },
+  { group: 'overview', groupLabel: '總覽', sub: 'today', subLabel: '今天', marker: '待領股息' },
+  { group: 'overview', groupLabel: '總覽', sub: 'structure', subLabel: '結構', marker: '帳戶分佈' },
+  { group: 'overview', groupLabel: '總覽', sub: 'trend', subLabel: '走勢', marker: '報酬率' },
   { group: 'overview', groupLabel: '總覽', sub: 'ai', subLabel: 'AI', marker: '即時分析資產配置' },
   { group: 'invest', groupLabel: '投資', sub: 'holdings', subLabel: '持股', marker: '點一列看股數' },
   { group: 'invest', groupLabel: '投資', sub: 'trades', subLabel: '交易', marker: '長榮' },
-  { group: 'invest', groupLabel: '投資', sub: 'targets', subLabel: '目標', marker: '目前配置' },
-  { group: 'invest', groupLabel: '投資', sub: 'dividends', subLabel: '股息', marker: '已領股息' },
+  { group: 'invest', groupLabel: '投資', sub: 'targets', subLabel: '目標', marker: '再平衡建議' },
+  { group: 'invest', groupLabel: '投資', sub: 'dividends', subLabel: '股息', marker: '今年合計' },
   { group: 'funds', groupLabel: '資金', sub: 'accounts', subLabel: '帳戶', marker: '佔現金' },
   { group: 'funds', groupLabel: '資金', sub: 'liabilities', subLabel: '負債', marker: '還款紀錄' },
-  { group: 'flow', groupLabel: '收支', sub: 'ledger', subLabel: '流水', marker: '流水明細' },
-  { group: 'flow', groupLabel: '收支', sub: 'recurring', subLabel: '固定', marker: '收入來源' },
-  { group: 'flow', groupLabel: '收支', sub: 'categories', subLabel: '分類', marker: '分類畫面重構中' },
+  { group: 'flow', groupLabel: '收支', sub: 'ledger', subLabel: '流水', marker: '顯示 24 / 24 筆' },
+  { group: 'flow', groupLabel: '收支', sub: 'recurring', subLabel: '固定', marker: '啟用 4 · 停用 1' },
+  { group: 'flow', groupLabel: '收支', sub: 'categories', subLabel: '分類', marker: '分類佔比' },
 ];
 
 test.use({

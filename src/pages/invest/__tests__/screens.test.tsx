@@ -1,0 +1,384 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Ledger } from '../../../hooks/useLedger';
+import type {
+  Dividend,
+  DividendReward,
+  DividendRewardsResponse,
+  DividendsResponse,
+  Rebalance,
+  Snapshot,
+  Trade,
+  TradesResponse,
+} from '../../../types';
+import type { PageProps, Pending } from '../../types';
+import TradesPage from '../TradesPage';
+import TargetsPage from '../TargetsPage';
+import DividendsPage from '../DividendsPage';
+import InvestSheet from '../parts/InvestSheet';
+import YearStepper from '../parts/YearStepper';
+import MobileTrades from '../../mobile/MobileTrades';
+import MobileTargets from '../../mobile/MobileTargets';
+import MobileDividends from '../../mobile/MobileDividends';
+
+const apiMock = vi.hoisted(() => ({
+  brokers: vi.fn().mockResolvedValue({
+    suggestions: [
+      { code: 'sinopac', label: '永豐', hasApi: true },
+      { code: 'cathay', label: '國泰', hasApi: false },
+    ],
+  }),
+  deleteTrade: vi.fn().mockResolvedValue({ ok: true }),
+  deleteDividend: vi.fn().mockResolvedValue({ ok: true }),
+  discardDividendReward: vi.fn().mockResolvedValue({ ok: true }),
+}));
+vi.mock('../../../api', () => ({ api: apiMock }));
+
+afterEach(cleanup);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-09-22T12:00:00+08:00'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const trade = (over: Partial<Trade>): Trade => ({
+  id: 'a',
+  ts: 1,
+  date: '2026-09-18',
+  side: 'buy',
+  symbol: '2330',
+  name: '台積電',
+  shares: 100,
+  price: 1150,
+  amount: 115_000,
+  fee: 164,
+  tax: 0,
+  net: 115_164,
+  broker: 'sinopac',
+  note: '',
+  stockId: 's1',
+  lotId: 'l1',
+  cashId: 'sp',
+  costBasis: null,
+  realized: null,
+  ...over,
+});
+
+const trades: Trade[] = [
+  trade({}),
+  trade({
+    id: 'b', date: '2026-09-12', side: 'sell', symbol: '2603', name: '長榮', shares: 500, price: 198, amount: 99_000,
+    fee: 141, tax: 297, net: 98_562, costBasis: 180.284, realized: 8_420,
+  }),
+  trade({ id: 'c', date: '2025-03-05', symbol: '0050', name: '元大台灣50', shares: 800, price: 188.05, amount: 150_440, fee: 214 }),
+];
+
+const ledger = <T,>(data: T | null): Ledger<T> => ({
+  data,
+  error: '',
+  notice: '',
+  setNotice: vi.fn(),
+  reload: vi.fn().mockResolvedValue(undefined),
+});
+
+const tradesLedger = () =>
+  ledger<TradesResponse>({
+    trades,
+    summary: {
+      count: 3, buys: 2, sells: 1, buyAmount: 265_440, sellAmount: 99_000, feeTotal: 519, taxTotal: 297,
+      realized: 8_420, realizedYtd: 8_420, realizedPct: 9.34, realizedYtdPct: 9.34, year: '2026',
+    },
+  });
+
+const rebalance = (over: Partial<Rebalance> = {}): Rebalance => ({
+  enabled: true,
+  band: 2,
+  targets: { stock: 70, cash: 30 },
+  balanced: false,
+  rows: [
+    { key: 'stock', label: '台股', current: 1_395_600, currentPct: 73.62, targetPct: 70, targetValue: 1_326_920, drift: 68_680, driftPct: 3.62, action: 'reduce', amount: 68_680 },
+    { key: 'cash', label: '現金', current: 500_000, currentPct: 26.38, targetPct: 30, targetValue: 568_680, drift: -68_680, driftPct: -3.62, action: 'add', amount: 68_680 },
+  ],
+  holdings: [
+    { stockId: 's1', symbol: '2330', name: '台積電', action: 'reduce', shares: 24, price: 1180, amount: 28_320, hasLivePrice: true },
+  ],
+  ...over,
+});
+
+const snap = (over: Partial<Rebalance> = {}) =>
+  ({
+    version: 3,
+    cash: [{ id: 'sp', institution: '永豐證券', currency: 'TWD', amount: 58_600, twdValue: 58_600 }],
+    stocks: [],
+    totals: { stockMarketValue: 1_395_600, cashTwd: 500_000 },
+    rebalance: rebalance(over),
+  }) as unknown as Snapshot;
+
+const base = (over: Partial<PageProps> = {}): PageProps => ({
+  snap: snap(),
+  canEdit: true,
+  canBroker: true,
+  canRemoteSync: false,
+  apply: vi.fn(),
+  open: vi.fn(),
+  ask: vi.fn(),
+  handleConflict: vi.fn().mockResolvedValue(false),
+  goto: vi.fn(),
+  ...over,
+});
+
+const dividends: Dividend[] = [
+  {
+    id: 'd1', ts: 1, date: '2026-08-05', stockId: 's3', symbol: '2882', name: '國泰金', cashId: 'ct',
+    cashInstitution: '國泰世華', amount: 2_600, note: '現金股利 每股 1.30 × 2,000 股',
+  },
+];
+const rewards: DividendReward[] = [
+  { id: 'r1', ts: 2, stockId: 's1', symbol: '2330', name: '台積電', amount: 3_500, note: '每股 7.00 × 500 股，預計 2026-09-25 發放' },
+];
+const divLedger = () => ledger<DividendsResponse>({ dividends, summary: { count: 1, totalAmount: 2_600 } });
+const rewardLedger = () => ledger<DividendRewardsResponse>({ rewards, summary: { count: 1, totalAmount: 3_500 } });
+
+describe('桌機 交易紀錄', () => {
+  it('hero 只算今年；篩選賣出；展開看已實現；刪除要確認不還原', () => {
+    const props = base();
+    render(<TradesPage {...props} trades={tradesLedger()} />);
+    expect(screen.getByText('投資 › 交易紀錄 · 今年')).toBeInTheDocument();
+    expect(document.querySelector('.wb-big')).toHaveTextContent('2');
+    expect(screen.getAllByRole('row').filter((r) => r.classList.contains('iv-tt-row'))).toHaveLength(2);
+    expect(screen.getByText(/顯示 2 \/ 2 筆/)).toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByRole('group', { name: '篩選買賣' })).getByRole('button', { name: '賣出' }));
+    const rows = document.querySelectorAll('.iv-tt-row');
+    expect(rows).toHaveLength(1);
+    expect(screen.getByText(/顯示 1 \/ 2 筆/)).toBeInTheDocument();
+
+    fireEvent.click(rows[0]!);
+    expect(rows[0]).toHaveAttribute('aria-expanded', 'true');
+    expect(document.querySelector('.iv-tt-detail')).toHaveTextContent('+8,420 (+9.34%)');
+    expect(document.querySelector('.iv-tt-detail')).toHaveTextContent('永豐證券');
+
+    fireEvent.click(screen.getByRole('button', { name: '刪除 2026-09-12 2603 這筆紀錄' }));
+    expect(props.ask).toHaveBeenCalledWith('刪除交易紀錄', expect.stringContaining('不會還原持股或現金'), expect.any(Function));
+    // 點工具鈕不會順便收合那一列
+    expect(rows[0]).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('年份步進：往前一年看 2025', () => {
+    render(<TradesPage {...base()} trades={tradesLedger()} />);
+    fireEvent.click(screen.getByRole('button', { name: '上一年' }));
+    expect(screen.getByText('投資 › 交易紀錄 · 2025 年')).toBeInTheDocument();
+    expect(document.querySelectorAll('.iv-tt-row')).toHaveLength(1);
+    // 188.05 不能被捨成 188.1
+    expect(document.querySelector('.iv-tt-row .p')).toHaveTextContent('188.05');
+  });
+
+  it('唯讀：沒有刪除工具', () => {
+    render(<TradesPage {...base({ canEdit: false })} trades={tradesLedger()} />);
+    expect(document.querySelector('.row-tools')).toBeNull();
+  });
+
+  it('讀取失敗：數字是「—」不是 0，也不說「還沒有交易紀錄」', () => {
+    const failed = { ...ledger<TradesResponse>(null), error: '讀取交易紀錄失敗' };
+    render(<TradesPage {...base()} trades={failed} />);
+    expect(screen.getByText('讀取交易紀錄失敗')).toBeInTheDocument();
+    expect(document.querySelector('.wb-big')).toHaveTextContent('—');
+    expect(document.querySelector('.wb-kpi')).toHaveTextContent('—');
+    expect(screen.queryByText(/還沒有交易紀錄/)).not.toBeInTheDocument();
+    expect(document.querySelector('.wb-card-foot')).not.toHaveTextContent(/\d/);
+  });
+
+  it('往年唯一一筆不見了（重新讀取後）：回到今年，不卡在空年份', () => {
+    const tl = tradesLedger();
+    const { rerender } = render(<TradesPage {...base()} trades={tl} />);
+    fireEvent.click(screen.getByRole('button', { name: '上一年' }));
+    expect(screen.getByText('投資 › 交易紀錄 · 2025 年')).toBeInTheDocument();
+    const withoutOld = { ...tl, data: { ...tl.data!, trades: trades.filter((x) => x.id !== 'c') } };
+    rerender(<TradesPage {...base()} trades={withoutOld} />);
+    expect(screen.getByText('投資 › 交易紀錄 · 今年')).toBeInTheDocument();
+    expect(document.querySelectorAll('.iv-tt-row')).toHaveLength(2);
+    expect(screen.queryByRole('group', { name: '年份' })).not.toBeInTheDocument();
+  });
+});
+
+describe('桌機 目標配置', () => {
+  it('hero +3.6pp（warn）、70 / 30、調整目標；左卡不放需調整徽章', () => {
+    const props = base();
+    render(<TargetsPage {...props} />);
+    expect(document.querySelector('.iv-pp')).toHaveTextContent('+3.6pp');
+    expect(document.querySelector('.iv-pp')).toHaveClass('warn');
+    expect(screen.getByText('70 / 30')).toBeInTheDocument();
+    expect(screen.queryByText('需調整')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '調整目標' }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'targets' });
+  });
+
+  it('沒設目標：空狀態給設定目標，hero 不放調整鈕', () => {
+    const props = base({ snap: snap({ enabled: false, rows: [], holdings: [] }) });
+    render(<TargetsPage {...props} />);
+    expect(screen.queryByRole('button', { name: '調整目標' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '設定目標' }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'targets' });
+  });
+});
+
+describe('桌機 股息', () => {
+  it('待領在上；列尾領取／丟棄、已領刪除；登記股利', () => {
+    const props = base();
+    const rw = rewardLedger();
+    const dv = divLedger();
+    render(<DividendsPage {...props} dividends={dv} rewards={rw} />);
+    expect(document.querySelector('.wb-big')).toHaveTextContent('6,100');
+    const rows = document.querySelectorAll('.iv-dt-row');
+    expect(rows[0]).toHaveTextContent('2330');
+    expect(rows[0]).toHaveTextContent('7.00');
+    expect(rows[0]).toHaveTextContent('09/25');
+    expect(rows[1]).toHaveTextContent('已領');
+    expect(screen.getByText('2026 合計')).toBeInTheDocument();
+
+    fireEvent.click(within(rows[0] as HTMLElement).getByRole('button', { name: '領取' }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'dividendClaim', rewardId: 'r1' });
+    fireEvent.click(screen.getByRole('button', { name: '丟棄 2330 待領' }));
+    expect(props.ask).toHaveBeenCalledWith('丟棄待領', expect.stringContaining('不會動到現金'), expect.any(Function));
+    fireEvent.click(screen.getByRole('button', { name: '刪除 2026-08-05 2882 股息紀錄' }));
+    expect(props.ask).toHaveBeenCalledWith('刪除股息紀錄', expect.stringContaining('都不會還原'), expect.any(Function));
+    fireEvent.click(screen.getByRole('button', { name: '登記股利' }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'dividendReward' });
+  });
+
+  it('展開已領列：入帳帳戶', () => {
+    render(<DividendsPage {...base()} dividends={divLedger()} rewards={rewardLedger()} />);
+    fireEvent.click(document.querySelectorAll('.iv-dt-row')[1]!);
+    expect(document.querySelector('.iv-dt-detail')).toHaveTextContent('國泰世華');
+  });
+
+  it('待領讀取失敗：已領照列，合計與待領是「—」不是 0', () => {
+    const failed = { ...ledger<DividendRewardsResponse>(null), error: '讀取待領股息失敗' };
+    render(<DividendsPage {...base()} dividends={divLedger()} rewards={failed} />);
+    expect(screen.getByText('讀取待領股息失敗')).toBeInTheDocument();
+    expect(document.querySelector('.wb-big')).toHaveTextContent('—');
+    const kpis = document.querySelectorAll('.wb-kpi');
+    expect(kpis[0]).toHaveTextContent('2,600');
+    expect(kpis[1]).toHaveTextContent('—');
+    expect(document.querySelectorAll('.iv-dt-row')).toHaveLength(1);
+    expect(document.querySelector('.wb-card-foot .v')).toHaveTextContent('—');
+    expect(screen.queryByText(/還沒有股息/)).not.toBeInTheDocument();
+  });
+});
+
+describe('手機', () => {
+  it('交易：列點開明細；篩選', () => {
+    const props = base();
+    render(<MobileTrades {...props} trades={tradesLedger()} />);
+    expect(document.querySelectorAll('.iv-mt-row')).toHaveLength(2);
+    expect(document.querySelector('.iv-mt-row')).toHaveTextContent('100 股 @ 1,150');
+    fireEvent.click(screen.getByRole('button', { name: /2603 長榮 明細/ }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'tradeDetail', tradeId: 'b' });
+    fireEvent.click(screen.getByRole('button', { name: '買進' }));
+    expect(document.querySelectorAll('.iv-mt-row')).toHaveLength(1);
+    // 合計是這一年的（跟設計稿一樣不隨篩選變）：手續費 305 ＋ 交易稅 297
+    expect(screen.getByText('費用 602')).toBeInTheDocument();
+    expect(screen.getByText(/顯示 1 \/ 2 筆/)).toBeInTheDocument();
+  });
+
+  it('目標：70 / 30、兩條目標條；沒設目標給設定入口', () => {
+    const { unmount } = render(<MobileTargets {...base()} />);
+    expect(screen.getByText('70 / 30')).toBeInTheDocument();
+    expect(document.querySelectorAll('.tg-row.sm')).toHaveLength(2);
+    expect(screen.getByText('合計賣出')).toBeInTheDocument();
+    unmount();
+    const props = base({ snap: snap({ enabled: false, rows: [] }) });
+    render(<MobileTargets {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: '設定目標' }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'targets' });
+  });
+
+  it('股息：每股 × 股數、今年合計、點列開明細', () => {
+    const props = base();
+    render(<MobileDividends {...props} dividends={divLedger()} rewards={rewardLedger()} />);
+    expect(document.querySelector('.iv-md-row')).toHaveTextContent('每股 7.00 × 500');
+    expect(screen.getByText('今年合計')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /2882 國泰金 已領/ }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'dividendDetail', status: 'received', id: 'd1' });
+  });
+
+  it('讀取失敗：合計「—」、不說「沒有」', () => {
+    const failedTrades = { ...ledger<TradesResponse>(null), error: '讀取交易紀錄失敗' };
+    const { unmount } = render(<MobileTrades {...base()} trades={failedTrades} />);
+    expect(screen.getByText('費用 —')).toBeInTheDocument();
+    expect(screen.queryByText(/還沒有交易紀錄/)).not.toBeInTheDocument();
+    unmount();
+    const failedDiv = { ...ledger<DividendsResponse>(null), error: '讀取股息失敗' };
+    render(<MobileDividends {...base()} dividends={failedDiv} rewards={rewardLedger()} />);
+    expect(document.querySelectorAll('.iv-md-row')).toHaveLength(1);
+    expect(document.querySelector('.m-card-foot .v')).toHaveTextContent('—');
+    expect(screen.queryByText(/還沒有股息/)).not.toBeInTheDocument();
+  });
+});
+
+describe('彈出視窗', () => {
+  const sheetProps = (modal: Pending, open = vi.fn()) => ({
+    modal: modal as never,
+    snap: snap(),
+    canEdit: true,
+    open,
+    close: vi.fn(),
+    handleConflict: vi.fn().mockResolvedValue(false),
+    trades: tradesLedger(),
+    dividends: divLedger(),
+    rewards: rewardLedger(),
+  });
+
+  it('交易明細：實收、已實現；刪除換成確認框，確認後才打 API', async () => {
+    const open = vi.fn();
+    render(<InvestSheet {...sheetProps({ kind: 'tradeDetail', tradeId: 'b' }, open)} />);
+    const dlg = screen.getByRole('dialog');
+    expect(dlg).toHaveTextContent('98,562');
+    expect(dlg).toHaveTextContent('+8,420 (+9.34%)');
+    fireEvent.click(within(dlg).getByRole('button', { name: '刪除這筆紀錄' }));
+    const confirm = open.mock.calls[0]![0] as Extract<Pending, { kind: 'confirm' }>;
+    expect(confirm.kind).toBe('confirm');
+    expect(confirm.body).toContain('不會還原持股或現金');
+    expect(apiMock.deleteTrade).not.toHaveBeenCalled();
+    await confirm.run();
+    expect(apiMock.deleteTrade).toHaveBeenCalledWith('b');
+  });
+
+  it('待領明細：領取轉開入帳視窗', () => {
+    const open = vi.fn();
+    render(<InvestSheet {...sheetProps({ kind: 'dividendDetail', status: 'pending', id: 'r1' }, open)} />);
+    const dlg = screen.getByRole('dialog');
+    expect(dlg).toHaveTextContent('2026-09-25');
+    fireEvent.click(within(dlg).getByRole('button', { name: '領取' }));
+    expect(open).toHaveBeenCalledWith({ kind: 'dividendClaim', rewardId: 'r1' });
+  });
+
+  it('再平衡試算：套用建議後落在範圍內', () => {
+    render(<InvestSheet {...sheetProps({ kind: 'rebalanceSim' })} />);
+    const dlg = screen.getByRole('dialog');
+    expect(dlg).toHaveTextContent('目前偏離目標 3.6 個百分點。');
+    fireEvent.click(within(dlg).getByRole('button', { name: /套用減碼/ }));
+    expect(dlg).toHaveTextContent('搬完之後落在目標 70% 的容許範圍內。');
+  });
+
+  it('累計統計：累計與各年度', () => {
+    render(<InvestSheet {...sheetProps({ kind: 'tradeStats' })} />);
+    const dlg = screen.getByRole('dialog');
+    expect(dlg).toHaveTextContent('累計交易稅');
+    expect(within(dlg).getAllByRole('row')).toHaveLength(3);
+  });
+});
+
+describe('YearStepper', () => {
+  it('只有一個年份不顯示；到頭 disabled', () => {
+    const onChange = vi.fn();
+    const { container, rerender } = render(<YearStepper years={['2026']} year="2026" onChange={onChange} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<YearStepper years={['2026', '2024']} year="2026" onChange={onChange} />);
+    expect(screen.getByRole('button', { name: '下一年' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '上一年' }));
+    expect(onChange).toHaveBeenCalledWith('2024');
+  });
+});

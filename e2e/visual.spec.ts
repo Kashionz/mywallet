@@ -34,6 +34,8 @@ test.beforeEach(async ({ page }) => {
     dividendRewards: dividendRewardsFixture,
     expenses: expensesFixture,
   });
+  // 收支 › 流水一次看一個月（本月），fixture 的消費在 2026-09：時間固定在那個月
+  await page.clock.setFixedTime(new Date('2026-09-22T12:00:00+08:00'));
 });
 
 test.afterEach(() => {
@@ -63,7 +65,7 @@ for (const viewport of viewports) {
 
     await page.goto('/', { waitUntil: 'networkidle' });
     await expect(page).toHaveTitle('MyWallet · 資產配置');
-    await expect(page.getByText('資產配置', { exact: true })).toBeVisible();
+    await expect(page.getByText('淨資產 · TWD', { exact: true })).toBeVisible();
 
     const metrics = await page.evaluate(() => {
       const rect = (element: Element | null) => {
@@ -111,7 +113,7 @@ for (const viewport of viewports) {
 
     // 收支 › 流水
     await gotoView(page, viewport.width, '收支', '流水');
-    await expect(page.getByRole('heading', { name: '流水明細', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: '流水', exact: true })).toBeVisible();
     // 手機是卡片清單（標題跟「支出」徽章同一行），桌面是表格 —— 用子字串比對兩邊都認得
     await expect(page.locator('main').getByText('日本旅遊住宿').first()).toBeVisible();
     expect(api.requests).toEqual(
@@ -124,7 +126,7 @@ for (const viewport of viewports) {
 
     // 固定收支拆成另一個子分頁
     await gotoView(page, viewport.width, '收支', isMobile(viewport.width) ? '固定' : '固定收支');
-    await expect(page.getByRole('heading', { name: '固定收支', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: '固定收支', exact: true })).toBeVisible();
 
     await page.screenshot({
       fullPage: false,

@@ -3,6 +3,7 @@ import { api } from '../api';
 import { money } from '../format';
 import type { Ledger } from '../hooks/useLedger';
 import type { Pending } from '../pages/types';
+import { isInvestSheet } from '../pages/invest/parts/sheetKinds';
 import type {
   DividendRewardsResponse,
   DividendsResponse,
@@ -16,6 +17,7 @@ import type {
 } from '../types';
 
 const CashModal = lazy(() => import('./CashModal'));
+const CategoriesModal = lazy(() => import('../pages/flow/parts/CategoriesModal'));
 const ConfirmDialog = lazy(() => import('./ConfirmDialog'));
 const DividendClaimModal = lazy(() => import('./DividendClaimModal'));
 const DividendRewardModal = lazy(() => import('./DividendRewardModal'));
@@ -33,6 +35,7 @@ const StockModal = lazy(() => import('./StockModal'));
 const SyncModal = lazy(() => import('./SyncModal'));
 const TargetsModal = lazy(() => import('./TargetsModal'));
 const TradeModal = lazy(() => import('./TradeModal'));
+const InvestSheet = lazy(() => import('../pages/invest/parts/InvestSheet'));
 
 interface Props {
   modal: Pending;
@@ -374,6 +377,8 @@ export default function ModalHost({
         />
       )}
 
+      {modal.kind === 'expenseCategories' && <CategoriesModal expenses={expenses} onClose={close} />}
+
       {modal.kind === 'incomeRule' && (
         <RecurringIncomeModal
           row={modal.row}
@@ -454,10 +459,25 @@ export default function ModalHost({
         />
       )}
 
+      {isInvestSheet(modal) && (
+        <InvestSheet
+          modal={modal}
+          snap={snap}
+          canEdit={canEdit}
+          open={open}
+          close={close}
+          handleConflict={handleConflict}
+          trades={trades}
+          dividends={dividends}
+          rewards={rewards}
+        />
+      )}
+
       {modal.kind === 'confirm' && (
         <ConfirmDialog
           title={modal.title}
           body={modal.body}
+          confirmLabel={modal.confirmLabel}
           onCancel={close}
           onConfirm={async () => {
             await modal.run();

@@ -1,0 +1,275 @@
+/**
+ * 總覽群組（桌機 hero、KPI 卡、現金流卡；手機今天／結構／走勢）要顯示的東西。
+ * 純函式，不碰 React。
+ *
+ * 金額都是後端 `compute()` 或流水帳回來的值，這裡只挑、排、格式化 ——
+ * 不重算任何損益。
+ */
+
+import { money, money2, pct, signed } from '../format';
+import type { DividendRewardsResponse, Liability, Rebalance, Snapshot, StockRow, Totals } from '../types';
+import type { MonthFlow } from './cashflow';
+import { mmdd } from './dates';
+import { rangeDef, type RangeId, type TrendSeries } from './history';
+import type { UpcomingItem } from './upcoming';
+
+export type OvTone = 'up' | 'down' | 'warn' | 'flat';
+
+/** 漲跌色只給損益類的數字：正 = up、負 = down、0 = flat */
+export const plTone = (n: number | null | undefined): OvTone =>
+  n === null || n === undefined || Number.isNaN(n) || Math.abs(n) < 1e-9 ? 'flat' : n > 0 ? 'up' : 'down';
+
+/* ---------- 資產結構 ---------- */
+
+export interface StructureSplit {
+  /** 台股市值 ÷ 總資產（0..1） */
+  stock: number;
+  /** 現金 ÷ 總資產（0..1） */
+  cash: number;
+}
+
+/** 結構條：佔總資產（**不含負債** —— 負債不是資產的一塊）。總資產 ≤ 0 → null */
+export function structureSplit(t: Pick<Totals, 'total' | 'stockMarketValue' | 'cashTwd'>): StructureSplit | null {
+  if (!(t.total > 0)) return null;
+  return { stock: t.stockMarketValue / t.total, cash: t.cashTwd / t.total };
+}
+
+/* ---------- 目標偏離 ---------- */
+
+/** 「+3.6pp」「−1.2pp」「0.0pp」 */
+export function ppText(n: number): string {
+  const r = Math.round(n * 10) / 10;
+  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(1)}pp`;
+}
+
+export interface DriftKpi {
+  /** 「+3.6pp」；沒設目標 → 「—」 */
+  value: string;
+  /** 超出容許帶（需調整）→ warn；其他 flat */
+  tone: OvTone;
+  title: string;
+}
+
+/**
+ * 台股相對目標的偏離（現金剛好是它的相反數）。`balanced` 舊後端沒有 →
+ * 看每一列是不是都「已達標」。
+ */
+export function driftKpi(r: Rebalance | null | undefined): DriftKpi {
+  if (!r || !r.enabled) return { value: '—', tone: 'flat', title: '還沒有設定目標配置' };
+  const stock = r.rows.find((row) => row.key === 'stock');
+  if (!stock) return { value: '—', tone: 'flat', title: '還沒有設定目標配置' };
+  const balanced = r.balanced ?? r.rows.every((row) => row.action === 'hold');
+  const cur = Number.isInteger(stock.currentPct) ? `${stock.currentPct}` : stock.currentPct.toFixed(1);
+  return {
+    value: ppText(stock.driftPct),
+    tone: balanced ? 'flat' : 'warn',
+    title: `台股 ${cur}% → 目標 ${r.targets.stock}%（±${r.band}pp 以內算達標）`,
+  };
+}
+
+/* ---------- KPI 卡 ---------- */
+
+export interface OverviewKpi {
+  key: 'unrealized' | 'totalPl' | 'cost' | 'monthNet' | 'drift';
+  label: string;
+  value: string;
+  tone: OvTone;
+  /** 滑過去的說明：舊摘要卡上有、KPI 列放不下的數字 */
+  title?: string;
+}
+
+/**
+ * 右側 KPI 卡的五列。本月淨流入是收支（不是漲跌），不上色；
+ * 四本收支帳任一本還沒回來（`month` 是 null）就顯示「—」。
+ */
+export function overviewKpis(snap: Snapshot, month: MonthFlow | null): OverviewKpi[] {
+  const t = snap.totals;
+  const drift = driftKpi(snap.rebalance);
+  return [
+    {
+      key: 'unrealized',
+      label: '未實現損益',
+      value: signed(t.unrealized),
+      tone: plTone(t.unrealized),
+      title: `未實現 ${pct(t.unrealizedPct)} · 扣除賣出手續費與證交稅後 ${signed(t.netUnrealized)}`,
+    },
+    {
+      key: 'totalPl',
+      label: '含息報酬',
+      value: signed(t.totalPl),
+      tone: plTone(t.totalPl),
+      title: `未實現 ${signed(t.unrealized)} ＋ 已領股利 ${money(t.dividends)}（${pct(t.totalPlPct)}）`,
+    },
+    {
+      key: 'cost',
+      label: '投入成本',
+      value: money(t.stockCostValue),
+      tone: 'flat',
+      title: '持股以成交價計的成本（手續費另計，不含現金）',
+    },
+    {
+      key: 'monthNet',
+      label: '本月淨流入',
+      value: month ? signed(month.net) : '—',
+      tone: 'flat',
+      title: month
+        ? `收入 ${money(month.income)} − 支出 ${money(month.expense)} − 還款 ${money(month.repayment)}`
+        : '收支流水帳載入中',
+    },
+    { key: 'drift', label: '目標偏離', value: drift.value, tone: drift.tone, title: drift.title },
+  ];
+}
+
+/* ---------- hero 的兩個 KPI ---------- */
+
+export interface HeroKpi {
+  value: string;
+  /** 說明的文字部分（「今日」「90 天」「全部 總資產」） */
+  label: string;
+  /** 說明的數字部分（「+0.40%」）；沒有 → 空字串。畫面上用等寬字 */
+  pct: string;
+  tone: OvTone;
+  title?: string;
+}
+
+/** 今日損益主要是哪一檔造成的（|今日損益| 最大）。沒有即時報價的 dayPl 是 null，跳過 */
+export function topMover(rows: readonly StockRow[]): (StockRow & { dayPl: number }) | null {
+  let best: (StockRow & { dayPl: number }) | null = null;
+  for (const r of rows) {
+    if (typeof r.dayPl !== 'number' || r.dayPl === 0) continue;
+    if (!best || Math.abs(r.dayPl) > Math.abs(best.dayPl)) best = r as StockRow & { dayPl: number };
+  }
+  return best;
+}
+
+export function dayKpi(snap: Snapshot): HeroKpi {
+  const t = snap.totals;
+  const mover = topMover(snap.stocks);
+  return {
+    value: signed(t.dayPl),
+    label: '今日',
+    pct: pct(t.dayPlPct),
+    tone: plTone(t.dayPl),
+    // 舊摘要卡的副標：主要來自哪一檔；都沒動時講昨收的總資產
+    title: mover ? `主要來自 ${mover.name} ${signed(mover.dayPl)}` : `昨收總資產 ${money(t.total - t.dayPl)}`,
+  };
+}
+
+/**
+ * 區間變化（跟著走勢圖選的區間）。還沒抓到 → 「—」。
+ * 區間第一天還沒有淨資產欄位時算的是總資產，要在說明裡講出來。
+ */
+export function rangeKpi(series: TrendSeries | null, range: RangeId): HeroKpi {
+  const name = rangeDef(range).name;
+  if (!series || series.delta === null) return { value: '—', label: name, pct: '', tone: 'flat' };
+  return {
+    value: signed(series.delta),
+    label: series.basis === 'total' ? `${name} 總資產` : name,
+    pct: series.pct === null ? '' : pct(series.pct),
+    tone: plTone(series.delta),
+    title: series.basis === 'total' ? '區間第一天還沒有淨資產紀錄，以總資產計算變化' : undefined,
+  };
+}
+
+/* ---------- 本月現金流 ---------- */
+
+export interface FlowBar {
+  key: 'income' | 'expense' | 'repayment';
+  label: string;
+  amount: number;
+  /** 條的長度：相對三者最大那一條（0..1） */
+  ratio: number;
+}
+
+export function cashflowBars(m: MonthFlow): FlowBar[] {
+  const rows: Omit<FlowBar, 'ratio'>[] = [
+    { key: 'income', label: '收入', amount: m.income },
+    { key: 'expense', label: '支出', amount: m.expense },
+    { key: 'repayment', label: '還款', amount: m.repayment },
+  ];
+  const max = Math.max(0, ...rows.map((r) => r.amount));
+  return rows.map((r) => ({ ...r, ratio: max > 0 ? Math.max(0, r.amount) / max : 0 }));
+}
+
+/* ---------- 手機「今天」 ---------- */
+
+export type TodayKind = 'due' | 'rewards' | 'monthNet' | 'drift';
+
+export interface TodayRow {
+  key: string;
+  kind: TodayKind;
+  label: string;
+  value: string;
+  tone: OvTone;
+  /** 待繳：哪一筆負債、建議金額（開「記一筆還款」時預填） */
+  liability?: Liability;
+  amount?: number;
+}
+
+const amountIn = (currency: string, n: number | null): string =>
+  n === null ? '—' : currency && currency !== 'TWD' ? `${currency} ${money(n)}` : money(n);
+
+/**
+ * 「今天」清單：每一筆要處理的負債（本期未繳或快到期，同即將發生的規則）→
+ * 待領股息（筆數與合計）→ 本月淨流入 → 目標偏離。
+ *
+ * 沒有待繳、沒有待領時那一列就不出現；帳本還在載入時待領顯示「—」。
+ */
+export function todayRows(
+  snap: Snapshot,
+  upcoming: readonly UpcomingItem[],
+  rewards: DividendRewardsResponse | null | undefined,
+  month: MonthFlow | null,
+): TodayRow[] {
+  const rows: TodayRow[] = [];
+  for (const i of upcoming) {
+    if (i.kind !== 'liability' || !i.liability) continue;
+    rows.push({
+      key: i.key,
+      kind: 'due',
+      label: `待繳 · ${i.name} ${i.date ? mmdd(i.date) : ''}`.trim(),
+      value: amountIn(i.currency, i.amount),
+      tone: 'flat',
+      liability: i.liability,
+      amount: i.amount ?? 0,
+    });
+  }
+  if (!rewards) {
+    rows.push({ key: 'rewards', kind: 'rewards', label: '待領股息', value: '—', tone: 'flat' });
+  } else if (rewards.summary.count > 0) {
+    rows.push({
+      key: 'rewards',
+      kind: 'rewards',
+      label: `待領股息 · ${rewards.summary.count} 筆`,
+      value: money(rewards.summary.totalAmount),
+      tone: 'flat',
+    });
+  }
+  rows.push({ key: 'monthNet', kind: 'monthNet', label: '本月淨流入', value: month ? signed(month.net) : '—', tone: 'flat' });
+  const drift = driftKpi(snap.rebalance);
+  rows.push({ key: 'drift', kind: 'drift', label: '目標偏離', value: drift.value, tone: drift.tone });
+  return rows;
+}
+
+/* ---------- 手機「結構」：帳戶分佈 ---------- */
+
+export interface AccountBar {
+  key: string;
+  name: string;
+  /** 台幣帳戶顯示金額；外幣帶幣別、原幣兩位小數 */
+  amount: string;
+  /** 台幣價值 ÷ 最大那一個帳戶（0..1） */
+  ratio: number;
+  title?: string;
+}
+
+export function accountBars(snap: Snapshot): AccountBar[] {
+  const max = Math.max(0, ...snap.cash.map((c) => c.twdValue));
+  return snap.cash.map((c) => ({
+    key: c.id,
+    name: c.institution,
+    amount: c.currency === 'TWD' ? money(c.amount) : `${c.currency} ${money2(c.amount)}`,
+    ratio: max > 0 ? Math.max(0, c.twdValue) / max : 0,
+    title: c.currency === 'TWD' ? undefined : `約台幣 ${money(c.twdValue)}`,
+  }));
+}

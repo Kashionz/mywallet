@@ -4,11 +4,17 @@
  * 三種來源：
  * - **負債**（`dueDay > 0`）：本期還沒繳 → 本期繳款日與後端建議金額（`due.suggested`）；
  *   本期已繳 → 下一期的繳款日，金額信用卡用未償餘額、貸款用月付金。
+ *   **本期已繳的只在 {@link UPCOMING_WARN_DAYS} 天內到期時才列** —— 剛繳完、
+ *   下一期還要三週的負債沒有事要做，列出來只會把真正要處理的擠出前 4 筆。
  * - **固定收入**：每條啟用中規則的下一個還沒處理的期別（`recurring.nextDue`）。
- * - **待領股利**：沒有日期（後端沒有發放日欄位），排在最後。
+ * - **待領股利**：沒有日期（後端沒有發放日欄位）。
  *
- * 依日期排序、取前 4 筆（設計稿的份量）。**只是提示** —— 待繳不會自動扣款，
- * 按下去走的是跟手動記帳同一條寫入路徑。
+ * 排序是「要動手的在前」，取前 4 筆（設計稿的份量）：
+ * 1. 要提醒的（本期未繳／快到期的負債、入帳日過了還沒確認的固定收入），依日期；
+ * 2. 待領股利（已宣告、等著登記入帳），依帳本順序（新的在前）；
+ * 3. 其餘（還沒到的固定收入），依日期。
+ *
+ * **只是提示** —— 待繳不會自動扣款，按下去走的是跟手動記帳同一條寫入路徑。
  */
 
 import { money } from '../format';
@@ -32,9 +38,12 @@ export interface UpcomingItem {
   days: number | null;
   /** 負債本期還沒繳 */
   pending: boolean;
-  /** 要提醒：本期未繳，或 {@link UPCOMING_WARN_DAYS} 天內就要繳 */
+  /**
+   * 要提醒。負債一律是（本期未繳，或 {@link UPCOMING_WARN_DAYS} 天內就要繳 ——
+   * 其他的負債不列）；固定收入是入帳日過了還沒確認
+   */
   warn: boolean;
-  /** 「10/05 · 13 天後」「10/05 · 固定收入」「待領」 */
+  /** 「10/05 · 13 天後」「10/05 · 固定收入」「09/05 · 待確認」「待領」 */
   sub: string;
   liability?: Liability;
   rule?: RecurringIncome;
@@ -48,17 +57,25 @@ export interface UpcomingLedgers {
   incomes: IncomesResponse | null | undefined;
 }
 
-/** 負債在幾天內到期就亮提醒色 */
+/** 本期已繳的負債，下一期在幾天內到期才列進來（列進來就亮提醒色） */
 export const UPCOMING_WARN_DAYS = 14;
 /** 設計稿側欄放 4 筆 */
 export const UPCOMING_LIMIT = 4;
 
-function liabilityItem(l: Liability, now: Date): UpcomingItem | null {
+/**
+ * 負債下一期的到期資訊，**不管要不要列進「即將發生」**（負債頁的到期欄、
+ * hero KPI 也用這一份，兩邊講的天數與金額才會一致）。
+ *
+ * 沒有繳款日、或本期已繳且已經繳清 → null。`warn` = 本期沒繳，或
+ * {@link UPCOMING_WARN_DAYS} 天內就要繳。
+ */
+export function liabilityDue(l: Liability, now: Date): UpcomingItem | null {
   const date = liabilityNextDue(l, now);
   if (!date) return null;
   const pending = Boolean(l.due?.pending);
   // 已繳清的負債沒有下一期可講
   if (!pending && !(l.balance > 0)) return null;
+  const days = daysUntil(date, now) ?? 0;
 
   let amount: number | null;
   if (pending) {
@@ -71,7 +88,6 @@ function liabilityItem(l: Liability, now: Date): UpcomingItem | null {
     amount = l.monthlyPayment > 0 ? Math.min(l.monthlyPayment, l.balance) : null;
   }
 
-  const days = daysUntil(date, now) ?? 0;
   return {
     key: `lia-${l.id}`,
     kind: 'liability',
@@ -85,6 +101,30 @@ function liabilityItem(l: Liability, now: Date): UpcomingItem | null {
     sub: `${mmdd(date)} · ${daysLabel(days)}`,
     liability: l,
   };
+}
+
+/**
+ * 「即將發生」裡的負債：只列要提醒的（本期沒繳，或快到期）。本期已繳、下一期
+ * 還遠的沒有事要做 —— 列出來只會把真正要處理的擠出前 4 筆。
+ */
+export function liabilityItem(l: Liability, now: Date): UpcomingItem | null {
+  const item = liabilityDue(l, now);
+  return item?.warn ? item : null;
+}
+
+/** 排序的組別：要提醒的 → 待領股利 → 其餘 */
+const urgencyGroup = (i: UpcomingItem): number => (i.warn ? 0 : i.kind === 'reward' ? 1 : 2);
+
+/**
+ * 先比組別，同組依日期（沒有日期的排後面）。`Array.prototype.sort` 是穩定的：
+ * 同一天時負債在前（加入順序）、待領股利維持帳本順序。
+ */
+function byUrgency(a: UpcomingItem, b: UpcomingItem): number {
+  const group = urgencyGroup(a) - urgencyGroup(b);
+  if (group !== 0) return group;
+  const da = a.days ?? Number.POSITIVE_INFINITY;
+  const db = b.days ?? Number.POSITIVE_INFINITY;
+  return da === db ? 0 : da - db;
 }
 
 export function upcomingItems(
@@ -107,6 +147,9 @@ export function upcomingItems(
     for (const rule of incomes.rules) {
       const slot = nextDue(rule, incomes.occurrences, today);
       if (!slot) continue;
+      const days = daysUntil(slot.dueDate, now);
+      // 入帳日過了還沒確認：要去「確認收到」，跟待繳一樣是要動手的事
+      const overdue = days !== null && days < 0;
       items.push({
         key: `inc-${rule.id}-${slot.period}`,
         kind: 'income',
@@ -114,10 +157,10 @@ export function upcomingItems(
         amount: rule.expectedAmount,
         currency: rule.currency,
         date: slot.dueDate,
-        days: daysUntil(slot.dueDate, now),
+        days,
         pending: false,
-        warn: false,
-        sub: `${mmdd(slot.dueDate)} · 固定收入`,
+        warn: overdue,
+        sub: `${mmdd(slot.dueDate)} · ${overdue ? '待確認' : '固定收入'}`,
         rule,
         period: slot.period,
       });
@@ -140,9 +183,7 @@ export function upcomingItems(
     });
   }
 
-  // 穩定排序：同一天時負債在前、固定收入在後；沒有日期的待領股利最後
-  const at = (i: UpcomingItem) => i.days ?? Number.POSITIVE_INFINITY;
-  return items.sort((a, b) => at(a) - at(b)).slice(0, limit);
+  return items.sort(byUrgency).slice(0, limit);
 }
 
 /** 台幣直接顯示金額；外幣在前面加幣別，免得 USD 1,000 被看成台幣 */

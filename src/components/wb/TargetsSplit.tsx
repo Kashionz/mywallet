@@ -24,8 +24,10 @@ interface BarProps {
 export function TargetBar({ row, size = 'lg' }: BarProps) {
   const over = row.action === 'reduce';
   const under = row.action === 'add';
+  // 台股超配是「賣出」；現金超配是把現金「投入台股」—— 現金沒有賣出這回事
+  const move = row.key === 'stock' ? '賣出' : '投入台股';
   const gap = over
-    ? `超配 ${ppText(row.driftPct)} · 賣出 ${money(Math.abs(row.amount))}`
+    ? `超配 ${ppText(row.driftPct)} · ${move} ${money(Math.abs(row.amount))}`
     : under
       ? `低配 ${ppText(row.driftPct)}`
       : '已達標';
@@ -53,15 +55,45 @@ export function TargetBar({ row, size = 'lg' }: BarProps) {
   );
 }
 
+/** 目標比例「70 / 30」（台股 / 現金） */
+export const goalText = (r: Rebalance): string => `${r.targets.stock} / ${r.targets.cash}`;
+
+/** 建議句子的片段：`b` = 粗體（偏離幾 pp、金額），`num` = 等寬數字 */
+type HintPart = string | { b: string; num?: boolean };
+
+function hintParts(r: Rebalance): HintPart[] {
+  const reduce = r.rows.find((x) => x.action === 'reduce');
+  const goal = goalText(r);
+  if (!reduce || r.balanced) return [`兩類都在目標 ±${r.band}pp 以內，不需要調整。`];
+  const pp = `${Math.abs(reduce.driftPct).toFixed(1)}pp`;
+  const amt = { b: money(Math.abs(reduce.amount)), num: true };
+  return reduce.key === 'stock'
+    ? ['台股超配 ', { b: pp }, '。賣出約 ', amt, ` 台股轉入現金即可回到 ${goal}。`]
+    : ['現金超配 ', { b: pp }, '。以約 ', amt, ` 現金買進台股即可回到 ${goal}。`];
+}
+
 /** 一句話的建議（左卡底部的提示塊） */
 export function targetHint(r: Rebalance): string {
-  const reduce = r.rows.find((x) => x.action === 'reduce');
-  const goal = `${r.targets.stock} / ${r.targets.cash}`;
-  if (!reduce || r.balanced) return `兩類都在目標 ±${r.band}pp 以內，不需要調整。`;
-  const amt = money(Math.abs(reduce.amount));
-  return reduce.key === 'stock'
-    ? `台股超配 ${Math.abs(reduce.driftPct).toFixed(1)}pp。賣出約 ${amt} 台股轉入現金即可回到 ${goal}。`
-    : `現金超配 ${Math.abs(reduce.driftPct).toFixed(1)}pp。以約 ${amt} 現金買進台股即可回到 ${goal}。`;
+  return hintParts(r)
+    .map((p) => (typeof p === 'string' ? p : p.b))
+    .join('');
+}
+
+/** 同一句話，偏離與金額加粗（設計稿的寫法） */
+function TargetHint({ rebalance }: { rebalance: Rebalance }) {
+  return (
+    <div className="tg-hint">
+      {hintParts(rebalance).map((p, i) =>
+        typeof p === 'string' ? (
+          p
+        ) : (
+          <b key={i} className={p.num ? 'num' : undefined}>
+            {p.b}
+          </b>
+        ),
+      )}
+    </div>
+  );
 }
 
 interface ListProps {
@@ -124,10 +156,15 @@ interface Props {
   title: string;
   /** 沒設目標時的「設定目標」入口；省略 = 這裡不能改 */
   onEditTargets?: () => void;
+  /**
+   * 左卡標題右側的「需調整／已達標」徽章。投資 › 目標配置的 hero 已經用
+   * 顏色講了偏離，設計稿那一頁不放；總覽 › 目標偏離放。預設 true。
+   */
+  showStatus?: boolean;
 }
 
 /** 桌機：左 7 右 5 兩張卡 */
-export default function TargetsSplit({ rebalance, title, onEditTargets }: Props) {
+export default function TargetsSplit({ rebalance, title, onEditTargets, showStatus = true }: Props) {
   if (!rebalance.enabled) {
     return (
       <section className="wb-card tg-empty">
@@ -150,18 +187,19 @@ export default function TargetsSplit({ rebalance, title, onEditTargets }: Props)
       <section className="wb-card tg-card" aria-label={title}>
         <div className="tg-head">
           <span className="wb-card-title">{title}</span>
-          {rebalance.balanced ? (
-            <Badge pill>已達標</Badge>
-          ) : (
-            <Badge pill tone="warn">
-              需調整
-            </Badge>
-          )}
+          {showStatus &&
+            (rebalance.balanced ? (
+              <Badge pill>已達標</Badge>
+            ) : (
+              <Badge pill tone="warn">
+                需調整
+              </Badge>
+            ))}
         </div>
         {rebalance.rows.map((row) => (
           <TargetBar key={row.key} row={row} />
         ))}
-        <div className="tg-hint">{targetHint(rebalance)}</div>
+        <TargetHint rebalance={rebalance} />
       </section>
 
       <section className="wb-card rb-card" aria-label="再平衡建議">

@@ -15,9 +15,11 @@
 
 import type {
   ExpenseOccurrence,
+  IncomeDueItem,
   IncomeOccurrence,
   Liability,
   RecurringExpense,
+  RecurringExpenseDueItem,
   RecurringIncome,
   Snapshot,
 } from '../types';
@@ -185,3 +187,199 @@ export function liabilityRows(snap: Snapshot | null, today: string | Date = new 
   }
   return out;
 }
+
+/* ---------- 收支 › 固定收支（畫面 13）：整張表、待確認 ---------- */
+
+export type FixedKind = 'income' | 'expense' | 'repayment';
+
+/**
+ * - `on`：啟用中
+ * - `off`：已停用（archive）。停用會把 `endMonth` 鎖在停用當月，重新打開會讓
+ *   中間那幾個月一口氣變成逾期，所以介面上不開放
+ * - `ended`：資料上還是啟用，但已經過了結束月份 —— 不會再產生任何一期，
+ *   也不算進每月淨額，所以不能顯示成「啟用」
+ */
+export type FixedStatus = 'on' | 'off' | 'ended';
+
+export interface FixedRow {
+  key: string;
+  kind: FixedKind;
+  name: string;
+  /** 原幣帶號：收入 +、支出／還款 − */
+  amount: number;
+  currency: string;
+  dayOfMonth: number;
+  /** 下一次 YYYY-MM-DD；停用、已結束、每一期都處理完了 → null */
+  next: string | null;
+  /** 下一次是不是已經過了還沒確認 */
+  nextState: DueState | null;
+  status: FixedStatus;
+  /** 來源：一列只會有其中一個 */
+  income?: RecurringIncome;
+  expense?: RecurringExpense;
+  liability?: Liability;
+}
+
+export interface FixedLedgers {
+  incomes:
+    | { rules: readonly RecurringIncome[]; occurrences: readonly IncomeOccurrence[] }
+    | null
+    | undefined;
+  recurringExpenses:
+    | { rules: readonly RecurringExpense[]; occurrences: readonly ExpenseOccurrence[] }
+    | null
+    | undefined;
+}
+
+function ruleStatus(rule: RecurringRule, month: string): FixedStatus {
+  if (!rule.active) return 'off';
+  return rule.endMonth && rule.endMonth < month ? 'ended' : 'on';
+}
+
+const stateOf = (date: string, today: string): DueState =>
+  date > today ? 'upcoming' : date === today ? 'due' : 'overdue';
+
+const STATUS_RANK: Record<FixedStatus, number> = { on: 0, ended: 1, off: 2 };
+
+/**
+ * 固定收支表：固定收入、固定支出兩種規則，加上從負債推出來的唯讀「還款」列。
+ *
+ * 排序跟設計稿一樣：啟用中的在上面；同一段裡收入先、其餘依每月幾號、再依名稱
+ * （薪資 → 房租 1 日 → 學貸 10 日 → Netflix 20 日 → 停用的健身房）。
+ */
+export function fixedRows(ledgers: FixedLedgers, snap: Snapshot | null, today: string | Date): FixedRow[] {
+  const now = asIso(today);
+  const month = now.slice(0, 7);
+  const rows: FixedRow[] = [];
+
+  const push = (
+    kind: 'income' | 'expense',
+    rule: RecurringIncome | RecurringExpense,
+    occurrences: readonly Occurrence[],
+  ) => {
+    const status = ruleStatus(rule, month);
+    const slot = status === 'on' ? nextDue(rule, occurrences, now) : null;
+    rows.push({
+      key: `${kind}-${rule.id}`,
+      kind,
+      name: rule.name,
+      amount: kind === 'income' ? Math.abs(rule.expectedAmount) : -Math.abs(rule.expectedAmount),
+      currency: rule.currency,
+      dayOfMonth: rule.dayOfMonth,
+      next: slot?.dueDate ?? null,
+      nextState: slot?.state ?? null,
+      status,
+      ...(kind === 'income' ? { income: rule as RecurringIncome } : { expense: rule as RecurringExpense }),
+    });
+  };
+
+  for (const r of ledgers.incomes?.rules ?? []) push('income', r, ledgers.incomes?.occurrences ?? []);
+  for (const r of ledgers.recurringExpenses?.rules ?? []) {
+    push('expense', r, ledgers.recurringExpenses?.occurrences ?? []);
+  }
+  for (const l of liabilityRows(snap, now)) {
+    rows.push({
+      key: `repayment-${l.id}`,
+      kind: 'repayment',
+      name: l.name,
+      amount: l.amount,
+      currency: l.currency,
+      dayOfMonth: l.dayOfMonth,
+      next: l.next,
+      nextState: stateOf(l.next, now),
+      status: 'on',
+      liability: l.liability,
+    });
+  }
+
+  return rows.sort(
+    (a, b) =>
+      STATUS_RANK[a.status] - STATUS_RANK[b.status] ||
+      Number(a.kind !== 'income') - Number(b.kind !== 'income') ||
+      a.dayOfMonth - b.dayOfMonth ||
+      a.name.localeCompare(b.name, 'zh-Hant'),
+  );
+}
+
+/** 表尾的「啟用中 N 條 · 停用 M 條」（已結束的算停用） */
+export function fixedCounts(rows: readonly FixedRow[]): { on: number; off: number } {
+  const on = rows.filter((r) => r.status === 'on').length;
+  return { on, off: rows.length - on };
+}
+
+/** 「每月 5 日」 */
+export const cycleLabel = (dayOfMonth: number): string => `每月 ${dayOfMonth} 日`;
+
+export interface DueRow {
+  key: string;
+  kind: 'income' | 'expense';
+  name: string;
+  /** YYYY-MM */
+  period: string;
+  dueDate: string;
+  state: DueState;
+  /** 預期金額，原幣帶號 */
+  amount: number;
+  currency: string;
+  income?: RecurringIncome;
+  expense?: RecurringExpense;
+}
+
+export interface DueLedgers {
+  incomes: { rules: readonly RecurringIncome[]; due: readonly IncomeDueItem[] } | null | undefined;
+  recurringExpenses:
+    | { rules: readonly RecurringExpense[]; due: readonly RecurringExpenseDueItem[] }
+    | null
+    | undefined;
+}
+
+/**
+ * 待確認：後端 `due_items` 回的清單（到這個月為止還沒處理的每一期），收入與
+ * 支出合在一起，依預定日排。找不到規則的（規則被刪了）略過 —— 沒有規則就
+ * 沒辦法確認或略過它。
+ */
+export function dueRows(ledgers: DueLedgers): DueRow[] {
+  const out: DueRow[] = [];
+  const incomeRules = new Map((ledgers.incomes?.rules ?? []).map((r) => [r.id, r]));
+  const expenseRules = new Map((ledgers.recurringExpenses?.rules ?? []).map((r) => [r.id, r]));
+  for (const d of ledgers.incomes?.due ?? []) {
+    const rule = incomeRules.get(d.recurringIncomeId);
+    if (!rule) continue;
+    out.push({
+      key: `income-${rule.id}-${d.period}`,
+      kind: 'income',
+      name: rule.name,
+      period: d.period,
+      dueDate: d.dueDate,
+      state: d.state,
+      amount: Math.abs(rule.expectedAmount),
+      currency: rule.currency,
+      income: rule,
+    });
+  }
+  for (const d of ledgers.recurringExpenses?.due ?? []) {
+    const rule = expenseRules.get(d.recurringExpenseId);
+    if (!rule) continue;
+    out.push({
+      key: `expense-${rule.id}-${d.period}`,
+      kind: 'expense',
+      name: rule.name,
+      period: d.period,
+      dueDate: d.dueDate,
+      state: d.state,
+      amount: -Math.abs(rule.expectedAmount),
+      currency: rule.currency,
+      expense: rule,
+    });
+  }
+  return out.sort(
+    (a, b) =>
+      a.dueDate.localeCompare(b.dueDate) ||
+      Number(a.kind !== 'income') - Number(b.kind !== 'income') ||
+      a.name.localeCompare(b.name, 'zh-Hant'),
+  );
+}
+
+/** 待確認的狀態字（跟舊版流水頁同一套） */
+export const dueStateLabel = (state: DueState): string =>
+  state === 'overdue' ? '逾期' : state === 'due' ? '今日到期' : '本月待確認';

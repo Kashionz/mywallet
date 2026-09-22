@@ -2,10 +2,12 @@ import { lazy } from 'react';
 import type { MoreItem } from '../../components/wb/MoreMenu';
 import { accountsMenu } from '../pageActions';
 import type { ScreenProps } from '../types';
+import { liabilitiesMenu } from './LiabilitiesParts';
 
 const AccountsPage = lazy(() => import('./AccountsPage'));
 const MobileAccounts = lazy(() => import('../mobile/MobileAccounts'));
-const LiabilitiesPage = lazy(() => import('../LiabilitiesPage'));
+const LiabilitiesPage = lazy(() => import('./LiabilitiesPage'));
+const MobileLiabilities = lazy(() => import('../mobile/MobileLiabilities'));
 
 /** 資金群組的子分頁：帳戶／負債 */
 export default function FundsScreen(props: ScreenProps) {
@@ -24,13 +26,10 @@ export default function FundsScreen(props: ScreenProps) {
         <AccountsPage {...props} {...accountLedgers} cashId={cashId} />
       );
     case 'liabilities':
-      return (
-        <LiabilitiesPage
-          {...props}
-          repayments={ledgers.repayments}
-          reloadSnapshot={props.reloadSnapshot}
-          onError={props.onError}
-        />
+      return isMobile ? (
+        <MobileLiabilities {...props} repayments={ledgers.repayments} />
+      ) : (
+        <LiabilitiesPage {...props} repayments={ledgers.repayments} />
       );
     default:
       return null;
@@ -42,6 +41,10 @@ export function fundsMenu(props: ScreenProps): MoreItem[] {
   if (props.sub === 'accounts') {
     const account = props.snap?.cash.find((c) => c.id === props.cashId) ?? null;
     return accountsMenu(props, account);
+  }
+  if (props.sub === 'liabilities') {
+    // 手機沒有主鈕，「登記還款」排第一
+    return liabilitiesMenu(props, new Date(), { withPay: true });
   }
   return [];
 }
