@@ -23,10 +23,124 @@ import dividend_rewards
 import dividends
 import expenses
 import fx_transfers
+import incomes
 import runtime
 import trades
 
 router = APIRouter()
+
+
+# --------------------------------------------------------------------------
+# 固定收入（純流水，不改 portfolio）
+# --------------------------------------------------------------------------
+
+
+@router.get("/api/incomes")
+def list_incomes(year: int = 0, q: str = "") -> dict[str, Any]:
+    return incomes.load(year=year, query=q)
+
+
+def _cache_income_rule(response: dict[str, Any]) -> None:
+    row = response.get("rule") if isinstance(response, dict) else None
+    if isinstance(row, dict):
+        incomes.upsert_rule(row)
+
+
+def _cache_income_occurrence(response: dict[str, Any]) -> None:
+    row = response.get("occurrence") if isinstance(response, dict) else None
+    if isinstance(row, dict):
+        incomes.upsert_occurrence(row)
+
+
+@router.post("/api/recurring-incomes")
+def create_recurring_income(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write(
+        "/api/recurring-incomes", "POST", body, _cache_income_rule
+    )
+    if proxied is not None:
+        return proxied
+    try:
+        return incomes.create_rule(body)
+    except incomes.IncomeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.put("/api/recurring-incomes/{rule_id}")
+def update_recurring_income(rule_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write(
+        f"/api/recurring-incomes/{rule_id}", "PUT", body, _cache_income_rule
+    )
+    if proxied is not None:
+        return proxied
+    try:
+        return incomes.update_rule(rule_id, body)
+    except incomes.IncomeError as exc:
+        raise HTTPException(status_code=404 if "找不到" in str(exc) else 400, detail=str(exc)) from exc
+
+
+@router.post("/api/recurring-incomes/{rule_id}/archive")
+def archive_recurring_income(rule_id: str) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write(
+        f"/api/recurring-incomes/{rule_id}/archive", "POST", {}, _cache_income_rule
+    )
+    if proxied is not None:
+        return proxied
+    try:
+        return incomes.archive_rule(rule_id)
+    except incomes.IncomeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/api/recurring-incomes/{rule_id}/periods/{period}/receive")
+def receive_recurring_income(rule_id: str, period: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    path = f"/api/recurring-incomes/{rule_id}/periods/{period}/receive"
+    proxied = runtime.proxy_ledger_write(path, "POST", body, _cache_income_occurrence)
+    if proxied is not None:
+        return proxied
+    try:
+        return incomes.resolve_period(rule_id, period, "received", body)
+    except incomes.IncomeError as exc:
+        raise HTTPException(status_code=404 if "找不到" in str(exc) else 400, detail=str(exc)) from exc
+
+
+@router.post("/api/recurring-incomes/{rule_id}/periods/{period}/skip")
+def skip_recurring_income(rule_id: str, period: str, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    path = f"/api/recurring-incomes/{rule_id}/periods/{period}/skip"
+    proxied = runtime.proxy_ledger_write(path, "POST", body, _cache_income_occurrence)
+    if proxied is not None:
+        return proxied
+    try:
+        return incomes.resolve_period(rule_id, period, "skipped", body)
+    except incomes.IncomeError as exc:
+        raise HTTPException(status_code=404 if "找不到" in str(exc) else 400, detail=str(exc)) from exc
+
+
+@router.put("/api/income-occurrences/{occurrence_id}")
+def update_income_occurrence(occurrence_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_write(
+        f"/api/income-occurrences/{occurrence_id}", "PUT", body, _cache_income_occurrence
+    )
+    if proxied is not None:
+        return proxied
+    try:
+        return incomes.update_occurrence(occurrence_id, body)
+    except incomes.IncomeError as exc:
+        raise HTTPException(status_code=404 if "找不到" in str(exc) else 400, detail=str(exc)) from exc
+
+
+@router.delete("/api/income-occurrences/{occurrence_id}")
+def remove_income_occurrence(occurrence_id: str) -> dict[str, Any]:
+    proxied = runtime.proxy_ledger_delete(
+        f"/api/income-occurrences/{occurrence_id}",
+        occurrence_id,
+        lambda: incomes.delete_occurrence(occurrence_id),
+    )
+    if proxied is not None:
+        return proxied
+    try:
+        return incomes.delete_occurrence(occurrence_id)
+    except incomes.IncomeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 # --------------------------------------------------------------------------

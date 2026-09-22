@@ -1,11 +1,13 @@
 import type {
   CashRow,
   Expense,
+  IncomeOccurrence,
   FxTransfer,
   Liability,
   Page,
   Repayment,
   Snapshot,
+  RecurringIncome,
   StockRow,
   Trade,
 } from '../types';
@@ -20,6 +22,8 @@ export type Pending =
   | { kind: 'stock'; row: StockRow | null }
   | { kind: 'cash'; row: CashRow | null }
   | { kind: 'expense'; row?: Expense | null }
+  | { kind: 'incomeRule'; row?: RecurringIncome | null }
+  | { kind: 'incomeReceive'; rule?: RecurringIncome; period?: string; row?: IncomeOccurrence }
   | { kind: 'settings' }
   | { kind: 'targets' }
   | { kind: 'sync' }

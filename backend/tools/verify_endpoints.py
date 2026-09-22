@@ -66,6 +66,8 @@ for _name in (
     "dividends.jsonl",
     "fx_transfers.jsonl",
     "dividend_rewards.jsonl",
+    "recurring_incomes.json",
+    "income_occurrences.jsonl",
     "cloud_meta.json",
 ):
     p = SANDBOX / _name
@@ -83,6 +85,7 @@ import dividends  # noqa: E402
 import fx  # noqa: E402
 import fx_transfers  # noqa: E402
 import history  # noqa: E402
+import incomes  # noqa: E402
 import liabilities  # noqa: E402
 import portfolio  # noqa: E402
 import trades  # noqa: E402
@@ -108,6 +111,8 @@ liabilities.DATA_PATH = SANDBOX / "repayments.jsonl"
 fx_transfers.DATA_PATH = SANDBOX / "fx_transfers.jsonl"
 dividends.DATA_PATH = SANDBOX / "dividends.jsonl"
 dividend_rewards.DATA_PATH = SANDBOX / "dividend_rewards.jsonl"
+incomes.RULES_PATH = SANDBOX / "recurring_incomes.json"
+incomes.OCCURRENCES_PATH = SANDBOX / "income_occurrences.jsonl"
 
 portfolio.save(
     {
@@ -516,6 +521,25 @@ try:
         get("/api/snapshot").json()["version"] == before_expense_version,
     )
 
+    before_income_version = get("/api/snapshot").json()["version"]
+    income_rule = {
+        "name": "測試月薪", "category": "薪資", "currency": "TWD",
+        "expectedAmount": 50000, "dayOfMonth": 5, "startMonth": "2026-09",
+        "endMonth": "", "active": True, "note": "端點驗證",
+    }
+    income_res = post("/api/recurring-incomes", income_rule)
+    income_id = (income_res.json().get("rule") or {}).get("id") or "missing"
+    check("POST /api/recurring-incomes", income_res.status_code == 200 and income_id.startswith("rin-"))
+    receive_res = post(
+        f"/api/recurring-incomes/{income_id}/periods/2026-09/receive",
+        {"receivedDate": "2026-09-05", "amount": 51000},
+    )
+    occurrence_id = (receive_res.json().get("occurrence") or {}).get("id") or "missing"
+    check("POST 固定收入確認收到", receive_res.status_code == 200 and occurrence_id.startswith("inc-"))
+    check("GET /api/incomes", get("/api/incomes?year=2026").json()["summary"]["receivedCount"] == 1)
+    check("DELETE /api/income-occurrences/{id}", delete(f"/api/income-occurrences/{occurrence_id}").status_code == 200)
+    check("固定收入 CRUD 不改 portfolio.version", get("/api/snapshot").json()["version"] == before_income_version)
+
     # ── 券商與同步（沒有 SDK，走的是錯誤路徑，但路由必須在）─────────────────
     check("POST 未知券商登出 → 404", post("/api/providers/nope/logout").status_code == 404)
     check("GET 未知券商 plan → 404", get("/api/sync/nope/plan").status_code == 404)
@@ -553,9 +577,10 @@ try:
 
     # 順便把端點總數釘住。拆 router 之後最容易發生的錯就是某個
     # 檔案忘了 include，而那不會有任何測試失敗 —— 只會有一個端點安靜地 404。
-    # 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 +4、消費 CRUD +4、分類 +2 → 57。
+    # 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 +4、消費 CRUD +4、
+    # 分類 +2、固定收入規則／每月處理 +10 → 67。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 57", _n_ops == 57, str(_n_ops))
+    check("端點總數 67", _n_ops == 67, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

@@ -39,8 +39,9 @@
 | 5 | 股息待領佇列（`dividend_reward` 表、`/api/dividend-rewards*`、agent pull） |
 | 6 | 純消費流水帳（`expense` 表、`/api/expenses*`、agent pull） |
 | 7 | 可自訂的消費分類（`expense_category_config`、分類 CRUD） |
+| 8 | 固定收入規則與每月處理結果（`recurring_income`、`income_occurrence`） |
 """
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8

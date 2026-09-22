@@ -2,8 +2,7 @@
 
 雲端沒有券商連線（也永遠不會有），所以它顯示的每一個即時數字都來自這裡。
 持倉與各流水帳則以**雲端為 SoT**：本機 `portfolio.json` / `*.jsonl` 只是快取。
-設計見 `docs/cloud-stage-2-4-plan.md` 與
-`docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`。
+完整資料流與不變條件見 `docs/cloud-sync-design.md`。
 
 ## 一、分兩層推送，因為它們回答不同的問題
 
@@ -462,6 +461,16 @@ class CloudAgent:
             if not isinstance(category_rows, list):
                 raise RuntimeError("雲端 portfolio 的 expenseCategories 必須是陣列")
             expense_mod.replace_categories(category_rows)
+
+        # schema 8 才有固定收入；舊雲端缺鍵時保留本機資料，避免降版 pull 清空。
+        if "recurringIncomes" in body or "incomeOccurrences" in body:
+            import incomes as income_mod
+
+            income_rules = body.get("recurringIncomes") or []
+            income_occurrences = body.get("incomeOccurrences") or []
+            if not isinstance(income_rules, list) or not isinstance(income_occurrences, list):
+                raise RuntimeError("雲端 portfolio 的固定收入資料必須是陣列")
+            income_mod.replace_all(income_rules, income_occurrences)
 
         META_PATH.parent.mkdir(parents=True, exist_ok=True)
         tmp = META_PATH.with_suffix(".json.tmp")

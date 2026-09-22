@@ -45,6 +45,332 @@
   --mono: 'SF Mono', ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
 }
 
+/* 固定收入：獨立流水帳，不使用資產漲跌色表達金額。 */
+.income-due-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.income-due-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  background: var(--glass-soft);
+}
+
+.income-due-card > div:first-child {
+  display: grid;
+  gap: 5px;
+}
+
+.income-due-card h3 {
+  margin: 0;
+}
+
+.income-due-card small,
+.income-section-head span {
+  color: var(--ink-3);
+}
+
+.income-due-card.overdue {
+  border-color: color-mix(in srgb, var(--up) 40%, var(--stroke));
+}
+
+.income-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.income-rule-list {
+  display: grid;
+  gap: 8px;
+}
+
+.income-rule-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+}
+
+.income-rule-row > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.income-rule-row > div:first-child span {
+  color: var(--ink-3);
+  font-size: 0.88rem;
+}
+
+.income-rule-row[data-inactive] {
+  opacity: 0.62;
+}
+
+.income-rule-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.income-filters {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.45fr) minmax(240px, 1fr);
+  gap: 10px;
+  max-width: 620px;
+  margin: 14px 0 16px;
+}
+
+.income-filters input,
+.income-filters select {
+  min-width: 0;
+}
+
+.income-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0 18px;
+}
+
+.income-summary > div {
+  display: grid;
+  gap: 3px;
+  min-width: 150px;
+  padding: 12px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  background: var(--glass-soft);
+}
+
+.income-summary span {
+  color: var(--ink-3);
+  font-size: 0.8rem;
+}
+
+.income-section + .income-section {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--stroke);
+}
+
+.income-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.income-section-head h3 {
+  margin: 0 0 3px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.income-section-head span {
+  font-size: 11px;
+}
+
+.income-current-year {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent) !important;
+  font-weight: 600;
+}
+
+.income-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.income-monthly-table {
+  min-width: 440px;
+}
+
+.income-monthly-table th:not(:first-child),
+.income-monthly-table td:not(:first-child),
+.income-ledger-table th.num,
+.income-ledger-table td.num {
+  text-align: right;
+}
+
+.income-ledger-table {
+  min-width: 760px;
+}
+
+.income-ledger-table th:not(.num),
+.income-ledger-table td:not(.num) {
+  text-align: left;
+}
+
+.income-ledger-table th:last-child,
+.income-ledger-table td:last-child {
+  width: 72px;
+  text-align: right;
+}
+
+.income-empty {
+  display: grid;
+  gap: 5px;
+  padding-block: 30px;
+}
+
+.income-empty strong {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.income-empty span {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.income-form-grid .income-day-field {
+  grid-column: 1 / -1;
+}
+
+.income-day-field input {
+  max-width: 160px;
+}
+
+.income-period-fieldset {
+  min-width: 0;
+  margin: 2px 0 14px;
+  padding: 12px 14px 2px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-md);
+  background: var(--glass-soft);
+}
+
+.income-period-fieldset legend {
+  padding: 0 6px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.income-period-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.income-field-label-row {
+  display: flex;
+  min-height: 20px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.income-field-label-row label,
+.income-field-label-row .field-label {
+  margin-bottom: 5px;
+}
+
+.income-month-selects {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
+  gap: 7px;
+}
+
+.income-open-ended {
+  display: inline-flex !important;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin: -2px 0 0 !important;
+  padding: 2px 4px;
+  border-radius: 6px;
+  color: var(--accent) !important;
+  cursor: pointer;
+  font-size: 11px !important;
+  font-weight: 600;
+}
+
+.income-open-ended:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.income-open-ended input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  box-shadow: none;
+}
+
+.income-open-ended-status {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  padding: 0 11px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 30%, var(--stroke));
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 5%, rgba(255, 255, 255, 0.7));
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+@media (max-width: 720px) {
+  .income-due-card,
+  .income-rule-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .income-rule-row .grow {
+    display: none;
+  }
+
+  .income-rule-controls {
+    justify-content: flex-end;
+  }
+
+  .income-rule-controls .sub {
+    margin-right: auto;
+  }
+
+  .income-actions {
+    flex-direction: row;
+  }
+
+  .income-actions > button {
+    flex: 1;
+  }
+
+  .income-filters {
+    grid-template-columns: 1fr;
+    max-width: none;
+  }
+
+  .income-card-list .row-actions {
+    opacity: 1;
+  }
+
+  .income-day-field input {
+    max-width: none;
+  }
+
+  .income-period-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -4717,5 +5043,518 @@ select:focus {
 
   .chart .seg-toggle {
     max-width: 100%;
+  }
+}
+
+/* ----- 收支流水：固定收入工作區 + 單一流水明細 ----- */
+
+.cashflow-rules-panel,
+.cashflow-ledger-panel {
+  overflow: hidden;
+}
+
+.cashflow-panel-head {
+  align-items: flex-start;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.cashflow-panel-head h2 {
+  margin: 3px 0 4px;
+}
+
+.panel-kicker {
+  display: block;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.cashflow-subsection {
+  padding-top: 18px;
+}
+
+.cashflow-rule-section {
+  margin-top: 20px;
+  border-top: 1px solid var(--stroke);
+}
+
+.cashflow-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.cashflow-section-head h3 {
+  margin: 0 0 2px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 680;
+}
+
+.cashflow-section-head span,
+.cashflow-quiet-empty small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.cashflow-count {
+  flex: none;
+  min-width: 42px;
+  padding: 4px 9px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: var(--glass-soft);
+  text-align: center;
+}
+
+.income-due-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.income-due-card {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 68px;
+  padding: 12px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--glass-soft) 84%, transparent);
+}
+
+.income-due-card.overdue {
+  border-color: color-mix(in srgb, var(--up) 34%, var(--stroke));
+}
+
+.income-due-main,
+.income-rule-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+}
+
+.income-due-main > div,
+.income-rule-identity > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.income-due-main h4 {
+  overflow: hidden;
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 680;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.income-due-main > div > span,
+.income-rule-identity > div > span {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cashflow-state,
+.cashflow-kind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 3px 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: var(--glass-soft);
+  color: var(--ink-2);
+  font-size: 10.5px;
+  font-weight: 680;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cashflow-state.overdue {
+  border-color: color-mix(in srgb, var(--up) 34%, var(--stroke));
+  background: color-mix(in srgb, var(--up) 8%, var(--glass-soft));
+  color: var(--up);
+}
+
+.cashflow-state.due,
+.cashflow-state.active,
+.cashflow-kind.income {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--stroke));
+  background: color-mix(in srgb, var(--accent) 8%, var(--glass-soft));
+  color: var(--accent);
+}
+
+.cashflow-state.inactive {
+  color: var(--ink-3);
+}
+
+.cashflow-kind.expense {
+  border-color: color-mix(in srgb, var(--down) 28%, var(--stroke));
+  background: color-mix(in srgb, var(--down) 7%, var(--glass-soft));
+  color: var(--down);
+}
+
+.cashflow-amount,
+.income-rule-amount {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cashflow-amount.income {
+  color: var(--accent);
+}
+
+.cashflow-amount.expense {
+  color: var(--ink);
+}
+
+.income-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cashflow-quiet-empty {
+  display: flex;
+  min-height: 70px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  border: 1px dashed var(--stroke);
+  border-radius: var(--r-md);
+  color: var(--ink-3);
+}
+
+.cashflow-quiet-empty > span {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 8%, var(--glass-soft));
+  color: var(--accent);
+}
+
+.cashflow-quiet-empty > div {
+  display: grid;
+  gap: 2px;
+}
+
+.cashflow-quiet-empty strong {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.income-rule-list {
+  display: grid;
+  gap: 6px;
+}
+
+.income-rule-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+}
+
+.income-rule-row:hover {
+  background: var(--glass-soft);
+}
+
+.income-rule-row[data-inactive] {
+  opacity: 0.58;
+}
+
+.income-rule-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--glass-soft));
+  color: var(--accent);
+  font-size: 15px;
+}
+
+.income-rule-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.cashflow-toolbar {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.42fr) minmax(140px, 0.45fr) minmax(240px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0;
+}
+
+.cashflow-toolbar input,
+.cashflow-toolbar select {
+  min-width: 0;
+}
+
+.cashflow-result-count {
+  min-width: 48px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cashflow-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-md);
+}
+
+.cashflow-table {
+  min-width: 820px;
+  margin: 0;
+}
+
+.cashflow-table thead th {
+  background: color-mix(in srgb, var(--glass-soft) 86%, transparent);
+}
+
+.cashflow-table td:nth-child(1) {
+  width: 108px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.cashflow-table td:nth-child(2) {
+  width: 66px;
+}
+
+.cashflow-table td:nth-child(3) {
+  min-width: 150px;
+}
+
+.cashflow-table td:nth-child(3) strong,
+.cashflow-table td:nth-child(3) small {
+  display: block;
+}
+
+.cashflow-table td:nth-child(3) small {
+  margin-top: 3px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+
+.cashflow-table td:nth-child(4) {
+  width: 110px;
+}
+
+.cashflow-table .cashflow-detail {
+  max-width: 250px;
+  overflow: hidden;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cashflow-table th.num,
+.cashflow-table td.num {
+  text-align: right;
+}
+
+.cashflow-table th:last-child,
+.cashflow-table td:last-child {
+  width: 74px;
+  text-align: right;
+}
+
+.cashflow-table .row-actions {
+  justify-content: flex-end;
+}
+
+.cashflow-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cashflow-empty {
+  display: grid;
+  min-height: 230px;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: 28px;
+  border: 1px dashed var(--stroke);
+  border-radius: var(--r-md);
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.cashflow-empty strong {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.cashflow-empty > span:not(.cashflow-empty-icon) {
+  font-size: 11.5px;
+}
+
+.cashflow-empty-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 4px;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--glass-soft);
+  color: var(--accent);
+  font-size: 20px;
+}
+
+.cashflow-empty .btn {
+  margin-top: 8px;
+}
+
+.cashflow-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.cashflow-pagination > div {
+  display: flex;
+  gap: 6px;
+}
+
+@media (max-width: 920px) {
+  .income-due-card,
+  .income-rule-row {
+    grid-template-columns: minmax(190px, 1fr) auto;
+  }
+
+  .income-actions,
+  .income-rule-controls {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .cashflow-toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .cashflow-toolbar input {
+    grid-column: 1 / -1;
+  }
+
+  .cashflow-result-count {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .cashflow-panel-head {
+    padding-bottom: 14px;
+  }
+
+  .cashflow-panel-head .grow {
+    display: none;
+  }
+
+  .cashflow-panel-head .btn.primary {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .cashflow-subsection {
+    padding-top: 14px;
+  }
+
+  .income-due-card,
+  .income-rule-row {
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .income-due-main,
+  .income-rule-identity {
+    align-items: flex-start;
+  }
+
+  .income-rule-amount {
+    padding-left: 41px;
+  }
+
+  .income-actions,
+  .income-rule-controls {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .income-actions .btn {
+    min-height: 40px;
+    flex: 1;
+  }
+
+  .income-rule-controls .cashflow-state {
+    margin-right: auto;
+  }
+
+  .cashflow-toolbar {
+    grid-template-columns: 1fr 1fr;
+    padding: 12px 0;
+  }
+
+  .cashflow-toolbar input {
+    grid-column: 1 / -1;
+  }
+
+  .cashflow-card-list .row-actions {
+    opacity: 1;
+  }
+
+  .cashflow-pagination {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .cashflow-pagination > div,
+  .cashflow-pagination .btn {
+    flex: 1;
   }
 }

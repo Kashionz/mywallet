@@ -22,6 +22,9 @@ import type {
   DividendsResponse,
   Expense,
   ExpensesResponse,
+  IncomeOccurrence,
+  IncomesResponse,
+  RecurringIncome,
   AiAnalysis,
   AiAnalysesResponse,
 } from './types';
@@ -285,6 +288,33 @@ export const api = {
     request<{ categories: string[] }>('/api/expense-categories', json({ name }, 'POST')),
   deleteExpenseCategory: (name: string) =>
     request<{ categories: string[] }>('/api/expense-categories', json({ name }, 'DELETE')),
+
+  /** 固定收入純流水帳；確認收到也不改現金。 */
+  incomes: (year = 0, q = '', signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+    if (year) params.set('year', String(year));
+    if (q) params.set('q', q);
+    const suffix = params.size ? `?${params.toString()}` : '';
+    return request<IncomesResponse>(`/api/incomes${suffix}`, signal ? { signal } : undefined);
+  },
+  createRecurringIncome: (value: Record<string, unknown>) =>
+    request<{ rule: RecurringIncome }>('/api/recurring-incomes', json(value, 'POST')),
+  updateRecurringIncome: (id: string, value: Record<string, unknown>) =>
+    request<{ rule: RecurringIncome }>(`/api/recurring-incomes/${id}`, json(value, 'PUT')),
+  archiveRecurringIncome: (id: string) =>
+    request<{ rule: RecurringIncome }>(`/api/recurring-incomes/${id}/archive`, json({}, 'POST')),
+  receiveIncome: (id: string, period: string, value: Record<string, unknown>) =>
+    request<{ occurrence: IncomeOccurrence }>(
+      `/api/recurring-incomes/${id}/periods/${period}/receive`, json(value, 'POST'),
+    ),
+  skipIncome: (id: string, period: string) =>
+    request<{ occurrence: IncomeOccurrence }>(
+      `/api/recurring-incomes/${id}/periods/${period}/skip`, json({}, 'POST'),
+    ),
+  updateIncomeOccurrence: (id: string, value: Record<string, unknown>) =>
+    request<{ occurrence: IncomeOccurrence }>(`/api/income-occurrences/${id}`, json(value, 'PUT')),
+  deleteIncomeOccurrence: (id: string) =>
+    request<{ ok: boolean; removed: string }>(`/api/income-occurrences/${id}`, { method: 'DELETE' }),
 
   /**
    * 已領股息。記一筆會加現金與 stock.dividends；delete **不**還原。

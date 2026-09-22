@@ -629,6 +629,18 @@ async def import_all(
         except ValueError as exc:
             raise PayloadError(str(exc)) from exc
 
+    income_result = {"created": 0, "updated": 0}
+    raw_income_rules = payload.get("recurringIncomes")
+    raw_income_occurrences = payload.get("incomeOccurrences")
+    if raw_income_rules or raw_income_occurrences:
+        from . import income_store as income_store_mod
+        try:
+            income_result = await income_store_mod.upsert_many(
+                session, user_id, raw_income_rules or [], raw_income_occurrences or []
+            )
+        except ValueError as exc:
+            raise PayloadError(str(exc)) from exc
+
     await session.commit()
     return {
         "stocks": len(seen_stocks),
@@ -642,6 +654,7 @@ async def import_all(
         "dividendRewards": reward_result,
         "expenses": expense_result,
         "expenseCategories": category_result,
+        "incomes": income_result,
         "pruned": prune,
     }
 
@@ -695,6 +708,8 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
     div_payload = await dividend_store_mod.load(session, user_id)
     reward_payload = await reward_store_mod.load(session, user_id)
     expense_payload = await expense_store_mod.load(session, user_id)
+    from . import income_store as income_store_mod
+    income_payload = await income_store_mod.load(session, user_id)
 
     liabilities = (
         (
@@ -769,6 +784,8 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         "dividendRewards": reward_payload["rewards"],
         "expenses": expense_payload["expenses"],
         "expenseCategories": expense_payload["categories"],
+        "recurringIncomes": income_payload["rules"],
+        "incomeOccurrences": income_payload["occurrences"],
         # 歷史只回摘要 —— 兩千筆逐筆比對沒有意義，日期集合對得起來就夠了
         "history": {
             "count": len(dates),
@@ -804,4 +821,6 @@ async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str
         "dividendRewards": raw.get("dividendRewards") or [],
         "expenses": raw.get("expenses") or [],
         "expenseCategories": raw.get("expenseCategories") or [],
+        "recurringIncomes": raw.get("recurringIncomes") or [],
+        "incomeOccurrences": raw.get("incomeOccurrences") or [],
     }

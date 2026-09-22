@@ -60,8 +60,8 @@ export default function ExpenseModal({ row, categories, onClose, onSave }: Props
 
   return (
     <Modal
-      title={row ? '編輯消費紀錄' : '新增消費紀錄'}
-      description="只保存消費資料，不會調整現金、負債或淨資產。"
+      title={row ? '編輯支出' : '新增支出'}
+      description="記錄房租、生活費或其他款項；不會調整現金、負債或淨資產。"
       maxWidth={560}
       onClose={onClose}
       footer={
@@ -71,7 +71,7 @@ export default function ExpenseModal({ row, categories, onClose, onSave }: Props
             <button className="btn" disabled={busy}>取消</button>
           </Dialog.Close>
           <button className="btn primary" onClick={submit} disabled={busy}>
-            {busy ? '儲存中…' : row ? '儲存變更' : '新增紀錄'}
+            {busy ? '儲存中…' : row ? '儲存變更' : '新增支出'}
           </button>
         </>
       }
@@ -79,23 +79,21 @@ export default function ExpenseModal({ row, categories, onClose, onSave }: Props
       {error && <div className="notice err">{error}</div>}
       <div className="expense-form-grid">
         <div className="field">
-          <label htmlFor="expense-date">日期</label>
+          <label htmlFor="expense-date">支出日期</label>
           <input id="expense-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div className="field">
-          <label htmlFor="expense-title">項目</label>
-          <input id="expense-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如：MacBook Pro" autoFocus />
+          <label htmlFor="expense-title">支出項目</label>
+          <input id="expense-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如：九月房租" autoFocus />
         </div>
         <div className="field">
           <label htmlFor="expense-category">分類</label>
-          <select id="expense-category" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {!suggestions.includes(category) && <option value={category}>{category}</option>}
-            {suggestions.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
+          <input id="expense-category" list="expense-category-options" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="例如：房租居住" />
+          <datalist id="expense-category-options">{suggestions.map((value) => <option key={value} value={value} />)}</datalist>
         </div>
         <div className="field">
-          <label htmlFor="expense-merchant">商家</label>
-          <input id="expense-merchant" value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="可留空" />
+          <label htmlFor="expense-merchant">收款對象</label>
+          <input id="expense-merchant" value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="例如：房東；可留空" />
         </div>
         <div className="field">
           <label htmlFor="expense-currency">幣別</label>

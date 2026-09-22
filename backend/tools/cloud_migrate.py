@@ -52,6 +52,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import history  # noqa: E402
 import expenses  # noqa: E402
+import incomes  # noqa: E402
 import liabilities  # noqa: E402
 import portfolio  # noqa: E402
 import settings  # noqa: E402
@@ -162,6 +163,11 @@ def local_expenses() -> list[dict[str, Any]]:
 
 def local_expense_categories() -> list[str]:
     return expenses.load_categories()
+
+
+def local_incomes() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    loaded = incomes.load()
+    return list(loaded.get("rules") or []), list(loaded.get("occurrences") or [])
 
 
 # ── 比對 ─────────────────────────────────────────────────────────────────
@@ -364,6 +370,18 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
         if (local.get("expenseCategories") or []) != (cloud.get("expenseCategories") or []):
             problems.append("消費分類不同")
 
+    for key, label in (("recurringIncomes", "固定收入規則"), ("incomeOccurrences", "收入紀錄")):
+        if key not in local and key not in cloud:
+            continue
+        left, right = _index(local.get(key) or []), _index(cloud.get(key) or [])
+        for row_id in sorted(set(left) | set(right)):
+            if row_id not in left:
+                problems.append(f"雲端多出一筆{label} {row_id} —— import 不 prune")
+            elif row_id not in right:
+                problems.append(f"雲端缺少{label} {row_id}")
+            elif left[row_id] != right[row_id]:
+                problems.append(f"{label} {row_id} 的內容不同")
+
     return problems
 
 
@@ -411,11 +429,14 @@ def cmd_check(session, base: str) -> int:
     local_dvr = local_dividend_rewards()
     local_ex = local_expenses()
     local_ex_categories = local_expense_categories()
+    local_income_rules, local_income_occurrences = local_incomes()
     local["trades"] = local_tr
     local["repayments"] = local_rp
     local["dividendRewards"] = local_dvr
     local["expenses"] = local_ex
     local["expenseCategories"] = local_ex_categories
+    local["recurringIncomes"] = local_income_rules
+    local["incomeOccurrences"] = local_income_occurrences
     cloud = call(session, "GET", f"{base}/api/agent/export")
 
     print(f"本機　{len(local['stocks'])} 檔、{sum(len(s['lots']) for s in local['stocks'])} 批、"
@@ -437,6 +458,8 @@ def cmd_check(session, base: str) -> int:
         f"消費分類　本機 {len(local_ex_categories)} 個／"
         f"雲端 {len(cloud.get('expenseCategories') or [])} 個"
     )
+    print(f"固定收入　本機 {len(local_income_rules)} 個來源、{len(local_income_occurrences)} 筆紀錄／"
+          f"雲端 {len(cloud.get('recurringIncomes') or [])} 個來源、{len(cloud.get('incomeOccurrences') or [])} 筆紀錄")
 
     problems = diff(local, cloud)
     if not problems:
@@ -459,12 +482,15 @@ def cmd_push(session, base: str, prune: bool) -> int:
     reward_rows = local_dividend_rewards()
     expense_rows = local_expenses()
     expense_categories = local_expense_categories()
+    income_rules, income_occurrences = local_incomes()
 
     cloud_info = call(session, "GET", f"{base}/api/agent/export")
     if expense_rows and int(cloud_info.get("schemaVersion") or 0) < 6:
         raise SystemExit("雲端 schema 低於 6，尚不支援消費紀錄；請先部署最新版 cloud")
     if int(cloud_info.get("schemaVersion") or 0) < 7:
         raise SystemExit("雲端 schema 低於 7，尚不支援自訂消費分類；請先部署最新版 cloud")
+    if (income_rules or income_occurrences) and int(cloud_info.get("schemaVersion") or 0) < 8:
+        raise SystemExit("雲端 schema 低於 8，尚不支援固定收入；請先部署最新版 cloud")
 
     if prune:
         # 刪除前先把要刪的逐筆列出來 —— 不是印一個「將刪除 4 列」的數字
@@ -495,6 +521,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
             "dividendRewards": reward_rows,
             "expenses": expense_rows,
             "expenseCategories": expense_categories,
+            "recurringIncomes": income_rules,
+            "incomeOccurrences": income_occurrences,
             "prune": prune,
         },
     )

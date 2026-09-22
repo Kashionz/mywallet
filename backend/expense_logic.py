@@ -14,6 +14,7 @@ class ExpenseError(ValueError):
 
 
 DEFAULT_CATEGORIES = (
+    "房租居住",
     "3C 家電",
     "家具家飾",
     "居家修繕",

@@ -7,6 +7,7 @@ import type {
   DividendRewardsResponse,
   DividendsResponse,
   ExpensesResponse,
+  IncomesResponse,
   FxTransfersResponse,
   Page,
   RepaymentsResponse,
@@ -19,6 +20,8 @@ const ConfirmDialog = lazy(() => import('./ConfirmDialog'));
 const DividendClaimModal = lazy(() => import('./DividendClaimModal'));
 const DividendRewardModal = lazy(() => import('./DividendRewardModal'));
 const ExpenseModal = lazy(() => import('./ExpenseModal'));
+const IncomeReceiveModal = lazy(() => import('./IncomeReceiveModal'));
+const RecurringIncomeModal = lazy(() => import('./RecurringIncomeModal'));
 const FxModal = lazy(() => import('./FxModal'));
 const LiabilityModal = lazy(() => import('./LiabilityModal'));
 const RepaymentModal = lazy(() => import('./RepaymentModal'));
@@ -43,6 +46,7 @@ interface Props {
   dividends: Ledger<DividendsResponse>;
   rewards: Ledger<DividendRewardsResponse>;
   expenses: Ledger<ExpensesResponse>;
+  incomes: Ledger<IncomesResponse>;
 }
 
 /**
@@ -67,6 +71,7 @@ export default function ModalHost({
   dividends,
   rewards,
   expenses,
+  incomes,
 }: Props) {
   if (!modal) return null;
 
@@ -76,7 +81,7 @@ export default function ModalHost({
       : undefined;
 
   return (
-    <Suspense fallback={<div className="modal-loading">載入視窗中…</div>}>
+    <Suspense fallback={null}>
       <>
       {modal.kind === 'stock' && (
         <StockModal
@@ -314,8 +319,39 @@ export default function ModalHost({
           onSave={async (payload) => {
             if (modal.row?.id) await api.updateExpense(modal.row.id, payload);
             else await api.createExpense(payload);
-            expenses.setNotice(modal.row?.id ? '已更新消費紀錄。' : '已新增消費紀錄。');
+            expenses.setNotice(modal.row?.id ? '已更新支出。' : '已新增支出；現金餘額未變更。');
             await expenses.reload();
+            close();
+          }}
+        />
+      )}
+
+      {modal.kind === 'incomeRule' && (
+        <RecurringIncomeModal
+          row={modal.row}
+          categories={incomes.data?.categories ?? ['薪資', '租金', '年金', '津貼', '其他']}
+          onClose={close}
+          onSave={async (payload) => {
+            if (modal.row?.id) await api.updateRecurringIncome(modal.row.id, payload);
+            else await api.createRecurringIncome(payload);
+            incomes.setNotice(modal.row?.id ? '已更新固定收入。' : '已新增固定收入。');
+            await incomes.reload();
+            close();
+          }}
+        />
+      )}
+
+      {modal.kind === 'incomeReceive' && (
+        <IncomeReceiveModal
+          rule={modal.rule}
+          period={modal.period}
+          row={modal.row}
+          onClose={close}
+          onSave={async (payload) => {
+            if (modal.row) await api.updateIncomeOccurrence(modal.row.id, payload);
+            else if (modal.rule && modal.period) await api.receiveIncome(modal.rule.id, modal.period, payload);
+            incomes.setNotice(modal.row ? '已更新收入流水。' : '已確認收到收入；現金餘額未變更。');
+            await incomes.reload();
             close();
           }}
         />

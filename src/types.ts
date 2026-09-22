@@ -534,6 +534,7 @@ export type Page =
   | 'overview'
   | 'stocks'
   | 'cash'
+  | 'income'
   | 'liabilities'
   | 'expenses'
   | 'targets'
@@ -570,6 +571,62 @@ export interface ExpensesResponse {
       category: string;
       byCurrency: ExpenseCurrencySummary[];
     }[];
+  };
+}
+
+export interface RecurringIncome {
+  id: string;
+  ts: number;
+  name: string;
+  category: string;
+  currency: string;
+  expectedAmount: number;
+  dayOfMonth: number;
+  startMonth: string;
+  endMonth: string;
+  active: boolean;
+  note: string;
+}
+
+export type IncomeOccurrenceStatus = 'received' | 'skipped';
+
+export interface IncomeOccurrence {
+  id: string;
+  ts: number;
+  recurringIncomeId: string;
+  period: string;
+  status: IncomeOccurrenceStatus;
+  receivedDate: string;
+  amount: number;
+  sourceName: string;
+  category: string;
+  currency: string;
+  note: string;
+}
+
+export interface IncomeDueItem {
+  recurringIncomeId: string;
+  period: string;
+  dueDate: string;
+  state: 'upcoming' | 'due' | 'overdue';
+}
+
+export interface IncomeCurrencySummary {
+  currency: string;
+  amount: number;
+  count: number;
+}
+
+export interface IncomesResponse {
+  rules: RecurringIncome[];
+  occurrences: IncomeOccurrence[];
+  due: IncomeDueItem[];
+  categories: string[];
+  summary: {
+    receivedCount: number;
+    skippedCount: number;
+    byCurrency: IncomeCurrencySummary[];
+    byMonth: { month: string; byCurrency: IncomeCurrencySummary[] }[];
   };
 }
 

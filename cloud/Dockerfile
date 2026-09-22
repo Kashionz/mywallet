@@ -52,7 +52,7 @@ COPY cloud/app ./app
 # 有人給 portfolio.py 加一行 `import market_data`，這個容器會在啟動時炸，而本
 # 機測試照樣全綠（本機 sys.path 什麼都找得到）—— cloud/test_snapshot.py 的
 # import 白名單斷言就是為了在本機提前抓到這件事。
-COPY backend/portfolio.py backend/fees.py backend/brokers.py backend/trade_logic.py backend/fx_logic.py backend/liability_logic.py backend/dividend_logic.py backend/expense_logic.py backend/ai_analysis.py /srv/shared/
+COPY backend/portfolio.py backend/fees.py backend/brokers.py backend/trade_logic.py backend/fx_logic.py backend/liability_logic.py backend/dividend_logic.py backend/expense_logic.py backend/income_logic.py backend/ai_analysis.py /srv/shared/
 ENV PYTHONPATH=/srv/shared
 
 # 前端。main.py 會把它掛在 /，所以同源之後 CORS 可以整個關掉。

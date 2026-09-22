@@ -19,6 +19,7 @@ import type { PageProps, Pending } from './pages/types';
 
 const CashPage = lazy(() => import('./pages/CashPage'));
 const ExpensesPage = lazy(() => import('./pages/ExpensesPage'));
+const IncomesPage = lazy(() => import('./pages/IncomesPage'));
 const LiabilitiesPage = lazy(() => import('./pages/LiabilitiesPage'));
 const StocksPage = lazy(() => import('./pages/StocksPage'));
 const TargetsPage = lazy(() => import('./pages/TargetsPage'));
@@ -91,9 +92,14 @@ export default function App() {
     page === 'trades' && hasSnap,
   );
   const expenses = useLedger(
-    '消費紀錄',
+    '支出流水',
     (signal) => api.expenses(0, {}, signal),
-    page === 'expenses' && hasSnap,
+    (page === 'income' || page === 'expenses') && hasSnap,
+  );
+  const incomes = useLedger(
+    '固定收入',
+    (signal) => api.incomes(0, '', signal),
+    page === 'income' && hasSnap,
   );
   const fx = useLedger(
     '換匯紀錄',
@@ -422,6 +428,7 @@ export default function App() {
               <StocksPage {...pageProps} dividends={dividends} rewards={rewards} />
             )}
             {page === 'cash' && <CashPage {...pageProps} fx={fx} />}
+            {page === 'income' && <IncomesPage {...pageProps} incomes={incomes} expenses={expenses} />}
             {page === 'liabilities' && (
               <LiabilitiesPage
                 {...pageProps}
@@ -458,6 +465,7 @@ export default function App() {
         dividends={dividends}
         rewards={rewards}
         expenses={expenses}
+        incomes={incomes}
       />
     </div>
   );

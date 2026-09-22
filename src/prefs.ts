@@ -14,6 +14,7 @@ const PAGES: readonly Page[] = [
   'overview',
   'stocks',
   'cash',
+  'income',
   'liabilities',
   'expenses',
   'targets',
@@ -50,6 +51,7 @@ export const saveSidebarCollapsed = (value: boolean): void => write(KEY_COLLAPSE
 export function loadPage(): Page {
   try {
     const v = localStorage.getItem(KEY_PAGE);
+    if (v === 'expenses') return 'income';
     return PAGES.includes(v as Page) ? (v as Page) : 'overview';
   } catch {
     return 'overview';

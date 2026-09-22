@@ -18,6 +18,7 @@ from unittest import mock
 
 import cloud_agent
 import expenses
+import incomes
 import liabilities
 import portfolio
 import trades
@@ -113,6 +114,16 @@ PULL_BODY = {
     ],
     "expenses": [],
     "expenseCategories": ["3C 家電", "攝影器材"],
+    "recurringIncomes": [{
+        "id": "rin-1", "ts": 1, "name": "月薪", "category": "薪資", "currency": "TWD",
+        "expectedAmount": 50000, "dayOfMonth": 5, "startMonth": "2026-08", "endMonth": "",
+        "active": True, "note": "",
+    }],
+    "incomeOccurrences": [{
+        "id": "inc-1", "ts": 2, "recurringIncomeId": "rin-1", "period": "2026-08",
+        "status": "received", "receivedDate": "2026-08-05", "amount": 50000,
+        "sourceName": "月薪", "category": "薪資", "currency": "TWD", "note": "",
+    }],
 }
 
 
@@ -307,12 +318,16 @@ class PullCacheTest(unittest.TestCase):
         self._repay_path = liabilities.DATA_PATH
         self._expense_path = expenses.DATA_PATH
         self._expense_category_path = expenses.CATEGORY_PATH
+        self._income_rules_path = incomes.RULES_PATH
+        self._income_occurrences_path = incomes.OCCURRENCES_PATH
         self._meta_path = cloud_agent.META_PATH
         portfolio.DATA_PATH = root / "portfolio.json"
         trades.DATA_PATH = root / "trades.jsonl"
         liabilities.DATA_PATH = root / "repayments.jsonl"
         expenses.DATA_PATH = root / "expenses.jsonl"
         expenses.CATEGORY_PATH = root / "expense_categories.json"
+        incomes.RULES_PATH = root / "recurring_incomes.json"
+        incomes.OCCURRENCES_PATH = root / "income_occurrences.jsonl"
         cloud_agent.META_PATH = root / "cloud_meta.json"
         self.agent = CloudAgent()
         self.agent._base = "https://cloud.example"
@@ -324,6 +339,8 @@ class PullCacheTest(unittest.TestCase):
         liabilities.DATA_PATH = self._repay_path
         expenses.DATA_PATH = self._expense_path
         expenses.CATEGORY_PATH = self._expense_category_path
+        incomes.RULES_PATH = self._income_rules_path
+        incomes.OCCURRENCES_PATH = self._income_occurrences_path
         cloud_agent.META_PATH = self._meta_path
         self.tmp.cleanup()
 
@@ -340,6 +357,9 @@ class PullCacheTest(unittest.TestCase):
         self.assertEqual(len(listed["trades"]), 1)
         self.assertEqual(listed["trades"][0]["id"], "trd-1")
         self.assertEqual(expenses.load_categories(), ["3C 家電", "攝影器材"])
+        income_data = incomes.load()
+        self.assertEqual(income_data["rules"][0]["id"], "rin-1")
+        self.assertEqual(income_data["occurrences"][0]["id"], "inc-1")
 
         meta = json.loads(cloud_agent.META_PATH.read_text(encoding="utf-8"))
         self.assertEqual(meta, {"version": 7})
