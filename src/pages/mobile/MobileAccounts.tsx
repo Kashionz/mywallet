@@ -1,6 +1,7 @@
 import IconButton from '../../components/IconButton';
 import { useBrokerLabel } from '../../brokers';
 import { money, ratioPct } from '../../format';
+import { pendingText } from '../../hooks/ledgerStatus';
 import { useAccountFlow, type AccountLedgerProps } from '../../hooks/useAccountFlow';
 import {
   accountEvents,
@@ -10,6 +11,7 @@ import {
   monthSummary,
   signedIn,
 } from '../../selectors/accounts';
+import { monthLabel } from '../../selectors/cashflow';
 import { mmdd } from '../../selectors/dates';
 import type { CashRow } from '../../types';
 import { deleteTransfer } from '../pageActions';
@@ -23,7 +25,13 @@ interface Props extends PageProps, AccountLedgerProps {
 /** 外幣帳戶一律把幣別寫出來，不然 1,000.00 會被當成台幣 */
 const withCode = (c: CashRow, text: string) => (c.currency === 'TWD' ? text : `${c.currency} ${text}`);
 
-/** 手機 資金 › 帳戶：帳戶卡（點選切換）＋ 選中帳戶最近的現金異動 */
+/**
+ * 手機 資金 › 帳戶：帳戶卡（點選切換）＋ 選中帳戶**本月**的現金異動（跟卡片右下的
+ * 本月變動、桌機的近期流水同一個範圍）。
+ *
+ * 四本帳任一本還沒有資料（讀取中或讀取失敗），每張卡的本月變動都是「—」，
+ * 讀取失敗要在流水卡裡講出來 —— 不能讓少了一本的數字安靜地顯示。
+ */
 export default function MobileAccounts(props: Props) {
   const { snap, canEdit, open, cashId, onSelect, fx } = props;
   const flow = useAccountFlow(cashId, snap, props);
@@ -55,6 +63,7 @@ export default function MobileAccounts(props: Props) {
     fxTransfers: props.fx.data,
   };
   const fallbackRate = snap.fx.source === 'fallback';
+  const inMonth = flow.events.filter((e) => e.date.startsWith(flow.month));
 
   return (
     <div className="m-stack">
@@ -74,7 +83,7 @@ export default function MobileAccounts(props: Props) {
             </span>
             <span className="amt">
               <span className="v">{withCode(c, inCurrency(c, c.amount))}</span>
-              <span className="c">{flow.loading ? '—' : signedIn(c, net)}</span>
+              <span className="c">{flow.ready ? signedIn(c, net) : '—'}</span>
             </span>
           </button>
         );
@@ -83,7 +92,10 @@ export default function MobileAccounts(props: Props) {
       {selected && (
         <section className="m-card mf" aria-label={`${accountTitle(selected)} 近期流水`}>
           <div className="m-card-title">
-            <span>{accountTitle(selected)}</span>
+            <span className="t">{accountTitle(selected)}</span>
+            <span className="m-card-meta num">
+              {monthLabel(flow.month)} · {flow.ready ? inMonth.length : '—'} 筆
+            </span>
             {canEdit && (
               <button type="button" className="m-link" onClick={() => open({ kind: 'cash', row: selected })}>
                 調整餘額
@@ -91,10 +103,17 @@ export default function MobileAccounts(props: Props) {
             )}
           </div>
           {fx.notice && <div className="wb-inline-notice">{fx.notice}</div>}
-          {flow.events.length === 0 && (
-            <div className="wb-empty">{flow.loading ? '讀取中…' : '這個帳戶還沒有連動現金的紀錄。'}</div>
+          {flow.error && (
+            <div className="wb-inline-notice err" role="status">
+              {flow.error}
+            </div>
           )}
-          {flow.events.slice(0, 8).map((e) => (
+          {inMonth.length === 0 && (
+            <div className="wb-empty">
+              {flow.ready ? `${monthLabel(flow.month)}沒有連動這個帳戶的紀錄。` : pendingText(flow.books)}
+            </div>
+          )}
+          {inMonth.map((e) => (
             <div key={e.key} className="mf-row">
               <span className="d">{mmdd(e.date)}</span>
               <span className="who">

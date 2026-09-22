@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOW, designFlow, designLedgers, pageProps } from '../../flow/__tests__/fixtures';
-import { resetFlowMonth, setFlowMonth } from '../../flow/parts/flowMonth';
+import { resetFlowMonth, setFlowMonth } from '../../../state/flowMonth';
 import MobileFlowCategories from '../MobileFlowCategories';
 import MobileFlowLedger from '../MobileFlowLedger';
 import MobileFlowRecurring from '../MobileFlowRecurring';

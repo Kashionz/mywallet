@@ -57,7 +57,13 @@ export default function DesktopOverview(props: ScreenProps) {
           onEditTargets={props.canEdit ? () => props.open({ kind: 'targets' }) : undefined}
         />
       )}
-      {sub === 'cashflow' && <CashflowCards flow={flow} now={now} />}
+      {sub === 'cashflow' && (
+        <CashflowCards
+          flow={flow}
+          books={[props.ledgers.expenses, props.ledgers.incomes, props.ledgers.recurringExpenses, props.ledgers.repayments]}
+          now={now}
+        />
+      )}
       {sub === 'ai' && (
         <div className="ov-ai">
           <Suspense fallback={<div className="wb-empty">載入中…</div>}>

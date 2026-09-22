@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { isoMonth } from '../../../selectors/dates';
+import { isoMonth } from '../selectors/dates';
 
 /**
  * 收支群組正在看哪個月。流水（桌機左卡＋右卡、手機「流水」）與手機「分類」

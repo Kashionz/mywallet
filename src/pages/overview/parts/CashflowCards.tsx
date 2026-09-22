@@ -1,5 +1,7 @@
 import CategoryBars from '../../../components/wb/CategoryBars';
 import { money, signed } from '../../../format';
+import { pendingText } from '../../../hooks/ledgerStatus';
+import type { Ledger } from '../../../hooks/useLedger';
 import { categoryColor, categoryShares, monthFlow, monthOverMonth, type FlowRow } from '../../../selectors/cashflow';
 import { isoMonth, shiftMonth } from '../../../selectors/dates';
 import { cashflowBars } from '../../../selectors/overview';
@@ -7,6 +9,11 @@ import { cashflowBars } from '../../../selectors/overview';
 interface Props {
   /** 四本收支帳合成的流水；任一本還沒回來 → null */
   flow: readonly FlowRow[] | null;
+  /**
+   * 組成 `flow` 的四本帳（支出、固定收入、固定支出、還款）。`flow` 是 null 時
+   * 用來分辨「還在讀」與「讀取失敗」—— 總覽沒有通知列，失敗要在卡片裡講出來。
+   */
+  books: readonly Pick<Ledger<unknown>, 'error'>[];
   now: Date;
 }
 
@@ -19,7 +26,7 @@ const monthNo = (ym: string) => Number(ym.slice(5, 7));
  * 收入用次色，支出與還款是中性灰 —— 錢進出不是「漲跌」，淨流入與相較上月
  * 也不套漲跌色。
  */
-export default function CashflowCards({ flow, now }: Props) {
+export default function CashflowCards({ flow, books, now }: Props) {
   const month = isoMonth(now);
   const m = flow ? monthFlow(flow, month) : null;
   const bars = cashflowBars(m ?? { income: 0, expense: 0, repayment: 0, net: 0, count: 0, skipped: 0 });
@@ -66,7 +73,7 @@ export default function CashflowCards({ flow, now }: Props) {
           {flow ? (
             <CategoryBars items={cats} barHeight={8} gap={13} />
           ) : (
-            <div className="wb-empty">讀取收支中…</div>
+            <div className="wb-empty">{pendingText(books, true)}</div>
           )}
         </div>
         <div className="ov-flow-foot">

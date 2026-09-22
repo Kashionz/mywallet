@@ -141,13 +141,20 @@ function currentDueDate(dueDay: number, today: string): string {
  * 後端的 `due.dueDate` 是「本期」（最近一個已到的繳款日），**不會回傳未來的日期**：
  * 本期還沒繳（`pending`）→ 就是那一天（可能已經過了）；已經繳了 → 下一期。
  * `dueDay = 0` 不追蹤 → null。
+ *
+ * **提前繳的那一期也算繳了**：後端判斷某一期繳了沒，看的是「上一個繳款日之後有沒有
+ * 還款」（`due_status`：`last_repaid > prev_due`）。所以本期（9/10）之後才記的還款
+ * （10/07）到了 10/10 會被算成 10/10 那一期 —— 這裡要跟著跳到再下一期（11/10），
+ * 不然畫面會把已經繳了的那一期當成待繳，「記一筆還款」還會再帶一次月付金。
+ * `lastRepaidDate` 一定 ≤ 今天 < 下一期，所以最多多跳一期。
  */
 export function liabilityNextDue(l: Liability, today: string | Date): string | null {
   const day = Math.trunc(l.dueDay || 0);
   if (day < 1 || day > 31) return null;
   const current = l.due?.tracked && l.due.dueDate ? l.due.dueDate : currentDueDate(day, asIso(today));
   if (l.due?.pending) return current;
-  return periodDueDate(shiftMonth(current.slice(0, 7), 1), day);
+  const paidAhead = Boolean(l.due?.tracked && l.due.lastRepaidDate && l.due.lastRepaidDate > current);
+  return periodDueDate(shiftMonth(current.slice(0, 7), paidAhead ? 2 : 1), day);
 }
 
 export interface LiabilityRepaymentRow {

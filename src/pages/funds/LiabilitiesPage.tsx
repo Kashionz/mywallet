@@ -2,6 +2,7 @@ import { Fragment, useId, useState, type KeyboardEvent } from 'react';
 import AnimatedNumber from '../../components/AnimatedNumber';
 import IconButton from '../../components/IconButton';
 import MoreMenu from '../../components/wb/MoreMenu';
+import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import WbHero from '../../components/wb/WbHero';
 import { money, ratioPct } from '../../format';
 import {
@@ -39,6 +40,8 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
   const { snap, canEdit, open, repayments } = props;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const repTitleId = useId();
+  // 還款紀錄的欄數：4 欄 ＋ 能改資料時列尾的操作欄
+  const repCols = canEdit ? 5 : 4;
   if (!snap) return null;
 
   const now = new Date();
@@ -121,16 +124,14 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
           </div>
           <div className="lb-body" role="rowgroup">
             {rows.length === 0 && (
-              <div role="row">
-                <div role="cell" aria-colspan={6} className="wb-empty">
-                  還沒有負債。貸款與信用卡的未償餘額都記在這裡。
-                  {canEdit && (
-                    <button type="button" className="pill" onClick={() => open({ kind: 'liability', row: null })}>
-                      新增負債
-                    </button>
-                  )}
-                </div>
-              </div>
+              <EmptyRow cols={6}>
+                還沒有負債。貸款與信用卡的未償餘額都記在這裡。
+                {canEdit && (
+                  <button type="button" className="pill" onClick={() => open({ kind: 'liability', row: null })}>
+                    新增負債
+                  </button>
+                )}
+              </EmptyRow>
             )}
             {rows.map((l) => {
               const due = dueView(l, now);
@@ -201,21 +202,16 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
                 金額
               </span>
               <span role="columnheader">來源帳戶</span>
+              {canEdit && <ToolsHead />}
             </div>
             <div className="lb-rbody" role="rowgroup">
               {reps === null && !repayments.error && (
-                <div role="row">
-                  <div role="cell" aria-colspan={4} className="wb-empty">
-                    讀取中…
-                  </div>
-                </div>
+                <EmptyRow cols={repCols}>讀取中…</EmptyRow>
               )}
               {reps?.length === 0 && (
-                <div role="row">
-                  <div role="cell" aria-colspan={4} className="wb-empty">
-                    還沒有還款紀錄。{canEdit && rows.length > 0 && '按右上「登記還款」記一筆，會扣現金並減負債餘額。'}
-                  </div>
-                </div>
+                <EmptyRow cols={repCols}>
+                  還沒有還款紀錄。{canEdit && rows.length > 0 && '按右上「登記還款」記一筆，會扣現金並減負債餘額。'}
+                </EmptyRow>
               )}
               {reps?.map((r) => (
                 <div className="lb-rrow" role="row" key={r.id} title={r.date}>

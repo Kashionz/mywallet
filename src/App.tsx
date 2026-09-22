@@ -32,6 +32,7 @@ import PageTransition from './components/PageTransition';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useLedger } from './hooks/useLedger';
 import { useHistory } from './hooks/useHistory';
+import { useFlowMonth } from './state/flowMonth';
 import { clearAuthToken, getAuthToken, parseAuthCallbackUrl, setAuthToken, takeOAuthState } from './authToken';
 import { isCloudShell } from './cloudShell';
 import type { Ledgers, PageProps, Pending, ScreenProps } from './pages/types';
@@ -56,6 +57,8 @@ export default function App() {
   const [updatedAt, setUpdatedAt] = useState(0);
   const [view, setView] = useState<View>(loadView);
   const isMobile = useIsMobile();
+  // 收支群組正在看的月（流水與分類共用）。手機 hero 要講同一個月
+  const [flowMonth] = useFlowMonth();
   const [modal, setModal] = useState<Pending>(null);
   // 殼層層級的一行提示（存完一筆交易之類），幾秒後自己消失
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null);
@@ -273,10 +276,18 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [canBroker]);
 
+  /**
+   * 「立即更新」：snapshot ＋ 目前畫面載入中的流水帳（跟樂觀鎖衝突重載同一份
+   * `needs`）。群組層級的帳在切子分頁時一直是 active、不會自己重抓 —— 讀失敗
+   * 過一次的話，不重載就只能離開群組再回來才會好。
+   */
   const manualRefresh = async () => {
     setBusy(true);
-    await pull(true);
-    setBusy(false);
+    try {
+      await Promise.all([pull(true), ...[...needs].map((id) => ledgers[id].reload())]);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const conn = snap?.connection;
@@ -360,6 +371,7 @@ export default function App() {
       incomes: incomes.data,
       recurringExpenses: recurringExpenses.data,
       flow,
+      failed: { rewards: Boolean(rewards.error), incomes: Boolean(incomes.error) },
     },
     now,
     brokerInfo,
@@ -370,6 +382,7 @@ export default function App() {
     (cashId && snap?.cash.some((c) => c.id === cashId) ? cashId : snap?.cash[0]?.id) ?? null;
   const asides = shell.asides.map((section) => ({
     title: section.title,
+    empty: section.empty,
     items: section.items.map((item) =>
       item.cashId
         ? {
@@ -505,7 +518,12 @@ export default function App() {
     />
   );
 
-  const mobileHeroData = mobileHero(shown.group, snap, now, { trend90, flow });
+  // 固定收支沒有月份（看的是規則與本期），hero 回到本月
+  const mobileHeroData = mobileHero(shown.group, snap, now, {
+    trend90,
+    flow,
+    flowMonth: shown.sub === 'recurring' ? undefined : flowMonth,
+  });
   // 手機沒有 hero 右上的動作鈕列，設計稿沒畫的既有入口收在 ⋯
   const mobileMore = groupMenu(shown.group, screenProps);
   const mobileShell = (

@@ -1,4 +1,5 @@
 import { goalText, RebalanceList, TargetBar } from '../../components/wb/TargetsSplit';
+import { currentLabels } from '../../selectors/rebalance';
 import type { PageProps } from '../types';
 
 /**
@@ -35,7 +36,7 @@ export default function MobileTargets({ snap, canEdit, open }: PageProps) {
           目標配置 <span className="num">{goalText(r)}</span>
         </div>
         {r.rows.map((row) => (
-          <TargetBar key={row.key} row={row} size="sm" />
+          <TargetBar key={row.key} row={row} current={currentLabels(r.rows)[row.key]} size="sm" />
         ))}
       </section>
       <section className="m-card iv-m iv-mrb" aria-label="再平衡建議">

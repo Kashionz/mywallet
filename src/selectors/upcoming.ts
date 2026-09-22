@@ -7,23 +7,29 @@
  *   **本期已繳的只在 {@link UPCOMING_WARN_DAYS} 天內到期時才列** —— 剛繳完、
  *   下一期還要三週的負債沒有事要做，列出來只會把真正要處理的擠出前 4 筆。
  * - **固定收入**：每條啟用中規則的下一個還沒處理的期別（`recurring.nextDue`）。
- * - **待領股利**：沒有日期（後端沒有發放日欄位）。
+ * - **待領股利**：後端沒有發放日欄位；備註裡寫了日期（「預計 2026-09-25 發放」）
+ *   就用那一天（跟投資 › 股息同一個 `dividends.noteDate`），沒寫的只說「待領」。
  *
  * 排序是「要動手的在前」，取前 4 筆（設計稿的份量）：
  * 1. 要提醒的（本期未繳／快到期的負債、入帳日過了還沒確認的固定收入），依日期；
- * 2. 待領股利（已宣告、等著登記入帳），依帳本順序（新的在前）；
+ * 2. 待領股利（已宣告、等著登記入帳），依發放日（沒寫日期的排後面，依帳本順序）；
  * 3. 其餘（還沒到的固定收入），依日期。
+ *
+ * **還沒讀到（或讀失敗）的帳不能當成「沒有」**：待領股利或固定收入那本帳是
+ * null 時，放一列金額「—」的佔位（「讀取中…」／「讀取失敗」），排在最後而且
+ * 一定留位子 —— 不然側欄只剩信用卡，看起來像是沒有股利要領。
  *
  * **只是提示** —— 待繳不會自動扣款，按下去走的是跟手動記帳同一條寫入路徑。
  */
 
-import { money } from '../format';
+import { ccyAmount } from '../format';
 import type { DividendReward, DividendRewardsResponse, IncomesResponse, Liability, RecurringIncome, Snapshot } from '../types';
 import { daysLabel, daysUntil, isoDate, mmdd } from './dates';
+import { noteDate } from './dividends';
 import { liabilityNextDue, nextDue } from './recurring';
 import type { AsideDatum } from './shell';
 
-export type UpcomingKind = 'liability' | 'income' | 'reward';
+export type UpcomingKind = 'liability' | 'income' | 'reward' | 'placeholder';
 
 export interface UpcomingItem {
   key: string;
@@ -32,7 +38,7 @@ export interface UpcomingItem {
   /** 原幣金額；null = 沒有可講的金額（例如沒填月付的貸款） */
   amount: number | null;
   currency: string;
-  /** YYYY-MM-DD；待領股利沒有日期 → null */
+  /** YYYY-MM-DD；待領股利的備註沒寫日期 → null */
   date: string | null;
   /** 距今天幾天（已過為負）；沒有日期 → null */
   days: number | null;
@@ -43,7 +49,7 @@ export interface UpcomingItem {
    * 其他的負債不列）；固定收入是入帳日過了還沒確認
    */
   warn: boolean;
-  /** 「10/05 · 13 天後」「10/05 · 固定收入」「09/05 · 待確認」「待領」 */
+  /** 「10/05 · 13 天後」「10/05 · 固定收入」「09/05 · 待確認」「09/25 · 3 天後」「待領」「讀取中…」 */
   sub: string;
   liability?: Liability;
   rule?: RecurringIncome;
@@ -55,6 +61,8 @@ export interface UpcomingItem {
 export interface UpcomingLedgers {
   rewards: DividendRewardsResponse | null | undefined;
   incomes: IncomesResponse | null | undefined;
+  /** 讀取失敗的帳（資料是 null 時用來分辨「讀取中」與「讀取失敗」） */
+  failed?: { rewards?: boolean; incomes?: boolean };
 }
 
 /** 本期已繳的負債，下一期在幾天內到期才列進來（列進來就亮提醒色） */
@@ -168,38 +176,54 @@ export function upcomingItems(
   }
 
   for (const r of ledgers.rewards?.rewards ?? []) {
+    const date = noteDate(r.note);
+    const days = date ? daysUntil(date, now) : null;
     items.push({
       key: `rw-${r.id}`,
       kind: 'reward',
       name: `${r.symbol} 股利`,
       amount: r.amount,
       currency: 'TWD',
-      date: null,
-      days: null,
+      date,
+      days,
       pending: false,
       warn: false,
-      sub: '待領',
+      sub: date && days !== null ? `${mmdd(date)} · ${daysLabel(days)}` : '待領',
       reward: r,
     });
   }
 
-  return items.sort(byUrgency).slice(0, limit);
+  const placeholders: UpcomingItem[] = [];
+  const placeholder = (key: string, name: string, failed: boolean | undefined): UpcomingItem => ({
+    key,
+    kind: 'placeholder',
+    name,
+    amount: null,
+    currency: 'TWD',
+    date: null,
+    days: null,
+    pending: false,
+    warn: false,
+    sub: failed ? '讀取失敗' : '讀取中…',
+  });
+  if (!ledgers.rewards) placeholders.push(placeholder('rw-pending', '待領股息', ledgers.failed?.rewards));
+  if (!ledgers.incomes) placeholders.push(placeholder('inc-pending', '固定收入', ledgers.failed?.incomes));
+
+  // 佔位一定留位子：被擠出前 4 筆的話，缺一本帳這件事就又看不見了
+  const room = Math.max(0, limit - placeholders.length);
+  return [...items.sort(byUrgency).slice(0, room), ...placeholders];
 }
 
-/** 台幣直接顯示金額；外幣在前面加幣別，免得 USD 1,000 被看成台幣 */
-const amountIn = (currency: string, n: number | null): string =>
-  n === null ? '—' : currency && currency !== 'TWD' ? `${currency} ${money(n)}` : money(n);
-
-/** 側欄的一項。待領股利的進度條是相對最大那一筆；有日期的項目是滿格 */
+/** 側欄的一項。待領股利的進度條是相對最大那一筆；有日期的項目是滿格；佔位是空的 */
 export function upcomingAside(items: readonly UpcomingItem[]): AsideDatum[] {
   const maxReward = Math.max(1, ...items.filter((i) => i.kind === 'reward').map((i) => i.amount ?? 0));
   return items.map((i) => ({
     key: i.key,
     name: i.name,
-    amount: amountIn(i.currency, i.amount),
+    amount: ccyAmount(i.amount, i.currency),
     tone: i.warn ? 'warn' : 'default',
     barColor: i.warn ? 'var(--warn)' : i.kind === 'income' ? 'var(--accent-2)' : undefined,
-    ratio: i.kind === 'reward' ? (i.amount ?? 0) / maxReward : 1,
+    ratio: i.kind === 'placeholder' ? 0 : i.kind === 'reward' ? (i.amount ?? 0) / maxReward : 1,
     sub: i.sub,
   }));
 }

@@ -17,9 +17,10 @@ import {
   repaymentInterest,
   shortDate,
   sortRepayments,
-  withCurrency,
   yearRepaid,
 } from '../liabilities';
+import { ccySigned } from '../cashflow';
+import { liabilityDue } from '../upcoming';
 import type { Liability, Repayment, Snapshot } from '../../types';
 
 const NOW = new Date(2026, 8, 22, 12, 0, 0); // 2026-09-22 本地時間
@@ -220,8 +221,47 @@ describe('進度規則', () => {
     const c = lia({ kind: 'card', currency: 'USD', dueDay: 5, balance: 300, due: { tracked: true, dueDate: '2026-09-05', paid: true, pending: false } });
     expect(liabilityProgress(c, [rep({ date: '2026-09-12', currency: 'USD', amount: 100, principal: 100 })], NOW)).toEqual({
       ratio: 0.25,
-      label: '本期已繳 USD 100',
+      label: '本期已繳 USD 100.00',
     });
+  });
+
+  it('信用卡提前繳（本期繳款日之後才記、下一期還沒到）：還是算「本期已繳」', () => {
+    // 9/05 是本期；10/03 記了一筆 → 後端在 10/05 會把它算成 10/05 那一期
+    const c = lia({
+      kind: 'card',
+      dueDay: 5,
+      balance: 20_000,
+      due: { tracked: true, dueDate: '2026-09-05', paid: true, pending: false, lastRepaidDate: '2026-10-03' },
+    });
+    const oct4 = new Date(2026, 9, 4, 12, 0, 0);
+    expect(liabilityProgress(c, [rep({ date: '2026-10-03', amount: 5_000, principal: 5_000 })], oct4)).toEqual({
+      ratio: 0.2,
+      label: '本期已繳 5,000',
+    });
+  });
+});
+
+describe('提前繳（本期繳款日之後、下一期之前就記了還款）', () => {
+  // 後端 due_status：10/08 時本期是 9/10（已繳），最後一筆還款 10/07 —— 到 10/10 那天
+  // 後端會因為 10/07 > 9/10 而把 10/10 那一期算成已繳
+  const OCT8 = new Date(2026, 9, 8, 12, 0, 0);
+  const early = lia({
+    balance: 9_016,
+    monthlyPayment: 1_500,
+    due: { tracked: true, dueDate: '2026-09-10', paid: true, pending: false, suggested: 0, lastRepaidDate: '2026-10-07' },
+  });
+
+  it('下一次繳款日跳過已經繳了的那一期（11/10），不提醒、不預填', () => {
+    expect(dueView(early, OCT8)).toMatchObject({ date: '2026-11-10', soon: false });
+    expect(liabilityDue(early, OCT8)).toMatchObject({ date: '2026-11-10', days: 33, warn: false });
+    expect(dueKpi([early], OCT8)).toMatchObject({ amount: 0, count: 0 });
+    expect(payPreset([early], OCT8)).toBeNull();
+  });
+
+  it('對照：最後一筆還款就在本期繳款日（9/10）→ 下一期還是 10/10、兩天後提醒', () => {
+    const onTime = lia({ ...early, due: { ...early.due!, lastRepaidDate: '2026-09-10' } });
+    expect(liabilityDue(onTime, OCT8)).toMatchObject({ date: '2026-10-10', days: 2, warn: true, amount: 1_500 });
+    expect(payPreset([onTime], OCT8)).toEqual({ liabilityId: 'l1', amount: 1_500 });
   });
 });
 
@@ -270,7 +310,7 @@ describe('忽略本期', () => {
       currency: 'USD',
       due: { tracked: true, dueDate: '2026-09-10', paid: false, pending: true, suggested: 250, overduePeriods: 0 },
     });
-    expect(dueStatusText(usd, NOW)).toBe('09/10 未繳 · 應繳 USD 250');
+    expect(dueStatusText(usd, NOW)).toBe('09/10 未繳 · 應繳 USD 250.00');
   });
 });
 
@@ -289,15 +329,17 @@ describe('還款紀錄的小工具', () => {
     expect(repaymentAccount({ cashId: 'gone', cashInstitution: '' }, s)).toBe('gone');
   });
 
-  it('外幣把幣別寫在前面', () => {
-    expect(withCurrency('TWD', '1,000')).toBe('1,000');
-    expect(repaymentAmount({ amount: 1234.4, currency: 'USD' })).toBe('USD −1,234');
+  it('外幣把幣別寫在前面，兩位小數 —— 跟收支流水裡同一筆還款的寫法一樣', () => {
+    expect(repaymentAmount({ amount: 18_000, currency: 'TWD' })).toBe('−18,000');
+    expect(repaymentAmount({ amount: 1234.56, currency: 'USD' })).toBe('USD −1,234.56');
+    expect(repaymentAmount({ amount: 12.5, currency: 'USD' })).toBe('USD −12.50');
+    expect(repaymentAmount({ amount: 12.5, currency: 'USD' })).toBe(ccySigned(-12.5, 'USD'));
   });
 
   it('利息附註：有拆利息才有；外幣帶幣別', () => {
     expect(repaymentInterest({ interest: 0, currency: 'TWD' })).toBeNull();
     expect(repaymentInterest({ interest: 18, currency: 'TWD' })).toBe('18');
-    expect(repaymentInterest({ interest: 3, currency: 'JPY' })).toBe('JPY 3');
+    expect(repaymentInterest({ interest: 3, currency: 'JPY' })).toBe('JPY 3.00');
   });
 
   it('今年已還：只算今年，外幣換台幣', () => {

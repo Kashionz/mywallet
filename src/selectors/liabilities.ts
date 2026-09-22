@@ -8,7 +8,7 @@
  * `upcoming.liabilityDue()`，總覽側欄說 13 天後到期、這頁就不會說 14 天。
  */
 
-import { money, ratioPct } from '../format';
+import { ccyAmount, money, ratioPct } from '../format';
 import type { Liability, LiabilityKind, Repayment, Snapshot } from '../types';
 import { toTwd, type Rates } from './cashflow';
 import { isoDate, mmdd, shiftMonth } from './dates';
@@ -156,10 +156,17 @@ export function liabilityProgress(l: Liability, repayments: readonly Repayment[]
   const mine = repayments.filter((r) => r.liabilityId === l.id);
 
   if (l.kind === 'card') {
-    const target = liabilityNextDue(l, now);
     const day = Math.trunc(l.dueDay || 0);
-    if (!target) return { ratio: 0, label: '—' };
-    const since = periodDueDate(shiftMonth(target.slice(0, 7), -1), day);
+    if (day < 1 || day > 31) return { ratio: 0, label: '—' };
+    // 「本期」的起點照後端切（不是從下一次繳款日往回推 —— 提前繳了的話那個日期會
+    // 多跳一期，本期的還款就被切掉了）：本期沒繳 → 本期繳款日的前一期之後；
+    // 已繳 → 本期繳款日之後。沒有後端的到期資訊 → 用繳款日自己推。
+    const current = l.due?.tracked && l.due.dueDate ? l.due.dueDate : null;
+    const since = current
+      ? l.due?.pending
+        ? periodDueDate(shiftMonth(current.slice(0, 7), -1), day)
+        : current
+      : periodDueDate(shiftMonth(liabilityNextDue(l, now)!.slice(0, 7), -1), day);
     const today = isoDate(now);
     const inPeriod = mine.filter((r) => r.date > since && r.date <= today);
     const principal = inPeriod.reduce((a, r) => a + r.principal, 0);
@@ -167,7 +174,7 @@ export function liabilityProgress(l: Liability, repayments: readonly Repayment[]
     if (!(paid > 0)) return { ratio: 0, label: '本期未繳' };
     return {
       ratio: clamp01(principal / (principal + l.balance)),
-      label: `本期已繳 ${withCurrency(l.currency, money(paid))}`,
+      label: `本期已繳 ${ccyAmount(paid, l.currency)}`,
     };
   }
 
@@ -200,7 +207,7 @@ export function dueStatusText(l: Liability, now: Date): string {
   if (d.pending) {
     parts.push(`${when} 未繳`);
     if ((d.overduePeriods ?? 0) > 0) parts.push(`已過 ${d.overduePeriods} 期`);
-    if ((d.suggested ?? 0) > 0) parts.push(`應繳 ${withCurrency(l.currency, money(d.suggested))}`);
+    if ((d.suggested ?? 0) > 0) parts.push(`應繳 ${ccyAmount(d.suggested, l.currency)}`);
   } else {
     // 後端的「已繳」有兩種來源：上一期繳款日之後有還款，或按過「忽略本期」
     const prev = periodDueDate(shiftMonth(d.dueDate.slice(0, 7), -1), Math.trunc(l.dueDay || 1));
@@ -249,20 +256,19 @@ export function repaymentAccount(r: Pick<Repayment, 'cashId' | 'cashInstitution'
   return r.cashInstitution || snap?.cash.find((c) => c.id === r.cashId)?.institution || r.cashId;
 }
 
-/** 外幣把幣別寫在前面，免得 USD 1,000 被看成台幣 */
-export const withCurrency = (currency: string, text: string): string =>
-  !currency || currency === 'TWD' ? text : `${currency} ${text}`;
-
-/** 還款金額：一律寫成負數（錢出去了），中性色 */
+/**
+ * 還款金額：一律寫成負數（錢出去了），中性色。外幣兩位小數帶幣別 —— 跟收支
+ * 流水裡同一筆還款的寫法一樣（`format.ccyAmount`）。
+ */
 export const repaymentAmount = (r: Pick<Repayment, 'amount' | 'currency'>): string =>
-  withCurrency(r.currency, `−${money(r.amount)}`);
+  ccyAmount(-Math.abs(r.amount), r.currency, { signed: true });
 
 /**
  * 還款紀錄第四欄的利息附註（有拆利息才有）：金額部分，外幣帶幣別。沒有 → null。
  * 「含利息」三個字與備註由畫面自己排 —— 金額要走等寬字，備註不用。
  */
 export function repaymentInterest(r: Pick<Repayment, 'interest' | 'currency'>): string | null {
-  return r.interest > 0 ? withCurrency(r.currency, money(r.interest)) : null;
+  return r.interest > 0 ? ccyAmount(r.interest, r.currency) : null;
 }
 
 /** 今年已還（實付總額，含利息；台幣） */

@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import Switch from '../Switch';
 import CategoryBars from '../CategoryBars';
 import TargetsSplit, { targetHint } from '../TargetsSplit';
+import { MonthStepper, YearStepper } from '../Stepper';
+import { EmptyRow, ToolsHead } from '../Table';
 import type { Rebalance } from '../../../types';
 
 afterEach(cleanup);
@@ -17,6 +19,54 @@ const rebalance = (over: Partial<Rebalance> = {}): Rebalance => ({
     { key: 'cash', label: '現金', current: 500_000, currentPct: 26.38, targetPct: 30, targetValue: 568_680, drift: -68_680, driftPct: -3.62, action: 'add', amount: 68_680 },
   ],
   ...over,
+});
+
+describe('Stepper', () => {
+  it('MonthStepper：role=group「月份」，到最早／最晚那個月 disabled', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <MonthStepper month="2026-09" min="2026-07" max="2026-09" onChange={onChange}>
+        9 月
+      </MonthStepper>,
+    );
+    const group = screen.getByRole('group', { name: '月份' });
+    expect(group).toHaveTextContent('9 月');
+    expect(screen.getByRole('button', { name: '下個月' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '上個月' }));
+    expect(onChange).toHaveBeenCalledWith('2026-08');
+    rerender(
+      <MonthStepper month="2026-07" min="2026-07" max="2026-09" onChange={onChange}>
+        7 月
+      </MonthStepper>,
+    );
+    expect(screen.getByRole('button', { name: '上個月' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '下個月' })).toBeEnabled();
+  });
+
+  it('YearStepper 跟 MonthStepper 是同一個零件（同一組 class）', () => {
+    const { container } = render(<YearStepper years={['2026', '2025']} year="2026" onChange={vi.fn()} />);
+    expect(screen.getByRole('group', { name: '年份' })).toHaveClass('wb-stepper', 'wb-stepper-year');
+    expect(container.querySelectorAll('.wb-step')).toHaveLength(2);
+  });
+});
+
+describe('Table 零件', () => {
+  it('EmptyRow：一列一格、橫跨所有欄；ToolsHead 是給螢幕閱讀器的「操作」欄', () => {
+    render(
+      <div role="table" aria-label="t">
+        <div role="row">
+          <span role="columnheader">日期</span>
+          <ToolsHead />
+        </div>
+        <div role="rowgroup">
+          <EmptyRow cols={2}>讀取中…</EmptyRow>
+        </div>
+      </div>,
+    );
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['日期', '操作']);
+    expect(screen.getByRole('cell')).toHaveAttribute('aria-colspan', '2');
+    expect(screen.getByRole('cell')).toHaveTextContent('讀取中…');
+  });
 });
 
 describe('Switch', () => {

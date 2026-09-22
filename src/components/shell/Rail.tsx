@@ -59,18 +59,20 @@ export default function Rail({
         </button>
       ))}
 
-      <span className="rail-sep" aria-hidden="true" />
-
+      {/* 分隔線是為了隔開「＋」：唯讀時沒有「＋」，也就不留一條線 */}
       {onRecord && (
-        <button
-          type="button"
-          className="rail-btn record"
-          title="記一筆"
-          aria-label="記一筆"
-          onClick={onRecord}
-        >
-          <PlusGlyph />
-        </button>
+        <>
+          <span className="rail-sep" aria-hidden="true" />
+          <button
+            type="button"
+            className="rail-btn record"
+            title="記一筆"
+            aria-label="記一筆"
+            onClick={onRecord}
+          >
+            <PlusGlyph />
+          </button>
+        </>
       )}
 
       <div className="rail-foot">

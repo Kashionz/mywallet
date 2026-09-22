@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LedgerPage from '../LedgerPage';
-import { resetFlowMonth } from '../parts/flowMonth';
+import { resetFlowMonth } from '../../../state/flowMonth';
 import { NOW, designFlow, designLedgers, pageProps } from './fixtures';
 import type { IncomesResponse } from '../../../types';
 import { designData } from '../../../../e2e/fixtures/design-data';

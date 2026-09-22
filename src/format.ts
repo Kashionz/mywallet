@@ -27,6 +27,33 @@ export const stockPrice = (n: number | null | undefined, isEtf = false): string 
   return n.toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 };
 
+/**
+ * 原幣金額，全 App 同一個規則：台幣整數（`18,000`）；外幣兩位小數，前面加幣別
+ * （`USD 12.50`）—— 不寫幣別的話 12.50 會被當成台幣，四捨五入成整數又會讓同一筆
+ * 美元還款在流水寫 `USD −12.50`、在負債頁寫 `USD −13`。
+ *
+ * - `signed`：帶正負號（U+2212；外幣絕對值 < 0.005 視為 0，不帶號）。
+ * - `code: false`：不寫幣別（畫面上已經講了是哪個幣別，例如帳戶頁）。
+ */
+export function ccyAmount(
+  n: number | null | undefined,
+  currency: string | null | undefined,
+  { signed: withSign = false, code = true }: { signed?: boolean; code?: boolean } = {},
+): string {
+  if (n === null || n === undefined || Number.isNaN(n)) return '—';
+  const ccy = (currency || 'TWD').toUpperCase();
+  if (ccy === 'TWD') return withSign ? signed(n) : money(n);
+  const zero = Math.abs(n) < 0.005;
+  const body = withSign ? `${zero ? '' : n > 0 ? '+' : '−'}${money2(zero ? 0 : Math.abs(n))}` : money2(n);
+  return code ? `${ccy} ${body}` : body;
+}
+
+/**
+ * 代號是不是 ETF：`00` 開頭（跟後端 `fees.py` 的證交稅判斷同一條）。
+ * 持股列有後端算好的 `isEtf`；交易紀錄只有代號，用這個。
+ */
+export const isEtfSymbol = (symbol: string | null | undefined): boolean => /^00/.test(symbol ?? '');
+
 /** 均價：最多一位小數（1,080、236、68.5） */
 export const avgPrice = (n: number | null | undefined): string => {
   if (n === null || n === undefined || Number.isNaN(n)) return '—';

@@ -6,6 +6,7 @@ import { isoMonth } from '../../selectors/dates';
 import { rangeDef } from '../../selectors/history';
 import { holdingViews, sortHoldings, trendOf } from '../../selectors/holdings';
 import { accountBars, plTone, structureSplit, todayRows, type OvTone, type TodayRow } from '../../selectors/overview';
+import { setFlowMonth } from '../../state/flowMonth';
 import { dueLiabilities, openRepayment } from '../overview/actions';
 import StructureBar from '../overview/parts/StructureBar';
 import TrendChart from '../overview/TrendChart';
@@ -61,6 +62,8 @@ function Today(props: ScreenProps) {
         goto({ group: 'invest', sub: 'dividends' });
         return;
       case 'monthNet':
+        // 點的是「本月」淨流入：之前在流水翻到別的月的話要翻回本月
+        setFlowMonth(null);
         goto({ group: 'flow', sub: 'ledger' });
         return;
       case 'drift':

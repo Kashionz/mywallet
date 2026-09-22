@@ -1,4 +1,5 @@
 import type { MoreItem } from '../../components/wb/MoreMenu';
+import { driftWarn, ppParts } from '../../selectors/rebalance';
 import type { Rebalance } from '../../types';
 import type { PageProps } from '../types';
 
@@ -32,15 +33,11 @@ export function dividendsMenu(open: Open, canEdit: boolean, mobile: boolean): Mo
 
 /**
  * 目標配置 hero 的主數字：台股那一列的偏離（+3.6pp）。沒設目標是 null。
- * 需要調整（超出容許範圍）才上 --warn，範圍內是中性色。
+ * 需要調整（超出容許範圍）才上 --warn，範圍內是中性色。數字與顏色的規則
+ * 跟總覽的 KPI、下面的目標條同一份（`selectors/rebalance`）。
  */
 export function driftHead(r: Rebalance): { sign: string; value: string; warn: boolean } | null {
   const row = r.rows.find((x) => x.key === 'stock');
   if (!r.enabled || !row) return null;
-  const d = row.driftPct;
-  return {
-    sign: d > 0 ? '+' : d < 0 ? '−' : '',
-    value: Math.abs(d).toLocaleString('zh-TW', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-    warn: !r.balanced && row.action !== 'hold',
-  };
+  return { ...ppParts(row.driftPct), warn: driftWarn(r) };
 }

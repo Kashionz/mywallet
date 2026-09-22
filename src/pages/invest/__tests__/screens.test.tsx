@@ -16,7 +16,7 @@ import TradesPage from '../TradesPage';
 import TargetsPage from '../TargetsPage';
 import DividendsPage from '../DividendsPage';
 import InvestSheet from '../parts/InvestSheet';
-import YearStepper from '../parts/YearStepper';
+import { YearStepper } from '../../../components/wb/Stepper';
 import MobileTrades from '../../mobile/MobileTrades';
 import MobileTargets from '../../mobile/MobileTargets';
 import MobileDividends from '../../mobile/MobileDividends';

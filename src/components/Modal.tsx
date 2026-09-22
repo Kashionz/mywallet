@@ -4,6 +4,7 @@ import * as Dialog from 'radix-ui/dialog';
 import * as VisuallyHidden from 'radix-ui/visually-hidden';
 import { AnimatePresence, motion } from 'motion/react';
 import { useIsMobile } from '../hooks/useMediaQuery';
+import { useReturnFocus } from '../hooks/useReturnFocus';
 import { fadeScale, overlayFade, sheetSlide, springSoft, tweenFade } from '../motion';
 import IconButton from './IconButton';
 
@@ -30,7 +31,8 @@ interface Props {
  *
  * 用 Radix Dialog 取代手刻版本，免費拿到：
  * - Esc 關閉、點外面關閉
- * - 焦點鎖在對話框內，關閉後焦點回到原本的觸發元素
+ * - 焦點鎖在對話框內；關閉後焦點回到原本的觸發元素（`useReturnFocus` ——
+ *   對話框由狀態打開、沒有 Dialog.Trigger，Radix 自己不知道要回哪裡）
  * - 背景鎖捲動
  * - role="dialog" / aria-modal / aria-labelledby 等語意
  *
@@ -53,6 +55,7 @@ export default function Modal({
   const [open, setOpen] = useState(true);
   const isMobile = useIsMobile();
   const sheet = isMobile;
+  const returnFocus = useReturnFocus();
 
   const requestClose = useCallback(() => setOpen(false), []);
 
@@ -76,7 +79,7 @@ export default function Modal({
                 transition={tweenFade}
               />
             </Dialog.Overlay>
-            <Dialog.Content asChild forceMount>
+            <Dialog.Content asChild forceMount onCloseAutoFocus={returnFocus}>
               <motion.div
                 className={sheet ? 'modal modal--sheet' : 'modal'}
                 style={

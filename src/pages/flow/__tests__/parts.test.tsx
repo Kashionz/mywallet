@@ -17,8 +17,8 @@ import {
 } from '../actions';
 import CategoriesModal from '../parts/CategoriesModal';
 import { fixedData, ruleDetail } from '../parts/fixed';
-import { resetFlowMonth, setFlowMonth, useFlowMonth } from '../parts/flowMonth';
-import { pendingText } from '../parts/pending';
+import { resetFlowMonth, setFlowMonth, useFlowMonth } from '../../../state/flowMonth';
+import { pendingText } from '../../../hooks/ledgerStatus';
 import { NOW, designFlow, designLedgers, ledger } from './fixtures';
 import type { FixedRow } from '../../../selectors/recurring';
 

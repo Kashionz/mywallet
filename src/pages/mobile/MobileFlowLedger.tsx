@@ -15,9 +15,9 @@ import { mmdd } from '../../selectors/dates';
 import { canDelete, deleteFlowRow, editTarget } from '../flow/actions';
 import type { FlowPageProps } from '../flow/LedgerPage';
 import FlowNotices from '../flow/parts/FlowNotices';
-import { useFlowMonth } from '../flow/parts/flowMonth';
-import MonthStepper from '../flow/parts/MonthStepper';
-import { pendingText } from '../flow/parts/pending';
+import { useFlowMonth } from '../../state/flowMonth';
+import { MonthStepper } from '../../components/wb/Stepper';
+import { pendingText } from '../../hooks/ledgerStatus';
 
 /**
  * 手機 收支 › 流水：日期／項目＋「分類 · 對象」／金額。點一列展開：備註與
@@ -139,7 +139,7 @@ export default function MobileFlowLedger(props: FlowPageProps) {
 
       <div className="fl-m-foot">
         <span className="k">
-          顯示 {rows.length} / {m ? m.count : '—'} 筆
+          {m ? `顯示 ${rows.length} / ${m.count} 筆` : '—'}
         </span>
         <span className="v">{m ? signed(-m.expense) : '—'}</span>
       </div>

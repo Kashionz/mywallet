@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { designData } from '../../../e2e/fixtures/design-data';
 import { sliceHistory } from '../../../e2e/fixtures/backend-logic';
 import { groupShell, mobileHero, type ShellLedgers } from '../shell';
-import { flowRows } from '../cashflow';
+import { flowRows, monthFlow } from '../cashflow';
 import { daysLabel, daysUntil, mmdd } from '../dates';
 import { trendSeries } from '../history';
 import type { Liability, Snapshot, StockRow } from '../../types';
@@ -120,7 +120,7 @@ describe('groupShell', () => {
     ]);
   });
 
-  it('總覽：待繳排在沒有日期的待領股利前面', () => {
+  it('總覽：待繳排在沒有日期的待領股利前面；固定收入還沒讀到 → 佔位「—」', () => {
     const card = {
       id: 'l1',
       kind: 'card',
@@ -141,7 +141,45 @@ describe('groupShell', () => {
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.tone])).toEqual([
       ['信用卡', '28,457', '10/05 · 13 天後', 'warn'],
       ['2330 股利', '3,500', '待領', 'default'],
+      ['固定收入', '—', '讀取中…', 'default'],
     ]);
+  });
+
+  it('總覽：帳讀取失敗 → 佔位說「讀取失敗」；什麼都沒有 → 「近期沒有待辦」', () => {
+    const failed = groupShell('overview', snap({}), { ...NO_LEDGERS, failed: { rewards: true } }, NOW, INFO);
+    expect(failed.asides[0]!.items.map((a) => [a.name, a.amount, a.sub])).toEqual([
+      ['待領股息', '—', '讀取失敗'],
+      ['固定收入', '—', '讀取中…'],
+    ]);
+    const none = groupShell(
+      'overview',
+      snap({}),
+      {
+        ...NO_LEDGERS,
+        rewards: { rewards: [], summary: { count: 0, totalAmount: 0 } },
+        incomes: { ...designData.incomes!, rules: [] },
+      },
+      NOW,
+      INFO,
+    );
+    expect(none.asides[0]).toMatchObject({ items: [], empty: '近期沒有待辦' });
+    // 還沒有 snapshot：不說「沒有待辦」
+    expect(groupShell('overview', null, NO_LEDGERS, NOW, INFO).asides[0]!.empty).toBeUndefined();
+  });
+
+  it('投資：交易紀錄與股息的筆數是今年的（跟頁面一樣），股息兩本帳都讀到才數', () => {
+    const shell = groupShell('invest', designData.snapshot, DESIGN_LEDGERS, NOW, INFO);
+    expect(shell.meta).toBe('7 檔 · 7 筆');
+    expect(shell.counts).toMatchObject({ trades: '7', dividends: '4' });
+    // 股息那本讀不到：不拿待領的 2 筆冒充
+    expect(groupShell('invest', designData.snapshot, { ...DESIGN_LEDGERS, dividends: null }, NOW, INFO).counts.dividends).toBeUndefined();
+    // 跨年：去年的紀錄不算今年的
+    const jan1 = new Date(2027, 0, 1, 0, 10, 0);
+    const next = groupShell('invest', designData.snapshot, DESIGN_LEDGERS, jan1, INFO);
+    expect(next.meta).toBe('7 檔 · 0 筆');
+    expect(next.counts.trades).toBeUndefined();
+    // 待領跟著今年，還是 2 筆
+    expect(next.counts.dividends).toBe('2');
   });
 
   it('沒有 snapshot 時總額是 null', () => {
@@ -152,8 +190,8 @@ describe('groupShell', () => {
     const shell = groupShell('overview', designData.snapshot, DESIGN_LEDGERS, NOW, INFO);
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.tone])).toEqual([
       ['信用卡', '28,457', '10/05 · 13 天後', 'warn'],
-      ['2330 股利', '3,500', '待領', 'default'],
-      ['2412 股利', '4,000', '待領', 'default'],
+      ['2330 股利', '3,500', '09/25 · 3 天後', 'default'],
+      ['2412 股利', '4,000', '10/12 · 20 天後', 'default'],
       ['薪資', '68,000', '10/05 · 固定收入', 'default'],
     ]);
   });
@@ -181,6 +219,11 @@ describe('groupShell', () => {
     expect(shell.counts.ledger).toBeUndefined();
     expect(shell.asides[0]!.items).toEqual([]);
   });
+
+  it('收支：固定收支的列數要兩種規則都讀到才講', () => {
+    const shell = groupShell('flow', designData.snapshot, { ...DESIGN_LEDGERS, recurringExpenses: null }, NOW, INFO);
+    expect(shell.counts.recurring).toBeUndefined();
+  });
 });
 
 describe('mobileHero', () => {
@@ -206,8 +249,15 @@ describe('mobileHero', () => {
     ]);
   });
 
-  it('總覽：90 天還抓不到 → 只有今日；以總資產算時講出來', () => {
-    expect(mobileHero('overview', snap({}), NOW).kpis).toHaveLength(1);
+  it('總覽：90 天還抓不到 → 那一格留著、寫「—」（hero 不會在資料回來時長高）；以總資產算時講出來', () => {
+    expect(mobileHero('overview', snap({}), NOW).kpis.map((k) => [k.value, k.caption])).toEqual([
+      ['+5,580', '今日 +0.40%'],
+      ['—', '90 天'],
+    ]);
+    expect(mobileHero('overview', null, NOW).kpis.map((k) => [k.value, k.caption])).toEqual([
+      ['—', '今日'],
+      ['—', '90 天'],
+    ]);
     const hero = mobileHero('overview', snap({}), NOW, { trend90: { delta: -2_000, pct: -1.5, basis: 'total' } });
     expect(hero.kpis[1]).toMatchObject({ value: '−2,000', caption: '90 天 總資產 −1.50%', tone: 'down' });
   });
@@ -220,6 +270,32 @@ describe('mobileHero', () => {
       ['68,000', '收入'],
       ['41,280', '支出'],
     ]);
-    expect(mobileHero('flow', snap({}), NOW, { flow: null })).toMatchObject({ big: null, kpis: [] });
+    // 帳還沒到齊：主數字「—」，兩個 KPI 的格子照樣在
+    const pending = mobileHero('flow', snap({}), NOW, { flow: null });
+    expect(pending.big).toBeNull();
+    expect(pending.kpis.map((k) => [k.value, k.caption])).toEqual([
+      ['—', '收入'],
+      ['—', '支出'],
+    ]);
+  });
+
+  it('收支：跟著流水翻到的月份（eyebrow 與合計都是那個月）', () => {
+    const hero = mobileHero('flow', snap({}), NOW, { flow: DESIGN_FLOW, flowMonth: '2026-08' });
+    const aug = monthFlow(DESIGN_FLOW, '2026-08');
+    expect(hero.eyebrow).toBe('收支 · 2026 年 8 月');
+    expect(hero.big).toBe(aug.net);
+    expect(hero.kpis.map((k) => k.value)).toEqual([aug.income, aug.expense].map((n) => n.toLocaleString('zh-TW')));
+    expect(aug.net).not.toBe(20_220);
+  });
+
+  it('投資、資金：還沒有 snapshot 時 KPI 的格子照樣在', () => {
+    expect(mobileHero('invest', null, NOW).kpis.map((k) => [k.value, k.caption])).toEqual([
+      ['—', '未實現'],
+      ['—', '今日'],
+    ]);
+    expect(mobileHero('funds', null, NOW).kpis.map((k) => [k.value, k.caption])).toEqual([
+      ['—', '現金'],
+      ['—', '負債'],
+    ]);
   });
 });

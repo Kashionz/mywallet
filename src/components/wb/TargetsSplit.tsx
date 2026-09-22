@@ -1,4 +1,5 @@
 import { money } from '../../format';
+import { currentLabels, ppText, targetPctText } from '../../selectors/rebalance';
 import type { Rebalance, RebalanceHolding, RebalanceRow } from '../../types';
 import Badge from './Badge';
 
@@ -6,22 +7,25 @@ import Badge from './Badge';
  * 目標配置：左卡是兩條目標條（實際比重 ＋ 目標刻度線）與一句建議，右卡是
  * 再平衡建議（每一檔賣／買幾股）。總覽 › 目標偏離與投資 › 目標配置共用。
  *
- * 所有金額與比例都來自後端 `compute().rebalance`，這裡只排版。
+ * 所有金額與比例都來自後端 `compute().rebalance`，這裡只排版；偏離與比重怎麼寫
+ * 在 `selectors/rebalance`（跟總覽 KPI、投資 hero 同一份）。
  */
-
-const pctText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
-const ppText = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}pp`;
 
 const colorOf = (row: RebalanceRow) => (row.key === 'stock' ? 'var(--accent)' : 'var(--accent-2)');
 
 interface BarProps {
   row: RebalanceRow;
+  /**
+   * 現值比重的文字（「73.7%」）。由呼叫端用 `currentLabels(rows)` 一次算兩列，
+   * 台股與現金才會加起來剛好 100%。
+   */
+  current: string;
   /** 'lg'：桌機（13px 條、下方現值／目標）；'sm'：手機（12px 條、只有偏離） */
   size?: 'lg' | 'sm';
 }
 
 /** 一條目標條：名稱 ＋ 「73.6% → 70%」、實際比重條 ＋ 目標刻度線、下方偏離 */
-export function TargetBar({ row, size = 'lg' }: BarProps) {
+export function TargetBar({ row, current, size = 'lg' }: BarProps) {
   const over = row.action === 'reduce';
   const under = row.action === 'add';
   // 台股超配是「賣出」；現金超配是把現金「投入台股」—— 現金沒有賣出這回事
@@ -36,7 +40,7 @@ export function TargetBar({ row, size = 'lg' }: BarProps) {
       <div className="top">
         <span className="n">{row.label}</span>
         <span className="p num">
-          {pctText(row.currentPct)} <span className="t">→ {pctText(row.targetPct)}</span>
+          {current} <span className="t">→ {targetPctText(row.targetPct)}</span>
         </span>
       </div>
       <div className="bar">
@@ -65,7 +69,7 @@ function hintParts(r: Rebalance): HintPart[] {
   const reduce = r.rows.find((x) => x.action === 'reduce');
   const goal = goalText(r);
   if (!reduce || r.balanced) return [`兩類都在目標 ±${r.band}pp 以內，不需要調整。`];
-  const pp = `${Math.abs(reduce.driftPct).toFixed(1)}pp`;
+  const pp = ppText(reduce.driftPct, false);
   const amt = { b: money(Math.abs(reduce.amount)), num: true };
   return reduce.key === 'stock'
     ? ['台股超配 ', { b: pp }, '。賣出約 ', amt, ` 台股轉入現金即可回到 ${goal}。`]
@@ -165,6 +169,7 @@ interface Props {
 
 /** 桌機：左 7 右 5 兩張卡 */
 export default function TargetsSplit({ rebalance, title, onEditTargets, showStatus = true }: Props) {
+  const labels = currentLabels(rebalance.rows);
   if (!rebalance.enabled) {
     return (
       <section className="wb-card tg-empty">
@@ -197,7 +202,7 @@ export default function TargetsSplit({ rebalance, title, onEditTargets, showStat
             ))}
         </div>
         {rebalance.rows.map((row) => (
-          <TargetBar key={row.key} row={row} />
+          <TargetBar key={row.key} row={row} current={labels[row.key]} />
         ))}
         <TargetHint rebalance={rebalance} />
       </section>

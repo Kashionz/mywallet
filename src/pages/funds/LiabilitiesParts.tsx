@@ -1,6 +1,6 @@
 import { api } from '../../api';
 import type { MoreItem } from '../../components/wb/MoreMenu';
-import { money } from '../../format';
+import { ccyAmount, money } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import {
   KIND_LABEL,
@@ -11,7 +11,6 @@ import {
   presetFor,
   repaymentAmount,
   repaymentInterest,
-  withCurrency,
 } from '../../selectors/liabilities';
 import type { Liability, LiabilityKind, Repayment, RepaymentsResponse } from '../../types';
 import type { PageProps } from '../types';
@@ -178,7 +177,7 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
   const canAck = Boolean(ackPayload(l));
   const rows: { k: string; v: string; num?: boolean; wide?: boolean }[] = [
     { k: '年利率', v: l.rate > 0 ? `${l.rate}%` : '—', num: true },
-    { k: '月付', v: l.monthlyPayment > 0 ? withCurrency(l.currency, money(l.monthlyPayment)) : '—', num: true },
+    { k: '月付', v: l.monthlyPayment > 0 ? ccyAmount(l.monthlyPayment, l.currency) : '—', num: true },
     { k: '剩餘期數', v: l.termMonths > 0 ? `${l.termMonths} 期` : '—', num: true },
     { k: '繳款日', v: l.dueDay > 0 ? `每月 ${l.dueDay} 日` : '不追蹤', num: l.dueDay > 0 },
     { k: '扣款帳戶', v: l.cashId ? (cash?.institution ?? l.cashId) : '每次自己選' },

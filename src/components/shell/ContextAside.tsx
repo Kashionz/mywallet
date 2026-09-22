@@ -20,14 +20,17 @@ export interface AsideItem extends AsideDatum {
 interface Props {
   title: string;
   items: readonly AsideItem[];
+  /** 清單是空的時候那一行字（「近期沒有待辦」）；省略 = 空的就什麼都不放 */
+  empty?: string;
 }
 
-export default function ContextAside({ title, items }: Props) {
+export default function ContextAside({ title, items, empty }: Props) {
   if (!title) return null;
   return (
     <section className="wb-aside" aria-label={title}>
       <h3 className="wb-aside-title">{title}</h3>
       <div className="wb-aside-list">
+        {items.length === 0 && empty && <p className="wb-aside-empty">{empty}</p>}
         {items.map((it) => {
           const body = (
             <>

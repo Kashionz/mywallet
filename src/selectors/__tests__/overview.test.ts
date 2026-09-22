@@ -10,13 +10,13 @@ import {
   driftKpi,
   overviewKpis,
   plTone,
-  ppText,
   rangeKpi,
   structureSplit,
   todayRows,
   topMover,
   type HeroKpi,
 } from '../overview';
+import { ppText } from '../rebalance';
 import { upcomingItems } from '../upcoming';
 import type { CashRow, Rebalance, Snapshot, StockRow } from '../../types';
 

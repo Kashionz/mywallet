@@ -205,6 +205,17 @@ describe('liabilityNextDue', () => {
     expect(liabilityNextDue(l, '2026-09-22')).toBe('2026-10-10');
     expect(liabilityNextDue(l, '2026-09-05')).toBe('2026-09-10');
   });
+
+  it('提前繳：本期（9/10）之後才記的還款（10/07）算下一期的 → 再往下一期（11/10）', () => {
+    const due = { tracked: true, dueDate: '2026-09-10', paid: true, pending: false };
+    expect(liabilityNextDue(lia({ due: { ...due, lastRepaidDate: '2026-10-07' } }), '2026-10-08')).toBe('2026-11-10');
+    // 對照：最後一筆就是本期那一天 → 下一期照常是 10/10
+    expect(liabilityNextDue(lia({ due: { ...due, lastRepaidDate: '2026-09-10' } }), '2026-10-08')).toBe('2026-10-10');
+    // 本期還沒繳（pending）時不看最後還款日
+    expect(
+      liabilityNextDue(lia({ due: { ...due, paid: false, pending: true, lastRepaidDate: '2026-08-01' } }), '2026-09-22'),
+    ).toBe('2026-09-10');
+  });
 });
 
 describe('liabilityRows', () => {

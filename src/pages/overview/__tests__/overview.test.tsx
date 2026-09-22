@@ -169,6 +169,32 @@ describe('走勢區間', () => {
     expect(result.current.seriesRange).toBe('ALL');
   });
 
+  it('抓過的區間跨掛載保留：切子分頁（重新掛載）時直接用、不重抓，也不先閃回 90 天', async () => {
+    const first = renderHook(() =>
+      useTrend({ historyRevision: 'r', history90, trend90: seriesOf('90D'), enabled: true }),
+    );
+    act(() => setTrendRange('1Y'));
+    await waitFor(() => expect(first.result.current.seriesRange).toBe('1Y'));
+    first.unmount();
+    expect(api.history).toHaveBeenCalledTimes(1);
+
+    // 重新掛載（總覽換子分頁）：第一個 render 就是 1 年那段
+    const second = renderHook(() =>
+      useTrend({ historyRevision: 'r', history90, trend90: seriesOf('90D'), enabled: true }),
+    );
+    expect(second.result.current.seriesRange).toBe('1Y');
+    expect(second.result.current.series?.delta).toBe(296_643);
+    expect(api.history).toHaveBeenCalledTimes(1);
+
+    // 報價更新（revision 換了）才重抓；新的回來之前先畫舊的那段 1 年
+    second.unmount();
+    const third = renderHook(() =>
+      useTrend({ historyRevision: 'r2', history90, trend90: seriesOf('90D'), enabled: true }),
+    );
+    expect(third.result.current.seriesRange).toBe('1Y');
+    await waitFor(() => expect(api.history).toHaveBeenCalledTimes(2));
+  });
+
   it('沒有 snapshot 時不抓', () => {
     act(() => setTrendRange('ALL'));
     renderHook(() => useTrend({ historyRevision: 'r', history90, trend90: null, enabled: false }));
@@ -409,9 +435,18 @@ describe('總覽（桌機）', () => {
     expect(container.querySelector('.ov-flow-foot .v.down')).toBeNull();
   });
 
-  it('現金流：收支帳還沒回來 → 「—」', () => {
+  it('現金流：收支帳還沒回來 → 「—」，分類佔比說「讀取中…」', () => {
     render(<OverviewScreen {...screenProps({ sub: 'cashflow', flow: null })} />);
     expect(screen.getByRole('region', { name: '本月現金流' })).toHaveTextContent('淨流入—');
+    expect(screen.getByRole('region', { name: '分類佔比' })).toHaveTextContent('讀取中…');
+  });
+
+  it('現金流：有一本收支帳讀取失敗 → 說讀取失敗與原因，不是一直「讀取中」', () => {
+    const ledgers = { ...LEDGERS, expenses: { ...ledger(null), error: '後端爆了' } };
+    render(<OverviewScreen {...screenProps({ sub: 'cashflow', flow: null, ledgers })} />);
+    const cats = screen.getByRole('region', { name: '分類佔比' });
+    expect(cats).toHaveTextContent('讀取失敗：後端爆了');
+    expect(cats).not.toHaveTextContent('讀取中');
   });
 });
 
