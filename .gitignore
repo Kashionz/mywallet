@@ -28,6 +28,8 @@ backend/data/dividends.jsonl
 backend/data/dividend_rewards.jsonl
 backend/data/expenses.jsonl
 backend/data/expense_categories.json
+backend/data/income_occurrences.jsonl
+backend/data/recurring_incomes.json
 backend/data/ai_analyses.json
 backend/data/cloud_meta.json
 backend/data/*.jsonl.tmp
