@@ -198,8 +198,8 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses, rec
             const stateLabel = item.state === 'overdue' ? '逾期' : item.state === 'due' ? '今日到期' : '本月待確認';
             return <article className={`income-due-card ${item.state}`} key={`${item.recurringIncomeId}-${item.period}`}>
               <div className="income-due-main">
-                <span className={`cashflow-state ${item.state}`}>{stateLabel}</span>
-                <div><h4>{rule.name}</h4><span>{rule.category} · 預定 {item.dueDate}</span></div>
+                <div className="income-due-title"><h4>{rule.name}</h4><span className={`cashflow-state ${item.state}`}>{stateLabel}</span></div>
+                <span>{rule.category} · 預定 {item.dueDate}</span>
               </div>
               <strong className="cashflow-amount income">＋{rule.currency} {money2(rule.expectedAmount)}</strong>
               {canEdit && <div className="income-actions">
@@ -217,8 +217,8 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses, rec
             const stateLabel = item.state === 'overdue' ? '逾期' : item.state === 'due' ? '今日到期' : '本月待確認';
             return <article className={`income-due-card ${item.state}`} key={`${item.recurringExpenseId}-${item.period}`}>
               <div className="income-due-main">
-                <span className={`cashflow-state ${item.state}`}>{stateLabel}</span>
-                <div><h4>{rule.name}</h4><span>{rule.category} · 預定 {item.dueDate}{rule.merchant ? ` · ${rule.merchant}` : ''}</span></div>
+                <div className="income-due-title"><h4>{rule.name}</h4><span className={`cashflow-state ${item.state}`}>{stateLabel}</span></div>
+                <span>{rule.category} · 預定 {item.dueDate}{rule.merchant ? ` · ${rule.merchant}` : ''}</span>
               </div>
               <strong className="cashflow-amount expense">－{rule.currency} {money2(rule.expectedAmount)}</strong>
               {canEdit && <div className="income-actions">
