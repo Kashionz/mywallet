@@ -247,25 +247,21 @@ export default function IncomesPage({ canEdit, open, ask, incomes, expenses, rec
           </summary>
           <div className="income-rule-list">
           {recurringMode === 'income' ? rules.map((rule) => <article className="income-rule-row" key={rule.id} data-inactive={!rule.active || undefined}>
-            <div className="income-rule-identity"><span className="income-rule-icon" aria-hidden="true">↗</span><div><strong>{rule.name}</strong><span>{rule.category} · 每月 {rule.dayOfMonth} 日</span></div></div>
+            <div className="income-rule-identity"><div><strong>{rule.name}</strong><span><span className={`income-rule-status ${rule.active ? 'active' : 'inactive'}`}>{rule.active ? '啟用中' : '已停用'}</span><span aria-hidden="true"> · </span>{rule.category} · 每月 {rule.dayOfMonth} 日</span></div></div>
             <strong className="income-rule-amount">{rule.currency} {money2(rule.expectedAmount)}</strong>
-            <div className="income-rule-controls"><span className={`cashflow-state ${rule.active ? 'active' : 'inactive'}`}>{rule.active ? '啟用中' : '已停用'}</span>
-              {canEdit && rule.active && <><button className="btn ghost" onClick={() => open({ kind: 'incomeRule', row: rule })}>編輯</button><button className="btn ghost" onClick={() => ask('停用固定收入', `停用「${rule.name}」後不再產生未來待確認項目，歷史流水會保留。`, async () => {
+            {canEdit && rule.active && <div className="income-rule-controls"><button className="btn ghost" onClick={() => open({ kind: 'incomeRule', row: rule })}>編輯</button><button className="btn ghost" onClick={() => ask('停用固定收入', `停用「${rule.name}」後不再產生未來待確認項目，歷史流水會保留。`, async () => {
                 await api.archiveRecurringIncome(rule.id);
                 incomes.setNotice('已停用固定收入。');
                 await incomes.reload();
-              })}>停用</button></>}
-            </div>
+              })}>停用</button></div>}
           </article>) : expenseRules.map((rule) => <article className="income-rule-row" key={rule.id} data-inactive={!rule.active || undefined}>
-            <div className="income-rule-identity"><span className="income-rule-icon expense" aria-hidden="true">↘</span><div><strong>{rule.name}</strong><span>{rule.category} · 每月 {rule.dayOfMonth} 日{rule.merchant ? ` · ${rule.merchant}` : ''}</span></div></div>
+            <div className="income-rule-identity"><div><strong>{rule.name}</strong><span><span className={`income-rule-status ${rule.active ? 'active' : 'inactive'}`}>{rule.active ? '啟用中' : '已停用'}</span><span aria-hidden="true"> · </span>{rule.category} · 每月 {rule.dayOfMonth} 日{rule.merchant ? ` · ${rule.merchant}` : ''}</span></div></div>
             <strong className="income-rule-amount">{rule.currency} {money2(rule.expectedAmount)}</strong>
-            <div className="income-rule-controls"><span className={`cashflow-state ${rule.active ? 'active' : 'inactive'}`}>{rule.active ? '啟用中' : '已停用'}</span>
-              {canEdit && rule.active && <><button className="btn ghost" onClick={() => open({ kind: 'expenseRule', row: rule })}>編輯</button><button className="btn ghost" onClick={() => ask('停用固定支出', `停用「${rule.name}」後不再產生未來待確認項目，歷史流水會保留。`, async () => {
+            {canEdit && rule.active && <div className="income-rule-controls"><button className="btn ghost" onClick={() => open({ kind: 'expenseRule', row: rule })}>編輯</button><button className="btn ghost" onClick={() => ask('停用固定支出', `停用「${rule.name}」後不再產生未來待確認項目，歷史流水會保留。`, async () => {
                 await api.archiveRecurringExpense(rule.id);
                 recurringExpenses.setNotice('已停用固定支出。');
                 await recurringExpenses.reload();
-              })}>停用</button></>}
-            </div>
+              })}>停用</button></div>}
           </article>)}
           </div>
         </details> : <div className="cashflow-rule-empty">

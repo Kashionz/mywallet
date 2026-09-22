@@ -114,5 +114,8 @@ describe('IncomesPage', () => {
     await user.click(screen.getByText('管理規則'));
     expect(details).toHaveAttribute('open');
     expect(screen.getByRole('button', { name: '停用' })).toBeInTheDocument();
+    const ruleRow = screen.getAllByText('每月薪資').find((node) => node.closest('.income-rule-row'))?.closest('.income-rule-row');
+    expect(ruleRow).toHaveTextContent('啟用中 · 薪資 · 每月 5 日');
+    expect(ruleRow?.querySelector('.income-rule-icon')).not.toBeInTheDocument();
   });
 });
