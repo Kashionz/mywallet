@@ -59,6 +59,7 @@ SNAPSHOT = {
     "fees": {"discount": 0.35, "minFee": 20},
     "connection": {"activeProvider": "fubon"},
     "refreshSeconds": 15,
+    "sparklines": {"2330": [1070.0, 1080.0, 1085.0]},
     "totals": {"total": 1234567.0},
     # compute() 還會產出一堆別的欄位，這些都不該被推上去
     "rebalance": {"enabled": False},
@@ -160,9 +161,13 @@ class OfferTest(unittest.TestCase):
         self.assertIn("2330", quotes)
         self.assertNotIn("009816", quotes)
 
-    def test_envelope_carries_exactly_the_four_blocks(self) -> None:
+    def test_envelope_carries_exactly_the_snapshot_layer_blocks(self) -> None:
         env = self.payload()["state"]["envelope"]
-        self.assertEqual(set(env), {"fx", "fees", "connection", "refreshSeconds"})
+        self.assertEqual(
+            set(env), {"fx", "fees", "connection", "refreshSeconds", "sparklines"}
+        )
+        # 走勢點只有本機記得住（price_history.py），雲端靠這裡拿到
+        self.assertEqual(env["sparklines"], {"2330": [1070.0, 1080.0, 1085.0]})
         # compute() 的產出不該混進來 —— 雲端會自己算
         self.assertNotIn("rebalance", env)
         self.assertNotIn("totals", env)

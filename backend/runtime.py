@@ -42,6 +42,7 @@ import history
 import liabilities
 import liability_logic
 import portfolio
+import price_history
 import settings
 from cloud_agent import AGENT, META_PATH
 from market_data import MarketDataHub
@@ -492,9 +493,16 @@ def snapshot() -> dict[str, Any]:
         except (TypeError, ValueError):
             result["version"] = 1
 
+    history_row = history.record(result)
+
+    # 個股迷你走勢圖（最近 7 個交易日收盤）。跟待繳一樣掛在 snapshot 層而不是
+    # compute() 裡：price_history 是本機專屬模組，雲端容器沒有它。雲端那邊靠
+    # agent 把這個鍵放進 envelope 原樣搬過去（cloud_agent.ENVELOPE_KEYS）。
+    result["sparklines"] = price_history.sparklines(result)
+
     # 推送搭這裡的便車，一次都不會多打券商。offer() 只把最新結果放進單槽暫存，
     # 實際送出在背景執行緒 —— 雲端慢不能拖慢使用者按下的這一次重新整理。
-    AGENT.offer(result, history.record(result))
+    AGENT.offer(result, history_row)
     return result
 
 

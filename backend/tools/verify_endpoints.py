@@ -91,6 +91,7 @@ import incomes  # noqa: E402
 import recurring_expenses  # noqa: E402
 import liabilities  # noqa: E402
 import portfolio  # noqa: E402
+import price_history  # noqa: E402
 import trades  # noqa: E402
 
 # 匯率釘死，不打外部 API。
@@ -109,6 +110,7 @@ fx.get_rates = lambda *a, **kw: {  # type: ignore[assignment]
 portfolio.DATA_PATH = SANDBOX / "portfolio.json"
 portfolio.BACKUP_DIR = SANDBOX / "backups"
 history.DATA_PATH = SANDBOX / "history.jsonl"
+price_history.DATA_PATH = SANDBOX / "price_history.json"
 trades.DATA_PATH = SANDBOX / "trades.jsonl"
 liabilities.DATA_PATH = SANDBOX / "repayments.jsonl"
 fx_transfers.DATA_PATH = SANDBOX / "fx_transfers.jsonl"
@@ -155,6 +157,7 @@ _sandbox_ok = (
     and settings.CONFIG_PATH.resolve() == (SANDBOX / "config.ini")
     and _data_path == (SANDBOX / "portfolio.json").resolve()
     and str(_data_path).startswith(str(SANDBOX))
+    and Path(price_history.DATA_PATH).resolve() == (SANDBOX / "price_history.json").resolve()
 )
 if not _sandbox_ok:
     raise SystemExit(
@@ -218,6 +221,8 @@ snap = get("/api/snapshot").json()
 check("GET /api/snapshot 有 totals", "totals" in snap)
 check("GET /api/snapshot 有 capabilities", snap["capabilities"]["brokerActions"] is True)
 check("GET /api/snapshot 現金入帳", snap["totals"]["cashTwd"] == 100000.0)
+# 沒有行情來源 → 不記錄、沒有線，但鍵一定在（前端缺值 = 不畫線）
+check("GET /api/snapshot 有 sparklines", snap.get("sparklines") == {}, str(snap.get("sparklines")))
 check("POST /api/refresh", "totals" in post("/api/refresh").json())
 
 # ── 持股 CRUD（try/finally：中途失敗也要刪掉測試持股）──────────────────

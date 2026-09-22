@@ -239,6 +239,26 @@ class SnapshotShapeTest(unittest.TestCase):
         self.login()
         self.assertEqual(self.client.get("/api/snapshot").json()["somethingNew"], {"a": 1})
 
+    def test_sparklines_ride_the_envelope(self) -> None:
+        """個股 7 日走勢點只有本機記得住（price_history.py），跟著 envelope 搬。"""
+        lines = {"2330": [1070.0, 1080.0, 1085.0]}
+        self.client.post(
+            "/api/agent/state",
+            headers=AUTH,
+            json={
+                "quotes": QUOTES,
+                "envelope": {**ENVELOPE, "sparklines": lines},
+                "ts": "2026-08-02T13:30:00+08:00",
+            },
+        )
+        self.login()
+        self.assertEqual(self.client.get("/api/snapshot").json()["sparklines"], lines)
+
+    def test_sparklines_default_to_empty_for_an_old_agent(self) -> None:
+        """舊版本機不推 sparklines —— 形狀仍完整，空的就是「不畫線」。"""
+        self.login()
+        self.assertEqual(self.client.get("/api/snapshot").json()["sparklines"], {})
+
     def test_brokers_uses_the_shared_module(self) -> None:
         self.login()
         rows = self.client.get("/api/brokers").json()["suggestions"]
@@ -260,6 +280,7 @@ class SnapshotShapeTest(unittest.TestCase):
         self.assertEqual(body["freshness"]["basis"], "cost")
         self.assertEqual(body["freshness"]["agent"], "offline")
         self.assertIn("fx", body)
+        self.assertEqual(body["sparklines"], {})
         self.assertGreater(body["totals"]["stockCostValue"], 0)
 
 

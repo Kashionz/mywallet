@@ -78,7 +78,11 @@ PULL_EVERY_N_CYCLES = 1
 #
 # 逐欄挑會漏 —— 下次這裡多疊一個 key 時，症狀是遠端某個畫面空白，而且沒有
 # 任何測試會擋。整包搬讓「本機疊什麼、雲端就有什麼」變成結構保證。
-ENVELOPE_KEYS = ("fx", "fees", "connection", "refreshSeconds")
+#
+# `sparklines`（個股 7 日走勢點，price_history.py）只有本機記得住 —— 雲端沒有
+# 那份每日收盤檔，所以跟著 envelope 搬。純顯示用：舊雲端映像也會原樣疊回去，
+# 少了只是遠端沒有那條線，不會掉資料，所以不動 REQUIRED_CLOUD_SCHEMA。
+ENVELOPE_KEYS = ("fx", "fees", "connection", "refreshSeconds", "sparklines")
 
 # 雲端樂觀鎖 version 的本機 sidecar。尊重 MYWALLET_DATA_DIR。
 META_PATH = portfolio.resolve_data_dir() / "cloud_meta.json"
@@ -159,7 +163,7 @@ class CloudAgent:
         """由 `_snapshot()` 呼叫。**必須是非阻塞的** —— 使用者按重新整理不該等雲端。
 
         **只推行情，不推持倉。** `quotes` 來自有即時價的檔；`envelope` 是
-        fx / fees / connection / refreshSeconds。stock / lot / cash 一律不進
+        fx / fees / connection / refreshSeconds / sparklines。stock / lot / cash 一律不進
         payload —— 持倉 SoT 在雲端，本機只 pull。
 
         `history_row` 直接用 `history.record()` 實際寫進 jsonl 的那一列，

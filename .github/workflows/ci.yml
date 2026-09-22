@@ -86,7 +86,7 @@ jobs:
             test_portfolio test_trades test_trade_logic \
             test_cloud_agent test_cloud_proxy \
             test_liability_logic test_liabilities \
-            test_dividend_logic test_fx_transfers
+            test_dividend_logic test_fx_transfers test_price_history
       # 單元測試直接呼叫 handler 函式，繞過了路由註冊與序列化 ——「拆 router
       # 之後某個端點沒掛上」只有真的發 HTTP 才抓得到。沙盒設定，不連券商。
       - name: 端點冒煙測試
