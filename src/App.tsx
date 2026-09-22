@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, AuthError, ConflictError } from './api';
 import type { Snapshot } from './types';
 import { isoStamp } from './format';
@@ -20,34 +20,21 @@ import { flowReady, flowRows } from './selectors/cashflow';
 import { trendSeries } from './selectors/history';
 import { DEFAULT_HOLD_SORT, nextSort, type HoldSort, type HoldSortKey } from './selectors/holdings';
 import { useBrokerInfo } from './brokers';
-import { accountsMenu, holdingsMenu, syncItem } from './pages/pageActions';
+import { GroupScreen, groupMenu } from './pages/routes';
 import NoticeToast from './components/shell/NoticeToast';
 import Rail, { type ConnState } from './components/shell/Rail';
 import SubNav from './components/shell/SubNav';
 import MobileHero from './components/shell/MobileHero';
 import MobileTabBar from './components/shell/MobileTabBar';
 import AnimatedNumber from './components/AnimatedNumber';
-import HistoryChart from './components/HistoryChart';
 import ModalHost from './components/ModalHost';
 import PageTransition from './components/PageTransition';
 import { useIsMobile } from './hooks/useMediaQuery';
-import { useLedger, type Ledger } from './hooks/useLedger';
+import { useLedger } from './hooks/useLedger';
 import { useHistory } from './hooks/useHistory';
 import { clearAuthToken, getAuthToken, parseAuthCallbackUrl, setAuthToken, takeOAuthState } from './authToken';
 import { isCloudShell } from './cloudShell';
-import OverviewPage from './pages/OverviewPage';
-import type { PageProps, Pending } from './pages/types';
-
-const AiInsightsPanel = lazy(() => import('./components/AiInsightsPanel'));
-const AccountsPage = lazy(() => import('./pages/funds/AccountsPage'));
-const HoldingsPage = lazy(() => import('./pages/invest/HoldingsPage'));
-const MobileAccounts = lazy(() => import('./pages/mobile/MobileAccounts'));
-const MobileHoldings = lazy(() => import('./pages/mobile/MobileHoldings'));
-const IncomesPage = lazy(() => import('./pages/IncomesPage'));
-const LiabilitiesPage = lazy(() => import('./pages/LiabilitiesPage'));
-const StocksPage = lazy(() => import('./pages/StocksPage'));
-const TargetsPage = lazy(() => import('./pages/TargetsPage'));
-const TradesPage = lazy(() => import('./pages/TradesPage'));
+import type { Ledgers, PageProps, Pending, ScreenProps } from './pages/types';
 
 /**
  * 外殼：snapshot 的取得與輪詢、兩層導覽、橫幅、子分頁切換、modal 掛載。
@@ -155,7 +142,7 @@ export default function App() {
     return flowReady(books) ? flowRows(books, fxRates) : null;
   }, [expenses.data, incomes.data, recurringExpenses.data, repayments.data, fxRates]);
 
-  const ledgers: Record<LedgerId, Ledger<unknown>> = {
+  const ledgers: Ledgers = {
     trades,
     expenses,
     incomes,
@@ -465,101 +452,33 @@ export default function App() {
     </>
   );
 
-  const pending = (label: string) => (
-    <div className="empty" role="status">
-      {label}畫面重構中，下一個階段完成。
-    </div>
-  );
-
-  const renderPage = (): ReactNode => {
-    switch (viewKey(shown)) {
-      case 'overview/all':
-      case 'overview/today':
-      case 'overview/structure':
-        return (
-          <OverviewPage
-            {...pageProps}
-            historyRevision={historyRevision}
-            mode={donutMode}
-            onMode={setDonutMode}
-          />
-        );
-      case 'overview/trend':
-        return <HistoryChart revision={historyRevision} />;
-      case 'overview/holdings':
-        return <StocksPage {...pageProps} dividends={dividends} rewards={rewards} section="holdings" />;
-      case 'invest/holdings':
-        return isMobile ? (
-          <MobileHoldings {...pageProps} sort={holdSort} />
-        ) : (
-          <HoldingsPage {...pageProps} sort={holdSort} onSort={onHoldSort} />
-        );
-      case 'overview/drift':
-      case 'invest/targets':
-        return <TargetsPage {...pageProps} />;
-      case 'overview/cashflow':
-        return pending('現金流');
-      case 'overview/ai':
-        return snap ? <AiInsightsPanel snap={snap} /> : null;
-      case 'invest/trades':
-        return <TradesPage {...pageProps} trades={trades} />;
-      case 'invest/dividends':
-        return <StocksPage {...pageProps} dividends={dividends} rewards={rewards} section="dividends" />;
-      case 'funds/accounts':
-        return isMobile ? (
-          <MobileAccounts
-            {...pageProps}
-            cashId={selectedCashId}
-            onSelect={setCashId}
-            trades={trades}
-            dividends={dividends}
-            repayments={repayments}
-            fx={fx}
-          />
-        ) : (
-          <AccountsPage
-            {...pageProps}
-            cashId={selectedCashId}
-            trades={trades}
-            dividends={dividends}
-            repayments={repayments}
-            fx={fx}
-          />
-        );
-      case 'funds/liabilities':
-        return (
-          <LiabilitiesPage {...pageProps} repayments={repayments} reloadSnapshot={pull} onError={setError} />
-        );
-      case 'flow/ledger':
-        return (
-          <IncomesPage
-            {...pageProps}
-            incomes={incomes}
-            expenses={expenses}
-            recurringExpenses={recurringExpenses}
-            section="ledger"
-          />
-        );
-      case 'flow/recurring':
-        return (
-          <IncomesPage
-            {...pageProps}
-            incomes={incomes}
-            expenses={expenses}
-            recurringExpenses={recurringExpenses}
-            section="recurring"
-          />
-        );
-      case 'flow/categories':
-        return pending('分類');
-      default:
-        return null;
-    }
+  // 子分頁要的整包：PageProps ＋ App 持有、跨子分頁要記得住的狀態
+  const screenProps: ScreenProps = {
+    ...pageProps,
+    sub: shown.sub,
+    isMobile,
+    ledgers,
+    flow,
+    historyRevision,
+    history90,
+    trend90,
+    holdSort,
+    onHoldSort,
+    cashId: selectedCashId,
+    onCashId: setCashId,
+    donutMode,
+    onDonutMode: setDonutMode,
+    reloadSnapshot: pull,
+    onError: setError,
+    notify,
+    openSettings,
   };
 
   const page = (
     <PageTransition routeKey={viewKey(shown)}>
-      <Suspense fallback={<div className="empty">載入分頁中…</div>}>{renderPage()}</Suspense>
+      <Suspense fallback={<div className="empty">載入分頁中…</div>}>
+        <GroupScreen group={shown.group} {...screenProps} />
+      </Suspense>
     </PageTransition>
   );
 
@@ -588,14 +507,7 @@ export default function App() {
 
   const mobileHeroData = mobileHero(shown.group, snap, now, { trend90, flow });
   // 手機沒有 hero 右上的動作鈕列，設計稿沒畫的既有入口收在 ⋯
-  const selectedAccount = snap?.cash.find((c) => c.id === selectedCashId) ?? null;
-  const sync = syncItem(pageProps);
-  const mobileMore =
-    viewKey(shown) === 'invest/holdings'
-      ? holdingsMenu(pageProps, sync ? [sync] : [])
-      : viewKey(shown) === 'funds/accounts'
-        ? accountsMenu(pageProps, selectedAccount)
-        : [];
+  const mobileMore = groupMenu(shown.group, screenProps);
   const mobileShell = (
     <div className="m-app">
       <MobileHero
