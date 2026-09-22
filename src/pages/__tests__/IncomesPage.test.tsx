@@ -100,4 +100,17 @@ describe('IncomesPage', () => {
     expect(screen.getByRole('button', { name: '確認支付' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '＋ 新增固定支出' })).toBeInTheDocument();
   });
+
+  it('keeps rule management collapsed until requested', async () => {
+    const user = userEvent.setup();
+    render(<IncomesPage {...props} incomes={ledger} expenses={expenseLedger} recurringExpenses={recurringExpenseLedger} />);
+
+    const details = screen.getByRole('heading', { name: '收入來源' }).closest('details');
+    expect(details).not.toHaveAttribute('open');
+    expect(screen.getByText('1 個規則 · 修改只影響未來月份')).toBeInTheDocument();
+
+    await user.click(screen.getByText('管理規則'));
+    expect(details).toHaveAttribute('open');
+    expect(screen.getByRole('button', { name: '停用' })).toBeInTheDocument();
+  });
 });

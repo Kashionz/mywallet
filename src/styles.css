@@ -5121,8 +5121,113 @@ select:focus {
 }
 
 .cashflow-rule-section {
-  margin-top: 20px;
+  margin-top: 14px;
   border-top: 1px solid var(--stroke);
+}
+
+.cashflow-rule-disclosure > summary {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 7px 4px;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.cashflow-rule-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cashflow-rule-disclosure > summary:focus-visible {
+  border-radius: var(--r-sm);
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, white);
+  outline-offset: 2px;
+}
+
+.cashflow-rule-summary-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.cashflow-rule-summary-copy strong {
+  font-size: 13px;
+  font-weight: 680;
+}
+
+.cashflow-rule-summary-copy small,
+.cashflow-rule-empty small {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cashflow-rule-summary-action {
+  display: inline-flex;
+  flex: none;
+  min-height: 32px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.cashflow-rule-summary-action > span {
+  font-size: 15px;
+  line-height: 1;
+  transition: transform 150ms ease;
+}
+
+.cashflow-rule-disclosure[open] .cashflow-rule-summary-action > span {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cashflow-rule-summary-action > span {
+    transition-duration: 0.01ms;
+  }
+}
+
+.cashflow-rule-disclosure[open] > summary {
+  border-bottom: 1px solid var(--stroke);
+}
+
+.cashflow-rule-empty {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 4px;
+}
+
+.cashflow-rule-empty > span {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--glass-soft));
+  color: var(--accent);
+}
+
+.cashflow-rule-empty > div {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.cashflow-rule-empty strong {
+  font-size: 12.5px;
 }
 
 .cashflow-section-head {
@@ -5312,6 +5417,7 @@ select:focus {
 .income-rule-list {
   display: grid;
   gap: 6px;
+  padding: 6px 0 2px;
 }
 
 .income-rule-row {
@@ -5319,8 +5425,8 @@ select:focus {
   grid-template-columns: minmax(220px, 1fr) auto auto;
   align-items: center;
   gap: 16px;
-  min-height: 56px;
-  padding: 9px 12px;
+  min-height: 48px;
+  padding: 7px 4px;
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;
@@ -5709,13 +5815,18 @@ select:focus {
     justify-content: center;
   }
 
-  .income-due-card,
-  .income-rule-row {
+  .income-due-card {
     display: flex;
     align-items: stretch;
     flex-direction: column;
     gap: 10px;
     padding: 12px;
+  }
+
+  .income-rule-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px 10px;
+    padding: 8px 4px;
   }
 
   .income-due-main,
@@ -5724,7 +5835,7 @@ select:focus {
   }
 
   .income-rule-amount {
-    padding-left: 41px;
+    padding-left: 0;
   }
 
   .income-actions,
