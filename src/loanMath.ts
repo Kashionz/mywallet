@@ -1,7 +1,6 @@
 /**
  * 本息平均攤還：年利率 ↔ 月付（前端表單即時互推）。
- * 後端只存欄位，不算這套公式。見
- * docs/superpowers/specs/2026-08-04-liability-amortization-design.md
+ * 後端只存欄位，不算這套公式；前端表單以固定迭代次數反推利率。
  */
 
 const RATE_HI = 1000; // 年利率 % 搜尋上界

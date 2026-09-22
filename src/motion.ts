@@ -1,7 +1,6 @@
 /**
  * 全站 Motion 預設（偏彈、活潑）。
  * 元件請從此匯入 variants／transition，避免各檔各寫一組數字。
- * @see docs/superpowers/specs/2026-08-05-motion-ui-design.md
  */
 
 import type { Transition, Variants } from 'motion/react';

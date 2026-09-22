@@ -371,9 +371,8 @@ mywallet/
 │   └── check-build-context.sh   Docker build context 的體積與機密驗證
 ├── .github/workflows/ci.yml     typecheck ＋ 兩套測試 ＋ context 驗證
 ├── docs/
-│   ├── cloud-sync-design.md              雲端同步與 Google 登入
-│   ├── cloud-stage-2-4-plan.md           唯讀＋agent 階段決策
-│   └── superpowers/specs/…cloud-trades-sot-design.md  交易／持倉 SoT
+│   ├── cloud-sync-design.md   雲端同步與 Google 登入
+│   └── ios-build.md           iOS 建置與個人佈建
 ├── cloud/                    雲端服務（已上線，見下方）
 │   └── app/
 │       ├── schema.py         schema 版本號與版本紀錄
@@ -428,8 +427,7 @@ cd cloud && .venv\Scripts\python -m unittest test_auth test_agent_auth test_snap
 ## 八、雲端同步（已上線）
 
 為了能從另一台電腦查看與**管理**，`cloud/` 是一個獨立的 FastAPI + Postgres 服務，用 Google 帳號登入。
-部署步驟見 [`cloud/README.md`](cloud/README.md)；設計見 [`docs/cloud-sync-design.md`](docs/cloud-sync-design.md)；
-交易與持倉 SoT 規格見 [`docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`](docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md)。
+部署步驟見 [`cloud/README.md`](cloud/README.md)；設計見 [`docs/cloud-sync-design.md`](docs/cloud-sync-design.md)。
 
 | 能力 | 狀態 |
 |---|---|

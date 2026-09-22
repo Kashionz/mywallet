@@ -1,7 +1,7 @@
 # MyWallet 雲端服務
 
-讓你從另一台電腦查看與**管理**資產配置。設計見 [`../docs/cloud-sync-design.md`](../docs/cloud-sync-design.md)；
-交易與持倉 SoT 見 [`../docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`](../docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md)。
+讓你從另一台電腦查看與**管理**資產配置。設計見
+[`../docs/cloud-sync-design.md`](../docs/cloud-sync-design.md)。
 
 > **這個服務不碰券商，也不存任何憑證。** `requirements.txt` 裡不會出現任何券商
 > SDK —— 券商連線只能從持有憑證的那台電腦發出。這是刻意的限制，不要為了方便而放寬。
@@ -16,8 +16,6 @@
 | 遠端記帳與持股寫入（`version` 樂觀鎖、`capabilities.edit=true`） | 已上線 |
 | 遷移 `cloud_migrate.py`（含交易列 upsert，不 re-apply 持倉） | 已上線 |
 | 遠端請本機同步券商的指令佇列（階段 6） | 已實作，**要部署新版才會出現** |
-
-階段 2–4 決策見 [`../docs/cloud-stage-2-4-plan.md`](../docs/cloud-stage-2-4-plan.md)。
 
 ## Schema 版本
 

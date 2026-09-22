@@ -23,9 +23,9 @@ Tauri 殼層 (Rust)  ──spawn──▶  Python 後端 (FastAPI, 127.0.0.1:875
 
 部署指令、`fly secrets` 清單、怎麼確認心跳正常、出事怎麼退回 `enabled=false`，全部在 `README.md` 第八章。**部署 context 是 repo 根目錄**：`fly deploy --config cloud/fly.toml .`。
 
-設計見 `docs/cloud-sync-design.md`；階段 2–4（唯讀＋agent）決策見 `docs/cloud-stage-2-4-plan.md`；**交易 + 持倉 SoT** 見 `docs/superpowers/specs/2026-08-03-cloud-trades-sot-design.md`；**負債與還款** 見 `docs/superpowers/specs/2026-08-04-liabilities-design.md`。
+修改雲端資料流、agent 同步、遠端寫入或部署架構前，先讀 `docs/cloud-sync-design.md`。
 
-改 `cloud/` 之前先讀那些文件，尤其這兩條：**雲端不安裝任何券商 SDK**（`requirements.txt` 不得出現 `fubon_neo` / `shioaji` / `pythonnet`），以及**券商連線只能從本機發出**。
+改 `cloud/` 時維持這兩條：**雲端不安裝任何券商 SDK**（`requirements.txt` 不得出現 `fubon_neo` / `shioaji` / `pythonnet`），以及**券商連線只能從本機發出**。
 
 ### 遠端指令佇列（`cloud/app/job_store.py` + `backend/jobs.py`）
 
