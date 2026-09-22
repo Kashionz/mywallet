@@ -11,10 +11,17 @@
   --up: #d7263d;      /* 台股：漲紅 */
   --down: #0f9d58;    /* 台股：跌綠 */
   --warn: #a15c00;    /* 提醒用的琥珀，與 .tag.warn 同色。不隨主題變 */
+  /* 狀態色（連線正常、成功提示）。**不是**漲跌 —— 那是 --up/--down，會隨
+     「紅漲綠跌／綠漲紅跌」對調，拿來當成功色會讓成功提示變紅。 */
+  --ok: #0f9d58;      /* 指示燈用的綠（設計稿「連線正常指示燈 #0f9d58」） */
+  --ok-ink: #14663a;  /* 同一個綠的可讀版本，給成功提示的文字 */
   /* 以下由 theme.ts 在執行期覆寫，這裡是預設的「靛藍」 */
   --accent: #5e81f4;
   --accent-hover: #4d72ee;
   --accent-2: #8b60db;
+  /* 主色的「文字版本」：11–12px 的小字直接用 --accent 只有 3.5:1，過不了 AA。
+     壓深之後仍跟著主題換色（靛藍／青碧…），但讀得到。 */
+  --accent-ink: color-mix(in srgb, var(--accent) 78%, var(--ink));
   --canvas: #eceff5;
 
   --chart-1: #5e81f4;
@@ -3066,27 +3073,29 @@ select:focus {
   margin-right: auto;
 }
 
+/* 提示塊：圓角跟著設計稿的「小卡／提示塊 12px」，顏色一律走 token ——
+   寫死的話換主題色系只有這幾塊不跟著換，而且同一個 Modal 裡會出現兩種紅。 */
 .notice {
   padding: 10px 12px;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-tile);
   font-size: 12px;
   line-height: 1.55;
   margin-bottom: 14px;
 }
 
 .notice.err {
-  background: rgba(255, 69, 58, 0.1);
-  color: #a51c12;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
 }
 
 .notice.ok {
-  background: rgba(52, 199, 89, 0.12);
-  color: #14663a;
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--ok-ink);
 }
 
 .notice.info {
-  background: rgba(94, 129, 244, 0.1);
-  color: #2f4bb0;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-ink);
 }
 
 /* ---------- AI 財務健檢 ---------- */
@@ -5619,8 +5628,8 @@ select:focus {
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #0f9d58;
-  box-shadow: 0 0 0 3px rgba(15, 157, 88, 0.16);
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 16%, transparent);
 }
 
 .rail-dot.warn {
@@ -11346,8 +11355,32 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 .modal-actions .btn:disabled,
-.modal-actions .btn:disabled:hover {
+.modal-actions .btn:disabled:hover,
+.modal-actions .btn[aria-disabled='true'],
+.modal-actions .btn[aria-disabled='true']:hover {
   box-shadow: none;
+}
+
+/* 用 aria-disabled 而不是 disabled 的按鈕（登入／登出：要讓焦點留在原地撐過
+   busy 那幾秒）也必須看起來是停用的，否則按下去沒反應就只像壞了。 */
+.modal-actions .btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.modal-actions .btn[aria-disabled='true']:hover {
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink-2);
+}
+
+.modal-actions .btn.primary[aria-disabled='true']:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.modal-actions .btn.danger[aria-disabled='true'],
+.modal-actions .btn.danger[aria-disabled='true']:hover {
+  color: var(--danger);
 }
 
 /* ---------- 確認框 ---------- */
@@ -11505,11 +11538,13 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 /* 欄名旁邊的小動作（「修改」「自動」「全部賣出」） */
+/* 欄名旁邊的小動作是**可以按的東西**，11px 的 --accent 只有 3.5:1；
+   用壓深過的 --accent-ink（仍跟著主題換色）過 AA。 */
 .fm-link {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: 11px;
   font-weight: 600;
   line-height: 15px;
@@ -11850,6 +11885,10 @@ button.lb-mrow[aria-expanded='true'] {
   gap: 12px;
 }
 
+/* 設計稿沒畫「更多」這個收合，所以它的灰不在設計稿的色票裡 —— 不受
+   「label 11px/650 #8e8e93」那條約束。這是一顆按鈕加一行它會展開什麼的摘要，
+   原本的 --ink-3／--ink-4（3.2:1／1.9:1）都讀不到，統一壓到 --ink-2，
+   層次改由字重（600／400）表達。 */
 .fm-more-toggle {
   align-self: flex-start;
   display: inline-flex;
@@ -11859,7 +11898,7 @@ button.lb-mrow[aria-expanded='true'] {
   padding: 2px 0;
   border: 0;
   background: none;
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;
@@ -11867,7 +11906,7 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 .fm-more-toggle:hover {
-  color: var(--ink-2);
+  color: var(--ink);
 }
 
 .fm-more-toggle:focus-visible {
@@ -11898,7 +11937,7 @@ button.lb-mrow[aria-expanded='true'] {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 400;
-  color: var(--ink-4);
+  color: inherit;
 }
 
 .fm-more-body {
@@ -12507,8 +12546,8 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 .st-dot.is-live {
-  background: #0f9d58;
-  box-shadow: 0 0 0 3px rgba(15, 157, 88, 0.16);
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 16%, transparent);
 }
 
 /* 只是顯示的列：名稱不縮，值靠右、太長就換行（雲端位址、憑證路徑） */
@@ -12670,6 +12709,35 @@ button.lb-mrow[aria-expanded='true'] {
   font-size: 11px;
   line-height: 1.5;
   color: var(--ink-3);
+}
+
+/* 「選擇資料」「隱私處理」在設定裡是**段**，不是舊設定頁那種有框的 fieldset ——
+   同一個 Modal 裡的主畫面、券商連線、更新、雲端同步都是「段名 eyebrow ＋ 無框卡」。
+   `<fieldset>`／`<legend>` 留著（一組 checkbox 的正確語意），只換外觀。 */
+.st-modal--export .export-fieldset {
+  display: flow-root;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* WebKit（macOS 打包用的 WebView）不吃 legend 的 display，要用 float 才排得成一行 */
+.st-modal--export .export-fieldset legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 15px;
+  color: var(--ink-3);
+}
+
+.st-modal--export .export-fieldset::after {
+  content: '';
+  display: block;
+  clear: both;
 }
 
 .st-modal--export .data-export-actions .btn {
@@ -13206,16 +13274,27 @@ input.mf-checkbox:focus-visible {
   gap: 6px;
 }
 
+/* Modal 裡一律用 .btn，不用頁面的 .pill —— 兩套的 padding／字級不一樣，
+   混在同一個視窗裡（尤其跟操作列的按鈕上下疊著）會看起來是兩套按鈕。
+   就地確認這一列比較緊，所以有個小一號的變體。 */
+.mf-btn-sm {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
 /* 就地確認的刪除：--danger 實底（不用 --up：綠漲紅跌時 --up 是綠的） */
-.pill.mf-danger-fill {
+.btn.mf-danger-fill {
   border-color: transparent;
   background: var(--danger);
   color: #fff;
   font-weight: 600;
 }
 
-.pill.mf-danger-fill:hover:not(:disabled) {
+.btn.mf-danger-fill:hover:not(:disabled) {
   background: color-mix(in srgb, var(--danger) 86%, #000);
+  box-shadow: none;
 }
 
 .mf-add-row {

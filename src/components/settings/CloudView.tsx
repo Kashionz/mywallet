@@ -22,7 +22,7 @@ export default function CloudView({ cloud }: { cloud: CloudStatus | undefined })
 
       {!cloud?.enabled ? (
         <div className="notice info st-notice">
-          尚未啟用。在 <code>backend／config.ini</code> 的 <code>[cloud]</code> 段設定
+          尚未啟用。在 <code>backend／config.ini</code> 的 <code>[cloud]</code> 段設定{' '}
           <code>enabled</code>、<code>base_url</code> 與 <code>agent_token</code>，
           重啟後端後生效。服務端的建置見 <code>cloud／README.md</code>。
         </div>
@@ -55,7 +55,7 @@ export default function CloudView({ cloud }: { cloud: CloudStatus | undefined })
           {cloud.alert && (
             <div className="notice warn st-notice">
               已經連續失敗超過 30 分鐘。遠端看到的數字會停在最後一次成功推送的時間，
-              而且會顯示成「這台電腦沒有開機」—— 先確認 <code>agent_token</code>
+              而且會顯示成「這台電腦沒有開機」—— 先確認 <code>agent_token</code>{' '}
               跟雲端的 <code>AGENT_TOKEN_HASH</code> 是同一組。
             </div>
           )}

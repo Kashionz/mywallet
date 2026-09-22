@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import * as Dialog from 'radix-ui/dialog';
-import { Chips, Field, NumberInput, cx } from '../form';
+import { Chips, Field, NumberInput, Select, cx } from '../form';
 import { groupDigits } from '../record/recordUtils';
 
 /*
@@ -88,7 +88,7 @@ export function PickField({
 
   return (
     <Field label={label} id={id} hint={hint} error={error} aside={aside} className={className}>
-      <select className="fm-input fm-select" value={value} onChange={(e) => onChange(e.target.value)}>
+      <Select value={value} onChange={(e) => onChange(e.target.value)}>
         {noneLabel ? (
           <option value="">{noneLabel}</option>
         ) : placeholder ? (
@@ -99,7 +99,7 @@ export function PickField({
             {o.title ? `${o.label} · ${o.title}` : o.label}
           </option>
         ))}
-      </select>
+      </Select>
     </Field>
   );
 }

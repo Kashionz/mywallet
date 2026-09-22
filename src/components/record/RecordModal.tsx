@@ -1,9 +1,9 @@
 import { useCallback, useId, useState } from 'react';
-import * as Dialog from 'radix-ui/dialog';
 import type { CashRow, Expense, StockRow, Trade } from '../../types';
 import type { RecordTab, TradePreset } from '../../pages/types';
 import Modal from '../Modal';
 import { TabPanel, Tabs } from '../form';
+import { FormFooter } from '../modals/parts';
 import TradeForm, { type FormState } from './TradeForm';
 import ExpenseForm from './ExpenseForm';
 
@@ -126,17 +126,13 @@ export default function RecordModal({
         ) : undefined
       }
       footer={
-        <>
-          <span className="footer-note">{FOOT_NOTE[tab]}</span>
-          <Dialog.Close asChild>
-            <button type="button" className="btn" disabled={state.busy}>
-              取消
-            </button>
-          </Dialog.Close>
-          <button type="submit" form={formId(tab)} className="btn primary" disabled={!state.canSubmit}>
-            {state.busy ? '儲存中…' : '儲存'}
-          </button>
-        </>
+        <FormFooter
+          formId={formId(tab)}
+          busy={state.busy}
+          disabled={!state.canSubmit}
+          label="儲存"
+          note={FOOT_NOTE[tab]}
+        />
       }
     >
       {fixedTab === null ? (

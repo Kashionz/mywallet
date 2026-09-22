@@ -262,8 +262,15 @@ for (const size of ['desktop', 'mobile'] as const) {
       const cost = dlg.getByLabel('第 1 批 成本價');
       await expect(cost).toHaveCSS('text-align', 'right');
       await expect(cost).toHaveCSS('font-variant-numeric', 'tabular-nums');
+      // 成本價跟這個視窗其他數字欄一樣有千分位；打了沒千分位的離開時會補上
+      await expect(dlg.getByLabel('第 1 批 成本價')).toHaveValue('1,062.5');
+      // 券商顯示名稱（永豐），不是內部代碼（sinopac）；未標記的仍是空的
+      await expect(dlg.getByLabel('第 2 批 券商')).toHaveValue('永豐');
+      await expect(dlg.getByLabel('第 1 批 券商')).toHaveValue('');
 
       await dlg.getByLabel('第 2 批 成本價').fill('1160');
+      await dlg.getByLabel('第 2 批 成本價').blur();
+      await expect(dlg.getByLabel('第 2 批 成本價')).toHaveValue('1,160');
       await dlg.getByRole('button', { name: '＋ 加一筆' }).click();
       const n = row.lots.length + 1;
       await dlg.getByLabel(`第 ${n} 批 成本價`).fill('1,200');
@@ -278,7 +285,13 @@ for (const size of ['desktop', 'mobile'] as const) {
         market: row.market,
         dividends: row.dividends,
         lots: [
-          ...row.lots.map((l, i) => ({ shares: l.shares, cost: i === 1 ? 1160 : l.cost, broker: l.broker ?? '' })),
+          // 券商送的是顯示名稱，後端 brokers.ALIASES 會正規化回代碼
+          // （同一個視窗下面那批打「元大」也是這樣）
+          ...row.lots.map((l, i) => ({
+            shares: l.shares,
+            cost: i === 1 ? 1160 : l.cost,
+            broker: l.broker === 'sinopac' ? '永豐' : (l.broker ?? ''),
+          })),
           { shares: 1000, cost: 1200, broker: '元大' },
         ],
         version: VERSION,
@@ -352,6 +365,9 @@ for (const size of ['desktop', 'mobile'] as const) {
         body: { symbols: ['2330', '2317'], importDividends: false, removeSymbols: ['3008'] },
       });
       await expect(dlg).toContainText('已同步 2 檔、移除 1 檔的部位');
+      // 確認框收掉之後焦點要回到開它的那顆鈕，不是掉回對話框本體
+      await expect(confirm).toHaveCount(0);
+      await expect(dlg.getByRole('button', { name: /^套用/ })).toBeFocused();
     });
 
     test('換匯／轉帳：⋯ → 帳戶 chips、後端試算 → POST /api/fx-transfers', async ({ page }) => {
@@ -379,6 +395,33 @@ for (const size of ['desktop', 'mobile'] as const) {
         note: '補交割款',
         version: VERSION,
       });
+    });
+
+    test('換匯：「粗估」填進去的數字有千分位（跟旁邊的轉出金額同一種寫法）', async ({ page }) => {
+      const data = structuredClone(designData);
+      data.snapshot.cash = [
+        ...data.snapshot.cash,
+        {
+          id: 'cash-jpy',
+          institution: '日圓帳戶',
+          currency: 'JPY',
+          amount: 500_000,
+          rate: 0.20837,
+          twdValue: 104_185,
+          note: '',
+        },
+      ];
+      await start(page, 'funds/accounts', size, data);
+      await menu(page, '換匯／轉帳');
+      const dlg = page.getByRole('dialog', { name: '記一筆換匯／轉帳' });
+      await chip(dlg, '轉出帳戶', '台新銀行 TWD').click();
+      await chip(dlg, '轉入帳戶', '日圓帳戶 JPY').click();
+      await dlg.getByLabel(/轉出金額/).fill('10000');
+      await dlg.getByLabel(/轉出金額/).blur();
+      await expect(dlg.getByLabel(/轉出金額/)).toHaveValue('10,000');
+      // 粗估鈕在欄名旁邊，按了焦點不會進輸入框 —— 所以補千分位不能只靠 onBlur
+      await dlg.getByRole('button', { name: '用目前匯率粗估轉入' }).click();
+      await expect(dlg.getByLabel(/轉入金額/)).toHaveValue(/^\d{1,3}(,\d{3})+(\.\d+)?$/);
     });
 
     test('負債：⋯ 新增負債，年利率推月付 → POST /api/liabilities', async ({ page }) => {
@@ -653,6 +696,22 @@ for (const size of ['desktop', 'mobile'] as const) {
       await dlg.getByRole('button', { name: '新增', exact: true }).click();
       await expect.poll(() => writes).toEqual([{ key: 'POST /api/expense-categories', body: { name: '攝影器材' } }]);
       await expect(dlg.getByRole('textbox', { name: '新增分類' })).toHaveValue('');
+      // 視窗裡只有操作列的「完成」是 --accent 實底；內文的「新增」是次要樣式，
+      // 而且兩顆共用 .btn 的尺寸（不是頁面用的 .pill）
+      const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+      const fills = await dlg.locator('.btn, .pill').evaluateAll((els) =>
+        els.map((el) => ({ text: (el.textContent ?? '').trim(), bg: getComputedStyle(el).backgroundColor })),
+      );
+      const rgb = await page.evaluate((hex: string) => {
+        const el = document.createElement('span');
+        el.style.color = hex;
+        document.body.append(el);
+        const v = getComputedStyle(el).color;
+        el.remove();
+        return v;
+      }, accent);
+      expect(fills.filter((f) => f.bg === rgb).map((f) => f.text)).toEqual(['完成']);
+      await expect(dlg.locator('.pill')).toHaveCount(0);
       await dlg.getByRole('button', { name: '完成' }).click();
       await expect(dlg).toHaveCount(0);
     });
@@ -683,6 +742,21 @@ for (const size of ['desktop', 'mobile'] as const) {
       expect(writes).toEqual([]);
     });
 
+    test('外殼：有說明的視窗，aria-describedby 指到那行說明', async ({ page }) => {
+      await start(page, 'funds/liabilities', size);
+      const opener = mobile
+        ? page.getByRole('button', { name: '更多動作' }).first()
+        : page.getByRole('button', { name: '登記還款' });
+      await opener.click();
+      if (mobile) await page.getByRole('menuitem', { name: '登記還款' }).click();
+      const dlg = page.getByRole('dialog', { name: '記一筆還款' });
+      const described = await dlg.evaluate((el) => {
+        const id = el.getAttribute('aria-describedby');
+        return id ? (document.getElementById(id)?.textContent ?? null) : null;
+      });
+      expect(described).toContain('扣現金帳戶並減負債餘額');
+    });
+
     test('再平衡試算：金額欄右對齊等寬、套用減碼；「完成」關閉（沒有寫入）', async ({ page }) => {
       await start(page, 'invest/targets', size);
       await menu(page, '再平衡試算');
@@ -704,3 +778,111 @@ for (const size of ['desktop', 'mobile'] as const) {
     });
   });
 }
+
+/**
+ * 階段 4 三條 track 合併之後的檢討：試算失敗要講出來、備註不該重送試算、
+ * 提示塊的顏色走 token、灰字要讀得到。桌機一次就夠（跟版面無關）。
+ */
+test.describe('階段 4 檢討修掉的坑', () => {
+  test('還款：試算端點掛掉時說「試算失敗」，不是叫你去填已經填好的欄位', async ({ page }) => {
+    errors = collectPageErrors(page, [/status of 500/]);
+    writes = [];
+    api = await mockApi(page, designData, {
+      overrides: {
+        ...WRITES,
+        'POST /api/repayments/preview': (route: Route) => route.fulfill({ status: 500, body: 'boom' }),
+      },
+    });
+    await page.clock.setFixedTime(DESIGN_NOW);
+    await page.setViewportSize(SIZES.desktop);
+    await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/liabilities'));
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    await page.getByRole('button', { name: '登記還款' }).click();
+    const dlg = page.getByRole('dialog', { name: '記一筆還款' });
+    await chip(dlg, '負債', '學貸').click();
+    await expect(dlg.locator('.fm-summary')).toContainText('試算失敗');
+    await expect(dlg.locator('.fm-summary')).not.toContainText('選好負債、填好金額後試算');
+  });
+
+  test('還款：打備註不會再送一次試算（備註不影響任何數字）', async ({ page }) => {
+    let previews = 0;
+    errors = collectPageErrors(page);
+    writes = [];
+    api = await mockApi(page, designData, {
+      overrides: {
+        ...WRITES,
+        'POST /api/repayments/preview': async (route: Route) => {
+          previews += 1;
+          await WRITES['POST /api/repayments/preview']!(route, route.request());
+        },
+      },
+    });
+    await page.clock.setFixedTime(DESIGN_NOW);
+    await page.setViewportSize(SIZES.desktop);
+    await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/liabilities'));
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    await page.getByRole('button', { name: '登記還款' }).click();
+    const dlg = page.getByRole('dialog', { name: '記一筆還款' });
+    await chip(dlg, '負債', '學貸').click();
+    await expect(dlg.locator('.fm-summary')).toContainText('扣款後帳戶餘額');
+    const before = previews;
+    await dlg.getByRole('button', { name: /更多/ }).click();
+    await dlg.getByLabel('備註').fill('九月份');
+    await page.waitForTimeout(600);
+    expect(previews).toBe(before);
+  });
+
+  test('提示塊與灰字：顏色走 token（換主題跟著換），小字讀得到', async ({ page }) => {
+    errors = collectPageErrors(page, [/status of 400/]);
+    writes = [];
+    api = await mockApi(page, designData, {
+      overrides: {
+        ...WRITES,
+        'POST /api/expenses': (route: Route) =>
+          route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ detail: '後端拒絕' }) }),
+      },
+    });
+    await page.clock.setFixedTime(DESIGN_NOW);
+    await page.setViewportSize(SIZES.desktop);
+    await page.addInitScript(() => localStorage.setItem('mywallet.view', 'flow/ledger'));
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    await page.locator('.wb-main').getByRole('button', { name: '記一筆' }).first().click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.getByRole('button', { name: '儲存' }).click();
+
+    // 錯誤紅只有一種：--danger（以前欄位用 --danger、.notice.err 用另一個寫死的紅）
+    const danger = await varColor(page, '--danger');
+    const fieldErr = await dlg.locator('.fm-error').first().evaluate((el) => getComputedStyle(el).color);
+    expect(fieldErr).toBe(danger);
+
+    await dlg.getByLabel('項目').fill('測試');
+    await dlg.getByLabel('金額').fill('100');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    const banner = dlg.locator('.notice.err');
+    await expect(banner).toContainText('後端拒絕');
+    expect(await banner.evaluate((el) => getComputedStyle(el).color)).toBe(danger);
+    // 提示塊的圓角照設計稿的「小卡／提示塊 12px」
+    expect(await banner.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('12px');
+
+    // 「更多」那一列的灰要讀得到（--ink-4 在這個底色上連 3:1 都不到）
+    const summary = await dlg
+      .locator('.fm-more-summary')
+      .first()
+      .evaluate((el) => getComputedStyle(el).color);
+    expect(summary).toBe(await varColor(page, '--ink-2'));
+  });
+});
+
+/** token 的值可能是 color-mix()，要掛到元素上才解得出 rgb() */
+const varColor = (page: Page, name: string) =>
+  page.evaluate((n) => {
+    const el = document.createElement('span');
+    el.style.color = `var(${n})`;
+    document.body.append(el);
+    const v = getComputedStyle(el).color;
+    el.remove();
+    return v;
+  }, name);

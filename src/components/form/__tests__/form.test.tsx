@@ -8,10 +8,12 @@ import {
   Field,
   FormSegmented,
   NumberInput,
+  Select,
   SummaryBlock,
   TabPanel,
   Tabs,
   TextInput,
+  Textarea,
   panelId,
   tabId,
 } from '..';
@@ -34,6 +36,23 @@ describe('Field', () => {
     expect(document.getElementById(describedBy[1]!)).toHaveTextContent('股數要大於 0');
     expect(screen.getByRole('alert')).toHaveTextContent('股數要大於 0');
     expect(screen.getByRole('button', { name: '修改' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Select', <Select key="s" value="" onChange={() => undefined}><option value="">a</option></Select>],
+    ['Textarea', <Textarea key="t" value="" onChange={() => undefined} />],
+  ])('%s 也接得到 Field 補上的 id／aria-*（不是各自手寫 class 的裸元素）', (_name, control) => {
+    render(
+      <Field label="備註" hint="可留空" error="太長了">
+        {control}
+      </Field>,
+    );
+    const el = screen.getByLabelText('備註');
+    expect(el).toHaveClass('fm-input');
+    expect(el).toHaveAttribute('aria-invalid', 'true');
+    const describedBy = el.getAttribute('aria-describedby')!.split(' ');
+    expect(document.getElementById(describedBy[0]!)).toHaveTextContent('可留空');
+    expect(document.getElementById(describedBy[1]!)).toHaveTextContent('太長了');
   });
 
   it("kind='group'：欄名不是 <label>，一組按鈕用 aria-labelledby 拿到名稱", () => {

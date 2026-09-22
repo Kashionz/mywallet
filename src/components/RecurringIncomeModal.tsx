@@ -1,13 +1,11 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { RecurringIncome } from '../types';
 import Modal from './Modal';
-import { Disclosure, Field, NumberInput, TextInput } from './form';
+import { Disclosure, Field, NumberInput, Textarea, TextInput } from './form';
+import { CURRENCIES, NOTE_MAX } from './modals/constants';
 import { CurrencyAmount, FormError, FormFooter } from './modals/parts';
 import { CategoryField, PeriodFields } from './modals/recurring';
-import { groupDigits } from './record/recordUtils';
-
-const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD'];
-const NOTE_MAX = 300;
+import { currentMonth, groupDigits } from './record/recordUtils';
 
 interface Props {
   row?: RecurringIncome | null;
@@ -15,12 +13,6 @@ interface Props {
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
-
-const currentMonth = () => {
-  const now = new Date();
-  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-  return now.toISOString().slice(0, 7);
-};
 
 /**
  * 新增／編輯固定收入規則。560px：名稱 → 分類 chips → 每月預期金額（幣別在欄內）｜
@@ -95,8 +87,7 @@ export default function RecurringIncomeModal({ row, categories, onClose, onSave 
 
         <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(row?.note)}>
           <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>
-            <textarea
-              className="fm-input fm-textarea"
+            <Textarea
               rows={3}
               maxLength={NOTE_MAX}
               value={note}

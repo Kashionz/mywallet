@@ -123,7 +123,6 @@ export default function Modal({
                           ...(height ? { height } : null),
                         }
                   }
-                  aria-describedby={description ? undefined : 'modal-desc'}
                   variants={sheet ? sheetSlide : fadeScale}
                   initial="initial"
                   animate="animate"
@@ -164,7 +163,10 @@ export default function Modal({
                         </Dialog.Description>
                       ) : (
                         <VisuallyHidden.Root>
-                          <Dialog.Description id="modal-desc">{title}</Dialog.Description>
+                          {/* id 交給 Radix 產：Dialog.Content 讀的是它自己產的
+                              descriptionId，寫死一個常數 id 會跟它對不上（而且兩個
+                              Modal 疊起來就撞 id）。這裡什麼都不指定就會自動接上。 */}
+                          <Dialog.Description>{title}</Dialog.Description>
                         </VisuallyHidden.Root>
                       )}
                     </div>

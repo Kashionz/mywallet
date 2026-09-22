@@ -6,6 +6,11 @@ export function localToday(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** 本機時區的這個月（YYYY-MM）。固定收支規則的「開始月份」預設值 */
+export function currentMonth(now: Date = new Date()): string {
+  return localToday(now).slice(0, 7);
+}
+
 /** 使用者打的數字（可能帶千分位、空白）→ number；打不成數字時是 0 */
 export function num(text: string): number {
   const n = Number(String(text).replace(/,/g, '').trim());

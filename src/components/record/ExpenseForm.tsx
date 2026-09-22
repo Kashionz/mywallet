@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Expense } from '../../types';
-import { Chips, Disclosure, Field, NumberInput, TextInput } from '../form';
+import { Chips, Disclosure, Field, Select, Textarea, TextInput } from '../form';
+import { CATEGORY_CHIP_MAX, CURRENCIES, NOTE_MAX } from '../modals/constants';
+import { CurrencyAmount, FormError } from '../modals/parts';
 import type { FormState } from './TradeForm';
 import { groupDigits, localToday, num, topMerchants } from './recordUtils';
 
-const CURRENCIES = ['TWD', 'JPY', 'USD', 'EUR', 'CNY', 'HKD', 'GBP', 'AUD'];
-const NOTE_MAX = 300;
+/** 分類下拉裡「自己打一個」那一個選項的值 */
+const NEW_CATEGORY = '__new__';
 
 interface Props {
   formId: string;
@@ -40,8 +42,9 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
   const [amount, setAmount] = useState(row?.amount ? groupDigits(String(row.amount)) : '');
   const [note, setNote] = useState(row?.note ?? '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const newCategoryInput = useRef<HTMLInputElement>(null);
+  // `field` 有值 = 這則錯誤屬於某一格（畫在那一格下面、順便掛 aria-invalid）；
+  // 空字串 = 整張表單的錯（送出失敗），畫在最下面。
+  const [error, setError] = useState<{ field: string; message: string } | null>(null);
 
   const categoryOptions = useMemo(
     () => Array.from(new Set([...categories, row?.category ?? ''].map((v) => v.trim()).filter(Boolean))),
@@ -54,9 +57,10 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
   const merchants = useMemo(() => topMerchants(expenses, 4), [expenses]);
   const merchantIsChip = merchants.includes(merchant.trim());
 
-  useEffect(() => {
-    if (adding) newCategoryInput.current?.focus();
-  }, [adding]);
+  const errorFor = (field: string) => (error?.field === field ? error.message : undefined);
+  /** 改動某一格就把那一格的錯誤收掉（別的格子的留著） */
+  const clear = (field: string) => setError((cur) => (cur?.field === field ? null : cur));
+  const fail = (field: string, message: string) => setError({ field, message });
 
   useEffect(() => {
     onState({ canSubmit: !busy, busy });
@@ -66,23 +70,27 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
     e.preventDefault();
     if (busy) return;
     const value = num(amount);
-    if (!date) return setError('請選擇消費日期');
-    if (!title.trim()) return setError('請輸入消費項目');
-    if (!(value > 0)) return setError('消費金額必須大於 0');
+    if (!date) return fail('date', '請選擇消費日期');
+    if (!title.trim()) return fail('title', '請輸入消費項目');
+    if (!(value > 0)) return fail('amount', '消費金額必須大於 0');
+    // 打開了「其他分類」卻沒打字：以前會悄悄送出「其他」，把使用者剛剛選的那個
+    // 分類換掉。寧可擋下來問一次，也不要在流水帳裡寫一個他沒選過的分類。
+    if (adding && !newCategory.trim()) return fail('category', '請填新分類名稱，或點一顆分類');
+    if (!effectiveCategory) return fail('category', '請選擇或新增一個分類');
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       await onSave({
         date,
         title: title.trim(),
-        category: effectiveCategory || '其他',
+        category: effectiveCategory,
         merchant: merchant.trim(),
         currency,
         amount: value,
         note: note.trim(),
       });
     } catch (e2) {
-      setError(e2 instanceof Error ? e2.message : '儲存失敗');
+      setError({ field: '', message: e2 instanceof Error ? e2.message : '儲存失敗' });
     } finally {
       setBusy(false);
     }
@@ -91,61 +99,64 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
   return (
     <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="消費">
       <div className="rec-grid-2">
-        <Field label="日期">
-          <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
+        <Field label="日期" error={errorFor('date')}>
+          <TextInput
+            type="date"
+            mono
+            value={date}
+            onChange={(e) => {
+              setDate(e.target.value);
+              clear('date');
+            }}
+          />
         </Field>
-        <Field label="金額">
-          <AmountInput
+        <Field label="金額" error={errorFor('amount')}>
+          <CurrencyAmount
             amount={amount}
-            onAmount={setAmount}
+            onAmount={(v) => {
+              setAmount(v);
+              clear('amount');
+            }}
             currency={currency}
             onCurrency={setCurrency}
+            currencies={CURRENCIES}
             autoFocus={autoFocus}
           />
         </Field>
       </div>
 
-      <Field label="項目">
-        <TextInput value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如：晚餐 · 拉麵" />
+      <Field label="項目" error={errorFor('title')}>
+        <TextInput
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            clear('title');
+          }}
+          placeholder="例如：晚餐 · 拉麵"
+        />
       </Field>
 
-      <Field
-        label="分類"
-        kind="group"
-        className="rec-field-chips"
-        hint={adding ? '只用在這一筆；要加進分類清單，請到收支 › ⋯ › 管理分類。' : undefined}
-      >
-        <Chips
-          options={categoryOptions.map((c) => ({ value: c, label: c }))}
-          value={adding ? '' : pickedCategory}
-          onChange={(v) => {
-            if (!v) return;
-            setCategory(v);
-            setAdding(false);
-          }}
-        >
-          {adding ? (
-            <TextInput
-              ref={newCategoryInput}
-              className="rec-inline-input"
-              aria-label="新分類名稱"
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value)}
-              placeholder="新分類"
-            />
-          ) : (
-            <button
-              type="button"
-              className="fm-chip fm-chip-add"
-              aria-label="其他分類"
-              title="清單外的分類（點任一個分類可收回）"
-              onClick={() => setAdding(true)}
-            >
-              ＋
-            </button>
-          )}
-        </Chips>
-      </Field>
+      <CategoryField
+        options={categoryOptions}
+        value={pickedCategory}
+        onPick={(v) => {
+          setCategory(v);
+          setAdding(false);
+          setNewCategory('');
+          clear('category');
+        }}
+        adding={adding}
+        onAdding={(on) => {
+          setAdding(on);
+          clear('category');
+        }}
+        newCategory={newCategory}
+        onNewCategory={(v) => {
+          setNewCategory(v);
+          clear('category');
+        }}
+        error={errorFor('category')}
+      />
 
       <Field label="對象" kind="group" className="rec-field-chips">
         <Chips
@@ -167,8 +178,7 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
 
       <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(row?.note)}>
         <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>
-          <textarea
-            className="fm-input fm-textarea"
+          <Textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="補充保固、用途或其他細節…"
@@ -178,53 +188,149 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
         </Field>
       </Disclosure>
 
-      {error && (
-        <div className="notice err rec-error" role="alert">
-          {error}
-        </div>
-      )}
+      <FormError>{error && !error.field ? error.message : ''}</FormError>
     </form>
   );
 }
 
-interface AmountProps {
-  id?: string;
-  'aria-describedby'?: string;
-  'aria-invalid'?: boolean;
-  amount: string;
-  onAmount: (text: string) => void;
-  currency: string;
-  onCurrency: (ccy: string) => void;
-  autoFocus?: boolean;
+interface CategoryProps {
+  options: readonly string[];
+  /** 目前選中的清單內分類 */
+  value: string;
+  onPick: (value: string) => void;
+  /** 正在自己打一個清單外的分類 */
+  adding: boolean;
+  onAdding: (on: boolean) => void;
+  newCategory: string;
+  onNewCategory: (value: string) => void;
+  error?: ReactNode;
 }
 
-/** 金額欄：左邊一個小小的幣別選單，右邊是右對齊的等寬金額 */
-function AmountInput({ id, amount, onAmount, currency, onCurrency, autoFocus, ...aria }: AmountProps) {
+/**
+ * 分類欄：清單短的時候是 chips ＋「＋」，長的時候換成下拉。
+ *
+ * 分類是使用者自己維護的一份清單，**全新安裝的預設值就有 20 個**
+ * （`backend/expense_logic.DEFAULT_CATEGORIES`）—— 全攤成 chips 會在手機上排成
+ * 六列、吃掉三分之一的內容區。門檻跟固定收入的分類欄同一個常數。
+ *
+ * 兩種模式都留著「自己打一個」：下拉多一個尾巴選項，chips 是那顆「＋」。
+ * 進了自由輸入一定要有回得去的路（× 或 Esc）—— 只靠 `title` 屬性寫「點任一個分類
+ * 可收回」在觸控上等於沒寫。
+ */
+function CategoryField({
+  options,
+  value,
+  onPick,
+  adding,
+  onAdding,
+  newCategory,
+  onNewCategory,
+  error,
+}: CategoryProps) {
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (adding) input.current?.focus();
+  }, [adding]);
+
+  const cancel = () => {
+    onAdding(false);
+    onNewCategory('');
+  };
+
+  const hint = adding ? '只用在這一筆；要加進分類清單，請到收支 › ⋯ › 管理分類。' : undefined;
+
+  const newInput = (
+    <TextInput
+      ref={input}
+      className="rec-inline-input"
+      aria-label="新分類名稱"
+      value={newCategory}
+      onChange={(e) => onNewCategory(e.target.value)}
+      placeholder="新分類"
+      onKeyDown={(e) => {
+        // Esc 先收掉這格輸入，不要一路冒泡上去關掉整個記一筆
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          cancel();
+        }
+      }}
+    />
+  );
+
+  if (options.length > CATEGORY_CHIP_MAX) {
+    if (adding) {
+      return (
+        <Field
+          label="分類"
+          hint={hint}
+          error={error}
+          aside={
+            <button type="button" className="fm-link" onClick={cancel}>
+              改從清單選
+            </button>
+          }
+        >
+          {newInput}
+        </Field>
+      );
+    }
+    return (
+      <Field label="分類" hint={hint} error={error}>
+        <Select
+          value={value}
+          onChange={(e) => {
+            if (e.target.value === NEW_CATEGORY) onAdding(true);
+            else onPick(e.target.value);
+          }}
+        >
+          {options.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+          <option value={NEW_CATEGORY}>＋ 其他分類…</option>
+        </Select>
+      </Field>
+    );
+  }
+
   return (
-    <div className="rec-amount">
-      <select
-        className="rec-ccy"
-        aria-label="幣別"
-        value={currency}
-        onChange={(e) => onCurrency(e.target.value)}
+    <Field label="分類" kind="group" className="rec-field-chips" hint={hint} error={error}>
+      <Chips
+        options={options.map((c) => ({ value: c, label: c }))}
+        value={adding ? '' : value}
+        onChange={(v) => {
+          if (!v) return;
+          onPick(v);
+        }}
       >
-        {CURRENCIES.map((c) => (
-          <option key={c} value={c}>
-            {c}
-          </option>
-        ))}
-      </select>
-      <NumberInput
-        id={id}
-        {...aria}
-        emphasis
-        className="rec-amount-input"
-        value={amount}
-        onChange={(e) => onAmount(e.target.value)}
-        onBlur={() => onAmount(groupDigits(amount))}
-        placeholder="0"
-        autoFocus={autoFocus}
-      />
-    </div>
+        {adding ? (
+          <>
+            {newInput}
+            <button
+              type="button"
+              className="fm-chip fm-chip-add"
+              aria-label="取消新分類"
+              title="取消新分類，改回從清單選"
+              onClick={cancel}
+            >
+              ×
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="fm-chip fm-chip-add"
+            aria-label="其他分類"
+            title="清單外的分類"
+            onClick={() => onAdding(true)}
+          >
+            ＋
+          </button>
+        )}
+      </Chips>
+    </Field>
   );
 }

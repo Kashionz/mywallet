@@ -114,6 +114,20 @@ export default function ModalHost({
   // 唯讀（edit:false）時會寫入的視窗不該開得起來；入口都有擋，這裡再擋一次
   if (!canEdit && WRITE_KINDS.has(modal.kind)) return <CloseNow close={close} />;
 
+  /**
+   * 寫入失敗的統一出口。409 照舊交給 `handleConflict`（它自己會提示重新整理）。
+   *
+   * 其餘錯誤**先送到外層橫幅、再往上丟**：丟上去是讓還開著的表單把錯誤畫在自己
+   * 裡面；橫幅則是為了「送出中被 Esc／點外面關掉了」那條路 —— Esc 與遮罩關閉是
+   * Modal 的硬規定，不能為了這件事把它擋掉，但也不能讓 `setErr` 落在已經卸掉的
+   * 樹上、使用者以為存成功了。
+   */
+  const writeFailed = async (e: unknown): Promise<void> => {
+    if (await handleConflict(e)) return;
+    notify(e instanceof Error && e.message ? e.message : '儲存失敗');
+    throw e;
+  };
+
   const claimReward =
     modal.kind === 'dividendClaim'
       ? (rewards.data?.rewards ?? []).find((r) => r.id === modal.rewardId)
@@ -145,8 +159,7 @@ export default function ModalHost({
                     try {
                       apply(await api.deleteStock(row.id, snap.version));
                     } catch (e) {
-                      if (await handleConflict(e)) return;
-                      throw e;
+                      await writeFailed(e);
                     }
                   },
                 })
@@ -168,8 +181,7 @@ export default function ModalHost({
               apply(next);
               close();
             } catch (e) {
-              if (await handleConflict(e)) return;
-              throw e;
+              await writeFailed(e);
             }
           }}
         />
@@ -189,8 +201,7 @@ export default function ModalHost({
               apply(next);
               close();
             } catch (e) {
-              if (await handleConflict(e)) return;
-              throw e;
+              await writeFailed(e);
             }
           }}
         />
@@ -206,8 +217,7 @@ export default function ModalHost({
               apply(await api.setTargets(targets, snap.version));
               close();
             } catch (e) {
-              if (await handleConflict(e)) return;
-              throw e;
+              await writeFailed(e);
             }
           }}
         />
@@ -231,8 +241,7 @@ export default function ModalHost({
               await fx.reload();
               close();
             } catch (e) {
-              if (await handleConflict(e)) return;
-              throw e;
+              await writeFailed(e);
             }
           }}
         />
@@ -253,8 +262,7 @@ export default function ModalHost({
               apply(next);
               close();
             } catch (e) {
-              if (await handleConflict(e)) return;
-              throw e;
+              await writeFailed(e);
             }
           }}
         />
@@ -279,8 +287,7 @@ export default function ModalHost({
               await repayments.reload();
               close();
             } catch (e) {
-              if (await handleConflict(e)) return;
-              throw e;
+              await writeFailed(e);
             }
           }}
         />
@@ -324,8 +331,7 @@ export default function ModalHost({
               await dividends.reload();
               close();
             } catch (e) {
-              if (await handleConflict(e)) return;
-              throw e;
+              await writeFailed(e);
             }
           }}
         />
@@ -363,14 +369,18 @@ export default function ModalHost({
                 await trades.reload();
                 close();
               } catch (e) {
-                if (await handleConflict(e)) return;
-                throw e;
+                await writeFailed(e);
               }
             }}
             onSaveExpense={async (payload) => {
               const editing = modal.kind === 'expense' ? modal.row : null;
-              if (editing?.id) await api.updateExpense(editing.id, payload);
-              else await api.createExpense(payload);
+              try {
+                if (editing?.id) await api.updateExpense(editing.id, payload);
+                else await api.createExpense(payload);
+              } catch (e) {
+                await writeFailed(e);
+                return;
+              }
               const text = editing?.id ? '已更新支出。' : '已新增支出；現金餘額未變更。';
               expenses.setNotice(text);
               notify(text);
@@ -482,11 +492,10 @@ export default function ModalHost({
           title={modal.title}
           body={modal.body}
           confirmLabel={modal.confirmLabel}
+          // 關閉交給 ConfirmDialog 自己（退場結束後才 onCancel → close），
+          // 這裡收掉的話會跳過退場、焦點也回不到原本那顆鈕
           onCancel={close}
-          onConfirm={async () => {
-            await modal.run();
-            close();
-          }}
+          onConfirm={() => modal.run()}
         />
       )}
       </>

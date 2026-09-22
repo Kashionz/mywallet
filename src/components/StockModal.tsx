@@ -1,12 +1,12 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { api } from '../api';
-import type { BrokerOption, Lot, StockRow } from '../types';
+import type { Lot, StockRow } from '../types';
 import { money, price } from '../format';
+import { useBrokerOptions } from '../brokers';
 import Modal from './Modal';
 import IconButton from './IconButton';
-import { Field, NumberInput, SummaryBlock, TextInput } from './form';
+import { Field, NumberInput, Select, SummaryBlock, TextInput } from './form';
 import { FormError, FormFooter } from './modals/parts';
-import { groupDigits } from './record/recordUtils';
+import { groupDigits, num } from './record/recordUtils';
 
 interface DraftLot {
   key: string;
@@ -21,14 +21,10 @@ const toDraft = (lots: Lot[]): DraftLot[] =>
     key: `${i}-${Math.random().toString(36).slice(2, 7)}`,
     sheets: String(Math.floor((l.shares || 0) / 1000)),
     odd: String(Math.round((l.shares || 0) % 1000)),
-    cost: String(l.cost ?? ''),
+    // 千分位跟這個視窗裡其他數字欄一樣（累積已領股利、下面的彙總塊）
+    cost: l.cost == null ? '' : groupDigits(String(l.cost)),
     broker: l.broker ?? '',
   }));
-
-const num = (v: string): number => {
-  const n = Number(String(v).replace(/,/g, '').trim());
-  return Number.isFinite(n) ? n : 0;
-};
 
 const MARKETS = [
   { value: 'TSE', label: '上市 TSE' },
@@ -60,15 +56,26 @@ export default function StockModal({ row, onClose, onSave }: Props) {
   const [dividends, setDividends] = useState(groupDigits(String(row?.dividends ?? 0)));
   const [lots, setLots] = useState<DraftLot[]>(toDraft(row?.lots ?? []));
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const [options, setOptions] = useState<BrokerOption[]>([]);
+  // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
+  const [err, setErr] = useState<{ field: string; message: string } | null>(null);
 
+  const errorFor = (field: string) => (err?.field === field ? err.message : undefined);
+  /** 改動某一格就把那一格的錯誤收掉 */
+  const clearErr = (field: string) => setErr((cur) => (cur?.field === field ? null : cur));
+  const options = useBrokerOptions();
+
+  // 券商欄顯示**名稱**（永豐），不是內部代碼（sinopac）—— 同一批 lot 在記一筆的
+  // 批次清單就是名稱，兩個視窗不該長不一樣。清單是非同步來的，所以在它到了之後
+  // 才改寫草稿；認不出來的代碼原樣留著（CLAUDE.md：不要「清理」掉）。
+  // 空字串＝未指定要保持空字串：轉成「未指定」會把一批受保護的未標記 lot
+  // 變成標了一個認不出的券商，違反同步規則 3。
   useEffect(() => {
-    void api
-      .brokers()
-      .then((r) => setOptions(r.suggestions))
-      .catch(() => setOptions([]));
-  }, []);
+    if (!options.length) return;
+    const byCode = new Map(options.map((o) => [o.code, o.label]));
+    setLots((prev) =>
+      prev.map((l) => (l.broker && byCode.has(l.broker) ? { ...l, broker: byCode.get(l.broker)! } : l)),
+    );
+  }, [options]);
 
   const patch = (key: string, field: keyof DraftLot, value: string) =>
     setLots((prev) => prev.map((l) => (l.key === key ? { ...l, [field]: value } : l)));
@@ -84,7 +91,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
     e.preventDefault();
     if (busy) return;
     if (!symbol.trim()) {
-      setErr('請填寫股票代碼');
+      setErr({ field: 'symbol', message: '請填寫股票代碼' });
       return;
     }
     const payload = {
@@ -101,15 +108,15 @@ export default function StockModal({ row, onClose, onSave }: Props) {
         .filter((l) => l.shares > 0),
     };
     if (payload.lots.length === 0) {
-      setErr('至少要有一筆有效的持有部位');
+      setErr({ field: '', message: '至少要有一筆有效的持有部位' });
       return;
     }
     setBusy(true);
-    setErr('');
+    setErr(null);
     try {
       await onSave(payload);
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : '儲存失敗');
+      setErr({ field: '', message: e2 instanceof Error ? e2.message : '儲存失敗' });
     } finally {
       // 成功時 App 會關 modal；409 衝突處理完不關、也不 throw，要解掉 busy
       setBusy(false);
@@ -136,11 +143,14 @@ export default function StockModal({ row, onClose, onSave }: Props) {
         </datalist>
 
         <div className="rec-grid-2">
-          <Field label="股票代碼">
+          <Field label="股票代碼" error={errorFor('symbol')}>
             <TextInput
               mono
               value={symbol}
-              onChange={(e) => setSymbol(e.target.value)}
+              onChange={(e) => {
+                setSymbol(e.target.value);
+                clearErr('symbol');
+              }}
               placeholder="例如 2330"
               autoFocus={!row}
             />
@@ -152,13 +162,13 @@ export default function StockModal({ row, onClose, onSave }: Props) {
 
         <div className="rec-grid-2">
           <Field label="市場">
-            <select className="fm-input fm-select" value={market} onChange={(e) => setMarket(e.target.value)}>
+            <Select value={market} onChange={(e) => setMarket(e.target.value)}>
               {MARKETS.map((m) => (
                 <option key={m.value} value={m.value}>
                   {m.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="累積已領股利（元）">
             <NumberInput
@@ -203,6 +213,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
                   aria-label={`${n} 成本價`}
                   value={l.cost}
                   onChange={(e) => patch(l.key, 'cost', e.target.value)}
+                  onBlur={() => patch(l.key, 'cost', groupDigits(l.cost))}
                 />
                 <TextInput
                   aria-label={`${n} 券商`}
@@ -258,7 +269,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
           </div>
         </SummaryBlock>
 
-        <FormError>{err}</FormError>
+        <FormError>{err && !err.field ? err.message : ''}</FormError>
       </form>
     </Modal>
   );

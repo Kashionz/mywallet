@@ -332,7 +332,10 @@ describe('RepaymentModal', () => {
     expect(checked('扣款帳戶')).toHaveAccessibleName('台新銀行');
     expect(screen.getByLabelText(/實付金額/)).toHaveValue('28,457');
     await waitFor(() => expect(screen.getByText('扣款後帳戶餘額')).toBeInTheDocument());
-    expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ amount: 28457, interest: 0 }));
+    expect(preview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ amount: 28457, interest: 0 }),
+      expect.any(AbortSignal),
+    );
 
     await u.click(radios('扣款帳戶').getByRole('radio', { name: '不動現金' }));
     await u.click(screen.getByRole('button', { name: '記錄' }));

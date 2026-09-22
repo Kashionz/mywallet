@@ -129,10 +129,15 @@ export default function CategoriesModal({ expenses, onClose }: Props) {
               )}
             </span>
             <span className="a">
-              <button type="button" className="pill sm" disabled={busy} onClick={() => setPending(null)}>
+              <button type="button" className="btn mf-btn-sm" disabled={busy} onClick={() => setPending(null)}>
                 取消
               </button>
-              <button type="button" className="pill sm mf-danger-fill" disabled={busy} onClick={() => void remove(pending)}>
+              <button
+                type="button"
+                className="btn mf-btn-sm mf-danger-fill"
+                disabled={busy}
+                onClick={() => void remove(pending)}
+              >
                 刪除
               </button>
             </span>
@@ -159,7 +164,9 @@ export default function CategoriesModal({ expenses, onClose }: Props) {
                 }
               }}
             />
-            <button type="button" className="pill primary" disabled={!name.trim() || busy} onClick={add}>
+            {/* 次要樣式（髮絲框白底）：操作列的「完成」在 16px 下方，那是這個視窗
+                唯一該有 --accent 實底的按鈕。兩顆一起填色會變成兩個主要動作。 */}
+            <button type="button" className="btn" disabled={!name.trim() || busy} onClick={add}>
               {busy ? '處理中…' : '新增'}
             </button>
           </div>

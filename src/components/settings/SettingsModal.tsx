@@ -288,7 +288,8 @@ export default function SettingsModal({
   };
 
   const doLogout = async () => {
-    if (busy) return;
+    // aria-disabled 不會擋住點擊，所以兩個條件都要自己擋（跟 doLogin 一樣）
+    if (busy || !status?.providers[tab]?.logged_in) return;
     setBusy(true);
     try {
       await api.logoutProvider(tab);
@@ -328,7 +329,15 @@ export default function SettingsModal({
     const current = status?.providers[tab];
     footer = (
       <>
-        <button type="button" className="btn danger" onClick={() => void doLogout()} disabled={!current?.logged_in}>
+        {/* 兩顆都用 aria-disabled（不是 disabled）：登入要跑幾秒到十幾秒，真的
+            disabled 會讓焦點在 busy 前後被丟掉。停用的樣子由 CSS 負責，點擊由
+            doLogin／doLogout 開頭的 guard 擋。 */}
+        <button
+          type="button"
+          className="btn danger"
+          onClick={() => void doLogout()}
+          aria-disabled={busy || !current?.logged_in || undefined}
+        >
           登出
         </button>
         <span className="grow" />

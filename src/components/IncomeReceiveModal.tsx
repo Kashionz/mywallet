@@ -1,9 +1,10 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { IncomeOccurrence, RecurringIncome } from '../types';
 import Modal from './Modal';
-import { Disclosure, Field, NumberInput, TextInput } from './form';
+import { Disclosure, Field, NumberInput, Textarea, TextInput } from './form';
+import { NOTE_MAX } from './modals/constants';
 import { FormError, FormFooter } from './modals/parts';
-import { groupDigits } from './record/recordUtils';
+import { groupDigits, localToday } from './record/recordUtils';
 
 interface Props {
   rule?: RecurringIncome;
@@ -13,18 +14,10 @@ interface Props {
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
 
-const today = () => {
-  const now = new Date();
-  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-  return now.toISOString().slice(0, 10);
-};
-
-const NOTE_MAX = 300;
-
 /** 確認收到一期固定收入（或編輯那筆收入流水）。440px：收到日期｜實際金額 → 更多（備註） */
 export default function IncomeReceiveModal({ rule, period, row, onClose, onSave }: Props) {
   const formId = `income-rcv-${useId().replace(/:/g, '')}`;
-  const [receivedDate, setReceivedDate] = useState(row?.receivedDate || today());
+  const [receivedDate, setReceivedDate] = useState(row?.receivedDate || localToday());
   const [amount, setAmount] = useState(groupDigits(String(row?.amount || rule?.expectedAmount || '')));
   const [note, setNote] = useState(row?.note ?? '');
   const [busy, setBusy] = useState(false);
@@ -74,8 +67,7 @@ export default function IncomeReceiveModal({ rule, period, row, onClose, onSave 
 
         <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(row?.note)}>
           <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>
-            <textarea
-              className="fm-input fm-textarea"
+            <Textarea
               rows={3}
               maxLength={NOTE_MAX}
               value={note}

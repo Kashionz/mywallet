@@ -16,10 +16,38 @@ describe('ConfirmDialog', () => {
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '確定刪除' })).toBeEnabled();
 
-    // 再按一次成功：錯誤消失
+    // 再按一次成功：確認框自己收掉（退場才播得出來、焦點才回得去）
     fireEvent.click(screen.getByRole('button', { name: '確定刪除' }));
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(onConfirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('成功之後自己關，不是等呼叫端把它從樹上拿掉', async () => {
+    const onCancel = vi.fn();
+    render(
+      <ConfirmDialog title="刪除交易紀錄" body="不會還原持股或現金" onCancel={onCancel} onConfirm={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '確定刪除' }));
+    // 退場結束後才呼叫 onCancel —— 呼叫端就是在那裡收掉 pending 狀態
+    await waitFor(() => expect(onCancel).toHaveBeenCalled());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('內文裡的日期與代號是等寬（跟畫面上其他數字同一種寫法）', () => {
+    render(
+      <ConfirmDialog
+        title="刪除交易紀錄"
+        body={['確定要刪除 2026-09-18「台積電 2330」這筆買進嗎？', '', '不會還原持股或現金。'].join('\n')}
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    const body = document.querySelector('.confirm-body')!;
+    const nums = [...body.querySelectorAll('.num')].map((el) => el.textContent);
+    expect(nums).toContain('2026-09-18');
+    expect(nums).toContain('2330');
+    // 換行照舊（pre-line 不受子元素影響）
+    expect(body.textContent).toContain(['', '', '不會還原持股或現金。'].join('\n'));
   });
 });
 

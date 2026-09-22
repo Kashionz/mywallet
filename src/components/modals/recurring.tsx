@@ -1,5 +1,6 @@
 import { useId, useMemo } from 'react';
-import { Chips, Field } from '../form';
+import { Chips, Field, Select } from '../form';
+import { CATEGORY_CHIP_MAX } from './constants';
 
 /*
  * 固定收入／固定支出兩個規則視窗共用的欄位：分類 chips、執行期間（年＋月下拉）。
@@ -29,9 +30,9 @@ function MonthSelects({ id, label, value, onChange }: MonthSelectsProps) {
 
   return (
     <div className="mf-month">
-      <select
+      <Select
+        mono
         id={`${id}-year`}
-        className="fm-input fm-select fm-mono"
         aria-label={`${label}年份`}
         value={selectedYear}
         onChange={(event) => onChange(`${event.target.value}-${month}`)}
@@ -41,9 +42,9 @@ function MonthSelects({ id, label, value, onChange }: MonthSelectsProps) {
             {year} 年
           </option>
         ))}
-      </select>
-      <select
-        className="fm-input fm-select fm-mono"
+      </Select>
+      <Select
+        mono
         aria-label={`${label}月份`}
         value={month}
         onChange={(event) => onChange(`${selectedYear}-${event.target.value}`)}
@@ -53,7 +54,7 @@ function MonthSelects({ id, label, value, onChange }: MonthSelectsProps) {
             {Number(m)} 月
           </option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 }
@@ -113,9 +114,6 @@ export function PeriodFields({ startMonth, onStart, endMonth, onEnd }: PeriodPro
   );
 }
 
-/** 分類幾個以內用 chips（記一筆消費那排的樣子）；再多就是下拉 */
-const CATEGORY_CHIP_MAX = 8;
-
 interface CategoryProps {
   categories: readonly string[];
   value: string;
@@ -152,13 +150,13 @@ export function CategoryField({ categories, value, onChange }: CategoryProps) {
 
   return (
     <Field label="分類">
-      <select className="fm-input fm-select" value={value} onChange={(e) => onChange(e.target.value)}>
+      <Select value={value} onChange={(e) => onChange(e.target.value)}>
         {listed.map((c) => (
           <option key={c} value={c}>
             {c}
           </option>
         ))}
-      </select>
+      </Select>
     </Field>
   );
 }

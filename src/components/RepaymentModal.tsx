@@ -1,11 +1,12 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import type { CashRow, Liability, Repayment, RepaymentPreview } from '../types';
 import { money } from '../format';
 import Modal from './Modal';
 import { Disclosure, Field, NumberInput, SummaryBlock, TextInput } from './form';
 import { FormError, FormFooter, PickField } from './modals/parts';
-import { groupDigits } from './record/recordUtils';
+import { usePreview } from './modals/usePreview';
+import { groupDigits, localToday, num } from './record/recordUtils';
 
 /**
  * 記一筆還款（含繳卡費）。
@@ -23,17 +24,6 @@ interface Props {
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
-
-const today = (): string => {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
-
-const num = (v: string): number => {
-  const n = Number(String(v).replace(/,/g, '').trim());
-  return Number.isFinite(n) ? n : 0;
-};
 
 /**
  * 預填實付：信用卡 → 本期餘額（應繳）；貸款 → 待繳建議／月付／餘額。
@@ -70,16 +60,20 @@ export default function RepaymentModal({
     return '';
   })();
 
-  const [date, setDate] = useState(editing?.date || today());
+  const [date, setDate] = useState(editing?.date || localToday());
   const [liabilityId, setLiabilityId] = useState(initialLiability);
   const [amount, setAmount] = useState(groupDigits(initialAmount));
   const [cashId, setCashId] = useState(
     editing?.cashId ?? initialTarget?.cashId ?? '',
   );
   const [note, setNote] = useState(editing?.note || '');
-  const [pv, setPv] = useState<RepaymentPreview | null>(null);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
+  const [err, setErr] = useState<{ field: string; message: string } | null>(null);
+
+  const errorFor = (field: string) => (err?.field === field ? err.message : undefined);
+  /** 改動某一格就把那一格的錯誤收掉 */
+  const clearErr = (field: string) => setErr((cur) => (cur?.field === field ? null : cur));
 
   const liability = useMemo(
     () => liabilities.find((l) => l.id === liabilityId) ?? null,
@@ -103,49 +97,39 @@ export default function RepaymentModal({
     }
   };
 
-  useEffect(() => {
-    if (!liabilityId || num(amount) <= 0) {
-      setPv(null);
-      return;
-    }
-    let alive = true;
-    const id = window.setTimeout(() => {
-      void api
-        .previewRepayment({
-          date,
-          liabilityId,
-          cashId,
-          amount: num(amount),
-          // UI 不再拆利息；一律 0 = 全額減負債
-          interest: 0,
-          note,
-        })
-        .then((r) => {
-          if (alive) setPv(r);
-        })
-        .catch(() => {
-          if (alive) setPv(null);
-        });
-    }, 250);
-    return () => {
-      alive = false;
-      window.clearTimeout(id);
+  // 備註不影響 balanceAfter／cashAfter／warning，所以不進 body —— 進去的話
+  // 每打一段備註就會多送一次試算（雲端路徑還多一次 proxy 來回）。
+  const previewBody = useMemo((): Record<string, unknown> | null => {
+    if (!liabilityId || num(amount) <= 0) return null;
+    return {
+      date,
+      liabilityId,
+      cashId,
+      amount: num(amount),
+      // UI 不再拆利息；一律 0 = 全額減負債
+      interest: 0,
     };
-  }, [date, liabilityId, cashId, amount, note]);
+  }, [date, liabilityId, cashId, amount]);
+
+  const { pv, pvErr, pending: pvPending } = usePreview<RepaymentPreview>(
+    previewBody,
+    (body, signal) => api.previewRepayment(body, signal),
+    250,
+  );
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || pv?.warning) return;
     if (!liabilityId) {
-      setErr('請選擇要還款的負債');
+      setErr({ field: 'liability', message: '請選擇要還款的負債' });
       return;
     }
     if (num(amount) <= 0) {
-      setErr('實付金額要大於 0');
+      setErr({ field: 'amount', message: '實付金額要大於 0' });
       return;
     }
     setBusy(true);
-    setErr('');
+    setErr(null);
     try {
       await onSave({
         date,
@@ -156,7 +140,7 @@ export default function RepaymentModal({
         note: note.trim(),
       });
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : '儲存失敗');
+      setErr({ field: '', message: e2 instanceof Error ? e2.message : '儲存失敗' });
     } finally {
       setBusy(false);
     }
@@ -187,7 +171,11 @@ export default function RepaymentModal({
             title: `餘額 ${money(l.balance)} ${l.currency}`,
           }))}
           value={liabilityId}
-          onChange={changeLiability}
+          onChange={(v) => {
+            changeLiability(v);
+            clearErr('liability');
+          }}
+          error={errorFor('liability')}
           placeholder="請選擇"
           hint={
             liability ? (
@@ -204,6 +192,7 @@ export default function RepaymentModal({
           </Field>
           <Field
             label={`實付金額${liability ? `（${liability.currency}）` : ''}`}
+            error={errorFor('amount')}
             hint={
               !isEdit && liability?.kind === 'card' && liability.balance > 0 ? (
                 <>
@@ -216,7 +205,10 @@ export default function RepaymentModal({
             <NumberInput
               emphasis
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                clearErr('amount');
+              }}
               onBlur={() => setAmount(groupDigits)}
               placeholder={
                 liability?.kind === 'card'
@@ -251,7 +243,15 @@ export default function RepaymentModal({
         <SummaryBlock
           label="還款後負債餘額"
           value={pv && !pv.warning ? money(pv.balanceAfter) : '—'}
-          detail={pv ? pv.currency : '選好負債、填好金額後試算'}
+          detail={
+            pv
+              ? pv.currency
+              : pvErr
+                ? `試算失敗：${pvErr}`
+                : pvPending
+                  ? '試算中…'
+                  : '選好負債、填好金額後試算'
+          }
         >
           {pv && !pv.warning && pv.cashId && (
             <div className="fm-summary-row">
@@ -274,7 +274,7 @@ export default function RepaymentModal({
           </Field>
         </Disclosure>
 
-        <FormError>{err}</FormError>
+        <FormError>{err && !err.field ? err.message : ''}</FormError>
       </form>
     </Modal>
   );

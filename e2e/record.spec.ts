@@ -10,6 +10,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import type { ApiData } from './fixtures/mock-api';
 import { collectPageErrors, fulfillJson, mockApi, type MockApi } from './fixtures/mock-api';
 import { DESIGN_IDS, DESIGN_NOW, DESIGN_TIMEZONE, designData } from './fixtures/design-data';
+import { EXPENSE_DEFAULT_CATEGORIES } from './fixtures/backend-logic';
 
 test.use({
   locale: 'zh-TW',
@@ -74,9 +75,14 @@ async function start(
   page: Page,
   view: string,
   size: { width: number; height: number },
-  opts: { data?: ApiData; overrides?: Record<string, (route: Route) => Promise<void> | void> } = {},
+  opts: {
+    data?: ApiData;
+    overrides?: Record<string, (route: Route) => Promise<void> | void>;
+    /** 刻意製造的錯誤回應（例如 400）會在 console 留一行，不算 spec 的失敗 */
+    ignoreErrors?: RegExp[];
+  } = {},
 ) {
-  errors = collectPageErrors(page);
+  errors = collectPageErrors(page, opts.ignoreErrors);
   writes = [];
   previews = [];
   api = await mockApi(page, opts.data ?? designData, {
@@ -663,5 +669,152 @@ test.describe('舊功能都還在（桌機）', () => {
     await dlg.getByRole('button', { name: '其他分類' }).click();
     await dlg.getByRole('tabpanel', { name: '消費' }).getByRole('button', { name: /更多/ }).click();
     expect(await dlg.ariaSnapshot()).not.toMatch(unnamed);
+  });
+});
+
+test.describe('階段 4 檢討修掉的坑', () => {
+  test('消費：按了「＋」卻沒打字 —— 不會把選好的分類換掉，而且收得回去', async ({ page }) => {
+    await start(page, 'flow/ledger', DESKTOP);
+    await page.locator('.wb-main').getByRole('button', { name: '記一筆' }).first().click();
+    const dlg = recordDialog(page);
+    const group = dlg.getByRole('radiogroup', { name: '分類' });
+    await group.getByRole('radio', { name: '交通' }).click();
+    await expect(group.getByRole('radio', { checked: true })).toHaveText('交通');
+
+    await dlg.getByRole('button', { name: '其他分類' }).click();
+    await dlg.getByLabel('項目').fill('計程車');
+    await dlg.getByLabel('金額').fill('250');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+
+    // 沒送出去，而且理由掛在「分類」那一格上
+    expect(writes).toEqual([]);
+    await expect(dlg.getByText('請填新分類名稱，或點一顆分類')).toBeVisible();
+    await expect(dlg.getByRole('radiogroup', { name: '分類' })).toHaveAttribute('aria-invalid', 'true');
+
+    // 「＋」收得回去：看得到的 ×（不是只寫在 title 裡的「點任一個分類」）
+    await dlg.getByRole('button', { name: '取消新分類' }).click();
+    await expect(dlg.getByRole('button', { name: '其他分類' })).toBeVisible();
+    await expect(group.getByRole('radio', { checked: true })).toHaveText('交通');
+
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes).toEqual([
+      {
+        key: 'POST /api/expenses',
+        body: {
+          date: '2026-09-22',
+          title: '計程車',
+          category: '交通',
+          merchant: '',
+          currency: 'TWD',
+          amount: 250,
+          note: '',
+        },
+      },
+    ]);
+  });
+
+  test('消費：全新安裝的 20 個預設分類換成下拉，不是攤成六列 chips', async ({ page }) => {
+    for (const size of [DESKTOP, MOBILE]) {
+      const data = structuredClone(designData);
+      data.expenses!.categories = [...EXPENSE_DEFAULT_CATEGORIES];
+      await start(page, 'flow/ledger', size, { data });
+      if (size === MOBILE) {
+        await page.getByRole('button', { name: '更多動作' }).first().click();
+        await page.getByRole('menuitem', { name: '記一筆消費' }).click();
+      } else {
+        await page.locator('.wb-main').getByRole('button', { name: '記一筆' }).first().click();
+      }
+      const dlg = recordDialog(page);
+      const category = dlg.getByLabel('分類');
+      await expect(category).toHaveJSProperty('tagName', 'SELECT');
+      await expect(dlg.getByRole('radiogroup', { name: '分類' })).toHaveCount(0);
+      // 自由輸入還在（下拉最後一個選項）
+      await category.selectOption({ label: '＋ 其他分類…' });
+      await expect(dlg.getByRole('textbox', { name: '新分類名稱' })).toBeFocused();
+    }
+  });
+
+  test('交易：現金帳戶多到排不下時換成下拉（跟還款、換匯同一個元件）', async ({ page }) => {
+    const data = structuredClone(designData);
+    const first = data.snapshot.cash[0]!;
+    data.snapshot.cash = Array.from({ length: 10 }, (_, i) => ({
+      ...first,
+      id: `cash-many-${i}`,
+      institution: `帳戶${i}`,
+    }));
+    await start(page, 'invest/holdings', DESKTOP, { data });
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    await dlg.getByRole('button', { name: /更多/ }).click();
+    const field = dlg.getByLabel('實付從現金帳戶扣款');
+    await expect(field).toHaveJSProperty('tagName', 'SELECT');
+    await expect(dlg.getByRole('radiogroup', { name: '實付從現金帳戶扣款' })).toHaveCount(0);
+    // 「不調整」仍是預設
+    await expect(field).toHaveValue('');
+  });
+
+  test('交易：買進切賣出時不會把上一次的試算套上新的正負號', async ({ page }) => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let seen = 0;
+    await start(page, 'invest/holdings', DESKTOP, {
+      overrides: {
+        'POST /api/trades/preview': async (route) => {
+          seen += 1;
+          if (seen > 1) await gate;
+          await preview(route);
+        },
+      },
+    });
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2412');
+    await dlg.getByRole('option', { name: /2412/ }).click();
+    await dlg.getByLabel('股數').fill('1');
+    const summary = dlg.locator('.fm-summary');
+    await expect(summary.locator('.fm-summary-value')).not.toHaveText('—');
+    const buyTotal = await summary.locator('.fm-summary-value').innerText();
+
+    await dlg.getByRole('radio', { name: '賣出' }).click();
+    // 新的試算還沒回來：不能把買進的數字翻個號留在畫面上
+    await expect(summary.locator('.fm-summary-value')).toHaveText('—');
+    await expect(summary).toContainText('試算中…');
+    expect(buyTotal.replace(/[^\d]/g, '')).not.toBe('');
+    release();
+    await expect(summary.locator('.fm-summary-value')).not.toHaveText('—');
+  });
+
+  test('交易：送出中被 Esc 關掉，失敗訊息改由外層橫幅講出來', async ({ page }) => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    await start(page, 'invest/holdings', DESKTOP, {
+      ignoreErrors: [/status of 400/],
+      overrides: {
+        'POST /api/trades': async (route) => {
+          await gate;
+          await route.fulfill({
+            status: 400,
+            contentType: 'application/json',
+            body: JSON.stringify({ detail: '後端拒絕：餘額不足' }),
+          });
+        },
+      },
+    });
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
+    await dlg.getByRole('option', { name: /2330/ }).click();
+    await dlg.getByLabel('股數').fill('1000');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg.getByRole('button', { name: '儲存中…' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    release();
+    await expect(page.getByText('後端拒絕：餘額不足')).toBeVisible();
   });
 });

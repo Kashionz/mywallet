@@ -1,9 +1,10 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { ExpenseOccurrence, RecurringExpense } from '../types';
 import Modal from './Modal';
-import { Disclosure, Field, NumberInput, TextInput } from './form';
+import { Disclosure, Field, NumberInput, Textarea, TextInput } from './form';
+import { NOTE_MAX } from './modals/constants';
 import { FormError, FormFooter } from './modals/parts';
-import { groupDigits } from './record/recordUtils';
+import { groupDigits, localToday } from './record/recordUtils';
 
 interface Props {
   rule?: RecurringExpense;
@@ -13,21 +14,13 @@ interface Props {
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
 
-const today = () => {
-  const now = new Date();
-  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-  return now.toISOString().slice(0, 10);
-};
-
-const NOTE_MAX = 300;
-
 /**
  * 確認支付一期固定支出（或編輯那筆支出流水）。
  * 440px：支付日期｜實際金額 → 收款對象 → 更多（備註）
  */
 export default function ExpensePayModal({ rule, period, row, onClose, onSave }: Props) {
   const formId = `expense-pay-${useId().replace(/:/g, '')}`;
-  const [paidDate, setPaidDate] = useState(row?.paidDate || today());
+  const [paidDate, setPaidDate] = useState(row?.paidDate || localToday());
   const [amount, setAmount] = useState(groupDigits(String(row?.amount || rule?.expectedAmount || '')));
   const [merchant, setMerchant] = useState(row?.merchant ?? rule?.merchant ?? '');
   const [note, setNote] = useState(row?.note ?? '');
@@ -82,8 +75,7 @@ export default function ExpensePayModal({ rule, period, row, onClose, onSave }: 
 
         <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(row?.note)}>
           <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>
-            <textarea
-              className="fm-input fm-textarea"
+            <Textarea
               rows={3}
               maxLength={NOTE_MAX}
               value={note}
