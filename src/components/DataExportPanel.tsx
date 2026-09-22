@@ -10,7 +10,6 @@ import {
   type ExportSections,
 } from '../dataExport';
 import type { Snapshot } from '../types';
-import { Icon } from './IconButton';
 
 interface Props { snapshot: Snapshot | null; }
 
@@ -105,7 +104,6 @@ export default function DataExportPanel({ snapshot }: Props) {
   return (
     <div className="data-export">
       <div className="data-export-intro">
-        <span className="data-export-mark" aria-hidden="true"><Icon name="export" /></span>
         <div>
           <h4>資料匯出</h4>
           <p className="pane-hint">檔案只在這台裝置上產生，不會因匯出而上傳。內部 ID、登入與連線資訊永遠不會包含。</p>
