@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
       # 機器層級的 NODE_ENV=production 會讓 npm 略過 devDependencies
       # （tsc / vite / tauri CLI 全沒了）。根目錄 .npmrc 的 include=dev 蓋掉它，
@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
       - run: npm ci
         env:
