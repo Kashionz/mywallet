@@ -4,6 +4,7 @@ import type {
   CashSource,
   CashSyncPlan,
   History,
+  TdccStatus,
   Job,
   ProviderMode,
   ProviderName,
@@ -528,4 +529,13 @@ export const api = {
     request<Snapshot>(`/api/cash-sync/links/${cashId}/unlink`, { method: 'POST' }),
   cashSyncIgnore: (source: CashSource, key: string, ignored: boolean) =>
     request<{ ok: boolean }>(`/api/cash-sync/${source}/ignore`, json({ key, ignored }, 'POST')),
+
+  /** 集保 e 存摺。密碼只在 connect 的 body 裡走一次 loopback，後端不落地 */
+  tdccStatus: () => request<TdccStatus>('/api/tdcc/status'),
+  tdccConnect: (userId: string, password: string) =>
+    request<TdccStatus>('/api/tdcc/connect', json({ userId, password }, 'POST')),
+  tdccOtp: (otp: string) => request<TdccStatus>('/api/tdcc/otp', json({ otp }, 'POST')),
+  tdccOtpResend: () => request<TdccStatus>('/api/tdcc/otp/resend', { method: 'POST' }),
+  tdccDisconnect: (forgetDevice: boolean) =>
+    request<TdccStatus>('/api/tdcc/disconnect', json({ forgetDevice }, 'POST')),
 };

@@ -6,7 +6,8 @@
 | `providers` | 券商登入登出、庫存同步（plan / apply） |
 | `stocks` | 持股 CRUD、目標配置 |
 | `cash` | 現金帳戶 CRUD |
-| `cashsync` | 現金餘額同步（永豐交割戶…）：plan / apply / 綁定 |
+| `cashsync` | 現金餘額同步（永豐交割戶、集保）：plan / apply / 綁定 |
+| `epassbook` | 集保 e 存摺的連線、OTP、狀態（模組是 `tdcc.py`） |
 | `debt` | 負債 CRUD、還款流水帳 |
 | `ledger` | 消費紀錄、交易紀錄、已領股息、換匯／轉帳 |
 
@@ -21,7 +22,7 @@
 
 from fastapi import FastAPI
 
-from . import cash, cashsync, debt, insights, ledger, providers, stocks, system
+from . import cash, cashsync, debt, epassbook, insights, ledger, providers, stocks, system
 
 # 掛載順序不影響行為（路徑沒有重疊），排成跟上表一樣方便對照
 ROUTERS = (
@@ -30,6 +31,7 @@ ROUTERS = (
     stocks.router,
     cash.router,
     cashsync.router,
+    epassbook.router,
     debt.router,
     ledger.router,
     insights.router,

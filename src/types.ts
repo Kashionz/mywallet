@@ -512,7 +512,7 @@ export interface SyncPlan {
  * 現金餘額的來源。**不是** `AccountProvider`：那份是券商庫存，這份是銀行／交割戶
  * 餘額。目前只有永豐證券交割戶；集保 e 存摺之後加進來。
  */
-export type CashSource = 'sinopac';
+export type CashSource = 'sinopac' | 'tdcc';
 
 export type CashSyncAction =
   | 'update'
@@ -552,6 +552,8 @@ export interface CashSyncPlan {
   source: CashSource;
   sourceLabel?: string;
   error?: string;
+  /** `TDCC_NEEDS_VERIFICATION`：要先到設定 › 集保 e 存摺 完成驗證 */
+  errorCode?: string | null;
   items: CashSyncItem[];
   counts: Partial<Record<CashSyncAction, number>>;
   /** 可更新的 key（含 recentLedger 的） */
@@ -579,6 +581,28 @@ export interface CashLinkInfo {
   /** epoch 秒 */
   lastSyncedAt: number | null;
   lastAppliedAmount: number | null;
+}
+
+/**
+ * 集保 e 存摺的連線狀態（`GET /api/tdcc/status`）。只有布林、時間與錯誤碼 ——
+ * 身分證字號、deviceId、token 都不會出現在任何回應裡。
+ */
+export interface TdccStatus {
+  status: 'unconfigured' | 'awaiting_otp' | 'healthy' | 'needs_action' | 'broken';
+  configured: boolean;
+  hasSession: boolean;
+  secretStoreAvailable: boolean;
+  cryptoAvailable: boolean;
+  awaitingOtp: boolean;
+  otpChannel: 'email' | 'sms' | null;
+  /** epoch 秒 */
+  otpExpiresAt: number | null;
+  /** epoch 秒；null = 現在就可以重寄 */
+  otpResendAvailableAt: number | null;
+  lastSyncAt: number | null;
+  lastErrorCode: string | null;
+  lastError: string | null;
+  lastErrorAt: number | null;
 }
 
 export interface SyncResult {

@@ -80,7 +80,7 @@ export function accountsMenu(ctx: Ctx, account: CashRow | null): MoreItem[] {
   return [
     { key: 'add', label: '新增帳戶', onSelect: () => ctx.open({ kind: 'cash', row: null }) },
     ...(canCashSync(ctx)
-      ? [{ key: 'cashSync', label: '從券商更新餘額', onSelect: () => ctx.open({ kind: 'cashSync' }) }]
+      ? [{ key: 'cashSync', label: '從券商／集保更新餘額', onSelect: () => ctx.open({ kind: 'cashSync' }) }]
       : []),
     { key: 'fx', label: '換匯／轉帳', onSelect: () => ctx.open({ kind: 'fx' }) },
     ...(account

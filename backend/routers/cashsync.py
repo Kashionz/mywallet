@@ -42,7 +42,10 @@ def _fetch_accounts(source: str) -> list[dict[str, Any]]:
     try:
         return runtime.cash_source_accounts(source)
     except runtime.CashSourceError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        # 需要使用者去設定頁驗證（集保 token 死了）用 428，不用 409 —— 前端把 409
+        # 一律當成樂觀鎖衝突處理
+        status = 428 if exc.code == "TDCC_NEEDS_VERIFICATION" else 502
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
 
 
 def recent_ledger_cash_ids(days: int = RECENT_LEDGER_DAYS) -> set[str]:
@@ -106,6 +109,7 @@ def cash_sync_plan(source: str) -> dict[str, Any]:
             "source": source,
             "sourceLabel": runtime.CASH_SOURCE_LABELS.get(source, source),
             "error": str(exc),
+            "errorCode": exc.code or None,
             "items": [],
             "counts": {},
             "actionable": [],

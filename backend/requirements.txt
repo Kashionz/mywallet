@@ -2,6 +2,8 @@
 fastapi>=0.115
 uvicorn>=0.32
 requests>=2.32
+# 集保 e 存摺的 AES-CBC（tdcc_client）。guarded import：沒裝只有集保功能停用
+cryptography>=42
 
 # 永豐金證券 Shioaji：帳務（庫存同步）＋行情
 # 有 Windows / macOS arm64 wheel（PyPI）

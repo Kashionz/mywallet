@@ -38,6 +38,10 @@ _LEGACY_DATA_NAMES = (
     "fx_transfers.jsonl",
     "cloud_meta.json",
     "ai_analyses.json",
+    "source_links.json",
+    "cash_sync_log.jsonl",
+    "tdcc_state.json",
+    "secrets",
     "backups",
 )
 
