@@ -71,8 +71,10 @@ npm run app          :: 桌面版（Tauri dev，會自動拉起後端，debug �
 npm run app:fresh    :: 先收掉還在跑的實例再啟動（撞到 "Port 1420 is already in use" 就用這個）
 npm run app:stop     :: 只收掉，不啟動
 npm run dev          :: 只跑前端 Vite（127.0.0.1:1420），後端要自己起
-npm run typecheck    :: tsc --noEmit
+npm run typecheck    :: tsc --noEmit（含 e2e/）
 npm run build        :: typecheck + vite build
+npm run test:run     :: vitest（selectors、元件、hooks）
+set E2E_PORT=1437 && npx playwright test   :: e2e（桌機 1440×900 ＋ 手機 390×844）
 npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
@@ -89,7 +91,9 @@ CI 的後端相依裝的是 `backend/requirements-test.txt`（不含券商 SDK�
 
 雲端有自己的 venv（`cd cloud && python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt`）。**要用 `.venv/Scripts/python`**，全域的 Python 沒有 fastapi。`requirements-dev.txt` 比 `requirements.txt` 多一個 `aiosqlite`，因為測試跑 SQLite；容器只裝後者。
 
-改完 code 至少要跑 `npm run typecheck`；動到 `portfolio.py` / `fees.py` / `sync.py` / `trades.py` / `trade_logic.py` / `liability_logic.py` / `liabilities.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那一套（用 SQLite，不需要 Postgres）。動到 `routers/` 或 `runtime.py` 要跑 `tools/verify_endpoints.py`。
+前端的 e2e 用 `e2e/fixtures/design-data.ts`（設計稿的那組數字）＋ `mockApi` 攔截所有 `/api/**`，不碰真的後端。那組數字是由 `e2e/fixtures/backend-logic.ts` **逐行移植後端公式**算出來的 —— 改了 `portfolio.py` / `fees.py` / 各 `*_logic.py` 的公式，這份移植要跟著改，否則 e2e 會拿舊公式的數字綠燈通過。**E2E 一律指定 `E2E_PORT`**：1420 常被正在跑的 App 佔著，而 Playwright 預設不沿用現成的伺服器（刻意的，免得測到別份 checkout 的程式碼）。
+
+改完 code 至少要跑 `npm run typecheck`；動到 `src/` 要跑 vitest 與 e2e；動到 `portfolio.py` / `fees.py` / `sync.py` / `trades.py` / `trade_logic.py` / `liability_logic.py` / `liabilities.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那一套（用 SQLite，不需要 Postgres）。動到 `routers/` 或 `runtime.py` 要跑 `tools/verify_endpoints.py`。
 
 ---
 
@@ -136,7 +140,7 @@ pkcs12.load_key_and_certificates(open(pfx, "rb").read(), password.encode())
 
 `--up` / `--down` **不**隨主題色系（靛藍／青碧…）改變；主題只換 `--accent`、`--accent-hover`、`--accent-2`、`--canvas`、`--chart-1..8`。
 
-使用者可在設定 → 外觀 在「紅漲綠跌」（預設，台股）與「綠漲紅跌」（國際）之間切換；存 `localStorage`（`mywallet.trendPalette`），`applyTrendPalette` 只覆寫兩個 CSS 變數。**語意不變**：`.up` / `trendClass(正)` 永遠是上漲／獲利，只換色值。負債等中性 UI **仍不可**套 `--up` / `--down`。
+使用者可在設定主畫面的「漲跌色」在「紅漲綠跌」（預設，台股）與「綠漲紅跌」（國際）之間切換；存 `localStorage`（`mywallet.trendPalette`），`applyTrendPalette` 只覆寫兩個 CSS 變數。**語意不變**：`.up` / `trendClass(正)` 永遠是上漲／獲利，只換色值。負債等中性 UI **仍不可**套 `--up` / `--down`。
 
 ---
 
@@ -215,15 +219,17 @@ interface Repayment {
 | 欄位 | 內容 |
 |---|---|
 | `sellFee` / `sellTax` / `netProceeds` / `netUnrealized` | 賣出試算（每檔與總計都有） |
-| `allocation` / `holdingAllocation` / `brokerAllocation` | 圓環的三種檢視 |
+| `allocation` / `holdingAllocation` / `brokerAllocation` | 類別／個股／券商的佔比（舊版圓環用的；新畫面目前在 `selectors/` 從 `totals`／`stocks` 自己算，要統一改用這三個欄位也可以） |
 | `rebalance` | 目標配置的偏離與買賣金額；`holdings` 把台股那列的金額按市值攤成逐檔股數（捨去、毛額不含費稅；沒報價的以成本價參與並標 `hasLivePrice:false`；不送 AI 健檢） |
 | `unrealized` vs `totalPl` | 不含息 vs 含息 |
 | `dayPl` | 今日損益 |
 | `liabilities[]` / `totals.liabilities` / `totals.netWorth` | 負債列表（含 `twdValue`）、負債台幣總額、淨資產＝`total − liabilities`。**`total` 本身不含負債** |
 
-`history.jsonl` 每筆有 `total` / `stockMarketValue` / `stockCostValue` / `cashTwd` / `unrealized` / `netUnrealized` / `dividends` / `liabilities` / `netWorth`。走勢圖的「成本基準」＝ `stockCostValue + cashTwd`。
+`history.jsonl` 每筆有 `total` / `stockMarketValue` / `stockCostValue` / `cashTwd` / `unrealized` / `netUnrealized` / `dividends` / `liabilities` / `netWorth`。
 
-**後兩個欄位是後來才加的，之前的每一天都沒有值。`null` ≠ 0。** 把缺值當成 0 會在走勢圖上畫出一段「負債從無到有」的假斜坡，而那段期間只是還沒有這個欄位而已 —— 所以淨資產線從第一筆有值的那天才開始畫（`HistoryChart` 的 `brokenLine`），而且完全沒有負債的日子（`liabilities` 是**有值的 0**）不畫那條線，因為它會跟總資產完全重合。
+走勢圖（`pages/overview/TrendChart.tsx`）的實線是**淨資產**，虛線是**成本基準 − 負債**：`stockCostValue + cashTwd − (total − netWorth)`（`selectors/history.costBaseline`）。實線已經扣掉負債，虛線不扣的話會浮在實線上方，看起來像虧錢（未實現其實是正的）；扣掉之後兩線的差距恰好＝未實現損益。還沒有 `netWorth` 的舊日子，實線退回總資產、虛線用原本的 `stockCostValue + cashTwd`，差距一樣是未實現。
+
+**後兩個欄位是後來才加的，之前的每一天都沒有值。`null` ≠ 0。** 把缺值當成 0 會在走勢圖上畫出一段「負債從無到有」的假斜坡，而那段期間只是還沒有這個欄位而已 —— 所以淨資產線從第一筆有值的那天才開始畫（`selectors/history.trendGeometry` 斷開缺值），缺值那段改畫一條細的總資產線；整個區間都沒有淨資產時主線退回總資產。
 
 加欄位要同步三個地方：`history.FIELDS`、`cloud/app/agent_store.HISTORY_FIELDS`、`cloud/app/models.HistoryPoint`，還有 `cloud/app/db._ADDED_COLUMNS`（`create_all` 不會 ALTER 已存在的表）。少一個的症狀是「本機的走勢圖有、遠端的沒有」。
 
@@ -288,41 +294,63 @@ interface Repayment {
 
 - **Radix 要用 sub-path import**：`import * as Dialog from 'radix-ui/dialog'`。統一入口會把所有 primitive 都拉進 bundle。sub-path 是具名匯出，所以要 namespace import。
 - **圖示用 inline SVG**，不要用 ◎ ▤ 這類符號字元 —— Windows 的字型替補會讓它們大小不一，排起來歪歪的。
-- **圖表自己畫**。圓環是 `stroke-dasharray`，走勢圖是手算 path，沒有裝圖表套件，也不要為了一張圖裝一個。
-- **禁用 localStorage 以外的持久化**。UI 偏好（主題、分頁、收合、含息）走 `prefs.ts` / `theme.ts`；會影響後端行為的設定走 `config.ini`。
-- **內容寬度上限**用 `.scroll` 的 `padding: 22px max(26px, calc((100% - 1180px) / 2))`，不要包一層 `max-width` 容器，否則捲軸會離開視窗邊緣。
-- **格式化一律用 `format.ts`**（`money` / `price` / `signed` / `pct` / `trendClass` / `sheetLabel`），不要在元件裡自己 `toFixed`。
+- **圖表自己畫**。走勢圖、sparkline、熱度條、分類條都是手算 SVG／CSS，沒有裝圖表套件，也不要為了一張圖裝一個。
+- **禁用 localStorage 以外的持久化**。UI 偏好（主題、漲跌色、密度、目前的群組／子分頁）走 `theme.ts` / `density.ts` / `prefs.ts`；會影響後端行為的設定走 `config.ini`。
+- **格式化一律用 `format.ts`**（`money` / `price` / `stockPrice` / `signed` / `pct` / `ccyAmount` / `trendClass`…），不要在元件裡自己 `toFixed`。
+- **設計稿與規格**在主 checkout 根目錄的 `design_handoff_workbench_refactor/`（README ＋ 可點的原型，未進版控）。README 的數值就是規格：顏色、字級、間距、圓角都照它，`theme.ts` 的六套主題色不要改。照規格色，部分灰字與漲跌文字的對比度低於 WCAG AA —— 這是已知取捨，要改請做成可選的高對比模式，不要直接改規格色。
+
+畫面上的三條硬規則：
+
+- **所有金額、股數、百分比、日期用 `.num`（`--mono` ＋ `tabular-nums`）且右對齊**，數字輸入框也是（`form/NumberInput`）。
+- **玻璃層次靠透明度分層**（窄軌 .26／第二層 .44／內容卡 `.wb-card` .66），不要用邊框分區。
+- **表格列的上下留白用 `var(--rpy)`**，由 `density.ts`（`mywallet.density`：寬鬆 12／標準 7／緊密 4，寫在 `<html data-density>`）控制；手機固定標準。
+
+其他：
+
+- **`--up` / `--down` 只給價格漲跌、損益與買賣別。** 交易金額、收支淨額、「相較上月」這類錢的流向用中性墨色；負債與中性狀態一律不用（狀態燈用 `--ok`）。
+- **費用不在前端算**。交易、換匯、還款的試算都打後端 preview，共用 `components/modals/usePreview.ts`（依 body 快取、換條件就中止舊請求、失敗要講出來）。
+- **資料還沒回來 ≠ 0。** 流水帳沒載入或讀取失敗時顯示「—」或錯誤訊息，不要讓 selector 把 `null` 當空陣列算出 0 或「沒有紀錄」（`hooks/ledgerStatus.ts`）。
+- **斷點 720px**（`hooks/useMediaQuery.MOBILE_QUERY`）。桌機殼 `min-width: 1320px`，更窄時外層橫捲、不壓縮欄位；Tauri 預設視窗 1440×900。
 
 ### 檔案怎麼分
 
 ```
-App.tsx              外殼：snapshot 輪詢、橫幅、分頁切換、modal 掛載
-pages/*.tsx          每一頁自己的畫面（接 pages/types.ts 的 PageProps）
-pages/types.ts       Pending（modal 聯集）與 PageProps
-hooks/useLedger.ts   四本流水帳共用的載入（交易／換匯／還款／股息）
+App.tsx                    外殼：snapshot 輪詢、流水帳載入、橫幅、殼層（窄軌／清單／手機 hero）、modal 掛載
+nav.ts                     群組 × 子分頁（桌機、手機兩份清單）、View、ledgerNeeds
+pages/routes.tsx           群組 → pages/{overview,invest,funds,flow}/routes.tsx
+pages/{group}/routes.tsx   該群組各子分頁的畫面，和手機 hero「⋯」選單
+pages/{group}/*.tsx        桌機畫面；手機畫面在 pages/mobile/
+pages/types.ts             Pending（modal 聯集）、PageProps、ScreenProps、Ledgers
+selectors/*.ts             純函式：從 snapshot／流水帳算出畫面要的數字（都有單元測試）
+components/shell/          窄軌、第二層清單、情境側欄、手機 hero／tab bar、提示
+components/wb/             畫面零件（WbHero、Segmented、MoreMenu、Stepper、Table、Badge、Switch、TargetsSplit…）
+components/form/           表單零件（Field、Text/Number/Select/Textarea、Chips、FormSegmented、Tabs、SummaryBlock、Disclosure）
+components/record/         記一筆（交易／消費兩個分頁）
+components/settings/       設定主畫面與子頁（券商連線、更新與背景、雲端同步、資料匯出）
+components/Modal.tsx       modal 外殼；≤720px 自動變底部彈出（拖曳關閉、鍵盤、安全區）
 components/ModalHost.tsx   所有 modal 的掛載點
+hooks/useLedger.ts         流水帳共用的載入
 ```
 
-判斷一個東西該住哪裡：**加一個新分頁時要不要動到它**。要動的就留在 `App.tsx`（連線狀態、橫幅、側邊欄），不用動的就進 `pages/`。
+判斷一個東西該住哪裡：**加一個新子分頁時要不要動到它**。要動的留在 `App.tsx` / `nav.ts`，不用動的進 `pages/{group}/`。畫面上的數字先寫成 `selectors/` 的純函式再接元件，不要在元件裡算。
 
-三個容易踩到的點：
+容易踩到的點：
 
 - **`Pending` 是聯集，不是一堆 `showXxx` 布林。** 同時開兩個 modal 是不存在的狀態，用布林表達會讓那個不可能的狀態變成可能，然後要靠紀律維持。
-- **modal 集中在 `ModalHost`**，不散在各分頁 —— 好幾個是跨頁開的（總覽的「編輯目標」跟目標頁開的是同一個），散開會變成同一個 modal 有兩份掛載與兩份 `onSave`。
-- **圓環的檢視模式（`donutMode`）留在 `App.tsx`。** 放進 `OverviewPage` 的話切到別頁再回來就跳回「類別」，而使用者剛剛才選了「券商」。它不進 localStorage（重開 App 回預設是刻意的），但同一次使用中要記得住。
+- **modal 集中在 `ModalHost`**，不散在各頁 —— 很多是跨頁開的。「記一筆」是 `{ kind: 'record', tab, preset }`，所有入口（窄軌 ＋、FAB、個股明細的加碼／賣出、帳戶頁、收支頁）都帶 preset 開同一個。
+- **跨子分頁要記住的狀態**（持股排序、資金群組選中的帳戶）放 `App.tsx`，經 `ScreenProps` 傳下去；只屬於某個畫面、但切子分頁回來要保留的（走勢區間、收支月份）放模組層級的小 store（`pages/overview/useTrend.ts`、`state/flowMonth.ts`）。兩者都不進 localStorage，重開 App 回預設是刻意的。
+- **流水帳按需載入**：`nav.ledgerNeeds(view, modalKind)` ＝ 子分頁要的 ∪ 群組側欄要的 ∪ 開著的 modal 要的。樂觀鎖衝突時重載的也是這一份，所以不會有一本漏掉。
+- **關閉 modal 後焦點要回到開它的按鈕**（`hooks/useReturnFocus.ts`；一個 modal 接著開另一個時，要回到最早那一顆）。
 
 `useLedger` 的 `active` 參數是布林而不是 `page === 'trades'` —— 「還要等 snapshot 回來」這個條件留在呼叫端，這個 hook 不需要知道有分頁這回事。
 
 ### 版面
 
-側邊欄（`Sidebar.tsx`）＋ 單一內容區，一次顯示一個分頁：`overview` / `stocks` / `cash` / `liabilities` / `targets` / `trades` / `history`。
+桌機是三欄：58px 窄軌（四個群組、記一筆，底部是連線燈／立即更新／設定）、236px 第二層清單（群組名與總額、子分頁與筆數、隨群組變的情境側欄）、內容區。四個群組：總覽（全部／淨值走勢／持股／目標偏離／現金流／AI 健檢）、投資（持股／交易紀錄／目標配置／股息）、資金（帳戶／負債）、收支（流水／固定收支）。
 
-收合成 64px 圖示條時，logo 本身就是展開鈕（hover 換成箭頭）—— 因為沒空間再擺一顆獨立按鈕。視窗 < 1040px 由 `matchMedia` 強制收合，但**不覆寫**使用者記住的偏好：
+手機是 hero ＋ 子頁 segmented ＋ 底部 4 tab ＋ 中央 FAB（記一筆），子頁清單跟桌機不同（總覽是今天／結構／走勢／AI，收支多一個分類）；換斷點時 `nav.normalizeView` 對到另一份清單，但不改使用者選的位置。modal 在手機全部是底部彈出。
 
-```tsx
-collapsed={narrow || collapsed}
-canToggle={!narrow}
-```
+動畫時間都在 `motion.ts`：分頁切換是 140ms 淡入（不縮放、不等舊頁退場），modal 打開用彈簧、關閉用 160ms 補間（Radix 在關閉動畫期間會擋住頁面點擊，太長會讓人以為當掉）。`prefers-reduced-motion` 時第一格就在終點。
 
 ---
 
@@ -444,7 +472,7 @@ docker build --no-cache --progress=plain \
 
 移動視窗可以用 PowerShell 的 `SetWindowPos`（`HWND_TOPMOST = -1`，還原用 `-2`）。這只是驗證手段，收工前要把視窗放回主螢幕、取消 topmost。
 
-注意：誤觸側邊欄會改掉使用者記在 `localStorage` 的分頁與收合偏好。不影響資料，但發生了要告知。
+注意：誤觸導覽或設定會改掉使用者記在 `localStorage` 的位置（`mywallet.view`）、密度、主題與漲跌色偏好。不影響資料，但發生了要告知。
 
 ---
 
