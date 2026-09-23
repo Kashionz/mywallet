@@ -79,7 +79,7 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard -v
 cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ./scripts/check-build-context.sh                 :: Docker context 體積與機密
@@ -141,6 +141,17 @@ pkcs12.load_key_and_certificates(open(pfx, "rb").read(), password.encode())
 `--up` / `--down` **不**隨主題色系（靛藍／青碧…）改變；主題只換 `--accent`、`--accent-hover`、`--accent-2`、`--canvas`、`--chart-1..8`。
 
 使用者可在設定主畫面的「漲跌色」在「紅漲綠跌」（預設，台股）與「綠漲紅跌」（國際）之間切換；存 `localStorage`（`mywallet.trendPalette`），`applyTrendPalette` 只覆寫兩個 CSS 變數。**語意不變**：`.up` / `trendClass(正)` 永遠是上漲／獲利，只換色值。負債等中性 UI **仍不可**套 `--up` / `--down`。
+
+### 6. 本機 API 只收自己的前端
+
+綁 127.0.0.1 **擋不住瀏覽器**：使用者開著的任何網頁都能對 8756 發請求，而 CORS 只管讀不讀得到回應 —— 一個不帶 body 的 `POST /api/providers/fubon/login` 不需要 preflight，就能拿已存的憑證去登入券商，重複觸發會鎖帳號。`backend/local_guard.py` 有兩道：
+
+1. **來源檢查**（永遠開）：`Origin` 必須在 `ALLOWED_ORIGINS`（Tauri 的 `http://tauri.localhost` / `tauri://localhost`、Vite dev 的 `127.0.0.1:1420`），跨站的 `<img>` 類請求與 DNS rebinding 一律 403。CORS 的 `allow_origins` 也用同一份。
+2. **啟動權杖**：`lib.rs` 每次 spawn 後端時產生隨機字串 → 環境變數 `MYWALLET_API_TOKEN` 給後端、資料目錄的 `backend.token` 給「沿用現有後端」那條路、`backend_token` 指令給前端 → `api.ts` 每個請求帶 `X-MyWallet-Token`。**只送本機，不送雲端。** 環境變數沒設就不驗（`start-backend.bat`、單元測試）；`verify_endpoints.py` 是開著權杖跑的。
+
+不要把 `allow_origins` 改回 `*`，也不要加豁免路徑（只有 `/api/health`）。改了前端來源（例如開 `useHttpsScheme` 變成 `https://tauri.localhost`）要同步加進 `ALLOWED_ORIGINS`，否則症狀是整個畫面「無法連線到後端」或 403。
+
+`/api/status` **不回帳號、憑證路徑、金鑰原值**（`redact.py`；富邦帳號是身分證字號，慣例憑證路徑裡也有一份）。設定表單不預填，留空送出就沿用已存的值 —— 需要原值的功能請改成這種形狀，不要把原值加回來。
 
 ---
 
@@ -367,6 +378,8 @@ main.py       只建 app、掛 middleware、include router。不放任何端點
 runtime.py    CFG / HUB / AGENT、雲端 proxy、snapshot() 組裝、券商登入
 routers/      端點：system / providers / stocks / cash / debt / ledger
 jobs.py       執行從雲端領回來的指令（券商邊界的內側）
+local_guard.py  本機 API 門禁（來源檢查＋啟動權杖），main.py 掛成 middleware
+redact.py     往外送之前遮掉身分證字號與金鑰
 ```
 
 **router 一律用 `runtime.xxx()` 屬性存取，不要 `from runtime import xxx`。** `CFG` 會被 `reload_config()` 重新綁定，`from` 綁的是 import 當下那個物件 —— 症狀是改了設定之後**部分**端點行為沒變。走屬性存取就沒有這個問題，測試也只要 patch 一個地方（`test_cloud_proxy.py` 全部 patch 在 `runtime` 上）。
@@ -399,6 +412,8 @@ jobs.py       執行從雲端領回來的指令（券商邊界的內側）
 ### 孤兒後端佔住 port
 
 uvicorn 重載模式會 fork 子行程。只 kill 父行程會留下孤兒佔著 8756，下次開 App 就印「port 8756 已在使用中，沿用現有後端」而跑到舊程式碼。`lib.rs` 的 `kill_tree()` 用 `taskkill /T` 收拾整棵行程樹。
+
+沿用現有後端時，殼會從資料目錄的 `backend.token` 讀回那個後端的啟動權杖。讀不到或不符的症狀是每個請求都 403「啟動權杖不符」—— 關掉佔用者重開（`npm run app:fresh`）。
 
 ### 資料目錄在 Application Support（`MYWALLET_DATA_DIR`）
 

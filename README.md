@@ -69,6 +69,9 @@ start-backend.bat     REM 後端
 start-web.bat         REM 前端，然後開 http://127.0.0.1:1420
 ```
 
+手動起的後端不驗啟動權杖（沒有 Tauri 發給它），只擋其他網站來的請求。
+桌面版由 Tauri 起的後端兩道都有，見 `backend/local_guard.py`。
+
 ### 打包安裝檔
 
 ```bat
@@ -335,6 +338,9 @@ Tauri 會依序用 `python` / `python3` / `py -3` 找直譯器，並解析出真
 ```powershell
 Get-NetTCPConnection -LocalPort 8756 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
 ```
+
+**畫面顯示「本機後端拒絕請求（啟動權杖不符）」**
+佔著 8756 的後端不是這次的 App 起的，而且拿不到它的權杖（權杖檔 `backend.token` 在資料目錄，每次 spawn 後端時重寫）。用上面的指令關掉佔用者再重開 App；開發時 `npm run app:fresh` 會一起處理。
 
 **改了 Python 但行為沒變**
 `npm run app`（debug）會帶 `MYWALLET_RELOAD=1`，uvicorn 監看 `backend/*.py` 自動重啟。若用 `start-backend.bat` 手動啟動，要自己 `set MYWALLET_RELOAD=1`，否則得重啟後端才生效。前端由 Vite 熱更新，不受影響。

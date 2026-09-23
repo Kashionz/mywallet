@@ -9,6 +9,7 @@ from fastapi import APIRouter, Body, HTTPException
 import brokers
 import history
 import portfolio
+import redact
 import runtime
 import settings
 from fubon_client import resolve_cert_path
@@ -30,18 +31,22 @@ def health() -> dict[str, Any]:
 def status() -> dict[str, Any]:
     cfg = runtime.CFG
     st = runtime.HUB.status()
+    # 帳號、憑證路徑、金鑰**只回遮罩後的值**。富邦的帳號是身分證字號，
+    # 慣例憑證路徑裡也有一份。設定畫面留空就沿用已存的值，不需要原值。
     st["settings"] = {
         "refreshSeconds": cfg.refresh_seconds,
         "fubon": {
             "hasCredentials": cfg.has_fubon_credentials,
-            "accountId": cfg.account_id,
-            "certPath": cfg.cert_path,
-            "resolvedCertPath": resolve_cert_path(cfg.cert_path),
+            "accountIdMasked": redact.mask_id(cfg.account_id),
+            "certPathMasked": redact.mask_path(cfg.cert_path, cfg.account_id),
+            "resolvedCertPathMasked": redact.mask_path(
+                resolve_cert_path(cfg.cert_path), cfg.account_id
+            ),
             "autoLogin": cfg.fubon_auto_login,
         },
         "sinopac": {
             "hasCredentials": cfg.has_sinopac_credentials,
-            "apiKeyMasked": runtime.mask(cfg.sinopac_api_key),
+            "apiKeyMasked": redact.mask_key(cfg.sinopac_api_key),
             "simulation": cfg.sinopac_simulation,
             "autoLogin": cfg.sinopac_auto_login,
         },

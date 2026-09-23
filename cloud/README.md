@@ -280,7 +280,8 @@ fly deploy --config cloud/fly.toml .
 - 白名單擋在**建立使用者之前**，非白名單帳號不會在資料庫留下任何東西。
 - `current_user` 每次都會重驗一次 email，改掉 `ALLOWED_EMAIL` 後舊 cookie 立刻失效。
 - CORS 只允許 `BASE_URL` 一個來源，且 `allow_credentials=True`（cookie 需要）。
-  本機後端那份 `allow_origins=["*"]` 是因為它只綁 127.0.0.1，不要照抄過來。
+  本機後端那份只收 App 自己的前端（Tauri／Vite dev），身分靠啟動權杖標頭而不是
+  cookie（`backend/local_guard.py`），兩邊的威脅模型不同，不要照抄。
 - 缺任何一個必要環境變數，服務會**直接拒絕啟動**而不是半殘地跑 —— 少一個
   `SESSION_SECRET` 就等於 cookie 可以被偽造。
 - 樂觀鎖：持倉／交易寫入必帶 `version`，衝突不自動合併。

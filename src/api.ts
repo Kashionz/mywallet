@@ -64,6 +64,32 @@ async function resolveBase(): Promise<string> {
   return basePromise;
 }
 
+/** 名稱與後端 `local_guard.TOKEN_HEADER` 一致。 */
+const LOCAL_TOKEN_HEADER = 'X-MyWallet-Token';
+
+let localTokenPromise: Promise<string> | null = null;
+
+/**
+ * 本機後端的啟動權杖。Tauri 每次 spawn 後端時產生，後端沒收到就回 403 ——
+ * 否則使用者開著的任何網頁都能打 127.0.0.1:8756（見 backend/local_guard.py）。
+ *
+ * 拿不到時回空字串：瀏覽器模式（`start-web.bat`）的後端是手動起的、不驗權杖；
+ * iOS 殼與雲端瀏覽器版根本不打本機後端。
+ */
+async function resolveLocalToken(): Promise<string> {
+  if (!localTokenPromise) {
+    localTokenPromise = (async () => {
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        return (await invoke<string>('backend_token')) || '';
+      } catch {
+        return '';
+      }
+    })();
+  }
+  return localTokenPromise;
+}
+
 export class ApiError extends Error {}
 
 /** 尚未登入（或 session 過期）。只有雲端會發生，桌面版的本機後端沒有身分。 */
@@ -128,9 +154,10 @@ function withTimeout(signal: AbortSignal | null | undefined, ms: number) {
 async function request<T>(path: string, init?: RequestInit, timeoutMs?: number): Promise<T> {
   const base = await resolveBase();
   // 雲端同源靠 session cookie → include。
-  // 桌面版打 127.0.0.1 時若 credentials=include，瀏覽器／WebView 會拒絕
-  // `Access-Control-Allow-Origin: *`（後端 CORS 設定），整包 fetch 變 TypeError，
-  // 畫面上就只看得到「無法連線到後端」—— 其實後端是活的。
+  // 桌面版打 127.0.0.1 不帶 cookie：本機後端沒有 cookie 身分，CORS 也沒開
+  // `allow_credentials`，credentials=include 會讓 WebView 拒收回應，整包 fetch
+  // 變 TypeError，畫面上只看得到「無法連線到後端」—— 其實後端是活的。
+  // 本機的身分是下面的啟動權杖標頭。
   //
   // iOS 雲端殼帶 Bearer 打 HTTPS；credentials 對跨站 Bearer 無妨，用 include 亦可。
   const cloud = await isCloudShell();
@@ -143,6 +170,9 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs?: number):
   };
   const token = getAuthToken();
   if (token) headers.Authorization = `Bearer ${token}`;
+  // 權杖只給本機後端，不送去雲端
+  const localToken = cloud ? '' : await resolveLocalToken();
+  if (localToken) headers[LOCAL_TOKEN_HEADER] = localToken;
 
   const limit = timeoutMs ? withTimeout(init?.signal, timeoutMs) : null;
   const signal = limit ? limit.signal : init?.signal;

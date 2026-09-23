@@ -519,11 +519,15 @@ export interface SyncResult {
 export interface StatusResponse extends Connection {
   settings: {
     refreshSeconds: number;
+    /**
+     * 帳號是身分證字號、慣例憑證路徑裡也有一份，**後端只給遮罩後的值**
+     * （`A1******89`）。表單留空就沿用已存的值，不需要原值。
+     */
     fubon: {
       hasCredentials: boolean;
-      accountId: string;
-      certPath: string;
-      resolvedCertPath: string;
+      accountIdMasked: string;
+      certPathMasked: string;
+      resolvedCertPathMasked: string;
       autoLogin: boolean;
     };
     sinopac: {

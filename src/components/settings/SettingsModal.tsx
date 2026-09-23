@@ -143,12 +143,8 @@ export default function SettingsModal({
     try {
       const s = await api.status();
       setStatus(s);
-      setCreds((cur) => ({
-        ...cur,
-        accountId: s.settings.fubon.accountId,
-        certPath: s.settings.fubon.certPath,
-        simulation: s.settings.sinopac.simulation,
-      }));
+      // 富邦帳號與憑證路徑只拿得到遮罩值，不預填 —— 留空送出，後端就沿用已存的
+      setCreds((cur) => ({ ...cur, simulation: s.settings.sinopac.simulation }));
       setIntervalSeconds(s.settings.refreshSeconds);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '讀取狀態失敗' });
