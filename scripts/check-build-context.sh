@@ -10,7 +10,9 @@
 #
 # 所以這裡做三件事，缺一不可：
 #
-#   1. 體積上限（預設 2048 KB）—— 抓「整包資料夾意外進來」
+#   1. 體積上限（預設 4096 KB）—— 抓「整包資料夾意外進來」。正常的原始碼約
+#      2.5 MB（工作台重構後前端約 1.5 MB）；venv／node_modules 這類外洩是幾十 MB 起跳，
+#      所以上限留一倍餘裕就好，不要為了原始碼長大而一直往上調
 #   2. 禁入清單            —— 抓「單一機密檔意外進來」
 #   3. 必要檔案清單        —— 抓「規則寫太兇，把 Dockerfile 要 COPY 的共用
 #                             模組也擋掉了」。少了這條，把 `.dockerignore`
@@ -18,10 +20,10 @@
 #
 # 用法：從 repo 根目錄執行
 #     ./scripts/check-build-context.sh
-#     CONTEXT_MAX_KB=4096 ./scripts/check-build-context.sh
+#     CONTEXT_MAX_KB=8192 ./scripts/check-build-context.sh
 set -euo pipefail
 
-MAX_KB="${CONTEXT_MAX_KB:-2048}"
+MAX_KB="${CONTEXT_MAX_KB:-4096}"
 
 cd "$(dirname "$0")/.."
 
@@ -76,7 +78,7 @@ log=$(docker build --no-cache --progress=plain -f "$probe" . 2>&1) || {
   exit 1
 }
 
-kb=$(printf '%s\n' "$log" | grep -o 'CONTEXT_KB=[0-9]*' | head -1 | cut -d= -f2)
+kb=$(printf '%s\n' "$log" | grep -o 'CONTEXT_KB=[0-9][0-9]*' | head -1 | cut -d= -f2)
 if [[ -z "$kb" ]]; then
   echo "$log" >&2
   echo "✗ 讀不到 context 體積" >&2

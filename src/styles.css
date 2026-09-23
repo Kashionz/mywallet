@@ -2141,7 +2141,12 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .wb-menu-item {
-  padding: 8px 12px;
+  /* 高度寫死 32px，不靠字型行高撐 —— Linux 與 Windows 的字型行高差 1px */
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 0 12px;
   border-radius: 8px;
   color: var(--ink);
   font-size: 12.5px;
@@ -9875,6 +9880,8 @@ input.mf-checkbox:focus-visible {
   position: relative;
   /* 「1Y」只有 11px 寬，撐 ±10 也還不到 40 —— 底線也跟著補齊，四顆一樣寬 */
   min-width: 20px;
+  /* 點擊範圍是本體 ＋ 上下各 12px：本體不能靠字型行高（Linux 只有 14px），寫死 16px */
+  min-height: 16px;
 }
 
 .m-app .ov-ranges button::after {
