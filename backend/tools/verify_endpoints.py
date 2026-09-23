@@ -85,6 +85,10 @@ os.environ["MYWALLET_DATA_DIR"] = str(SANDBOX)
 # 也蓋掉外面 shell 可能殘留的值。
 TOKEN = secrets.token_hex(16)
 os.environ["MYWALLET_API_TOKEN"] = TOKEN
+# 機密存放只有 Windows（DPAPI）與 macOS（鑰匙圈）有實作；CI 跑在 Linux，沒有它的話
+# 中信／玉山的查詢會先回 NO_SECRET_STORE、輪不到身分檢查。沙盒一律用記憶體版，
+# 各平台驗到的是同一條路徑，也不會寫進使用者的鑰匙圈。
+os.environ["MYWALLET_SECRET_STORE"] = "memory"
 
 import settings  # noqa: E402
 
