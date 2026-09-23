@@ -487,12 +487,14 @@ export default function App() {
     notify,
   };
 
+  // Suspense 在外、淡入在內：第一次進到還沒載過的分頁時，淡入要播在真正的內容上，
+  // 不是播在「載入分頁中…」那行字上（內容載完再硬切進來）
   const page = (
-    <PageTransition routeKey={viewKey(shown)}>
-      <Suspense fallback={<div className="empty">載入分頁中…</div>}>
+    <Suspense fallback={<div className="empty">載入分頁中…</div>}>
+      <PageTransition routeKey={viewKey(shown)}>
         <GroupScreen group={shown.group} {...screenProps} />
-      </Suspense>
-    </PageTransition>
+      </PageTransition>
+    </Suspense>
   );
 
   const modals = (
@@ -537,7 +539,12 @@ export default function App() {
           mobileHeroData.big === null ? (
             '—'
           ) : (
-            <AnimatedNumber value={mobileHeroData.big} signed={mobileHeroData.bigSigned} />
+            // key：換群組／換月份是「另一個數字」，直接顯示；同一個數字被輪詢更新才 count-up
+            <AnimatedNumber
+              key={mobileHeroData.eyebrow}
+              value={mobileHeroData.big}
+              signed={mobileHeroData.bigSigned}
+            />
           )
         }
         kpis={mobileHeroData.kpis}
@@ -577,7 +584,12 @@ export default function App() {
           title={shell.title}
           meta={shell.meta}
           total={
-            shell.total === null ? '—' : <AnimatedNumber value={shell.total} signed={shell.totalSigned} />
+            shell.total === null ? (
+              '—'
+            ) : (
+              // key：換群組時是另一個總額（淨資產 → 市值 → 可動用…），不要從上一個數字滾過去
+              <AnimatedNumber key={shown.group} value={shell.total} signed={shell.totalSigned} />
+            )
           }
           subs={subsFor(shown.group, false).map((s) => ({ ...s, count: shell.counts[s.id] }))}
           sub={shown.sub}

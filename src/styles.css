@@ -22,6 +22,9 @@
   /* 主色的「文字版本」：11–12px 的小字直接用 --accent 只有 3.5:1，過不了 AA。
      壓深之後仍跟著主題換色（靛藍／青碧…），但讀得到。 */
   --accent-ink: color-mix(in srgb, var(--accent) 78%, var(--ink));
+  /* 鍵盤焦點框：全站同一個，就是主色本身的 2px 實線（跟著主題換色，不另造顏色）。
+     原本各處是 45–55% 透明的主色，在淺底上幾乎看不到 */
+  --focus-ring: var(--accent);
   --canvas: #eceff5;
 
   --chart-1: #5e81f4;
@@ -90,6 +93,14 @@
 
   /* 刪除之類的危險動作。不用 --up：綠漲紅跌時 --up 是綠的 */
   --danger: #d7263d;
+
+  /* 橫幅、錯誤框這類狀態面（狀態色，不隨主題變） */
+  --warn-bg: rgba(255, 159, 10, 0.14);
+  --warn-border: rgba(255, 159, 10, 0.28);
+  --warn-text: #8a5000;
+  --err-bg: rgba(255, 69, 58, 0.12);
+  --err-border: rgba(255, 69, 58, 0.26);
+  --err-text: #9c1a11;
 }
 
 :root[data-density='comfortable'] {
@@ -357,7 +368,7 @@ button {
 
 .tag.warn {
   background: rgba(255, 159, 10, 0.18);
-  color: #a15c00;
+  color: var(--warn);
 }
 
 .bar {
@@ -646,7 +657,7 @@ button {
 }
 
 .modal-close:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -675,7 +686,8 @@ select {
 input:focus,
 select:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3.5px rgba(94, 129, 244, 0.18);
+  /* 設計稿寫死靛藍的光暈，換主題會露餡 */
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 /* ---------- 勾選框 ---------- */
@@ -906,8 +918,9 @@ select:focus {
   background: var(--ink-3);
 }
 
+/* 「表現不錯」不是漲跌：用狀態綠 --ok，不用 --down（綠漲紅跌時 --down 是紅的） */
 .ai-highlight.positive .ai-highlight-dot {
-  background: var(--down);
+  background: var(--ok);
 }
 
 .ai-highlight.attention .ai-highlight-dot {
@@ -989,7 +1002,7 @@ select:focus {
 .ai-priority {
   padding: 2px 6px;
   border-radius: 99px;
-  background: rgba(60, 60, 67, 0.07);
+  background: var(--fill-3);
   color: var(--ink-3);
   font-size: 9.5px;
   white-space: nowrap;
@@ -1038,12 +1051,6 @@ select:focus {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ai-pulse {
-    animation: none;
-  }
-}
-
 .banner {
   display: flex;
   align-items: center;
@@ -1052,15 +1059,15 @@ select:focus {
   border-radius: var(--r-md);
   font-size: 12.5px;
   margin-bottom: 16px;
-  background: rgba(255, 159, 10, 0.14);
-  border: 1px solid rgba(255, 159, 10, 0.28);
-  color: #8a5000;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
 }
 
 .banner.err {
-  background: rgba(255, 69, 58, 0.12);
-  border-color: rgba(255, 69, 58, 0.26);
-  color: #9c1a11;
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err-text);
 }
 
 .banner .grow {
@@ -1125,7 +1132,8 @@ select:focus {
   margin: 20px 0 0;
   font-size: 11.5px;
   line-height: 1.7;
-  color: var(--muted);
+  /* 原本寫 var(--muted)，這個 token 從來沒有定義過 → 繼承成主文字色 */
+  color: var(--ink-3);
 }
 
 /* 錯誤邊界的訊息。等寬字、可捲，訊息長也不會撐破卡片。 */
@@ -1135,7 +1143,7 @@ select:focus {
   border-radius: var(--r-sm);
   background: rgba(255, 69, 58, 0.1);
   border: 1px solid rgba(255, 69, 58, 0.24);
-  color: #9c1a11;
+  color: var(--err-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11.5px;
   line-height: 1.6;
@@ -1250,7 +1258,7 @@ select:focus {
 }
 
 .rail-btn:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -1268,7 +1276,7 @@ select:focus {
 
 .rail-btn.record {
   background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(60, 60, 67, 0.1);
+  border: 1px solid var(--stroke);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
   color: var(--accent);
 }
@@ -1425,7 +1433,7 @@ select:focus {
 }
 
 .wb-sub:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -1594,7 +1602,7 @@ button.wb-aside-item[aria-pressed='true'] {
   justify-content: space-between;
   margin-top: auto;
   padding-top: 14px;
-  border-top: 1px solid rgba(60, 60, 67, 0.1);
+  border-top: 1px solid var(--stroke);
   font-size: 11px;
 }
 
@@ -1689,7 +1697,7 @@ button.wb-aside-item[aria-pressed='true'] {
   width: 30px;
   height: 30px;
   padding: 0;
-  border: 1px solid rgba(60, 60, 67, 0.1);
+  border: 1px solid var(--stroke);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.78);
   color: var(--ink-2);
@@ -1803,7 +1811,7 @@ button.wb-aside-item[aria-pressed='true'] {
   background: rgba(255, 255, 255, 0.72);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
-  border-top: 1px solid rgba(60, 60, 67, 0.1);
+  border-top: 1px solid var(--stroke);
 }
 
 .m-tab {
@@ -1969,7 +1977,7 @@ button.wb-aside-item[aria-pressed='true'] {
   align-items: center;
   gap: 7px;
   padding: 7px 13px;
-  border: 1px solid rgba(60, 60, 67, 0.1);
+  border: 1px solid var(--stroke);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.75);
   color: var(--ink-2);
@@ -2027,7 +2035,7 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .pill:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -2036,7 +2044,7 @@ button.wb-aside-item[aria-pressed='true'] {
   z-index: 120;
   min-width: 168px;
   padding: 5px;
-  border: 1px solid rgba(60, 60, 67, 0.1);
+  border: 1px solid var(--stroke);
   border-radius: var(--r-tile);
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: var(--blur);
@@ -2074,7 +2082,7 @@ button.wb-aside-item[aria-pressed='true'] {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid rgba(60, 60, 67, 0.1);
+  border: 1px solid var(--stroke);
   border-radius: var(--r-card);
   background: var(--glass-card);
   box-shadow: var(--shadow-card);
@@ -2276,7 +2284,7 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .th-sort:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -2306,7 +2314,7 @@ button.wb-aside-item[aria-pressed='true'] {
 
 .ht-row:focus-visible,
 .ht-total:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -2692,7 +2700,7 @@ button.wb-aside-item[aria-pressed='true'] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(60, 60, 67, 0.1);
+  border: 1px solid var(--stroke);
   border-radius: var(--r-m-card);
   background: var(--glass-card);
   box-shadow: var(--shadow-m-card);
@@ -2806,7 +2814,7 @@ button.wb-aside-item[aria-pressed='true'] {
   flex: none;
   /* 設計稿是 content-box：92 ＋ 左 padding 10 ＋ 右框 1。這裡 border-box，寫實際畫出來的寬 */
   width: 103px;
-  border-right: 1px solid rgba(60, 60, 67, 0.1);
+  border-right: 1px solid var(--stroke);
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 3px 0 8px rgba(35, 45, 90, 0.05);
 }
@@ -2929,7 +2937,7 @@ button.wb-aside-item[aria-pressed='true'] {
   gap: 11px;
   width: 100%;
   padding: 12px 14px;
-  border: 1px solid rgba(60, 60, 67, 0.1);
+  border: 1px solid var(--stroke);
   border-radius: var(--r-card);
   background: rgba(255, 255, 255, 0.62);
   color: inherit;
@@ -3111,7 +3119,7 @@ button.wb-aside-item[aria-pressed='true'] {
   width: 27px;
   height: 27px;
   border-radius: 999px;
-  background: rgba(60, 60, 67, 0.07);
+  background: var(--fill-3);
   color: var(--ink-3);
 }
 
@@ -3306,7 +3314,7 @@ button.wb-aside-item[aria-pressed='true'] {
   align-items: flex-start;
   gap: 10px;
   padding: 11px 12px 11px 14px;
-  border: 1px solid rgba(60, 60, 67, 0.1);
+  border: 1px solid var(--stroke);
   border-radius: var(--r-tile);
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: var(--blur);
@@ -3415,11 +3423,12 @@ button.wb-aside-item[aria-pressed='true'] {
   border-radius: 999px;
   background: #fff;
   box-shadow: 0 1px 3px rgba(35, 45, 90, 0.2);
-  transition: left 0.15s ease;
+  /* 位置用 transform 動（合成層就能做完），不動 left —— left 每一格都要重排版面 */
+  transition: transform 0.15s ease;
 }
 
 .wb-switch[aria-checked='true'] .knob {
-  left: 17px;
+  transform: translateX(15px);
 }
 
 .wb-switch .txt {
@@ -3437,7 +3446,7 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .wb-switch:focus-visible .track {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -4004,7 +4013,7 @@ button.wb-aside-item[aria-pressed='true'] {
 .ov-ranges button:focus-visible,
 .ov-plot:focus-visible,
 .ov-link:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -4795,7 +4804,7 @@ button.ov-trow:hover {
 
 .iv-tt-row:focus-visible,
 .iv-dt-row:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -5438,7 +5447,7 @@ button.ov-trow:hover {
 }
 
 .lb-row:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -5698,7 +5707,7 @@ button.ov-trow:hover {
   flex-direction: column;
   flex: none;
   overflow: hidden;
-  border: 1px solid rgba(60, 60, 67, 0.1);
+  border: 1px solid var(--stroke);
   border-radius: var(--r-card);
   background: var(--glass-card);
   box-shadow: 0 4px 16px rgba(35, 45, 90, 0.06);
@@ -5950,13 +5959,20 @@ button.lb-mrow[aria-expanded='true'] {
   font-size: 11px;
 }
 
+/* 焦點框畫在外面那顆膠囊上（:focus-within）。裡面的 input 再吃到通用的
+   input:focus 光暈，會在膠囊裡多疊一個方框（跟 .rec-stock 同一個處理） */
+.fl-search input:focus {
+  box-shadow: none;
+}
+
 .fl-search input::placeholder {
   color: var(--ink-3);
 }
 
+/* 跟其他輸入框同一套：1px 主色邊（≥ 3:1）＋ 淡光暈。原本只有 28% 的光暈，1.3:1 */
 .fl-search:focus-within {
   background: #fff;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 /* 搜尋框已經把月份推到右邊 */
@@ -6196,7 +6212,7 @@ button.lb-mrow[aria-expanded='true'] {
   justify-content: space-between;
   flex: none;
   padding-top: 13px;
-  border-top: 1px solid rgba(60, 60, 67, 0.1);
+  border-top: 1px solid var(--stroke);
 }
 
 .fl-cats-foot .k {
@@ -6227,7 +6243,7 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 .fl-cat-pick:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 
@@ -6295,7 +6311,7 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 .fl-frow.click:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -6776,7 +6792,7 @@ button.lb-mrow[aria-expanded='true'] {
   justify-content: space-between;
   margin-top: auto;
   padding-top: 11px;
-  border-top: 1px solid rgba(60, 60, 67, 0.1);
+  border-top: 1px solid var(--stroke);
 }
 
 .fl-m-cats-foot .k {
@@ -6902,7 +6918,7 @@ button.lb-mrow[aria-expanded='true'] {
 
 .modal-close:focus-visible,
 .modal-back:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -6954,7 +6970,7 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 .fm-tab:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -7221,7 +7237,7 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 .fm-link:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -7370,7 +7386,7 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 .fm-chip:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -7439,7 +7455,7 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 .fm-seg-opt:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -7576,7 +7592,7 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 .fm-more-toggle:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -8095,7 +8111,7 @@ button.lb-mrow[aria-expanded='true'] {
 
 /* 選中的外圈佔掉 4px，焦點框再往外 */
 .st-swatch:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 6px;
 }
 
@@ -8147,7 +8163,7 @@ button.lb-mrow[aria-expanded='true'] {
 }
 
 .st-row--drill:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -8629,7 +8645,7 @@ input.mf-checkbox:focus {
 }
 
 input.mf-checkbox:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -8925,7 +8941,7 @@ input.mf-checkbox:focus-visible {
 }
 
 .mf-tag button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -9850,4 +9866,26 @@ input.mf-checkbox:focus-visible {
   display: flex;
   align-items: center;
   min-height: 40px;
+}
+
+/* ---------- 減少動態效果 ----------
+   Motion 的元件由 main.tsx 的 <MotionConfig reducedMotion="user"> 處理（位移、縮放關掉，
+   淡入淡出留著）。這裡收 CSS 自己做的位移：按下去縮一下、hover 放大、箭頭轉 90°、
+   開關滑過去、脈動光暈。hover 換底色這類顏色漸變不算「動態」，不動。
+   刻意留著的只有「更新中」那顆轉圈：那是進度提示，停掉就看不出正在忙。 */
+@media (prefers-reduced-motion: reduce) {
+  .btn:active,
+  .modal-close:active,
+  .st-swatch:hover {
+    transform: none;
+  }
+
+  .fm-more-toggle svg,
+  .wb-switch .knob {
+    transition: none;
+  }
+
+  .ai-pulse {
+    animation: none;
+  }
 }

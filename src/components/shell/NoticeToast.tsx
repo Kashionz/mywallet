@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { tweenFade } from '../../motion';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { calm, toastRise, tweenFade } from '../../motion';
 
 interface Props {
   notice: { id: number; text: string } | null;
@@ -14,6 +14,7 @@ interface Props {
  * 8 秒後自己消失，也可以點掉。
  */
 export default function NoticeToast({ notice, onDone, mobile }: Props) {
+  const reduce = useReducedMotion();
   useEffect(() => {
     if (!notice) return;
     const id = window.setTimeout(onDone, 8_000);
@@ -28,9 +29,10 @@ export default function NoticeToast({ notice, onDone, mobile }: Props) {
             key={notice.id}
             className="wb-toast"
             role="status"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
+            variants={reduce ? calm.toastRise : toastRise}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             transition={tweenFade}
           >
             <span className="t">{notice.text}</span>

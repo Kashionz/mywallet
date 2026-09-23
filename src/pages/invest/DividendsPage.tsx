@@ -55,7 +55,7 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
     <div className="wb-page iv-page">
       <WbHero
         eyebrow={`投資 › 股息 · ${yearLabel}`}
-        value={view.total === null ? '—' : <AnimatedNumber value={view.total} />}
+        value={view.total === null ? '—' : <AnimatedNumber key={year} value={view.total} />}
         valueTitle={isCurrent ? '今年已入帳 ＋ 目前待領' : `${year} 年入帳合計`}
         kpis={[
           { key: 'received', value: money(view.received), caption: '已領' },

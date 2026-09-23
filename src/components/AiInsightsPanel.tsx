@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, isAbortError } from '../api';
 import type { AiAnalysis, Snapshot } from '../types';
-import MotionPanel from './MotionPanel';
 
 const RISK_LABEL = {
   low: '較低',
@@ -65,7 +64,8 @@ export default function AiInsightsPanel({ snap }: Props) {
   const hasAssets = snap.totals.total > 0 || snap.totals.liabilities > 0;
 
   return (
-    <MotionPanel className="glass panel ai-insights" index={3}>
+    // 不另外做進場動畫：子分頁切換已經淡入過一次，面板再晚 90ms 滑進來是重複的第二段
+    <section className="glass panel ai-insights">
       <div className="panel-head ai-insights-head">
         <div>
           <div className="ai-eyebrow">✦ AI 財務健檢</div>
@@ -183,6 +183,6 @@ export default function AiInsightsPanel({ snap }: Props) {
           會傳送彙整金額、持股比例、負債條件，以及最近 12 個月的消費品項與備註；不傳送帳號、銀行名稱、商家或憑證。
         </div>
       )}
-    </MotionPanel>
+    </section>
   );
 }
