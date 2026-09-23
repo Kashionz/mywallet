@@ -9,7 +9,6 @@ import {
   dayKpi,
   driftKpi,
   overviewKpis,
-  plTone,
   rangeKpi,
   structureSplit,
   todayRows,
@@ -36,19 +35,6 @@ const FLOW = flowRows(
 );
 const SEPT = monthFlow(FLOW, '2026-09');
 const series = (id: RangeId) => trendSeries(sliceHistory(designData.history.points, rangeDef(id).days).points, id);
-
-describe('plTone', () => {
-  it('正 up、負 down、0／缺值 flat', () => {
-    expect([plTone(5), plTone(-1), plTone(0), plTone(null), plTone(undefined), plTone(Number.NaN)]).toEqual([
-      'up',
-      'down',
-      'flat',
-      'flat',
-      'flat',
-      'flat',
-    ]);
-  });
-});
 
 describe('structureSplit', () => {
   it('設計稿：台股 73.6%、現金 26.4%（佔總資產，不含負債）', () => {

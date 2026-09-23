@@ -153,7 +153,7 @@ export default function LedgerPage(props: FlowPageProps) {
               />
             </label>
             <MonthStepper className="wb-card-meta fl-month" month={month} min={bounds.min} max={bounds.max} onChange={setMonth}>
-              {monthLabel(month, month.slice(0, 4) !== current.slice(0, 4))}
+              {monthLabel(month, current)}
             </MonthStepper>
           </div>
 

@@ -72,8 +72,6 @@ interface Props {
   head?: ReactNode;
 }
 
-const tone = (n: number | null | undefined) => trendOf(n);
-
 export default function HoldingsTable({
   snap,
   views,
@@ -178,10 +176,10 @@ export default function HoldingsTable({
                   </span>
                 </span>
                 <span role="cell" className="c-mv">{money(r.marketValue)}</span>
-                <span role="cell" className={`c-pl ${tone(r.unrealized)}`}>
+                <span role="cell" className={`c-pl ${trendOf(r.unrealized)}`}>
                   {signed(r.unrealized)} <span className="pp">{pctParen(r.unrealizedPct)}</span>
                 </span>
-                <span role="cell" className={`c-day ${tone(r.dayPl)}`}>
+                <span role="cell" className={`c-day ${trendOf(r.dayPl)}`}>
                   {r.dayPl === null ? '—' : signed(r.dayPl)}
                 </span>
                 {has('div') && <span role="cell" className="c-div">{r.dividends ? money(r.dividends) : '—'}</span>}
@@ -241,8 +239,8 @@ export default function HoldingsTable({
           <span role="cell" />
           <span role="cell" className="t-cost">投入成本 {money(t.stockCostValue)}</span>
           <span role="cell" className="t-mv">{money(t.stockMarketValue)}</span>
-          <span role="cell" className={`t-pl ${tone(t.unrealized)}`}>{signed(t.unrealized)}</span>
-          <span role="cell" className={`t-day ${tone(t.dayPl)}`}>{signed(t.dayPl)}</span>
+          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{signed(t.unrealized)}</span>
+          <span role="cell" className={`t-day ${trendOf(t.dayPl)}`}>{signed(t.dayPl)}</span>
           <span role="cell" className="t-div">{money(t.dividends)}</span>
         </div>
       )}
@@ -255,8 +253,8 @@ export default function HoldingsTable({
           <span role="cell" />
           <span role="cell" className="t-cost">成本 {money(t.stockCostValue)}</span>
           <span role="cell" className="t-mv">{money(t.stockMarketValue)}</span>
-          <span role="cell" className={`t-pl ${tone(t.unrealized)}`}>{signed(t.unrealized)}</span>
-          <span role="cell" className={`t-day ${tone(t.dayPl)}`}>{signed(t.dayPl)}</span>
+          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{signed(t.unrealized)}</span>
+          <span role="cell" className={`t-day ${trendOf(t.dayPl)}`}>{signed(t.dayPl)}</span>
         </div>
       )}
 
@@ -274,7 +272,7 @@ export default function HoldingsTable({
           </span>
           <span role="cell">
             實收損益{' '}
-            <b className={tone(t.netUnrealized)}>
+            <b className={trendOf(t.netUnrealized)}>
               {signed(t.netUnrealized)} {pctParen(t.netUnrealizedPct)}
             </b>
           </span>

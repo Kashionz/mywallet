@@ -15,7 +15,7 @@ interface Props {
 
 export default function RelativeTime({
   timestamp,
-  className = 'side-stamp',
+  className,
   prefix = '更新於 ',
   tickMs = 30_000,
 }: Props) {

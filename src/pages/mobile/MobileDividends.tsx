@@ -1,10 +1,9 @@
-import { useState } from 'react';
 import Badge from '../../components/wb/Badge';
 import { money } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
-import { mmdd } from '../../selectors/dates';
+import { useYearPicker } from '../../hooks/useYearPicker';
+import { hasOtherYears, mmdd } from '../../selectors/dates';
 import { dividendView, dividendYears, perShareText } from '../../selectors/dividends';
-import { hasOtherYears, shownYear } from '../../selectors/trades';
 import type { DividendRewardsResponse, DividendsResponse } from '../../types';
 import { YearStepper } from '../../components/wb/Stepper';
 import type { PageProps } from '../types';
@@ -20,10 +19,7 @@ interface Props extends PageProps {
  * 登記股利在 hero 的 ⋯（手機沒有 hero 按鈕列）。
  */
 export default function MobileDividends({ open, dividends, rewards }: Props) {
-  const current = String(new Date().getFullYear());
-  const [picked, setYear] = useState(current);
-  const years = dividendYears(dividends.data?.dividends ?? [], current);
-  const year = shownYear(years, picked, current);
+  const { current, years, year, setYear } = useYearPicker((c) => dividendYears(dividends.data?.dividends ?? [], c));
   const view = dividendView(dividends.data?.dividends ?? null, rewards.data?.rewards ?? null, year, current);
   const loading = (!dividends.data && !dividends.error) || (!rewards.data && !rewards.error);
 

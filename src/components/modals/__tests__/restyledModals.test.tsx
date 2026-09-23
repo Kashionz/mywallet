@@ -404,7 +404,8 @@ describe('固定收支：確認收到 / 確認支付', () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const rule = designData.incomes!.rules[0]!;
     render(<IncomeReceiveModal rule={rule} period="2026-09" onClose={vi.fn()} onSave={onSave} />);
-    expect(screen.getByRole('dialog', { name: '確認 2026-09 收入' })).toBeInTheDocument();
+    // 確認收到只寫流水、不動現金 —— 這句話要在視窗上講出來（舊收入頁的說明搬到這裡）
+    expect(screen.getByRole('dialog', { name: '確認 2026-09 收入' })).toHaveAccessibleDescription(/不會增加現金/);
     expect(screen.getByLabelText('實際金額')).toHaveValue('68,000');
     await u.click(screen.getByRole('button', { name: /更多/ }));
     await u.type(screen.getByLabelText('備註'), '含加班費');
@@ -417,6 +418,7 @@ describe('固定收支：確認收到 / 確認支付', () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const rule = designData.recurringExpenses!.rules.find((r) => r.name === '房租')!;
     render(<ExpensePayModal rule={rule} period="2026-09" onClose={vi.fn()} onSave={onSave} />);
+    expect(screen.getByRole('dialog', { name: '確認 2026-09 支出' })).toHaveAccessibleDescription(/不會扣除現金/);
     expect(screen.getByLabelText('收款對象')).toHaveValue(rule.merchant);
     await u.clear(screen.getByLabelText('實際金額'));
     await u.click(screen.getByRole('button', { name: '確認支付' }));

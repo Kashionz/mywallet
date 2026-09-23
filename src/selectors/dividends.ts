@@ -11,8 +11,8 @@
  */
 
 import type { Dividend, DividendReward } from '../types';
-import { isoDate } from './dates';
-import { yearsWithData, type Fact } from './trades';
+import { isoDate, yearsWithData } from './dates';
+import type { Fact } from './trades';
 
 export type DividendStatus = 'pending' | 'received';
 

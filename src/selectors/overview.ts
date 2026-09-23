@@ -11,14 +11,11 @@ import type { DividendRewardsResponse, Liability, Rebalance, Snapshot, StockRow,
 import type { MonthFlow } from './cashflow';
 import { mmdd } from './dates';
 import { rangeDef, type RangeId, type TrendSeries } from './history';
+import { trendOf } from './holdings';
 import { currentLabels, driftWarn, ppText } from './rebalance';
 import type { UpcomingItem } from './upcoming';
 
 export type OvTone = 'up' | 'down' | 'warn' | 'flat';
-
-/** 漲跌色只給損益類的數字：正 = up、負 = down、0 = flat */
-export const plTone = (n: number | null | undefined): OvTone =>
-  n === null || n === undefined || Number.isNaN(n) || Math.abs(n) < 1e-9 ? 'flat' : n > 0 ? 'up' : 'down';
 
 /* ---------- 資產結構 ---------- */
 
@@ -83,14 +80,14 @@ export function overviewKpis(snap: Snapshot, month: MonthFlow | null): OverviewK
       key: 'unrealized',
       label: '未實現損益',
       value: signed(t.unrealized),
-      tone: plTone(t.unrealized),
+      tone: trendOf(t.unrealized),
       title: `未實現 ${pct(t.unrealizedPct)} · 扣除賣出手續費與證交稅後 ${signed(t.netUnrealized)}`,
     },
     {
       key: 'totalPl',
       label: '含息報酬',
       value: signed(t.totalPl),
-      tone: plTone(t.totalPl),
+      tone: trendOf(t.totalPl),
       title: `未實現 ${signed(t.unrealized)} ＋ 已領股利 ${money(t.dividends)}（${pct(t.totalPlPct)}）`,
     },
     {
@@ -142,7 +139,7 @@ export function dayKpi(snap: Snapshot): HeroKpi {
     value: signed(t.dayPl),
     label: '今日',
     pct: pct(t.dayPlPct),
-    tone: plTone(t.dayPl),
+    tone: trendOf(t.dayPl),
     // 舊摘要卡的副標：主要來自哪一檔；都沒動時講昨收的總資產
     title: mover ? `主要來自 ${mover.name} ${signed(mover.dayPl)}` : `昨收總資產 ${money(t.total - t.dayPl)}`,
   };
@@ -159,7 +156,7 @@ export function rangeKpi(series: TrendSeries | null, range: RangeId): HeroKpi {
     value: signed(series.delta),
     label: series.basis === 'total' ? `${name} 總資產` : name,
     pct: series.pct === null ? '' : pct(series.pct),
-    tone: plTone(series.delta),
+    tone: trendOf(series.delta),
     title: series.basis === 'total' ? '區間第一天還沒有淨資產紀錄，以總資產計算變化' : undefined,
   };
 }

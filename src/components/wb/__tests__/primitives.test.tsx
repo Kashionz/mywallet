@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import Switch from '../Switch';
 import CategoryBars from '../CategoryBars';
-import TargetsSplit, { targetHint } from '../TargetsSplit';
+import TargetsSplit from '../TargetsSplit';
 import { MonthStepper, YearStepper } from '../Stepper';
 import { EmptyRow, ToolsHead } from '../Table';
 import type { Rebalance } from '../../../types';
@@ -102,11 +102,15 @@ describe('CategoryBars', () => {
 
 describe('目標配置', () => {
   it('建議文字：台股超配', () => {
-    expect(targetHint(rebalance())).toBe('台股超配 3.6pp。賣出約 68,680 台股轉入現金即可回到 70 / 30。');
+    const { container } = render(<TargetsSplit rebalance={rebalance()} title="目標偏離" />);
+    expect(container.querySelector('.tg-hint')!.textContent).toBe(
+      '台股超配 3.6pp。賣出約 68,680 台股轉入現金即可回到 70 / 30。',
+    );
   });
 
   it('建議文字：已達標', () => {
-    expect(targetHint(rebalance({ balanced: true }))).toBe('兩類都在目標 ±2pp 以內，不需要調整。');
+    const { container } = render(<TargetsSplit rebalance={rebalance({ balanced: true })} title="目標偏離" />);
+    expect(container.querySelector('.tg-hint')!.textContent).toBe('兩類都在目標 ±2pp 以內，不需要調整。');
   });
 
   it('目標條：比重、刻度、超配 / 低配；舊後端沒有每檔建議時退回類別金額', () => {

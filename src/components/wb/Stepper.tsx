@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { shiftMonth } from '../../selectors/dates';
-import { hasOtherYears, stepYear } from '../../selectors/trades';
+import { hasOtherYears, shiftMonth, stepYear } from '../../selectors/dates';
 
 interface StepperProps {
   /** 整組的無障礙名稱（「月份」「年份」） */
@@ -19,7 +18,7 @@ interface StepperProps {
  * 「‹ 標籤 ›」：前後一步的切換（收支與帳戶的月份、交易紀錄與股息的年份）。
  * 到頭的那一邊 disabled，不會翻進沒有資料的地方。
  */
-export default function Stepper({
+function Stepper({
   label,
   prevLabel,
   nextLabel,

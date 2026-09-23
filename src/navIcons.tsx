@@ -6,7 +6,7 @@ import type { Group } from './nav';
  *
  * 只剩 4 個群組；子分頁沒有圖示（第二層清單是文字列）。
  */
-export const GROUP_ICONS: Record<Group, JSX.Element> = {
+const GROUP_ICONS: Record<Group, JSX.Element> = {
   // 四個圓角方塊
   overview: (
     <>

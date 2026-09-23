@@ -16,7 +16,6 @@ import type {
   FxTransfersResponse,
   RepaymentPreview,
   RepaymentsResponse,
-  DividendPreview,
   DividendReward,
   DividendRewardsResponse,
   DividendsResponse,
@@ -344,17 +343,13 @@ export const api = {
     request<{ ok: boolean; removed: string }>(`/api/expense-occurrences/${id}`, { method: 'DELETE' }),
 
   /**
-   * 已領股息。記一筆會加現金與 stock.dividends；delete **不**還原。
+   * 已領股息（待領按「領取」入帳時寫入，會加現金與 stock.dividends）；delete **不**還原。
    */
   dividends: (limit = 0, symbol = '', signal?: AbortSignal) =>
     request<DividendsResponse>(
       `/api/dividends?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`,
       signal ? { signal } : undefined,
     ),
-  previewDividend: (d: Record<string, unknown>) =>
-    request<DividendPreview>('/api/dividends/preview', json(d, 'POST')),
-  createDividend: (d: Record<string, unknown>, version?: number) =>
-    request<Snapshot>('/api/dividends', json(withVersion({ ...d }, version), 'POST')),
   deleteDividend: (id: string) =>
     request<{ ok: boolean }>(`/api/dividends/${id}`, { method: 'DELETE' }),
 

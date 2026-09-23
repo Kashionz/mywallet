@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense } from 'react';
 import { api } from '../api';
 import { money } from '../format';
 import type { Ledger } from '../hooks/useLedger';
 import type { Pending } from '../pages/types';
 import { isInvestSheet } from '../pages/invest/parts/sheetKinds';
+import CloseNow from './CloseNow';
 import { tradeNotice } from './record/notices';
 import type {
   DividendRewardsResponse,
@@ -501,11 +502,4 @@ export default function ModalHost({
       </>
     </Suspense>
   );
-}
-
-function CloseNow({ close }: { close: () => void }) {
-  useEffect(() => {
-    close();
-  }, [close]);
-  return null;
 }

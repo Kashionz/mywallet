@@ -2,6 +2,7 @@ import { api } from '../../api';
 import type { MoreItem } from '../../components/wb/MoreMenu';
 import { flowAmountText, type FlowRow } from '../../selectors/cashflow';
 import type { DueRow, FixedRow } from '../../selectors/recurring';
+import { askVia } from '../pageActions';
 import type { Ledgers, PageProps, Pending } from '../types';
 
 /**
@@ -150,7 +151,7 @@ export function confirmDue(ctx: Ctx, due: DueRow): void {
  * 真正會發生的事，不然按下去之前會以為要刪東西。
  */
 function confirmAction(ctx: Ctx, title: string, body: string, confirmLabel: string, run: () => Promise<void>) {
-  ctx.open({ kind: 'confirm', title, body, run: () => guarded(ctx, run), confirmLabel });
+  askVia(ctx.open)(title, body, () => guarded(ctx, run), confirmLabel);
 }
 
 export function skipDue(ctx: Ctx, ledgers: FlowLedgers, due: DueRow): void {

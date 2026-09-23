@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { SubDef, SubId } from '../../nav';
 import { GearGlyph, RefreshGlyph } from '../../navIcons';
+import { toneClass } from '../../selectors/holdings';
 import MoreMenu, { type MoreItem } from '../wb/MoreMenu';
 
 /**
@@ -80,7 +81,7 @@ export default function MobileHero({
         <div className="m-kpis">
           {kpis.map((k) => (
             <span key={k.key} className="m-kpi">
-              <span className={`v${k.tone && k.tone !== 'flat' ? ` ${k.tone}` : ''}`}>{k.value}</span>
+              <span className={`v${toneClass(k.tone)}`}>{k.value}</span>
               <span className="s">{k.caption}</span>
             </span>
           ))}

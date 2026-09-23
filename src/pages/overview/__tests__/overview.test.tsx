@@ -75,12 +75,9 @@ function screenProps(over: Partial<ScreenProps> = {}): ScreenProps {
     onHoldSort: vi.fn(),
     cashId: null,
     onCashId: vi.fn(),
-    donutMode: 'class',
-    onDonutMode: vi.fn(),
     reloadSnapshot: vi.fn().mockResolvedValue(undefined),
     onError: vi.fn(),
     notify: vi.fn(),
-    openSettings: vi.fn(),
     ...over,
   };
 }

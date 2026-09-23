@@ -1,14 +1,14 @@
+import { isoDate, isoMonth } from '../../selectors/dates';
 import type { Expense } from '../../types';
 
 /** 本機時區的今天（YYYY-MM-DD）。日期欄的預設值 */
 export function localToday(now: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return isoDate(now);
 }
 
 /** 本機時區的這個月（YYYY-MM）。固定收支規則的「開始月份」預設值 */
 export function currentMonth(now: Date = new Date()): string {
-  return localToday(now).slice(0, 7);
+  return isoMonth(now);
 }
 
 /** 使用者打的數字（可能帶千分位、空白）→ number；打不成數字時是 0 */

@@ -1,5 +1,6 @@
 import type { StockRow } from '../types';
-import { money, pctParen, price, sheetLabel, signed, trendClass } from '../format';
+import { money, pctParen, price, sheetLabel, signed } from '../format';
+import { trendOf } from '../selectors/holdings';
 
 /** 報價時間戳。券商回的格式不一，能當日期解析就格式化，不行就原樣顯示。 */
 function quoteTime(raw: string | null): string {
@@ -106,7 +107,7 @@ export default function StockDetail({
           </div>
           <div>
             <dt>實收損益</dt>
-            <dd className={trendClass(r.netUnrealized)}>
+            <dd className={trendOf(r.netUnrealized)}>
               {signed(r.netUnrealized)}{' '}
               <span className="pct-in">{pctParen(r.netUnrealizedPct)}</span>
             </dd>

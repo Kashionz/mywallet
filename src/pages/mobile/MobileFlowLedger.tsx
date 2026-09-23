@@ -43,7 +43,7 @@ export default function MobileFlowLedger(props: FlowPageProps) {
       <div className="fl-m-head">
         <span className="t">流水</span>
         <MonthStepper className="fl-m-month" month={month} min={bounds.min} max={bounds.max} onChange={setMonth}>
-          {monthLabel(month, month.slice(0, 4) !== current.slice(0, 4))}
+          {monthLabel(month, current)}
         </MonthStepper>
         <button
           type="button"

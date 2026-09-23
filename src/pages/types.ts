@@ -163,14 +163,10 @@ export interface ScreenProps extends PageProps {
   /** 資金群組選中的帳戶（第二層側欄與帳戶頁共用） */
   cashId: string | null;
   onCashId: (cashId: string) => void;
-  /** 圓環檢視（舊總覽用） */
-  donutMode: 'class' | 'holding' | 'broker';
-  onDonutMode: (mode: 'class' | 'holding' | 'broker') => void;
   /** 重新拉整份 snapshot（刪了會動餘額的紀錄之後） */
   reloadSnapshot: () => Promise<void>;
   /** 頁面層級的錯誤，顯示在橫幅 */
   onError: (message: string) => void;
   /** 殼層的一行提示（幾秒後消失） */
   notify: (text: string) => void;
-  openSettings: () => void;
 }

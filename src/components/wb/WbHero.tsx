@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Trend } from '../../selectors/holdings';
+import { toneClass, type Trend } from '../../selectors/holdings';
 
 export interface WbKpi {
   key: string;
@@ -8,7 +8,8 @@ export interface WbKpi {
   title?: string;
   /** 文字說明；數字部分請用 `<span className="num">` 包起來（等寬） */
   caption: ReactNode;
-  tone?: Trend;
+  /** 漲跌（只給損益類的數字）；`warn` = 要注意的金額（待領、快到期），不是漲跌 */
+  tone?: Trend | 'warn';
 }
 
 interface Props {
@@ -38,7 +39,7 @@ export default function WbHero({ eyebrow, value, kpis = [], actions, valueTitle,
           </div>
           {kpis.map((k) => (
             <div key={k.key} className="wb-kpi" title={k.title}>
-              <span className={`v${k.tone && k.tone !== 'flat' ? ` ${k.tone}` : ''}`}>{k.value}</span>
+              <span className={`v${toneClass(k.tone)}`}>{k.value}</span>
               <span className="c">{k.caption}</span>
             </div>
           ))}

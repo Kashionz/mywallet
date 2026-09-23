@@ -16,9 +16,10 @@ import type {
   TradesResponse,
 } from '../types';
 import { categoryColor, categoryShares, monthFlow, monthLabel, type FlowRow } from './cashflow';
-import { isoDate, isoMonth } from './dates';
+import { isoDate, isoMonth, isoYear } from './dates';
 import { dividendView } from './dividends';
 import type { TrendSeries } from './history';
+import { trendOf } from './holdings';
 import { liabilityRows } from './recurring';
 import { tradesInYear } from './trades';
 import { upcomingAside, upcomingItems } from './upcoming';
@@ -187,7 +188,7 @@ export function groupShell(
     case 'invest': {
       // 筆數跟頁面講的是同一群：交易紀錄與股息預設看**今年**（hero 也是今年），
       // 這裡不能數全部年份 —— 1 月 1 日側欄說 7 筆、頁面說今年 0 筆就對不上了。
-      const year = String(now.getFullYear());
+      const year = isoYear(now);
       const trades = ledgers.trades ? tradesInYear(ledgers.trades.trades, year).length : undefined;
       // 股息 = 今年入帳 ＋ 目前待領。兩本帳都讀到才數：少一本的筆數是錯的數字
       const dv =
@@ -256,9 +257,6 @@ export interface HeroDatum {
   kpis: { key: string; value: string; caption: string; tone?: 'up' | 'down' | 'flat' }[];
 }
 
-const trendTone = (n: number | null | undefined): 'up' | 'down' | 'flat' =>
-  n === null || n === undefined || Math.abs(n) < 1e-9 ? 'flat' : n > 0 ? 'up' : 'down';
-
 export interface HeroContext {
   /** 90 天的走勢（`trendSeries(points, '90D')`）；還沒抓到 → null，KPI 顯示「—」 */
   trend90?: Pick<TrendSeries, 'delta' | 'pct' | 'basis'> | null;
@@ -284,7 +282,7 @@ function trendKpi(trend: HeroContext['trend90']): HeroDatum['kpis'][number] {
     key: 'trend',
     value: signed(trend.delta),
     caption: trend.pct === null ? label : `${label} ${pct(trend.pct)}`,
-    tone: trendTone(trend.delta),
+    tone: trendOf(trend.delta),
   };
 }
 
@@ -304,7 +302,7 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
         bigSigned: false,
         kpis: [
           t
-            ? { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendTone(t.dayPl) }
+            ? { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendOf(t.dayPl) }
             : { key: 'day', value: '—', caption: '今日' },
           trendKpi(t ? ctx.trend90 : null),
         ],
@@ -320,9 +318,9 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
                 key: 'pl',
                 value: signed(t.unrealized),
                 caption: `未實現 ${pct(t.unrealizedPct)}`,
-                tone: trendTone(t.unrealized),
+                tone: trendOf(t.unrealized),
               },
-              { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendTone(t.dayPl) },
+              { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendOf(t.dayPl) },
             ]
           : [
               { key: 'pl', value: '—', caption: '未實現' },

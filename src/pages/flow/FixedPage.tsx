@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import AnimatedNumber from '../../components/AnimatedNumber';
 import Badge from '../../components/wb/Badge';
+import MoreMenu from '../../components/wb/MoreMenu';
 import { EmptyRow } from '../../components/wb/Table';
 import WbHero from '../../components/wb/WbHero';
 import { money, signed } from '../../format';
@@ -9,7 +10,6 @@ import { mmdd } from '../../selectors/dates';
 import { cycleLabel, dueStateLabel, type DueRow, type FixedRow } from '../../selectors/recurring';
 import type { Ledgers, PageProps } from '../types';
 import { archiveRule, confirmDue, ruleItems, skipDue } from './actions';
-import AddRuleMenu from './parts/AddRuleMenu';
 import { KIND_BADGE, RuleSwitch, clickable, fixedData, openFixedRow, ruleDetail } from './parts/fixed';
 import FlowNotices from './parts/FlowNotices';
 import { pendingText } from '../../hooks/ledgerStatus';
@@ -93,7 +93,18 @@ export default function FixedPage(props: FixedPageProps) {
           { key: 'in', value: ready ? money(fixed.income) : '—', caption: '固定收入' },
           { key: 'out', value: ready ? money(fixed.expense) : '—', caption: '固定支出' },
         ]}
-        actions={<AddRuleMenu items={ruleItems(props)} />}
+        // 設計稿是一顆「新增規則」，但規則有收入與支出兩種（兩個不同的視窗），
+        // 所以按下去先選一種；選單就是 ⋯ 那一份的外觀
+        actions={
+          <MoreMenu
+            items={ruleItems(props)}
+            trigger={
+              <button type="button" className="pill primary">
+                新增規則
+              </button>
+            }
+          />
+        }
       />
 
       <section className="wb-card fl-fixed" aria-label="固定收支">

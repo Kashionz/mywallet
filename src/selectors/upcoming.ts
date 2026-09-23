@@ -115,7 +115,7 @@ export function liabilityDue(l: Liability, now: Date): UpcomingItem | null {
  * 「即將發生」裡的負債：只列要提醒的（本期沒繳，或快到期）。本期已繳、下一期
  * 還遠的沒有事要做 —— 列出來只會把真正要處理的擠出前 4 筆。
  */
-export function liabilityItem(l: Liability, now: Date): UpcomingItem | null {
+function liabilityItem(l: Liability, now: Date): UpcomingItem | null {
   const item = liabilityDue(l, now);
   return item?.warn ? item : null;
 }

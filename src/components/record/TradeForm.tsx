@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api } from '../../api';
 import type { CashRow, Lot, StockRow, Trade, TradePreview } from '../../types';
 import type { TradePreset } from '../../pages/types';
-import { money, pctParen, price, sheetLabel, signed, trendClass } from '../../format';
+import { money, pctParen, price, sheetLabel, signed } from '../../format';
+import { trendOf } from '../../selectors/holdings';
 import { useBrokerLabel, useBrokerOptions } from '../../brokers';
 import { Chips, Disclosure, Field, FormSegmented, NumberInput, Select, SummaryBlock, TextInput } from '../form';
 import { FormError, PickField } from '../modals/parts';
@@ -686,7 +687,7 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
                 </span>
               )}
             </span>
-            <span className={`num fm-summary-num ${trendClass(pv.realized)}`}>
+            <span className={`num fm-summary-num ${trendOf(pv.realized)}`}>
               {signed(pv.realized)} {pctParen(pv.realizedPct)}
             </span>
           </div>

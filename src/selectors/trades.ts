@@ -7,6 +7,7 @@
 
 import { money, pctParen, price, signed } from '../format';
 import type { Trade } from '../types';
+import { yearsWithData } from './dates';
 import { trendOf, type Trend } from './holdings';
 
 export type TradeFilter = 'all' | 'buy' | 'sell';
@@ -18,7 +19,7 @@ export const TRADE_FILTERS: readonly { value: TradeFilter; label: string }[] = [
 ];
 
 /** 交易日（不是記錄時間）的年份 */
-export const tradeYear = (t: Pick<Trade, 'date'>): string => t.date.slice(0, 4);
+const tradeYear = (t: Pick<Trade, 'date'>): string => t.date.slice(0, 4);
 
 export const tradesInYear = (trades: readonly Trade[], year: string): Trade[] =>
   trades.filter((t) => tradeYear(t) === year);
@@ -32,43 +33,6 @@ export const tradeYears = (trades: readonly Trade[], currentYear: string): strin
 
 export const filterTrades = (trades: readonly Trade[], filter: TradeFilter): Trade[] =>
   filter === 'all' ? [...trades] : trades.filter((t) => t.side === filter);
-
-/**
- * 有紀錄的年份（新到舊）。今年一定在裡面 —— 今年還沒有交易時畫面停在今年、
- * 顯示「還沒有交易」，而不是自動跳到去年讓人以為那是今年。
- */
-export function yearsWithData(dates: readonly string[], currentYear: string): string[] {
-  const set = new Set<string>([currentYear]);
-  for (const d of dates) {
-    const y = d.slice(0, 4);
-    if (/^\d{4}$/.test(y)) set.add(y);
-  }
-  return [...set].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
-}
-
-/**
- * 年份步進器：`delta = -1` 往更早、`+1` 往更近。只在有資料的年份之間跳
- * （中間空了好幾年不用一年一年按），到頭了回 null（按鈕要 disabled）。
- */
-export function stepYear(years: readonly string[], year: string, delta: -1 | 1): string | null {
-  const i = years.indexOf(year);
-  if (i < 0) return null;
-  // years 是新到舊：往更早 = index + 1
-  const next = years[i - delta];
-  return next ?? null;
-}
-
-/**
- * 畫面實際顯示的年份：選的那一年已經沒有資料了（往年唯一一筆被刪掉、重新
- * 讀取後少了）就回到今年 —— 不然步進器找不到它的位置、兩顆都 disabled，
- * 畫面會卡在一個空的年份。
- */
-export const shownYear = (years: readonly string[], picked: string, currentYear: string): string =>
-  years.includes(picked) ? picked : currentYear;
-
-/** 只有一個年份可看（通常就是今年）時不顯示步進器 —— 設計稿只畫了今年 */
-export const hasOtherYears = (years: readonly string[], year: string): boolean =>
-  !(years.length <= 1 && years[0] === year);
 
 /** 金額欄：買進是錢出去（負）、賣出是錢進來（正）。成交金額，不含費稅 */
 export const signedAmount = (t: Pick<Trade, 'side' | 'amount'>): number =>

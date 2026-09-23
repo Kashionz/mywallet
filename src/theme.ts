@@ -172,7 +172,7 @@ export function getTrendPalette(id: string): (typeof TREND_PALETTES)[number] {
 
 /**
  * 覆寫 --up / --down。
- * .up / .down、trendClass、交易紀錄買進／賣出標（.tag.trade-side.up/down）
+ * .up / .down（`selectors/holdings.trendOf`）、交易紀錄買進／賣出標（`.wb-badge.up/.down`）
  * 全部讀這兩個變數，所以換「紅漲綠跌／綠漲紅跌」會一起跟著變。
  */
 export function applyTrendPalette(id: TrendPalette): void {

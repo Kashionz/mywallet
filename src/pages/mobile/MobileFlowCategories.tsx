@@ -26,7 +26,7 @@ export default function MobileFlowCategories({ canEdit, open, flow, ledgers }: P
   return (
     <section className="m-card fl-m-cats" aria-label="分類佔比">
       <div className="fl-m-cats-head">
-        <span>分類佔比 · {monthLabel(month, month.slice(0, 4) !== current.slice(0, 4))}</span>
+        <span>分類佔比 · {monthLabel(month, current)}</span>
         {canEdit && (
           <button type="button" className="m-link" onClick={() => open({ kind: 'expenseCategories' })}>
             管理分類
