@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ccyAmount } from '../format';
+import { ccyAmount, money, money2, pct, ratioPct, signed } from '../format';
 
 describe('ccyAmount：原幣金額，全 App 同一個規則', () => {
   it('台幣整數、不寫幣別', () => {
@@ -23,5 +23,40 @@ describe('ccyAmount：原幣金額，全 App 同一個規則', () => {
   it('沒有數字 → —', () => {
     expect(ccyAmount(null, 'USD')).toBe('—');
     expect(ccyAmount(Number.NaN, 'TWD')).toBe('—');
+  });
+});
+
+describe('負零與非有限數：四捨五入後是 0 的不帶號，Infinity 顯示「—」', () => {
+  it('money / money2：-0、-0.4、-0.001 都是 0；負數用 U+2212', () => {
+    expect(money(-0)).toBe('0');
+    expect(money(-0.4)).toBe('0');
+    expect(money(-1234)).toBe('−1,234');
+    expect(money2(-0.001)).toBe('0.00');
+    expect(money2(-12.5)).toBe('−12.50');
+    expect(ccyAmount(-0, 'USD')).toBe('USD 0.00');
+    expect(ccyAmount(-0.001, 'USD')).toBe('USD 0.00');
+  });
+
+  it('signed：正負號看四捨五入後的值，±0.5 對稱', () => {
+    expect(signed(-0.5)).toBe('−1');
+    expect(signed(0.5)).toBe('+1');
+    expect(signed(-0.4)).toBe('0');
+    expect(signed(-0)).toBe('0');
+    expect(signed(-1300)).toBe('−1,300');
+  });
+
+  it('pct / ratioPct：-0.004% 與 -0.0001 不會變成「−0.00%」「-0.0%」', () => {
+    expect(pct(-0.004)).toBe('0.00%');
+    expect(pct(-0.4)).toBe('−0.40%');
+    expect(ratioPct(-0.0001)).toBe('0.0%');
+    expect(ratioPct(-0.1)).toBe('−10.0%');
+  });
+
+  it('Infinity / -Infinity → —', () => {
+    expect(pct(Infinity)).toBe('—');
+    expect(ratioPct(Infinity)).toBe('—');
+    expect(money(-Infinity)).toBe('—');
+    expect(signed(Infinity)).toBe('—');
+    expect(ccyAmount(Infinity, 'USD')).toBe('—');
   });
 });

@@ -32,7 +32,8 @@ export default function WbHero({ eyebrow, value, kpis = [], actions, valueTitle,
   return (
     <header className="wb-hero">
       <div className="wb-hero-main">
-        <div className="wb-eyebrow">{eyebrow}</div>
+        {/* 這一頁的頁首（螢幕報讀器用標題跳轉時從這裡開始），外觀照舊是 eyebrow */}
+        <h1 className="wb-eyebrow">{eyebrow}</h1>
         <div className="wb-hero-row">
           <div className="wb-big" title={valueTitle}>
             {value}

@@ -93,14 +93,6 @@
 
   /* 刪除之類的危險動作。不用 --up：綠漲紅跌時 --up 是綠的 */
   --danger: #d7263d;
-
-  /* 橫幅、錯誤框這類狀態面（狀態色，不隨主題變） */
-  --warn-bg: rgba(255, 159, 10, 0.14);
-  --warn-border: rgba(255, 159, 10, 0.28);
-  --warn-text: #8a5000;
-  --err-bg: rgba(255, 69, 58, 0.12);
-  --err-border: rgba(255, 69, 58, 0.26);
-  --err-text: #9c1a11;
 }
 
 :root[data-density='comfortable'] {
@@ -784,9 +776,22 @@ select:focus {
 
 /* ---------- AI 財務健檢 ---------- */
 
+/* 內容卡（.wb-card／.m-card 給玻璃層、圓角、陰影），這裡只補內距；
+   不跟著 flex 父層伸縮 —— 卡片長度就是內容長度，捲動交給外層 */
 .ai-insights {
   position: relative;
-  overflow: hidden;
+  flex: none;
+  padding: 18px 20px 20px;
+}
+
+.ai-insights.mobile {
+  padding: 16px;
+}
+
+.ai-glyph {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
 }
 
 .ai-insights-head {
@@ -807,6 +812,9 @@ select:focus {
 }
 
 .ai-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   color: var(--accent);
   font-size: 10.5px;
   font-weight: 750;
@@ -816,6 +824,7 @@ select:focus {
 
 .ai-run {
   flex: none;
+  justify-content: center;
   min-width: 92px;
 }
 
@@ -923,8 +932,9 @@ select:focus {
   background: var(--ok);
 }
 
+/* 要注意：規格的警示色（跟「需調整」、即將發生的提醒同一個 --warn） */
 .ai-highlight.attention .ai-highlight-dot {
-  background: #d68816;
+  background: var(--warn);
 }
 
 .ai-highlight h3,
@@ -1009,8 +1019,8 @@ select:focus {
 }
 
 .ai-priority.high {
-  background: rgba(214, 136, 22, 0.12);
-  color: #935400;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
 }
 
 .ai-footnote {
@@ -1051,23 +1061,38 @@ select:focus {
   }
 }
 
+/* 殼層橫幅：跟工作台其他提醒同一套 —— 規格的 --warn／--danger 淡底、沒有邊框
+   （層次靠透明度，不靠框線）；動作鈕是 .pill.sm */
 .banner {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 15px;
+  padding: 9px 11px 9px 15px;
   border-radius: var(--r-md);
   font-size: 12.5px;
   margin-bottom: 16px;
-  background: var(--warn-bg);
-  border: 1px solid var(--warn-border);
-  color: var(--warn-text);
+  /* 淡色疊在卡片那一層玻璃上（跟卡片裡的 .wb-inline-notice 同一個底）：橫幅直接
+     放在內容區的底色上，淡色底會比卡片裡的暗一截，字的對比掉到 4:1 以下 */
+  --banner-tint: color-mix(in srgb, var(--warn) 9%, transparent);
+  background: linear-gradient(var(--banner-tint), var(--banner-tint)), var(--glass-card);
+  color: var(--warn);
 }
 
 .banner.err {
-  background: var(--err-bg);
-  border-color: var(--err-border);
-  color: var(--err-text);
+  --banner-tint: color-mix(in srgb, var(--danger) 9%, transparent);
+  color: var(--danger);
+}
+
+/* 開機時「正在連線後端…」：還不是錯誤，用中性的提示底 */
+.banner.info {
+  --banner-tint: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--ink-2);
+}
+
+/* 後端從一開始就連不上時，內容區只放這一行（原因在上面的橫幅） */
+.wb-wait {
+  flex: 1;
+  justify-content: center;
 }
 
 .banner .grow {
@@ -1143,7 +1168,7 @@ select:focus {
   border-radius: var(--r-sm);
   background: rgba(255, 69, 58, 0.1);
   border: 1px solid rgba(255, 69, 58, 0.24);
-  color: var(--err-text);
+  color: var(--danger);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11.5px;
   line-height: 1.6;
@@ -1262,8 +1287,15 @@ select:focus {
   outline-offset: 2px;
 }
 
-.rail-btn:disabled {
+.rail-btn:disabled,
+.rail-btn[aria-disabled='true'] {
   cursor: default;
+}
+
+/* snapshot 還沒回來：「＋」的位置先佔著（看不到、不能按），回來之後下面的鈕不會跳 */
+.rail-record-slot {
+  display: contents;
+  visibility: hidden;
 }
 
 .rail-sep {
@@ -1632,8 +1664,54 @@ button.wb-aside-item[aria-pressed='true'] {
   overflow-y: auto;
 }
 
-.wb-main > .banner {
+/*
+ * 橫幅的兩個 live region（錯誤 aria-live=assertive、其餘 polite）一直掛著 ——
+ * 容器要先在，後來塞進去的內容螢幕報讀器才會唸。空的時候高度 0，再用負的
+ * 下外距吃掉 .wb-main 的 gap，版面跟沒有它們一樣。
+ */
+.wb-live {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wb-main > .wb-live:empty {
+  margin-bottom: -16px;
+}
+
+.wb-live > .banner {
   margin: 0;
+}
+
+/* 換頁後焦點放在內容區（tabindex=-1）：程式放的焦點不畫框 */
+.wb-main:focus,
+.m-content:focus {
+  outline: none;
+}
+
+/* 跳到內容：平常看不到，Tab 到的時候出現在左上角 */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 120;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-160%);
+}
+
+.skip-link:focus {
+  transform: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* 子分頁的外框至少撐滿剩下的高度，內容更長時跟著長、由 .wb-main 捲動
@@ -1679,6 +1757,7 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .m-eyebrow {
+  margin: 0;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -1706,6 +1785,10 @@ button.wb-aside-item[aria-pressed='true'] {
 .m-round-btn svg {
   width: 15px;
   height: 15px;
+}
+
+.m-round-btn[aria-disabled='true'] {
+  cursor: default;
 }
 
 .m-big {
@@ -1794,8 +1877,12 @@ button.wb-aside-item[aria-pressed='true'] {
   -webkit-overflow-scrolling: touch;
 }
 
-.m-content > .banner {
-  margin: 0;
+.m-content > .wb-live {
+  gap: 10px;
+}
+
+.m-content > .wb-live:empty {
+  margin-bottom: -10px;
 }
 
 .m-tabbar {
@@ -1907,6 +1994,7 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .wb-eyebrow {
+  margin: 0;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -2096,7 +2184,10 @@ button.wb-aside-item[aria-pressed='true'] {
   padding: 12px 16px 10px;
 }
 
+/* 卡片標題是 <h2>（螢幕報讀器用標題跳轉），外觀照舊：inline、沒有外距 */
 .wb-card-title {
+  display: inline;
+  margin: 0;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -2158,6 +2249,48 @@ button.wb-aside-item[aria-pressed='true'] {
 .wb-inline-notice.err {
   background: color-mix(in srgb, var(--danger) 9%, transparent);
   color: var(--danger);
+}
+
+/* 讀取失敗那一行：訊息 ＋ 右邊一顆「重試」（只重抓失敗的那幾本帳） */
+.wb-inline-notice.has-retry {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.wb-inline-notice.has-retry .t {
+  flex: 1;
+  min-width: 0;
+}
+
+.wb-inline-retry {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* 手機：字只有 12px，感應區用 ::after 撐開（不撐高那一行） */
+.m-app .wb-inline-retry {
+  position: relative;
+}
+
+.m-app .wb-inline-retry::after {
+  content: '';
+  position: absolute;
+  inset: -12px -10px;
+}
+
+.wb-inline-retry:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 /* 藥丸 segmented */
@@ -2515,15 +2648,19 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .ht-sell {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 20px;
   flex: none;
   padding: 2px 16px 10px;
   background: rgba(255, 255, 255, 0.5);
   color: var(--ink-3);
   font-size: 11.5px;
+}
+
+/* 整列只有一格（aria-colspan），排版在格子裡 */
+.ht-sell-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 20px;
 }
 
 .ht-sell .k {
@@ -2551,6 +2688,14 @@ button.wb-aside-item[aria-pressed='true'] {
 /* ==========================================================================
    資金 › 帳戶（桌機）：近期流水＝這個帳戶的現金異動
    ========================================================================== */
+
+/* 表頭 ＋ 捲動的表身（ARIA 表格的外框）：撐滿卡片剩下的高度，只有表身捲 */
+.af-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 
 .af-head,
 .af-row {
@@ -3292,11 +3437,13 @@ button.wb-aside-item[aria-pressed='true'] {
   height: 15px;
 }
 
-/* 殼層提示：桌機右下、手機在 tab bar 上方 */
+/* 殼層提示：桌機右下、手機在 tab bar 上方。
+   桌機墊高到卡片釘在底部的合計列（TOTAL、今年已還、支出合計）上面 —— 存完一筆
+   之後使用者要看的正是那一列剛更新的數字，提示不能在那 8 秒蓋住它 */
 .wb-toast-wrap {
   position: fixed;
   right: 24px;
-  bottom: 20px;
+  bottom: 72px;
   z-index: 110;
   max-width: min(460px, calc(100vw - 48px));
   pointer-events: none;
@@ -3381,7 +3528,7 @@ button.wb-aside-item[aria-pressed='true'] {
   color: var(--accent-2);
 }
 
-.wb-badge.pill {
+.wb-badge.round {
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 11px;
@@ -4414,7 +4561,7 @@ button.wb-aside-item[aria-pressed='true'] {
   overflow-y: auto;
 }
 
-.ov-ai > .panel {
+.ov-ai > .ai-insights {
   margin: 0;
 }
 
@@ -7211,6 +7358,11 @@ button.lb-mrow[aria-expanded='true'] {
   font-size: 11px;
   line-height: 1.5;
   color: var(--ink-3);
+}
+
+/* 記一筆 › 消費：分類清單讀取失敗那一行（讀取中照一般說明的灰） */
+.rec-cat-status.err {
+  color: var(--danger);
 }
 
 .fm-error {

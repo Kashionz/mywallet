@@ -124,4 +124,14 @@ describe('FxModal transfer flow', () => {
     expect(screen.getByLabelText('轉出帳戶')).toHaveValue('c3');
     expect(screen.getByText(/帳戶3 目前/)).toBeInTheDocument();
   });
+
+  it('外幣帳戶的餘額留兩位小數（跟帳戶頁同一個寫法），不四捨五入成整數', async () => {
+    const user = userEvent.setup();
+    const usd: CashRow[] = [cash[0]!, { ...cash[1]!, amount: 1234.56 }];
+    render(<FxModal cash={usd} rates={{ TWD: 1, USD: 32 }} onClose={vi.fn()} onSave={vi.fn()} />);
+    const radio = within(screen.getByRole('radiogroup', { name: '轉出帳戶' })).getByRole('radio', { name: '轉入帳戶 USD' });
+    expect(radio).toHaveAttribute('title', 'USD 1,234.56');
+    await user.click(radio);
+    expect(screen.getByText(/轉入帳戶 目前/)).toHaveTextContent('轉入帳戶 目前 1,234.56 USD');
+  });
 });

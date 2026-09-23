@@ -1,4 +1,5 @@
 import type { Rebalance } from '../../../types';
+import { targetPctText } from '../../../selectors/rebalance';
 
 /**
  * 再平衡試算（純函式）：在台股與現金之間搬一筆錢，配置會變成什麼樣。
@@ -64,6 +65,6 @@ export function simulate(rebalance: Rebalance, stockValue: number, cashTwd: numb
 export function simMessage(rebalance: Rebalance, sim: SimResult, amount: number): string {
   const pp = (n: number) => n.toLocaleString('zh-TW', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   if (amount === 0) return `目前偏離目標 ${pp(Math.abs(sim.stockPctNow - rebalance.targets.stock))} 個百分點。`;
-  if (sim.withinBand) return `搬完之後落在目標 ${rebalance.targets.stock}% 的容許範圍內。`;
+  if (sim.withinBand) return `搬完之後落在目標 ${targetPctText(rebalance.targets.stock)} 的容許範圍內。`;
   return `搬完之後還差目標 ${pp(sim.gap)} 個百分點。`;
 }

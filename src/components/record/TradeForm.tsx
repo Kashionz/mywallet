@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api } from '../../api';
-import type { CashRow, Lot, StockRow, Trade, TradePreview } from '../../types';
+import type { CashRow, Lot, StockRow, TradePreview } from '../../types';
 import type { TradePreset } from '../../pages/types';
 import { money, pctParen, price, sheetLabel, signed } from '../../format';
 import { trendOf } from '../../selectors/holdings';
@@ -23,8 +23,6 @@ interface Props {
   formId: string;
   stocks: StockRow[];
   cash: CashRow[];
-  /** 有值 = 編輯模式，表單預填且儲存走 update */
-  editing?: Trade | null;
   /** 新增時預先帶好的買賣別／股票／現金帳戶 */
   preset?: TradePreset;
   /** 打開時把焦點放進第一個要填的欄位（這個分頁在前面時才要） */
@@ -46,7 +44,8 @@ const MARKETS = [
 ] as const;
 
 /**
- * 記一筆 › 交易（也是「編輯交易」的表單）。
+ * 記一筆 › 交易。交易紀錄不可編輯（CLAUDE.md「交易紀錄」：要修正就刪掉重記），
+ * 所以這份表單只有新增。
  *
  * 設計稿的版面（桌機）：買賣別｜日期 → 股票 → 股數／成交價／手續費 → 券商 → 預估總金額。
  * 手機的底部彈出照設計稿收成：買賣別（整列）→ 股票 → 股數／成交價（兩欄）→ 券商
@@ -57,7 +56,7 @@ const MARKETS = [
  * - 賣出多批的持股 → 股數那列下面出現「從哪些批次賣出」與「全部賣出」
  * - 賣出 → 證交稅成為第四格（同手續費：自動試算，可「修改」）
  * - 買進一個持股裡沒有的代號 → 股票下面出現名稱／市場
- * - 連動現金帳戶、常用張數、備註 → 「更多」（預設帶了現金帳戶或在編輯時自動展開）
+ * - 連動現金帳戶、常用張數、備註 → 「更多」（預設帶了現金帳戶時自動展開）
  *
  * 不變條件（跟後端 trade_logic 一致，見 CLAUDE.md「交易紀錄」）：
  * - **股數一律填總股數**；整張用常用張數。
@@ -65,31 +64,27 @@ const MARKETS = [
  * - **費用試算走後端** `/api/trades/preview`，前端不算 0.1425%。
  * - 這是記帳：只更新本機持倉與流水帳，**不會對券商下單**。
  */
-export default function TradeForm({ formId, stocks, cash, editing, preset, autoFocus, onSave, onState }: Props) {
+export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onSave, onState }: Props) {
   const brokerLabel = useBrokerLabel();
-  const isEdit = Boolean(editing?.id);
-  const [side, setSide] = useState<Side>(
-    editing ? (editing.side === 'sell' ? 'sell' : 'buy') : (preset?.side ?? 'buy'),
-  );
-  const [date, setDate] = useState(editing?.date || localToday);
-  const [symbol, setSymbol] = useState(editing?.symbol || '');
-  const [name, setName] = useState(editing?.name || '');
+  const [side, setSide] = useState<Side>(preset?.side ?? 'buy');
+  const [date, setDate] = useState(localToday);
+  const [symbol, setSymbol] = useState('');
+  const [name, setName] = useState('');
   const [market, setMarket] = useState('TSE');
-  const [lotId, setLotId] = useState(editing?.lotId || '');
+  const [lotId, setLotId] = useState('');
   /** 多批賣出時：lotId → 該批賣出股數。總和必須等於上方股數。 */
   const [alloc, setAlloc] = useState<Record<string, string>>({});
-  const [sharesText, setSharesText] = useState(() => (editing ? groupDigits(String(Math.round(editing.shares))) : ''));
-  const [priceText, setPriceText] = useState(editing ? groupDigits(String(editing.price)) : '');
-  const [broker, setBroker] = useState(editing?.broker || '');
+  const [sharesText, setSharesText] = useState('');
+  const [priceText, setPriceText] = useState('');
+  const [broker, setBroker] = useState('');
   const [manualBroker, setManualBroker] = useState(false);
-  // 手續費／證交稅：預設是後端試算的唯讀值，「修改」之後才是手填（留空 = 仍用試算）。
-  // 編輯既有紀錄時沿用舊版行為：帶入當初記的值，視為手填。
-  const [feeManual, setFeeManual] = useState(isEdit && editing?.fee != null);
-  const [feeText, setFeeText] = useState(editing && editing.fee != null ? String(editing.fee) : '');
-  const [taxManual, setTaxManual] = useState(isEdit && editing?.tax != null);
-  const [taxText, setTaxText] = useState(editing && editing.tax != null ? String(editing.tax) : '');
-  const [note, setNote] = useState(editing?.note || '');
-  const [cashId, setCashId] = useState(editing?.cashId || preset?.cashId || '');
+  // 手續費／證交稅：預設是後端試算的唯讀值，「修改」之後才是手填（留空 = 仍用試算）
+  const [feeManual, setFeeManual] = useState(false);
+  const [feeText, setFeeText] = useState('');
+  const [taxManual, setTaxManual] = useState(false);
+  const [taxText, setTaxText] = useState('');
+  const [note, setNote] = useState('');
+  const [cashId, setCashId] = useState(preset?.cashId || '');
   const options = useBrokerOptions();
   const [busy, setBusy] = useState(false);
   // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
@@ -100,7 +95,7 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
   const focusNext = useRef<'fee' | 'tax' | 'broker' | null>(null);
   /** 手機（底部彈出）：日期與費用收進「更多」 */
   const sheet = useIsMobile();
-  const [moreOpen, setMoreOpen] = useState(Boolean(preset?.cashId || editing?.cashId || editing?.note));
+  const [moreOpen, setMoreOpen] = useState(Boolean(preset?.cashId));
 
   const twdCash = useMemo(() => cash.filter((c) => (c.currency || 'TWD').toUpperCase() === 'TWD'), [cash]);
 
@@ -116,7 +111,7 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
   const sell = side === 'sell';
   const stock = useMemo(() => stocks.find((s) => s.symbol === symbol.trim()) ?? null, [stocks, symbol]);
   const lots = stock?.lots ?? [];
-  const multiSell = sell && !isEdit && lots.length > 1;
+  const multiSell = sell && lots.length > 1;
   const shares = num(sharesText);
 
   const activeAllocs = useMemo(() => {
@@ -162,7 +157,7 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
 
   // 預填股票：跟使用者自己選一樣走 pickSymbol（帶現價、只有一批時自動選批次）
   useEffect(() => {
-    if (!editing && preset?.symbol) pickSymbol(preset.symbol);
+    if (preset?.symbol) pickSymbol(preset.symbol);
     // 只在打開時帶一次；之後使用者改什麼都不該被蓋回去
   }, []);
 
@@ -266,8 +261,8 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
         market,
         price: num(priceText),
         cashId: cashId || undefined,
-        // 新的賣出不帶券商：後端用那一批自己的券商（多批時每一列各自的）
-        broker: sell && !isEdit ? '' : broker.trim(),
+        // 賣出不帶券商：後端用那一批自己的券商（多批時每一列各自的）
+        broker: sell ? '' : broker.trim(),
         note: note.trim(),
         fee: feeValue,
         tax: taxValue,
@@ -324,6 +319,16 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
     `試算失敗：${pvErr}`
   ) : pvPending ? (
     '試算中…'
+  ) : multiSell && symbol.trim() && shares > 0 && num(priceText) > 0 && (activeAllocs.length === 0 || allocationMismatch) ? (
+    // 股票、股數、成交價都填了，缺的是批次分配 —— 講缺的那一樣，不要叫人去填已經填好的欄位
+    <>
+      分配好要賣的批次後試算
+      {shares > allocatedShares && (
+        <>
+          （尚有 <span className="num">{sheetLabel(shares - allocatedShares)}</span> 未分配）
+        </>
+      )}
+    </>
   ) : (
     '填好股票、股數與成交價後試算'
   );
@@ -349,7 +354,7 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
   const showNewSymbol =
     !sell && q !== '' && !stock && !stocks.some((s) => s.symbol.startsWith(q) || s.name.includes(q));
   const focusStock = autoFocus && !preset?.symbol;
-  const focusShares = autoFocus && Boolean(preset?.symbol) && !isEdit;
+  const focusShares = autoFocus && Boolean(preset?.symbol);
 
   const sideField = (
     <Field label="買賣別" kind="group">
@@ -359,7 +364,6 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
           { value: 'sell', label: '賣出', tone: 'down' },
         ]}
         value={side}
-        disabled={isEdit}
         onChange={(next) => {
           setSide(next);
           setAlloc({});

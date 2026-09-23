@@ -28,6 +28,8 @@ import { FactStrip } from './parts/Facts';
 import { YearStepper } from '../../components/wb/Stepper';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import type { PageProps } from '../types';
+import LedgerNotices from '../../components/wb/LedgerNotices';
+import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 
 interface Props extends PageProps {
   trades: Ledger<TradesResponse>;
@@ -98,8 +100,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
       />
 
       <section className="wb-card iv-tt">
-        {trades.notice && <div className="wb-inline-notice iv-notice">{trades.notice}</div>}
-        {trades.error && <div className="wb-inline-notice err iv-notice">{trades.error}</div>}
+        <LedgerNotices className="iv-notice" books={[{ label: LEDGER_LABELS.trades, ledger: trades }]} />
 
         <div className="iv-table" role="table" aria-label="交易紀錄">
           <div className="iv-tt-head" role="row">
@@ -116,6 +117,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
 
           <div className="iv-tt-body" role="rowgroup">
             {loading && <EmptyRow cols={cols}>讀取中…</EmptyRow>}
+            {!ready && trades.error && <EmptyRow cols={cols}>{pendingText([trades])}</EmptyRow>}
             {ready && rows.length === 0 && (
               <EmptyRow cols={cols}>
                 {inYear.length === 0
@@ -132,6 +134,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
                     className={`iv-tt-row${expanded ? ' open' : ''}`}
                     role="row"
                     tabIndex={0}
+                    data-focus-key={`trade:${t.id}`}
                     aria-expanded={expanded}
                     title="點一下看實付／實收、已實現與備註"
                     onClick={() => toggle(t.id)}

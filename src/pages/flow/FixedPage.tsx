@@ -108,7 +108,7 @@ export default function FixedPage(props: FixedPageProps) {
       />
 
       <section className="wb-card fl-fixed" aria-label="固定收支">
-        <FlowNotices ledgers={[ledgers.incomes, ledgers.recurringExpenses]} />
+        <FlowNotices ledgers={{ incomes: ledgers.incomes, recurringExpenses: ledgers.recurringExpenses }} />
         <div className="fl-ftable" role="table" aria-label="固定收支規則">
           <DueStrip due={due} props={props} />
           <div className="fl-fhead" role="row">

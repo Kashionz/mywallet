@@ -1,8 +1,10 @@
 import Badge from '../../components/wb/Badge';
+import LedgerNotices from '../../components/wb/LedgerNotices';
+import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 import { money } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import { useYearPicker } from '../../hooks/useYearPicker';
-import { hasOtherYears, mmdd } from '../../selectors/dates';
+import { hasOtherYears, shortDate } from '../../selectors/dates';
 import { dividendView, dividendYears, perShareText } from '../../selectors/dividends';
 import type { DividendRewardsResponse, DividendsResponse } from '../../types';
 import { YearStepper } from '../../components/wb/Stepper';
@@ -20,6 +22,7 @@ interface Props extends PageProps {
  */
 export default function MobileDividends({ open, dividends, rewards }: Props) {
   const { current, years, year, setYear } = useYearPicker((c) => dividendYears(dividends.data?.dividends ?? [], c));
+  const now = new Date();
   const view = dividendView(dividends.data?.dividends ?? null, rewards.data?.rewards ?? null, year, current);
   const loading = (!dividends.data && !dividends.error) || (!rewards.data && !rewards.error);
 
@@ -35,14 +38,18 @@ export default function MobileDividends({ open, dividends, rewards }: Props) {
           )}
         </span>
       </div>
-      {rewards.notice && <div className="wb-inline-notice">{rewards.notice}</div>}
-      {dividends.notice && <div className="wb-inline-notice">{dividends.notice}</div>}
-      {(rewards.error || dividends.error) && (
-        <div className="wb-inline-notice err">{rewards.error || dividends.error}</div>
-      )}
+      <LedgerNotices
+        books={[
+          { label: LEDGER_LABELS.rewards, ledger: rewards },
+          { label: LEDGER_LABELS.dividends, ledger: dividends },
+        ]}
+      />
 
       <div className="iv-m-body">
         {loading && view.rows.length === 0 && <div className="wb-empty">讀取中…</div>}
+        {!loading && !view.complete && view.rows.length === 0 && (
+          <div className="wb-empty">{pendingText([dividends, rewards])}</div>
+        )}
         {view.complete && view.rows.length === 0 && <div className="wb-empty">這一年還沒有股息。</div>}
         {view.rows.map((d) => {
           const pending = d.status === 'pending';
@@ -52,6 +59,7 @@ export default function MobileDividends({ open, dividends, rewards }: Props) {
               key={d.key}
               type="button"
               className="iv-md-row"
+              data-focus-key={`dividend:${d.id}`}
               onClick={() => open({ kind: 'dividendDetail', status: d.status, id: d.id })}
               aria-label={`${d.symbol} ${d.name} ${pending ? '待領' : '已領'} ${money(d.amount)} 明細`}
             >
@@ -65,7 +73,7 @@ export default function MobileDividends({ open, dividends, rewards }: Props) {
               <Badge tone={pending ? 'warn' : 'neutral'}>{pending ? '待領' : '已領'}</Badge>
               <span className="amt">
                 <span className="a">{money(d.amount)}</span>
-                {d.date && <span className="dt">{mmdd(d.date)}</span>}
+                {d.date && <span className="dt">{shortDate(d.date, now)}</span>}
               </span>
             </button>
           );

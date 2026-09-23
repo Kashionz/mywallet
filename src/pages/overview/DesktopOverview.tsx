@@ -95,9 +95,9 @@ function OverviewHoldings({
       variant={variant}
       head={
         <div className="ov-ht-head" role="caption">
-          <span className="wb-card-title">
+          <h2 className="wb-card-title">
             持股 · <span className="num">{snap.stocks.length}</span> 檔
-          </span>
+          </h2>
           <button type="button" className="ov-link" onClick={() => goto({ group: 'invest', sub: 'holdings' })}>
             {variant === 'overview' ? '看明細 →' : '到投資分頁 →'}
           </button>

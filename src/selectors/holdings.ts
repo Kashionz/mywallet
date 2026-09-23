@@ -65,6 +65,15 @@ export function sortHoldings(rows: readonly StockRow[], sort: HoldSort): StockRo
   return indexed.map((x) => x.row);
 }
 
+/**
+ * 今日損益算得出來嗎：有持股、但**沒有任何一檔**有數字的 dayPl（沒有行情來源、
+ * 券商登入失敗）時是 false。那時後端的 `totals.dayPl` 仍是 0（只加總有值的），
+ * 但那個 0 是「不知道」不是「沒動」—— hero 與 TOTAL 要顯示「—」（null ≠ 0）。
+ * 沒有持股時是 true：沒持股的今日損益就是 0。
+ */
+export const dayPlKnown = (stocks: readonly Pick<StockRow, 'dayPl'>[]): boolean =>
+  stocks.length === 0 || stocks.some((s) => typeof s.dayPl === 'number');
+
 export type Trend = 'up' | 'down' | 'flat';
 
 /**
@@ -106,6 +115,29 @@ export function holdingViews(snap: Snapshot, rows: readonly StockRow[]): Holding
       sparkTrend: spark ? trendOf(spark[spark.length - 1]! - spark[0]!) : 'flat',
     };
   });
+}
+
+/**
+ * 全部賣出試算的合計。手續費、證交稅是後端 `compute()` 逐檔算好的（費率在
+ * config.ini），這裡只把各檔加起來；實收淨額與實收損益直接用後端的總計。
+ * 桌機 TOTAL 列展開的那一條與手機 ⋯ 的「全部賣出試算」共用這一份。
+ */
+export interface SellTotals {
+  fee: number;
+  tax: number;
+  netProceeds: number;
+  netUnrealized: number;
+  netUnrealizedPct: number;
+}
+
+export function sellTotals(snap: Pick<Snapshot, 'stocks' | 'totals'>): SellTotals {
+  return {
+    fee: snap.stocks.reduce((a, r) => a + r.sellFee, 0),
+    tax: snap.stocks.reduce((a, r) => a + r.sellTax, 0),
+    netProceeds: snap.totals.netProceeds,
+    netUnrealized: snap.totals.netUnrealized,
+    netUnrealizedPct: snap.totals.netUnrealizedPct,
+  };
 }
 
 /** 投資佔比（市值 ÷ 股票總市值），手機個股明細用 */

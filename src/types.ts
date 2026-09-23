@@ -94,6 +94,11 @@ export interface DueStatus {
   /** 已過幾期沒記帳。只標示，不自動補記 */
   overduePeriods?: number;
   lastRepaidDate?: string;
+  /**
+   * 下一次要繳的那一期（還款分配到期別之後，本期起第一個還沒繳的）。雲端 schema 10
+   * 起才有；舊映像沒有這個欄位時前端退回自己推算（`liabilityNextDue`）。
+   */
+  nextDueDate?: string;
 }
 
 export interface Liability {

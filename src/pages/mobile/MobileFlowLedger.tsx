@@ -74,7 +74,7 @@ export default function MobileFlowLedger(props: FlowPageProps) {
           />
         </label>
       )}
-      <FlowNotices ledgers={books} />
+      <FlowNotices ledgers={ledgers} />
 
       <div className="fl-m-body">
         {rows.length === 0 && (

@@ -18,7 +18,6 @@ import type {
   RecurringIncome,
   RecurringExpense,
   StockRow,
-  Trade,
 } from '../types';
 import type { SubId, View } from '../nav';
 import type { Ledger } from '../hooks/useLedger';
@@ -51,7 +50,8 @@ export type SettingsView = 'main' | 'connection' | 'updates' | 'cloud' | 'export
  * 用布林表達的話那個不可能的狀態就變成可能，而且要靠紀律維持。
  */
 export type Pending =
-  | { kind: 'stock'; row: StockRow | null }
+  /** `back`：從手機個股明細開的編輯，取消時回到那張明細（不是整個關掉） */
+  | { kind: 'stock'; row: StockRow | null; back?: Pending }
   | { kind: 'cash'; row: CashRow | null }
   /**
    * 記一筆（交易／消費兩個分頁，預設交易）。窄軌 ＋、手機 FAB、各頁的記一筆／
@@ -73,20 +73,17 @@ export type Pending =
   | { kind: 'settings'; view?: SettingsView }
   | { kind: 'targets' }
   | { kind: 'sync' }
-  /**
-   * 編輯一筆交易：同一個記一筆視窗、同一份表單，但沒有分頁。
-   * 沒帶 `row` 的舊寫法等同 `{ kind: 'record', tab: 'trade', preset }`。
-   */
-  | { kind: 'trade'; row?: Trade | null; preset?: TradePreset }
   /** 手機：點持股列開的個股明細（底部彈出）。桌機是就地展開，不用這個 */
   | { kind: 'stockDetail'; stockId: string }
   | { kind: 'dividendReward'; stockId?: string }
   | { kind: 'dividendClaim'; rewardId: string }
-  /** 投資：手機點交易／股息列開的明細（桌機是就地展開）、累計統計、再平衡試算 */
+  /** 投資：手機點交易／股息列開的明細（桌機是就地展開）、累計統計、再平衡試算、全部賣出試算 */
   | { kind: 'tradeDetail'; tradeId: string }
   | { kind: 'dividendDetail'; status: 'pending' | 'received'; id: string }
   | { kind: 'tradeStats' }
   | { kind: 'rebalanceSim' }
+  /** 手機：持股 ⋯ 的「全部賣出試算」（桌機是 TOTAL 列展開的那一條） */
+  | { kind: 'sellEstimate' }
   | { kind: 'fx'; row?: FxTransfer | null }
   | { kind: 'liability'; row?: Liability | null }
   | {
@@ -101,6 +98,11 @@ export type Pending =
       run: () => Promise<void>;
       /** 確認鈕的字；省略 =「確定刪除」。略過、停用這種不是刪除的動作要改寫 */
       confirmLabel?: string;
+      /**
+       * 從哪一張明細開的（手機的交易／股息／個股明細）。按「取消」回到那張明細，
+       * 不是連明細一起關掉；確定之後照常關（那一列多半已經刪掉了）。
+       */
+      back?: Pending;
     }
   | null;
 

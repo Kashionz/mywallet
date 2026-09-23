@@ -1,5 +1,5 @@
 import { useCallback, useId, useState } from 'react';
-import type { CashRow, Expense, StockRow, Trade } from '../../types';
+import type { CashRow, Expense, StockRow } from '../../types';
 import type { RecordTab, TradePreset } from '../../pages/types';
 import Modal from '../Modal';
 import { TabPanel, Tabs } from '../form';
@@ -8,18 +8,23 @@ import TradeForm, { type FormState } from './TradeForm';
 import ExpenseForm from './ExpenseForm';
 
 export interface RecordModalProps {
-  /** 一開始在哪個分頁（編輯時就是那一種，沒有分頁） */
+  /** 一開始在哪個分頁（編輯消費時沒有分頁） */
   tab: RecordTab;
-  /** 編輯一筆交易：只有交易表單、標題「編輯交易」 */
-  editTrade?: Trade | null;
-  /** 編輯一筆消費：只有消費表單、標題「編輯消費」 */
+  /**
+   * 編輯一筆消費：只有消費表單、標題「編輯消費」。交易紀錄不可編輯（要修正就
+   * 刪掉重記，見 CLAUDE.md「交易紀錄」），所以沒有對應的 editTrade。
+   */
   editExpense?: Expense | null;
   /** 交易分頁的預填（個股明細的加碼／賣出、帳戶頁的記一筆） */
   preset?: TradePreset;
   stocks: StockRow[];
   cash: CashRow[];
-  /** 消費分類清單 */
-  categories: string[];
+  /** 消費分類清單；null = 支出流水帳還沒讀到（讀取中或讀取失敗），不是「沒有分類」 */
+  categories: string[] | null;
+  /** 分類讀取失敗的訊息 */
+  categoriesError?: string;
+  /** 重抓支出流水帳 */
+  onRetryCategories?: () => void;
   /** 最近的消費（「對象」的常用 chips） */
   expenses: readonly Expense[];
   onClose: () => void;
@@ -47,24 +52,25 @@ const IDLE: FormState = { canSubmit: false, busy: false };
  * 消費再切回來，草稿還在。操作列的「儲存」用 `form=` 指向前面那個表單，
  * Enter 也會送出前面那個。
  *
- * 編輯既有的一筆（`editTrade`／`editExpense`）用同一份表單、同一個外框，
- * 只是沒有分頁、標題換成「編輯交易／編輯消費」。
+ * 編輯既有的一筆消費（`editExpense`）用同一份表單、同一個外框，只是沒有分頁、
+ * 標題換成「編輯消費」。
  */
 export default function RecordModal({
   tab: initialTab,
-  editTrade,
   editExpense,
   preset,
   stocks,
   cash,
   categories,
+  categoriesError,
+  onRetryCategories,
   expenses,
   onClose,
   onSaveTrade,
   onSaveExpense,
 }: RecordModalProps) {
-  const editing = Boolean(editTrade?.id || editExpense?.id);
-  const fixedTab: RecordTab | null = editTrade?.id ? 'trade' : editExpense?.id ? 'expense' : null;
+  const editing = Boolean(editExpense?.id);
+  const fixedTab: RecordTab | null = editing ? 'expense' : null;
   const [tab, setTab] = useState<RecordTab>(fixedTab ?? initialTab);
   const [states, setStates] = useState<Record<RecordTab, FormState>>({ trade: IDLE, expense: IDLE });
   const base = `rec-${useId().replace(/:/g, '')}`;
@@ -75,20 +81,17 @@ export default function RecordModal({
 
   const state = states[tab];
   const anyBusy = states.trade.busy || states.expense.busy;
-  const showTrade = fixedTab === null || fixedTab === 'trade';
-  const showExpense = fixedTab === null || fixedTab === 'expense';
+  // 編輯消費時只有消費表單；新增時兩個分頁都在
+  const showTrade = fixedTab === null;
+  const showExpense = true;
 
-  const title = editTrade?.id ? '編輯交易' : editExpense?.id ? '編輯消費' : '記一筆';
-  const description = editTrade?.id
-    ? '儲存時會先還原這筆對持股／現金的影響，再套用新內容。若持股已被同步改過，可能無法安全編輯。'
-    : undefined;
+  const title = editing ? '編輯消費' : '記一筆';
 
   const tradeForm = showTrade && (
     <TradeForm
       formId={formId('trade')}
       stocks={stocks}
       cash={cash}
-      editing={editTrade}
       preset={editing ? undefined : preset}
       autoFocus={tab === 'trade'}
       onSave={onSaveTrade}
@@ -100,6 +103,8 @@ export default function RecordModal({
       formId={formId('expense')}
       row={editExpense}
       categories={categories}
+      categoriesError={categoriesError}
+      onRetryCategories={onRetryCategories}
       expenses={expenses}
       autoFocus={tab === 'expense'}
       onSave={onSaveExpense}
@@ -110,7 +115,6 @@ export default function RecordModal({
   return (
     <Modal
       title={title}
-      description={description}
       maxWidth={560}
       className="rec-modal"
       onClose={onClose}

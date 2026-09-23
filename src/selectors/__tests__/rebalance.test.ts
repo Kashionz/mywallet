@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { designData } from '../../../e2e/fixtures/design-data';
 import { driftHead } from '../../pages/invest/menus';
 import { driftKpi, structureSplit } from '../overview';
-import { currentLabels, driftWarn, ppParts, ppText, round1, shareLabels, targetPctText } from '../rebalance';
+import { currentLabels, driftWarn, goalText, ppParts, ppText, round1, shareLabels, targetNum, targetPctText } from '../rebalance';
 import type { Rebalance } from '../../types';
 
 /** 設計稿的目標配置，把台股偏離改成 `drift`（現金是它的相反數） */
@@ -71,6 +71,19 @@ describe('比重', () => {
 
   it('targetPctText：整數不帶小數', () => {
     expect([targetPctText(70), targetPctText(33.35)]).toEqual(['70%', '33.4%']);
+  });
+});
+
+describe('目標比例：一個捨入來源', () => {
+  it('後端存的兩位小數目標（2:1 → 66.67 / 33.33）寫成一位小數，跟目標條的 66.7% 對得上', () => {
+    expect(goalText({ targets: { stock: 66.67, cash: 33.33 } })).toBe('66.7 / 33.3');
+    expect(targetPctText(66.67)).toBe('66.7%');
+    expect(targetNum(68.42)).toBe('68.4');
+  });
+
+  it('整數照寫', () => {
+    expect(goalText({ targets: { stock: 70, cash: 30 } })).toBe('70 / 30');
+    expect(targetPctText(70)).toBe('70%');
   });
 });
 

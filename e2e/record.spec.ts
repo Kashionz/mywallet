@@ -385,7 +385,7 @@ test.describe('手機', () => {
   test('個股明細「賣出」→ 記一筆帶好賣出、代號與那一批', async ({ page }) => {
     await start(page, 'invest/holdings', MOBILE);
     await page.getByRole('button', { name: '2603 長榮 明細' }).click();
-    await page.getByRole('dialog', { name: '2603 長榮' }).getByRole('button', { name: '賣出' }).click();
+    await page.getByRole('dialog', { name: '2603 長榮' }).getByRole('button', { name: '賣出', exact: true }).click();
     const dlg = recordDialog(page);
     await expect(dlg).toBeVisible();
     await expect(dlg.getByRole('radio', { name: '賣出' })).toHaveAttribute('aria-checked', 'true');

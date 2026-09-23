@@ -1,4 +1,5 @@
 import IconButton from '../../components/IconButton';
+import LedgerNotices from '../../components/wb/LedgerNotices';
 import { useBrokerLabel } from '../../brokers';
 import { money, ratioPct } from '../../format';
 import { pendingText } from '../../hooks/ledgerStatus';
@@ -102,12 +103,12 @@ export default function MobileAccounts(props: Props) {
               </button>
             )}
           </div>
-          {fx.notice && <div className="wb-inline-notice">{fx.notice}</div>}
-          {flow.error && (
-            <div className="wb-inline-notice err" role="status">
-              {flow.error}
+          {fx.notice && (
+            <div className="wb-inline-notice" role="status">
+              {fx.notice}
             </div>
           )}
+          <LedgerNotices books={flow.named} errorsOnly />
           {inMonth.length === 0 && (
             <div className="wb-empty">
               {flow.ready ? `${monthLabel(flow.month)}沒有連動這個帳戶的紀錄。` : pendingText(flow.books)}

@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import TargetsSplit, { goalText, TargetBar } from '../../../components/wb/TargetsSplit';
+import TargetsSplit, { TargetBar } from '../../../components/wb/TargetsSplit';
+import { goalText } from '../../../selectors/rebalance';
 import type { Rebalance } from '../../../types';
 
 afterEach(cleanup);

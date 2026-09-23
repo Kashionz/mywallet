@@ -1,3 +1,4 @@
+import type { LedgerId } from '../nav';
 import type { Ledger } from './useLedger';
 
 /**
@@ -10,13 +11,28 @@ import type { Ledger } from './useLedger';
 
 type Status = Pick<Ledger<unknown>, 'data' | 'error'>;
 
+/**
+ * 每本帳在畫面上的名字（錯誤訊息「支出流水、固定收入讀取失敗：…」用）。
+ * App 傳給 `useLedger` 的也是這一份，兩邊不會各寫各的。
+ */
+export const LEDGER_LABELS: Readonly<Record<LedgerId, string>> = {
+  trades: '交易紀錄',
+  expenses: '支出流水',
+  incomes: '固定收入',
+  recurringExpenses: '固定支出',
+  fx: '換匯紀錄',
+  repayments: '還款紀錄',
+  dividends: '股息紀錄',
+  rewards: '待領股息',
+};
+
 /** 每一本都有資料了（讀取中或讀取失敗都不算） */
 export const ledgersReady = (ledgers: readonly Pick<Status, 'data'>[]): boolean =>
   ledgers.every((l) => l.data !== null && l.data !== undefined);
 
 /**
  * 資料還沒有時的那一行字。有一本帳讀取失敗就說失敗 —— 那本帳不會自己回來，
- * 一直顯示「讀取中…」等於在騙人。錯誤內容由 FlowNotices 講；沒有通知列的
+ * 一直顯示「讀取中…」等於在騙人。錯誤內容由 LedgerNotices 講；沒有通知列的
  * 畫面（手機分類、總覽現金流）用 `detail` 把錯誤本身帶出來。
  */
 export function pendingText(ledgers: readonly Pick<Ledger<unknown>, 'error'>[], detail = false): string {

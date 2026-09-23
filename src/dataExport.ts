@@ -1,4 +1,5 @@
 import type { Expense, ExpenseOccurrence, IncomeOccurrence, RecurringExpense, Snapshot } from './types';
+import { isoDate } from './selectors/dates';
 
 export interface ExportSections {
   holdings: boolean;
@@ -255,3 +256,9 @@ export function buildDataExport(
 export function serializeDataExport(value: Record<string, unknown>): string {
   return JSON.stringify(value, null, 2);
 }
+
+/**
+ * 匯出檔的檔名，日期是**本地**的日曆日（台北）。`toISOString()` 是 UTC ——
+ * 凌晨 0–8 點匯出的檔名會寫成前一天。
+ */
+export const exportFileName = (now: Date): string => `mywallet-data-export-${isoDate(now)}.json`;

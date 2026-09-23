@@ -24,7 +24,10 @@ interface Props {
    * 對話框的無障礙名稱。
    */
   head?: ReactNode;
-  /** 標題下方的說明文字；省略時仍會提供給螢幕閱讀器使用的隱藏描述 */
+  /**
+   * 標題下方的說明文字。省略 = 對話框沒有描述（`aria-describedby` 拿掉）——
+   * 以前的寫法是把標題再塞一次當隱藏描述，螢幕報讀器就唸成「記一筆，對話框，記一筆」。
+   */
   description?: string;
   /** 桌機卡片寬（px，預設 560）。視窗更窄時 `max-width:100%` 會把它縮下來 */
   maxWidth?: number;
@@ -136,6 +139,8 @@ export default function Modal({
               <Dialog.Content
                 asChild
                 forceMount
+                // 沒有說明文字：照 Radix 的做法明講沒有描述（它也就不會警告少了 Description）
+                {...(description ? null : { 'aria-describedby': undefined })}
                 onCloseAutoFocus={returnFocus}
                 onEscapeKeyDown={(e) => {
                   // 下拉清單（combobox）開著時，Esc 是關清單，不是關整個視窗
@@ -215,17 +220,10 @@ export default function Modal({
                         </Dialog.Title>
                       )}
 
-                      {description ? (
+                      {description && (
                         <Dialog.Description asChild>
                           <p className="hint">{description}</p>
                         </Dialog.Description>
-                      ) : (
-                        <VisuallyHidden.Root>
-                          {/* id 交給 Radix 產：Dialog.Content 讀的是它自己產的
-                              descriptionId，寫死一個常數 id 會跟它對不上（而且兩個
-                              Modal 疊起來就撞 id）。這裡什麼都不指定就會自動接上。 */}
-                          <Dialog.Description>{title}</Dialog.Description>
-                        </VisuallyHidden.Root>
                       )}
                     </div>
 

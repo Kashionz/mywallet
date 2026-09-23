@@ -122,7 +122,7 @@ export default function TrendChart({ variant, trend }: Props) {
     <section className={cls} aria-label="淨值走勢">
       <div className="ov-trend-head">
         <div className="ov-trend-title">
-          <span className="wb-card-title">淨值走勢</span>
+          <h2 className="wb-card-title">淨值走勢</h2>
           {variant === 'full' && series && series.delta !== null && (
             <span
               className={`ov-trend-delta num${toneClass(trendOf(series.delta))}`}
@@ -229,7 +229,14 @@ export default function TrendChart({ variant, trend }: Props) {
           </div>
         )}
 
-        {error && !geom && <div className="ov-plot-msg err">{error}</div>}
+        {/* 錯誤要講是哪一份資料讀不到（只寫「500 Internal Server Error」沒人看得懂） */}
+        {error && !geom && <div className="ov-plot-msg err">讀取走勢失敗：{error}</div>}
+        {/* 還在抓：跟其他卡片一樣講「讀取中…」，不是只剩格線的一張空圖 */}
+        {!error && series === null && (
+          <div className="ov-plot-msg" role="status">
+            讀取中…
+          </div>
+        )}
         {!error && empty && <div className="ov-plot-msg">還沒有歷史資料，每天記錄一筆，明天開始會看到走勢。</div>}
       </div>
 

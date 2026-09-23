@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { StockRow } from '../../types';
 import { sheetLabel, stockPrice } from '../../format';
 import { cx } from '../form';
@@ -18,6 +18,27 @@ interface Props {
   /** 賣出只能從持股裡挑；買進可以打任何代號（新股票） */
   mode: 'buy' | 'sell';
   autoFocus?: boolean;
+}
+
+/** 清單至少留兩列高（px）：再矮就看不出是一張清單 */
+const LIST_MIN = 88;
+
+/**
+ * 底部彈出裡清單的位置：鍵盤開著時看得到的內容區只剩一小截，清單往下長就被釘住的
+ * 操作列蓋掉（點下去點到的是「儲存」）。打開時把股票欄捲到內容區頂端，清單高度
+ * 夾到欄位下緣到內容區底的那一段。桌機的置中卡片不動（CSS 的 232px 上限）。
+ */
+function fitListInSheet(wrap: HTMLElement, list: HTMLElement) {
+  const body = wrap.closest<HTMLElement>('.modal-body');
+  if (!body || !wrap.closest('.modal--sheet')) return;
+  const offset = wrap.getBoundingClientRect().top - body.getBoundingClientRect().top;
+  if (offset > 4) body.scrollTop += offset - 4;
+  const room = body.getBoundingClientRect().bottom - wrap.getBoundingClientRect().bottom - 13;
+  // CSS 的上限（沒有鍵盤時照原本的高度），只在看得到的空間更小時往下夾
+  list.style.removeProperty('max-height');
+  const cssMax = Number.parseFloat(getComputedStyle(list).maxHeight) || Number.POSITIVE_INFINITY;
+  const fit = Math.max(LIST_MIN, Math.floor(room));
+  if (fit < cssMax) list.style.maxHeight = `${fit}px`;
 }
 
 
@@ -43,6 +64,8 @@ export default function StockCombobox({
   const inputId = id ?? `rec-stock-${auto}`;
   const listId = `${inputId}-list`;
   const input = useRef<HTMLInputElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
 
@@ -64,6 +87,21 @@ export default function StockCombobox({
     if (!expanded || active < 0) return;
     document.getElementById(`${listId}-opt-${active}`)?.scrollIntoView?.({ block: 'nearest' });
   }, [expanded, active, listId]);
+
+  // 彈出裡：打開時把清單放進看得到的那一截；鍵盤高度變了（visualViewport resize）再算一次
+  useLayoutEffect(() => {
+    const w = wrap.current;
+    const l = list.current;
+    if (!expanded || !w || !l) return;
+    const fit = () => fitListInSheet(w, l);
+    fit();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', fit);
+    return () => {
+      vv?.removeEventListener('resize', fit);
+      l.style.removeProperty('max-height');
+    };
+  }, [expanded]);
 
   const pick = (s: StockRow) => {
     onPick(s.symbol);
@@ -117,6 +155,7 @@ export default function StockCombobox({
 
   return (
     <div
+      ref={wrap}
       className={cx('rec-stock', expanded && 'is-open', !hit && q && options.length === 0 && 'is-new')}
       onMouseDown={(e) => {
         // 點框裡任何地方（名稱、現價）都把焦點放進輸入框
@@ -167,7 +206,7 @@ export default function StockCombobox({
         </span>
       )}
 
-      <ul id={listId} role="listbox" aria-label="持股" className="rec-stock-list" hidden={!expanded}>
+      <ul ref={list} id={listId} role="listbox" aria-label="持股" className="rec-stock-list" hidden={!expanded}>
         {expanded &&
           options.map((s, i) => (
             <li

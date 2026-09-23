@@ -114,9 +114,18 @@ describe('hero 的兩個 KPI', () => {
     expect(topMover([])).toBeNull();
   });
 
-  it('都沒有漲跌（收盤後沒報價之類）：說明改成昨收的總資產', () => {
-    const still = { ...snap, stocks: snap.stocks.map((s) => ({ ...s, dayPl: null })) } as Snapshot;
+  it('都沒有漲跌（有報價、每檔今日都是 0）：說明改成昨收的總資產', () => {
+    const still = { ...snap, stocks: snap.stocks.map((s) => ({ ...s, dayPl: 0 })) } as Snapshot;
     expect(dayKpi(still).title).toBe(`昨收總資產 ${(snap.totals.total - snap.totals.dayPl).toLocaleString('zh-TW', { maximumFractionDigits: 0 })}`);
+  });
+
+  it('沒有任何一檔有報價（dayPl 全是 null）：今日是「—」不是後端加總出來的 0（null ≠ 0）', () => {
+    const noQuote = {
+      ...snap,
+      stocks: snap.stocks.map((s) => ({ ...s, dayPl: null, changePercent: null, hasLivePrice: false })),
+      totals: { ...snap.totals, dayPl: 0, dayPlPct: 0 },
+    } as Snapshot;
+    expect(dayKpi(noQuote)).toMatchObject({ value: '—', pct: '', tone: 'flat', title: '沒有即時報價' });
   });
 
   it('區間變化跟著選的區間：90 天 +144,643（+8.45%）、1 年 +296,643（+19.02%）', () => {

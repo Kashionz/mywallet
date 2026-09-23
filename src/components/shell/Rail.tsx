@@ -16,6 +16,11 @@ interface Props {
   onGroup: (group: Group) => void;
   /** 省略 = 這個環境不能記帳（舊後端宣告 edit:false） */
   onRecord?: () => void;
+  /**
+   * 還不知道能不能記帳（snapshot 還沒回來）：「＋」的位置留著但不顯示、不能按。
+   * 回來之後可以記帳就出現，下面的鈕不會被擠下去；唯讀就整格拿掉。
+   */
+  recordPending?: boolean;
   busy: boolean;
   onRefresh: () => void;
   /** 省略 = 沒有可改的設定 */
@@ -34,6 +39,7 @@ export default function Rail({
   group,
   onGroup,
   onRecord,
+  recordPending = false,
   busy,
   onRefresh,
   onSettings,
@@ -60,7 +66,7 @@ export default function Rail({
       ))}
 
       {/* 分隔線是為了隔開「＋」：唯讀時沒有「＋」，也就不留一條線 */}
-      {onRecord && (
+      {onRecord ? (
         <>
           <span className="rail-sep" aria-hidden="true" />
           <button
@@ -68,22 +74,34 @@ export default function Rail({
             className="rail-btn record"
             title="記一筆"
             aria-label="記一筆"
+            data-focus-key="record"
             onClick={onRecord}
           >
             <PlusGlyph />
           </button>
         </>
+      ) : (
+        recordPending && (
+          <span className="rail-record-slot" aria-hidden="true">
+            <span className="rail-sep" />
+            <span className="rail-btn record" />
+          </span>
+        )
       )}
 
       <div className="rail-foot">
         <span className={`rail-dot ${connState}`} title={connTitle} role="img" aria-label={connTitle} />
+        {/* 更新中不用 disabled：鍵盤按下去之後鈕變 disabled，焦點會掉到 body */}
         <button
           type="button"
           className="rail-btn"
           title="立即更新"
           aria-label="立即更新"
-          onClick={onRefresh}
-          disabled={busy}
+          aria-disabled={busy || undefined}
+          aria-busy={busy || undefined}
+          onClick={() => {
+            if (!busy) onRefresh();
+          }}
         >
           <RefreshGlyph className={busy ? 'spin' : undefined} />
         </button>
@@ -92,11 +110,12 @@ export default function Rail({
             type="button"
             className="rail-btn"
             title={alert ? '設定（雲端同步已連續失敗超過 30 分鐘）' : '設定'}
-            aria-label="設定"
+            aria-label={alert ? '設定（雲端同步異常）' : '設定'}
+            data-focus-key="settings"
             onClick={onSettings}
           >
             <GearGlyph />
-            {alert && <span className="alert-dot" aria-label="雲端同步異常" />}
+            {alert && <span className="alert-dot" aria-hidden="true" />}
           </button>
         )}
       </div>

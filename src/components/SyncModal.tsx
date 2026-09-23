@@ -51,7 +51,12 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toRemove, setToRemove] = useState<Set<string>>(new Set());
   const [importDividends, setImportDividends] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  /**
+   * 移除確認框的內容，在按「套用」那一刻**定下來**。套用完會重新比對（`load` 先把
+   * plan 清掉），確認框在那幾秒還開著（處理中…）—— 內容要是跟著 plan 算，就會變成
+   * 「移除 0 檔的 部位」這種錯而且令人安心的字。
+   */
+  const [confirm, setConfirm] = useState<{ title: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
 
@@ -108,6 +113,9 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
     return '';
   }, [connection, provider]);
 
+  // 選單上選的那一家的名字（plan 回來之前、重新比對的空檔也要講得出來）
+  const providerLabel = PROVIDERS.find((p) => p.code === provider)?.label ?? '該券商';
+
   const removalRows = useMemo(
     () => (plan?.items ?? []).filter((i) => i.action === 'local-only' && toRemove.has(i.symbol)),
     [plan, toRemove],
@@ -156,7 +164,28 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
 
   // 有東西要刪就先攔下來確認，其他情況直接跑
   // 直接套用（沒有要移除的）時錯誤已經寫進 msg 了，往上丟只是為了讓確認框看得到
-  const apply = () => (toRemove.size > 0 ? setConfirming(true) : void run().catch(() => {}));
+  const apply = () => {
+    if (toRemove.size === 0) {
+      void run().catch(() => {});
+      return;
+    }
+    setConfirm({
+      title: `移除 ${removalRows.length} 檔的 ${plan?.providerLabel ?? providerLabel}部位`,
+      body: [
+        ...removalRows.map((r) => {
+          const base = `${r.name}（${r.symbol}）${sheetLabel(r.local?.shares ?? 0)}`;
+          if (!r.removesStock) return `${base} —— 只刪這家的批次，別家保留`;
+          const div = r.stockDividends ? `，累計股利 ${money(r.stockDividends)} 也會消失` : '';
+          return `${base} —— 整檔移除${div}`;
+        }),
+        '',
+        selected.size > 0 ? `另有 ${selected.size} 檔會照常新增／更新。` : '',
+        '存檔前會自動備份，可從 data/backups 復原。',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    });
+  };
 
   const total = selected.size + toRemove.size;
   // 手機的比對表收成三欄（勾選／商品＋狀態／本地 → 券商）：五欄塞進 354px 會把
@@ -178,7 +207,8 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
         onClose={onClose}
         footer={
           <>
-            <span className="footer-note">只替換 {plan?.providerLabel ?? '該券商'} 的批次</span>
+            {/* 重新比對時 plan 是 null：還是講得出是哪一家（選單上選的那一家） */}
+            <span className="footer-note">只替換 {plan?.providerLabel ?? providerLabel} 的批次</span>
             <Dialog.Close asChild>
               <button type="button" className="btn" disabled={busy}>
                 取消
@@ -382,26 +412,12 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
         </div>
       </Modal>
 
-      {confirming && (
+      {confirm && (
         <ConfirmDialog
-          title={`移除 ${removalRows.length} 檔的 ${plan?.providerLabel ?? ''}部位`}
+          title={confirm.title}
           confirmLabel="確定移除"
-          body={[
-            ...removalRows.map((r) => {
-              const base = `${r.name}（${r.symbol}）${sheetLabel(r.local?.shares ?? 0)}`;
-              if (!r.removesStock) return `${base} —— 只刪這家的批次，別家保留`;
-              const div = r.stockDividends
-                ? `，累計股利 ${money(r.stockDividends)} 也會消失`
-                : '';
-              return `${base} —— 整檔移除${div}`;
-            }),
-            '',
-            selected.size > 0 ? `另有 ${selected.size} 檔會照常新增／更新。` : '',
-            '存檔前會自動備份，可從 data/backups 復原。',
-          ]
-            .filter(Boolean)
-            .join('\n')}
-          onCancel={() => setConfirming(false)}
+          body={confirm.body}
+          onCancel={() => setConfirm(null)}
           onConfirm={run}
         />
       )}

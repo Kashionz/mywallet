@@ -14,8 +14,16 @@ interface Props {
   formId: string;
   /** 有值 = 編輯這一筆 */
   row?: Expense | null;
-  /** 消費分類（expense_categories.json；「管理分類」維護的那份） */
-  categories: string[];
+  /**
+   * 消費分類（expense_categories.json；「管理分類」維護的那份）。
+   * **null = 支出流水帳還沒讀到（讀取中或讀取失敗）**，不是「沒有分類」——
+   * 那時分類欄講狀態、給重試，不擺一排空的 chips。
+   */
+  categories: string[] | null;
+  /** 分類讀取失敗的訊息（categories 是 null 時才有意義） */
+  categoriesError?: string;
+  /** 重抓支出流水帳（分類清單跟著它回來） */
+  onRetryCategories?: () => void;
   /** 最近的消費，用來挑「對象」的常用 chips */
   expenses: readonly Expense[];
   autoFocus?: boolean;
@@ -33,7 +41,17 @@ interface Props {
  * 分類的「＋」打開一格輸入框記一個清單外的分類（只用在這一筆，不會加進分類清單）。
  * 幣別收在金額欄左邊，備註收在「更多」。
  */
-export default function ExpenseForm({ formId, row, categories, expenses, autoFocus, onSave, onState }: Props) {
+export default function ExpenseForm({
+  formId,
+  row,
+  categories,
+  categoriesError = '',
+  onRetryCategories,
+  expenses,
+  autoFocus,
+  onSave,
+  onState,
+}: Props) {
   const [date, setDate] = useState(row?.date ?? localToday());
   const [title, setTitle] = useState(row?.title ?? '');
   const [category, setCategory] = useState(row?.category ?? '');
@@ -50,9 +68,10 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
   const [error, setError] = useState<{ field: string; message: string } | null>(null);
 
   const categoryOptions = useMemo(
-    () => Array.from(new Set([...categories, row?.category ?? ''].map((v) => v.trim()).filter(Boolean))),
+    () => Array.from(new Set([...(categories ?? []), row?.category ?? ''].map((v) => v.trim()).filter(Boolean))),
     [categories, row?.category],
   );
+  const categoriesPending = categories === null;
   // 還沒選過就是清單第一個（分類清單可能比表單晚到，所以不在 useState 裡定死）
   const pickedCategory = category || categoryOptions[0] || '';
   const effectiveCategory = adding ? newCategory.trim() : pickedCategory;
@@ -79,6 +98,15 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
     // 打開了「其他分類」卻沒打字：以前會悄悄送出「其他」，把使用者剛剛選的那個
     // 分類換掉。寧可擋下來問一次，也不要在流水帳裡寫一個他沒選過的分類。
     if (adding && !newCategory.trim()) return fail('category', '請填新分類名稱，或點一顆分類');
+    // 分類清單還沒讀到：不能叫人「選或新增」一個多半已經存在的分類
+    if (!effectiveCategory && categoriesPending) {
+      return fail(
+        'category',
+        categoriesError
+          ? '分類清單讀取失敗，請按「重試」，或用「＋」填這一筆的分類'
+          : '分類清單還在讀取中，請稍候，或用「＋」填這一筆的分類',
+      );
+    }
     if (!effectiveCategory) return fail('category', '請選擇或新增一個分類');
     setBusy(true);
     setError(null);
@@ -168,6 +196,27 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
           clear('category');
         }}
         error={errorFor('category')}
+        status={
+          categoriesPending ? (
+            categoriesError ? (
+              <span className="rec-cat-status err" role="alert">
+                分類讀取失敗：{categoriesError}
+                {onRetryCategories && (
+                  <>
+                    {' '}
+                    <button type="button" className="fm-link" onClick={onRetryCategories}>
+                      重試
+                    </button>
+                  </>
+                )}
+              </span>
+            ) : (
+              <span className="rec-cat-status" role="status">
+                讀取分類中…
+              </span>
+            )
+          ) : undefined
+        }
       />
 
       <Field label="對象" kind="group" className="rec-field-chips">
@@ -218,6 +267,8 @@ interface CategoryProps {
   newCategory: string;
   onNewCategory: (value: string) => void;
   error?: ReactNode;
+  /** 分類清單還沒讀到時的那一行（讀取中／讀取失敗 ＋ 重試）；清單到了就是 undefined */
+  status?: ReactNode;
 }
 
 /**
@@ -240,6 +291,7 @@ function CategoryField({
   newCategory,
   onNewCategory,
   error,
+  status,
 }: CategoryProps) {
   const input = useRef<HTMLInputElement>(null);
 
@@ -252,7 +304,7 @@ function CategoryField({
     onNewCategory('');
   };
 
-  const hint = adding ? '只用在這一筆；要加進分類清單，請到收支 › ⋯ › 管理分類。' : undefined;
+  const hint = adding ? '只用在這一筆；要加進分類清單，請到收支 › ⋯ › 管理分類。' : status;
 
   const newInput = (
     <TextInput

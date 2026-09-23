@@ -45,7 +45,7 @@ export default function MobileFlowRecurring(props: FixedPageProps) {
   return (
     <section className="m-card fl-m fl-m-rec" aria-label="固定收支">
       <div className="m-card-title">固定收支</div>
-      <FlowNotices ledgers={[ledgers.incomes, ledgers.recurringExpenses]} />
+      <FlowNotices ledgers={{ incomes: ledgers.incomes, recurringExpenses: ledgers.recurringExpenses }} />
 
       {due.length > 0 && (
         <div className="fl-m-due" role="group" aria-label="待確認">

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useRef, useState, type ReactNode } from 'react';
 import * as AlertDialog from 'radix-ui/alert-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useIsMobile } from '../hooks/useMediaQuery';
@@ -16,6 +16,11 @@ interface Props {
   tone?: 'danger' | 'accent';
   onCancel: () => void;
   onConfirm: () => Promise<void> | void;
+  /**
+   * 確定、而且成功之後（退場結束才呼叫）。省略 = 跟取消一樣呼叫 `onCancel`。
+   * 從明細開的確認框兩條路不同：取消回到明細，確定之後整個關掉。
+   */
+  onAfterConfirm?: () => void;
 }
 
 /**
@@ -41,8 +46,10 @@ export default function ConfirmDialog({
   tone = 'danger',
   onCancel,
   onConfirm,
+  onAfterConfirm,
 }: Props) {
   const [open, setOpen] = useState(true);
+  const confirmed = useRef(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const returnFocus = useReturnFocus();
@@ -60,7 +67,7 @@ export default function ConfirmDialog({
         if (!next) requestClose();
       }}
     >
-      <AnimatePresence onExitComplete={onCancel}>
+      <AnimatePresence onExitComplete={() => (confirmed.current && onAfterConfirm ? onAfterConfirm() : onCancel())}>
         {open && (
           <AlertDialog.Portal forceMount>
             <AlertDialog.Overlay asChild forceMount>
@@ -120,6 +127,7 @@ export default function ConfirmDialog({
                         setErr('');
                         try {
                           await onConfirm();
+                          confirmed.current = true;
                           // 成功之後**自己**關：退場動畫才會播，`onCloseAutoFocus`
                           // 才會把焦點送回打開它的那顆鈕。呼叫端直接把這個元件從樹上
                           // 拿掉的話兩者都會被跳過（退場是硬切、焦點掉到對話框本體）。

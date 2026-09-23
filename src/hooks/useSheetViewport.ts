@@ -48,6 +48,23 @@ export function sheetViewportVars(
   return { keyboard, maxHeight: Math.max(0, Math.round(maxHeight)) };
 }
 
+/** 看得到的高度一次少了這麼多（px）才算「變矮了」（網址列縮放那種幾十 px 不算） */
+export const SHRINK_MIN = 40;
+
+/**
+ * 要不要把焦點所在的欄位捲回看得到的地方：
+ * - 鍵盤剛推上來（visualViewport 變矮、innerHeight 不變）；
+ * - **整個視窗變矮**（分割畫面、拉視窗、把 layout viewport 縮起來讓給鍵盤的 WebView）
+ *   —— 這時算出來的鍵盤高度一直是 0，只看鍵盤的話欄位就留在釘住的操作列底下。
+ * 其他 resize 不捲，不然會把使用者自己捲到的位置搶走。
+ */
+export function shouldRevealFocus(
+  prev: { keyboard: number; visible: number },
+  next: { keyboard: number; visible: number },
+): boolean {
+  return next.keyboard > prev.keyboard + KEYBOARD_MIN || prev.visible - next.visible > SHRINK_MIN;
+}
+
 /**
  * 安全區的上緣。CSS 那邊把 `env(safe-area-inset-top)` 存進 `--sheet-safe-top`
  * （env() 在 JS 裡讀不到，只能經過一個自訂屬性轉手）。讀不出數字（舊瀏覽器不把
@@ -79,14 +96,15 @@ export function useSheetViewport(enabled: boolean) {
     const vv = typeof window === 'undefined' ? null : window.visualViewport;
     if (!enabled || !el || !vv) return;
 
-    let last = -1;
+    let last = { keyboard: -1, visible: vv.height };
     const sync = () => {
       const { keyboard, maxHeight } = sheetViewportVars(window.innerHeight, vv.height, vv.offsetTop, safeAreaTop(el));
       el.style.setProperty('--sheet-kb', `${keyboard}px`);
       el.style.setProperty('--sheet-max', `${maxHeight}px`);
-      // 只在鍵盤剛推上來那一次捲 —— 每次 resize 都捲會把使用者自己捲到的位置搶走
-      if (keyboard > last + KEYBOARD_MIN) keepFocusVisible(el);
-      last = keyboard;
+      // 只在鍵盤剛推上來、或看得到的高度明顯變矮的那一次捲（shouldRevealFocus）
+      const next = { keyboard, visible: vv.height };
+      if (shouldRevealFocus(last, next)) keepFocusVisible(el);
+      last = next;
     };
     // 點到下一個欄位時鍵盤已經開著（不會再 resize），照樣要把它捲出來
     const onFocusIn = () => keepFocusVisible(el);
@@ -94,10 +112,13 @@ export function useSheetViewport(enabled: boolean) {
     sync();
     vv.addEventListener('resize', sync);
     vv.addEventListener('scroll', sync);
+    // 有些引擎視窗變矮時只發 window 的 resize
+    window.addEventListener('resize', sync);
     el.addEventListener('focusin', onFocusIn);
     return () => {
       vv.removeEventListener('resize', sync);
       vv.removeEventListener('scroll', sync);
+      window.removeEventListener('resize', sync);
       el.removeEventListener('focusin', onFocusIn);
       el.style.removeProperty('--sheet-kb');
       el.style.removeProperty('--sheet-max');

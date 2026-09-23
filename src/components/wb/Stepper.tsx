@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { hasOtherYears, shiftMonth, stepYear } from '../../selectors/dates';
 
 interface StepperProps {
@@ -17,6 +17,9 @@ interface StepperProps {
 /**
  * 「‹ 標籤 ›」：前後一步的切換（收支與帳戶的月份、交易紀錄與股息的年份）。
  * 到頭的那一邊 disabled，不會翻進沒有資料的地方。
+ *
+ * 用鍵盤一路按「下個月」按到頭時，那顆鈕在按下之後變成 disabled —— 焦點會掉到
+ * body，下一個 Tab 跳到不相干的地方。這時把焦點移到另一邊還能按的那一顆。
  */
 function Stepper({
   label,
@@ -29,13 +32,51 @@ function Stepper({
   className = '',
   children,
 }: StepperProps) {
+  const prevRef = useRef<HTMLButtonElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
+  /** 剛剛按的是哪一顆（只在按下去那一次的重畫裡有意義） */
+  const pressed = useRef<'prev' | 'next' | null>(null);
+
+  useLayoutEffect(() => {
+    const which = pressed.current;
+    pressed.current = null;
+    if (!which) return;
+    const self = which === 'prev' ? prevRef.current : nextRef.current;
+    const other = which === 'prev' ? nextRef.current : prevRef.current;
+    const stillOk = which === 'prev' ? canPrev : canNext;
+    const active = document.activeElement;
+    // 按的那顆到頭了，而焦點還在它身上（或已經掉到 body）→ 換到另一顆
+    if (!stillOk && (active === self || active === document.body || active === null)) other?.focus();
+    // 每次重畫都跑：按下去那一次之後就清掉，不會留到之後別的原因讓它到頭時才搶焦點
+  });
+
   return (
     <span className={`wb-stepper ${className}`.trim()} role="group" aria-label={label}>
-      <button type="button" className="wb-step" aria-label={prevLabel} disabled={!canPrev} onClick={onPrev}>
+      <button
+        ref={prevRef}
+        type="button"
+        className="wb-step"
+        aria-label={prevLabel}
+        disabled={!canPrev}
+        onClick={() => {
+          pressed.current = 'prev';
+          onPrev();
+        }}
+      >
         ‹
       </button>
       <span>{children}</span>
-      <button type="button" className="wb-step" aria-label={nextLabel} disabled={!canNext} onClick={onNext}>
+      <button
+        ref={nextRef}
+        type="button"
+        className="wb-step"
+        aria-label={nextLabel}
+        disabled={!canNext}
+        onClick={() => {
+          pressed.current = 'next';
+          onNext();
+        }}
+      >
         ›
       </button>
     </span>

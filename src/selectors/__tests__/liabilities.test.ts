@@ -94,9 +94,12 @@ describe('設計稿資料集（畫面 11）', () => {
     expect(payPreset(snap.liabilities, NOW)).toEqual({ liabilityId: card.id, amount: 28_457 });
   });
 
-  it('進度：信用卡 9/05 之後沒有還款 → 本期未繳；學貸記了 3 筆、剩 7 期 → 3 / 10 期', () => {
+  it('進度：信用卡 9/05 之後沒有還款 → 本期未繳；學貸記了 3 筆、剩 7 期 → 已還 3 期 · 剩 7 期', () => {
     expect(liabilityProgress(card, reps, NOW)).toEqual({ ratio: 0, label: '本期未繳' });
-    expect(liabilityProgress(loan, reps, NOW)).toEqual({ ratio: 0.3, label: '3 / 10 期' });
+    const p = liabilityProgress(loan, reps, NOW);
+    expect(p.label).toBe('已還 3 期 · 剩 7 期');
+    // 比例是已還本金佔原始餘額：(1,482 ＋ 1,480 ＋ 1,478) ÷ (4,440 ＋ 10,500)
+    expect(p.ratio).toBeCloseTo(4_440 / 14_940, 6);
   });
 
   it('每期：信用卡沒填月付 → 全額；學貸 1,500', () => {
@@ -176,6 +179,16 @@ describe('到期', () => {
   });
 });
 
+describe('貸款期數：不把已還筆數與剩餘期數相加', () => {
+  it('剩餘期數是使用者維護的，記還款不會改它 —— 多記一筆也不會變成 4 / 11 期', () => {
+    const base = lia({ kind: 'loan', dueDay: 10, balance: 10_500, monthlyPayment: 1_500, termMonths: 7 });
+    const three = [rep({ id: 'a', date: '2026-07-10' }), rep({ id: 'b', date: '2026-08-10' }), rep({ id: 'c', date: '2026-09-10' })];
+    expect(liabilityProgress(base, three, NOW).label).toBe('已還 3 期 · 剩 7 期');
+    const four = [...three, rep({ id: 'd', date: '2026-10-10' })];
+    expect(liabilityProgress({ ...base, balance: 9_000 }, four, NOW).label).toBe('已還 4 期 · 剩 7 期');
+  });
+});
+
 describe('進度規則', () => {
   it('信用卡：本期（上一個繳款日之後）已繳的本金 ÷（已繳＋餘額）', () => {
     const c = lia({ kind: 'card', dueDay: 5, balance: 15_000, due: { tracked: true, dueDate: '2026-09-05', paid: true, pending: false } });
@@ -197,10 +210,12 @@ describe('進度規則', () => {
     expect(liabilityProgress(lia({ kind: 'card', balance: 0 }), [], NOW)).toEqual({ ratio: 1, label: '已繳清' });
   });
 
-  it('貸款有剩餘期數：已繳 = 記過幾筆（不分日期），總期數 = 已繳＋剩餘', () => {
+  it('貸款有剩餘期數：字寫已還幾筆（不分日期）與剩幾期，比例是已還本金佔原始餘額', () => {
     const rows = [rep({ id: 'a', date: '2025-12-10' }), rep({ id: 'b' }), rep({ id: 'c', liabilityId: 'other' })];
-    expect(liabilityProgress(lia({ termMonths: 18 }), rows, NOW)).toEqual({ ratio: 0.1, label: '2 / 20 期' });
-    expect(liabilityProgress(lia({ termMonths: 6 }), [], NOW)).toEqual({ ratio: 0, label: '0 / 6 期' });
+    const p = liabilityProgress(lia({ termMonths: 18 }), rows, NOW);
+    expect(p.label).toBe('已還 2 期 · 剩 18 期');
+    expect(p.ratio).toBeCloseTo(10_000 / 110_000, 6);
+    expect(liabilityProgress(lia({ termMonths: 6 }), [], NOW)).toEqual({ ratio: 0, label: '剩 6 期' });
   });
 
   it('貸款沒填期數：已還本金 ÷ 原始餘額（目前餘額＋已還本金）；一筆都沒有 → —', () => {

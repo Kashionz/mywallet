@@ -4,14 +4,28 @@ const twd2 = new Intl.NumberFormat('zh-TW', {
   maximumFractionDigits: 2,
 });
 
+/**
+ * 沒有數字（null／NaN）或不是有限數（±Infinity，例如除以 0 的比例）→ 顯示「—」。
+ * 全部的格式化函式共用這一條，不會有一個寫 `Infinity%`、一個寫「—」。
+ */
+const missing = (n: number | null | undefined): n is null | undefined =>
+  n === null || n === undefined || !Number.isFinite(n);
+
+/**
+ * 負號一律用 U+2212（跟 `signed` 同一個字元）；四捨五入後是 0 的一律不帶號 ——
+ * 後端的 `round(-0.0001, 4)` 會回 `-0.0`，餘額被轉光的帳戶不能顯示成「-0」。
+ */
+const withMinus = (rounded: number, body: (abs: number) => string): string =>
+  rounded === 0 ? body(0) : rounded < 0 ? `−${body(-rounded)}` : body(rounded);
+
 export const money = (n: number | null | undefined): string =>
-  n === null || n === undefined || Number.isNaN(n) ? '—' : twd.format(Math.round(n));
+  missing(n) ? '—' : withMinus(Math.round(n), (a) => twd.format(a));
 
 export const money2 = (n: number | null | undefined): string =>
-  n === null || n === undefined || Number.isNaN(n) ? '—' : twd2.format(n);
+  missing(n) ? '—' : withMinus(Math.round(n * 100) / 100, (a) => twd2.format(a));
 
 export const price = (n: number | null | undefined): string => {
-  if (n === null || n === undefined || Number.isNaN(n)) return '—';
+  if (missing(n)) return '—';
   return n.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
@@ -22,7 +36,7 @@ export const price = (n: number | null | undefined): string => {
  * 持股表是等寬字右對齊，同一檔每天的位數要固定，所以看價位不看數值本身。
  */
 export const stockPrice = (n: number | null | undefined, isEtf = false): string => {
-  if (n === null || n === undefined || Number.isNaN(n)) return '—';
+  if (missing(n)) return '—';
   const digits = isEtf ? 2 : n >= 500 ? 0 : n >= 50 ? 1 : 2;
   return n.toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 };
@@ -40,7 +54,7 @@ export function ccyAmount(
   currency: string | null | undefined,
   { signed: withSign = false, code = true }: { signed?: boolean; code?: boolean } = {},
 ): string {
-  if (n === null || n === undefined || Number.isNaN(n)) return '—';
+  if (missing(n)) return '—';
   const ccy = (currency || 'TWD').toUpperCase();
   if (ccy === 'TWD') return withSign ? signed(n) : money(n);
   const zero = Math.abs(n) < 0.005;
@@ -56,24 +70,34 @@ export const isEtfSymbol = (symbol: string | null | undefined): boolean => /^00/
 
 /** 均價：最多一位小數（1,080、236、68.5） */
 export const avgPrice = (n: number | null | undefined): string => {
-  if (n === null || n === undefined || Number.isNaN(n)) return '—';
+  if (missing(n)) return '—';
   return n.toLocaleString('zh-TW', { maximumFractionDigits: 1 });
 };
 
-/** 0..1 的比例 → 「31.1%」 */
-export const ratioPct = (ratio: number | null | undefined, digits = 1): string =>
-  ratio === null || ratio === undefined || Number.isNaN(ratio) ? '—' : `${(ratio * 100).toFixed(digits)}%`;
-
-export const signed = (n: number | null | undefined): string => {
-  if (n === null || n === undefined || Number.isNaN(n)) return '—';
-  const s = money(Math.abs(n));
-  if (Math.round(n) === 0) return s;
-  return `${n > 0 ? '+' : '−'}${s}`;
+/** 0..1 的比例 → 「31.1%」。四捨五入後是 0 的不帶負號（`-0.0%` → `0.0%`） */
+export const ratioPct = (ratio: number | null | undefined, digits = 1): string => {
+  if (missing(ratio)) return '—';
+  const v = Number((ratio * 100).toFixed(digits));
+  return `${withMinus(v, (a) => a.toFixed(digits))}%`;
 };
 
+/**
+ * 帶正負號的整數金額。正負號看**四捨五入後**的值：`-0.5` →「−1」（跟 `0.5` →
+ * 「+1」對稱），`-0.4` →「0」（不是一個沒有號的「0」配上跌的顏色以外的東西）。
+ */
+export const signed = (n: number | null | undefined): string => {
+  if (missing(n)) return '—';
+  const r = Math.round(Math.abs(n));
+  if (r === 0) return '0';
+  return `${n > 0 ? '+' : '−'}${twd.format(r)}`;
+};
+
+/** 百分比（已經 ×100 的值）→「+0.40%」。四捨五入後是 0 的不帶號 */
 export const pct = (n: number | null | undefined): string => {
-  if (n === null || n === undefined || Number.isNaN(n)) return '—';
-  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}%`;
+  if (missing(n)) return '—';
+  const a = Math.abs(n).toFixed(2);
+  if (Number(a) === 0) return '0.00%';
+  return `${n > 0 ? '+' : '−'}${a}%`;
 };
 
 /**
@@ -83,7 +107,7 @@ export const pct = (n: number | null | undefined): string => {
  * 沒有數值時回傳空字串，讓呼叫端什麼都不用畫。
  */
 export const pctParen = (n: number | null | undefined): string => {
-  if (n === null || n === undefined || Number.isNaN(n)) return '';
+  if (missing(n)) return '';
   return `(${pct(n)})`;
 };
 
@@ -93,7 +117,7 @@ export const pctParen = (n: number | null | undefined): string => {
  * 例：7000 →「7 張」；7335 →「7,335 股」（不再拆成「7 張 335 股」）。
  */
 export const sheetLabel = (shares: number): string => {
-  if (shares === null || shares === undefined || Number.isNaN(shares)) return '—';
+  if (missing(shares)) return '—';
   const n = Math.round(shares);
   if (n >= 1000 && n % 1000 === 0) return `${n / 1000} 張`;
   return `${n.toLocaleString('zh-TW')} 股`;

@@ -19,7 +19,7 @@ import { categoryColor, categoryShares, monthFlow, monthLabel, type FlowRow } fr
 import { isoDate, isoMonth, isoYear } from './dates';
 import { dividendView } from './dividends';
 import type { TrendSeries } from './history';
-import { trendOf } from './holdings';
+import { dayPlKnown, trendOf } from './holdings';
 import { liabilityRows } from './recurring';
 import { tradesInYear } from './trades';
 import { upcomingAside, upcomingItems } from './upcoming';
@@ -81,12 +81,21 @@ const count = (n: number | null | undefined): string | undefined =>
 const tone = (n: number | null | undefined): AsideTone =>
   n === null || n === undefined || n === 0 ? 'default' : n > 0 ? 'up' : 'down';
 
-/** 投資：今日變動最大的四檔（依 |今日損益|）。沒有即時報價的 dayPl 是 null，跳過 */
-function topMovers(snap: Snapshot): AsideDatum[] {
-  const movers = snap.stocks
-    .filter((s): s is typeof s & { dayPl: number } => typeof s.dayPl === 'number' && s.dayPl !== 0)
-    .sort((a, b) => Math.abs(b.dayPl) - Math.abs(a.dayPl))
-    .slice(0, 4);
+/**
+ * 投資：今日變動最大的四檔 —— 漲最多的兩檔 ＋ 跌最多的兩檔（README 側欄就是
+ * 兩漲兩跌）。某一邊不到兩檔時由另一邊依 |今日損益| 補滿，最後依 |今日損益|
+ * 由大到小排。沒有即時報價的 dayPl 是 null，跳過。
+ */
+export function topMovers(snap: Pick<Snapshot, 'stocks'>): AsideDatum[] {
+  const quoted = snap.stocks.filter(
+    (s): s is typeof s & { dayPl: number } => typeof s.dayPl === 'number' && s.dayPl !== 0,
+  );
+  const byAbs = (a: { dayPl: number }, b: { dayPl: number }) => Math.abs(b.dayPl) - Math.abs(a.dayPl);
+  const gainers = quoted.filter((s) => s.dayPl > 0).sort(byAbs);
+  const losers = quoted.filter((s) => s.dayPl < 0).sort(byAbs);
+  const picked = [...gainers.slice(0, 2), ...losers.slice(0, 2)];
+  const rest = [...gainers.slice(2), ...losers.slice(2)].sort(byAbs);
+  const movers = [...picked, ...rest.slice(0, Math.max(0, 4 - picked.length))].sort(byAbs);
   const max = Math.max(1, ...movers.map((s) => Math.abs(s.dayPl)));
   return movers.map((s) => ({
     key: s.id,
@@ -96,6 +105,12 @@ function topMovers(snap: Snapshot): AsideDatum[] {
     ratio: Math.abs(s.dayPl) / max,
     sub: pct(s.changePercent),
   }));
+}
+
+/** 「今日變動最大」是空的時候那一行字：沒有持股、沒有報價、還是真的都沒動 */
+function moversEmpty(snap: Snapshot): string {
+  if (snap.stocks.length === 0) return '還沒有持股';
+  return dayPlKnown(snap.stocks) ? '今日沒有變動' : '沒有即時報價';
 }
 
 /**
@@ -196,10 +211,11 @@ export function groupShell(
           ? dividendView(ledgers.dividends.dividends, ledgers.rewards.rewards, year, year)
           : null;
       const dividendRows = dv ? (dv.receivedCount ?? 0) + (dv.pendingCount ?? 0) : undefined;
-      const nStocks = snap?.stocks.length ?? 0;
+      // snapshot 還沒回來（或讀取失敗）時檔數是未知，不是 0 檔
+      const nStocks = snap ? snap.stocks.length : null;
       return {
         title: '投資',
-        meta: trades === undefined ? `${nStocks} 檔` : `${nStocks} 檔 · ${trades} 筆`,
+        meta: nStocks === null ? '—' : trades === undefined ? `${nStocks} 檔` : `${nStocks} 檔 · ${trades} 筆`,
         total: t ? t.stockMarketValue : null,
         totalSigned: false,
         counts: {
@@ -208,17 +224,22 @@ export function groupShell(
           dividends: count(dividendRows),
         },
         asides: [
-          { title: '今日變動最大', items: snap ? topMovers(snap) : [] },
+          {
+            title: '今日變動最大',
+            items: snap ? topMovers(snap) : [],
+            empty: snap ? moversEmpty(snap) : undefined,
+          },
           { title: '券商分佈', items: snap ? brokerSplit(snap, brokerInfo) : [] },
         ],
       };
     }
     case 'funds': {
-      const nCash = snap?.cash.length ?? 0;
-      const nLia = snap?.liabilities?.length ?? 0;
+      // 同投資：沒有 snapshot 時帳戶數與負債數是未知，不是 0
+      const nCash = snap ? snap.cash.length : null;
+      const nLia = snap ? (snap.liabilities?.length ?? 0) : null;
       return {
         title: '資金',
-        meta: `${nCash} 帳戶 · ${nLia} 負債`,
+        meta: snap ? `${nCash} 帳戶 · ${nLia} 負債` : '—',
         total: t ? t.cashTwd - t.liabilities : null,
         totalSigned: false,
         counts: { accounts: count(nCash), liabilities: count(nLia) },
@@ -301,9 +322,9 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
         big: t ? t.netWorth : null,
         bigSigned: false,
         kpis: [
-          t
+          snap && t && dayPlKnown(snap.stocks)
             ? { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendOf(t.dayPl) }
-            : { key: 'day', value: '—', caption: '今日' },
+            : { key: 'day', value: '—', caption: '今日', tone: 'flat' },
           trendKpi(t ? ctx.trend90 : null),
         ],
       };
@@ -320,7 +341,9 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
                 caption: `未實現 ${pct(t.unrealizedPct)}`,
                 tone: trendOf(t.unrealized),
               },
-              { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendOf(t.dayPl) },
+              snap && dayPlKnown(snap.stocks)
+                ? { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendOf(t.dayPl) }
+                : { key: 'day', value: '—', caption: '今日', tone: 'flat' },
             ]
           : [
               { key: 'pl', value: '—', caption: '未實現' },

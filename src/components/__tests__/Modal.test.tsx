@@ -117,25 +117,18 @@ describe('Modal 外殼', () => {
     expect(dialog).toHaveAccessibleDescription(/自動加權平均/);
   });
 
-  it('沒有 description：仍有隱藏描述，id 是 Radix 產的（不是寫死的常數，疊兩個也不會撞）', () => {
-    const { unmount } = render(
+  it('沒有 description：沒有 aria-describedby（不把標題再唸一次當描述），也不會有 Radix 的缺描述警告', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
       <Modal title="記一筆" onClose={vi.fn()}>
         <p>內容</p>
       </Modal>,
     );
-    const first = screen.getByRole('dialog', { name: '記一筆' }).getAttribute('aria-describedby');
-    expect(first).toBeTruthy();
-    expect(first).not.toBe('modal-desc');
-    expect(document.getElementById(first!)).toHaveTextContent('記一筆');
-    expect(document.querySelectorAll('#modal-desc')).toHaveLength(0);
-    unmount();
-
-    render(
-      <Modal title="設定" onClose={vi.fn()}>
-        <p>內容</p>
-      </Modal>,
-    );
-    expect(screen.getByRole('dialog', { name: '設定' }).getAttribute('aria-describedby')).not.toBe(first);
+    const dialog = screen.getByRole('dialog', { name: '記一筆' });
+    expect(dialog).not.toHaveAttribute('aria-describedby');
+    expect(dialog).not.toHaveAccessibleDescription('記一筆');
+    expect(warn.mock.calls.flat().join(' ')).not.toMatch(/Description|aria-describedby/);
+    warn.mockRestore();
   });
 });
 

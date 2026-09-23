@@ -11,8 +11,8 @@ import type { DividendRewardsResponse, Liability, Rebalance, Snapshot, StockRow,
 import type { MonthFlow } from './cashflow';
 import { mmdd } from './dates';
 import { rangeDef, type RangeId, type TrendSeries } from './history';
-import { trendOf } from './holdings';
-import { currentLabels, driftWarn, ppText } from './rebalance';
+import { dayPlKnown, trendOf } from './holdings';
+import { currentLabels, driftWarn, ppText, targetPctText } from './rebalance';
 import type { UpcomingItem } from './upcoming';
 
 export type OvTone = 'up' | 'down' | 'warn' | 'flat';
@@ -53,7 +53,7 @@ export function driftKpi(r: Rebalance | null | undefined): DriftKpi {
   return {
     value: ppText(stock.driftPct),
     tone: driftWarn(r) ? 'warn' : 'flat',
-    title: `台股 ${currentLabels(r.rows).stock} → 目標 ${r.targets.stock}%（±${r.band}pp 以內算達標）`,
+    title: `台股 ${currentLabels(r.rows).stock} → 目標 ${targetPctText(r.targets.stock)}（±${r.band}pp 以內算達標）`,
   };
 }
 
@@ -134,6 +134,8 @@ export function topMover(rows: readonly StockRow[]): (StockRow & { dayPl: number
 
 export function dayKpi(snap: Snapshot): HeroKpi {
   const t = snap.totals;
+  // 沒有任何一檔有報價：後端的 0 是「不知道」，不是「沒動」
+  if (!dayPlKnown(snap.stocks)) return { value: '—', label: '今日', pct: '', tone: 'flat', title: '沒有即時報價' };
   const mover = topMover(snap.stocks);
   return {
     value: signed(t.dayPl),

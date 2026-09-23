@@ -137,19 +137,18 @@ function currentDueDate(dueDay: number, today: string): string {
 /**
  * 負債的下一次繳款日。
  *
- * 後端的 `due.dueDate` 是「本期」（最近一個已到的繳款日），**不會回傳未來的日期**：
- * 本期還沒繳（`pending`）→ 就是那一天（可能已經過了）；已經繳了 → 下一期。
+ * 後端的 `due.nextDueDate` 就是答案：還款**分配到期別**之後，本期起第一個還沒繳的
+ * 那一期（遲繳補的是遲繳那一期，不會把下一期也算成繳了；提前繳的算它自己那一期）。
  * `dueDay = 0` 不追蹤 → null。
  *
- * **提前繳的那一期也算繳了**：後端判斷某一期繳了沒，看的是「上一個繳款日之後有沒有
- * 還款」（`due_status`：`last_repaid > prev_due`）。所以本期（9/10）之後才記的還款
- * （10/07）到了 10/10 會被算成 10/10 那一期 —— 這裡要跟著跳到再下一期（11/10），
- * 不然畫面會把已經繳了的那一期當成待繳，「記一筆還款」還會再帶一次月付金。
- * `lastRepaidDate` 一定 ≤ 今天 < 下一期，所以最多多跳一期。
+ * 舊版後端（雲端 schema < 10）沒有這個欄位，退回以前的推算：本期沒繳（`pending`）
+ * → 本期那一天；已經繳了 → 下一期，本期之後才記的還款（`lastRepaidDate` > 本期）
+ * 再多跳一期。那套推算會把遲繳的一筆同時算成兩期 —— 只是給舊映像的退路。
  */
 export function liabilityNextDue(l: Liability, today: string | Date): string | null {
   const day = Math.trunc(l.dueDay || 0);
   if (day < 1 || day > 31) return null;
+  if (l.due?.tracked && l.due.nextDueDate) return l.due.nextDueDate;
   const current = l.due?.tracked && l.due.dueDate ? l.due.dueDate : currentDueDate(day, asIso(today));
   if (l.due?.pending) return current;
   const paidAhead = Boolean(l.due?.tracked && l.due.lastRepaidDate && l.due.lastRepaidDate > current);

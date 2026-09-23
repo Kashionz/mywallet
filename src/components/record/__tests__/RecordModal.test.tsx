@@ -504,48 +504,58 @@ describe('記一筆 › 交易', () => {
   });
 });
 
-describe('編輯交易', () => {
-  const trade: Trade = {
-    id: 'trd-1',
-    ts: 1,
-    date: '2026-09-18',
-    side: 'buy',
-    symbol: '2330',
-    name: '台積電',
-    shares: 1000,
-    price: 1150,
-    amount: 1_150_000,
-    fee: 164,
-    tax: 0,
-    net: 1_150_164,
-    broker: 'sinopac',
-    note: '加碼',
-    stockId: 'stock-2330',
-    lotId: 'lot-t',
-    cashId: 'cash-tw',
-    costBasis: null,
-    realized: null,
-  };
-
-  it('沒有分頁、標題「編輯交易」；預填（千分位）、買賣別鎖住、手續費沿用當初記的值', async () => {
+describe('記一筆 › 交易：多批賣出的試算提示', () => {
+  it('股票、股數、成交價都填了、只差批次分配：講「分配好要賣的批次」與還差多少，不叫人去填已經填好的欄位', async () => {
     const user = userEvent.setup();
-    const { onSaveTrade } = renderModal({ tab: 'trade', editTrade: trade });
-    expect(screen.getByRole('dialog', { name: '編輯交易' })).toBeInTheDocument();
-    expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.getByRole('radio', { name: '買進' })).toBeDisabled();
-    expect(shares()).toHaveValue('1,000');
-    expect(within(dialog()).getByLabelText('成交價')).toHaveValue('1,150');
-    expect(within(dialog()).getByLabelText('手續費', { exact: true })).toHaveValue('164');
-    expect(screen.getByRole('button', { name: /更多/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(within(dialog()).getByLabelText('備註')).toHaveValue('加碼');
+    renderModal({ preset: { side: 'sell' } });
+    await pickHolding(user, '009816');
+    await user.type(shares(), '8');
+    await user.clear(within(dialog()).getByLabelText('成交價'));
+    await user.type(within(dialog()).getByLabelText('成交價'), '12');
+    const summary = within(dialog()).getByText(/分配好要賣的批次後試算/);
+    expect(summary).toHaveTextContent('分配好要賣的批次後試算（尚有 8 股 未分配）');
+    expect(within(dialog()).queryByText('填好股票、股數與成交價後試算')).toBeNull();
+  });
 
-    await waitFor(() => expect(save()).toBeEnabled());
+  it('交易紀錄不可編輯：沒有「編輯交易」這個標題', () => {
+    renderModal();
+    expect(screen.queryByRole('dialog', { name: '編輯交易' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: '記一筆' })).toBeInTheDocument();
+  });
+});
+
+describe('記一筆 › 消費：分類清單還沒讀到（null ≠ 空）', () => {
+  it('讀取中：說「讀取分類中…」，不是一排空的 chips；儲存擋下來並講原因', async () => {
+    const user = userEvent.setup();
+    const { onSaveExpense } = renderModal({ tab: 'expense', categories: null });
+    expect(within(dialog()).getByRole('status')).toHaveTextContent('讀取分類中…');
+    await user.type(within(dialog()).getByLabelText('金額'), '100');
+    await user.type(within(dialog()).getByLabelText('項目'), '測試');
     await user.click(save());
-    await waitFor(() =>
-      expect(onSaveTrade).toHaveBeenCalledWith(
-        expect.objectContaining({ side: 'buy', symbol: '2330', shares: 1000, price: 1150, fee: 164, broker: 'sinopac', cashId: 'cash-tw', note: '加碼' }),
-      ),
-    );
+    expect(await within(dialog()).findByText('分類清單還在讀取中，請稍候，或用「＋」填這一筆的分類')).toBeInTheDocument();
+    expect(within(dialog()).queryByText('請選擇或新增一個分類')).toBeNull();
+    expect(onSaveExpense).not.toHaveBeenCalled();
+  });
+
+  it('讀取失敗：講錯誤、給重試；「＋」自己填一個分類照樣能存', async () => {
+    const user = userEvent.setup();
+    const onRetryCategories = vi.fn();
+    const { onSaveExpense } = renderModal({
+      tab: 'expense',
+      categories: null,
+      categoriesError: '暫時性錯誤',
+      onRetryCategories,
+    });
+    const alert = within(dialog()).getByText(/分類讀取失敗：暫時性錯誤/);
+    await user.click(within(alert).getByRole('button', { name: '重試' }));
+    expect(onRetryCategories).toHaveBeenCalledTimes(1);
+
+    await user.type(within(dialog()).getByLabelText('金額'), '100');
+    await user.type(within(dialog()).getByLabelText('項目'), '測試');
+    await user.click(within(dialog()).getByRole('button', { name: '其他分類' }));
+    await user.type(within(dialog()).getByLabelText('新分類名稱'), '餐飲');
+    await user.click(save());
+    await waitFor(() => expect(onSaveExpense).toHaveBeenCalledWith(expect.objectContaining({ category: '餐飲', amount: 100 })));
   });
 });
 
@@ -644,13 +654,12 @@ describe('小工具', () => {
 
   it('tradeNotice：賣光一批、整檔移除（連累計股利）、現金撥入都講出來', () => {
     const base = { trade: { symbol: '2330' } as Trade, lotClosed: false, stockRemoved: false, lostDividends: 0 };
-    expect(tradeNotice(base, false)).toBe('已記錄交易。');
-    expect(tradeNotice(undefined, true)).toBe('已更新這筆交易紀錄。');
+    expect(tradeNotice(base)).toBe('已記錄交易。');
     expect(
-      tradeNotice({ ...base, trades: [base.trade, base.trade], lotClosed: true, stockRemoved: true, lostDividends: 2400, cashDelta: 803_990 }, false),
+      tradeNotice({ ...base, trades: [base.trade, base.trade], lotClosed: true, stockRemoved: true, lostDividends: 2400, cashDelta: 803_990 }),
     ).toBe(
       '已記錄 2 筆賣出（各批一列）。有批次已全部賣出並移除。2330 已無任何持有批次，該檔一併從持股移除，累計已領股利 2,400 元也跟著消失。已將實收 803,990 撥入選定的現金帳戶。',
     );
-    expect(tradeNotice({ ...base, cashDelta: -118_168 }, false)).toContain('已從選定的現金帳戶扣除實付 118,168。');
+    expect(tradeNotice({ ...base, cashDelta: -118_168 })).toContain('已從選定的現金帳戶扣除實付 118,168。');
   });
 });

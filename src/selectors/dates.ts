@@ -27,6 +27,15 @@ export function mmdd(iso: string): string {
   return m ? `${m[1]}/${m[2]}` : iso;
 }
 
+/**
+ * 同一年只寫月日，跨年把年份寫出來（去年 12/10 跟今年 12/10 不能長一樣；
+ * 1 月 1 日看到的去年 9 月待領股息不能寫成「09/25」）。
+ */
+export function shortDate(iso: string, now: Date): string {
+  if (!iso) return '—';
+  return iso.slice(0, 4) === isoYear(now) ? mmdd(iso) : iso.slice(0, 10);
+}
+
 function parseLocal(iso: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!m) return null;

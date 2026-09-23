@@ -45,7 +45,7 @@ export default function CashflowCards({ flow, books, now }: Props) {
   return (
     <div className="ov-flow">
       <section className="wb-card ov-flow-card" aria-label="本月現金流">
-        <span className="wb-card-title">本月現金流</span>
+        <h2 className="wb-card-title">本月現金流</h2>
         <div className="ov-fbars">
           {bars.map((b) => (
             <div key={b.key} className={`ov-fbar ${b.key}`}>
@@ -66,9 +66,9 @@ export default function CashflowCards({ flow, books, now }: Props) {
       </section>
 
       <section className="wb-card ov-cat-card" aria-label="分類佔比">
-        <span className="wb-card-title">
+        <h2 className="wb-card-title">
           分類佔比 · <span className="num">{monthNo(month)}</span> 月
-        </span>
+        </h2>
         <div className="ov-cat-body">
           {flow ? (
             <CategoryBars items={cats} barHeight={8} gap={13} />

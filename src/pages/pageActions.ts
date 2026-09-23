@@ -2,7 +2,7 @@ import { api } from '../api';
 import type { MoreItem } from '../components/wb/MoreMenu';
 import type { Ledger } from '../hooks/useLedger';
 import type { CashRow, FxTransfer, FxTransfersResponse } from '../types';
-import type { PageProps } from './types';
+import type { PageProps, Pending } from './types';
 
 /**
  * 設計稿沒畫、但既有功能需要的入口。桌機收在 hero 的「⋯」，手機收在 hero 右上
@@ -15,11 +15,13 @@ type Ctx = Pick<PageProps, 'snap' | 'canEdit' | 'canBroker' | 'canRemoteSync' | 
  * 用 `open` 開確認框，回傳 `PageProps['ask']` 的形狀（多一個選填的確認鈕文字，
  * 省略 =「確定刪除」）。App 的 `ask`、ModalHost 裡的明細視窗（手上只有 `open`）、
  * 收支的略過／停用都走這一個。
+ *
+ * `back`：從手機明細開的確認框記住那張明細，按「取消」回到明細而不是整個關掉。
  */
 export const askVia =
-  (open: PageProps['open']) =>
+  (open: PageProps['open'], back?: Pending) =>
   (title: string, body: string, run: () => Promise<void>, confirmLabel?: string): void =>
-    open({ kind: 'confirm', title, body, run, confirmLabel });
+    open({ kind: 'confirm', title, body, run, confirmLabel, back });
 
 /**
  * 同步庫存的入口能不能用：本機直連券商；遠端（憑證不在這裡）只能「請」那台電腦

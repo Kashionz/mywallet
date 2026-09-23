@@ -133,6 +133,27 @@ describe('管理分類', () => {
     expect(api.createExpenseCategory).not.toHaveBeenCalled();
   });
 
+  it('支出流水帳還沒讀到：數量「—」、講讀取中，不說「目前沒有分類」', () => {
+    const expenses = ledger<ExpensesResponse>(null);
+    render(<CategoriesModal expenses={expenses} onClose={vi.fn()} />);
+    expect(screen.getByText('讀取中…')).toBeInTheDocument();
+    expect(screen.queryByText(/目前沒有分類/)).toBeNull();
+    expect(screen.getByText('—')).toBeInTheDocument();
+  });
+
+  it('讀取失敗：講錯誤、給重試；新增先擋著（沒有清單就做不了重複檢查）', async () => {
+    const user = userEvent.setup();
+    const expenses = ledger<ExpensesResponse>(null, { error: 'boom' });
+    render(<CategoriesModal expenses={expenses} onClose={vi.fn()} />);
+    expect(screen.getByText(/讀取失敗：boom/)).toBeInTheDocument();
+    expect(screen.queryByText(/目前沒有分類/)).toBeNull();
+    await user.type(screen.getByRole('textbox', { name: '新增分類' }), '餐飲');
+    expect(screen.getByRole('button', { name: '新增' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: '重試' }));
+    expect(expenses.reload).toHaveBeenCalled();
+    expect(api.createExpenseCategory).not.toHaveBeenCalled();
+  });
+
   it('刪除就地確認：講出還有幾筆紀錄、那些紀錄不會變', async () => {
     const user = userEvent.setup();
     const expenses = setup();
@@ -191,6 +212,8 @@ describe('actions', () => {
     const [title, body, run] = c.ask.mock.calls[0]!;
     expect(title).toBe('刪除固定支出紀錄');
     expect(body).toContain('支付 −18,000');
+    // 金額跟後面的字之間有空格（「支付 −18,000 紀錄」，不是「−18,000紀錄」）
+    expect(body).toContain('的支付 −18,000 紀錄？');
     expect(body).toContain('會重新出現在待確認清單');
     expect(body).toContain('現金餘額不會變動');
     await run();
@@ -225,6 +248,14 @@ describe('actions', () => {
     c.handleConflict.mockResolvedValueOnce(true);
     await expect(run()).resolves.toBeUndefined();
     expect(ledgers.expenses.reload).not.toHaveBeenCalled();
+  });
+
+  it('刪除收入的確認紀錄：金額後面有空格', () => {
+    const c = ctx();
+    const salary = flow.find((r) => r.incomeOccurrence && r.status !== 'skipped')!;
+    deleteFlowRow(c, designLedgers(), salary);
+    const body = c.ask.mock.calls[0]![1] as string;
+    expect(body).toMatch(/的收到 \+[\d,]+ 紀錄？/);
   });
 
   it('ruleDetail：名稱格的說明帶分類、對象、期間、備註', () => {

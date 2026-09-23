@@ -11,10 +11,18 @@ import { ApiError, isAbortError } from '../api';
  * 塞進 snapshot 會讓每 15 秒的輪詢都多背幾百列。
  */
 export interface Ledger<T> {
+  /**
+   * 最後一次讀到的資料；從來沒讀到過是 null。重抓失敗時**保留上一份**（跟 snapshot
+   * 一樣：畫面照舊、上方講錯誤），不把已經顯示的列整批清掉。
+   */
   data: T | null;
   /** 已經翻成人話的錯誤訊息。空字串 = 沒事 */
   error: string;
-  /** 「記完一筆之後發生了什麼」的提示，由呼叫端寫入 */
+  /**
+   * 「記完一筆之後發生了什麼」的提示，由呼叫端寫入。跟殼層的提示一樣
+   * {@link NOTICE_MS} 後自己消失；離開用到這本帳的畫面時也清掉 —— 不然
+   * 「已記錄換匯」會一直掛在別的帳戶、別的頁上。
+   */
   notice: string;
   setNotice: (text: string) => void;
   reload: () => Promise<void>;
@@ -27,6 +35,9 @@ export interface Ledger<T> {
  *                用布林而不是 `page === 'trades'`，是為了讓「還要等 snapshot」
  *                這個條件留在呼叫端 —— 這個 hook 不需要知道有分頁這回事。
  */
+/** 提示留多久（跟殼層 NoticeToast 同一個長度） */
+export const NOTICE_MS = 8_000;
+
 export function useLedger<T>(
   label: string,
   fetcher: (signal?: AbortSignal) => Promise<T>,
@@ -34,7 +45,27 @@ export function useLedger<T>(
 ): Ledger<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNoticeState] = useState('');
+  const noticeTimer = useRef<number | null>(null);
+
+  const setNotice = useCallback((text: string) => {
+    if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = null;
+    setNoticeState(text);
+    if (text) {
+      noticeTimer.current = window.setTimeout(() => {
+        noticeTimer.current = null;
+        setNoticeState('');
+      }, NOTICE_MS);
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
 
   // fetcher 每次 render 都是新的閉包。放進 useCallback 的依賴會讓 reload
   // 每次都換一個，effect 就變成無限重跑 —— 用 ref 帶著最新的那份。
@@ -53,7 +84,8 @@ export function useLedger<T>(
       setError('');
     } catch (e) {
       if (controller.signal.aborted || isAbortError(e)) return;
-      setData(null);
+      // 不清掉上一份資料：「立即更新」或衝突重載時後端剛好斷線，已經顯示的列
+      // 不該整批變成「—」。還沒讀到過的帳本來就是 null，照樣顯示讀取失敗。
       const msg = e instanceof ApiError ? e.message : `讀取${label}失敗`;
       // 舊後端還沒載入新路由時會 404。Python 不會熱重載，所以提示「重啟」
       // 比顯示 Not Found 有用得多 —— 後者會讓人去找不存在的網路問題。
@@ -72,9 +104,11 @@ export function useLedger<T>(
       void reload();
     } else {
       requestRef.current?.abort();
+      // 離開用到這本帳的畫面：上一個動作的提示不再相關
+      setNotice('');
     }
     return () => requestRef.current?.abort();
-  }, [active, reload]);
+  }, [active, reload, setNotice]);
 
   return { data, error, notice, setNotice, reload };
 }
