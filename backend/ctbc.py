@@ -32,12 +32,10 @@ IDENTITY_KEY = "ctbc.identity"
 SNAPSHOT_TTL = 10 * 60
 
 
-class CtbcUserError(Exception):
-    def __init__(self, message: str, status: int = 400, code: str = "", extra: dict[str, Any] | None = None) -> None:
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.extra = extra or {}
+from bank_common import BankUserError
+
+# 舊名稱：routers 與測試用它；本體是所有直連銀行共用的 BankUserError
+CtbcUserError = BankUserError
 
 
 class CtbcConnector:

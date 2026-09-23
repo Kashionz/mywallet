@@ -23,6 +23,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException
 
+import bank_common
 import card_sync_logic
 import cash_sync_logic
 import dividends
@@ -38,9 +39,8 @@ router = APIRouter()
 # 近幾天內有流水帳連動的帳戶不預設勾選（交割 T+2 可能還沒反映在銀行端）
 RECENT_LEDGER_DAYS = 3
 
-# 這些錯誤碼代表「要使用者先去做一件事」，不是連線壞了：回 428 而不是 502／409
+# 「要使用者先去做一件事」的錯誤碼（bank_common.needs_user）回 428 而不是 502／409
 # （前端把 409 一律當成樂觀鎖衝突）
-NEEDS_USER_CODES = frozenset({"TDCC_NEEDS_VERIFICATION", "CTBC_NEEDS_QUERY", "CTBC_NEEDS_IDENTITY", "CTBC_VERIFICATION", "CTBC_CONFIRM_REQUIRED"})
 
 
 def _source_or_404(source: str) -> None:
@@ -49,7 +49,7 @@ def _source_or_404(source: str) -> None:
 
 
 def _raise_source_error(exc: runtime.CashSourceError) -> None:
-    status = 428 if exc.code in NEEDS_USER_CODES else 502
+    status = 428 if bank_common.needs_user(exc.code) else 502
     raise HTTPException(status_code=status, detail=str(exc)) from exc
 
 
@@ -175,7 +175,7 @@ def cash_sync_query(source: str, body: dict[str, Any] = Body(...)) -> dict[str, 
         accounts = runtime.cash_source_accounts(source)
         cards = runtime.card_source_cards(source) if source in runtime.CARD_SOURCES else []
     except runtime.CashSourceError as exc:
-        if exc.code in NEEDS_USER_CODES or exc.code == "NO_CRYPTO" or exc.code == "NO_SECRET_STORE":
+        if bank_common.needs_user(exc.code):
             return _empty_plan(source, str(exc), exc.code)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return _plan(source, accounts, cards)
@@ -388,8 +388,8 @@ def cash_sync_ignore(source: str, body: dict[str, Any] = Body(...)) -> dict[str,
 def cash_sync_forget(source: str) -> dict[str, Any]:
     """忘記這個來源存在本機的身分（中信：身分證字號、使用者代號、deviceCode）。綁定不動。"""
     _source_or_404(source)
-    if source == "ctbc":
-        return {"ok": True, **runtime.ctbc_connector().forget()}
+    if source in runtime.CREDENTIAL_SOURCES:
+        return {"ok": True, **runtime.bank_connector(source).forget()}
     raise HTTPException(status_code=400, detail="這個來源沒有可忘記的身分")
 
 
@@ -397,6 +397,6 @@ def cash_sync_forget(source: str) -> dict[str, Any]:
 def cash_sync_status(source: str) -> dict[str, Any]:
     """需要密碼的來源的狀態（有沒有設定過身分、快照還新不新鮮）。沒有任何識別資料。"""
     _source_or_404(source)
-    if source == "ctbc":
-        return runtime.ctbc_connector().status()
+    if source in runtime.CREDENTIAL_SOURCES:
+        return runtime.bank_connector(source).status()
     return {"configured": True}
