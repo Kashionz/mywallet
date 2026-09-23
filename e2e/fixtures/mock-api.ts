@@ -25,6 +25,7 @@ import type {
   AiAnalysesResponse,
   BrokerOption,
   CloudStatus,
+  TdccStatus,
   DividendRewardsResponse,
   DividendsResponse,
   ExpensesResponse,
@@ -168,6 +169,23 @@ function defaultGets(data: ApiData): Record<string, Handler> {
     'GET /api/history': (url, route) => json(route, sliceHistory(data.history.points, intParam(url, 'days'))),
 
     'GET /api/brokers': (_, route) => json(route, data.brokers ?? brokerSuggestions()),
+    // 集保 e 存摺（設定裡的一段）：預設沒設定過。要測已連線／待 OTP 的狀態就用 overrides 蓋掉
+    'GET /api/tdcc/status': (_, route) =>
+      json(route, {
+        status: 'unconfigured',
+        configured: false,
+        hasSession: false,
+        secretStoreAvailable: true,
+        cryptoAvailable: true,
+        awaitingOtp: false,
+        otpChannel: null,
+        otpExpiresAt: null,
+        otpResendAvailableAt: null,
+        lastSyncAt: null,
+        lastErrorCode: null,
+        lastError: null,
+        lastErrorAt: null,
+      } satisfies TdccStatus),
 
     'GET /api/ai/analyses': (url, route) => {
       // ai_history.load：createdAt 新到舊，limit 夾在 1..20，count 是總筆數
