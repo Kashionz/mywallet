@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { loginUrl } from '../api';
 import { saveOAuthState } from '../authToken';
 import { isCloudShell } from '../cloudShell';
-import { fadeScale, springSoft, tapPress } from '../motion';
+import { calm, fadeScale, springSoft, tapPress } from '../motion';
 
 /**
  * 瀏覽器版／原生雲端殼的登入畫面。
@@ -18,6 +18,7 @@ import { fadeScale, springSoft, tapPress } from '../motion';
  * 完成後 deep link 回 App（App.tsx 接 callback）。
  */
 export default function LoginScreen() {
+  const reduce = useReducedMotion();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -57,7 +58,7 @@ export default function LoginScreen() {
     <div className="login-screen">
       <motion.div
         className="glass panel login-card"
-        variants={fadeScale}
+        variants={reduce ? calm.fadeScale : fadeScale}
         initial="initial"
         animate="animate"
         transition={springSoft}
@@ -84,8 +85,8 @@ export default function LoginScreen() {
           className="btn primary login-btn"
           disabled={busy}
           onClick={() => void startLogin()}
-          whileHover={{ scale: 1.04 }}
-          whileTap={tapPress}
+          whileHover={reduce ? undefined : { scale: 1.04 }}
+          whileTap={reduce ? undefined : tapPress}
         >
           {busy ? '開啟登入…' : '使用 Google 登入'}
         </motion.button>

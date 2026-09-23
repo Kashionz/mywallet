@@ -1,9 +1,9 @@
 import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import * as AlertDialog from 'radix-ui/alert-dialog';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { useReturnFocus } from '../hooks/useReturnFocus';
-import { fadeScale, overlayFade, sheetSlide, springSoft, tweenFade } from '../motion';
+import { calm, fadeScale, overlayFade, sheetSlide, springSoft, tweenFade } from '../motion';
 
 interface Props {
   title: string;
@@ -47,6 +47,7 @@ export default function ConfirmDialog({
   const [err, setErr] = useState('');
   const returnFocus = useReturnFocus();
   const sheet = useIsMobile();
+  const reduce = useReducedMotion();
 
   const requestClose = useCallback(() => {
     if (!busy) setOpen(false);
@@ -77,7 +78,7 @@ export default function ConfirmDialog({
                 <motion.div
                   className={sheet ? 'modal modal--confirm modal--sheet' : 'modal modal--confirm'}
                   style={sheet ? undefined : { width: 380 }}
-                  variants={sheet ? sheetSlide : fadeScale}
+                  variants={reduce ? (sheet ? calm.sheetSlide : calm.fadeScale) : sheet ? sheetSlide : fadeScale}
                   initial="initial"
                   animate="animate"
                   exit="exit"

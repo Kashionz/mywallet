@@ -2,11 +2,11 @@ import { useCallback, useState, type PointerEvent as ReactPointerEvent, type Rea
 // 用子路徑匯入而非 `from 'radix-ui'`：統一入口會把所有 primitive 都拉進 bundle
 import * as Dialog from 'radix-ui/dialog';
 import * as VisuallyHidden from 'radix-ui/visually-hidden';
-import { AnimatePresence, motion, useDragControls } from 'motion/react';
+import { AnimatePresence, motion, useDragControls, useMotionValue, useReducedMotion } from 'motion/react';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { useReturnFocus } from '../hooks/useReturnFocus';
 import { useSheetViewport } from '../hooks/useSheetViewport';
-import { fadeScale, overlayFade, sheetSlide, springSoft, tweenFade } from '../motion';
+import { calm, fadeScale, overlayFade, sheetSlide, sheetSnapBack, springSoft, tweenFade } from '../motion';
 
 /** 往下拖過這麼多就關（px） */
 const DISMISS_DISTANCE = 90;
@@ -90,6 +90,9 @@ export default function Modal({
   // 真的掛上去，物件 ref 在 effect 跑的時候還是 null。見 `useSheetViewport`。
   const setPosNode = useSheetViewport(sheet);
   const drag = useDragControls();
+  // sheet 的垂直位移。拿在手上是為了「拖到底要關」時能在放手那一格把彈回原位的動畫停掉
+  const sheetY = useMotionValue(0);
+  const reduce = useReducedMotion();
 
   const requestClose = useCallback(() => setOpen(false), []);
 
@@ -143,13 +146,13 @@ export default function Modal({
                   className={cardClass}
                   style={
                     sheet
-                      ? undefined
+                      ? { y: sheetY }
                       : {
                           width: maxWidth ?? 560,
                           ...(height ? { height } : null),
                         }
                   }
-                  variants={sheet ? sheetSlide : fadeScale}
+                  variants={reduce ? (sheet ? calm.sheetSlide : calm.fadeScale) : sheet ? sheetSlide : fadeScale}
                   initial="initial"
                   animate="animate"
                   exit="exit"
@@ -163,8 +166,15 @@ export default function Modal({
                         // 往上拖不動（`top: 0` 硬鎖）；往下完全跟手，放開再彈回來
                         dragConstraints: { top: 0, bottom: 0 },
                         dragElastic: { top: 0, bottom: 1 },
+                        dragTransition: sheetSnapBack,
                         onDragEnd: (_e: unknown, info: { offset: { y: number }; velocity: { y: number } }) => {
-                          if (info.offset.y > DISMISS_DISTANCE || info.velocity.y > DISMISS_VELOCITY) requestClose();
+                          if (info.offset.y > DISMISS_DISTANCE || info.velocity.y > DISMISS_VELOCITY) {
+                            // 放手時 motion 已經開始把 sheet 彈回 0；要關的話先停在手指放開的位置，
+                            // 退場再從這裡往下滑。不停的話，等 React 重畫、退場接手之前那幾格
+                            // 會先往上彈一段（CPU 忙的時候 30–45px）才往下走
+                            sheetY.stop();
+                            requestClose();
+                          }
                         },
                       }
                     : null)}

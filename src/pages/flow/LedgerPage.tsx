@@ -101,7 +101,7 @@ export default function LedgerPage(props: FlowPageProps) {
     <div className="wb-page">
       <WbHero
         eyebrow={`收支 › 流水 · ${monthLabel(month, true)}`}
-        value={m ? <AnimatedNumber value={m.net} signed /> : '—'}
+        value={m ? <AnimatedNumber key={month} value={m.net} signed /> : '—'}
         valueTitle="淨流入 = 收入 − 支出 − 還款（依實際收付日，外幣以目前匯率換成台幣）"
         kpis={[
           { key: 'in', value: m ? money(m.income) : '—', caption: '收入' },

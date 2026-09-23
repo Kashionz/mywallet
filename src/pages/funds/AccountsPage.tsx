@@ -81,7 +81,7 @@ export default function AccountsPage(props: Props) {
             {!isTwd && ` · ${account.currency}`}
           </>
         }
-        value={isTwd ? <AnimatedNumber value={account.amount} /> : money2(account.amount)}
+        value={isTwd ? <AnimatedNumber key={account.id} value={account.amount} /> : money2(account.amount)}
         valueTitle={isTwd ? undefined : `約台幣 ${money(account.twdValue)}`}
         kpis={[
           {
