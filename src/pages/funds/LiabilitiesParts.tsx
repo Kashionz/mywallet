@@ -1,6 +1,6 @@
 import { api } from '../../api';
 import type { MoreItem } from '../../components/wb/MoreMenu';
-import { ccyAmount, money } from '../../format';
+import { ccyAmount, money, timeAgo } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import {
   KIND_LABEL,
@@ -175,7 +175,10 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
   const cash = ctx.snap?.cash.find((c) => c.id === l.cashId);
   const foreign = l.currency !== 'TWD';
   const canAck = Boolean(ackPayload(l));
+  // 這筆負債綁了銀行帳單來源（中信／玉山信用卡）：餘額由「更新餘額」帶入，寫出來免得手改後又被蓋掉
+  const link = ctx.snap?.liabilityLinks?.[l.id];
   const rows: { k: string; v: string; num?: boolean; wide?: boolean }[] = [
+    ...(link ? [{ k: '餘額來源', v: `${link.label}${link.lastSyncedAt ? `，${timeAgo(link.lastSyncedAt)}同步` : ''}`, wide: true }] : []),
     { k: '年利率', v: l.rate > 0 ? `${l.rate}%` : '—', num: true },
     { k: '月付', v: l.monthlyPayment > 0 ? ccyAmount(l.monthlyPayment, l.currency) : '—', num: true },
     { k: '剩餘期數', v: l.termMonths > 0 ? `${l.termMonths} 期` : '—', num: true },
