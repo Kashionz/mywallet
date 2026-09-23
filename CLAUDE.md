@@ -443,7 +443,7 @@ docker build --no-cache --progress=plain \
   -f <(printf 'FROM alpine:3\nCOPY . /ctx\nRUN du -sh /ctx') .
 ```
 
-正常是 1.0MB 左右。
+正常是 2.5MB 左右（`scripts/check-build-context.sh` 的上限是 4MB）。e2e、`src-tauri/`、單元測試都不進 context。
 
 ### NODE_ENV=production 會吃掉 devDependencies
 
