@@ -36,8 +36,10 @@ from typing import Any
 
 from fastapi import HTTPException
 
+import bank_common
 import brokers
 import ctbc
+import esun
 import fx
 import history
 import liabilities
@@ -67,12 +69,12 @@ def account_client(name: str):
 # 能回報「現金帳戶餘額」的來源。**跟 ACCOUNT_PROVIDERS / brokers.API_PROVIDERS 是
 # 兩件事**：那兩份是券商庫存，這份是銀行／交割戶餘額；雲端 job_store 用
 # API_PROVIDERS 判斷哪些券商可遠端觸發，把銀行塞進去會讓它誤判。
-CASH_SOURCES = ("sinopac", "tdcc", "ctbc")
-CASH_SOURCE_LABELS = {"sinopac": "永豐證券交割戶", "tdcc": "集保 e 存摺交割戶", "ctbc": "中國信託"}
+CASH_SOURCES = ("sinopac", "tdcc", "ctbc", "esun")
+CASH_SOURCE_LABELS = {"sinopac": "永豐證券交割戶", "tdcc": "集保 e 存摺交割戶", "ctbc": "中國信託", "esun": "玉山銀行"}
 # 能回報信用卡帳單、寫進 liabilities（kind=card）的來源
-CARD_SOURCES = ("ctbc",)
+CARD_SOURCES = ("ctbc", "esun")
 # 每次查詢都要使用者輸入密碼的來源（沒有可復用的 session）：plan 走 POST query
-CREDENTIAL_SOURCES = ("ctbc",)
+CREDENTIAL_SOURCES = ("ctbc", "esun")
 
 
 class CashSourceError(Exception):
@@ -92,20 +94,29 @@ def ctbc_connector():
     return ctbc.CONNECTOR
 
 
+def bank_connector(name: str):
+    """需要密碼的直連銀行 connector（fetch / snapshot / status / forget 同一個介面）。"""
+    if name == "ctbc":
+        return ctbc_connector()
+    if name == "esun":
+        return esun.CONNECTOR
+    raise ValueError(f"{name} 不是直連銀行")
+
+
 def bank_query(source: str, body: dict[str, Any]) -> None:
     """需要密碼的來源：登入一次、把活存與信用卡抓回快照（之後 plan／apply 都用快照）。
 
     密碼只在這個呼叫裡活著。"""
-    if source == "ctbc":
+    if source in CREDENTIAL_SOURCES:
         try:
-            ctbc_connector().fetch(
+            bank_connector(source).fetch(
                 str(body.get("password") or ""),
                 user_id=body.get("userId"),
                 account=body.get("account"),
                 confirm=bool(body.get("confirm")),
                 salt=source_links.salt(),
             )
-        except ctbc.CtbcUserError as exc:
+        except bank_common.BankUserError as exc:
             raise CashSourceError(str(exc), exc.code) from exc
         return
     raise ValueError(f"{source} 不需要輸入密碼查詢")
@@ -116,8 +127,8 @@ def card_source_cards(name: str) -> list[dict[str, Any]]:
     if name not in CARD_SOURCES:
         raise ValueError(f"{name} 不是信用卡來源")
     try:
-        return list(ctbc_connector().snapshot()["cards"])
-    except ctbc.CtbcUserError as exc:
+        return list(bank_connector(name).snapshot()["cards"])
+    except bank_common.BankUserError as exc:
         raise CashSourceError(str(exc), exc.code) from exc
 
 
@@ -152,11 +163,11 @@ def cash_source_accounts(name: str) -> list[dict[str, Any]]:
             return tdcc_session().settlement_accounts(source_links.salt())
         except tdcc.TdccUserError as exc:
             raise CashSourceError(str(exc), exc.code) from exc
-    if name == "ctbc":
+    if name in CREDENTIAL_SOURCES:
         # 只用 bank_query() 抓回來、還新鮮的快照；這裡絕不登入
         try:
-            return list(ctbc_connector().snapshot()["accounts"])
-        except ctbc.CtbcUserError as exc:
+            return list(bank_connector(name).snapshot()["accounts"])
+        except bank_common.BankUserError as exc:
             raise CashSourceError(str(exc), exc.code) from exc
     raise ValueError(f"{name} 不是現金餘額來源")
 

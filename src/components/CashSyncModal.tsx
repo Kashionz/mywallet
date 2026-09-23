@@ -27,7 +27,16 @@ const SOURCES: { code: CashSource; label: string; hint: string }[] = [
   { code: 'sinopac', label: '永豐證券交割戶', hint: '用現有的永豐證券連線，只有台幣交割戶一個帳戶' },
   { code: 'tdcc', label: '集保 e 存摺', hint: '所有綁成證券交割戶的銀行帳戶，含外幣；要先在設定完成驗證' },
   { code: 'ctbc', label: '中國信託', hint: '活存餘額與信用卡本期應繳。每次查詢都要輸入網銀密碼，密碼不會被記住' },
+  {
+    code: 'esun',
+    label: '玉山銀行',
+    hint: '台幣、外幣存款與信用卡本期應繳。每次查詢都要輸入網銀密碼。這條登入方式沒有在正式環境驗證過，失敗請回報',
+  },
 ];
+
+/** 後端錯誤碼只看後綴，不看是哪家銀行（`CTBC_NEEDS_QUERY`、`ESUN_NEEDS_QUERY`…） */
+const codeEnds = (code: string | null | undefined, ...suffixes: string[]) =>
+  Boolean(code) && suffixes.some((s) => (code as string).endsWith(s));
 
 /**
  * `unbound` 那一列使用者的選擇：新增一列、綁到既有列、還沒選。
@@ -87,11 +96,11 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
     setConfirmKind(null);
     if (!result.ok) {
       const code = result.errorCode ?? '';
-      const creds = code === 'CTBC_NEEDS_QUERY' || code === 'CTBC_NEEDS_IDENTITY' || code === 'CTBC_CONFIRM_REQUIRED';
+      const creds = codeEnds(code, 'NEEDS_QUERY', 'NEEDS_IDENTITY', 'CONFIRM_REQUIRED');
       setNeedCreds(creds || Boolean(result.needsCredentials));
-      setNeedIdentity(code === 'CTBC_NEEDS_IDENTITY');
-      if (code === 'CTBC_CONFIRM_REQUIRED') setConfirmKind('confirm');
-      setMsg({ kind: code === 'CTBC_NEEDS_QUERY' ? 'info' : 'err', text: result.error || '查詢失敗' });
+      setNeedIdentity(codeEnds(code, 'NEEDS_IDENTITY'));
+      if (codeEnds(code, 'CONFIRM_REQUIRED')) setConfirmKind('confirm');
+      setMsg({ kind: codeEnds(code, 'NEEDS_QUERY') ? 'info' : 'err', text: result.error || '查詢失敗' });
       return;
     }
     setNeedCreds(false);
@@ -444,7 +453,7 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
                 <Field label="身分證字號">
                   <TextInput value={userId} onChange={(e) => setUserId(e.target.value.toUpperCase())} autoComplete="off" spellCheck={false} data-1p-ignore />
                 </Field>
-                <Field label="網銀使用者代號">
+                <Field label={source === 'esun' ? '網銀使用者名稱' : '網銀使用者代號'}>
                   <TextInput value={account} onChange={(e) => setAccount(e.target.value)} autoComplete="off" spellCheck={false} data-1p-ignore />
                 </Field>
               </div>

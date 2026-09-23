@@ -515,7 +515,7 @@ export interface SyncPlan {
  * 現金餘額的來源。**不是** `AccountProvider`：那份是券商庫存，這份是銀行／交割戶
  * 餘額。目前只有永豐證券交割戶；集保 e 存摺之後加進來。
  */
-export type CashSource = 'sinopac' | 'tdcc' | 'ctbc';
+export type CashSource = 'sinopac' | 'tdcc' | 'ctbc' | 'esun';
 
 export type CashSyncAction =
   | 'update'
@@ -557,9 +557,9 @@ export interface CashSyncPlan {
   error?: string;
   /**
    * `TDCC_NEEDS_VERIFICATION`：要先到設定 › 集保 e 存摺 完成驗證。
-   * `CTBC_NEEDS_QUERY`／`CTBC_NEEDS_IDENTITY`：要輸入密碼（第一次還要身分證與使用者代號）查詢。
-   * `CTBC_CONFIRM_REQUIRED`：中信問「另一個裝置登入中／新裝置，要繼續嗎？」，帶 `confirm` 重送。
-   * `CTBC_VERIFICATION`：要到官方 App 完成驗證，這裡做不到。
+   * `<BANK>_NEEDS_QUERY`／`<BANK>_NEEDS_IDENTITY`：要輸入密碼（第一次還要身分證與使用者代號）查詢。
+   * `<BANK>_CONFIRM_REQUIRED`：銀行問「另一處已登入／新裝置，要繼續嗎？」，帶 `confirm` 重送。
+   * `<BANK>_VERIFICATION`：要到官方 App 完成驗證，這裡做不到。前端只看後綴，不看是哪家。
    */
   errorCode?: string | null;
   /** 這個來源每次查詢都要輸入密碼（沒有可復用的 session） */

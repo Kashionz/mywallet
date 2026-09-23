@@ -79,7 +79,7 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile test_ctbc_client test_ctbc_logic test_ctbc_routes -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile test_ctbc_client test_ctbc_logic test_ctbc_routes test_esun -v
 cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ./scripts/check-build-context.sh                 :: Docker context 體積與機密
@@ -312,6 +312,15 @@ interface Repayment {
 - 資源白名單只有登入／登出／活存總覽／信用卡帳單。
 - **信用卡 → `liabilities[]`（kind=card）**，`balance` 寫**本期剩餘應繳**（`currPmtAmt`，否則 `max(0, billAmt − pmtAmt + adjust)`）。這正是 mywallet 對卡片 `balance` 的語意；`due_status` 的 `pending = not paid and balance > 0`，銀行回報已繳清時提示自然消失。只在 `dueDay == 0` 時才從繳款截止日帶入；rate／monthlyPayment／termMonths／cashId／dueAckDate／note 不碰。**不產生還款、不寫 dueAckDate**。綁定在 `source_links.json` 的 `liabilities`（跟 cash 同一套 pending／unknown／active）。
 - 雲端 SoT 時負債沒有整包端點：逐筆 `PUT/POST /api/liabilities`，每筆之後 refresh 再取新 version。中信的活存只解析台幣（上游也是）。
+
+### 玉山（`esun_client.py` / `esun_logic.py` / `esun.py`）
+
+第二家直連銀行，跟中信同一個形狀（`bank_common.py` 抽共用：`BankUserError`、狀態檔、10 分鐘快照；`runtime.bank_connector()` 用同一個介面對待兩家）。**走的是上游沒有啟用、也沒有在正式環境驗證過的純 HTTP 登入**（`EsunHttpClient.login()`：使用者名稱 AES-CBC＋密碼 RSA，參數由 `sys/loadAesData.do`／`loadE2EData.do` 給），所以不需要 Playwright；status 標 `experimental: true`，UI 有講。真的登不進去再考慮瀏覽器路線。
+
+- 別處已登入（`rsStatus.code` 9017）不自動接管：`ESUN_CONFIRM_REQUIRED` → 使用者確認後才帶 `duplicateLogin:"Y"` 重送。
+- 存款：`fms01029` 的 `twDetails` ＋ `frDetails`（外幣一帳號多幣別，各一列現金，小數保留）。
+- 信用卡：`fcm01010` overview ＋ `fcm01003` 卡片清單 → 一筆跨卡合計的卡片負債，`balance` 同樣是**本期剩餘應繳**（`bills[0].tamt − payam`）。上游拿 `trsam − useam`（總已用額度）當餘額，那是另一個口徑，這裡只放 `outstanding` 供顯示。
+- 前端錯誤碼**只看後綴**（`*_NEEDS_QUERY`／`*_NEEDS_IDENTITY`／`*_CONFIRM_REQUIRED`／`*_VERIFICATION`），不看是哪家；後端 `bank_common.needs_user()` 同一套規則，之後接新銀行不必再改 `CashSyncModal`。
 
 ## 負債與還款（`liabilities.py` / `liability_logic.py`）
 
