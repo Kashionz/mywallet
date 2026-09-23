@@ -42,6 +42,21 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
         </div>
       }
       onClose={onClose}
+      className="sd-modal"
+      /* 設計稿的「加碼／賣出」是釘在底部的操作列，不是內容的最後一段 ——
+         批次明細長起來的時候它們會被捲出畫面，而它們正是這張彈出的目的 */
+      footer={
+        canEdit ? (
+          <>
+            <button type="button" className="btn" onClick={() => onTrade('buy')}>
+              加碼
+            </button>
+            <button type="button" className="btn primary" onClick={() => onTrade('sell')}>
+              賣出
+            </button>
+          </>
+        ) : undefined
+      }
     >
       <div className="sd">
         <div className="sd-num">
@@ -105,24 +120,14 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
         )}
 
         {canEdit && (
-          <>
-            <div className="sd-actions">
-              <button type="button" className="sd-btn" onClick={() => onTrade('buy')}>
-                加碼
-              </button>
-              <button type="button" className="sd-btn primary" onClick={() => onTrade('sell')}>
-                賣出
-              </button>
-            </div>
-            <div className="sd-more">
-              <button type="button" className="m-link" onClick={onEdit}>
-                編輯持股
-              </button>
-              <button type="button" className="m-link danger" onClick={onDelete}>
-                刪除
-              </button>
-            </div>
-          </>
+          <div className="sd-more">
+            <button type="button" className="m-link" onClick={onEdit}>
+              編輯持股
+            </button>
+            <button type="button" className="m-link danger" onClick={onDelete}>
+              刪除
+            </button>
+          </div>
         )}
       </div>
     </Modal>

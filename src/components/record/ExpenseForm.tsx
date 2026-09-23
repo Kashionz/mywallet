@@ -3,6 +3,7 @@ import type { Expense } from '../../types';
 import { Chips, Disclosure, Field, Select, Textarea, TextInput } from '../form';
 import { CATEGORY_CHIP_MAX, CURRENCIES, NOTE_MAX } from '../modals/constants';
 import { CurrencyAmount, FormError } from '../modals/parts';
+import { useIsMobile } from '../../hooks/useMediaQuery';
 import type { FormState } from './TradeForm';
 import { groupDigits, localToday, num, topMerchants } from './recordUtils';
 
@@ -25,7 +26,8 @@ interface Props {
 /**
  * 記一筆 › 消費（也是「編輯消費」的表單）。
  *
- * 設計稿：日期／金額 → 項目 → 分類 chips → 付款帳戶 chips。
+ * 設計稿（手機）：金額（26px 大輸入）→ 項目 → 分類 chips → 付款帳戶 chips。
+ * 桌機沿用日期／金額並排；手機把日期讓到「對象」後面，金額獨佔第一格。
  * 消費流水帳**沒有帳戶欄位、也不動現金**，所以設計稿的「付款帳戶」那排換成
  * 「對象」（商家）：最近最常用的 4 個 ＋ 自由輸入（已核可的偏離）。
  * 分類的「＋」打開一格輸入框記一個清單外的分類（只用在這一筆，不會加進分類清單）。
@@ -42,6 +44,7 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
   const [amount, setAmount] = useState(row?.amount ? groupDigits(String(row.amount)) : '');
   const [note, setNote] = useState(row?.note ?? '');
   const [busy, setBusy] = useState(false);
+  const sheet = useIsMobile();
   // `field` 有值 = 這則錯誤屬於某一格（畫在那一格下面、順便掛 aria-invalid）；
   // 空字串 = 整張表單的錯（送出失敗），畫在最下面。
   const [error, setError] = useState<{ field: string; message: string } | null>(null);
@@ -96,34 +99,43 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
     }
   };
 
+  const dateField = (
+    <Field label="日期" error={errorFor('date')}>
+      <TextInput
+        type="date"
+        mono
+        value={date}
+        onChange={(e) => {
+          setDate(e.target.value);
+          clear('date');
+        }}
+      />
+    </Field>
+  );
+
+  const amountField = (
+    <Field label="金額" error={errorFor('amount')}>
+      <CurrencyAmount
+        big={sheet}
+        amount={amount}
+        onAmount={(v) => {
+          setAmount(v);
+          clear('amount');
+        }}
+        currency={currency}
+        onCurrency={setCurrency}
+        currencies={CURRENCIES}
+        autoFocus={autoFocus}
+      />
+    </Field>
+  );
+
   return (
     <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="消費">
-      <div className="rec-grid-2">
-        <Field label="日期" error={errorFor('date')}>
-          <TextInput
-            type="date"
-            mono
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
-              clear('date');
-            }}
-          />
-        </Field>
-        <Field label="金額" error={errorFor('amount')}>
-          <CurrencyAmount
-            amount={amount}
-            onAmount={(v) => {
-              setAmount(v);
-              clear('amount');
-            }}
-            currency={currency}
-            onCurrency={setCurrency}
-            currencies={CURRENCIES}
-            autoFocus={autoFocus}
-          />
-        </Field>
-      </div>
+      {/* 手機照設計稿：金額是第一個、也是唯一一個大輸入框（26px），日期讓到
+          後面 —— 記一筆消費九成是「剛剛花了多少」，日期已經帶好今天了。
+          桌機維持日期／金額並排。 */}
+      {sheet ? amountField : <div className="rec-grid-2">{dateField}{amountField}</div>}
 
       <Field label="項目" error={errorFor('title')}>
         <TextInput
@@ -175,6 +187,8 @@ export default function ExpenseForm({ formId, row, categories, expenses, autoFoc
           />
         </Chips>
       </Field>
+
+      {sheet && dateField}
 
       <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(row?.note)}>
         <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>

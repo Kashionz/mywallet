@@ -1,0 +1,1273 @@
+/**
+ * 階段 5：手機底部彈出（bottom sheet）與手機殼層的觸控細修。
+ *
+ * 分三塊：
+ * 1. **外殼**（`Modal.tsx` ＋ `phase5:sheets`）：遮罩、面板、拖曳把手與拖著關掉、
+ *    操作列的「取消 ＋ 主鈕」、16px 欄位、鍵盤推上來之後的高度。
+ * 2. **每一個彈出都裝得進手機**：390×844 為主，另外用 360×640（小螢幕）與
+ *    430×932（大螢幕）各掃一次 —— 沒有橫向捲動、操作列在畫面內、看得見的控制項
+ *    都有名字而且點得到（≥ 40px）。
+ * 3. **手機殼層**：tab bar／FAB 的安全區、內容不被它們蓋住、子頁各自記住捲動位置、
+ *    沒有只剩 hover 才看得到的資訊。
+ *
+ * 最後一塊是**桌機沒有退步**：1440×900 仍是置中卡片、沒有把手、欄位還是 13px。
+ */
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import type { RouteHandler } from './fixtures/mock-api';
+import { collectPageErrors, fulfillJson, mockApi, type MockApi } from './fixtures/mock-api';
+import { DESIGN_NOW, DESIGN_TIMEZONE, designData } from './fixtures/design-data';
+import type { SyncPlan } from '../src/types';
+
+test.use({ locale: 'zh-TW', timezoneId: DESIGN_TIMEZONE, contextOptions: { reducedMotion: 'reduce' } });
+
+const PHONE = { width: 390, height: 844 };
+const SMALL = { width: 360, height: 640 };
+const LARGE = { width: 430, height: 932 };
+const DESKTOP = { width: 1440, height: 900 };
+
+/** 點得到的最小尺寸 */
+const TAP = 40;
+
+const snap = designData.snapshot;
+const bodyOf = (route: Route) => JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
+
+const PLAN: SyncPlan = {
+  ok: true,
+  provider: 'sinopac',
+  providerLabel: '永豐',
+  items: [
+    { symbol: '2330', name: '台積電', action: 'update', local: { shares: 500, avgCost: 1150 }, broker: { shares: 600, avgCost: 1160 }, otherShares: 0, untaggedShares: 0, dividends: 3500 },
+    { symbol: '2317', name: '鴻海', action: 'add', local: null, broker: { shares: 1000, avgCost: 180 }, otherShares: 0, untaggedShares: 0, dividends: null },
+    { symbol: '0050', name: '元大台灣50', action: 'same', local: { shares: 800, avgCost: 188 }, broker: { shares: 800, avgCost: 188 }, otherShares: 0, untaggedShares: 0, dividends: null },
+    { symbol: '2882', name: '國泰金', action: 'untagged', local: { shares: 2000, avgCost: 60 }, broker: { shares: 2000, avgCost: 60 }, otherShares: 0, untaggedShares: 2000, dividends: null },
+    { symbol: '3008', name: '大立光', action: 'local-only', local: { shares: 20, avgCost: 2500 }, broker: null, otherShares: 0, untaggedShares: 0, dividends: null, removesStock: true, stockDividends: 0 },
+  ],
+  counts: {},
+  actionable: ['2330', '2317'],
+  recommended: ['2330', '2317'],
+  removable: ['3008'],
+  needsTagging: ['2882'],
+  balance: { ok: true, currency: 'TWD', amount: 58_600 },
+};
+
+/** 只要回得「合法」就好 —— 這支 spec 斷言的是版面與可及性，不是送出去的內容 */
+const OVERRIDES: Record<string, RouteHandler> = {
+  'GET /api/sync/sinopac/plan': (r) => fulfillJson(r, PLAN),
+  'POST /api/trades/preview': async (route) => {
+    const b = bodyOf(route);
+    const shares = Number(b.shares) || 0;
+    const price = Number(b.price) || 0;
+    const gross = shares * price;
+    await fulfillJson(route, {
+      symbol: b.symbol, name: '台積電', side: b.side, shares, price,
+      amount: gross, fee: 168, feeRate: 0.1425, tax: 0, isEtf: false,
+      total: b.side === 'buy' ? -(gross + 168) : gross - 168,
+      realized: null, realizedPct: null, costBasis: null, warning: '',
+    });
+  },
+  'POST /api/fx-transfers/preview': async (route) => {
+    const b = bodyOf(route);
+    const from = snap.cash.find((c) => c.id === b.fromCashId)!;
+    const to = snap.cash.find((c) => c.id === b.toCashId)!;
+    await fulfillJson(route, { ...b, fromCurrency: from.currency, toCurrency: to.currency, rate: 1, isFx: false, fromBalance: from.amount, toBalance: to.amount, warning: '' });
+  },
+  'POST /api/expenses': (r) => fulfillJson(r, { ok: true }),
+  'POST /api/repayments/preview': async (route) => {
+    const b = bodyOf(route);
+    const l = snap.liabilities.find((x) => x.id === b.liabilityId)!;
+    const c = snap.cash.find((x) => x.id === b.cashId);
+    await fulfillJson(route, {
+      date: '2026-09-22', liabilityId: l.id, liabilityName: l.institution, cashId: b.cashId,
+      cashInstitution: c?.institution ?? '', currency: 'TWD', amount: b.amount, interest: 0,
+      principal: b.amount, balanceBefore: l.balance, balanceAfter: l.balance - Number(b.amount),
+      cashBefore: c?.amount ?? 0, cashAfter: (c?.amount ?? 0) - Number(b.amount), warning: '', note: '',
+    });
+  },
+};
+
+let api: MockApi;
+let errors: string[];
+
+async function start(page: Page, view: string, size = PHONE) {
+  errors = collectPageErrors(page);
+  api = await mockApi(page, designData, { overrides: OVERRIDES });
+  await page.clock.setFixedTime(DESIGN_NOW);
+  await page.setViewportSize(size);
+  await page.addInitScript((v) => localStorage.setItem('mywallet.view', v), view);
+  await page.goto('/', { waitUntil: 'networkidle' });
+}
+
+test.afterEach(() => {
+  expect(api.unmocked, '有請求沒被 mock 到').toEqual([]);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+const menu = async (page: Page, item: string) => {
+  await page.getByRole('button', { name: '更多動作' }).first().click();
+  await page.getByRole('menuitem', { name: item }).click();
+};
+
+/* ---------- 每一個彈出怎麼開 ---------- */
+
+interface SheetCase {
+  name: string;
+  view: string;
+  open: (page: Page) => Promise<void>;
+  /** 對話框的無障礙名稱（有幾個同時在時用得到） */
+  dialog?: string;
+  /** 確認框是 alertdialog，沒有把手也沒有 × */
+  alert?: boolean;
+}
+
+const SHEETS: SheetCase[] = [
+  { name: '記一筆', view: 'invest/holdings', open: (p) => p.locator('.m-fab').click() },
+  { name: '個股明細', view: 'invest/holdings', open: (p) => p.getByRole('button', { name: '2330 台積電 明細' }).click() },
+  { name: '設定', view: 'overview/today', open: (p) => p.getByRole('button', { name: '設定' }).click() },
+  {
+    name: '編輯持股',
+    view: 'invest/holdings',
+    open: async (p) => {
+      await p.getByRole('button', { name: '2330 台積電 明細' }).click();
+      await p.getByRole('button', { name: '編輯持股' }).click();
+    },
+  },
+  { name: '同步庫存', view: 'invest/holdings', open: (p) => menu(p, '同步庫存') },
+  { name: '目標配置', view: 'invest/targets', open: (p) => menu(p, '調整目標') },
+  { name: '再平衡試算', view: 'invest/targets', open: (p) => menu(p, '再平衡試算') },
+  { name: '新增待領', view: 'invest/dividends', open: (p) => menu(p, '登記股利') },
+  {
+    name: '領取股息',
+    view: 'invest/dividends',
+    open: async (p) => {
+      await p.getByRole('button', { name: /2330 台積電 待領/ }).click();
+      await p.getByRole('button', { name: '領取' }).click();
+    },
+  },
+  { name: '現金帳戶', view: 'funds/accounts', open: (p) => menu(p, '新增帳戶') },
+  { name: '換匯／轉帳', view: 'funds/accounts', open: (p) => menu(p, '換匯／轉帳') },
+  { name: '負債', view: 'funds/liabilities', open: (p) => menu(p, '新增負債') },
+  { name: '還款', view: 'funds/liabilities', open: (p) => menu(p, '登記還款') },
+  { name: '固定收入', view: 'flow/ledger', open: (p) => menu(p, '新增固定收入') },
+  { name: '固定支出', view: 'flow/ledger', open: (p) => menu(p, '新增固定支出') },
+  { name: '管理分類', view: 'flow/categories', open: (p) => p.getByRole('button', { name: '管理分類' }).click() },
+  {
+    name: '確認框',
+    view: 'invest/holdings',
+    alert: true,
+    open: async (p) => {
+      await p.getByRole('button', { name: '2330 台積電 明細' }).click();
+      await p.getByRole('button', { name: '刪除', exact: true }).click();
+    },
+  },
+  // 消費是同一張彈出的另一個分頁，但半數欄位（金額大輸入、分類／對象 chips、
+  // 那顆「＋」）只在這一面 —— 不單獨掃一次就等於沒掃過
+  {
+    name: '記一筆 · 消費',
+    view: 'invest/holdings',
+    open: async (p) => {
+      await p.locator('.m-fab').click();
+      await p.getByRole('tab', { name: '消費' }).click();
+    },
+  },
+  // 設定的四個鑽入頁也是彈出，也要裝得進手機。只驗「回得來」不夠：資料匯出
+  // 的選項清單本來整份溢出到容器外（橫向捲 43px），從第一天就是壞的。
+  ...settingsDrill('券商連線', /永豐/),
+  ...settingsDrill('更新與背景', /更新間隔/),
+  ...settingsDrill('雲端同步', /雲端同步/),
+  ...settingsDrill('資料匯出', /資料匯出/),
+];
+
+/** 設定 → 某個鑽入頁 */
+function settingsDrill(title: string, opener: RegExp): [SheetCase] {
+  return [
+    {
+      name: `設定 · ${title}`,
+      view: 'overview/today',
+      dialog: title,
+      open: async (p) => {
+        await p.getByRole('button', { name: '設定' }).click();
+        const st = p.getByRole('dialog', { name: '設定' });
+        await st.waitFor();
+        await st.getByRole('button', { name: opener }).click();
+      },
+    },
+  ];
+}
+
+/** 用名字拿，不要用索引 —— 加一張彈出就會把後面每一個 `SHEETS[n]` 錯開一格 */
+const sheet = (name: string): SheetCase => {
+  const found = SHEETS.find((s) => s.name === name);
+  if (!found) throw new Error(`SHEETS 裡沒有「${name}」`);
+  return found;
+};
+
+const dialogOf = (page: Page, c: SheetCase) =>
+  c.dialog
+    ? page.getByRole('dialog', { name: c.dialog })
+    : page.getByRole(c.alert ? 'alertdialog' : 'dialog').first();
+
+async function openSheet(page: Page, c: SheetCase, size = PHONE) {
+  await start(page, c.view, size);
+  await c.open(page);
+  const dlg = dialogOf(page, c);
+  await dlg.waitFor();
+  return dlg;
+}
+
+/* ---------- 量測 ---------- */
+
+interface Control {
+  sel: string;
+  name: string;
+  w: number;
+  h: number;
+  inlineLink: boolean;
+}
+
+/**
+ * 對話框裡看得見的控制項，連同 `::after` 撐出來的感應區。
+ *
+ * 只量 `getBoundingClientRect` 會把「視覺照設計稿、感應區另外撐大」的做法誤判成
+ * 太小（× 是 27px 的圓鈕、開關是 34×19 的滑軌，兩者的感應區都是 40px）。
+ */
+async function controls(dlg: Locator): Promise<Control[]> {
+  return dlg.evaluate((el) => {
+    const SEL = 'button, a[href], input, select, textarea, [role="button"], [role="radio"], [role="tab"], [role="switch"], [role="checkbox"]';
+    const px = (s: string) => (s.endsWith('px') ? parseFloat(s) : 0);
+    return Array.from(el.querySelectorAll(SEL))
+      .map((node) => {
+        // 股票欄是「代號輸入框 ＋ 名稱 ＋ 現價」拼成的一格，點框裡任何地方都會
+        // 把焦點放進輸入框（`StockCombobox` 的 onMouseDown）—— 真正的感應區是
+        // 整格，不是那個 84px 寬的輸入框。
+        //
+        // 勾選框同理：包著它的 <label> 才是點擊目標（點「無期限」四個字一樣會
+        // 切換），量那個 label。
+        const box = node.closest('.rec-stock') ?? node.closest('label') ?? node;
+        const r = box.getBoundingClientRect();
+        const a = getComputedStyle(node, '::after');
+        const grown = a.content && a.content !== 'none' && a.position === 'absolute';
+        const gx = grown ? Math.max(0, -px(a.left)) + Math.max(0, -px(a.right)) : 0;
+        const gy = grown ? Math.max(0, -px(a.top)) + Math.max(0, -px(a.bottom)) : 0;
+        return {
+          sel:
+            node.tagName.toLowerCase() +
+            (typeof node.className === 'string' && node.className
+              ? '.' + node.className.split(' ').filter(Boolean).join('.')
+              : ''),
+          name: (node.getAttribute('aria-label') ?? node.textContent ?? '').trim().slice(0, 18),
+          w: Math.round(r.width + gx),
+          h: Math.round(r.height + gy),
+          rawW: r.width,
+          rawH: r.height,
+          // 例外只給**行內文字連結**（欄名那行右邊的「修改」「自動」）。
+          // 寫成 `.closest('.fm-label-row')` 的話，那一行裡任何控制項都會被放
+          // 掉 —— 「無期限」的勾選框就是這樣安靜地矮了 9px 沒人發現。
+          inlineLink: Boolean(node.closest('.fm-label-row') && node.classList.contains('fm-link')),
+        };
+      })
+      .filter((c) => c.rawW > 0 && c.rawH > 0)
+      .map(({ rawW: _w, rawH: _h, ...rest }) => rest);
+  });
+}
+
+/**
+ * 同一把尺，量殼層（不是對話框）裡看得見的控制項。
+ *
+ * `controls()` 只走對話框 —— 手機殼層從來沒被掃過，於是「點開一列才出現」的
+ * 編輯／刪除（23×15）、hero ⋯ 選單的項目（32px）、AI 的「開始分析」（30px）
+ * 就這樣留在畫面上。選單被 portal 到 body，所以 root 預設是整個 `body`。
+ */
+async function shellControls(page: Page, root = 'body'): Promise<Control[]> {
+  return page.locator(root).first().evaluate((el) => {
+    const SEL = 'button, a[href], input, select, textarea, [role="button"], [role="radio"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"]';
+    const px = (s: string) => (s.endsWith('px') ? parseFloat(s) : 0);
+    return Array.from(el.querySelectorAll(SEL))
+      .filter((node) => {
+        const r = node.getBoundingClientRect();
+        // 看不見的（收合的分頁、還沒展開的列）不算
+        return r.width > 0 && r.height > 0 && getComputedStyle(node).visibility !== 'hidden';
+      })
+      .map((node) => {
+        const box = node.closest('label') ?? node;
+        const r = box.getBoundingClientRect();
+        const a = getComputedStyle(node, '::after');
+        const grown = a.content && a.content !== 'none' && a.position === 'absolute';
+        const gx = grown ? Math.max(0, -px(a.left)) + Math.max(0, -px(a.right)) : 0;
+        const gy = grown ? Math.max(0, -px(a.top)) + Math.max(0, -px(a.bottom)) : 0;
+        return {
+          sel:
+            node.tagName.toLowerCase() +
+            (typeof node.className === 'string' && node.className
+              ? '.' + node.className.split(' ').filter(Boolean).join('.')
+              : ''),
+          name: (node.getAttribute('aria-label') ?? node.textContent ?? '').trim().slice(0, 18),
+          w: Math.round(r.width + gx),
+          h: Math.round(r.height + gy),
+          inlineLink: Boolean(node.closest('.fm-label-row') && node.classList.contains('fm-link')),
+        };
+      });
+  });
+}
+
+const tooSmall = (list: Control[]) => list.filter((x) => !x.inlineLink && (x.w < TAP || x.h < TAP));
+
+/** 手機的 13 個子頁（`MOBILE_SUBS`） */
+const MOBILE_VIEWS = [
+  'overview/today', 'overview/structure', 'overview/trend', 'overview/ai',
+  'invest/holdings', 'invest/trades', 'invest/targets', 'invest/dividends',
+  'funds/accounts', 'funds/liabilities',
+  'flow/ledger', 'flow/recurring', 'flow/categories',
+];
+
+/**
+ * 真正的橫向捲動：頁面本身、面板，以及面板裡任何一個會長出橫向捲軸的區塊。
+ *
+ * `overflow: hidden` ＋ `text-overflow: ellipsis`（長名稱截成「元大台灣5…」）
+ * 與 `.visually-hidden` 是刻意切掉的，不算 —— 這裡找的是「有東西被推到看不到
+ * 的地方，而且只能橫捲才看得到」。
+ */
+async function overflowX(dlg: Locator): Promise<{ where: string; over: number }[]> {
+  return dlg.evaluate((el) => {
+    const out: { where: string; over: number }[] = [];
+    const doc = document.documentElement;
+    if (doc.scrollWidth > doc.clientWidth) out.push({ where: 'document', over: doc.scrollWidth - doc.clientWidth });
+    for (const node of [el, ...Array.from(el.querySelectorAll<HTMLElement>('*'))]) {
+      const over = node.scrollWidth - node.clientWidth;
+      if (over <= 1) continue;
+      const cs = getComputedStyle(node);
+      if (cs.overflowX === 'visible') continue;
+      if (cs.textOverflow === 'ellipsis') continue;
+      // 只給螢幕閱讀器的文字（`.visually-hidden`、Radix 的 VisuallyHidden、隱藏的
+      // <legend>）本來就被壓成 1px 的方塊，裡面的字當然「溢出」
+      if (node.classList.contains('visually-hidden') || node.clientWidth <= 2) continue;
+      out.push({
+        where: `${node.tagName}.${node.className || '-'}[${cs.overflowX}] ${(node.textContent ?? '').trim().slice(0, 24)}`,
+        over,
+      });
+    }
+    return out;
+  });
+}
+
+/* ========== 1. 外殼 ========== */
+
+test.describe('底部彈出：外殼', () => {
+  test('遮罩、面板、把手、安全區都照設計稿', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('個股明細')); // 個股明細
+    const m = await dlg.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const grip = el.querySelector('.modal-grip > span')!;
+      const foot = el.querySelector('.modal-actions')!;
+      return {
+        box: el.getBoundingClientRect().toJSON(),
+        radius: cs.borderRadius,
+        maxHeight: parseFloat(cs.maxHeight),
+        bg: cs.backgroundColor,
+        blur: cs.backdropFilter || (cs as unknown as Record<string, string>).webkitBackdropFilter,
+        shadow: cs.boxShadow,
+        overflow: cs.overflow,
+        grip: grip.getBoundingClientRect().toJSON(),
+        gripRadius: getComputedStyle(grip).borderRadius,
+        footBottom: foot.getBoundingClientRect().bottom,
+        footPad: parseFloat(getComputedStyle(foot).paddingBottom),
+      };
+    });
+
+    // 貼著底、滿寬、上緣 26px 圓角（下緣不做：那 40px 是手機外框的圓角）
+    expect(m.box.left).toBe(0);
+    expect(m.box.width).toBe(PHONE.width);
+    expect(Math.round(m.box.bottom)).toBe(PHONE.height);
+    expect(m.radius).toBe('26px 26px 0px 0px');
+    expect(m.bg).toBe('rgba(255, 255, 255, 0.94)');
+    expect(m.blur).toBe('saturate(1.8) blur(30px)');
+    expect(m.shadow).toBe('rgba(35, 45, 90, 0.24) 0px -14px 50px 0px');
+    expect(m.overflow).toBe('hidden');
+    // 最高 82% 的可見區
+    expect(m.maxHeight).toBeCloseTo(PHONE.height * 0.82, 0);
+    expect(m.box.height).toBeLessThanOrEqual(m.maxHeight + 1);
+    // 38×4 的把手，置中在最上面
+    expect(m.grip.width).toBe(38);
+    expect(m.grip.height).toBe(4);
+    expect(m.gripRadius).toBe('999px');
+    expect(Math.round(m.grip.left + m.grip.width / 2)).toBe(PHONE.width / 2);
+    expect(m.grip.top - m.box.top).toBeLessThan(16);
+    // 操作列釘在底部、留 home indicator 的空間
+    expect(Math.round(m.footBottom)).toBe(PHONE.height);
+    expect(m.footPad).toBeGreaterThanOrEqual(18);
+
+    const ov = await page.locator('.overlay--sheet').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { bg: cs.backgroundColor, blur: cs.backdropFilter };
+    });
+    expect(ov.bg).toBe('rgba(28, 28, 30, 0.26)');
+    expect(ov.blur).toBe('blur(6px)');
+  });
+
+  test('拖曳：把手往下拖過門檻就關，焦點回到打開它的那一列；拖一點點會彈回來', async ({ page }) => {
+    await start(page, 'invest/holdings');
+    const row = page.getByRole('button', { name: '2330 台積電 明細' });
+    await row.click();
+    const dlg = page.getByRole('dialog');
+    await dlg.waitFor();
+
+    const drag = async (dy: number) => {
+      const g = (await page.locator('.modal-grip').boundingBox())!;
+      const x = g.x + g.width / 2;
+      const y = g.y + g.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 6; i++) await page.mouse.move(x, y + (dy * i) / 6, { steps: 2 });
+      await page.mouse.up();
+    };
+
+    // 拖不到門檻（90px）：彈回原位，視窗還在
+    await drag(40);
+    await expect(dlg).toBeVisible();
+    await expect
+      .poll(async () => Math.round((await dlg.boundingBox())!.y))
+      .toBe(Math.round(PHONE.height - (await dlg.evaluate((el) => el.getBoundingClientRect().height))));
+
+    await drag(160);
+    await expect(dlg).toHaveCount(0);
+    await expect(row).toBeFocused();
+  });
+
+  test('拖曳不會搶走輸入框與捲動：在內容區裡往下拉是捲動，在欄位上拖是選字', async ({ page }) => {
+    await start(page, 'overview/today');
+    await page.locator('.m-fab').click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.waitFor();
+    // 內容長到會捲（多批賣出）
+    await dlg.getByRole('radio', { name: '賣出' }).click();
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
+    await dlg.getByRole('option', { name: /2330/ }).click();
+    await dlg.getByRole('button', { name: '全部賣出' }).click();
+    const body = dlg.locator('.modal-body');
+    await expect.poll(() => body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+
+    const before = (await dlg.boundingBox())!.y;
+    const b = (await body.boundingBox())!;
+    const x = b.x + b.width / 2;
+    const y = b.y + 30;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 6; i++) await page.mouse.move(x, y + i * 25, { steps: 2 });
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    // 沒有被拖走、也沒有被關掉
+    await expect(dlg).toBeVisible();
+    expect(Math.round((await dlg.boundingBox())!.y)).toBe(Math.round(before));
+  });
+
+  test('操作列：取消固定寬 ＋ 主鈕撐滿剩下的；只有一顆時整寬', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('記一筆')); // 記一筆
+    const cancel = dlg.getByRole('button', { name: '取消' });
+    const save = dlg.getByRole('button', { name: '儲存' });
+    const c = (await cancel.boundingBox())!;
+    const s = (await save.boundingBox())!;
+    expect(c.width).toBeLessThan(120);
+    expect(s.width).toBeGreaterThan(c.width * 2);
+    // 兩顆同一列、同高
+    expect(Math.round(c.y)).toBe(Math.round(s.y));
+    expect(Math.round(c.height)).toBe(Math.round(s.height));
+
+    // 設定只有「完成」：整寬
+    const st = await openSheet(page, sheet('設定'));
+    const done = st.getByRole('button', { name: '完成' });
+    const d = (await done.boundingBox())!;
+    const panel = (await st.boundingBox())!;
+    expect(panel.width - d.width).toBeLessThan(40); // 只剩左右的 18px padding
+  });
+
+  /**
+   * 明細類彈出是**例外**：設計稿 s1 的「加碼／賣出」是等寬兩半，不是「取消 ＋
+   * 主鈕」—— 加碼不是要人放棄的動作，壓成取消寬（69px）會把它講成另一回事。
+   */
+  test('操作列的例外：個股明細的加碼／賣出是等寬兩半（設計稿 s1）', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('個股明細'));
+    const foot = dlg.locator('.modal-actions');
+    const buy = (await foot.getByRole('button', { name: '加碼' }).boundingBox())!;
+    const sell = (await foot.getByRole('button', { name: '賣出' }).boundingBox())!;
+    expect(Math.abs(buy.width - sell.width)).toBeLessThanOrEqual(4);
+    // 兩顆加起來填滿那一列（左右各 18px padding、中間 10px gap）
+    const panel = (await dlg.boundingBox())!;
+    expect(Math.round(buy.width + sell.width)).toBe(Math.round(panel.width - 18 * 2 - 10));
+    expect(Math.round(buy.y)).toBe(Math.round(sell.y));
+  });
+
+  test('欄位在彈出裡是 16px（iOS 聚焦縮放），桌機維持 13px', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('現金帳戶')); // 現金帳戶
+    await expect(dlg.getByLabel('帳戶名稱')).toHaveCSS('font-size', '16px');
+    await expect(dlg.getByLabel('餘額')).toHaveCSS('font-size', '16px');
+
+    await page.setViewportSize(DESKTOP);
+    await expect(dlg).not.toHaveClass(/modal--sheet/);
+    await expect(dlg.getByLabel('帳戶名稱')).toHaveCSS('font-size', '13px');
+  });
+
+  test('確認框也是彈出，但沒有把手（拖不走），點遮罩不關、Esc 才關', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('確認框'));
+    await expect(dlg).toHaveClass(/modal--sheet/);
+    expect(Math.round((await dlg.boundingBox())!.y + (await dlg.boundingBox())!.height)).toBe(PHONE.height);
+    await expect(dlg.locator('.modal-grip')).toHaveCount(0);
+    await page.mouse.click(PHONE.width / 2, 40);
+    await expect(dlg).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+  });
+
+  /**
+   * 真正的螢幕鍵盤只動 `visualViewport.height`，**不動** `window.innerHeight`。
+   *
+   * 這一題不能用 `setViewportSize` 代替：那會把 layout viewport 一起縮小，
+   * `max-height: 82dvh` 自己就會跟著縮 —— 就算 `useSheetViewport` 整段沒接上
+   * 也會全綠（它曾經真的沒接上：定位層在 Radix 的 Portal 裡第二輪才掛上，物件
+   * ref 在 effect 跑的時候還是 null）。所以這裡改 `visualViewport` 本身。
+   */
+  test('鍵盤推上來（visualViewport 變矮）時，定位層讓開、面板改用看得到的高度', async ({ page }) => {
+    await start(page, 'overview/today');
+    await page.locator('.m-fab').click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.waitFor();
+    await dlg.getByRole('tab', { name: '消費' }).click();
+    const amount = dlg.getByLabel('金額');
+    await amount.click();
+
+    const KEYBOARD = 336;
+    const visible = PHONE.height - KEYBOARD;
+    await page.evaluate((kb) => {
+      const vv = window.visualViewport!;
+      Object.defineProperty(vv, 'height', { configurable: true, get: () => window.innerHeight - kb });
+      Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => 0 });
+      vv.dispatchEvent(new Event('resize'));
+    }, KEYBOARD);
+    await page.waitForTimeout(400);
+
+    const m = await dlg.evaluate((el) => ({
+      posBottom: getComputedStyle(el.parentElement!).bottom,
+      maxHeight: getComputedStyle(el).maxHeight,
+      top: el.getBoundingClientRect().top,
+      bottom: el.getBoundingClientRect().bottom,
+      foot: el.querySelector('.modal-actions')!.getBoundingClientRect().bottom,
+    }));
+    // 定位層整個往上讓到鍵盤上緣，面板不再留 18% 的空白（看得到的那塊全給它）
+    expect(m.posBottom).toBe(`${KEYBOARD}px`);
+    expect(m.maxHeight).toBe(`${visible}px`);
+    expect(m.top).toBeGreaterThanOrEqual(0);
+    expect(Math.round(m.bottom)).toBe(visible);
+    expect(m.foot).toBeLessThanOrEqual(visible + 1);
+    await expect(amount).toBeFocused();
+    // 欄位被捲回看得到的地方（操作列是釘住的，不會蓋到它）
+    const box = (await amount.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(m.top - 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(m.foot + 1);
+    await amount.fill('320');
+    await expect(amount).toHaveValue('320');
+  });
+
+  /**
+   * 鍵盤開著時上限從 82% 變成「看得到的那一整塊」，內容夠長的話面板就會頂到
+   * y=0 —— 有瀏海的機器上，22px 的把手與「記一筆」會躲在狀態列底下。殼層的
+   * `.m-hero` 早就吃了 `env(safe-area-inset-top)`，面板的上緣是唯一漏掉的。
+   *
+   * Playwright 沒辦法給一個真的 `safe-area-inset-top`，所以改寫定位層轉手用的
+   * 那個自訂屬性 —— 量的是「hook 有沒有把它算進去」，那正是壞掉的那一段。
+   */
+  test('鍵盤把面板頂到最高時，上緣要留瀏海的空間', async ({ page }) => {
+    await start(page, 'overview/today');
+    // 選擇器要跟本來那條一樣具體（`.modal-pos.modal-pos--sheet`），不然蓋不掉
+    await page.addStyleTag({ content: '.modal-pos.modal-pos--sheet { --sheet-safe-top: 47px; }' });
+    await page.locator('.m-fab').click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.waitFor();
+    // 內容長到超過上限，面板才會真的頂上去
+    await dlg.getByRole('button', { name: /^更多/ }).click();
+
+    const KEYBOARD = 336;
+    const visible = PHONE.height - KEYBOARD;
+    await page.evaluate((kb) => {
+      const vv = window.visualViewport!;
+      Object.defineProperty(vv, 'height', { configurable: true, get: () => window.innerHeight - kb });
+      Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => 0 });
+      vv.dispatchEvent(new Event('resize'));
+    }, KEYBOARD);
+    await page.waitForTimeout(400);
+
+    const m = await dlg.evaluate((el) => ({
+      maxHeight: getComputedStyle(el).maxHeight,
+      top: el.getBoundingClientRect().top,
+      bottom: el.getBoundingClientRect().bottom,
+      grip: el.querySelector('.modal-grip')!.getBoundingClientRect().top,
+    }));
+    // 看得到的 508px 扣掉 47px 的瀏海
+    expect(m.maxHeight).toBe(`${visible - 47}px`);
+    expect(m.top).toBeGreaterThanOrEqual(47);
+    expect(m.grip).toBeGreaterThanOrEqual(47);
+    expect(Math.round(m.bottom)).toBe(visible);
+  });
+
+  test('可見區真的變小（轉向、分割畫面）時，欄位與操作列都還看得到', async ({ page }) => {
+    await start(page, 'overview/today');
+    await page.locator('.m-fab').click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.waitFor();
+    await dlg.getByRole('tab', { name: '消費' }).click();
+    const amount = dlg.getByLabel('金額');
+    await amount.click();
+
+    await page.setViewportSize({ width: PHONE.width, height: 420 });
+    await page.waitForTimeout(300);
+    await expect(amount).toBeFocused();
+    await expect(amount).toBeInViewport();
+    await expect(dlg.getByRole('button', { name: '儲存' })).toBeInViewport();
+    const box = (await dlg.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(Math.round(box.y + box.height)).toBeLessThanOrEqual(420);
+    await amount.fill('320');
+    await expect(amount).toHaveValue('320');
+  });
+});
+
+/* ========== 2. 設計稿的三張彈出 ========== */
+
+test.describe('設計稿的三張彈出', () => {
+  test('記一筆 · 交易：買賣別整列、股數／成交價兩欄右對齊等寬、券商 chips、預估總金額', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('記一筆'));
+    await expect(dlg.getByRole('tab', { name: '交易' })).toHaveAttribute('aria-selected', 'true');
+
+    // 買賣別自己一列（設計稿的整寬 segmented）
+    const seg = dlg.getByRole('radiogroup', { name: '買賣別' });
+    const segBox = (await seg.boundingBox())!;
+    const panel = (await dlg.boundingBox())!;
+    expect(panel.width - segBox.width).toBeLessThan(44);
+
+    // 股數／成交價：兩欄、同一列、右對齊等寬
+    const shares = dlg.getByLabel('股數', { exact: true });
+    const price = dlg.getByLabel('成交價');
+    const sb = (await shares.boundingBox())!;
+    const pb = (await price.boundingBox())!;
+    expect(Math.round(sb.y)).toBe(Math.round(pb.y));
+    expect(sb.x).toBeLessThan(pb.x);
+    for (const f of [shares, price]) {
+      await expect(f).toHaveCSS('text-align', 'right');
+      await expect(f).toHaveCSS('font-variant-numeric', 'tabular-nums');
+      await expect(f).toHaveCSS('font-weight', '650');
+    }
+
+    await expect(dlg.getByRole('radiogroup', { name: '券商' })).toBeVisible();
+
+    // 預估總金額 18px/700，「含費」寫在同一塊裡（前端不自己算費率）
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
+    await dlg.getByRole('option', { name: /2330/ }).click();
+    await shares.fill('100');
+    await price.fill('1180');
+    await expect(dlg.locator('.fm-summary')).toContainText('含費');
+    const value = dlg.locator('.fm-summary-value');
+    await expect(value).toHaveCSS('font-size', '18px');
+    await expect(value).toHaveCSS('font-weight', '700');
+  });
+
+  /**
+   * 手機彈出不渲染手續費／證交稅，所以那一列**實際只有兩格** —— 軌道數要跟著
+   * 實際的格數走。照宣告的 3 軌排的話，買進時兩個欄位只佔 2/3 寬，切到賣出
+   * （4 軌被收成 2 軌）又整個跳寬：同一張表單裡同樣的兩欄有兩種寬度。
+   */
+  test('記一筆 · 交易：股數／成交價撐滿彈出寬度，買進與賣出一樣寬', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('記一筆'));
+    const form = dlg.locator('.rec-qty');
+    const measure = async () => {
+      const f = (await form.boundingBox())!;
+      const s = (await dlg.getByLabel('股數', { exact: true }).boundingBox())!;
+      const p = (await dlg.getByLabel('成交價').boundingBox())!;
+      return { form: f, shares: s, price: p };
+    };
+
+    for (const side of ['買進', '賣出']) {
+      await dlg.getByRole('radio', { name: side, exact: true }).click();
+      const m = await measure();
+      // 兩欄等寬
+      expect(Math.abs(m.shares.width - m.price.width), side).toBeLessThanOrEqual(1);
+      // 第二欄的右緣貼著表單右緣（＝整列被填滿，右邊沒有留一大塊空白）
+      expect(m.form.x + m.form.width - (m.price.x + m.price.width), side).toBeLessThanOrEqual(2);
+      // 同一列
+      expect(Math.round(m.shares.y)).toBe(Math.round(m.price.y));
+    }
+
+    // 買進 ⇄ 賣出 切換時欄寬不跳
+    await dlg.getByRole('radio', { name: '買進', exact: true }).click();
+    const buy = await measure();
+    await dlg.getByRole('radio', { name: '賣出', exact: true }).click();
+    const sell = await measure();
+    expect(Math.round(buy.shares.width)).toBe(Math.round(sell.shares.width));
+  });
+
+  test('記一筆 · 交易：手續費與日期收在「更多」裡，改過會自己展開並寫進摘要', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('記一筆'));
+    const more = dlg.getByRole('button', { name: /^更多/ });
+    // 收合時手續費不在畫面上，但摘要說得出它在裡面
+    await expect(more).toContainText('費用');
+    await expect(dlg.getByLabel('手續費', { exact: true })).not.toBeVisible();
+
+    await more.click();
+    const fee = dlg.getByLabel('手續費', { exact: true });
+    await expect(fee).toBeVisible();
+    // 兩個表單都一直掛著（切分頁不掉草稿），所以「日期」要指名是交易那一份
+    await expect(dlg.getByRole('tabpanel', { name: '交易' }).getByLabel('日期')).toBeVisible();
+
+    // 改成手填之後，就算收起來也看得出「改過了」
+    await dlg.getByRole('button', { name: '修改手續費' }).click();
+    await fee.fill('7');
+    await more.click();
+    await expect(more).toContainText('費用（已改）');
+    // 收起來只是 hidden，值不會掉
+    await expect(fee).toHaveValue('7');
+    // 收起來之後又被自動打開（改過的東西不躲起來）
+    await expect(dlg.getByRole('button', { name: /^更多/ })).toBeVisible();
+  });
+
+  test('記一筆 · 消費：金額是第一格、26px 的大輸入；對象是 chips', async ({ page }) => {
+    await start(page, 'flow/ledger');
+    await menu(page, '記一筆消費');
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.waitFor();
+    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
+    const amount = dlg.getByLabel('金額');
+    await expect(amount).toBeFocused();
+    await expect(amount).toHaveCSS('font-size', '26px');
+    await expect(amount).toHaveCSS('font-weight', '650');
+    await expect(amount).toHaveCSS('text-align', 'right');
+
+    // 第一格：比項目、分類、對象都上面
+    const a = (await amount.boundingBox())!;
+    const title = (await dlg.getByLabel('項目').boundingBox())!;
+    expect(a.y).toBeLessThan(title.y);
+    await expect(dlg.getByRole('radiogroup', { name: '分類' })).toBeVisible();
+    await expect(dlg.getByRole('radiogroup', { name: '對象' })).toBeVisible();
+  });
+
+  test('個股明細：代號＋佔比、市值 32px、300×72 走勢線、四列明細，加碼／賣出在操作列', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('個股明細'));
+    await expect(dlg.locator('.sd-title')).toHaveCSS('font-size', '19px');
+    await expect(dlg.locator('.sd-title')).toHaveCSS('font-weight', '660');
+    await expect(dlg.locator('.sd-sub')).toContainText('佔投資');
+    await expect(dlg.locator('.sd-num .mv')).toHaveCSS('font-size', '32px');
+    await expect(dlg.locator('.sd-num .mv')).toHaveCSS('font-weight', '600');
+    await expect(dlg.locator('.sd-num')).toContainText('今日');
+
+    const spark = dlg.locator('.sd-spark');
+    await expect(spark).toHaveAttribute('viewBox', '0 0 300 72');
+    expect((await spark.boundingBox())!.height).toBe(72);
+    await expect(spark.locator('path')).toHaveAttribute('stroke-width', '2');
+
+    await expect(dlg.locator('.sd-list dt')).toHaveText(['股數', '均價', '現價', '已領股息']);
+    // 批次明細（設計稿沒畫，但多券商是這個 App 的核心）照舊在
+    await expect(dlg.getByLabel('批次明細')).toBeVisible();
+
+    // 兩顆鈕在操作列，不是內容的最後一段
+    const foot = dlg.locator('.modal-actions');
+    await expect(foot.getByRole('button', { name: '加碼' })).toBeVisible();
+    await expect(foot.getByRole('button', { name: '賣出' })).toBeVisible();
+    expect(Math.round((await foot.boundingBox())!.y + (await foot.boundingBox())!.height)).toBe(PHONE.height);
+
+    // 「賣出」轉開記一筆，帶好這一檔與賣出
+    await foot.getByRole('button', { name: '賣出' }).click();
+    const rec = page.getByRole('dialog', { name: '記一筆' });
+    await expect(rec.getByRole('radio', { name: '賣出' })).toHaveAttribute('aria-checked', 'true');
+    await expect(rec.getByRole('combobox', { name: '股票' })).toHaveValue('2330');
+  });
+
+  test('設定：主題圓、漲跌色 segmented、行情與帳務、費率與資料；「完成」整寬', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('設定'));
+    await expect(dlg.getByRole('group', { name: '主題色系' }).getByRole('button')).toHaveCount(6);
+    await expect(dlg.getByRole('radiogroup', { name: '漲跌色' }).getByRole('radio')).toHaveCount(2);
+    await expect(dlg.getByText('行情與帳務', { exact: true })).toBeVisible();
+    await expect(dlg.getByText('費率', { exact: true })).toBeVisible();
+    await expect(dlg.getByText('資料', { exact: true })).toBeVisible();
+    // 表格密度只管桌機表格，手機不給這個選項
+    await expect(dlg.getByText('表格密度')).toHaveCount(0);
+    await expect(dlg.getByRole('button', { name: '完成' })).toBeVisible();
+  });
+
+  /**
+   * 「無期限」那顆勾選掛在「結束月份」的欄名列右邊，為了點擊目標被撐成 40px 高。
+   * 只撐那一格的話，右邊那一欄的欄位被往下推 25px，左邊的「開始月份」還在原位
+   * —— 同一列的兩個輸入框差了一截。兩欄的欄名列要一起讓出高度。
+   */
+  for (const name of ['固定收入', '固定支出']) {
+    test(`${name}：開始月份與結束月份的欄位在同一條線上，「無期限」照樣點得動`, async ({ page }) => {
+      const dlg = await openSheet(page, sheet(name));
+      const m = await dlg.locator('.mf-period').evaluate((el) => {
+        const fields = Array.from(el.querySelectorAll('.fm-field'));
+        return fields.map((f) => {
+          const label = f.querySelector('.fm-label-row') ?? f.firstElementChild!;
+          const lr = label.getBoundingClientRect();
+          return { labelH: Math.round(lr.height), bodyTop: Math.round(lr.bottom) };
+        });
+      });
+      expect(m.length).toBe(2);
+      expect(Math.abs(m[0]!.bodyTop - m[1]!.bodyTop), JSON.stringify(m)).toBeLessThanOrEqual(2);
+      expect(Math.abs(m[0]!.labelH - m[1]!.labelH), JSON.stringify(m)).toBeLessThanOrEqual(2);
+
+      // 撐高的是 label，點擊目標整個 40px 都要有效（點字、點勾選框都算）
+      const box = dlg.getByLabel('無期限');
+      await expect(box).toBeChecked();
+      await dlg.getByText('無期限').click();
+      await expect(box).not.toBeChecked();
+      await box.check();
+      await expect(box).toBeChecked();
+    });
+  }
+
+  test('設定的鑽入頁：‹ 返回、標題換掉，回得來', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('設定'));
+    await dlg.getByRole('button', { name: /永豐/ }).click();
+    const conn = page.getByRole('dialog', { name: '券商連線' });
+    await expect(conn.getByRole('button', { name: '返回設定' })).toBeVisible();
+    await conn.getByRole('button', { name: '返回設定' }).click();
+    await expect(page.getByRole('dialog', { name: '設定' })).toBeVisible();
+
+    await dlg.getByRole('button', { name: /資料匯出/ }).click();
+    await expect(page.getByRole('dialog', { name: '資料匯出' })).toBeVisible();
+  });
+});
+
+/* ========== 3. 每一個彈出都裝得進手機 ========== */
+
+for (const size of [PHONE, SMALL, LARGE]) {
+  test.describe(`每個彈出都裝得進 ${size.width}×${size.height}`, () => {
+    for (const c of SHEETS) {
+      test(c.name, async ({ page }) => {
+        const dlg = await openSheet(page, c, size);
+        await page.waitForTimeout(200);
+
+        // 底部彈出、滿寬、貼著底
+        await expect(dlg).toHaveClass(/modal--sheet/);
+        const box = (await dlg.boundingBox())!;
+        expect(Math.round(box.width)).toBe(size.width);
+        expect(Math.round(box.y + box.height)).toBe(size.height);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+
+        // 操作列（有的話）整個在畫面內
+        const foot = dlg.locator('.modal-actions');
+        if (await foot.count()) {
+          const f = (await foot.boundingBox())!;
+          expect(f.y + f.height).toBeLessThanOrEqual(size.height + 1);
+          expect(f.y).toBeGreaterThanOrEqual(0);
+        }
+
+        // 沒有橫向捲動（表格、chips 都要收在寬度裡）
+        expect(await overflowX(dlg)).toEqual([]);
+
+        // 每個控制項都有名字，而且點得到
+        for (const el of await dlg.locator('input:visible, select:visible, textarea:visible, button:visible').all()) {
+          await expect(el).toHaveAccessibleName(/\S/);
+        }
+        const small = (await controls(dlg)).filter(
+          // 例外：欄名那一行右邊的「修改／自動」是行內文字連結（WCAG 2.2 的 target
+          // size 也把行內連結列為例外）—— 撐到 40px 會蓋到下面輸入框的右上角
+          (x) => !x.inlineLink && (x.w < TAP || x.h < TAP),
+        );
+        expect(small, JSON.stringify(small)).toEqual([]);
+      });
+    }
+  });
+}
+
+/* ========== 4. 手機殼層 ========== */
+
+test.describe('手機殼層', () => {
+  test('tab bar 與 FAB 避開底部安全區；內容的最後一列不會被它們蓋住', async ({ page }) => {
+    await start(page, 'invest/holdings');
+    const m = await page.evaluate(() => {
+      const content = document.querySelector('.m-content')!;
+      const bar = document.querySelector('.m-tabbar')!;
+      const fab = document.querySelector('.m-fab')!;
+      return {
+        contentBottom: content.getBoundingClientRect().bottom - parseFloat(getComputedStyle(content).paddingBottom),
+        barTop: bar.getBoundingClientRect().top,
+        barBottom: bar.getBoundingClientRect().bottom,
+        fabTop: fab.getBoundingClientRect().top,
+      };
+    });
+    expect(Math.round(m.barBottom)).toBe(PHONE.height);
+    // 內容的可用底緣在 FAB 上面（FAB 比 tab bar 還高出 20px）
+    expect(m.contentBottom).toBeLessThanOrEqual(m.fabTop);
+    expect(m.fabTop).toBeLessThan(m.barTop);
+  });
+
+  test('提示（toast）浮在 tab bar 上面，不是壓在它身上', async ({ page }) => {
+    await start(page, 'flow/ledger');
+    await page.getByRole('button', { name: '更多動作' }).first().click();
+    await page.getByRole('menuitem', { name: '記一筆消費' }).click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.getByLabel('金額').fill('320');
+    await dlg.getByLabel('項目').fill('晚餐');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    const toast = page.locator('.wb-toast');
+    await expect(toast).toBeVisible();
+    const t = (await toast.boundingBox())!;
+    const bar = (await page.locator('.m-tabbar').boundingBox())!;
+    expect(t.y + t.height).toBeLessThanOrEqual(bar.y);
+  });
+
+  test('每個子頁各自記住捲到哪裡；換回來不會停在上一頁的位置', async ({ page }) => {
+    // 設計稿的資料只有 7 檔，捲不動 —— 加到 24 檔才有「捲到一半」這件事
+    const data = structuredClone(designData);
+    const seed = data.snapshot.stocks[0]!;
+    for (let i = 0; i < 18; i++) {
+      data.snapshot.stocks.push({
+        ...structuredClone(seed),
+        id: `stk-extra-${i}`,
+        symbol: `90${String(i).padStart(2, '0')}`,
+        name: `測試${i}`,
+      });
+    }
+    errors = collectPageErrors(page);
+    api = await mockApi(page, data, { overrides: OVERRIDES });
+    await page.clock.setFixedTime(DESIGN_NOW);
+    await page.setViewportSize(PHONE);
+    await page.addInitScript(() => localStorage.setItem('mywallet.view', 'invest/holdings'));
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    const content = page.locator('.m-content');
+    await expect.poll(() => content.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await content.evaluate((el) => el.scrollTo(0, 220));
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(150);
+
+    // 換到交易：從頭開始
+    await page.getByRole('navigation', { name: '子頁' }).getByRole('button', { name: '交易' }).click();
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(0);
+
+    // 換回持股：回到剛剛的位置
+    await page.getByRole('navigation', { name: '子頁' }).getByRole('button', { name: '持股' }).click();
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(150);
+  });
+
+  test('持股表的欄名捲動時留在上面（右邊三排數字不會變成沒有標題）', async ({ page }) => {
+    await start(page, 'invest/holdings');
+    const head = page.locator('.mh-head');
+    const before = (await head.boundingBox())!.y;
+    await page.locator('.m-content').evaluate((el) => el.scrollTo(0, 260));
+    await page.waitForTimeout(150);
+    const after = (await head.boundingBox())!;
+    expect(after.y).toBeLessThanOrEqual(before);
+    expect(after.y).toBeGreaterThanOrEqual(0);
+    await expect(head).toBeInViewport();
+  });
+
+  test('手機沒有只剩 hover 才看得到的資訊：title 裡的說明都畫出來了', async ({ page }) => {
+    // 走勢：投入成本怎麼算
+    await start(page, 'overview/trend');
+    await expect(page.getByRole('region', { name: '區間摘要' })).toContainText('以成交價計，不含現金與手續費');
+
+    // 交易：費用的手續費／稅拆帳（帶數字，所以照規則是等寬 ＋ tabular-nums）
+    await start(page, 'invest/trades');
+    const foot = page.locator('.m-card-foot .v > .s');
+    await expect(foot).toContainText('手續費');
+    await expect(foot).toContainText('稅');
+    await expect(foot).toHaveCSS('font-variant-numeric', 'tabular-nums');
+
+    // 帳戶分佈的外幣約當台幣，同樣是數字
+    const data = structuredClone(designData);
+    data.snapshot.cash = [
+      ...data.snapshot.cash,
+      { id: 'cash-usd', institution: '外幣帳戶', currency: 'USD', amount: 3_000, rate: 32, twdValue: 96_000, note: '' },
+    ];
+    errors = collectPageErrors(page);
+    api = await mockApi(page, data, { overrides: OVERRIDES });
+    await page.clock.setFixedTime(DESIGN_NOW);
+    await page.addInitScript(() => localStorage.setItem('mywallet.view', 'overview/structure'));
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const bar = page.locator('.ov-abar', { hasText: '外幣帳戶' }).locator('.v > .s');
+    await expect(bar).toHaveText('約台幣 96,000');
+    await expect(bar).toHaveCSS('font-variant-numeric', 'tabular-nums');
+  });
+
+  test('列上的工具（編輯／刪除轉帳）在手機是點得到的，不是 hover 才出現', async ({ page }) => {
+    await start(page, 'funds/accounts');
+    const edit = page.getByRole('button', { name: '編輯轉帳' }).first();
+    await expect(edit).toBeVisible();
+    await expect(edit).toHaveCSS('opacity', '1');
+    await edit.click();
+    await expect(page.getByRole('dialog', { name: '編輯換匯／轉帳' })).toBeVisible();
+  });
+});
+
+/* ========== 5. 手機殼層：版面在每一種手機寬度上都成立 ========== */
+
+test.describe('手機殼層：不同寬度', () => {
+  /**
+   * 持股表的四欄是**比例**不是固定 px。
+   *
+   * 寫死 78/80/64 的話總寬跟卡片無關：360／375 上「今日」被切掉（而 `.m-card`
+   * 是 `overflow: clip`，捲也捲不出來，畫面上會出現「+96」這種讀得通但是錯的
+   * 數字），412／430 上又在右邊留 32–50px 死空白。兩端都要量。
+   */
+  for (const width of [320, 360, 375, 390, 412, 430]) {
+    test(`持股表在 ${width} 寬不橫捲，「今日」欄貼著卡片邊`, async ({ page }) => {
+      await start(page, 'invest/holdings', { width, height: 800 });
+      const m = await page.locator('.m-card.mh').evaluate((el) => {
+        const card = el.getBoundingClientRect();
+        const cells = Array.from(el.querySelectorAll('.mh-row .mh-cols')).map((row) =>
+          Array.from(row.children).map((c) => c.getBoundingClientRect()),
+        );
+        return {
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+          cardRight: card.right,
+          lastRight: Math.max(...cells.map((r) => r[r.length - 1]!.right)),
+          cols: cells[0]!.map((c) => Math.round(c.width)),
+        };
+      });
+      // 沒有被切掉（切掉也捲不回來）
+      expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth);
+      // 最後一欄的右緣貼著卡片內緣（列的左右 padding 是 10px）
+      expect(m.cardRight - m.lastRight).toBeLessThanOrEqual(12);
+      expect(m.cardRight - m.lastRight).toBeGreaterThanOrEqual(0);
+      // 三欄都還有寬度（收縮不能收成 0）
+      for (const w of m.cols) expect(w).toBeGreaterThan(24);
+    });
+  }
+
+  test('390 上三欄仍是設計稿的 78 / 80 / 64', async ({ page }) => {
+    await start(page, 'invest/holdings');
+    const cols = await page
+      .locator('.mh-row .mh-cols')
+      .first()
+      .evaluate((row) => Array.from(row.children).map((c) => Math.round(c.getBoundingClientRect().width)));
+    expect(cols).toEqual([78, 80, 64]);
+  });
+
+  /**
+   * 「今日」欄被切掉時，數字是**從字形中間**切斷的：+960 會畫成「+96」，讀起來
+   * 是一個合理但錯誤的數字。所以除了量寬度，也要確認字真的完整。
+   */
+  test('窄手機（360）上「今日」欄的數字是完整的，不是被切了一位', async ({ page }) => {
+    await start(page, 'invest/holdings', SMALL);
+    await expect(page.locator('.mh-head .mh-cols > *').nth(2)).toHaveText('今日');
+    const row = page.locator('.mh-row', { hasText: '2330' }).first();
+    await expect(row.locator('.mh-cols > *').nth(2)).toHaveText('+4,000');
+  });
+
+  test('資金 › 帳戶：有工具的列與沒有工具的列一樣高，金額在同一條線上', async ({ page }) => {
+    await start(page, 'funds/accounts');
+    const rows = await page.locator('.m-card.mf .mf-row').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        const amt = el.querySelector('.amt')!.getBoundingClientRect();
+        return {
+          h: Math.round(r.height),
+          // 金額的垂直中心相對於列的中心
+          off: Math.round(amt.top + amt.height / 2 - (r.top + r.height / 2)),
+          right: Math.round(amt.right),
+          tools: Boolean(el.querySelector('.mf-tools')),
+        };
+      }),
+    );
+    expect(rows.length).toBeGreaterThan(2);
+    expect(rows.some((r) => r.tools), '這份資料裡要有一列帶工具（轉帳）').toBe(true);
+    // 列高一致、金額都在列的垂直中心、右緣對齊同一條線
+    expect(new Set(rows.map((r) => r.h)).size).toBe(1);
+    for (const r of rows) expect(Math.abs(r.off), JSON.stringify(r)).toBeLessThanOrEqual(1);
+    expect(new Set(rows.map((r) => r.right)).size).toBe(1);
+  });
+
+  /**
+   * 展開列才出現的控制項、hero 的 ⋯ 選單、提示的 ×：階段 5 掃可點區域時只走了
+   * 「一進來就看得到」的東西，這三類全部漏掉 —— 其中包含 16px 外就是「刪除」的
+   * 「編輯」。這一組把它們補進同一把尺裡。
+   */
+  test('13 個子頁上看得見的控制項都點得到（≥ 40px）', async ({ page }) => {
+    for (const view of MOBILE_VIEWS) {
+      await start(page, view);
+      await page.waitForTimeout(150);
+      const small = tooSmall(await shellControls(page, '.m-app'));
+      expect(small, `${view}: ${JSON.stringify(small)}`).toEqual([]);
+    }
+  });
+
+  test('點開一列才出現的編輯／刪除也點得到，而且兩顆不重疊', async ({ page }) => {
+    const cases: [string, string, string][] = [
+      ['funds/liabilities', '.lb-msum', '.lb-detail.compact'],
+      ['funds/liabilities', '.lb-mrow', '.lb-mtools'],
+      ['flow/ledger', '.fl-m-row', '.fl-m-more'],
+    ];
+    for (const [view, row, revealed] of cases) {
+      await start(page, view);
+      const rows = page.locator(row);
+      const n = await rows.count();
+      expect(n, `${view} ${row}`).toBeGreaterThan(0);
+      // 每一列都展開量一次：動作的數量會因列而異（還款的那一列多一顆「到負債頁」），
+      // 只量第一列的話三顆擠一排那種情況掃不到
+      for (let i = 0; i < n; i++) {
+        await rows.nth(i).click();
+        const block = page.locator(revealed).first();
+        await block.waitFor();
+        await page.waitForTimeout(80);
+
+        const small = tooSmall(await shellControls(page, revealed));
+        expect(small, `${view} ${revealed} #${i}: ${JSON.stringify(small)}`).toEqual([]);
+
+        const m = await block.evaluate((el) => {
+          const px = (s: string) => (s.endsWith('px') ? parseFloat(s) : 0);
+          const hit = (node: Element) => {
+            const r = node.getBoundingClientRect();
+            const a = getComputedStyle(node, '::after');
+            const grown = a.content && a.content !== 'none' && a.position === 'absolute';
+            return grown
+              ? { left: r.left + px(a.left), right: r.right - px(a.right) }
+              : { left: r.left, right: r.right };
+          };
+          const acts = Array.from(el.querySelectorAll('.m-link, .pill.sm')).map(hit).sort((a, b) => a.left - b.left);
+          return {
+            // 感應區只能「接在一起」，不能疊 —— 疊到的話邊界那幾 px 會點到隔壁，
+            // 而這幾排的隔壁是「刪除」
+            gaps: acts.slice(1).map((a, j) => Math.round(a.left - acts[j]!.right)),
+            over: el.scrollWidth - el.clientWidth,
+          };
+        });
+        for (const g of m.gaps) expect(g, `${view} ${revealed} #${i} gaps=${m.gaps}`).toBeGreaterThanOrEqual(0);
+        // 間距開大之後三顆動作也不能把列撐到橫捲
+        expect(m.over, `${view} ${revealed} #${i} 溢出`).toBeLessThanOrEqual(1);
+
+        await rows.nth(i).click();
+      }
+    }
+  });
+
+  test('hero 的 ⋯ 選單（手機上多數寫入動作的唯一入口）項目也是 40px；桌機維持 32px', async ({ page }) => {
+    for (const view of ['invest/holdings', 'funds/liabilities']) {
+      await start(page, view);
+      await page.getByRole('button', { name: '更多動作' }).first().click();
+      await page.getByRole('menuitem').first().waitFor();
+      const small = tooSmall(await shellControls(page, '.wb-menu'));
+      expect(small, `${view}: ${JSON.stringify(small)}`).toEqual([]);
+      await page.keyboard.press('Escape');
+    }
+
+    await start(page, 'invest/holdings', DESKTOP);
+    await page.getByRole('button', { name: '更多動作' }).first().click();
+    const item = page.getByRole('menuitem').first();
+    await item.waitFor();
+    await expect(page.locator('.wb-menu')).not.toHaveClass(/mobile/);
+    expect(Math.round((await item.boundingBox())!.height)).toBe(32);
+  });
+
+  test('提示（toast）的 × 也點得到', async ({ page }) => {
+    await start(page, 'flow/ledger');
+    await menu(page, '記一筆消費');
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.getByLabel('金額').fill('320');
+    await dlg.getByLabel('項目').fill('晚餐');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await page.locator('.wb-toast').waitFor();
+    const small = tooSmall(await shellControls(page, '.wb-toast'));
+    expect(small, JSON.stringify(small)).toEqual([]);
+  });
+
+  /**
+   * `.m-content` 只存在於手機殼層 —— 轉一次向（越過 720px 再轉回來）整個殼層會
+   * 重新掛載，捲動監聽器必須跟著接到新節點上。物件 ref ＋ `[]` 相依的寫法在這裡
+   * 會安靜地失效：之後捲到哪裡都不再被記錄，換子頁還會放回轉向前的舊值。
+   */
+  test('轉向（直式 → 橫式 → 直式）之後，子頁的捲動位置還是記得住', async ({ page }) => {
+    const data = structuredClone(designData);
+    const seed = data.snapshot.stocks[0]!;
+    for (let i = 0; i < 18; i++) {
+      data.snapshot.stocks.push({
+        ...structuredClone(seed),
+        id: `stk-extra-${i}`,
+        symbol: `90${String(i).padStart(2, '0')}`,
+        name: `測試${i}`,
+      });
+    }
+    errors = collectPageErrors(page);
+    api = await mockApi(page, data, { overrides: OVERRIDES });
+    await page.clock.setFixedTime(DESIGN_NOW);
+    await page.setViewportSize(PHONE);
+    await page.addInitScript(() => localStorage.setItem('mywallet.view', 'invest/holdings'));
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    // 轉成橫式：越過 720px，手機殼層整個卸載
+    await page.setViewportSize({ width: PHONE.height, height: PHONE.width });
+    await expect(page.locator('.m-app')).toHaveCount(0);
+    await page.setViewportSize(PHONE);
+    await expect(page.locator('.m-app')).toHaveCount(1);
+
+    const content = page.locator('.m-content');
+    await expect.poll(() => content.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await content.evaluate((el) => el.scrollTo(0, 500));
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(400);
+
+    const seg = page.getByRole('navigation', { name: '子頁' });
+    await seg.getByRole('button', { name: '交易' }).click();
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(0);
+    await seg.getByRole('button', { name: '持股' }).click();
+    // 轉向後捲到的位置要被記住（壞掉時這裡是 0，或轉向前的舊值）
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(400);
+  });
+
+  test('固定收支的列是可按的控制項：有 role、有名字，不是一塊會 focus 的文字', async ({ page }) => {
+    await start(page, 'flow/recurring');
+    const rows = page.locator('.fl-m-rrow.click');
+    await expect(rows.first()).toBeVisible();
+    for (const row of await rows.all()) {
+      await expect(row).toHaveRole('button');
+      await expect(row).toHaveAccessibleName(/\S/);
+      // hover 才看得到的 title 在手機沒有意義，而且現在跟 aria-label 重複
+      await expect(row).not.toHaveAttribute('title');
+    }
+    // 名字要講得出「按下去會怎樣」，而且不重複列裡那顆開關自己的名字
+    await expect(rows.first()).toHaveAccessibleName(/編輯規則|到負債頁修改/);
+    // 點下去照舊開編輯視窗
+    await rows.first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+
+  test('13 個子頁裡沒有「會 focus 但沒有身分」的元素', async ({ page }) => {
+    for (const view of MOBILE_VIEWS) {
+      await start(page, view);
+      await page.waitForTimeout(120);
+      const orphans = await page.locator('.m-content').evaluate((el) =>
+        Array.from(el.querySelectorAll('[tabindex="0"]'))
+          .filter((n) => !['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA'].includes(n.tagName))
+          .filter((n) => !n.getAttribute('role') || !(n.getAttribute('aria-label') ?? '').trim())
+          .map((n) => `${n.tagName}.${n.className}`),
+      );
+      expect(orphans, `${view}: ${JSON.stringify(orphans)}`).toEqual([]);
+    }
+  });
+});
+
+/* ========== 6. 桌機沒有退步 ========== */
+
+test.describe('桌機 1440×900 沒有退步', () => {
+  test('仍是置中卡片：沒有把手、操作列靠右、欄位 13px', async ({ page }) => {
+    await start(page, 'funds/accounts', DESKTOP);
+    await menu(page, '新增帳戶');
+    const dlg = page.getByRole('dialog', { name: '新增現金帳戶' });
+    await expect(dlg).not.toHaveClass(/modal--sheet/);
+    await expect(dlg.locator('.modal-grip')).toHaveCount(0);
+    const box = (await dlg.boundingBox())!;
+    expect(Math.round(box.width)).toBe(440);
+    expect(Math.round(box.x + box.width / 2)).toBe(DESKTOP.width / 2);
+    await expect(dlg.getByLabel('帳戶名稱')).toHaveCSS('font-size', '13px');
+
+    // 取消與儲存靠右、不撐滿
+    const cancel = (await dlg.getByRole('button', { name: '取消' }).boundingBox())!;
+    const save = (await dlg.getByRole('button', { name: '儲存' }).boundingBox())!;
+    expect(save.width).toBeLessThan(120);
+    expect(cancel.x).toBeLessThan(save.x);
+    expect(save.x + save.width).toBeGreaterThan(box.x + box.width - 40);
+  });
+
+  test('確認框在桌機還是 380px 的置中卡片', async ({ page }) => {
+    await start(page, 'invest/trades', DESKTOP);
+    const row = page.locator('.iv-tt-row').first();
+    await row.hover();
+    await row.getByRole('button', { name: /刪除/ }).click();
+    const dlg = page.getByRole('alertdialog');
+    await expect(dlg).not.toHaveClass(/modal--sheet/);
+    expect(Math.round((await dlg.boundingBox())!.width)).toBe(380);
+  });
+});

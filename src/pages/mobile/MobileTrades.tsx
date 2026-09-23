@@ -89,8 +89,14 @@ export default function MobileTrades({ open, trades }: Props) {
 
       <div className="m-card-foot">
         <span className="k">{ready ? `顯示 ${rows.length} / ${inYear.length} 筆` : '—'}</span>
-        <span className="v" title={ready ? `手續費 ${money(sum.fees)} ＋ 交易稅 ${money(sum.taxes)}` : undefined}>
+        {/* 手續費／交易稅的拆帳在桌機掛 title，手機沒有 hover —— 畫在數字底下 */}
+        <span className="v">
           費用 {ready ? money(sum.costs) : '—'}
+          {ready && (sum.fees > 0 || sum.taxes > 0) && (
+            <span className="s">
+              手續費 {money(sum.fees)} ＋ 稅 {money(sum.taxes)}
+            </span>
+          )}
         </span>
       </div>
     </section>

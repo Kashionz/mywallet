@@ -181,7 +181,7 @@ function Structure({ snap, goto, onCashId }: ScreenProps) {
             key={a.key}
             type="button"
             className="ov-abar"
-            title={a.title ?? '看這個帳戶'}
+            title="看這個帳戶"
             onClick={() => {
               onCashId(a.key);
               goto({ group: 'funds', sub: 'accounts' });
@@ -189,7 +189,11 @@ function Structure({ snap, goto, onCashId }: ScreenProps) {
           >
             <span className="row">
               <span className="n">{a.name}</span>
-              <span className="v num">{a.amount}</span>
+              {/* 外幣帳戶的台幣約當值：桌機掛在 title 上，手機沒有 hover，畫出來 */}
+              <span className="v num">
+                {a.amount}
+                {a.title && <span className="s">{a.title}</span>}
+              </span>
             </span>
             <span className="track">
               <span className="fill" style={{ width: `${(a.ratio * 100).toFixed(1)}%` }} />
@@ -229,8 +233,11 @@ function Trend(props: ScreenProps) {
           <span className="k">報酬率</span>
           <span className={`v num${toneClass(plTone(s?.pct))}`}>{s ? pct(s.pct) : '—'}</span>
         </div>
-        <div className="ov-trow static" title="持股以成交價計的成本（手續費另計，不含現金）">
-          <span className="k">投入成本</span>
+        {/* 手機沒有 hover，`title` 等於沒寫 —— 這句話直接畫出來 */}
+        <div className="ov-trow static">
+          <span className="k">
+            投入成本<span className="s">以成交價計，不含現金與手續費</span>
+          </span>
           <span className="v num">{money(cost)}</span>
         </div>
       </section>

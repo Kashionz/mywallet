@@ -30,6 +30,7 @@ import AnimatedNumber from './components/AnimatedNumber';
 import ModalHost from './components/ModalHost';
 import PageTransition from './components/PageTransition';
 import { useIsMobile } from './hooks/useMediaQuery';
+import { useScrollMemory } from './hooks/useScrollMemory';
 import { useLedger } from './hooks/useLedger';
 import { useHistory } from './hooks/useHistory';
 import { useFlowMonth } from './state/flowMonth';
@@ -522,6 +523,8 @@ export default function App() {
     />
   );
 
+  // 換子頁時把捲動位置換成那一頁自己的（同一個容器裝不同的內容）
+  const mobileScroll = useScrollMemory<HTMLElement>(`${shown.group}/${shown.sub}`);
   // 固定收支沒有月份（看的是規則與本期），hero 回到本月
   const mobileHeroData = mobileHero(shown.group, snap, now, {
     trend90,
@@ -552,7 +555,7 @@ export default function App() {
         alert={cloudAlert}
         more={mobileMore}
       />
-      <main className="m-content">
+      <main className="m-content" ref={mobileScroll}>
         {banners}
         {page}
       </main>

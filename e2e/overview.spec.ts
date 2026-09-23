@@ -295,7 +295,12 @@ test.describe('手機 390×844', () => {
     await openView(page, 'overview/trend', MOBILE);
     const sum = page.getByRole('region', { name: '區間摘要' });
     await expect(sum.locator('.ov-trow').first()).toContainText('90 天變化');
-    await expect(sum.locator('.ov-trow .k')).toHaveText(['90 天變化', '報酬率', '投入成本']);
+    // 「投入成本」底下多一行「怎麼算的」—— 手機沒有 hover，那句話以前只在 title 裡
+    await expect(sum.locator('.ov-trow .k')).toHaveText([
+      '90 天變化',
+      '報酬率',
+      '投入成本以成交價計，不含現金與手續費',
+    ]);
     await expect(sum.locator('.ov-trow .v')).toHaveText(['+144,643', '+8.45%', '1,372,400']);
     await page.getByRole('group', { name: '走勢區間' }).getByRole('button', { name: '1Y' }).click();
     await expect(sum.locator('.ov-trow').first()).toContainText('1 年變化');

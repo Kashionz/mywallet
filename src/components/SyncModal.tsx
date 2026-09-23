@@ -10,6 +10,7 @@ import type {
   SyncResult,
 } from '../types';
 import { money, price, sheetLabel } from '../format';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
@@ -158,6 +159,9 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
   const apply = () => (toRemove.size > 0 ? setConfirming(true) : void run().catch(() => {}));
 
   const total = selected.size + toRemove.size;
+  // 手機的比對表收成三欄（勾選／商品＋狀態／本地 → 券商）：五欄塞進 354px 會把
+  // 商品名稱折成兩行，而折到的通常正好是分得出是哪一檔的那幾個字
+  const narrow = useIsMobile();
 
   return (
     <>
@@ -250,16 +254,16 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
           )}
 
           {plan && plan.items.length > 0 && (
-            <table className="mf-table">
+            <table className={narrow ? 'mf-table mf-table--narrow' : 'mf-table'}>
               <thead>
                 <tr>
                   <th className="mf-table-check">
                     <span className="visually-hidden">勾選</span>
                   </th>
                   <th>商品</th>
-                  <th>狀態</th>
-                  <th className="r">這裡記的</th>
-                  <th className="r">券商回報</th>
+                  {!narrow && <th>狀態</th>}
+                  <th className="r">{narrow ? '這裡記的 → 券商回報' : '這裡記的'}</th>
+                  {!narrow && <th className="r">券商回報</th>}
                 </tr>
               </thead>
               <tbody>
@@ -271,6 +275,28 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
                   const onChange = removable
                     ? toggle(toRemove, setToRemove)
                     : toggle(selected, setSelected);
+                  // 狀態（badge ＋ 補充說明）：桌機自己一欄，手機接在商品名稱下面
+                  const status = (
+                    <>
+                      <Badge
+                        tone={it.action === 'untagged' || removable ? 'warn' : 'neutral'}
+                        title={ACTION[it.action].hint}
+                      >
+                        {ACTION[it.action].label}
+                      </Badge>
+                      {it.otherShares > 0 && (
+                        <div className="mf-table-sub">
+                          別家 <span className="num">{it.otherShares.toLocaleString('zh-TW')}</span> 股
+                        </div>
+                      )}
+                      {removable && (
+                        <div className="mf-table-sub">
+                          勾選＝刪除這家的批次
+                          {it.removesStock ? '，整檔會一併移除' : ''}
+                        </div>
+                      )}
+                    </>
+                  );
                   return (
                     <tr key={it.symbol} className={removable && checked ? 'is-removing' : undefined}>
                       <td className="mf-table-check">
@@ -288,29 +314,33 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
                         <div className="mf-sym">
                           <span className="c">{it.symbol}</span>
                           <span className="n">{it.name}</span>
+                          {narrow && status}
                         </div>
                       </td>
-                      <td>
-                        <Badge
-                          tone={it.action === 'untagged' || removable ? 'warn' : 'neutral'}
-                          title={ACTION[it.action].hint}
-                        >
-                          {ACTION[it.action].label}
-                        </Badge>
-                        {it.otherShares > 0 && (
-                          <div className="mf-table-sub">
-                            別家 <span className="num">{it.otherShares.toLocaleString('zh-TW')}</span> 股
-                          </div>
-                        )}
-                        {removable && (
-                          <div className="mf-table-sub">
-                            勾選＝刪除這家的批次
-                            {it.removesStock ? '，整檔會一併移除' : ''}
-                          </div>
-                        )}
-                      </td>
+                      {!narrow && <td>{status}</td>}
                       <td className="r num">
-                        {it.local ? (
+                        {narrow ? (
+                          /* 手機：兩欄併一欄 —— 兩個 60px 的數字欄擠掉的是商品名稱，
+                             而「本地 → 券商」本來就是要一起讀的一件事 */
+                          <>
+                            <span className="mf-cmp">
+                              <span>{it.local ? sheetLabel(it.local.shares) : '—'}</span>
+                              <span className="mf-cmp-to" aria-hidden="true">
+                                →
+                              </span>
+                              <span>{it.broker ? sheetLabel(it.broker.shares) : '—'}</span>
+                            </span>
+                            {(it.local || it.broker) && (
+                              <div className="mf-table-sub">
+                                {it.local ? price(it.local.avgCost) : '—'}
+                                <span className="mf-cmp-to" aria-hidden="true">
+                                  {' → '}
+                                </span>
+                                {it.broker ? price(it.broker.avgCost) : '—'}
+                              </div>
+                            )}
+                          </>
+                        ) : it.local ? (
                           <>
                             {sheetLabel(it.local.shares)}
                             <div className="mf-table-sub">{price(it.local.avgCost)}</div>
@@ -319,16 +349,18 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
                           '—'
                         )}
                       </td>
-                      <td className="r num">
-                        {it.broker ? (
-                          <>
-                            {sheetLabel(it.broker.shares)}
-                            <div className="mf-table-sub">{price(it.broker.avgCost)}</div>
-                          </>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
+                      {!narrow && (
+                        <td className="r num">
+                          {it.broker ? (
+                            <>
+                              {sheetLabel(it.broker.shares)}
+                              <div className="mf-table-sub">{price(it.broker.avgCost)}</div>
+                            </>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

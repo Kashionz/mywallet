@@ -50,7 +50,7 @@ export default function MobileHero({
       <div className="m-hero-top">
         <span className="m-eyebrow">{eyebrow}</span>
         <span className="m-hero-actions">
-          <MoreMenu items={more} triggerClassName="m-round-btn" />
+          <MoreMenu items={more} triggerClassName="m-round-btn" mobile />
           <button
             type="button"
             className="m-round-btn"
