@@ -79,7 +79,7 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes -v
 cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ./scripts/check-build-context.sh                 :: Docker context 體積與機密
@@ -275,6 +275,19 @@ interface Repayment {
 費用試算走後端的 `/api/trades/preview`（本機或雲端同一路徑形狀），不要在前端複製一份 0.1425% 的公式 —— 費率在本機 `config.ini`／雲端由 agent 推的 envelope 提供。
 
 ---
+
+## 現金餘額同步（`cash_sync_logic.py` / `source_links.py` / `routers/cashsync.py`）
+
+從外部來源（目前是永豐證券交割戶 `sinopac_client.bank_balance()`；集保 e 存摺接下來）把餘額寫進 `cash[]`。形狀跟券商庫存同步一樣：plan（只讀比對）→ 勾選 → apply（**本機重查**後寫入）。
+
+- **綁定不放在 cash 列上**，放本機 sidecar `<data>/source_links.json`（`cashId → {source, key, state}`）。cash 欄位清單在十幾處逐欄寫死，加欄位漏一處就會被 agent pull 洗掉；sidecar 不上雲、不受 `PUT /api/cash/{id}` 整列替換影響。代價是刪 cash 要順手 `source_links.unlink()`。
+- `runtime.CASH_SOURCES` **不是** `ACCOUNT_PROVIDERS` / `brokers.API_PROVIDERS`：後兩者是券商庫存，雲端 `job_store` 拿它們判斷可遠端觸發的券商，把銀行塞進去會誤判。
+- 來源查詢失敗一律 `CashSourceError`，**不回 0**——錯誤頁當成餘額 0 寫進去，資產會憑空少一截。`bank_balance()` 為此檢查 shioaji 的 `errmsg` / `status`。
+- 只動綁定到該來源的列；**沒有刪除路徑**（來源查不到只能解除綁定，不歸零）；cash id 不換（liability／trade／fx／dividend／repayment 都用 cashId 指過來）。
+- 來源給的是**絕對餘額**，四本流水帳是增減量：近 3 天有流水帳連動的列標 `recentLedger`，不進 `recommended`（交割 T+2 可能還沒反映在銀行端）。
+- 雲端 SoT 時走 `POST /api/portfolio/apply`：它對 cash 是整包替換，所以送**完整** cash 陣列、stocks 原樣、一次只 bump 一次 version。寫入前 `only_targets_changed()` 再確認一次。新綁定先寫 `pending`；409／400 回滾，**502／逾時標 `unknown` 不回滾**（雲端可能已寫入，回滾會留下孤兒列，下次再「新增一列」就重複計算），等 pull 看到那列才轉 active。
+- `snapshot()` 的 `cashLinks` 不在 `cloud_agent.ENVELOPE_KEYS`，不上雲；前端以它是否存在決定顯示「更新餘額」入口。
+- 稽核：每次套用寫 `<data>/cash_sync_log.jsonl`（before／after）。雲端模式下 `data/backups` 只涵蓋約 10 分鐘，要還原靠這份。
 
 ## 負債與還款（`liabilities.py` / `liability_logic.py`）
 

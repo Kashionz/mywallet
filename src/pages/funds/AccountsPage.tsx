@@ -22,7 +22,8 @@ import {
 } from '../../selectors/accounts';
 import { monthBounds, monthLabel } from '../../selectors/cashflow';
 import { mmdd } from '../../selectors/dates';
-import { accountsMenu, deleteTransfer } from '../pageActions';
+import { accountsMenu, canCashSync, deleteTransfer } from '../pageActions';
+import { timeAgo } from '../../format';
 import type { PageProps } from '../types';
 
 interface Props extends PageProps, AccountLedgerProps {
@@ -76,6 +77,8 @@ export default function AccountsPage(props: Props) {
   const cols = canEdit ? 7 : 6;
   const isTwd = account.currency === 'TWD';
   const fallbackRate = !isTwd && snap.fx.source === 'fallback';
+  // 這列綁了外部來源（永豐交割戶…）：小標寫出來源與上次同步時間
+  const link = snap.cashLinks?.[account.id];
 
   return (
     <div className="wb-page">
@@ -84,6 +87,7 @@ export default function AccountsPage(props: Props) {
           <>
             {accountTitle(account)}
             {!isTwd && ` · ${account.currency}`}
+            {link && ` · ${link.label}${link.lastSyncedAt ? `，${timeAgo(link.lastSyncedAt)}同步` : ''}`}
           </>
         }
         value={isTwd ? <AnimatedNumber key={account.id} value={account.amount} /> : money2(account.amount)}
@@ -107,6 +111,11 @@ export default function AccountsPage(props: Props) {
         actions={
           <>
             <MoreMenu items={accountsMenu(props, account)} />
+            {canCashSync(props) && (
+              <button type="button" className="pill" onClick={() => open({ kind: 'cashSync' })}>
+                更新餘額
+              </button>
+            )}
             {canEdit && (
               <button type="button" className="pill" onClick={() => open({ kind: 'cash', row: account })}>
                 調整餘額

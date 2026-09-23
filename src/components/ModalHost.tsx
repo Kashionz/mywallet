@@ -19,6 +19,7 @@ import type {
 } from '../types';
 
 const CashModal = lazy(() => import('./CashModal'));
+const CashSyncModal = lazy(() => import('./CashSyncModal'));
 const CategoriesModal = lazy(() => import('../pages/flow/parts/CategoriesModal'));
 const ConfirmDialog = lazy(() => import('./ConfirmDialog'));
 const DividendClaimModal = lazy(() => import('./DividendClaimModal'));
@@ -493,6 +494,14 @@ export default function ModalHost({
           onApplied={(next) => apply(next)}
         />
       )}
+
+      {modal.kind === 'cashSync' &&
+        // 來源憑證只在本機（跟券商同步一樣看 canBroker）；雲端 snapshot 也沒有 cashLinks
+        (!canBroker ? (
+          <CloseNow close={close} />
+        ) : (
+          <CashSyncModal cashLinks={snap?.cashLinks} onClose={close} onApplied={(next) => apply(next)} />
+        ))}
 
       {modal.kind === 'settings' && (
         <SettingsModal

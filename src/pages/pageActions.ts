@@ -66,10 +66,22 @@ export function deleteAccount(ctx: Ctx, account: CashRow): void {
   });
 }
 
+/**
+ * 「更新餘額」（從券商／銀行抓現金餘額）能不能用：來源憑證只在本機，所以跟券商
+ * 同步一樣看 canBroker；雲端 snapshot 沒有 `cashLinks`，遠端也沒有指令佇列的
+ * 對應 kind，所以瀏覽器版整個不顯示。
+ */
+export function canCashSync(ctx: Pick<Ctx, 'snap' | 'canBroker' | 'canEdit'>): boolean {
+  return ctx.canBroker && ctx.canEdit && ctx.snap?.cashLinks !== undefined;
+}
+
 export function accountsMenu(ctx: Ctx, account: CashRow | null): MoreItem[] {
   if (!ctx.canEdit) return [];
   return [
     { key: 'add', label: '新增帳戶', onSelect: () => ctx.open({ kind: 'cash', row: null }) },
+    ...(canCashSync(ctx)
+      ? [{ key: 'cashSync', label: '從券商更新餘額', onSelect: () => ctx.open({ kind: 'cashSync' }) }]
+      : []),
     { key: 'fx', label: '換匯／轉帳', onSelect: () => ctx.open({ kind: 'fx' }) },
     ...(account
       ? [{ key: 'del', label: '刪除這個帳戶', danger: true, onSelect: () => deleteAccount(ctx, account) }]

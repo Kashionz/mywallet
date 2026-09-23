@@ -80,6 +80,7 @@ export default function MobileAccounts(props: Props) {
               <span className="s">
                 {c.note || c.currency} · 佔現金 <span className="num">{ratioPct(cashShare(snap, c))}</span>
                 {c.currency !== 'TWD' && fallbackRate && ' · 備援匯率'}
+                {snap.cashLinks?.[c.id] && ` · ${snap.cashLinks[c.id].label}`}
               </span>
             </span>
             <span className="amt">

@@ -73,6 +73,8 @@ export type Pending =
   | { kind: 'settings'; view?: SettingsView }
   | { kind: 'targets' }
   | { kind: 'sync' }
+  /** 從券商／銀行更新現金帳戶餘額（資金 › 帳戶的「更新餘額」）。只有本機後端有 */
+  | { kind: 'cashSync' }
   /** 手機：點持股列開的個股明細（底部彈出）。桌機是就地展開，不用這個 */
   | { kind: 'stockDetail'; stockId: string }
   | { kind: 'dividendReward'; stockId?: string }

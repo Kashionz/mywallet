@@ -233,9 +233,21 @@ class SinopacClient:
         except Exception as exc:
             return {"ok": False, "error": _friendly_error(exc)}
 
+        if isinstance(bal, (list, tuple)):
+            bal = bal[0] if bal else None
+
+        # shioaji 查詢失敗時**不會 raise**，而是回一個帶 errmsg／status 的物件，
+        # acc_balance 可能是 0。這個值會被拿去覆寫現金帳戶，錯誤當成 0 寫進去，
+        # 資產就憑空少一截 —— 所以先看錯誤欄位。
+        errmsg = str(getattr(bal, "errmsg", "") or "").strip()
+        status = getattr(bal, "status", None)
+        status_name = str(getattr(status, "name", status) or "")
+        if errmsg:
+            return {"ok": False, "error": f"永豐回報：{errmsg}"}
+        if status_name and status_name not in ("Fetched", "FetchStatus.Fetched"):
+            return {"ok": False, "error": f"永豐尚未回傳餘額（{status_name}）"}
+
         amount = getattr(bal, "acc_balance", None)
-        if amount is None and isinstance(bal, (list, tuple)) and bal:
-            amount = getattr(bal[0], "acc_balance", None)
 
         return {
             "ok": amount is not None,

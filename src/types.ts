@@ -377,6 +377,13 @@ export interface Snapshot {
   tradeResult?: TradeResult;
   /** 只有從記錄還款的端點回來的 snapshot 才有 */
   repaymentResult?: RepaymentResult;
+  /** 只有從現金餘額同步端點回來的 snapshot 才有 */
+  cashSyncResult?: CashSyncResult;
+  /**
+   * 現金帳戶 ↔ 外部來源的綁定。**只有本機後端會回**（是本機 sidecar，不上雲），
+   * 前端以它是否存在決定要不要顯示「更新餘額」入口。
+   */
+  cashLinks?: Record<string, CashLinkInfo>;
   /** 樂觀鎖版本號。雲端恆有；本機在 cloud 啟用（cloud_meta）時也有。寫入必帶。 */
   version?: number;
   /** 只有雲端會回傳 */
@@ -501,6 +508,79 @@ export interface SyncPlan {
 }
 
 /** 套用同步後 `/api/sync/{p}/apply` 夾帶在 snapshot 上的結果。 */
+/**
+ * 現金餘額的來源。**不是** `AccountProvider`：那份是券商庫存，這份是銀行／交割戶
+ * 餘額。目前只有永豐證券交割戶；集保 e 存摺之後加進來。
+ */
+export type CashSource = 'sinopac';
+
+export type CashSyncAction =
+  | 'update'
+  | 'same'
+  | 'unbound'
+  | 'ignored'
+  | 'link-missing'
+  | 'source-missing'
+  | 'currency-mismatch'
+  | 'no-rate';
+
+/** `GET /api/cash-sync/{source}/plan` 的一列：來源的一個帳戶 */
+export interface CashSyncItem {
+  key: string;
+  label: string;
+  currency: string;
+  /** 來源回報的餘額；`source-missing` 時是 null */
+  sourceAmount: number | null;
+  available: number | null;
+  asOf: string | null;
+  /** 綁定的現金帳戶；`unbound` 時是 null */
+  cashId: string | null;
+  institution: string | null;
+  localAmount: number | null;
+  /** 來源 − 本地 */
+  diff: number | null;
+  /** 本地自上次套用後的變動（記帳造成的） */
+  localDrift: number | null;
+  /** 近兩個營業日有流水帳連動這列：可能是 T+2 在途，不預設勾選 */
+  recentLedger: boolean;
+  action: CashSyncAction;
+  hint: string;
+}
+
+export interface CashSyncPlan {
+  ok: boolean;
+  source: CashSource;
+  sourceLabel?: string;
+  error?: string;
+  items: CashSyncItem[];
+  counts: Partial<Record<CashSyncAction, number>>;
+  /** 可更新的 key（含 recentLedger 的） */
+  actionable: string[];
+  /** 預設勾選的 key：update 且沒有近期流水 */
+  recommended: string[];
+  /** `unbound` 的每個 key 可以綁到哪些既有現金列（同幣別、還沒綁別的來源） */
+  candidates: Record<string, { id: string; institution: string; amount: number | null }[]>;
+}
+
+/** `POST /api/cash-sync/{source}/apply` 夾帶在 snapshot 上的結果 */
+export interface CashSyncResult {
+  source: CashSource;
+  updated: { cashId: string; key: string; label: string; before: number; after: number }[];
+  created: { cashId: string; key: string; label: string; after: number }[];
+  count: number;
+}
+
+/** snapshot 的 `cashLinks[cashId]`：這列現金綁到哪個來源。只有本機後端會回 */
+export interface CashLinkInfo {
+  source: CashSource;
+  key: string;
+  label: string;
+  state: 'pending' | 'unknown' | 'active';
+  /** epoch 秒 */
+  lastSyncedAt: number | null;
+  lastAppliedAmount: number | null;
+}
+
 export interface SyncResult {
   applied: string[];
   count: number;
