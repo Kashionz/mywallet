@@ -3,11 +3,11 @@ import Badge from '../../components/wb/Badge';
 import Segmented from '../../components/wb/Segmented';
 import { isEtfSymbol, money, signed } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
+import { useYearPicker } from '../../hooks/useYearPicker';
 import { mmdd } from '../../selectors/dates';
 import {
   TRADE_FILTERS,
   filterTrades,
-  shownYear,
   signedAmount,
   summarizeTrades,
   tradePrice,
@@ -30,12 +30,8 @@ interface Props extends PageProps {
  */
 export default function MobileTrades({ open, trades }: Props) {
   const [filter, setFilter] = useState<TradeFilter>('all');
-  const current = String(new Date().getFullYear());
-  const [picked, setYear] = useState(current);
-
   const all = trades.data?.trades ?? [];
-  const years = tradeYears(all, current);
-  const year = shownYear(years, picked, current);
+  const { years, year, setYear } = useYearPicker((c) => tradeYears(all, c));
   const inYear = tradesInYear(all, year);
   const sum = summarizeTrades(inYear);
   const rows = filterTrades(inYear, filter);

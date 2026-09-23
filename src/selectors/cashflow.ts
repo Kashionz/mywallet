@@ -269,7 +269,7 @@ export function filterFlow(rows: readonly FlowRow[], filter: FlowFilter): FlowRo
  * 交通 chart-4、其他 chart-7 灰藍、訂閱 chart-5），再往後輪替。走主題變數，
  * 主題切換時跟著換。
  */
-export const CATEGORY_COLORS = [
+const CATEGORY_COLORS = [
   'var(--chart-1)',
   'var(--accent-2)',
   'var(--chart-3)',
@@ -330,10 +330,14 @@ export function monthBounds(rows: readonly { date: string }[], current: string):
   return { min, max };
 }
 
-/** 「9 月」／「2026 年 9 月」 */
-export function monthLabel(month: string, withYear = false): string {
+/**
+ * 「9 月」／「2026 年 9 月」。`withYear`：true = 一律帶年；傳一個 YYYY-MM（畫面上的
+ * 「本月」）= 跟它不同年時才帶年（月份步進翻到去年時要看得出來是去年）。
+ */
+export function monthLabel(month: string, withYear: boolean | string = false): string {
   const m = `${Number(month.slice(5, 7))} 月`;
-  return withYear ? `${month.slice(0, 4)} 年 ${m}` : m;
+  const year = typeof withYear === 'string' ? month.slice(0, 4) !== withYear.slice(0, 4) : withYear;
+  return year ? `${month.slice(0, 4)} 年 ${m}` : m;
 }
 
 /**

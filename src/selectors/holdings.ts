@@ -67,8 +67,18 @@ export function sortHoldings(rows: readonly StockRow[], sort: HoldSort): StockRo
 
 export type Trend = 'up' | 'down' | 'flat';
 
+/**
+ * 漲跌色只給價格漲跌與損益：正 = up、負 = down、0／缺值 = flat（CSS class 同名）。
+ * 全站就這一份 —— 持股、交易、總覽、殼層 hero、記一筆的已實現都用它。
+ */
 export const trendOf = (n: number | null | undefined): Trend =>
-  n === null || n === undefined || Math.abs(n) < 1e-9 ? 'flat' : n > 0 ? 'up' : 'down';
+  n === null || n === undefined || Number.isNaN(n) || Math.abs(n) < 1e-9 ? 'flat' : n > 0 ? 'up' : 'down';
+
+/**
+ * tone → className 的尾巴（前面帶一個空白）：`' up'`、`' down'`、`' warn'`；
+ * flat 或沒有 tone 不加。用法：`className={`v num${toneClass(tone)}`}`。
+ */
+export const toneClass = (tone: string | undefined): string => (tone && tone !== 'flat' ? ` ${tone}` : '');
 
 export interface HoldingView {
   row: StockRow;

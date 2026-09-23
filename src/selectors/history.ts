@@ -68,7 +68,7 @@ export interface TrendSeries {
 
 const num = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-/** 最高、最低、最大回撤（跟 HistoryChart 的算法相同：由前高算起的最大跌幅） */
+/** 最高、最低、最大回撤（由前高算起的最大跌幅） */
 export function seriesStats(values: readonly number[]): TrendStats | null {
   if (values.length === 0) return null;
   let peak = -Infinity;

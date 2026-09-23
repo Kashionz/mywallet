@@ -3,7 +3,8 @@ import MoreMenu, { type MoreItem } from '../../components/wb/MoreMenu';
 import { money } from '../../format';
 import type { MonthFlow } from '../../selectors/cashflow';
 import type { RangeId, TrendSeries } from '../../selectors/history';
-import { dayKpi, overviewKpis, rangeKpi, structureSplit, type HeroKpi, type OvTone } from '../../selectors/overview';
+import { toneClass } from '../../selectors/holdings';
+import { dayKpi, overviewKpis, rangeKpi, structureSplit, type HeroKpi } from '../../selectors/overview';
 import type { Snapshot } from '../../types';
 import StructureBar from './parts/StructureBar';
 
@@ -17,8 +18,6 @@ interface Props {
   /** 設計稿沒畫、但總覽需要的既有入口（記一筆還款、調整目標…） */
   menu: readonly MoreItem[];
 }
-
-const toneClass = (t: OvTone) => (t === 'flat' ? '' : ` ${t}`);
 
 function Kpi({ k, name }: { k: HeroKpi; name: string }) {
   return (

@@ -115,6 +115,9 @@ describe('金額與月份文字', () => {
     expect(monthLabel('2026-09')).toBe('9 月');
     expect(monthLabel('2026-09', true)).toBe('2026 年 9 月');
     expect(monthLabel('2025-12', true)).toBe('2025 年 12 月');
+    // 相對於「本月」：同一年不帶年、翻到去年才帶
+    expect(monthLabel('2026-07', '2026-09')).toBe('7 月');
+    expect(monthLabel('2025-12', '2026-09')).toBe('2025 年 12 月');
   });
 
   it('ccySigned：台幣整數帶 U+2212；外幣兩位小數加幣別', () => {

@@ -707,22 +707,6 @@ export interface Dividend {
   note: string;
 }
 
-export interface DividendPreview {
-  date: string;
-  stockId: string;
-  symbol: string;
-  name: string;
-  cashId: string;
-  cashInstitution: string;
-  amount: number;
-  dividendsBefore: number;
-  dividendsAfter: number;
-  cashBefore: number;
-  cashAfter: number;
-  warning: string;
-  note: string;
-}
-
 export interface DividendsResponse {
   dividends: Dividend[];
   summary: { count: number; totalAmount: number };

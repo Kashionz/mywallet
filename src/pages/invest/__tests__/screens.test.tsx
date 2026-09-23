@@ -159,6 +159,8 @@ describe('桌機 交易紀錄', () => {
     expect(rows[0]).toHaveAttribute('aria-expanded', 'true');
     expect(document.querySelector('.iv-tt-detail')).toHaveTextContent('+8,420 (+9.34%)');
     expect(document.querySelector('.iv-tt-detail')).toHaveTextContent('永豐證券');
+    // 交易紀錄不可編輯（要修正就刪掉重記）：展開後也只有刪除
+    expect(screen.queryByRole('button', { name: /編輯/ })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '刪除 2026-09-12 2603 這筆紀錄' }));
     expect(props.ask).toHaveBeenCalledWith('刪除交易紀錄', expect.stringContaining('不會還原持股或現金'), expect.any(Function));
@@ -337,6 +339,8 @@ describe('彈出視窗', () => {
     const dlg = screen.getByRole('dialog');
     expect(dlg).toHaveTextContent('98,562');
     expect(dlg).toHaveTextContent('+8,420 (+9.34%)');
+    // 交易紀錄不可編輯：明細只有刪除
+    expect(within(dlg).queryByRole('button', { name: /編輯/ })).toBeNull();
     fireEvent.click(within(dlg).getByRole('button', { name: '刪除這筆紀錄' }));
     const confirm = open.mock.calls[0]![0] as Extract<Pending, { kind: 'confirm' }>;
     expect(confirm.kind).toBe('confirm');

@@ -114,7 +114,7 @@ test.describe('桌機 1440×900', () => {
     await expect(page.locator('.wb-eyebrow')).toHaveText('資金 › 負債 · 總餘額');
     await expect(page.locator('.wb-big')).toHaveText('38,957');
     const due = page.locator('.wb-kpi').nth(0);
-    await expect(due.locator('.lb-warn')).toHaveText('28,457');
+    await expect(due.locator('.v.warn')).toHaveText('28,457');
     await expect(due.locator('.c')).toHaveText('13 天內到期');
     await expect(page.locator('.wb-kpi').nth(1)).toContainText('2.1%佔總資產');
 
@@ -132,7 +132,7 @@ test.describe('桌機 1440×900', () => {
     // 提醒是琥珀、不是漲跌色；徽章也是
     const colors = await page.evaluate(() => {
       const c = (sel: string) => getComputedStyle(document.querySelector(sel)!).color;
-      return { due: c('.lb-row .due.warn'), kpi: c('.lb-warn'), badge: c('.lb-kind.warn') };
+      return { due: c('.lb-row .due.warn'), kpi: c('.wb-kpi .v.warn'), badge: c('.lb-kind.warn') };
     });
     expect(colors).toEqual({ due: 'rgb(161, 92, 0)', kpi: 'rgb(161, 92, 0)', badge: 'rgb(161, 92, 0)' });
     expect(await page.locator('main .up, main .down').count()).toBe(0);
@@ -300,7 +300,7 @@ test.describe('桌機 1440×900', () => {
     await expect(loan.locator('.due')).toHaveText('09/10 · 逾期');
     await expect(loan.locator('.due')).toHaveClass(/warn/);
     // 兩筆都在提醒：KPI 合計，登記還款不預設帶哪一筆
-    await expect(page.locator('.lb-warn')).toHaveText('29,957');
+    await expect(page.locator('.wb-kpi .v.warn')).toHaveText('29,957');
     await loan.click();
     await expect(page.locator('.lb-open')).toContainText('09/10 未繳 · 應繳 1,500');
     await shoot(page, 'liabilities-desktop-pending');

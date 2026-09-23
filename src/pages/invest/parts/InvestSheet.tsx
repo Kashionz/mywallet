@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { useBrokerLabel } from '../../../brokers';
+import CloseNow from '../../../components/CloseNow';
 import Modal from '../../../components/Modal';
 import { Field } from '../../../components/form';
 import { UnitAmount } from '../../../components/modals/parts';
@@ -14,6 +15,7 @@ import {
   receivedRow,
   type DividendRow,
 } from '../../../selectors/dividends';
+import { isoYear } from '../../../selectors/dates';
 import { trendOf } from '../../../selectors/holdings';
 import {
   signedAmount,
@@ -31,6 +33,7 @@ import type {
   Trade,
   TradesResponse,
 } from '../../../types';
+import { askVia } from '../../pageActions';
 import type { Pending } from '../../types';
 import { deleteDividend, deleteTrade, discardReward } from '../actions';
 import { FactList } from './Facts';
@@ -67,18 +70,6 @@ export default function InvestSheet(props: Props) {
       return <RebalanceSimSheet {...props} />;
   }
 }
-
-function CloseNow({ close }: { close: () => void }) {
-  useEffect(() => {
-    close();
-  }, [close]);
-  return null;
-}
-
-const askVia =
-  (open: Props['open']) =>
-  (title: string, body: string, run: () => Promise<void>) =>
-    open({ kind: 'confirm', title, body, run });
 
 /* ---------- 交易明細 ---------- */
 
@@ -227,7 +218,7 @@ function DividendDetailSheet({
 function TradeStatsSheet({ close, trades }: Props) {
   const data = trades.data;
   const s = data?.summary;
-  const current = String(new Date().getFullYear());
+  const current = isoYear(new Date());
   const all = data?.trades ?? [];
   const years = tradeYears(all, current);
 

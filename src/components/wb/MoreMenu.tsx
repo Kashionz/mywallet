@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import * as Menu from 'radix-ui/dropdown-menu';
 
 export interface MoreItem {
@@ -21,6 +22,11 @@ interface Props {
    * 入口這件事）。
    */
   mobile?: boolean;
+  /**
+   * 換掉「⋯」觸發鈕（整顆 `<button>`，會被 `asChild` 接上開關）。固定收支的
+   * 「新增規則」主鈕就是這樣：一顆鈕、按下去先選收入或支出。
+   */
+  trigger?: ReactElement;
 }
 
 /**
@@ -32,18 +38,21 @@ export default function MoreMenu({
   label = '更多動作',
   triggerClassName = 'pill icon',
   mobile = false,
+  trigger,
 }: Props) {
   if (items.length === 0) return null;
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger asChild>
-        <button type="button" className={triggerClassName} aria-label={label} title={label}>
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <circle cx="5.5" cy="12" r="1.6" />
-            <circle cx="12" cy="12" r="1.6" />
-            <circle cx="18.5" cy="12" r="1.6" />
-          </svg>
-        </button>
+        {trigger ?? (
+          <button type="button" className={triggerClassName} aria-label={label} title={label}>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5.5" cy="12" r="1.6" />
+              <circle cx="12" cy="12" r="1.6" />
+              <circle cx="18.5" cy="12" r="1.6" />
+            </svg>
+          </button>
+        )}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content className={mobile ? 'wb-menu mobile' : 'wb-menu'} align="end" sideOffset={6}>

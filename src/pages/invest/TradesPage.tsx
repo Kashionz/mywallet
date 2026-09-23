@@ -7,12 +7,12 @@ import Segmented from '../../components/wb/Segmented';
 import WbHero from '../../components/wb/WbHero';
 import { isEtfSymbol, money, pctParen, signed } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
+import { useYearPicker } from '../../hooks/useYearPicker';
 import { mmdd } from '../../selectors/dates';
 import { trendOf } from '../../selectors/holdings';
 import {
   TRADE_FILTERS,
   filterTrades,
-  shownYear,
   signedAmount,
   summarizeTrades,
   tradeFacts,
@@ -33,8 +33,6 @@ interface Props extends PageProps {
   trades: Ledger<TradesResponse>;
 }
 
-const thisYear = () => String(new Date().getFullYear());
-
 /**
  * 投資 › 交易紀錄（桌機）。hero 是**這一年**的筆數、手續費、已實現；表格可篩
  * 買／賣。每一列點一下就地展開（實付／實收、交易稅、已實現與成本價、連動帳戶、
@@ -43,13 +41,10 @@ const thisYear = () => String(new Date().getFullYear());
 export default function TradesPage({ canEdit, open, ask, handleConflict, snap, trades }: Props) {
   const brokerLabel = useBrokerLabel();
   const [filter, setFilter] = useState<TradeFilter>('all');
-  const current = thisYear();
-  const [picked, setYear] = useState(current);
+  const all = trades.data?.trades ?? [];
+  const { current, years, year, setYear } = useYearPicker((c) => tradeYears(all, c));
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
 
-  const all = trades.data?.trades ?? [];
-  const years = tradeYears(all, current);
-  const year = shownYear(years, picked, current);
   const inYear = tradesInYear(all, year);
   const sum = summarizeTrades(inYear);
   const rows = filterTrades(inYear, filter);

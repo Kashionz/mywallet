@@ -188,6 +188,18 @@ describe('收支 › 固定收支（桌機）', () => {
     expect(screen.getByText('讀取中…')).toBeInTheDocument();
   });
 
+  it('一條規則都沒有：一列說明（能改時帶新增的入口），不是空的表格', () => {
+    const incomes: IncomesResponse = { ...designData.incomes!, rules: [], occurrences: [], due: [] };
+    const recurringExpenses: RecurringExpensesResponse = { ...designData.recurringExpenses!, rules: [], occurrences: [], due: [] };
+    const snap = { ...designData.snapshot, liabilities: [] };
+    setup({ snap, ledgers: designLedgers({ incomes, recurringExpenses }) });
+    expect(ruleRows()).toHaveLength(0);
+    expect(screen.getByText('還沒有固定收支。按右上「新增規則」建立每月的薪資、房租、訂閱。')).toBeInTheDocument();
+    cleanup();
+    setup({ snap, canEdit: false, ledgers: designLedgers({ incomes, recurringExpenses }) });
+    expect(screen.getByText('還沒有固定收支。')).toBeInTheDocument();
+  });
+
   it('規則讀不到：說讀取失敗，錯誤在卡片上方', () => {
     const ledgers = designLedgers({ incomes: null });
     ledgers.incomes.error = '讀不到固定收入';

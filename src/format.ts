@@ -87,12 +87,6 @@ export const pctParen = (n: number | null | undefined): string => {
   return `(${pct(n)})`;
 };
 
-/** 台股習慣：漲紅、跌綠 */
-export const trendClass = (n: number | null | undefined): string => {
-  if (n === null || n === undefined || Number.isNaN(n) || Math.abs(n) < 1e-9) return 'flat';
-  return n > 0 ? 'up' : 'down';
-};
-
 /**
  * 股數顯示：只有剛好整千（整數張）才寫「N 張」，其餘一律寫總股數。
  *
@@ -104,15 +98,6 @@ export const sheetLabel = (shares: number): string => {
   if (n >= 1000 && n % 1000 === 0) return `${n / 1000} 張`;
   return `${n.toLocaleString('zh-TW')} 股`;
 };
-
-/**
- * 顯示用報價單位：現在一律「1 外幣」。
- * 保留 export，避免舊 HMR／快取仍呼叫 `fxQuoteUnit` 時炸掉。
- */
-export const fxQuoteUnit = (_currency?: string): number => 1;
-
-/** 與 rate 相同（不再 ×100）；保留給舊呼叫端。 */
-export const fxRateQuoted = (_currency: string, ratePerUnit: number): number => ratePerUnit;
 
 /**
  * 市價／成交匯率顯示：**只回數字**，意義一律「1 外幣 = x 台幣」。
@@ -128,19 +113,6 @@ export const formatFxRateToTwd = (
   }
   if (String(currency || '').toUpperCase() === 'TWD') return '—';
   return ratePerUnit.toFixed(3);
-};
-
-/** 說明句仍可寫完整；數字與 formatFxRateToTwd 相同 */
-export const formatFxRateToTwdLabel = (
-  currency: string,
-  ratePerUnit: number | null | undefined,
-): string => {
-  if (ratePerUnit === null || ratePerUnit === undefined || Number.isNaN(ratePerUnit)) {
-    return '—';
-  }
-  const ccy = String(currency || '').toUpperCase() || '???';
-  if (ccy === 'TWD') return '1 TWD = 1 TWD';
-  return `1 ${ccy} = ${formatFxRateToTwd(ccy, ratePerUnit)} TWD`;
 };
 
 /**

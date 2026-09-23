@@ -79,7 +79,7 @@ describe('資金 › 負債（桌機）', () => {
   it('hero：總餘額、13 天內到期（提醒色）、佔總資產', () => {
     const { container } = render(<LiabilitiesPage {...props()} />);
     expect(screen.getByText('資金 › 負債 · 總餘額')).toBeInTheDocument();
-    const due = container.querySelector('.wb-kpi .lb-warn')!;
+    const due = container.querySelector('.wb-kpi .v.warn')!;
     expect(due).toHaveTextContent('28,457');
     expect(screen.getByText('13 天內到期')).toBeInTheDocument();
     expect(screen.getByText('2.1%')).toBeInTheDocument();

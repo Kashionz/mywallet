@@ -7,7 +7,7 @@ import {
   type ChartBox,
   type TrendSeries,
 } from '../../selectors/history';
-import { plTone } from '../../selectors/overview';
+import { toneClass, trendOf } from '../../selectors/holdings';
 import RangeTabs from './parts/RangeTabs';
 import type { TrendState } from './useTrend';
 
@@ -45,11 +45,6 @@ interface Props {
   variant: Variant;
   trend: TrendState;
 }
-
-const toneClass = (n: number | null | undefined) => {
-  const t = plTone(n);
-  return t === 'flat' ? '' : t;
-};
 
 export default function TrendChart({ variant, trend }: Props) {
   const { series, range, setRange, error } = trend;
@@ -130,7 +125,7 @@ export default function TrendChart({ variant, trend }: Props) {
           <span className="wb-card-title">淨值走勢</span>
           {variant === 'full' && series && series.delta !== null && (
             <span
-              className={`ov-trend-delta num ${toneClass(series.delta)}`}
+              className={`ov-trend-delta num${toneClass(trendOf(series.delta))}`}
               title={series.basis === 'total' ? '區間第一天還沒有淨資產紀錄，以總資產計算變化' : undefined}
             >
               {signed(series.delta)}
@@ -221,7 +216,7 @@ export default function TrendChart({ variant, trend }: Props) {
             {point.unrealized !== null && (
               <div className="r">
                 <span>未實現</span>
-                <b className={`num ${toneClass(point.unrealized)}`}>{signed(point.unrealized)}</b>
+                <b className={`num${toneClass(trendOf(point.unrealized))}`}>{signed(point.unrealized)}</b>
               </div>
             )}
             {/* 負債是中性資訊，不套漲跌色；那天沒有負債欄位就整行不出現（不寫 0） */}
@@ -300,7 +295,7 @@ function Stats({ series }: { series: TrendSeries }) {
     <span className="ov-stats" title={`區間內 ${s.days} 筆紀錄；以${series.basis === 'net' ? '淨資產' : '總資產'}計`}>
       最高 <span className="num">{money(s.max)}</span>
       {' · '}最低 <span className="num">{money(s.min)}</span>
-      {' · '}最大回撤 <span className={`num ${toneClass(s.maxDrawdownPct)}`}>{pct(s.maxDrawdownPct)}</span>
+      {' · '}最大回撤 <span className={`num${toneClass(trendOf(s.maxDrawdownPct))}`}>{pct(s.maxDrawdownPct)}</span>
     </span>
   );
 }

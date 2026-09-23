@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { hasOtherYears, shownYear, stepYear, yearsWithData } from '../dates';
 import {
   filterTrades,
-  hasOtherYears,
   realizedPctOf,
-  shownYear,
   signedAmount,
-  stepYear,
   summarizeTrades,
   tradeFacts,
   tradePrice,
   tradeYears,
   tradesInYear,
-  yearsWithData,
 } from '../trades';
 import { isEtfSymbol, stockPrice } from '../../format';
 import type { Trade } from '../../types';

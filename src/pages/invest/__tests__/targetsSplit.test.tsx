@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import TargetsSplit, { goalText, TargetBar, targetHint } from '../../../components/wb/TargetsSplit';
+import TargetsSplit, { goalText, TargetBar } from '../../../components/wb/TargetsSplit';
 import type { Rebalance } from '../../../types';
 
 afterEach(cleanup);
@@ -29,7 +29,7 @@ describe('TargetsSplit（投資 › 目標配置的調整）', () => {
   it('建議句子：偏離與金額加粗、金額等寬；字串版不變', () => {
     const { container } = render(<TargetsSplit rebalance={rebalance()} title="類別配置" />);
     const hint = container.querySelector('.tg-hint')!;
-    expect(hint).toHaveTextContent(targetHint(rebalance()));
+    expect(hint.textContent).toBe('台股超配 3.6pp。賣出約 68,680 台股轉入現金即可回到 70 / 30。');
     const bold = [...hint.querySelectorAll('b')].map((b) => [b.textContent, b.className]);
     expect(bold).toEqual([
       ['3.6pp', ''],

@@ -46,7 +46,6 @@ export interface DueSlot {
 }
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
-const pad = (n: number): string => String(n).padStart(2, '0');
 
 const lastDayOf = (y: number, m: number): number => new Date(y, m, 0).getDate();
 
@@ -55,7 +54,7 @@ export function periodDueDate(period: string, dayOfMonth: number): string {
   const y = Number(period.slice(0, 4));
   const m = Number(period.slice(5, 7));
   const day = Math.min(Math.max(1, Math.trunc(dayOfMonth) || 1), lastDayOf(y, m));
-  return `${y}-${pad(m)}-${pad(day)}`;
+  return isoDate(new Date(y, m - 1, day));
 }
 
 const asIso = (today: string | Date): string => (typeof today === 'string' ? today.slice(0, 10) : isoDate(today));

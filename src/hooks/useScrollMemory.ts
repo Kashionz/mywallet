@@ -12,8 +12,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
  * `scrollTop` 夾回新的可捲範圍（短頁面＝ 0），那時候再讀永遠讀到 0。所以捲動
  * 位置是用 scroll 事件持續記的，換頁的那個 effect 只負責放回去。
  *
- * 只活在這次使用中（不進 localStorage）—— 跟 `donutMode` 同一個取捨：重開 App
- * 從頭開始是對的。
+ * 只活在這次使用中（不進 localStorage）—— 跟持股排序（`holdSort`）同一個取捨：
+ * 重開 App 從頭開始是對的。
  *
  * 回傳的是 **callback ref**，不是 `useRef` 的物件 —— 跟 `useSheetViewport` 同一
  * 個理由的另一種版本。`.m-content` 只存在於手機殼層，轉一次向（越過 720px 再轉

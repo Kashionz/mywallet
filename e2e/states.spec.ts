@@ -605,3 +605,19 @@ test.describe('ARIA 表格結構', () => {
     expect(await tableProblems(page)).toEqual([]);
   });
 });
+
+test.describe('瀏覽器版：還沒登入／session 過期', () => {
+  // App 裡有個 hook 曾經放在 `if (needLogin) return <LoginScreen />` 後面：snapshot 回 401
+  // 的那一次重畫少跑一個 hook，React 丟「Rendered fewer hooks than expected」，整個畫面
+  // 變成錯誤邊界，登入畫面永遠出不來。
+  for (const [name, size] of [['桌機', DESKTOP], ['手機', MOBILE]] as const) {
+    test(`${name}：snapshot 回 401 → 登入畫面，不是錯誤邊界`, async ({ page }) => {
+      await start(page, 'overview/all', size, {
+        overrides: { 'GET /api/snapshot': (route) => fulfillJson(route, { detail: '尚未登入' }, 401) },
+      });
+      await expect(page.getByRole('heading', { name: 'MyWallet' })).toBeVisible();
+      await expect(page.getByText('用 Google 帳號登入以查看資產配置。')).toBeVisible();
+      await expect(page.getByText('畫面出錯了')).toHaveCount(0);
+    });
+  }
+});

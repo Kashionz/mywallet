@@ -11,14 +11,37 @@ import type { PageProps } from './types';
 
 type Ctx = Pick<PageProps, 'snap' | 'canEdit' | 'canBroker' | 'canRemoteSync' | 'open' | 'ask' | 'apply' | 'handleConflict'>;
 
-/** 同步庫存：本機直連、遠端請本機代查；那台電腦沒開機時不能按 */
-export function syncItem(ctx: Ctx): MoreItem | null {
+/**
+ * 用 `open` 開確認框，回傳 `PageProps['ask']` 的形狀（多一個選填的確認鈕文字，
+ * 省略 =「確定刪除」）。App 的 `ask`、ModalHost 裡的明細視窗（手上只有 `open`）、
+ * 收支的略過／停用都走這一個。
+ */
+export const askVia =
+  (open: PageProps['open']) =>
+  (title: string, body: string, run: () => Promise<void>, confirmLabel?: string): void =>
+    open({ kind: 'confirm', title, body, run, confirmLabel });
+
+/**
+ * 同步庫存的入口能不能用：本機直連券商；遠端（憑證不在這裡）只能「請」那台電腦
+ * 去查，那台沒開機時送出去也沒人領，所以不能按。兩者都不行 = null（不顯示入口）。
+ * 桌機持股 hero 的按鈕與各處 ⋯ 的「同步庫存」共用這一份判斷。
+ */
+export function syncState(
+  ctx: Pick<Ctx, 'snap' | 'canBroker' | 'canRemoteSync'>,
+): { remote: boolean; disabled: boolean } | null {
   if (!ctx.canBroker && !ctx.canRemoteSync) return null;
   const remote = !ctx.canBroker;
+  return { remote, disabled: remote && ctx.snap?.freshness?.agent === 'offline' };
+}
+
+/** 同步庫存（⋯ 選單的那一項） */
+export function syncItem(ctx: Ctx): MoreItem | null {
+  const state = syncState(ctx);
+  if (!state) return null;
   return {
     key: 'sync',
-    label: remote ? '請本機同步庫存' : '同步庫存',
-    disabled: remote && ctx.snap?.freshness?.agent === 'offline',
+    label: state.remote ? '請本機同步庫存' : '同步庫存',
+    disabled: state.disabled,
     onSelect: () => ctx.open({ kind: 'sync' }),
   };
 }

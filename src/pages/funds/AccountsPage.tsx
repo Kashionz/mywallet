@@ -63,7 +63,7 @@ export default function AccountsPage(props: Props) {
   const bounds = monthBounds(events, flow.month);
   // 換了帳戶（範圍變了）或還在讀：選的月不在範圍內就先看本月，選擇本身留著
   const shown = month && month >= bounds.min && month <= bounds.max ? month : flow.month;
-  const label = (ym: string) => monthLabel(ym, ym.slice(0, 4) !== flow.month.slice(0, 4));
+  const label = (ym: string) => monthLabel(ym, flow.month);
   const inMonth = events.filter((e) => e.date.startsWith(shown));
   const summary = monthSummary(events, shown);
   const thisMonth = monthSummary(events, flow.month);

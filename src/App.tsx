@@ -21,6 +21,7 @@ import { trendSeries } from './selectors/history';
 import { DEFAULT_HOLD_SORT, nextSort, type HoldSort, type HoldSortKey } from './selectors/holdings';
 import { useBrokerInfo } from './brokers';
 import { GroupScreen, groupMenu } from './pages/routes';
+import { askVia } from './pages/pageActions';
 import NoticeToast from './components/shell/NoticeToast';
 import Rail, { type ConnState } from './components/shell/Rail';
 import SubNav from './components/shell/SubNav';
@@ -157,17 +158,12 @@ export default function App() {
     rewards,
   };
 
-  // 圓環的三種檢視。**留在這裡而不是 OverviewPage** —— 放進去的話切到別頁再
-  // 回來就會跳回「類別」，而使用者剛剛才選了「券商」。它沒有存進 localStorage
-  // （那是刻意的，重開 App 回到預設就好），但同一次使用中要記得住。
-  const [donutMode, setDonutMode] = useState<'class' | 'holding' | 'broker'>('class');
-
   // 資金群組選中的帳戶（第二層側欄與「帳戶」子分頁共用）。存 id 不存索引 ——
   // 帳戶會被新增刪除。null = 第一個。
   const [cashId, setCashId] = useState<string | null>(null);
 
   // 持股表的排序。總覽／投資的持股表與手機共用一份，切子分頁不重置
-  // （跟圓環檢視一樣不存 localStorage，重開 App 回預設的市值降序）。
+  // （刻意不存 localStorage，重開 App 回預設的市值降序）。
   const [holdSort, setHoldSort] = useState<HoldSort>(DEFAULT_HOLD_SORT);
   const onHoldSort = (key: HoldSortKey) => setHoldSort((cur) => nextSort(cur, key));
   const brokerInfo = useBrokerInfo();
@@ -339,8 +335,7 @@ export default function App() {
   }
   const connTitle = conn?.message ? `${connLabel} · ${conn.message}` : connLabel;
 
-  const ask = (title: string, body: string, run: () => Promise<void>) =>
-    setModal({ kind: 'confirm', title, body, run });
+  const ask = askVia(setModal);
 
   // 每一頁都要的那一包。加新子分頁時只要接這個介面就好。
   const pageProps: PageProps = {
@@ -354,6 +349,12 @@ export default function App() {
     handleConflict,
     goto,
   };
+
+  // 換子頁時把捲動位置換成那一頁自己的（同一個容器裝不同的內容）。
+  // **要在下面的 early return 之前**：hook 放在它後面的話，session 過期（401）
+  // 那一次重畫少跑一個 hook，React 直接丟「Rendered fewer hooks than expected」，
+  // 整個畫面變成錯誤邊界，登入畫面出不來。
+  const mobileScroll = useScrollMemory<HTMLElement>(`${shown.group}/${shown.sub}`);
 
   if (needLogin) return <LoginScreen />;
 
@@ -481,12 +482,9 @@ export default function App() {
     onHoldSort,
     cashId: selectedCashId,
     onCashId: setCashId,
-    donutMode,
-    onDonutMode: setDonutMode,
     reloadSnapshot: pull,
     onError: setError,
     notify,
-    openSettings,
   };
 
   const page = (
@@ -523,8 +521,6 @@ export default function App() {
     />
   );
 
-  // 換子頁時把捲動位置換成那一頁自己的（同一個容器裝不同的內容）
-  const mobileScroll = useScrollMemory<HTMLElement>(`${shown.group}/${shown.sub}`);
   // 固定收支沒有月份（看的是規則與本期），hero 回到本月
   const mobileHeroData = mobileHero(shown.group, snap, now, {
     trend90,

@@ -4,8 +4,8 @@ import { money, pct, ratioPct, signed } from '../../format';
 import { monthFlow } from '../../selectors/cashflow';
 import { isoMonth } from '../../selectors/dates';
 import { rangeDef } from '../../selectors/history';
-import { holdingViews, sortHoldings, trendOf } from '../../selectors/holdings';
-import { accountBars, plTone, structureSplit, todayRows, type OvTone, type TodayRow } from '../../selectors/overview';
+import { holdingViews, sortHoldings, toneClass, trendOf } from '../../selectors/holdings';
+import { accountBars, structureSplit, todayRows, type TodayRow } from '../../selectors/overview';
 import { setFlowMonth } from '../../state/flowMonth';
 import { dueLiabilities, openRepayment } from '../overview/actions';
 import StructureBar from '../overview/parts/StructureBar';
@@ -14,8 +14,6 @@ import { useTrend } from '../overview/useTrend';
 import type { ScreenProps } from '../types';
 
 const AiInsightsPanel = lazy(() => import('../../components/AiInsightsPanel'));
-
-const toneClass = (t: OvTone) => (t === 'flat' ? '' : ` ${t}`);
 
 /** 手機 總覽：今天／結構／走勢／AI（殼層的 hero 與子頁 segmented 在 App） */
 export default function MobileOverview(props: ScreenProps) {
@@ -227,11 +225,11 @@ function Trend(props: ScreenProps) {
           <span className="k">
             {name}變化{basisNote}
           </span>
-          <span className={`v num${toneClass(plTone(s?.delta))}`}>{s ? signed(s.delta) : '—'}</span>
+          <span className={`v num${toneClass(trendOf(s?.delta))}`}>{s ? signed(s.delta) : '—'}</span>
         </div>
         <div className="ov-trow static">
           <span className="k">報酬率</span>
-          <span className={`v num${toneClass(plTone(s?.pct))}`}>{s ? pct(s.pct) : '—'}</span>
+          <span className={`v num${toneClass(trendOf(s?.pct))}`}>{s ? pct(s.pct) : '—'}</span>
         </div>
         {/* 手機沒有 hover，`title` 等於沒寫 —— 這句話直接畫出來 */}
         <div className="ov-trow static">

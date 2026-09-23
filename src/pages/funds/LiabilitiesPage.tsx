@@ -74,7 +74,9 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
         kpis={[
           {
             key: 'due',
-            value: <span className={kpi.count > 0 ? 'lb-warn' : undefined}>{money(kpi.amount)}</span>,
+            value: money(kpi.amount),
+            // 有東西要繳時用提醒色（負債不套漲跌色）
+            tone: kpi.count > 0 ? 'warn' : undefined,
             caption: kpi.caption,
             title: `本期還沒繳、或 ${UPCOMING_WARN_DAYS} 天內就要繳的負債，這一期合計（信用卡算未償餘額、貸款算月付金）。只是提醒，不會自動扣款。`,
           },

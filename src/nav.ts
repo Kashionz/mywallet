@@ -111,9 +111,6 @@ export const subsFor = (group: Group, mobile: boolean): readonly SubDef[] =>
 
 export const firstSub = (group: Group, mobile: boolean): SubId => subsFor(group, mobile)[0]!.id;
 
-export const groupLabel = (group: Group): string =>
-  GROUPS.find((g) => g.id === group)?.label ?? '';
-
 export const isGroup = (value: unknown): value is Group =>
   GROUPS.some((g) => g.id === value);
 

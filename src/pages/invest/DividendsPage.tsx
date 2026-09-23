@@ -5,9 +5,9 @@ import Badge from '../../components/wb/Badge';
 import WbHero from '../../components/wb/WbHero';
 import { money } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
+import { useYearPicker } from '../../hooks/useYearPicker';
 import { mmdd } from '../../selectors/dates';
 import { dividendFacts, dividendView, dividendYears, perShareText } from '../../selectors/dividends';
-import { shownYear } from '../../selectors/trades';
 import type { DividendRewardsResponse, DividendsResponse } from '../../types';
 import { deleteDividend, discardReward } from './actions';
 import { FactStrip } from './parts/Facts';
@@ -20,20 +20,15 @@ interface Props extends PageProps {
   rewards: Ledger<DividendRewardsResponse>;
 }
 
-const thisYear = () => String(new Date().getFullYear());
-
 /**
  * 投資 › 股息（桌機）：待領（佇列）與這一年已入帳的合成一張表。
  * 待領：列尾「領取」選入帳帳戶、「丟棄」只從佇列移除。已領：刪除紀錄不還原
  * 現金與累計已領股利。點一列展開入帳帳戶／登記日／備註。
  */
 export default function DividendsPage({ canEdit, open, ask, dividends, rewards }: Props) {
-  const current = thisYear();
-  const [picked, setYear] = useState(current);
+  const { current, years, year, setYear } = useYearPicker((c) => dividendYears(dividends.data?.dividends ?? [], c));
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
 
-  const years = dividendYears(dividends.data?.dividends ?? [], current);
-  const year = shownYear(years, picked, current);
   const view = dividendView(dividends.data?.dividends ?? null, rewards.data?.rewards ?? null, year, current);
   const loading = (!dividends.data && !dividends.error) || (!rewards.data && !rewards.error);
   // 表格欄數：6 欄 ＋ 能改資料時列尾的操作欄（空白列的 colspan 用）
@@ -68,7 +63,9 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
             ? [
                 {
                   key: 'pending',
-                  value: view.pending === null ? '—' : <span className="iv-warn">{money(view.pending)}</span>,
+                  value: view.pending === null ? '—' : money(view.pending),
+                  // 待領不是漲跌，用提醒色
+                  tone: view.pending === null ? undefined : ('warn' as const),
                   caption: (
                     <>
                       待領 · <span className="num">{view.pendingCount ?? '—'}</span> 筆

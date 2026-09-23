@@ -5,6 +5,8 @@ import {
   nextSort,
   sortHoldings,
   sparkPath,
+  toneClass,
+  trendOf,
   type HoldSort,
 } from '../holdings';
 import { avgPrice, ratioPct, stockPrice } from '../../format';
@@ -33,6 +35,27 @@ const rows: StockRow[] = RAW.map(([symbol, shares, marketValue, unrealized, dayP
 }) as unknown as StockRow);
 
 const codes = (sort: HoldSort) => sortHoldings(rows, sort).map((r) => r.symbol);
+
+describe('trendOf', () => {
+  it('正 up、負 down、0／缺值 flat', () => {
+    expect([trendOf(5), trendOf(-1), trendOf(0), trendOf(null), trendOf(undefined), trendOf(Number.NaN)]).toEqual([
+      'up',
+      'down',
+      'flat',
+      'flat',
+      'flat',
+      'flat',
+    ]);
+    // className 的尾巴：flat 與沒有 tone 不加；warn 照加（不是漲跌，但同一條路徑）
+    expect([toneClass('up'), toneClass('down'), toneClass('warn'), toneClass('flat'), toneClass(undefined)]).toEqual([
+      ' up',
+      ' down',
+      ' warn',
+      '',
+      '',
+    ]);
+  });
+});
 
 describe('持股排序狀態機', () => {
   it('預設市值降冪', () => {

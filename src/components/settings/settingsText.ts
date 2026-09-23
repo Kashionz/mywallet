@@ -11,9 +11,6 @@ export const PROVIDERS: readonly { code: ProviderName; name: string }[] = [
   { code: 'fubon', name: '富邦新一代' },
 ];
 
-export const providerName = (code: ProviderName): string =>
-  PROVIDERS.find((p) => p.code === code)?.name ?? code;
-
 /** 行情來源三種模式（`POST /api/provider`） */
 export const MODES: readonly { value: ProviderMode; label: string; hint: string }[] = [
   { value: 'auto', label: '自動', hint: '永豐優先，取不到價自動改用富邦' },

@@ -76,14 +76,7 @@ function hintParts(r: Rebalance): HintPart[] {
     : ['現金超配 ', { b: pp }, '。以約 ', amt, ` 現金買進台股即可回到 ${goal}。`];
 }
 
-/** 一句話的建議（左卡底部的提示塊） */
-export function targetHint(r: Rebalance): string {
-  return hintParts(r)
-    .map((p) => (typeof p === 'string' ? p : p.b))
-    .join('');
-}
-
-/** 同一句話，偏離與金額加粗（設計稿的寫法） */
+/** 一句話的建議（左卡底部的提示塊）：偏離與金額加粗（設計稿的寫法） */
 function TargetHint({ rebalance }: { rebalance: Rebalance }) {
   return (
     <div className="tg-hint">
