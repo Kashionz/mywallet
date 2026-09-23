@@ -48,7 +48,7 @@ const status = (over: Partial<StatusResponse['settings']> = {}): StatusResponse 
   ...connection,
   settings: {
     refreshSeconds: 1800,
-    fubon: { hasCredentials: false, accountId: 'A123', certPath: 'C:/cert', resolvedCertPath: 'C:/cert/a.pfx', autoLogin: false },
+    fubon: { hasCredentials: false, accountIdMasked: 'A1******23', certPathMasked: 'C:/c**t', resolvedCertPathMasked: 'C:/c**t/a.pfx', autoLogin: false },
     sinopac: { hasCredentials: true, apiKeyMasked: 'Fk3P…q9Zw', simulation: false, autoLogin: true },
     ...over,
   },
@@ -212,7 +212,9 @@ describe('設定：鑽入頁', () => {
     await user.type(screen.getByLabelText('Secret Key'), 'SECRET-1');
     // 切去富邦再切回來：草稿還在
     await user.click(screen.getByRole('tab', { name: /富邦新一代/ }));
-    expect(screen.getByLabelText('身分證字號 / 登入 ID')).toHaveValue('A123');
+    // 帳號只拿得到遮罩值：不預填，遮罩值當 placeholder（留空送出就沿用已存的）
+    expect(screen.getByLabelText('身分證字號 / 登入 ID')).toHaveValue('');
+    expect(screen.getByLabelText('身分證字號 / 登入 ID')).toHaveAttribute('placeholder', 'A1******23');
     await user.click(screen.getByRole('tab', { name: /永豐金 Shioaji/ }));
     expect(screen.getByLabelText('API Key')).toHaveValue('KEY-1');
     await user.click(screen.getByRole('checkbox', { name: '使用模擬環境（simulation）' }));

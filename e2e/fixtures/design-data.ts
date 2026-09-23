@@ -799,9 +799,9 @@ const status: StatusResponse = {
     refreshSeconds: 1800,
     fubon: {
       hasCredentials: false,
-      accountId: '',
-      certPath: '',
-      resolvedCertPath: '',
+      accountIdMasked: '',
+      certPathMasked: '',
+      resolvedCertPathMasked: '',
       autoLogin: false,
     },
     sinopac: {

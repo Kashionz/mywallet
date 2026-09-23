@@ -19,6 +19,10 @@
 2. 測試代碼用假代碼 `VRFY`，不要用真實標的；
 3. 持股建立後用 try/finally 保證刪掉（記帳刪紀錄不還原持倉，中途掛掉會留殘）。
 
+**啟動權杖是開著的**（跟 Tauri 起的後端一樣），所有請求都帶 `X-MyWallet-Token`。
+門禁本身（沒帶權杖、外部 Origin、DNS rebinding、CORS preflight）也在這裡驗 ——
+那是 middleware，單元測試碰不到。
+
 用法（在 backend/ 底下）：
     python tools/verify_endpoints.py
 """
@@ -26,6 +30,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import sys
 import tempfile
 import threading
@@ -76,6 +81,10 @@ for _name in (
     if not p.exists():
         p.write_text("{}\n" if _name.endswith(".json") else "", encoding="utf-8")
 os.environ["MYWALLET_DATA_DIR"] = str(SANDBOX)
+# 跟 Tauri spawn 的後端一樣開著權杖。門禁每個請求都讀環境變數，設在這裡就生效，
+# 也蓋掉外面 shell 可能殘留的值。
+TOKEN = secrets.token_hex(16)
+os.environ["MYWALLET_API_TOKEN"] = TOKEN
 
 import settings  # noqa: E402
 
@@ -142,6 +151,7 @@ portfolio.save(
 import requests  # noqa: E402
 import uvicorn  # noqa: E402
 
+import local_guard  # noqa: E402
 import main  # noqa: E402
 import runtime  # noqa: E402
 
@@ -173,6 +183,7 @@ server = uvicorn.Server(
 )
 threading.Thread(target=server.run, daemon=True).start()
 
+# /api/health 不驗權杖，所以這裡用裸的 requests；其餘請求都走帶權杖的 HTTP。
 for _ in range(100):
     try:
         if requests.get(BASE + "/api/health", timeout=1).ok:
@@ -193,25 +204,89 @@ def check(label: str, cond: bool, extra: str = "") -> None:
         failures.append(f"{label}{(' — ' + extra) if extra else ''}")
 
 
-def get(path: str):
-    return requests.get(BASE + path, timeout=10)
+HTTP = requests.Session()
+HTTP.headers[local_guard.TOKEN_HEADER] = TOKEN
+
+
+def get(path: str, headers: dict[str, str] | None = None):
+    return HTTP.get(BASE + path, headers=headers, timeout=10)
 
 
 def post(path: str, body=None):
-    return requests.post(BASE + path, json=body if body is not None else {}, timeout=10)
+    return HTTP.post(BASE + path, json=body if body is not None else {}, timeout=10)
 
 
 def put(path: str, body):
-    return requests.put(BASE + path, json=body, timeout=10)
+    return HTTP.put(BASE + path, json=body, timeout=10)
 
 
 def delete(path: str, body=None):
-    return requests.delete(BASE + path, json=body, timeout=10)
+    return HTTP.delete(BASE + path, json=body, timeout=10)
+
+
+# ── 本機門禁（local_guard.py）─────────────────────────────────────────────
+# 先驗這段：門禁壞掉時後面每一項都會是 403，看這裡就知道是哪一道。
+TAURI = "http://tauri.localhost"
+check("GET /api/health 不需要權杖", requests.get(BASE + "/api/health", timeout=10).ok)
+check("沒帶權杖 → 403", requests.get(BASE + "/api/status", timeout=10).status_code == 403)
+check(
+    "權杖錯誤 → 403",
+    requests.get(
+        BASE + "/api/status", headers={local_guard.TOKEN_HEADER: "nope"}, timeout=10
+    ).status_code
+    == 403,
+)
+# 這條是整件事的起點：沒有 body 的 POST 是 simple request，瀏覽器不會先 preflight
+check(
+    "POST 富邦登入沒帶權杖 → 403",
+    requests.post(BASE + "/api/providers/fubon/login", timeout=10).status_code == 403,
+)
+check("外部網頁的 Origin → 403", get("/api/status", {"Origin": "https://evil.example"}).status_code == 403)
+check("<img> 類的跨站請求 → 403", get("/api/status", {"Sec-Fetch-Site": "cross-site"}).status_code == 403)
+check(
+    "DNS rebinding（Host 不是 loopback）→ 403",
+    get("/api/status", {"Host": f"evil.example:{PORT}", "Sec-Fetch-Site": "same-origin"}).status_code
+    == 403,
+)
+for _origin in local_guard.ALLOWED_ORIGINS:
+    _r = get("/api/status", {"Origin": _origin})
+    check(
+        f"Origin {_origin} 放行並回 CORS 標頭",
+        _r.ok and _r.headers.get("access-control-allow-origin") == _origin,
+        str(_r.status_code),
+    )
+_r = requests.get(BASE + "/api/status", headers={"Origin": TAURI}, timeout=10)
+check(
+    "403 也帶 CORS 標頭（前端讀得到 detail）",
+    _r.status_code == 403 and _r.headers.get("access-control-allow-origin") == TAURI,
+)
+_preflight = {
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": f"content-type,{local_guard.TOKEN_HEADER.lower()}",
+}
+check(
+    "App 的 preflight 允許權杖標頭",
+    requests.options(BASE + "/api/stocks", headers={"Origin": TAURI, **_preflight}, timeout=10).ok,
+)
+_r = requests.options(
+    BASE + "/api/stocks", headers={"Origin": "https://evil.example", **_preflight}, timeout=10
+)
+check(
+    "外部網頁的 preflight 被拒",
+    not _r.ok and "access-control-allow-origin" not in _r.headers,
+    str(_r.status_code),
+)
 
 
 # ── 唯讀 ────────────────────────────────────────────────────────────────
 check("GET /api/health", get("/api/health").json()["ok"])
-check("GET /api/status", "settings" in get("/api/status").json())
+_status = get("/api/status").json()
+check("GET /api/status", "settings" in _status)
+check(
+    "GET /api/status 不回富邦帳號與憑證路徑原值",
+    not {"accountId", "certPath", "resolvedCertPath"} & set(_status["settings"]["fubon"]),
+    str(sorted(_status["settings"]["fubon"])),
+)
 check("GET /api/brokers", len(get("/api/brokers").json()["suggestions"]) > 0)
 check("GET /api/holdings", get("/api/holdings").json()["version"] == 1)
 check("GET /api/history", get("/api/history").json()["count"] == 0)

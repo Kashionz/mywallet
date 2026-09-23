@@ -72,14 +72,6 @@ def rates() -> dict[str, Any]:
     return fx.get_rates(CFG.fallback_jpy_twd, CFG.fallback_usd_twd, CFG.fx_cache_minutes)
 
 
-def mask(value: str) -> str:
-    if not value:
-        return ""
-    if len(value) <= 8:
-        return value[:2] + "…"
-    return f"{value[:4]}…{value[-4:]}"
-
-
 # --------------------------------------------------------------------------
 # 雲端樂觀鎖 version
 # --------------------------------------------------------------------------

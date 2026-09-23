@@ -21,6 +21,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import jobs
+import local_guard
 import routers
 import runtime
 import settings
@@ -50,12 +51,15 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="MyWallet API", version="1.1.0", lifespan=lifespan)
+# 後加的包在外層。門禁要在 CORS 裡面：preflight 由 CORS 回，門禁回的 403
+# 也才會帶 CORS 標頭，前端讀得到 detail。為什麼需要門禁見 local_guard.py。
+app.add_middleware(local_guard.LocalGuard)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=list(local_guard.ALLOWED_ORIGINS),
     allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Content-Type", "Authorization", local_guard.TOKEN_HEADER],
 )
 
 routers.install(app)
@@ -74,6 +78,9 @@ if __name__ == "__main__":
         f"[mywallet] 後端啟動於 http://{cfg.host}:{cfg.port}"
         + ("（自動重載）" if reload else "")
     )
+    if not local_guard.expected_token():
+        # start-backend 模式：沒有 Tauri 發權杖，只剩來源檢查
+        print(f"[mywallet] 未設定 {local_guard.TOKEN_ENV}，不驗啟動權杖")
 
     uvicorn.run(
         "main:app" if reload else app,

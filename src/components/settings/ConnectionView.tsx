@@ -131,10 +131,11 @@ export default function ConnectionView({ status, mode, tab, onTab, onMode, creds
           {statusRows('fubon')}
           <div className="notice info st-notice">富邦僅作行情備援（永豐 snapshots 有每日上限）。庫存同步只走永豐。</div>
           <div className="st-grid-2">
-            <Field label="身分證字號 / 登入 ID">
+            <Field label="身分證字號 / 登入 ID" hint="留空則沿用已存的帳號">
               <TextInput
                 value={creds.accountId}
                 onChange={(e) => onCreds({ accountId: e.target.value })}
+                placeholder={status?.settings.fubon.accountIdMasked || '尚未設定'}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -148,10 +149,11 @@ export default function ConnectionView({ status, mode, tab, onTab, onMode, creds
                 autoComplete="off"
               />
             </Field>
-            <Field label="憑證位置" hint="資料夾或 .pfx 檔">
+            <Field label="憑證位置" hint="資料夾或 .pfx 檔；留空則沿用已存的位置">
               <TextInput
                 value={creds.certPath}
                 onChange={(e) => onCreds({ certPath: e.target.value })}
+                placeholder={status?.settings.fubon.certPathMasked || 'C:\\CAFubon\\<身分證字號>'}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -167,7 +169,7 @@ export default function ConnectionView({ status, mode, tab, onTab, onMode, creds
           </div>
           <List>
             <KvRow name="實際使用的憑證檔" mono>
-              {status?.settings.fubon.resolvedCertPath || '—'}
+              {status?.settings.fubon.resolvedCertPathMasked || '—'}
             </KvRow>
           </List>
         </TabPanel>

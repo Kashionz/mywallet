@@ -167,9 +167,9 @@ export const statusFixture: StatusResponse = {
     refreshSeconds: 30,
     fubon: {
       hasCredentials: false,
-      accountId: '',
-      certPath: '',
-      resolvedCertPath: '',
+      accountIdMasked: '',
+      certPathMasked: '',
+      resolvedCertPathMasked: '',
       autoLogin: false,
     },
     sinopac: {

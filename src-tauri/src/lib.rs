@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -22,6 +23,17 @@ struct BackendProcess(Mutex<Option<Child>>);
 
 /// 使用者是否真的要結束（而不是只把視窗收到系統匣）
 struct Quitting(Mutex<bool>);
+
+/// 本機後端的啟動權杖。
+///
+/// 後端綁 127.0.0.1 擋不住瀏覽器 —— 使用者開著的任何網頁都能對 8756 發請求，
+/// 例如拿已存的憑證去登入券商。每次 spawn 後端時產生一組隨機字串，用環境變數
+/// 交給後端、用 `backend_token` 指令交給前端；別的網頁拿不到它。
+/// 後端那一側見 backend/local_guard.py。iOS 不 spawn 後端，永遠是空字串。
+struct BackendToken(Mutex<String>);
+
+const TOKEN_ENV: &str = "MYWALLET_API_TOKEN";
+const TOKEN_FILE: &str = "backend.token";
 
 /// 前端用來取得 API 根。
 /// - 桌面：本機後端
@@ -49,6 +61,11 @@ fn app_mode() -> &'static str {
     {
         "local"
     }
+}
+
+#[tauri::command]
+fn backend_token(state: tauri::State<'_, BackendToken>) -> String {
+    state.0.lock().unwrap().clone()
 }
 
 #[cfg(desktop)]
@@ -300,17 +317,58 @@ fn locate_backend(app: &tauri::AppHandle) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.exists())
 }
 
-fn spawn_backend(app: &tauri::AppHandle) -> Option<Child> {
+/// 32 bytes 的 OS 亂數，轉成 hex。
+fn new_token() -> Option<String> {
+    let mut buf = [0u8; 32];
+    getrandom::fill(&mut buf).ok()?;
+    Some(buf.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// 權杖另寫一份到資料目錄，給「沿用現有後端」那條路用：上次沒關乾淨的後端
+/// 還佔著 8756 時，這次的殼要拿到**那個**後端的權杖，否則每個請求都是 403。
+///
+/// 檔案跟 config.ini（裡面有密碼）在同一個目錄 —— 讀得到它的程式本來就讀得到
+/// 更多。要防的是網頁，網頁讀不到檔案。
+fn write_token_file(path: &Path, token: &str) -> std::io::Result<()> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)?.write_all(token.as_bytes())
+}
+
+fn read_token_file(app: &tauri::AppHandle) -> String {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .and_then(|dir| std::fs::read_to_string(dir.join(TOKEN_FILE)).ok())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
+}
+
+/// 啟動後端，回傳行程與前端要帶的權杖（沒有權杖時是空字串）。
+fn spawn_backend(app: &tauri::AppHandle) -> (Option<Child>, String) {
     if port_in_use(BACKEND_PORT) {
         eprintln!("[mywallet] port {BACKEND_PORT} 已在使用中，沿用現有後端");
-        return None;
+        // 沿用上一次的殼寫下的權杖。讀不到（例如是 start-backend 手動起的）
+        // 就不帶 —— 那種後端本來就不驗權杖。
+        return (None, read_token_file(app));
     }
+
+    // 寧可不啟動也不要少一道防線：沒有權杖的後端對所有網頁敞開
+    let Some(token) = new_token() else {
+        eprintln!("[mywallet] 無法產生啟動權杖，不啟動後端");
+        return (None, String::new());
+    };
 
     let script = match locate_backend(app) {
         Some(p) => p,
         None => {
             eprintln!("[mywallet] 找不到 backend/main.py，請手動啟動後端");
-            return None;
+            return (None, String::new());
         }
     };
 
@@ -318,7 +376,7 @@ fn spawn_backend(app: &tauri::AppHandle) -> Option<Child> {
         Some(p) => p,
         None => {
             eprintln!("[mywallet] 系統找不到 Python，請先安裝 Python 3.10+");
-            return None;
+            return (None, String::new());
         }
     };
 
@@ -331,6 +389,7 @@ fn spawn_backend(app: &tauri::AppHandle) -> Option<Child> {
         .env("PYTHONIOENCODING", "utf-8")
         // 開發模式讓後端自己監看 .py 變更並重啟，改 Python 不必重建整個 App
         .env("MYWALLET_RELOAD", if cfg!(debug_assertions) { "1" } else { "0" })
+        .env(TOKEN_ENV, &token)
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
 
@@ -342,6 +401,9 @@ fn spawn_backend(app: &tauri::AppHandle) -> Option<Child> {
             } else {
                 println!("[mywallet] 資料目錄：{}", dir.display());
                 cmd.env("MYWALLET_DATA_DIR", &dir);
+                if let Err(e) = write_token_file(&dir.join(TOKEN_FILE), &token) {
+                    eprintln!("[mywallet] 無法寫入啟動權杖檔：{e}");
+                }
             }
         }
         Err(e) => eprintln!("[mywallet] 無法解析 app_data_dir：{e}"),
@@ -359,11 +421,11 @@ fn spawn_backend(app: &tauri::AppHandle) -> Option<Child> {
     match cmd.spawn() {
         Ok(child) => {
             println!("[mywallet] 後端已啟動：{} {}", python, script.display());
-            Some(child)
+            (Some(child), token)
         }
         Err(e) => {
             eprintln!("[mywallet] 後端啟動失敗：{e}");
-            None
+            (None, String::new())
         }
     }
 }
@@ -438,8 +500,10 @@ pub fn run() {
     builder
         .manage(BackendProcess(Mutex::new(None)))
         .manage(Quitting(Mutex::new(false)))
+        .manage(BackendToken(Mutex::new(String::new())))
         .invoke_handler(tauri::generate_handler![
             backend_base_url,
+            backend_token,
             app_mode,
             autostart_enabled,
             set_autostart
@@ -450,7 +514,8 @@ pub fn run() {
             // iOS 是雲端客戶端：不 spawn Python、不掛系統匣
             #[cfg(desktop)]
             {
-                let child = spawn_backend(&handle);
+                let (child, token) = spawn_backend(&handle);
+                *app.state::<BackendToken>().0.lock().unwrap() = token;
                 if let Some(c) = child {
                     let state = app.state::<BackendProcess>();
                     *state.0.lock().unwrap() = Some(c);

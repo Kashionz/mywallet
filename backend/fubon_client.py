@@ -11,6 +11,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+import redact
+
 CERT_SUFFIXES = (".pfx", ".p12", ".pem", ".cer", ".crt")
 
 
@@ -93,7 +95,8 @@ class FubonClient:
 
             resolved = resolve_cert_path(cert_path)
             if resolved and not Path(resolved).exists():
-                self._message = f"找不到憑證檔：{resolved}"
+                # 訊息會出現在 /api/status 與 snapshot；慣例路徑裡有身分證字號
+                self._message = f"找不到憑證檔：{redact.mask_path(resolved, account_id)}"
                 return False, self._message
 
             try:
