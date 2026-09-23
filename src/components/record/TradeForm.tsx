@@ -7,6 +7,7 @@ import { useBrokerLabel, useBrokerOptions } from '../../brokers';
 import { Chips, Disclosure, Field, FormSegmented, NumberInput, Select, SummaryBlock, TextInput } from '../form';
 import { FormError, PickField } from '../modals/parts';
 import { usePreview } from '../modals/usePreview';
+import { useIsMobile } from '../../hooks/useMediaQuery';
 import StockCombobox from './StockCombobox';
 import { groupDigits, localToday, num } from './recordUtils';
 
@@ -46,7 +47,11 @@ const MARKETS = [
 /**
  * 記一筆 › 交易（也是「編輯交易」的表單）。
  *
- * 設計稿的版面：買賣別｜日期 → 股票 → 股數／成交價／手續費 → 券商 → 預估總金額。
+ * 設計稿的版面（桌機）：買賣別｜日期 → 股票 → 股數／成交價／手續費 → 券商 → 預估總金額。
+ * 手機的底部彈出照設計稿收成：買賣別（整列）→ 股票 → 股數／成交價（兩欄）→ 券商
+ * → 預估總金額；日期與手續費／證交稅讓進「更多」—— 三欄的數字格在 354px 內每格
+ * 只剩 110px，而費用本來就寫在「預估總金額（含費 x）」那一行了。手填費用或改過
+ * 日期時「更多」會自己展開，摘要也講出來，不會有改了卻看不到的狀況。
  * 舊版 TradeModal 的每一個功能都還在，只是**只在用得到時出現**：
  * - 賣出多批的持股 → 股數那列下面出現「從哪些批次賣出」與「全部賣出」
  * - 賣出 → 證交稅成為第四格（同手續費：自動試算，可「修改」）
@@ -92,6 +97,9 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
   const taxInput = useRef<HTMLInputElement>(null);
   const brokerInput = useRef<HTMLInputElement>(null);
   const focusNext = useRef<'fee' | 'tax' | 'broker' | null>(null);
+  /** 手機（底部彈出）：日期與費用收進「更多」 */
+  const sheet = useIsMobile();
+  const [moreOpen, setMoreOpen] = useState(Boolean(preset?.cashId || editing?.cashId || editing?.note));
 
   const twdCash = useMemo(() => cash.filter((c) => (c.currency || 'TWD').toUpperCase() === 'TWD'), [cash]);
 
@@ -319,11 +327,21 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
     '填好股票、股數與成交價後試算'
   );
 
+  const backdated = date !== localToday();
   const moreSummary = [
+    // 收進「更多」的東西要在收合時講出來，尤其是已經被改掉的 —— 摘要是它們
+    // 唯一的存在證明（日期預設今天、費用預設試算，改過就不是預設值了）
+    ...(sheet ? [backdated ? date.replaceAll('-', '/') : '日期'] : []),
+    ...(sheet ? [feeManual || taxManual ? '費用（已改）' : '費用'] : []),
     cashRow ? `${sell ? '撥入' : '扣款'}：${cashRow.institution}` : '現金帳戶',
     '常用張數',
     note.trim() ? '備註（已填）' : '備註',
   ].join(' · ');
+
+  // 手填費用／回頭補記舊日期時自動展開，不要讓改過的值躲在收合區裡
+  useEffect(() => {
+    if (sheet && (feeManual || taxManual || backdated)) setMoreOpen(true);
+  }, [sheet, feeManual, taxManual, backdated]);
 
   // 還在打（有持股以它開頭）時不急著問名稱與市場
   const q = symbol.trim();
@@ -332,28 +350,131 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
   const focusStock = autoFocus && !preset?.symbol;
   const focusShares = autoFocus && Boolean(preset?.symbol) && !isEdit;
 
+  const sideField = (
+    <Field label="買賣別" kind="group">
+      <FormSegmented<Side>
+        options={[
+          { value: 'buy', label: '買進', tone: 'up' },
+          { value: 'sell', label: '賣出', tone: 'down' },
+        ]}
+        value={side}
+        disabled={isEdit}
+        onChange={(next) => {
+          setSide(next);
+          setAlloc({});
+          setErr(null);
+        }}
+      />
+    </Field>
+  );
+
+  const dateField = (
+    <Field label="日期">
+      <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
+    </Field>
+  );
+
+  const feeField = (
+    <Field
+      label="手續費"
+      aside={
+        feeManual ? (
+          <button
+            type="button"
+            className="fm-link"
+            aria-label="手續費改回自動試算"
+            onClick={() => {
+              setFeeManual(false);
+              setFeeText('');
+            }}
+          >
+            自動
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="fm-link"
+            aria-label="修改手續費"
+            onClick={() => {
+              focusNext.current = 'fee';
+              setFeeManual(true);
+            }}
+          >
+            修改
+          </button>
+        )
+      }
+    >
+      {feeManual ? (
+        <NumberInput
+          ref={feeInput}
+          value={feeText}
+          onChange={(e) => setFeeText(e.target.value)}
+          onBlur={() => setFeeText(groupDigits)}
+          placeholder={pv ? money(pv.fee) : '自動'}
+        />
+      ) : (
+        <NumberInput readOnly value={pv ? money(pv.fee) : ''} placeholder="自動" title="依股數與成交價由後端試算" />
+      )}
+    </Field>
+  );
+
+  const taxField = sell ? (
+    <Field
+      label="證交稅"
+      aside={
+        taxManual ? (
+          <button
+            type="button"
+            className="fm-link"
+            aria-label="證交稅改回自動試算"
+            onClick={() => {
+              setTaxManual(false);
+              setTaxText('');
+            }}
+          >
+            自動
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="fm-link"
+            aria-label="修改證交稅"
+            onClick={() => {
+              focusNext.current = 'tax';
+              setTaxManual(true);
+            }}
+          >
+            修改
+          </button>
+        )
+      }
+    >
+      {taxManual ? (
+        <NumberInput
+          ref={taxInput}
+          value={taxText}
+          onChange={(e) => setTaxText(e.target.value)}
+          onBlur={() => setTaxText(groupDigits)}
+          placeholder={pv ? money(pv.tax) : '自動'}
+        />
+      ) : (
+        <NumberInput readOnly value={pv ? money(pv.tax) : ''} placeholder="自動" title="股票 0.3%、ETF 0.1%，由後端試算" />
+      )}
+    </Field>
+  ) : null;
+
   return (
     <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="交易">
-      <div className="rec-grid-2">
-        <Field label="買賣別" kind="group">
-          <FormSegmented<Side>
-            options={[
-              { value: 'buy', label: '買進', tone: 'up' },
-              { value: 'sell', label: '賣出', tone: 'down' },
-            ]}
-            value={side}
-            disabled={isEdit}
-            onChange={(next) => {
-              setSide(next);
-              setAlloc({});
-              setErr(null);
-            }}
-          />
-        </Field>
-        <Field label="日期">
-          <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
-        </Field>
-      </div>
+      {/* 手機：買賣別獨佔一列（設計稿的整寬 segmented），日期讓進「更多」 */}
+      {sheet ? (
+        sideField
+      ) : (
+        <div className="rec-grid-2">
+          {sideField}
+          {dateField}
+        </div>
+      )}
 
       <Field label="股票" error={errorFor('symbol')}>
         <StockCombobox
@@ -389,7 +510,10 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
         </div>
       )}
 
-      <div className={sell ? 'rec-grid-4' : 'rec-grid-3'}>
+      {/* 手機彈出不渲染手續費／證交稅（見下面的 `{!sheet && …}`），所以那一列
+          實際只有兩格 —— `rec-qty` 讓 CSS 認得出「這一列是股數／成交價」，在彈出
+          裡不管買進（3 軌）或賣出（4 軌）都收成同樣的兩軌 */}
+      <div className={`rec-qty ${sell ? 'rec-grid-4' : 'rec-grid-3'}`}>
         <Field
           label="股數"
           error={errorFor('shares')}
@@ -418,92 +542,8 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
             placeholder="0"
           />
         </Field>
-        <Field
-          label="手續費"
-          aside={
-            feeManual ? (
-              <button
-                type="button"
-                className="fm-link"
-                aria-label="手續費改回自動試算"
-                onClick={() => {
-                  setFeeManual(false);
-                  setFeeText('');
-                }}
-              >
-                自動
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="fm-link"
-                aria-label="修改手續費"
-                onClick={() => {
-                  focusNext.current = 'fee';
-                  setFeeManual(true);
-                }}
-              >
-                修改
-              </button>
-            )
-          }
-        >
-          {feeManual ? (
-            <NumberInput
-              ref={feeInput}
-              value={feeText}
-              onChange={(e) => setFeeText(e.target.value)}
-              onBlur={() => setFeeText(groupDigits)}
-              placeholder={pv ? money(pv.fee) : '自動'}
-            />
-          ) : (
-            <NumberInput readOnly value={pv ? money(pv.fee) : ''} placeholder="自動" title="依股數與成交價由後端試算" />
-          )}
-        </Field>
-        {sell && (
-          <Field
-            label="證交稅"
-            aside={
-              taxManual ? (
-                <button
-                  type="button"
-                  className="fm-link"
-                  aria-label="證交稅改回自動試算"
-                  onClick={() => {
-                    setTaxManual(false);
-                    setTaxText('');
-                  }}
-                >
-                  自動
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="fm-link"
-                  aria-label="修改證交稅"
-                  onClick={() => {
-                    focusNext.current = 'tax';
-                    setTaxManual(true);
-                  }}
-                >
-                  修改
-                </button>
-              )
-            }
-          >
-            {taxManual ? (
-              <NumberInput
-                ref={taxInput}
-                value={taxText}
-                onChange={(e) => setTaxText(e.target.value)}
-                onBlur={() => setTaxText(groupDigits)}
-                placeholder={pv ? money(pv.tax) : '自動'}
-              />
-            ) : (
-              <NumberInput readOnly value={pv ? money(pv.tax) : ''} placeholder="自動" title="股票 0.3%、ETF 0.1%，由後端試算" />
-            )}
-          </Field>
-        )}
+        {!sheet && feeField}
+        {!sheet && taxField}
       </div>
 
       {multiSell && stock && (
@@ -658,7 +698,16 @@ export default function TradeForm({ formId, stocks, cash, editing, preset, autoF
         ) : null}
       </SummaryBlock>
 
-      <Disclosure summary={moreSummary} defaultOpen={Boolean(preset?.cashId || editing?.cashId || editing?.note)}>
+      <Disclosure summary={moreSummary} open={moreOpen} onOpenChange={setMoreOpen}>
+        {/* 手機把日期與費用搬進來（設計稿的彈出沒有這兩格；費用已經寫在
+            「預估總金額（含費 x）」那一行）。桌機它們在上面的欄位列裡。 */}
+        {sheet && (
+          <div className="rec-grid-2">
+            {dateField}
+            {feeField}
+            {taxField}
+          </div>
+        )}
         {/* 帳戶數量是使用者資料決定的：六個以內是 chips，再多 PickField 自己換成
             下拉 —— 跟換匯／還款／負債的同一個欄位一致（以前這裡是裸 Chips，
             十個帳戶就排成一片 chip 牆）。 */}

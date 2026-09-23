@@ -579,7 +579,8 @@ describe('總覽（手機）', () => {
     expect([...sum.querySelectorAll('.ov-trow')].map((r) => r.textContent)).toEqual([
       '90 天變化+144,643',
       '報酬率+8.45%',
-      '投入成本1,372,400',
+      // 「怎麼算的」以前掛在 title 上，手機沒有 hover 所以改成畫出來的一行小字
+      '投入成本以成交價計，不含現金與手續費1,372,400',
     ]);
     fireEvent.click(screen.getByRole('button', { name: '30D' }));
     await waitFor(() => expect(sum.querySelector('.ov-trow')).toHaveTextContent('30 天變化+44,643'));

@@ -134,9 +134,17 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     const short = page.locator('.m-acct .n').nth(1);
     expect((await name.boundingBox())!.height).toBe((await short.boundingBox())!.height);
     expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    // 「調整餘額」不能被長名稱擠成兩行。量的是**文字排了幾行**，不是鈕的高度
+    // —— 階段 5 之後它的點擊區固定 40px（觸控目標），高度不再能代表行數。
     const link = page.locator('.mf .m-card-title .m-link');
-    const titleLine = (await page.locator('.mf .m-card-title .m-card-meta').boundingBox())!.height;
-    expect((await link.boundingBox())!.height).toBeLessThanOrEqual(titleLine + 2);
+    const lines = await link.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    });
+    expect(lines).toBe(1);
+    // 標題列本身也還是一行（兩行的話整列會被撐成 70 幾 px）
+    expect((await page.locator('.mf .m-card-title').boundingBox())!.height).toBeLessThanOrEqual(52);
   });
 
   test('桌機：月份往前翻到這個帳戶最早有紀錄的月就停；跨年的月份帶年份', async ({ page }) => {

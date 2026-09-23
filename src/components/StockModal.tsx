@@ -7,6 +7,7 @@ import IconButton from './IconButton';
 import { Field, NumberInput, Select, SummaryBlock, TextInput } from './form';
 import { FormError, FormFooter } from './modals/parts';
 import { groupDigits, num } from './record/recordUtils';
+import { useIsMobile } from '../hooks/useMediaQuery';
 
 interface DraftLot {
   key: string;
@@ -125,6 +126,10 @@ export default function StockModal({ row, onClose, onSave }: Props) {
 
   const brokersId = `${base}-brokers`;
   const lotsTitle = `${base}-lots`;
+  // 手機把每一批折成兩列（張數／零股／成本價，然後券商整寬）：五格並排在 354px
+  // 內每格只剩 50–100px，成本價會被截成「1,06…」。券商那一列沒有欄名在上面對齊，
+  // 所以改由 placeholder 說明它是什麼。
+  const narrow = useIsMobile();
 
   return (
     <Modal
@@ -219,7 +224,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
                   aria-label={`${n} 券商`}
                   value={l.broker}
                   onChange={(e) => patch(l.key, 'broker', e.target.value)}
-                  placeholder="未指定"
+                  placeholder={narrow ? '券商（留空＝未指定）' : '未指定'}
                   list={brokersId}
                 />
                 <IconButton

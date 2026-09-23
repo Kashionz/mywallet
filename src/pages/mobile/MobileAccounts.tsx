@@ -123,20 +123,20 @@ export default function MobileAccounts(props: Props) {
                   {e.counterparty ? ` · ${e.counterparty}` : ''}
                 </span>
               </span>
-              <span className={`amt${e.amount > 0 ? ' in' : ''}`}>
-                {signedIn(selected, e.amount)}
-                {canEdit && e.transfer && (
-                  <span className="mf-tools">
-                    <IconButton label="編輯轉帳" icon="edit" onClick={() => open({ kind: 'fx', row: e.transfer })} />
-                    <IconButton
-                      className="danger"
-                      label="刪除轉帳"
-                      icon="trash"
-                      onClick={() => deleteTransfer(props, fx, e.transfer!)}
-                    />
-                  </span>
-                )}
-              </span>
+              {/* 工具是自己一格，不進金額那一格 —— 疊在金額底下會把數字頂到列的
+                  上緣，同一欄的數字就只有這一列往上跑 17px，讀起來像是上一列的 */}
+              {canEdit && e.transfer && (
+                <span className="mf-tools">
+                  <IconButton label="編輯轉帳" icon="edit" onClick={() => open({ kind: 'fx', row: e.transfer })} />
+                  <IconButton
+                    className="danger"
+                    label="刪除轉帳"
+                    icon="trash"
+                    onClick={() => deleteTransfer(props, fx, e.transfer!)}
+                  />
+                </span>
+              )}
+              <span className={`amt${e.amount > 0 ? ' in' : ''}`}>{signedIn(selected, e.amount)}</span>
             </div>
           ))}
           {selected.currency !== 'TWD' && (

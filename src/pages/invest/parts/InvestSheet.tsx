@@ -108,6 +108,7 @@ function TradeDetailSheet({ tradeId, snap, canEdit, open, close, handleConflict,
         </div>
       }
       onClose={close}
+      className="sd-modal"
     >
       <div className="sd">
         <div className="sd-num iv-sheet-num">
@@ -173,6 +174,24 @@ function DividendDetailSheet({
         </div>
       }
       onClose={close}
+      className="sd-modal"
+      /* 跟個股明細同一個形狀：主要動作釘在操作列（次要的一次寬、主要的撐滿） */
+      footer={
+        canEdit && pending && row.reward ? (
+          <>
+            <button type="button" className="btn" onClick={() => discardReward(askVia(open), rewards, row.reward!)}>
+              丟棄
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => open({ kind: 'dividendClaim', rewardId: row.id })}
+            >
+              領取
+            </button>
+          </>
+        ) : undefined
+      }
     >
       <div className="sd">
         <div className="sd-num iv-sheet-num">
@@ -180,20 +199,6 @@ function DividendDetailSheet({
           <Badge tone={pending ? 'warn' : 'neutral'}>{pending ? '待領' : '已領'}</Badge>
         </div>
         <FactList facts={facts} />
-        {canEdit && pending && row.reward && (
-          <div className="sd-actions">
-            <button type="button" className="sd-btn" onClick={() => discardReward(askVia(open), rewards, row.reward!)}>
-              丟棄
-            </button>
-            <button
-              type="button"
-              className="sd-btn primary"
-              onClick={() => open({ kind: 'dividendClaim', rewardId: row.id })}
-            >
-              領取
-            </button>
-          </div>
-        )}
         {canEdit && !pending && row.dividend && (
           <div className="sd-more">
             <button

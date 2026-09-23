@@ -14,6 +14,22 @@ import { pendingText } from '../../hooks/ledgerStatus';
  * 手機 收支 › 固定：名稱＋類型＋「週期 · 下次」／金額／開關。待確認的期別
  * 列在最上面（確認／略過）。點一列開編輯視窗；新增規則在 hero 的 ⋯。
  */
+/**
+ * 列的無障礙名稱：名稱 · 週期 · 下次 · 金額 ＋ 按下去會做什麼。
+ *
+ * 不含列裡那顆開關的狀態 —— 開關自己是個 button，有自己的名字，重複唸只會變吵。
+ */
+function rowLabel(row: FixedRow): string {
+  const parts = [
+    row.name,
+    KIND_BADGE[row.kind].label,
+    cycleLabel(row.dayOfMonth),
+    `下次 ${row.next ? mmdd(row.next) : '—'}`,
+    ccySigned(row.amount, row.currency),
+  ];
+  return `${parts.join(' ')}：${row.liability ? '到負債頁修改' : '編輯規則'}`;
+}
+
 export default function MobileFlowRecurring(props: FixedPageProps) {
   const { canEdit, ledgers } = props;
   const { ready, rows, counts, due, fixed } = fixedData(props);
@@ -75,9 +91,16 @@ export default function MobileFlowRecurring(props: FixedPageProps) {
             <div
               key={row.key}
               className={`fl-m-rrow${row.status !== 'on' ? ' off' : ''}${can ? ' click' : ''}`}
-              /* 列裡面還有開關（按鈕），所以列本身不當 role=button（互動元件不能巢狀） */
+              /* 列裡面還有開關（按鈕），所以列本身不能是 <button>（互動元件不能
+                 巢狀）—— 但「不是 button」不等於「什麼都不是」：可以 focus、有
+                 click／鍵盤處理卻沒有 role 與名字的 <div>，螢幕閱讀器唸出來是一
+                 段純文字，使用者不知道它可以按。role + aria-label 兩個都補上。
+                 名字最後講「點一下會發生什麼」，跟 `.mh-row` 的寫法一致。
+                 原本掛的 `title` 拿掉：手機沒有 hover，那行字永遠不會出現，現在
+                 也跟 aria-label 重複了。 */
+              role={can ? 'button' : undefined}
+              aria-label={can ? rowLabel(row) : undefined}
               tabIndex={can ? 0 : undefined}
-              title={can ? (row.liability ? '到負債頁修改' : '點一下編輯規則') : undefined}
               onClick={can ? () => openFixedRow(props, row) : undefined}
               onKeyDown={can ? (e) => onKey(e, row) : undefined}
             >

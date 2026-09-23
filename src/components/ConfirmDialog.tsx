@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import * as AlertDialog from 'radix-ui/alert-dialog';
 import { AnimatePresence, motion } from 'motion/react';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import { useReturnFocus } from '../hooks/useReturnFocus';
-import { fadeScale, overlayFade, springSoft, tweenFade } from '../motion';
+import { fadeScale, overlayFade, sheetSlide, springSoft, tweenFade } from '../motion';
 
 interface Props {
   title: string;
@@ -24,7 +25,9 @@ interface Props {
  * 點背景關閉 —— 刪除這種不可復原的動作應該要明確選擇，所以這裡也不放右上角的 X。
  * Esc 仍可取消（跟按「取消」一樣）。
  *
- * 外觀跟 Modal 同一套（置中卡片、17px/660 標題、右下藥丸鈕），寬 380px。
+ * 外觀跟 Modal 同一套：桌機是 380px 的置中卡片，手機（≤720px）是底部彈出。
+ * 彈出**沒有拖曳把手** —— 其他彈出往下一拉就關掉，這裡不給這條路（跟「不能點
+ * 遮罩關」同一個理由），所以也不放一個拖不動的把手在那裡騙人。
  * 進出用 Motion；取消走 AlertDialog.Cancel → 退場後 onCancel。
  *
  * `onConfirm` 丟錯（寫入失敗）時確認框留著、把錯誤講出來，可以再按一次 ——
@@ -43,6 +46,7 @@ export default function ConfirmDialog({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const returnFocus = useReturnFocus();
+  const sheet = useIsMobile();
 
   const requestClose = useCallback(() => {
     if (!busy) setOpen(false);
@@ -60,7 +64,7 @@ export default function ConfirmDialog({
           <AlertDialog.Portal forceMount>
             <AlertDialog.Overlay asChild forceMount>
               <motion.div
-                className="overlay"
+                className={sheet ? 'overlay overlay--sheet' : 'overlay'}
                 variants={overlayFade}
                 initial="initial"
                 animate="animate"
@@ -68,12 +72,12 @@ export default function ConfirmDialog({
                 transition={tweenFade}
               />
             </AlertDialog.Overlay>
-            <div className="modal-pos">
+            <div className={sheet ? 'modal-pos modal-pos--sheet' : 'modal-pos'}>
               <AlertDialog.Content asChild forceMount onCloseAutoFocus={returnFocus}>
                 <motion.div
-                  className="modal modal--confirm"
-                  style={{ width: 380 }}
-                  variants={fadeScale}
+                  className={sheet ? 'modal modal--confirm modal--sheet' : 'modal modal--confirm'}
+                  style={sheet ? undefined : { width: 380 }}
+                  variants={sheet ? sheetSlide : fadeScale}
                   initial="initial"
                   animate="animate"
                   exit="exit"

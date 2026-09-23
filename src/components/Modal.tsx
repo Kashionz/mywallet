@@ -1,11 +1,21 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 // 用子路徑匯入而非 `from 'radix-ui'`：統一入口會把所有 primitive 都拉進 bundle
 import * as Dialog from 'radix-ui/dialog';
 import * as VisuallyHidden from 'radix-ui/visually-hidden';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useDragControls } from 'motion/react';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { useReturnFocus } from '../hooks/useReturnFocus';
+import { useSheetViewport } from '../hooks/useSheetViewport';
 import { fadeScale, overlayFade, sheetSlide, springSoft, tweenFade } from '../motion';
+
+/** 往下拖過這麼多就關（px） */
+const DISMISS_DISTANCE = 90;
+/** 或者甩得夠快（px/s）—— 短距離的快速下滑也是「關掉」 */
+const DISMISS_VELOCITY = 700;
+
+/** 手指放在這些東西上是要用它們，不是要拖面板 */
+const INTERACTIVE =
+  'input, textarea, select, button, a, [role="button"], [role="radio"], [role="tab"], [role="menuitem"], [role="checkbox"], [contenteditable=""], [contenteditable="true"]';
 
 interface Props {
   title: string;
@@ -76,8 +86,24 @@ export default function Modal({
   const isMobile = useIsMobile();
   const sheet = isMobile;
   const returnFocus = useReturnFocus();
+  // callback ref（不是物件 ref）—— 定位層在 Radix 的 Portal 裡，第二輪 render 才
+  // 真的掛上去，物件 ref 在 effect 跑的時候還是 null。見 `useSheetViewport`。
+  const setPosNode = useSheetViewport(sheet);
+  const drag = useDragControls();
 
   const requestClose = useCallback(() => setOpen(false), []);
+
+  /**
+   * 把手與面板的「非內容」部分（標題列、分頁列、操作列的空白處）可以拖著關掉。
+   *
+   * 用 `dragControls` 而不是讓 motion 自己接 pointerdown：整片都能拖的話，在
+   * 輸入框裡拖著選字、把 chips 橫向捲開、在會捲動的內容區裡往下捲，都會變成
+   * 「關掉這個視窗」。
+   */
+  const startDrag = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!sheet || !dragEligible(e.target)) return;
+    drag.start(e);
+  };
 
   const cardClass = ['modal', sheet ? 'modal--sheet' : null, tabs ? 'modal--tabbed' : null, className]
     .filter(Boolean)
@@ -103,7 +129,7 @@ export default function Modal({
                 transition={tweenFade}
               />
             </Dialog.Overlay>
-            <div className={sheet ? 'modal-pos modal-pos--sheet' : 'modal-pos'}>
+            <div ref={setPosNode} className={sheet ? 'modal-pos modal-pos--sheet' : 'modal-pos'}>
               <Dialog.Content
                 asChild
                 forceMount
@@ -128,7 +154,29 @@ export default function Modal({
                   animate="animate"
                   exit="exit"
                   transition={springSoft}
+                  onPointerDown={startDrag}
+                  {...(sheet
+                    ? {
+                        drag: 'y' as const,
+                        dragControls: drag,
+                        dragListener: false,
+                        // 往上拖不動（`top: 0` 硬鎖）；往下完全跟手，放開再彈回來
+                        dragConstraints: { top: 0, bottom: 0 },
+                        dragElastic: { top: 0, bottom: 1 },
+                        onDragEnd: (_e: unknown, info: { offset: { y: number }; velocity: { y: number } }) => {
+                          if (info.offset.y > DISMISS_DISTANCE || info.velocity.y > DISMISS_VELOCITY) requestClose();
+                        },
+                      }
+                    : null)}
                 >
+                  {sheet && (
+                    /* 拖曳把手。純視覺提示＋抓握處，關閉本身走 ×／Esc／點遮罩，
+                       所以不是按鈕（鍵盤使用者沒有「拖」這個動作可做） */
+                    <div className="modal-grip" aria-hidden="true">
+                      <span />
+                    </div>
+                  )}
+
                   <header className="modal-head">
                     {onBack && (
                       <button
@@ -193,6 +241,20 @@ export default function Modal({
       </AnimatePresence>
     </Dialog.Root>
   );
+}
+
+/**
+ * 這一下 pointerdown 可以開始拖面板嗎？
+ *
+ * 不行的兩種：**互動元件**（按下去是要用它）、**會捲動的內容區**（往下拉是要
+ * 把上面的內容捲回來）。內容短到不用捲的時候整片面板都可以拖，這是設計稿那三
+ * 張彈出最常見的樣子。
+ */
+function dragEligible(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest(INTERACTIVE)) return false;
+  const body = target.closest('.modal-body');
+  return !body || body.scrollHeight <= body.clientHeight + 1;
 }
 
 /** 焦點在一個展開中的 combobox 上（它自己會用 Esc 收清單） */

@@ -166,6 +166,8 @@ interface AmountProps {
   currencies: readonly string[];
   placeholder?: string;
   autoFocus?: boolean;
+  /** 設計稿手機記一筆消費那格：26px/650 的大輸入框 */
+  big?: boolean;
 }
 
 /**
@@ -181,10 +183,11 @@ export function CurrencyAmount({
   currencies,
   placeholder = '0',
   autoFocus,
+  big = false,
   ...aria
 }: AmountProps) {
   return (
-    <div className="rec-amount">
+    <div className={cx('rec-amount', big && 'rec-amount--big')}>
       <select className="rec-ccy" aria-label="幣別" value={currency} onChange={(e) => onCurrency(e.target.value)}>
         {currencies.map((c) => (
           <option key={c} value={c}>
