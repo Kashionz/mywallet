@@ -589,10 +589,6 @@ export function dueStatus(
     const p = prevMonth(t.y, t.m);
     due = clampDay(p.y, p.m, day);
   }
-  const dueParts = parseDay(due);
-  const pd = prevMonth(dueParts.y, dueParts.m);
-  const prevDue = clampDay(pd.y, pd.m, day);
-
   const dates = repayments
     .filter((r) => r.liabilityId === liability.id && /^\d{4}-\d{2}-\d{2}$/.test(r.date))
     .map((r) => r.date)
@@ -600,20 +596,78 @@ export function dueStatus(
   const last = dates.at(-1) ?? null;
 
   const ack = /^\d{4}-\d{2}-\d{2}$/.test(liability.dueAckDate || '') ? liability.dueAckDate : null;
-  const paid = (last !== null && last > prevDue) || (ack !== null && ack >= due);
+
+  // 還款分配到期別（見 liability_logic.due_status）：每一筆給它自然那一期以前、
+  // 最早還沒繳的那一期；遲繳不會把下一期也算成繳了
+  const prevDueOf = (iso: string): string => {
+    const p = parseDay(iso);
+    const pm = prevMonth(p.y, p.m);
+    return clampDay(pm.y, pm.m, day);
+  };
+  const nextDueOf = (iso: string): string => {
+    const p = parseDay(iso);
+    return p.m === 12 ? clampDay(p.y + 1, 1, day) : clampDay(p.y, p.m + 1, day);
+  };
+  const naturalDue = (r: string): string => {
+    const p = parseDay(r);
+    const thisDue = clampDay(p.y, p.m, day);
+    return r <= thisDue ? thisDue : nextDueOf(r);
+  };
+
+  // 第一筆紀錄從離它最近的那一期開始算（8/11 是晚一天的 8/10，不是提早的 9/10）
+  const dayNum = (iso: string): number => {
+    const p = parseDay(iso);
+    return Date.UTC(p.y, p.m - 1, p.d) / 86_400_000;
+  };
+  const nearestDue = (r: string): string => {
+    const after = naturalDue(r);
+    const before = prevDueOf(after);
+    return dayNum(r) - dayNum(before) < dayNum(after) - dayNum(r) ? before : after;
+  };
+
+  let horizon = due;
+  for (let i = 0; i < 60; i += 1) horizon = prevDueOf(horizon);
+  let start = dates.length ? nearestDue(dates[0]!) : due;
+  if (due < start) start = due;
+  if (start < horizon) start = horizon;
+  // 「忽略本期」是水位線：那一期（含）以前都算處理過了
+  if (ack !== null) {
+    let afterAck = naturalDue(ack);
+    if (afterAck <= ack) afterAck = nextDueOf(afterAck);
+    if (start < afterAck) start = afterAck;
+  }
+  const end = nextDueOf(due);
+  const periods: string[] = [];
+  for (let cursor = start; cursor <= end; cursor = nextDueOf(cursor)) periods.push(cursor);
+
+  const covered = new Set<string>();
+  for (const r of dates) {
+    const natural = naturalDue(r);
+    for (const p of periods) {
+      if (p > natural) break;
+      if (!covered.has(p)) {
+        covered.add(p);
+        break;
+      }
+    }
+  }
+
+  const paid = covered.has(due) || (ack !== null && ack >= due);
 
   let overdue = 0;
-  if (!paid && last !== null) {
-    let cursor = due;
-    while (overdue < 60) {
-      const c = parseDay(cursor);
-      const cp = prevMonth(c.y, c.m);
-      cursor = clampDay(cp.y, cp.m, day);
-      const cc = parseDay(cursor);
-      const ccp = prevMonth(cc.y, cc.m);
-      if (last > clampDay(ccp.y, ccp.m, day)) break;
+  if (!paid) {
+    let cursor = prevDueOf(due);
+    while (cursor >= start && !covered.has(cursor) && overdue < 60) {
       overdue += 1;
+      cursor = prevDueOf(cursor);
     }
+  }
+
+  let nextDue = due;
+  for (let i = 0; i < 60; i += 1) {
+    const done = covered.has(nextDue) || (nextDue === due && ack !== null && ack >= due);
+    if (!done) break;
+    nextDue = nextDueOf(nextDue);
   }
 
   const balance = liability.balance;
@@ -632,6 +686,7 @@ export function dueStatus(
     suggested: pyRound(Math.max(suggested, 0), 4),
     overduePeriods: overdue,
     lastRepaidDate: last ?? '',
+    nextDueDate: nextDue,
   };
 }
 

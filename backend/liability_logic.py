@@ -245,6 +245,36 @@ def _prev_month(d: date) -> tuple[int, int]:
     return (d.year - 1, 12) if d.month == 1 else (d.year, d.month - 1)
 
 
+def _next_month(d: date) -> tuple[int, int]:
+    return (d.year + 1, 1) if d.month == 12 else (d.year, d.month + 1)
+
+
+def _prev_due(d: date, day: int) -> date:
+    return _clamp_day(*_prev_month(d), day)
+
+
+def _next_due(d: date, day: int) -> date:
+    return _clamp_day(*_next_month(d), day)
+
+
+def _natural_due(r: date, day: int) -> date:
+    """這筆還款自然落在哪一期：`prev(D) < r ≤ D` 的那個繳款日 D。"""
+    this = _clamp_day(r.year, r.month, day)
+    return this if r <= this else _next_due(r, day)
+
+
+def _nearest_due(r: date, day: int) -> date:
+    """離這筆還款最近的繳款日（等距算後面那一期）。
+
+    只用來決定**從哪一期開始算**：第一筆紀錄是 8/11 的話，它是晚一天的 8/10，
+    不是提早一個月的 9/10 —— 從 9/10 開始算，之後每一筆都會被往後推一期
+    （9/11 補的 9/10 變成 10/10，10 月那期就不提醒了）。
+    """
+    after = _natural_due(r, day)
+    before = _prev_due(after, day)
+    return before if (r - before) < (after - r) else after
+
+
 def due_status(
     liability: dict[str, Any],
     repayments: list[dict[str, Any]],
@@ -264,9 +294,6 @@ def due_status(
     else:
         py, pm = _prev_month(today)
         due = _clamp_day(py, pm, day)
-
-    py, pm = _prev_month(due)
-    prev_due = _clamp_day(py, pm, day)
 
     lia_id = str(liability.get("id") or "")
     dates: list[date] = []
@@ -290,22 +317,63 @@ def due_status(
         except ValueError:
             ack = None
 
-    # 刻意用「上一期繳款日之後有沒有紀錄」判斷，而不是比對金額 —— 實付金額本來
-    # 就常常跟月付金不同（多還、少還、卡費變動），拿金額當條件只會產生假的未繳提示。
-    paid = (last is not None and last > prev_due) or (ack is not None and ack >= due)
+    # 還款**分配到期別**，而不是「上一期繳款日之後有沒有紀錄」：
+    # - 每一筆還款給它**自然那一期以前、最早還沒繳的那一期** —— 遲繳的補最舊的
+    #   那一期，提前繳的就是它自己那一期；
+    # - 同一期裡的第二筆（信用卡先繳一部分再繳清）找不到還沒繳的期別，不會往後推。
+    # 舊規則（`last > prev_due`）會讓一筆遲繳同時算成遲繳那期與下一期：10/12 補繳
+    # 10/10 那期，到了 11/10 還是「已繳」，11 月那期永遠不提醒、也不算逾期。
+    # 刻意不比對金額 —— 實付金額本來就常常跟月付金不同（多還、少還、卡費變動），
+    # 拿金額當條件只會產生假的未繳提示。
+    horizon = due
+    for _ in range(60):  # 五年上限，避免髒資料把迴圈拉爆
+        horizon = _prev_due(horizon, day)
+    start = min(_nearest_due(dates[0], day), due) if dates else due
+    start = max(start, horizon)
+    # 「忽略本期」是**水位線**：那一期（含）以前都算處理過了，不當成還沒繳的期別。
+    # 不這樣做的話，忽略掉的那一期會一直留著等人補 —— 之後每個月準時記的還款都被
+    # 拉回去補它，本期永遠顯示待繳（9/08 準時繳了，畫面還說 9/10 待繳）。
+    # 只存一個日期（最後一次忽略的那一期），所以用水位線而不是「只蓋那一期」。
+    if ack is not None:
+        after_ack = _natural_due(ack, day)
+        if after_ack <= ack:
+            after_ack = _next_due(after_ack, day)
+        start = max(start, after_ack)
+    end = _next_due(due, day)
+    periods: list[date] = []
+    cursor = start
+    while cursor <= end:
+        periods.append(cursor)
+        cursor = _next_due(cursor, day)
 
-    overdue = 0
-    if not paid and last is not None:
-        cursor = due
-        while overdue < 60:  # 五年上限，避免髒資料把迴圈拉爆
-            cy, cm = _prev_month(cursor)
-            cursor = _clamp_day(cy, cm, day)
-            # 這一期是不是也沒繳？用跟 `paid` **完全同一條**規則判斷，否則
-            # 「繳款日前一天繳的」那一期會被重複算成逾期。
-            ppy, ppm = _prev_month(cursor)
-            if last > _clamp_day(ppy, ppm, day):
+    covered: set[date] = set()
+    for r in dates:
+        natural = _natural_due(r, day)
+        for p in periods:
+            if p > natural:
                 break
+            if p not in covered:
+                covered.add(p)
+                break
+
+    paid = due in covered or (ack is not None and ack >= due)
+
+    # 逾期 = 本期之前連續幾期沒有被分配到還款（只數有紀錄以來的期別）
+    overdue = 0
+    if not paid:
+        cursor = _prev_due(due, day)
+        while cursor >= start and cursor not in covered and overdue < 60:
             overdue += 1
+            cursor = _prev_due(cursor, day)
+
+    # 下一次要繳的那一期：本期起第一個還沒被分配到的期別（本期按了「忽略」算繳了）。
+    # 前端的「下次 11/10」「即將發生」直接用它，不再自己猜「是不是提前繳了」。
+    next_due = due
+    for _ in range(60):
+        done = next_due in covered or (next_due == due and ack is not None and ack >= due)
+        if not done:
+            break
+        next_due = _next_due(next_due, day)
 
     balance = _num(liability.get("balance"))
     if str(liability.get("kind") or "loan") == "card":
@@ -324,6 +392,7 @@ def due_status(
         "suggested": round(max(suggested, 0.0), 4),
         "overduePeriods": overdue,
         "lastRepaidDate": last.isoformat() if last else "",
+        "nextDueDate": next_due.isoformat(),
     }
 
 

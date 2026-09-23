@@ -214,6 +214,20 @@ class TestReverseAndReplace(unittest.TestCase):
         self.assertEqual(d["cash"][0]["amount"], 70000.0)
         self.assertEqual(d["liabilities"][0]["balance"], 2975000.0)
 
+    def test_repayments_never_touch_term_months(self):
+        # 剩餘期數是使用者自己維護的欄位（表單可與月付互推），記還款不改它 ——
+        # 多還、分兩筆繳同一期都會讓「一筆 = 一期」算錯
+        d = _data()
+        d["liabilities"][0]["termMonths"] = 7
+        first = L.apply_to_data(
+            d, {"liabilityId": "lia-home", "cashId": "cash-twd", "amount": 20000}, new_id=_ids()
+        )
+        self.assertEqual(d["liabilities"][0]["termMonths"], 7)
+        L.replace_repayment(
+            d, first["repayment"], {"liabilityId": "lia-home", "cashId": "cash-twd", "amount": 21000}, new_id=_ids()
+        )
+        self.assertEqual(d["liabilities"][0]["termMonths"], 7)
+
     def test_reverse_fails_when_liability_gone(self):
         d = _data()
         out = L.apply_to_data(
@@ -344,6 +358,78 @@ class TestDueStatus(unittest.TestCase):
         )
         self.assertTrue(out["paid"])
         self.assertFalse(out["pending"])
+
+    # ---- 還款分配到期別（遲繳不會把下一期也算成繳了） ----
+
+    def _rows(self, *dates, lia="lia-home"):
+        return [{"liabilityId": lia, "date": d} for d in dates]
+
+    def test_late_payment_covers_only_the_late_period(self):
+        rows = self._rows("2026-08-10", "2026-09-10", "2026-10-12")
+        at = L.due_status(self._loan(), rows, date(2026, 10, 12))
+        self.assertTrue(at["paid"])
+        self.assertEqual(at["nextDueDate"], "2026-11-10")
+        nov = L.due_status(self._loan(), rows, date(2026, 11, 10))
+        self.assertFalse(nov["paid"])
+        self.assertTrue(nov["pending"])
+        self.assertEqual(nov["nextDueDate"], "2026-11-10")
+
+    def test_early_payment_is_its_own_period(self):
+        rows = self._rows("2026-09-10", "2026-10-07")
+        at = L.due_status(self._loan(), rows, date(2026, 10, 7))
+        self.assertTrue(at["paid"])
+        self.assertEqual(at["nextDueDate"], "2026-11-10")
+        self.assertTrue(L.due_status(self._loan(), rows, date(2026, 10, 10))["paid"])
+        self.assertTrue(L.due_status(self._loan(), rows, date(2026, 11, 10))["pending"])
+
+    def test_late_september_payment_does_not_pay_october(self):
+        rows = self._rows("2026-08-10", "2026-09-12")
+        out = L.due_status(self._loan(), rows, date(2026, 10, 10))
+        self.assertTrue(out["pending"])
+        self.assertEqual(out["overduePeriods"], 0)
+
+    def test_second_card_payment_in_same_period_does_not_advance(self):
+        card = self._card(dueDay=5)
+        rows = self._rows("2026-09-01", "2026-09-05", lia="lia-card")
+        self.assertTrue(L.due_status(card, rows, date(2026, 10, 5))["pending"])
+
+    def test_skipped_period_filled_by_late_payment(self):
+        rows = self._rows("2026-08-10", "2026-10-08")
+        out = L.due_status(self._loan(), rows, date(2026, 10, 10))
+        self.assertTrue(out["pending"])
+        self.assertEqual(out["overduePeriods"], 0)
+
+    def test_next_due_skips_acked_current_period(self):
+        out = L.due_status(self._card(dueAckDate="2026-08-15"), [], date(2026, 8, 20))
+        self.assertEqual(out["nextDueDate"], "2026-09-15")
+
+    def test_first_record_late_starts_at_the_period_it_was_late_for(self):
+        # 第一筆 8/11 是晚一天的 8/10，不是提早一個月的 9/10；否則 9/11 會被推成
+        # 10/10 那期，10 月那期就不提醒了
+        rows = self._rows("2026-08-11", "2026-09-11")
+        mid = L.due_status(self._loan(), rows, date(2026, 9, 15))
+        self.assertTrue(mid["paid"])
+        self.assertEqual(mid["nextDueDate"], "2026-10-10")
+        self.assertTrue(L.due_status(self._loan(), rows, date(2026, 10, 12))["pending"])
+
+    def test_acked_period_is_not_filled_by_later_on_time_payments(self):
+        # 8/10 在 App 外繳了、按了忽略；9/08 準時繳的是 9/10，不是回頭補 8/10
+        rows = self._rows("2026-07-09", "2026-09-08")
+        out = L.due_status(self._loan(dueAckDate="2026-08-10"), rows, date(2026, 9, 15))
+        self.assertTrue(out["paid"])
+        self.assertFalse(out["pending"])
+        self.assertEqual(out["nextDueDate"], "2026-10-10")
+
+    def test_ack_is_a_watermark_for_older_periods(self):
+        # 只存最後一次忽略的那一期：更早的空期也不再吃掉之後的還款
+        rows = self._rows("2026-07-09", "2026-09-08", "2026-10-08", "2026-11-08", "2027-01-08")
+        out = L.due_status(self._loan(dueAckDate="2026-12-10"), rows, date(2027, 1, 15))
+        self.assertTrue(out["paid"])
+        self.assertEqual(out["nextDueDate"], "2027-02-10")
+        # 水位線以前的期別不算逾期
+        lone = L.due_status(self._loan(dueAckDate="2026-08-10"), self._rows("2026-07-09"), date(2026, 10, 15))
+        self.assertTrue(lone["pending"])
+        self.assertEqual(lone["overduePeriods"], 1)
 
     def test_due_ack_date_does_not_cover_next_period(self):
         # 忽略的是 07-15；今天 08-20 本期是 08-15，仍應提示

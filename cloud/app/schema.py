@@ -41,8 +41,9 @@
 | 7 | 可自訂的消費分類（`expense_category_config`、分類 CRUD） |
 | 8 | 固定收入規則與每月處理結果（`recurring_income`、`income_occurrence`） |
 | 9 | 固定支出規則與每月處理結果（`recurring_expense`、`expense_occurrence`） |
+| 10 | 負債待繳的 `due.nextDueDate`（還款分配到期別之後的下一次繳款日）；前端缺它時退回舊的推算，不掉資料 |
 """
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
