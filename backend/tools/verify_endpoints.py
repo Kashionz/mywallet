@@ -376,6 +376,9 @@ try:
     check("POST /api/tdcc/disconnect", post("/api/tdcc/disconnect", {}).json().get("status") == "unconfigured")
     tdcc_plan = get("/api/cash-sync/tdcc/plan").json()
     check("GET /api/cash-sync/tdcc/plan 未驗證 → errorCode", tdcc_plan.get("errorCode") == "TDCC_NEEDS_VERIFICATION")
+    check("GET /api/tdcc/reconcile 未驗證 → 428", get("/api/tdcc/reconcile").status_code == 428)
+    check("POST /api/tdcc/broker-map 缺 map → 400", post("/api/tdcc/broker-map", {}).status_code == 400)
+    check("POST /api/tdcc/broker-map", post("/api/tdcc/broker-map", {"map": {"9A92": "永豐"}}).json()["map"] == {"9A92": "sinopac"})
 
     # ── 交易紀錄 ────────────────────────────────────────────────────────────
     check("GET /api/trades", get("/api/trades").json()["summary"]["count"] == 0)
@@ -718,9 +721,9 @@ try:
     # 檔案忘了 include，而那不會有任何測試失敗 —— 只會有一個端點安靜地 404。
     # 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 +4、消費 CRUD +4、
     # 分類 +2、固定收入規則／每月處理 +10、固定支出規則／每月處理 +8 → 75；
-    # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84。
+    # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84；庫存對帳 +2 → 86。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 84", _n_ops == 84, str(_n_ops))
+    check("端點總數 86", _n_ops == 86, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

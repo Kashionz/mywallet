@@ -52,6 +52,8 @@ def _empty() -> dict[str, Any]:
         "liabilities": {},
         "sameAccount": [],
         "ignored": [],
+        # 集保券商代號 brokerNo → mywallet 券商代碼（使用者確認過的），給庫存對帳用
+        "brokerMap": {},
     }
 
 
@@ -75,6 +77,9 @@ def load() -> dict[str, Any]:
     }
     base["sameAccount"] = [x for x in (data.get("sameAccount") or []) if isinstance(x, list)]
     base["ignored"] = [str(x) for x in (data.get("ignored") or [])]
+    base["brokerMap"] = {
+        str(k): str(v) for k, v in (data.get("brokerMap") or {}).items() if isinstance(v, str)
+    }
     return base
 
 
@@ -204,6 +209,19 @@ def set_ignored(key: str, ignored: bool) -> None:
             keys.append(key)
         data["ignored"] = keys
         save(data)
+
+
+def broker_map() -> dict[str, str]:
+    return dict(load()["brokerMap"])
+
+
+def set_broker_map(mapping: dict[str, str]) -> dict[str, str]:
+    """整份覆寫（空字串 = 取消對應）。只是對照表，不碰任何資產。"""
+    with _lock:
+        data = load()
+        data["brokerMap"] = {str(k): str(v) for k, v in mapping.items() if str(k)}
+        save(data)
+        return dict(data["brokerMap"])
 
 
 def reconcile(existing_cash_ids: set[str]) -> dict[str, dict[str, Any]]:

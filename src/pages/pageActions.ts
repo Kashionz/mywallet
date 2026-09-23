@@ -48,10 +48,18 @@ export function syncItem(ctx: Ctx): MoreItem | null {
   };
 }
 
+/** 集保庫存對帳（⋯ 選單那一項）。跟現金同步同一個條件：本機後端、有券商能力 */
+export function tdccReconcileItem(ctx: Pick<Ctx, 'snap' | 'canBroker' | 'canEdit' | 'open'>): MoreItem | null {
+  if (!canCashSync(ctx)) return null;
+  return { key: 'tdccReconcile', label: '集保庫存對帳', onSelect: () => ctx.open({ kind: 'tdccReconcile' }) };
+}
+
 export function holdingsMenu(ctx: Ctx, extra: MoreItem[] = []): MoreItem[] {
+  const reconcile = tdccReconcileItem(ctx);
   return [
     ...(ctx.canEdit ? [{ key: 'add', label: '新增持股', onSelect: () => ctx.open({ kind: 'stock', row: null }) }] : []),
     ...extra,
+    ...(reconcile ? [reconcile] : []),
   ];
 }
 

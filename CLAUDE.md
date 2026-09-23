@@ -79,7 +79,7 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile -v
 cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ./scripts/check-build-context.sh                 :: Docker context 體積與機密
@@ -300,6 +300,7 @@ interface Repayment {
 - 機密（身分證字號、deviceId、tokenId）在 `secret_store.py`：Windows DPAPI（`<data>/secrets/*.dpapi`）、macOS 鑰匙圈；其他平台不可用時集保功能停用。deviceId 在**第一個請求之前**落地，同一身分證沿用（否則每次都是新裝置、每次都要 OTP）。
 - `cryptography` 是 guarded import；沒裝只有集保停用，status 會講。`requirements.txt` 與 `requirements-test.txt` 都有它。
 - 前端：設定 › 集保 e 存摺（`TdccView`）三步（帳密 → Email OTP → 必要時簡訊 OTP）；`CashSyncModal` 的來源 Chips 選集保。需要驗證時 `cash-sync/tdcc/plan` 回 `errorCode: TDCC_NEEDS_VERIFICATION`（apply 回 **428**，不用 409 —— 前端把 409 一律當樂觀鎖衝突）。
+- **庫存對帳只讀**（`GET /api/tdcc/reconcile`、`TdccReconcileModal`）：TR001 各券商股數 vs 本地 lot，六種狀態（match／diff／tdcc-only／local-only／untagged／unmapped-broker），**沒有套用端點** —— 集保沒有成本、反映 T+2 後的數量、融資借券不一定在內，硬套會破壞 lot.cost 與規則 3 對無 API 券商的保護。brokerNo → 券商代碼的對照存 `source_links.json` 的 `brokerMap`，名稱猜到的只是建議，要使用者按下儲存才生效。
 
 ## 負債與還款（`liabilities.py` / `liability_logic.py`）
 
