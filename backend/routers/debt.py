@@ -17,6 +17,7 @@ import liabilities
 import liability_logic
 import portfolio
 import runtime
+import source_links
 
 router = APIRouter()
 
@@ -165,7 +166,8 @@ def delete_liability(
         f"/api/liabilities/{liability_id}", "DELETE", body, version_only=True
     )
     if proxied is not None:
-        return proxied
+        source_links.unlink(liability_id, kind="liabilities")
+        return runtime.snapshot()
 
     portfolio.mutate(
         lambda d: d.__setitem__(
@@ -173,6 +175,7 @@ def delete_liability(
             [l for l in (d.get("liabilities") or []) if l.get("id") != liability_id],
         )
     )
+    source_links.unlink(liability_id, kind="liabilities")
     return runtime.snapshot()
 
 

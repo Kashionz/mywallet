@@ -1,12 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api } from '../api';
 import { ccyAmount, timeAgo } from '../format';
 import { useIsMobile } from '../hooks/useMediaQuery';
-import type { CashLinkInfo, CashSource, CashSyncItem, CashSyncPlan, Snapshot } from '../types';
+import type {
+  CardSyncItem,
+  CashLinkInfo,
+  CashSource,
+  CashSyncItem,
+  CashSyncPlan,
+  Snapshot,
+} from '../types';
 import Modal from './Modal';
 import Badge from './wb/Badge';
-import { Chips, Field, Select } from './form';
+import { Chips, Field, Select, TextInput } from './form';
 
 interface Props {
   cashLinks?: Record<string, CashLinkInfo>;
@@ -19,27 +26,28 @@ interface Props {
 const SOURCES: { code: CashSource; label: string; hint: string }[] = [
   { code: 'sinopac', label: '永豐證券交割戶', hint: '用現有的永豐證券連線，只有台幣交割戶一個帳戶' },
   { code: 'tdcc', label: '集保 e 存摺', hint: '所有綁成證券交割戶的銀行帳戶，含外幣；要先在設定完成驗證' },
+  { code: 'ctbc', label: '中國信託', hint: '活存餘額與信用卡本期應繳。每次查詢都要輸入網銀密碼，密碼不會被記住' },
 ];
 
 /**
  * `unbound` 那一列使用者的選擇：新增一列、綁到既有列、還沒選。
  * 「忽略」不在這裡 —— 它是立刻寫進後端的獨立動作，不跟套用一起送。
  */
-type Choice = { kind: 'create' } | { kind: 'bind'; cashId: string } | null;
+type Choice = { kind: 'create' } | { kind: 'bind'; id: string } | null;
 
-const BADGE: Record<CashSyncItem['action'], { label: string; tone: 'neutral' | 'warn' }> = {
+const BADGE: Record<CashSyncItem['action'] | CardSyncItem['action'], { label: string; tone: 'neutral' | 'warn' }> = {
   update: { label: '更新', tone: 'neutral' },
   same: { label: '一致', tone: 'neutral' },
   unbound: { label: '未對應', tone: 'warn' },
   ignored: { label: '已忽略', tone: 'neutral' },
-  'link-missing': { label: '帳戶已刪', tone: 'warn' },
+  'link-missing': { label: '已刪除', tone: 'warn' },
   'source-missing': { label: '來源查無', tone: 'warn' },
   'currency-mismatch': { label: '幣別不符', tone: 'warn' },
   'no-rate': { label: '缺匯率', tone: 'warn' },
 };
 
 /**
- * 從券商／銀行更新現金帳戶餘額。
+ * 從券商／銀行更新現金帳戶餘額（與信用卡負債）。
  *
  * 跟 SyncModal（券商庫存）同一個形狀：先比對再套用，只處理勾選的。三件事跟券商
  * 同步不一樣，都寫在畫面上：
@@ -48,39 +56,65 @@ const BADGE: Record<CashSyncItem['action'], { label: string; tone: 'neutral' | '
  * 2. **沒有刪除路徑。** 來源查不到的帳戶只能解除綁定，餘額不會被歸零。
  * 3. 第一次要先把來源帳戶對應到一列現金（綁既有列或新增一列）；對應關係記在
  *    本機，不會因為手動改餘額或改名稱而消失。
+ *
+ * 中信這種每次都要密碼的來源：先在這裡輸入密碼查一次（後端登入一次、抓回活存與
+ * 信用卡快照），比對與套用都用那份快照，不會登入第二次。密碼送出後就從畫面清掉。
  */
 export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdccSettings }: Props) {
   const [source, setSource] = useState<CashSource>('sinopac');
   const [plan, setPlan] = useState<CashSyncPlan | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [choices, setChoices] = useState<Record<string, Choice>>({});
+  const [cardSelected, setCardSelected] = useState<Set<string>>(new Set());
+  const [cardChoices, setCardChoices] = useState<Record<string, Choice>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
+  // 需要密碼的來源：憑證表單的狀態。密碼查詢成功後清掉；確認重送前保留
+  const [needCreds, setNeedCreds] = useState(false);
+  const [needIdentity, setNeedIdentity] = useState(false);
+  const [confirmKind, setConfirmKind] = useState<string | null>(null);
+  const [userId, setUserId] = useState('');
+  const [account, setAccount] = useState('');
+  const [password, setPassword] = useState('');
   const narrow = useIsMobile();
+
+  const applyPlan = (result: CashSyncPlan, keepMsg: boolean) => {
+    setPlan(result);
+    setSelected(new Set(result.recommended ?? []));
+    setChoices({});
+    setCardSelected(new Set(result.cards?.recommended ?? []));
+    setCardChoices({});
+    setConfirmKind(null);
+    if (!result.ok) {
+      const code = result.errorCode ?? '';
+      const creds = code === 'CTBC_NEEDS_QUERY' || code === 'CTBC_NEEDS_IDENTITY' || code === 'CTBC_CONFIRM_REQUIRED';
+      setNeedCreds(creds || Boolean(result.needsCredentials));
+      setNeedIdentity(code === 'CTBC_NEEDS_IDENTITY');
+      if (code === 'CTBC_CONFIRM_REQUIRED') setConfirmKind('confirm');
+      setMsg({ kind: code === 'CTBC_NEEDS_QUERY' ? 'info' : 'err', text: result.error || '查詢失敗' });
+      return;
+    }
+    setNeedCreds(false);
+    setNeedIdentity(false);
+    setPassword('');
+    if (keepMsg) return;
+    const unbound = (result.counts.unbound ?? 0) + (result.cards?.counts.unbound ?? 0);
+    const updates = result.actionable.length + (result.cards?.actionable.length ?? 0);
+    setMsg(
+      unbound > 0
+        ? { kind: 'info', text: `有 ${unbound} 個來源帳戶還沒對應，請先選擇要綁到哪一列` }
+        : updates > 0
+          ? { kind: 'info', text: `有 ${updates} 個項目的金額與這裡不同` }
+          : { kind: 'ok', text: '餘額與來源一致，沒有需要更新的項目' },
+    );
+  };
 
   const load = async (src: CashSource, keepMsg = false) => {
     setBusy(true);
     setPlan(null);
     if (!keepMsg) setMsg({ kind: 'info', text: '正在查詢餘額…' });
     try {
-      const result = await api.cashSyncPlan(src);
-      setPlan(result);
-      setSelected(new Set(result.recommended ?? []));
-      setChoices({});
-      if (keepMsg && result.ok) return;
-      if (!result.ok) {
-        setMsg({ kind: 'err', text: result.error || '查詢失敗' });
-        return;
-      }
-      const unbound = result.counts.unbound ?? 0;
-      const updates = result.actionable.length;
-      setMsg(
-        unbound > 0
-          ? { kind: 'info', text: `有 ${unbound} 個來源帳戶還沒對應到現金帳戶，請先選擇要綁到哪一列` }
-          : updates > 0
-            ? { kind: 'info', text: `有 ${updates} 個帳戶的餘額與這裡不同` }
-            : { kind: 'ok', text: '現金餘額與來源一致，沒有需要更新的項目' },
-      );
+      applyPlan(await api.cashSyncPlan(src), keepMsg);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '查詢失敗' });
     } finally {
@@ -88,45 +122,83 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
     }
   };
 
+  const query = async (e?: FormEvent, confirm = false) => {
+    e?.preventDefault();
+    if (!password) {
+      setMsg({ kind: 'err', text: '請輸入網銀密碼' });
+      return;
+    }
+    if (needIdentity && (!userId.trim() || !account.trim())) {
+      setMsg({ kind: 'err', text: '第一次使用請輸入身分證字號與網銀使用者代號' });
+      return;
+    }
+    setBusy(true);
+    setMsg({ kind: 'info', text: '正在登入查詢，可能需要十幾秒…' });
+    try {
+      const result = await api.cashSyncQuery(source, {
+        password,
+        userId: userId.trim() || undefined,
+        account: account.trim() || undefined,
+        confirm,
+      });
+      applyPlan(result, false);
+    } catch (err) {
+      setMsg({ kind: 'err', text: err instanceof Error ? err.message : '查詢失敗' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   useEffect(() => {
+    setNeedCreds(false);
+    setNeedIdentity(false);
+    setConfirmKind(null);
+    setPassword('');
     void load(source);
     // load 每次 render 都是新的閉包，放進依賴會無限重跑
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
 
-  const toggle = (key: string) => {
-    const next = new Set(selected);
+  const toggleIn = (set: Set<string>, put: (s: Set<string>) => void) => (key: string) => {
+    const next = new Set(set);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    setSelected(next);
+    put(next);
   };
 
-  const choose = (key: string, choice: Choice) => {
-    setChoices((cur) => ({ ...cur, [key]: choice }));
-    const next = new Set(selected);
-    if (choice) next.add(key);
-    else next.delete(key);
-    setSelected(next);
-  };
+  const chooseIn =
+    (set: Set<string>, put: (s: Set<string>) => void, setC: (f: (c: Record<string, Choice>) => Record<string, Choice>) => void) =>
+    (key: string, choice: Choice) => {
+      setC((cur) => ({ ...cur, [key]: choice }));
+      const next = new Set(set);
+      if (choice) next.add(key);
+      else next.delete(key);
+      put(next);
+    };
 
-  /** 送出的 keys：勾選的 update ＋ 已選好對應方式的 unbound */
+  /** 送出的意圖：勾選的 update ＋ 已選好對應方式的 unbound（現金與卡片各一組） */
   const payload = useMemo(() => {
-    const keys: string[] = [];
-    const binds: Record<string, string> = {};
-    const creates: Record<string, { institution?: string }> = {};
-    for (const it of plan?.items ?? []) {
-      if (!selected.has(it.key)) continue;
-      if (it.action === 'update') keys.push(it.key);
-      else if (it.action === 'unbound') {
-        const c = choices[it.key];
-        if (!c) continue;
-        keys.push(it.key);
-        if (c.kind === 'bind') binds[it.key] = c.cashId;
-        else creates[it.key] = { institution: it.label };
+    const collect = (items: { key: string; action: string; label: string }[], sel: Set<string>, ch: Record<string, Choice>) => {
+      const keys: string[] = [];
+      const binds: Record<string, string> = {};
+      const creates: Record<string, { institution?: string }> = {};
+      for (const it of items) {
+        if (!sel.has(it.key)) continue;
+        if (it.action === 'update') keys.push(it.key);
+        else if (it.action === 'unbound') {
+          const c = ch[it.key];
+          if (!c) continue;
+          keys.push(it.key);
+          if (c.kind === 'bind') binds[it.key] = c.id;
+          else creates[it.key] = { institution: it.label };
+        }
       }
-    }
-    return { keys, binds, creates };
-  }, [plan, selected, choices]);
+      return { keys, binds, creates };
+    };
+    const cash = collect(plan?.items ?? [], selected, choices);
+    const cards = collect(plan?.cards?.items ?? [], cardSelected, cardChoices);
+    return { ...cash, cardKeys: cards.keys, cardBinds: cards.binds, cardCreates: cards.creates };
+  }, [plan, selected, choices, cardSelected, cardChoices]);
 
   const run = async () => {
     setBusy(true);
@@ -134,9 +206,12 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
       const snap = await api.cashSyncApply(source, payload, undefined);
       onApplied(snap);
       const r = snap.cashSyncResult;
+      const c = snap.cardSyncResult;
       const parts: string[] = [];
-      if (r?.updated.length) parts.push(`更新 ${r.updated.length} 個帳戶`);
+      if (r?.updated.length) parts.push(`更新 ${r.updated.length} 個現金帳戶`);
       if (r?.created.length) parts.push(`新增 ${r.created.length} 列現金`);
+      if (c?.updated.length) parts.push(`更新 ${c.updated.length} 筆信用卡負債`);
+      if (c?.created.length) parts.push(`新增 ${c.created.length} 筆信用卡負債`);
       setMsg({ kind: 'ok', text: parts.length ? `已${parts.join('、')}` : '沒有任何變更' });
       await load(source, true);
     } catch (e) {
@@ -146,10 +221,10 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
     }
   };
 
-  const unlink = async (cashId: string) => {
+  const unlink = async (kind: 'cash' | 'card', id: string) => {
     setBusy(true);
     try {
-      onApplied(await api.cashUnlink(cashId));
+      onApplied(kind === 'cash' ? await api.cashUnlink(id) : await api.cardUnlink(id));
       setMsg({ kind: 'ok', text: '已解除綁定，餘額未變更' });
       await load(source, true);
     } catch (e) {
@@ -170,7 +245,7 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
     }
   };
 
-  const total = payload.keys.length;
+  const total = payload.keys.length + payload.cardKeys.length;
   const syncedAt = useMemo(() => {
     const ts = Object.values(cashLinks ?? {})
       .filter((l) => l.source === source && l.lastSyncedAt)
@@ -178,26 +253,152 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
     return ts.length ? Math.max(...ts) : null;
   }, [cashLinks, source]);
 
+  /**
+   * 一列（現金或卡片）的表格列。兩種只差在「對應到哪一列」的候選來源與解除綁定打哪支 API，
+   * 所以共用同一個 render。
+   */
+  const renderRow = (
+    it: CashSyncItem | CardSyncItem,
+    kind: 'cash' | 'card',
+    sel: Set<string>,
+    ch: Record<string, Choice>,
+    toggle: (key: string) => void,
+    choose: (key: string, c: Choice) => void,
+    candidates: { id: string; institution: string; amount: number | null }[],
+  ) => {
+    const recentLedger = kind === 'cash' && (it as CashSyncItem).recentLedger;
+    const checkable = it.action === 'update' || (it.action === 'unbound' && Boolean(ch[it.key]));
+    const checked = sel.has(it.key);
+    const badge = BADGE[it.action];
+    const boundId = kind === 'cash' ? (it as CashSyncItem).cashId : (it as CardSyncItem).liabilityId;
+    const status = (
+      <>
+        <Badge tone={recentLedger && it.action === 'update' ? 'warn' : badge.tone} title={it.hint}>
+          {recentLedger && it.action === 'update' ? '近期有記帳' : badge.label}
+        </Badge>
+        {it.hint && <div className="mf-table-sub">{it.hint}</div>}
+        {kind === 'card' && (it as CardSyncItem).billingPeriod && (
+          <div className="mf-table-sub">
+            {(it as CardSyncItem).billingPeriod} 帳單
+            {(it as CardSyncItem).paymentDueDate ? `，${(it as CardSyncItem).paymentDueDate} 到期` : ''}
+            {(it as CardSyncItem).minimumPayment != null ? `，最低 ${ccyAmount((it as CardSyncItem).minimumPayment, it.currency, { code: false })}` : ''}
+          </div>
+        )}
+        {it.action === 'unbound' && (
+          <div className="mf-table-sub">
+            <Select
+              aria-label={`${it.label} 對應到`}
+              value={ch[it.key]?.kind === 'create' ? '__create' : ch[it.key]?.kind === 'bind' ? (ch[it.key] as { id: string }).id : ''}
+              disabled={busy}
+              onChange={(e) => {
+                const v = e.target.value;
+                choose(it.key, v === '' ? null : v === '__create' ? { kind: 'create' } : { kind: 'bind', id: v });
+              }}
+            >
+              <option value="">— 對應到哪一列 —</option>
+              <option value="__create">{kind === 'cash' ? `新增一列「${it.label}」` : `新增負債「${it.label}」`}</option>
+              {candidates.map((c) => (
+                <option key={c.id} value={c.id}>
+                  綁到 {c.institution}（{ccyAmount(c.amount, it.currency)}）
+                </option>
+              ))}
+            </Select>
+            <button type="button" className="m-link" disabled={busy} onClick={() => void ignore(it.key, true)}>
+              忽略
+            </button>
+          </div>
+        )}
+        {it.action === 'ignored' && (
+          <div className="mf-table-sub">
+            <button type="button" className="m-link" disabled={busy} onClick={() => void ignore(it.key, false)}>
+              取消忽略
+            </button>
+          </div>
+        )}
+        {(it.action === 'link-missing' || it.action === 'source-missing' || it.action === 'currency-mismatch') && boundId && (
+          <div className="mf-table-sub">
+            <button type="button" className="m-link" disabled={busy} onClick={() => void unlink(kind, boundId)}>
+              解除綁定
+            </button>
+          </div>
+        )}
+      </>
+    );
+    const local = it.localAmount != null ? ccyAmount(it.localAmount, it.currency) : '—';
+    const remote = it.sourceAmount != null ? ccyAmount(it.sourceAmount, it.currency) : '—';
+    const drift =
+      kind === 'cash' && (it as CashSyncItem).localDrift != null && Math.abs((it as CashSyncItem).localDrift as number) >= 0.005 ? (
+        <div className="mf-table-sub">上次同步後 {ccyAmount((it as CashSyncItem).localDrift, it.currency, { signed: true, code: false })}</div>
+      ) : null;
+    return (
+      <tr key={`${kind}:${it.key}`}>
+        <td className="mf-table-check">
+          {checkable && (
+            <input type="checkbox" className="mf-checkbox" checked={checked} onChange={() => toggle(it.key)} aria-label={`更新 ${it.label}`} />
+          )}
+        </td>
+        <td>
+          <div className="mf-sym">
+            <span className="n">{it.label}</span>
+            {it.institution && <span className="mf-table-sub">→ {it.institution}</span>}
+            {narrow && status}
+          </div>
+        </td>
+        {!narrow && <td>{status}</td>}
+        <td className="r num">
+          {narrow ? (
+            <span className="mf-cmp">
+              <span>{local}</span>
+              <span className="mf-cmp-to" aria-hidden="true">
+                →
+              </span>
+              <span>{remote}</span>
+            </span>
+          ) : (
+            local
+          )}
+          {drift}
+        </td>
+        {!narrow && <td className="r num">{remote}</td>}
+      </tr>
+    );
+  };
+
+  const table = (head: string, rows: React.ReactNode) => (
+    <table className={narrow ? 'mf-table mf-table--narrow' : 'mf-table'}>
+      <thead>
+        <tr>
+          <th className="mf-table-check">
+            <span className="visually-hidden">勾選</span>
+          </th>
+          <th>{head}</th>
+          {!narrow && <th>狀態</th>}
+          <th className="r">{narrow ? '這裡記的 → 來源回報' : '這裡記的'}</th>
+          {!narrow && <th className="r">來源回報</th>}
+        </tr>
+      </thead>
+      <tbody>{rows}</tbody>
+    </table>
+  );
+
   return (
     <Modal
       title="更新現金餘額"
-      description="從券商或集保查目前的餘額，先比對再套用，只處理勾選的帳戶。"
-      maxWidth={620}
-      height={560}
+      description="從券商、集保或銀行查目前的餘額，先比對再套用，只處理勾選的項目。"
+      maxWidth={640}
+      height={600}
       className="mf-modal"
       onClose={onClose}
       footer={
         <>
-          <span className="footer-note">
-            {syncedAt ? `上次同步 ${timeAgo(syncedAt)}` : '只會改綁定帳戶的餘額'}
-          </span>
+          <span className="footer-note">{syncedAt ? `上次同步 ${timeAgo(syncedAt)}` : '只會改綁定項目的餘額'}</span>
           <Dialog.Close asChild>
             <button type="button" className="btn" disabled={busy}>
               取消
             </button>
           </Dialog.Close>
           <button type="button" className="btn primary" onClick={() => void run()} disabled={busy || total === 0}>
-            {busy ? '處理中…' : `套用 ${total} 個帳戶`}
+            {busy ? '處理中…' : `套用 ${total} 個項目`}
           </button>
         </>
       }
@@ -225,132 +426,72 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
                 </button>
               </>
             )}
+            {confirmKind && (
+              <>
+                {' '}
+                <button type="button" className="m-link" disabled={busy || !password} onClick={() => void query(undefined, true)}>
+                  確認並繼續
+                </button>
+              </>
+            )}
           </div>
         )}
 
-        {plan && plan.items.length > 0 && (
-          <table className={narrow ? 'mf-table mf-table--narrow' : 'mf-table'}>
-            <thead>
-              <tr>
-                <th className="mf-table-check">
-                  <span className="visually-hidden">勾選</span>
-                </th>
-                <th>來源帳戶</th>
-                {!narrow && <th>狀態</th>}
-                <th className="r">{narrow ? '這裡記的 → 來源回報' : '這裡記的'}</th>
-                {!narrow && <th className="r">來源回報</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {plan.items.map((it) => {
-                const checkable = it.action === 'update' || (it.action === 'unbound' && Boolean(choices[it.key]));
-                const checked = selected.has(it.key);
-                const badge = BADGE[it.action];
-                const status = (
-                  <>
-                    <Badge tone={it.recentLedger && it.action === 'update' ? 'warn' : badge.tone} title={it.hint}>
-                      {it.recentLedger && it.action === 'update' ? '近期有記帳' : badge.label}
-                    </Badge>
-                    {it.hint && <div className="mf-table-sub">{it.hint}</div>}
-                    {it.action === 'unbound' && (
-                      <div className="mf-table-sub">
-                        <Select
-                          aria-label={`${it.label} 對應到`}
-                          value={
-                            choices[it.key]?.kind === 'create'
-                              ? '__create'
-                              : choices[it.key]?.kind === 'bind'
-                                ? (choices[it.key] as { cashId: string }).cashId
-                                : ''
-                          }
-                          disabled={busy}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            choose(it.key, v === '' ? null : v === '__create' ? { kind: 'create' } : { kind: 'bind', cashId: v });
-                          }}
-                        >
-                          <option value="">— 對應到哪一列 —</option>
-                          <option value="__create">新增一列「{it.label}」</option>
-                          {(plan.candidates[it.key] ?? []).map((c) => (
-                            <option key={c.id} value={c.id}>
-                              綁到 {c.institution}（{ccyAmount(c.amount, it.currency)}）
-                            </option>
-                          ))}
-                        </Select>
-                        <button type="button" className="m-link" disabled={busy} onClick={() => void ignore(it.key, true)}>
-                          忽略這個帳戶
-                        </button>
-                      </div>
-                    )}
-                    {it.action === 'ignored' && (
-                      <div className="mf-table-sub">
-                        <button type="button" className="m-link" disabled={busy} onClick={() => void ignore(it.key, false)}>
-                          取消忽略
-                        </button>
-                      </div>
-                    )}
-                    {(it.action === 'link-missing' || it.action === 'source-missing' || it.action === 'currency-mismatch') &&
-                      it.cashId && (
-                        <div className="mf-table-sub">
-                          <button type="button" className="m-link" disabled={busy} onClick={() => void unlink(it.cashId!)}>
-                            解除綁定
-                          </button>
-                        </div>
-                      )}
-                  </>
-                );
-                const local = it.localAmount != null ? ccyAmount(it.localAmount, it.currency) : '—';
-                const remote = it.sourceAmount != null ? ccyAmount(it.sourceAmount, it.currency) : '—';
-                const drift =
-                  it.localDrift != null && Math.abs(it.localDrift) >= 0.005 ? (
-                    <div className="mf-table-sub">上次同步後 {ccyAmount(it.localDrift, it.currency, { signed: true, code: false })}</div>
-                  ) : null;
-                return (
-                  <tr key={it.key}>
-                    <td className="mf-table-check">
-                      {checkable && (
-                        <input
-                          type="checkbox"
-                          className="mf-checkbox"
-                          checked={checked}
-                          onChange={() => toggle(it.key)}
-                          aria-label={`更新 ${it.label}`}
-                        />
-                      )}
-                    </td>
-                    <td>
-                      <div className="mf-sym">
-                        <span className="n">{it.label}</span>
-                        {it.institution && <span className="mf-table-sub">→ {it.institution}</span>}
-                        {narrow && status}
-                      </div>
-                    </td>
-                    {!narrow && <td>{status}</td>}
-                    <td className="r num">
-                      {narrow ? (
-                        <span className="mf-cmp">
-                          <span>{local}</span>
-                          <span className="mf-cmp-to" aria-hidden="true">
-                            →
-                          </span>
-                          <span>{remote}</span>
-                        </span>
-                      ) : (
-                        local
-                      )}
-                      {drift}
-                    </td>
-                    {!narrow && <td className="r num">{remote}</td>}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        {needCreds && (
+          <form className="mf-stack" onSubmit={(e) => void query(e)} noValidate aria-label="銀行登入">
+            {needIdentity && (
+              <div className="rec-grid-2">
+                <Field label="身分證字號">
+                  <TextInput value={userId} onChange={(e) => setUserId(e.target.value.toUpperCase())} autoComplete="off" spellCheck={false} data-1p-ignore />
+                </Field>
+                <Field label="網銀使用者代號">
+                  <TextInput value={account} onChange={(e) => setAccount(e.target.value)} autoComplete="off" spellCheck={false} data-1p-ignore />
+                </Field>
+              </div>
+            )}
+            <Field label="網銀密碼" hint="不會被記住。後端登入一次、抓回餘額後立刻登出">
+              <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" data-1p-ignore autoFocus />
+            </Field>
+            <div className="modal-actions" style={{ padding: 0, border: 0 }}>
+              <span className="grow" />
+              <button type="submit" className="btn primary" disabled={busy || !password}>
+                {busy ? '查詢中…' : '登入並查詢'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {plan && plan.items.length > 0 &&
+          table(
+            '來源帳戶',
+            plan.items.map((it) =>
+              renderRow(it, 'cash', selected, choices, toggleIn(selected, setSelected), chooseIn(selected, setSelected, setChoices), plan.candidates[it.key] ?? []),
+            ),
+          )}
+
+        {plan?.cards && plan.cards.items.length > 0 && (
+          <>
+            <div className="wb-card-title">信用卡 → 負債（本期應繳）</div>
+            {table(
+              '信用卡',
+              plan.cards.items.map((it) =>
+                renderRow(
+                  it,
+                  'card',
+                  cardSelected,
+                  cardChoices,
+                  toggleIn(cardSelected, setCardSelected),
+                  chooseIn(cardSelected, setCardSelected, setCardChoices),
+                  plan.cards!.candidates[it.key] ?? [],
+                ),
+              ),
+            )}
+          </>
         )}
 
         <p className="mf-row-hint">
-          套用會用來源回報的餘額<strong>蓋掉</strong>這列現在的數字。剛記的交易若還在交割中（T+2），
-          先不要勾。來源查不到的帳戶不會被歸零，只能解除綁定。
+          套用會用來源回報的金額<strong>蓋掉</strong>這列現在的數字。剛記的交易若還在交割中（T+2），先不要勾。
+          來源查不到的帳戶不會被歸零，只能解除綁定。信用卡寫入的是本期剩餘應繳，不會自動記還款。
         </p>
       </div>
     </Modal>

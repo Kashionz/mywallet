@@ -105,9 +105,12 @@ def salt() -> str:
 # --------------------------------------------------------------------------
 
 
-def links_for(source: str) -> dict[str, dict[str, Any]]:
-    """`cashId → link`，只取這個來源的。"""
-    return {cid: ln for cid, ln in load()["cash"].items() if ln.get("source") == source}
+KINDS = ("cash", "liabilities")
+
+
+def links_for(source: str, kind: str = "cash") -> dict[str, dict[str, Any]]:
+    """`rowId → link`，只取這個來源的。`kind`：cash（現金列）或 liabilities（負債列）。"""
+    return {cid: ln for cid, ln in load()[kind].items() if ln.get("source") == source}
 
 
 def bind(
@@ -117,21 +120,24 @@ def bind(
     label: str,
     *,
     state: str = "pending",
+    kind: str = "cash",
 ) -> None:
     """一個 key 只能綁一列，一列也只能綁一個 key —— 違反就 raise。"""
     if state not in STATES:
         raise ValueError(f"未知的綁定狀態 {state}")
+    if kind not in KINDS:
+        raise ValueError(f"未知的綁定種類 {kind}")
     with _lock:
         data = load()
-        for other_id, ln in data["cash"].items():
+        for other_id, ln in data[kind].items():
             if other_id == cash_id:
                 continue
             if ln.get("source") == source and ln.get("key") == key:
                 raise ValueError(f"{label} 已綁定到另一個現金帳戶")
-        prev = data["cash"].get(cash_id) or {}
+        prev = data[kind].get(cash_id) or {}
         if prev and (prev.get("source") != source or prev.get("key") != key):
-            raise ValueError("這個現金帳戶已綁定到別的來源")
-        data["cash"][cash_id] = {
+            raise ValueError("這一列已綁定到別的來源")
+        data[kind][cash_id] = {
             "source": source,
             "key": key,
             "label": label,
@@ -144,24 +150,24 @@ def bind(
         save(data)
 
 
-def set_state(cash_ids: list[str], state: str) -> None:
+def set_state(cash_ids: list[str], state: str, kind: str = "cash") -> None:
     if state not in STATES:
         raise ValueError(f"未知的綁定狀態 {state}")
     with _lock:
         data = load()
         for cid in cash_ids:
-            if cid in data["cash"]:
-                data["cash"][cid]["state"] = state
+            if cid in data[kind]:
+                data[kind][cid]["state"] = state
         save(data)
 
 
-def activate(applied: dict[str, float]) -> None:
-    """套用成功：`cashId → 寫入的金額`。"""
+def activate(applied: dict[str, float], kind: str = "cash") -> None:
+    """套用成功：`rowId → 寫入的金額`。"""
     now = time.time()
     with _lock:
         data = load()
         for cid, amount in applied.items():
-            ln = data["cash"].get(cid)
+            ln = data[kind].get(cid)
             if not ln:
                 continue
             ln["state"] = "active"
@@ -171,32 +177,32 @@ def activate(applied: dict[str, float]) -> None:
         save(data)
 
 
-def touch_synced(cash_ids: list[str]) -> None:
+def touch_synced(cash_ids: list[str], kind: str = "cash") -> None:
     """比對過、數字一致：只更新時間，不動金額。"""
     now = time.time()
     with _lock:
         data = load()
         for cid in cash_ids:
-            if cid in data["cash"]:
-                data["cash"][cid]["lastSyncedAt"] = now
+            if cid in data[kind]:
+                data[kind][cid]["lastSyncedAt"] = now
         save(data)
 
 
-def drop(cash_ids: list[str]) -> None:
+def drop(cash_ids: list[str], kind: str = "cash") -> None:
     """回滾：只有**確定**雲端沒寫入（409／400）才能用。502 要走 set_state('unknown')。"""
     with _lock:
         data = load()
         for cid in cash_ids:
-            data["cash"].pop(cid, None)
+            data[kind].pop(cid, None)
         save(data)
 
 
-def unlink(cash_id: str) -> bool:
+def unlink(cash_id: str, kind: str = "cash") -> bool:
     with _lock:
         data = load()
-        if cash_id not in data["cash"]:
+        if cash_id not in data[kind]:
             return False
-        data["cash"].pop(cash_id)
+        data[kind].pop(cash_id)
         save(data)
         return True
 
@@ -224,7 +230,7 @@ def set_broker_map(mapping: dict[str, str]) -> dict[str, str]:
         return dict(data["brokerMap"])
 
 
-def reconcile(existing_cash_ids: set[str]) -> dict[str, dict[str, Any]]:
+def reconcile(existing_cash_ids: set[str], kind: str = "cash") -> dict[str, dict[str, Any]]:
     """對帳未完成的綁定。回傳整份 cash 綁定表。
 
     - `pending`／`unknown` 而那列 cash 已經存在 → `active`（雲端寫入其實成功了）。
@@ -236,7 +242,7 @@ def reconcile(existing_cash_ids: set[str]) -> dict[str, dict[str, Any]]:
     with _lock:
         data = load()
         changed = False
-        for cid, ln in list(data["cash"].items()):
+        for cid, ln in list(data[kind].items()):
             state = ln.get("state") or "active"
             if state == "active":
                 continue
@@ -244,20 +250,20 @@ def reconcile(existing_cash_ids: set[str]) -> dict[str, dict[str, Any]]:
                 ln["state"] = "active"
                 changed = True
             elif state == "pending" and now - float(ln.get("linkedAt") or 0) > STALE_PENDING_SECONDS:
-                data["cash"].pop(cid)
+                data[kind].pop(cid)
                 changed = True
         if changed:
             save(data)
-        return data["cash"]
+        return data[kind]
 
 
-def summary() -> dict[str, dict[str, Any]]:
-    """給 snapshot 掛 `cashLinks` 用：`cashId → {source, label, state, lastSyncedAt}`。
+def summary(kind: str = "cash") -> dict[str, dict[str, Any]]:
+    """給 snapshot 掛 `cashLinks`／`liabilityLinks` 用：`rowId → {source, label, state, lastSyncedAt}`。
 
     不進 `cloud_agent.ENVELOPE_KEYS`，所以不會上雲。
     """
     out: dict[str, dict[str, Any]] = {}
-    for cid, ln in load()["cash"].items():
+    for cid, ln in load()[kind].items():
         out[cid] = {
             "source": ln.get("source"),
             "key": ln.get("key"),
