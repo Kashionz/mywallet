@@ -379,11 +379,14 @@ export interface Snapshot {
   repaymentResult?: RepaymentResult;
   /** 只有從現金餘額同步端點回來的 snapshot 才有 */
   cashSyncResult?: CashSyncResult;
+  cardSyncResult?: CardSyncResult;
   /**
    * 現金帳戶 ↔ 外部來源的綁定。**只有本機後端會回**（是本機 sidecar，不上雲），
    * 前端以它是否存在決定要不要顯示「更新餘額」入口。
    */
   cashLinks?: Record<string, CashLinkInfo>;
+  /** 負債列 ↔ 信用卡帳單來源的綁定。同 cashLinks，只有本機後端會回 */
+  liabilityLinks?: Record<string, CashLinkInfo>;
   /** 樂觀鎖版本號。雲端恆有；本機在 cloud 啟用（cloud_meta）時也有。寫入必帶。 */
   version?: number;
   /** 只有雲端會回傳 */
@@ -512,7 +515,7 @@ export interface SyncPlan {
  * 現金餘額的來源。**不是** `AccountProvider`：那份是券商庫存，這份是銀行／交割戶
  * 餘額。目前只有永豐證券交割戶；集保 e 存摺之後加進來。
  */
-export type CashSource = 'sinopac' | 'tdcc';
+export type CashSource = 'sinopac' | 'tdcc' | 'ctbc';
 
 export type CashSyncAction =
   | 'update'
@@ -552,8 +555,17 @@ export interface CashSyncPlan {
   source: CashSource;
   sourceLabel?: string;
   error?: string;
-  /** `TDCC_NEEDS_VERIFICATION`：要先到設定 › 集保 e 存摺 完成驗證 */
+  /**
+   * `TDCC_NEEDS_VERIFICATION`：要先到設定 › 集保 e 存摺 完成驗證。
+   * `CTBC_NEEDS_QUERY`／`CTBC_NEEDS_IDENTITY`：要輸入密碼（第一次還要身分證與使用者代號）查詢。
+   * `CTBC_CONFIRM_REQUIRED`：中信問「另一個裝置登入中／新裝置，要繼續嗎？」，帶 `confirm` 重送。
+   * `CTBC_VERIFICATION`：要到官方 App 完成驗證，這裡做不到。
+   */
   errorCode?: string | null;
+  /** 這個來源每次查詢都要輸入密碼（沒有可復用的 session） */
+  needsCredentials?: boolean;
+  /** 信用卡帳單 → 卡片負債。只有能回報帳單的來源（中信）才有 */
+  cards?: CardSyncPlan;
   items: CashSyncItem[];
   counts: Partial<Record<CashSyncAction, number>>;
   /** 可更新的 key（含 recentLedger 的） */
@@ -562,6 +574,43 @@ export interface CashSyncPlan {
   recommended: string[];
   /** `unbound` 的每個 key 可以綁到哪些既有現金列（同幣別、還沒綁別的來源） */
   candidates: Record<string, { id: string; institution: string; amount: number | null }[]>;
+}
+
+export type CardSyncAction = 'update' | 'same' | 'unbound' | 'ignored' | 'link-missing' | 'source-missing' | 'currency-mismatch';
+
+/** 來源的一張卡（依幣別）對應到一筆 kind=card 的負債 */
+export interface CardSyncItem {
+  key: string;
+  label: string;
+  currency: string;
+  /** 本期剩餘應繳 —— 寫進 `Liability.balance` 的就是這個 */
+  sourceAmount: number | null;
+  statementAmount: number | null;
+  minimumPayment: number | null;
+  paymentDueDate: string | null;
+  billingPeriod: string | null;
+  liabilityId: string | null;
+  institution: string | null;
+  localAmount: number | null;
+  diff: number | null;
+  action: CardSyncAction;
+  hint: string;
+}
+
+export interface CardSyncPlan {
+  source: CashSource;
+  items: CardSyncItem[];
+  counts: Partial<Record<CardSyncAction, number>>;
+  actionable: string[];
+  recommended: string[];
+  candidates: Record<string, { id: string; institution: string; amount: number | null }[]>;
+}
+
+export interface CardSyncResult {
+  source: CashSource;
+  updated: { liabilityId: string; key: string; label: string; before: number; after: number }[];
+  created: { liabilityId: string; key: string; label: string; after: number }[];
+  count: number;
 }
 
 /** `POST /api/cash-sync/{source}/apply` 夾帶在 snapshot 上的結果 */

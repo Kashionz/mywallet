@@ -376,6 +376,16 @@ try:
     check("POST /api/tdcc/disconnect", post("/api/tdcc/disconnect", {}).json().get("status") == "unconfigured")
     tdcc_plan = get("/api/cash-sync/tdcc/plan").json()
     check("GET /api/cash-sync/tdcc/plan 未驗證 → errorCode", tdcc_plan.get("errorCode") == "TDCC_NEEDS_VERIFICATION")
+    # ── 中信（沒有身分、沒有快照）：plan 回 ok:false、query 缺欄位回 ok:false、apply 428 ──
+    ctbc_plan = get("/api/cash-sync/ctbc/plan").json()
+    check("GET /api/cash-sync/ctbc/plan 無快照 → CTBC_NEEDS_QUERY", ctbc_plan.get("errorCode") == "CTBC_NEEDS_QUERY" and ctbc_plan.get("needsCredentials") is True)
+    ctbc_q = post("/api/cash-sync/ctbc/query", {"password": "x"}).json()
+    check("POST /api/cash-sync/ctbc/query 缺身分 → CTBC_NEEDS_IDENTITY", ctbc_q.get("errorCode") == "CTBC_NEEDS_IDENTITY")
+    check("POST /api/cash-sync/ctbc/apply 無快照 → 428", post("/api/cash-sync/ctbc/apply", {"cardKeys": ["ctbc:card:TWD"]}).status_code == 428)
+    check("GET /api/cash-sync/ctbc/status", get("/api/cash-sync/ctbc/status").json().get("configured") is False)
+    check("POST /api/card-sync/links/{id}/unlink", "liabilities" in post("/api/card-sync/links/lia-nope/unlink").json())
+    check("POST /api/cash-sync/ctbc/forget", post("/api/cash-sync/ctbc/forget").json().get("ok") is True)
+    check("GET /api/snapshot 有 liabilityLinks", get("/api/snapshot").json().get("liabilityLinks") == {})
     check("GET /api/tdcc/reconcile 未驗證 → 428", get("/api/tdcc/reconcile").status_code == 428)
     check("POST /api/tdcc/broker-map 缺 map → 400", post("/api/tdcc/broker-map", {}).status_code == 400)
     check("POST /api/tdcc/broker-map", post("/api/tdcc/broker-map", {"map": {"9A92": "永豐"}}).json()["map"] == {"9A92": "sinopac"})
@@ -721,9 +731,9 @@ try:
     # 檔案忘了 include，而那不會有任何測試失敗 —— 只會有一個端點安靜地 404。
     # 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 +4、消費 CRUD +4、
     # 分類 +2、固定收入規則／每月處理 +10、固定支出規則／每月處理 +8 → 75；
-    # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84；庫存對帳 +2 → 86。
+    # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84；庫存對帳 +2 → 86；中信（query / card unlink / forget / status）+4 → 90。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 86", _n_ops == 86, str(_n_ops))
+    check("端點總數 90", _n_ops == 90, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

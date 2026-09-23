@@ -522,12 +522,34 @@ export const api = {
    */
   cashSyncApply: (
     source: CashSource,
-    body: { keys: string[]; binds?: Record<string, string>; creates?: Record<string, { institution?: string }> },
+    body: {
+      keys: string[];
+      binds?: Record<string, string>;
+      creates?: Record<string, { institution?: string }>;
+      cardKeys?: string[];
+      cardBinds?: Record<string, string>;
+      cardCreates?: Record<string, { institution?: string }>;
+    },
     version?: number,
   ) => request<Snapshot>(`/api/cash-sync/${source}/apply`, json(withVersion({ ...body }, version), 'POST')),
+  /**
+   * 需要密碼的來源（中信）：登入一次抓回快照再比對。密碼只走一次 loopback、後端不落地。
+   * 第一次要帶 userId 與 account；`confirm` 是對「另一個裝置登入中」按了確認的重送。
+   */
+  cashSyncQuery: (
+    source: CashSource,
+    body: { password: string; userId?: string; account?: string; confirm?: boolean },
+  ) => request<CashSyncPlan>(`/api/cash-sync/${source}/query`, json(body, 'POST')),
+  cashSyncStatus: (source: CashSource) =>
+    request<{ configured: boolean; snapshotFresh?: boolean; lastSyncAt?: number | null; lastError?: string | null }>(
+      `/api/cash-sync/${source}/status`,
+    ),
+  cashSyncForget: (source: CashSource) => request<{ ok: boolean }>(`/api/cash-sync/${source}/forget`, { method: 'POST' }),
   /** 解除綁定。只動綁定表，餘額不變 */
   cashUnlink: (cashId: string) =>
     request<Snapshot>(`/api/cash-sync/links/${cashId}/unlink`, { method: 'POST' }),
+  cardUnlink: (liabilityId: string) =>
+    request<Snapshot>(`/api/card-sync/links/${liabilityId}/unlink`, { method: 'POST' }),
   cashSyncIgnore: (source: CashSource, key: string, ignored: boolean) =>
     request<{ ok: boolean }>(`/api/cash-sync/${source}/ignore`, json({ key, ignored }, 'POST')),
 

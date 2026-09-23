@@ -79,7 +79,7 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile test_ctbc_client test_ctbc_logic test_ctbc_routes -v
 cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ./scripts/check-build-context.sh                 :: Docker context 體積與機密
@@ -301,6 +301,17 @@ interface Repayment {
 - `cryptography` 是 guarded import；沒裝只有集保停用，status 會講。`requirements.txt` 與 `requirements-test.txt` 都有它。
 - 前端：設定 › 集保 e 存摺（`TdccView`）三步（帳密 → Email OTP → 必要時簡訊 OTP）；`CashSyncModal` 的來源 Chips 選集保。需要驗證時 `cash-sync/tdcc/plan` 回 `errorCode: TDCC_NEEDS_VERIFICATION`（apply 回 **428**，不用 409 —— 前端把 409 一律當樂觀鎖衝突）。
 - **庫存對帳只讀**（`GET /api/tdcc/reconcile`、`TdccReconcileModal`）：TR001 各券商股數 vs 本地 lot，六種狀態（match／diff／tdcc-only／local-only／untagged／unmapped-broker），**沒有套用端點** —— 集保沒有成本、反映 T+2 後的數量、融資借券不一定在內，硬套會破壞 lot.cost 與規則 3 對無 API 券商的保護。brokerNo → 券商代碼的對照存 `source_links.json` 的 `brokerMap`，名稱猜到的只是建議，要使用者按下儲存才生效。
+
+### 中信（`ctbc_client.py` / `ctbc_logic.py` / `ctbc.py` / `card_sync_logic.py`）
+
+第一家直連銀行。移植自 all-set-tw 的中信行動銀行 MobileFirst App API（**私有協定**：client secret、PIN 加密的 RSA 公鑰、App 版本都寫死；`backend/test_ctbc_client.py` 用 node-forge 產的 golden vector 釘住加密）。同樣三層：協定 → 純解析 → 有 I/O 的 connector。
+
+- **沒有可復用的 session，每次查詢都要密碼。** 使用者選了不記密碼，所以 `POST /api/cash-sync/ctbc/query {password}` 登入一次、把活存與信用卡抓成後端快照（10 分鐘，`ctbc.CONNECTOR`），plan 與 apply 都用那份快照，**不登入第二次**。金額仍是後端自己查的，「payload 只搬意圖」的性質不變。身分證字號、使用者代號、deviceCode 存 `secret_store`（`ctbc.identity`）。
+- **重複登入／新裝置確認不自動按。** 上游會自動帶時間戳重送（等於幫使用者按確認，可能踢掉手機上的官方 App）。這裡回 `errorCode: CTBC_CONFIRM_REQUIRED`，使用者在 UI 按「確認並繼續」才帶 `confirm=true` 重送一次。裝置綁定／OTP（`CTBC_VERIFICATION`）這裡做不到，請使用者到官方 App。
+- **deviceCode 持久化**（同一身分沿用），不是每次隨機 —— 每次像新裝置會反覆觸發確認。
+- 資源白名單只有登入／登出／活存總覽／信用卡帳單。
+- **信用卡 → `liabilities[]`（kind=card）**，`balance` 寫**本期剩餘應繳**（`currPmtAmt`，否則 `max(0, billAmt − pmtAmt + adjust)`）。這正是 mywallet 對卡片 `balance` 的語意；`due_status` 的 `pending = not paid and balance > 0`，銀行回報已繳清時提示自然消失。只在 `dueDay == 0` 時才從繳款截止日帶入；rate／monthlyPayment／termMonths／cashId／dueAckDate／note 不碰。**不產生還款、不寫 dueAckDate**。綁定在 `source_links.json` 的 `liabilities`（跟 cash 同一套 pending／unknown／active）。
+- 雲端 SoT 時負債沒有整包端點：逐筆 `PUT/POST /api/liabilities`，每筆之後 refresh 再取新 version。中信的活存只解析台幣（上游也是）。
 
 ## 負債與還款（`liabilities.py` / `liability_logic.py`）
 

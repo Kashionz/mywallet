@@ -41,6 +41,7 @@ _LEGACY_DATA_NAMES = (
     "source_links.json",
     "cash_sync_log.jsonl",
     "tdcc_state.json",
+    "ctbc_state.json",
     "secrets",
     "backups",
 )
