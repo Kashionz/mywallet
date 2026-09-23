@@ -366,6 +366,17 @@ try:
     check("POST /api/cash-sync/links/{id}/unlink", "cash" in post("/api/cash-sync/links/cash-nope/unlink").json())
     check("GET /api/snapshot 有 cashLinks", get("/api/snapshot").json().get("cashLinks") == {})
 
+    # ── 集保 e 存摺（沙盒沒有裝置身分：status 要能回、connect 缺欄位 400、otp 沒有 challenge 410）──
+    tdcc_st = get("/api/tdcc/status").json()
+    check("GET /api/tdcc/status", tdcc_st.get("status") == "unconfigured" and tdcc_st.get("configured") is False)
+    check("GET /api/tdcc/status 不含識別資料", "userId" not in tdcc_st and "deviceId" not in tdcc_st)
+    check("POST /api/tdcc/connect 空 body → 400", post("/api/tdcc/connect", {}).status_code == 400)
+    check("POST /api/tdcc/otp 沒有 challenge → 410", post("/api/tdcc/otp", {"otp": "123456"}).status_code == 410)
+    check("POST /api/tdcc/otp/resend 沒有 challenge → 410", post("/api/tdcc/otp/resend").status_code == 410)
+    check("POST /api/tdcc/disconnect", post("/api/tdcc/disconnect", {}).json().get("status") == "unconfigured")
+    tdcc_plan = get("/api/cash-sync/tdcc/plan").json()
+    check("GET /api/cash-sync/tdcc/plan 未驗證 → errorCode", tdcc_plan.get("errorCode") == "TDCC_NEEDS_VERIFICATION")
+
     # ── 交易紀錄 ────────────────────────────────────────────────────────────
     check("GET /api/trades", get("/api/trades").json()["summary"]["count"] == 0)
     preview = post(
@@ -707,9 +718,9 @@ try:
     # 檔案忘了 include，而那不會有任何測試失敗 —— 只會有一個端點安靜地 404。
     # 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 +4、消費 CRUD +4、
     # 分類 +2、固定收入規則／每月處理 +10、固定支出規則／每月處理 +8 → 75；
-    # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79。
+    # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 79", _n_ops == 79, str(_n_ops))
+    check("端點總數 84", _n_ops == 84, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

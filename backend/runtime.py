@@ -45,6 +45,7 @@ import portfolio
 import price_history
 import settings
 import source_links
+import tdcc
 from cloud_agent import AGENT, META_PATH
 from market_data import MarketDataHub
 
@@ -65,13 +66,21 @@ def account_client(name: str):
 # 能回報「現金帳戶餘額」的來源。**跟 ACCOUNT_PROVIDERS / brokers.API_PROVIDERS 是
 # 兩件事**：那兩份是券商庫存，這份是銀行／交割戶餘額；雲端 job_store 用
 # API_PROVIDERS 判斷哪些券商可遠端觸發，把銀行塞進去會讓它誤判。
-# 之後集保 e 存摺（tdcc）會加進來。
-CASH_SOURCES = ("sinopac",)
-CASH_SOURCE_LABELS = {"sinopac": "永豐證券交割戶"}
+CASH_SOURCES = ("sinopac", "tdcc")
+CASH_SOURCE_LABELS = {"sinopac": "永豐證券交割戶", "tdcc": "集保 e 存摺交割戶"}
 
 
 class CashSourceError(Exception):
-    """來源查詢失敗，訊息是要給使用者看的一行字。"""
+    """來源查詢失敗，訊息是要給使用者看的一行字。`code` 給前端分流（例如需要驗證）。"""
+
+    def __init__(self, message: str, code: str = "") -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def tdcc_session():
+    """集保 session 單例。走屬性存取讓測試能換掉（同 CFG 的理由）。"""
+    return tdcc.SESSION
 
 
 def cash_source_accounts(name: str) -> list[dict[str, Any]]:
@@ -99,6 +108,12 @@ def cash_source_accounts(name: str) -> list[dict[str, Any]]:
                 "asOf": datetime.now(timezone.utc).isoformat(),
             }
         ]
+    if name == "tdcc":
+        # 只沿用存著的 token：這條路徑絕不登入、絕不寄 OTP（tdcc.py 的規則）
+        try:
+            return tdcc_session().settlement_accounts(source_links.salt())
+        except tdcc.TdccUserError as exc:
+            raise CashSourceError(str(exc), exc.code) from exc
     raise ValueError(f"{name} 不是現金餘額來源")
 
 

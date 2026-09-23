@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api } from '../../api';
-import type { ProviderMode, ProviderName, Snapshot, StatusResponse } from '../../types';
+import type { ProviderMode, ProviderName, Snapshot, StatusResponse, TdccStatus } from '../../types';
 import type { SettingsView } from '../../pages/types';
 import { intervalLabel, money } from '../../format';
 import {
@@ -24,6 +24,7 @@ import { FormSegmented, cx } from '../form';
 import ConnectionView, { type Credentials } from './ConnectionView';
 import UpdatesView from './UpdatesView';
 import CloudView from './CloudView';
+import TdccView from './TdccView';
 import { DrillRow, List, Notice, Section, type Msg } from './parts';
 import { PROVIDERS, TAX_TEXT, cloudSummary, discountLabel, providerStatusText } from './settingsText';
 
@@ -46,16 +47,18 @@ type DrillView = Exclude<SettingsView, 'main'>;
 /** 鑽入頁的標題；`local` = 只有桌面版（直連本機後端）才有 */
 const VIEWS: Record<DrillView, { title: string; local: boolean }> = {
   connection: { title: '券商連線', local: true },
+  tdcc: { title: '集保 e 存摺', local: true },
   updates: { title: '更新與背景', local: true },
   cloud: { title: '雲端同步', local: true },
   export: { title: '資料匯出', local: false },
 };
 
 /** 主畫面上可以按的列 → 它鑽進哪一頁。返回時焦點回到按下去的那一列 */
-type RowKey = ProviderName | 'interval' | 'cloud' | 'export';
+type RowKey = ProviderName | 'tdcc' | 'interval' | 'cloud' | 'export';
 const ROW_VIEW: Record<RowKey, DrillView> = {
   sinopac: 'connection',
   fubon: 'connection',
+  tdcc: 'tdcc',
   interval: 'updates',
   cloud: 'cloud',
   export: 'export',
@@ -89,9 +92,26 @@ function useLatest() {
   }, []);
 }
 
+/** 主畫面「集保 e 存摺」那一列右邊的一句話 */
+function tdccStatusText(t: TdccStatus): string {
+  switch (t.status) {
+    case 'healthy':
+      return '已連線';
+    case 'awaiting_otp':
+      return '等待驗證碼';
+    case 'needs_action':
+      return '需要重新連線';
+    case 'broken':
+      return '暫時無法使用';
+    default:
+      return '未連線';
+  }
+}
+
 const FOOT_NOTE: Partial<Record<SettingsView, string>> = {
   main: '變更已即時生效',
   updates: '變更已即時生效',
+  tdcc: '密碼不會被記住，只保存本機的登入 token',
   export: '匯出只會在此裝置產生檔案，不會修改任何資料',
 };
 
@@ -120,12 +140,17 @@ export default function SettingsModal({
   const [view, setView] = useState<SettingsView>(() => (allowed(initialView) ? initialView : 'main'));
   // 返回主畫面時焦點回到哪一列（深連結直接開在鑽入頁時，就是那一頁對應的列）
   const [origin, setOrigin] = useState<RowKey>(() =>
-    initialView === 'updates' ? 'interval' : initialView === 'cloud' || initialView === 'export' ? initialView : 'sinopac',
+    initialView === 'updates'
+      ? 'interval'
+      : initialView === 'cloud' || initialView === 'export' || initialView === 'tdcc'
+        ? initialView
+        : 'sinopac',
   );
   const focusNext = useRef<'back' | RowKey | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const [status, setStatus] = useState<StatusResponse | null>(null);
+  const [tdcc, setTdcc] = useState<TdccStatus | null>(null);
   const [tab, setTab] = useState<ProviderName>('sinopac');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
@@ -148,6 +173,12 @@ export default function SettingsModal({
       setIntervalSeconds(s.settings.refreshSeconds);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '讀取狀態失敗' });
+    }
+    // 集保狀態是另一支端點；舊後端沒有它時只是那一列顯示「—」，不影響其他設定
+    try {
+      setTdcc(await api.tdccStatus());
+    } catch {
+      setTdcc(null);
     }
   };
 
@@ -410,6 +441,14 @@ export default function SettingsModal({
                 );
               })}
               <DrillRow
+                rowKey="tdcc"
+                name="集保 e 存摺"
+                dot={tdcc?.status === 'healthy' ? 'live' : 'off'}
+                status={tdcc ? tdccStatusText(tdcc) : status ? '—' : null}
+                statusTone={tdcc?.status === 'needs_action' || tdcc?.status === 'broken' ? 'warn' : undefined}
+                onClick={() => drill('tdcc')}
+              />
+              <DrillRow
                 rowKey="interval"
                 name="更新間隔"
                 muted
@@ -470,6 +509,16 @@ export default function SettingsModal({
   if (view === 'connection') {
     body = (
       <ConnectionView status={status} mode={mode} tab={tab} onTab={setTab} onMode={(m) => void changeMode(m)} creds={creds} onCreds={onCreds} />
+    );
+  } else if (view === 'tdcc') {
+    body = (
+      <TdccView
+        status={tdcc}
+        onChanged={(next) => {
+          setTdcc(next);
+          onChanged();
+        }}
+      />
     );
   } else if (view === 'updates') {
     body = (

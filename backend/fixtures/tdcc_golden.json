@@ -1,0 +1,14 @@
+{
+ "_note": "由上游 TedLin1993/all-set-tw（MIT）的 tdcc-epassbook-client.ts 加解密函式以 Node 24 產生。Python 版 tdcc_client 必須逐位元組對上。",
+ "ts": "20260923T081500123Z",
+ "devType": "Android:14",
+ "key": "M=jQATyMN6jQAW5aMvjJNHUZMuDFgExN",
+ "userId": "A123456789",
+ "password": "p@ss%字",
+ "userIdCipher": "duCcD8EC/H4w5HXAPzbzGg==",
+ "loginCodeCipher": "4DCHYFytecmzxgZ6ICsu6Q==",
+ "bodyJson": "{\"apiVer\":\"20250220\",\"devModel\":\"SM-G991B\",\"loginCode\":\"4DCHYFytecmzxgZ6ICsu6Q==\",\"loginType\":\"M\",\"networkType\":\"WIFI\",\"userID\":\"duCcD8EC/H4w5HXAPzbzGg==\"}",
+ "signature": "Z+oGsKOYZoOlZwQIK7JwRLTeUs+RgezjCi8z/QlgACs=",
+ "emptySignature": "js3CPrZMQGkj7EG46b/HvRautoyX4lj8D3k8dlblpn8=",
+ "sequence": "MjAyNjA5MjNUMDgxNTAwMTIzWg=="
+}

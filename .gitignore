@@ -35,6 +35,8 @@ backend/data/cloud_meta.json
 backend/data/price_history.json
 backend/data/source_links.json
 backend/data/cash_sync_log.jsonl
+backend/data/tdcc_state.json
+backend/data/secrets/
 backend/data/*.jsonl.tmp
 backend/data/*.json.tmp
 backend/data/backups/

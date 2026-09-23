@@ -500,7 +500,12 @@ export default function ModalHost({
         (!canBroker ? (
           <CloseNow close={close} />
         ) : (
-          <CashSyncModal cashLinks={snap?.cashLinks} onClose={close} onApplied={(next) => apply(next)} />
+          <CashSyncModal
+            cashLinks={snap?.cashLinks}
+            onClose={close}
+            onApplied={(next) => apply(next)}
+            onOpenTdccSettings={() => open({ kind: 'settings', view: 'tdcc' })}
+          />
         ))}
 
       {modal.kind === 'settings' && (

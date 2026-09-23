@@ -79,7 +79,7 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store -v
 cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ./scripts/check-build-context.sh                 :: Docker context 體積與機密
@@ -288,6 +288,18 @@ interface Repayment {
 - 雲端 SoT 時走 `POST /api/portfolio/apply`：它對 cash 是整包替換，所以送**完整** cash 陣列、stocks 原樣、一次只 bump 一次 version。寫入前 `only_targets_changed()` 再確認一次。新綁定先寫 `pending`；409／400 回滾，**502／逾時標 `unknown` 不回滾**（雲端可能已寫入，回滾會留下孤兒列，下次再「新增一列」就重複計算），等 pull 看到那列才轉 active。
 - `snapshot()` 的 `cashLinks` 不在 `cloud_agent.ENVELOPE_KEYS`，不上雲；前端以它是否存在決定顯示「更新餘額」入口。
 - 稽核：每次套用寫 `<data>/cash_sync_log.jsonl`（before／after）。雲端模式下 `data/backups` 只涵蓋約 10 分鐘，要還原靠這份。
+
+### 集保 e 存摺（`tdcc_client.py` / `tdcc_logic.py` / `tdcc.py` / `routers/epassbook.py`）
+
+第二個現金來源。一次登入拿到所有綁成證券交割戶的銀行帳戶餘額（含外幣）。移植自 all-set-tw（MIT）的逆向 Android App 協定，**這是私有協定**：`APP_INFO`／`apiVer` 寫死，集保改版就壞 —— 壞了要報錯（`TdccError` → 狀態 `broken`），不能安靜回 0。`backend/fixtures/tdcc_golden.json` 是用上游 TS 產的加密預期值，Python 版必須逐位元組對上。
+
+- **三層**：`tdcc_client.py` 純協定（端點白名單、封包、加密；不寫檔不 log）→ `tdcc_logic.py` 純解析與遮罩（完整帳號只存在這裡）→ `tdcc.py` session／OTP 狀態機（唯一有 I/O 的一層）。
+- **端點白名單只有 CM001／AU001／AU013／AU014／AU015／TR001／tsp/TSP006**。沒有 TSP007（明細）、TR002（異動）、TR087（走勢，它的 richUrl query 本身就是憑證）。要加端點先想清楚它會不會變成寫入路徑。
+- **密碼不落地**（使用者選的）：`connect()` 用完就丟，之後只靠 tokenId；token 死了回 `needs_action` 請使用者重輸，**不自動重登**。帳密錯只送 1 次 AU001。
+- **寄 OTP 只在使用者按鈕的請求裡**（`user_triggered=True`，client 層強制），60 秒 1 次／15 分鐘 3 次，計數落在 `tdcc_state.json`。背景與 `cash_source_accounts('tdcc')` 永遠不登入、不寄 OTP。
+- 機密（身分證字號、deviceId、tokenId）在 `secret_store.py`：Windows DPAPI（`<data>/secrets/*.dpapi`）、macOS 鑰匙圈；其他平台不可用時集保功能停用。deviceId 在**第一個請求之前**落地，同一身分證沿用（否則每次都是新裝置、每次都要 OTP）。
+- `cryptography` 是 guarded import；沒裝只有集保停用，status 會講。`requirements.txt` 與 `requirements-test.txt` 都有它。
+- 前端：設定 › 集保 e 存摺（`TdccView`）三步（帳密 → Email OTP → 必要時簡訊 OTP）；`CashSyncModal` 的來源 Chips 選集保。需要驗證時 `cash-sync/tdcc/plan` 回 `errorCode: TDCC_NEEDS_VERIFICATION`（apply 回 **428**，不用 409 —— 前端把 409 一律當樂觀鎖衝突）。
 
 ## 負債與還款（`liabilities.py` / `liability_logic.py`）
 
