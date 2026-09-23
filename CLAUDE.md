@@ -278,6 +278,8 @@ interface Repayment {
 
 ## 現金餘額同步（`cash_sync_logic.py` / `source_links.py` / `routers/cashsync.py`）
 
+完整設計、各來源的協定細節、還沒做的事，見 `docs/bank-sync-design.md`。動這一區之前先讀它。
+
 從外部來源（目前是永豐證券交割戶 `sinopac_client.bank_balance()`；集保 e 存摺接下來）把餘額寫進 `cash[]`。形狀跟券商庫存同步一樣：plan（只讀比對）→ 勾選 → apply（**本機重查**後寫入）。
 
 - **綁定不放在 cash 列上**，放本機 sidecar `<data>/source_links.json`（`cashId → {source, key, state}`）。cash 欄位清單在十幾處逐欄寫死，加欄位漏一處就會被 agent pull 洗掉；sidecar 不上雲、不受 `PUT /api/cash/{id}` 整列替換影響。代價是刪 cash 要順手 `source_links.unlink()`。
