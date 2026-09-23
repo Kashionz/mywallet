@@ -31,6 +31,8 @@ from .agent_store import HISTORY_FIELDS
 from .models import CashAccount, HistoryPoint, Liability, MarketState, Portfolio, Stock
 from .schema import SCHEMA_VERSION
 
+TAIPEI = timezone(timedelta(hours=8))
+
 # 心跳每 30 秒一次，這個門檻容得下連掉 3 次加網路抖動。
 #
 # 偏短是刻意的：誤報 offline 只是橫幅多顯示一分鐘且會自癒，漏報則是「盯著凍住
@@ -255,10 +257,12 @@ async def build(session, user_id: int, now: datetime | None = None) -> dict[str,
     # 待繳判定跟本機 _snapshot() 走同一支純函式，遠端與本機看到的結果一致
     from . import liability_store
 
+    # 「今天」是台北的日期（跟固定收入／支出的 store 一樣）：用 UTC 的話台北 0–8 點
+    # 算的是前一天，到期日當天早上瀏覽器版還看不到待繳
     result["liabilities"] = liability_logic.attach_due(
         result.get("liabilities") or [],
         await liability_store.list_all_rows(session, user_id),
-        (now or datetime.now(timezone.utc)).date(),
+        (now or datetime.now(timezone.utc)).astimezone(TAIPEI).date(),
     )
 
     row = await session.get(Portfolio, user_id)

@@ -6,13 +6,14 @@
 from __future__ import annotations
 
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
 
 from _testenv import AGENT_HEADERS, OWNER, forget_google, reset_db, run, use_google
 
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import db  # noqa: E402
+from app import snapshot as snapshot_api  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Liability, Repayment, User  # noqa: E402
 
@@ -294,6 +295,71 @@ class LiabilitiesEndpointTest(unittest.TestCase):
         today = date.today()
         if today.day > 1:
             self.assertTrue(due["pending"])
+
+    def test_due_uses_taipei_date_not_utc(self) -> None:
+        """台北 10/10 03:00（UTC 還是 10/09）：10 號繳款的貸款今天就該待繳。
+
+        用 UTC 的日期算的話本期還是 09/10（已繳），瀏覽器版要到早上 8 點才提醒，
+        而且跟桌面版（本機日期）講的不一樣。
+        """
+        self.login()
+        cash_id = self.seed_cash()
+        body = {
+            "version": self.ver(),
+            "kind": "loan",
+            "institution": "學貸",
+            "currency": "TWD",
+            "balance": 10000,
+            "rate": 0,
+            "monthlyPayment": 1500,
+            "dueDay": 10,
+            "cashId": cash_id,
+            "note": "",
+        }
+        lid = self.client.post("/api/liabilities", json=body).json()["liabilities"][0]["id"]
+        r = self.client.post(
+            "/api/repayments",
+            json={"version": self.ver(), "liabilityId": lid, "cashId": cash_id, "amount": 1500, "date": "2026-09-10"},
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+
+        async def build():
+            from sqlalchemy import select
+
+            async with db.session_factory()() as s:
+                uid = (await s.execute(select(User.id))).scalars().first()
+                return await snapshot_api.build(s, uid, now=datetime(2026, 10, 9, 19, 0, tzinfo=timezone.utc))
+
+        snap = run(build())
+        due = next(x for x in snap["liabilities"] if x["id"] == lid)["due"]
+        self.assertEqual(due["dueDate"], "2026-10-10")
+        self.assertTrue(due["pending"])
+
+    def test_loan_repayment_keeps_term(self) -> None:
+        """剩餘期數是使用者維護的欄位，記還款不改它。"""
+        self.login()
+        cash_id = self.seed_cash()
+        body = {
+            "version": self.ver(),
+            "kind": "loan",
+            "institution": "學貸",
+            "currency": "TWD",
+            "balance": 10000,
+            "rate": 0,
+            "monthlyPayment": 1500,
+            "termMonths": 7,
+            "dueDay": 10,
+            "cashId": cash_id,
+            "note": "",
+        }
+        lid = self.client.post("/api/liabilities", json=body).json()["liabilities"][0]["id"]
+        r = self.client.post(
+            "/api/repayments",
+            json={"version": self.ver(), "liabilityId": lid, "cashId": cash_id, "amount": 1500, "date": "2026-09-10"},
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        lia = next(x for x in r.json()["liabilities"] if x["id"] == lid)
+        self.assertEqual(lia["termMonths"], 7)
 
     def test_agent_token_can_write(self) -> None:
         r = self.client.post(

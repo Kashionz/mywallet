@@ -191,7 +191,7 @@ interface Liability {
   balance: number;         // 未償餘額，正數
   rate: number;            // 年利率 %，0 = 未填；表單可與月付互推
   monthlyPayment: number;  // 月付金，0 = 未填
-  termMonths: number;      // 剩餘期數（月），0 = 未填、不互推
+  termMonths: number;      // 剩餘期數（月），0 = 未填、不互推；使用者自己維護，記還款不會改它
   dueDay: number;          // 每月繳款日 1–31，0 = 不追蹤到期
   cashId: string;          // 指定扣款帳戶，空 = 每次自己選
   note: string;
@@ -283,6 +283,8 @@ interface Repayment {
 4. **扣款帳戶幣別必須等於負債幣別**，設定 `cashId` 時就擋，不做隱含換匯。
 
 **待繳不自動扣款。** `due_status()` / `attach_due()` 只是畫面上的提示；按「記一筆還款」才走與手動記帳同一條寫入路徑。`dueDay = 0` 不追蹤到期。
+
+**還款分配到期別**（`due_status`）：每一筆還款給它「自然那一期以前、最早還沒繳的那一期」—— 遲繳補最舊的那一期，提前繳算它自己那一期，同一期的第二筆不往後推。第一筆紀錄從**離它最近**的那一期開始算（8/11 是晚一天的 8/10，不是提早的 9/10 —— 否則之後每一筆都被推後一期）。「忽略本期」（`dueAckDate`）是**水位線**：那一期（含）以前都算處理過，不再等人補 —— 只存一個日期，只蓋那一期的話忽略過兩次之後，準時的還款又會被拉回去補舊的空期、本期永遠待繳。沒忽略、也沒記的空期會吃掉下一筆還款（本期顯示待繳），這是刻意的：那一期確實沒有紀錄。不要改回「上一個繳款日之後有沒有紀錄」：那會讓一筆遲繳同時算成兩期（10/12 補 10/10，11/10 那期就永遠不提醒）。`due.nextDueDate` 是本期起第一個還沒繳的期別，前端的「下次」直接用它（雲端 schema 10 起才有，缺它時 `liabilityNextDue` 退回舊推算）。雲端算待繳用**台北**日期。
 
 `portfolio.py` **不 import `liability_logic`**，依賴單向 —— 待繳掛在 snapshot 層（本機 `_snapshot()`、雲端 `snapshot.build()`），不在 `compute()` 裡。`compute()` 只新增 `liabilities` / `totals.liabilities` / `totals.netWorth`，**不改** `total` / `allocation` / `rebalance`。走勢圖也不加負債欄位。
 
