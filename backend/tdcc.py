@@ -353,6 +353,36 @@ class TdccSession:
             self._set("healthy", synced=True)
             return accounts
 
+    def stock_holdings(self) -> list[dict[str, Any]]:
+        """TR001：各券商的集保庫存。跟 settlement_accounts 同一套守則（不登入、不寄 OTP）。"""
+        with self._lock:
+            identity = secret_store.get(IDENTITY_KEY) or {}
+            session = secret_store.get(SESSION_KEY) or {}
+            if not identity.get("deviceId") or not session.get("tokenId"):
+                raise TdccUserError("集保尚未連線，請到設定 › 集保 e 存摺 完成驗證", 409, "TDCC_NEEDS_VERIFICATION")
+            state = self._load_state()
+            if state["status"] == "broken":
+                raise TdccUserError("集保協定已變更，這個版本無法連線；請等待更新", 503, "BROKEN")
+            client = self._client(identity, session["tokenId"])
+            client.max_login_attempts = 0
+            try:
+                payload = client.positions()
+            except TdccError as exc:
+                if exc.session_expired:
+                    secret_store.delete(SESSION_KEY)
+                    self._set("needs_action", error=exc)
+                    raise TdccUserError("集保登入已過期，請到設定 › 集保 e 存摺 重新連線", 409, "TDCC_NEEDS_VERIFICATION") from exc
+                self._fail(exc)
+                raise TdccUserError(self._human(exc), 502, exc.code) from exc
+            try:
+                holdings = tdcc_logic.stock_holdings(payload)
+            except tdcc_logic.TdccProtocolError as exc:
+                self._set("broken", error=str(exc))
+                raise TdccUserError(f"集保回應格式與預期不同（{exc}），已停用直到更新", 502, "BROKEN") from exc
+            self._save_session(client)
+            self._set("healthy", synced=True)
+            return holdings
+
     # ---------- 錯誤 ----------
 
     def _fail(self, exc: TdccError) -> None:

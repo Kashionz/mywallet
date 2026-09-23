@@ -10,12 +10,22 @@ from __future__ import annotations
 
 from typing import Any
 
+from datetime import date, timedelta
+
 from fastapi import APIRouter, Body, HTTPException
 
+import brokers
+import portfolio
 import runtime
+import source_links
 import tdcc
+import tdcc_logic
+import trades
 
 router = APIRouter()
+
+# 近幾天有交易的代號只註記「可能在途」，不判定差異
+RECENT_TRADE_DAYS = 3
 
 
 def _run(fn, *args, **kwargs) -> dict[str, Any]:
@@ -52,3 +62,62 @@ def tdcc_otp_resend() -> dict[str, Any]:
 def tdcc_disconnect(body: dict[str, Any] | None = Body(None)) -> dict[str, Any]:
     forget = bool((body or {}).get("forgetDevice"))
     return _run(runtime.tdcc_session().disconnect, forget_device=forget)
+
+
+# --------------------------------------------------------------------------
+# 集保庫存對帳（唯讀）
+# --------------------------------------------------------------------------
+
+
+def _recent_symbols() -> set[str]:
+    cutoff = (date.today() - timedelta(days=RECENT_TRADE_DAYS)).isoformat()
+    return {
+        str(r.get("symbol") or "")
+        for r in trades.load().get("trades") or []
+        if str(r.get("date") or "") >= cutoff and r.get("symbol")
+    }
+
+
+@router.get("/api/tdcc/reconcile")
+def tdcc_reconcile() -> dict[str, Any]:
+    """集保各券商庫存 vs 本地 lot 的股數差異。**只讀，沒有套用路徑。**
+
+    集保沒有成本價、反映的是 T+2 交割後的數量，所以只能提示「哪裡可能漏記」，
+    修改仍然到持股頁手動做 —— 沒有 API 的券商（國泰、凱基…）也因此不會被自動改到。
+    """
+    try:
+        holdings = runtime.tdcc_session().stock_holdings()
+    except tdcc.TdccUserError as exc:
+        status = 428 if exc.code == "TDCC_NEEDS_VERIFICATION" else exc.status
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+
+    saved = source_links.broker_map()
+    # 沒對應過的券商先用名稱猜一次，但只當建議（`suggested`），不寫入
+    suggestions = {
+        h["brokerNo"]: tdcc_logic.guess_broker_code(h.get("brokerName") or "", brokers.ALIASES)
+        for h in holdings
+        if h["brokerNo"] not in saved
+    }
+    report = tdcc_logic.reconcile(
+        holdings,
+        portfolio.load().get("stocks") or [],
+        saved,
+        normalize_broker=brokers.normalize,
+        recent_symbols=_recent_symbols(),
+    )
+    for b in report["brokers"]:
+        b["suggested"] = suggestions.get(b["brokerNo"], "")
+        b["brokerLabel"] = brokers.label(b["broker"]) if b["broker"] else ""
+    report["ok"] = True
+    report["brokerOptions"] = [{"code": c, "label": brokers.label(c)} for c in brokers.SUGGESTIONS]
+    return report
+
+
+@router.post("/api/tdcc/broker-map")
+def tdcc_broker_map(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """使用者確認 brokerNo → 券商代碼。只是對照表，不碰持倉。"""
+    raw = body.get("map")
+    if not isinstance(raw, dict):
+        raise HTTPException(status_code=400, detail="缺少 map")
+    mapping = {str(k): brokers.normalize(v) for k, v in raw.items()}
+    return {"ok": True, "map": source_links.set_broker_map(mapping)}

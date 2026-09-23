@@ -605,6 +605,33 @@ export interface TdccStatus {
   lastErrorAt: number | null;
 }
 
+export type TdccReconcileStatus = 'match' | 'diff' | 'tdcc-only' | 'local-only' | 'untagged' | 'unmapped-broker';
+
+/** `GET /api/tdcc/reconcile`：集保各券商庫存 vs 本地 lot，只比股數、只讀 */
+export interface TdccReconcileRow {
+  brokerNo: string;
+  brokerName: string;
+  /** 對應到的 mywallet 券商代碼；空 = 還沒對應 */
+  broker: string;
+  symbol: string;
+  name: string;
+  securityType: 'stock' | 'etf' | 'fund';
+  tdccShares: number | null;
+  localShares: number | null;
+  untaggedShares: number;
+  /** 近三天有這檔的交易：差異可能是 T+2 在途，只註記不判錯 */
+  recentTrade: boolean;
+  status: TdccReconcileStatus;
+}
+
+export interface TdccReconcile {
+  ok: boolean;
+  rows: TdccReconcileRow[];
+  counts: Partial<Record<TdccReconcileStatus, number>>;
+  brokers: { brokerNo: string; brokerName: string; broker: string; brokerLabel: string; suggested: string }[];
+  brokerOptions: { code: string; label: string }[];
+}
+
 export interface SyncResult {
   applied: string[];
   count: number;

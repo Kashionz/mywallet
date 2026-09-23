@@ -4,6 +4,7 @@ import type {
   CashSource,
   CashSyncPlan,
   History,
+  TdccReconcile,
   TdccStatus,
   Job,
   ProviderMode,
@@ -538,4 +539,8 @@ export const api = {
   tdccOtpResend: () => request<TdccStatus>('/api/tdcc/otp/resend', { method: 'POST' }),
   tdccDisconnect: (forgetDevice: boolean) =>
     request<TdccStatus>('/api/tdcc/disconnect', json({ forgetDevice }, 'POST')),
+  /** 集保庫存對帳（只讀）與券商對應表 */
+  tdccReconcile: () => request<TdccReconcile>('/api/tdcc/reconcile'),
+  tdccBrokerMap: (map: Record<string, string>) =>
+    request<{ ok: boolean; map: Record<string, string> }>('/api/tdcc/broker-map', json({ map }, 'POST')),
 };

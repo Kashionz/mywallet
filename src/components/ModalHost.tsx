@@ -20,6 +20,7 @@ import type {
 
 const CashModal = lazy(() => import('./CashModal'));
 const CashSyncModal = lazy(() => import('./CashSyncModal'));
+const TdccReconcileModal = lazy(() => import('./TdccReconcileModal'));
 const CategoriesModal = lazy(() => import('../pages/flow/parts/CategoriesModal'));
 const ConfirmDialog = lazy(() => import('./ConfirmDialog'));
 const DividendClaimModal = lazy(() => import('./DividendClaimModal'));
@@ -507,6 +508,9 @@ export default function ModalHost({
             onOpenTdccSettings={() => open({ kind: 'settings', view: 'tdcc' })}
           />
         ))}
+
+      {modal.kind === 'tdccReconcile' &&
+        (!canBroker ? <CloseNow close={close} /> : <TdccReconcileModal onClose={close} onOpenTdccSettings={() => open({ kind: 'settings', view: 'tdcc' })} />)}
 
       {modal.kind === 'settings' && (
         <SettingsModal
