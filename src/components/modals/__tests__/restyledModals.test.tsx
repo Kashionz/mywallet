@@ -364,6 +364,76 @@ describe('RepaymentModal', () => {
   });
 });
 
+describe('RepaymentModal：編輯與外幣', () => {
+  const editRow = () => {
+    const r = designData.repayments!.repayments.find((x) => x.liabilityId === DESIGN_IDS.loan && x.interest > 0)!;
+    return { ...r, amount: 1500 };
+  };
+
+  it('編輯不改任何東西：沿用原紀錄的利息（不當成 0 送出，不會多減負債）', async () => {
+    const u = user();
+    const row = editRow();
+    const preview = vi.spyOn(api, 'previewRepayment').mockResolvedValue({
+      date: row.date, liabilityId: row.liabilityId, liabilityName: '學貸', cashId: row.cashId, cashInstitution: '台新銀行',
+      currency: 'TWD', amount: 1500, interest: row.interest, principal: 1500 - row.interest, balanceBefore: 10_500,
+      balanceAfter: 10_500, cashBefore: 268_400, cashAfter: 268_400, warning: '', note: '',
+    });
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<RepaymentModal liabilities={snap.liabilities} cash={snap.cash} editing={row} onClose={vi.fn()} onSave={onSave} />);
+    await waitFor(() =>
+      expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ amount: 1500, interest: row.interest }), expect.any(AbortSignal)),
+    );
+    expect(await screen.findByText('其中利息（沿用原紀錄，只有本金減負債）')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: '儲存修改' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ amount: 1500, interest: row.interest }));
+  });
+
+  it('實付改得比利息還小：利息跟著夾到實付（後端的不變條件）', async () => {
+    const u = user();
+    const row = editRow();
+    vi.spyOn(api, 'previewRepayment').mockResolvedValue(pv());
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<RepaymentModal liabilities={snap.liabilities} cash={snap.cash} editing={row} onClose={vi.fn()} onSave={onSave} />);
+    const input = screen.getByLabelText(/實付金額/);
+    await u.clear(input);
+    await u.type(input, '10');
+    await u.click(screen.getByRole('button', { name: '儲存修改' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ amount: 10, interest: Math.min(row.interest, 10) }));
+  });
+
+  it('新增：本期餘額的提示金額跟幣別之間有空格（「28,457 TWD，可再改」）', () => {
+    vi.spyOn(api, 'previewRepayment').mockResolvedValue(pv());
+    render(
+      <RepaymentModal
+        liabilities={snap.liabilities}
+        cash={snap.cash}
+        preset={{ liabilityId: DESIGN_IDS.card, amount: 28457 }}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/已帶入本期餘額/)).toHaveTextContent('已帶入本期餘額 28,457 TWD，可再改。');
+  });
+
+  it('外幣負債：餘額留兩位小數，不四捨五入成整數', () => {
+    vi.spyOn(api, 'previewRepayment').mockResolvedValue(pv({ currency: 'USD' }));
+    const usd = { ...snap.liabilities[0]!, id: 'lia-usd', kind: 'card' as const, currency: 'USD', balance: 12.34, cashId: '' };
+    render(
+      <RepaymentModal liabilities={[usd]} cash={snap.cash} preset={{ liabilityId: 'lia-usd', amount: 12.34 }} onClose={vi.fn()} onSave={vi.fn()} />,
+    );
+    expect(screen.getByText(/目前餘額/)).toHaveTextContent('目前餘額 12.34 USD');
+    expect(screen.getByText(/已帶入本期餘額/)).toHaveTextContent('已帶入本期餘額 12.34 USD，可再改。');
+  });
+
+  function pv(over: Partial<RepaymentPreview> = {}): RepaymentPreview {
+    return {
+      date: '2026-09-22', liabilityId: DESIGN_IDS.card, liabilityName: '信用卡', cashId: '', cashInstitution: '',
+      currency: 'TWD', amount: 28457, interest: 0, principal: 28457, balanceBefore: 28457, balanceAfter: 0,
+      cashBefore: 0, cashAfter: 0, warning: '', note: '', ...over,
+    };
+  }
+});
+
 describe('股息：新增待領 / 領取', () => {
   it('新增待領：股票下拉（清單長）、金額、彙總塊；送出 stockId / amount / note', async () => {
     const u = user();
@@ -471,6 +541,22 @@ describe('SyncModal（安全語意不變）', () => {
     expect(apply).not.toHaveBeenCalled();
     await u.click(within(confirm).getByRole('button', { name: '確定移除' }));
     await waitFor(() => expect(apply).toHaveBeenCalledWith('sinopac', ['2330'], true, ['3008']));
+  });
+
+  it('套用後重新比對的那幾秒：確認框還是講原本要移除的那幾檔（不會變成「移除 0 檔的 部位」）', async () => {
+    const u = user();
+    const planCall = vi.spyOn(api, 'syncPlan').mockResolvedValueOnce(plan).mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(api, 'syncApply').mockResolvedValue({ ...snap, syncResult: undefined });
+    render(<SyncModal connection={snap.connection} onClose={vi.fn()} onApplied={vi.fn()} />);
+    await u.click(await screen.findByRole('checkbox', { name: '移除 大立光' }));
+    await u.click(screen.getByRole('button', { name: '套用 2 檔' }));
+    const confirm = await screen.findByRole('alertdialog', { name: '移除 1 檔的 永豐部位' });
+    await u.click(within(confirm).getByRole('button', { name: '確定移除' }));
+    await waitFor(() => expect(planCall).toHaveBeenCalledTimes(2));
+    const during = screen.getByRole('alertdialog');
+    expect(during).toHaveAccessibleName('移除 1 檔的 永豐部位');
+    expect(during).toHaveTextContent('大立光（3008）');
+    expect(screen.getByText(/只替換 永豐 的批次/)).toBeInTheDocument();
   });
 
   it('遠端：已無部位的那一列沒有勾選框（遠端不能移除）', async () => {

@@ -24,7 +24,7 @@
 
 import { ccyAmount } from '../format';
 import type { DividendReward, DividendRewardsResponse, IncomesResponse, Liability, RecurringIncome, Snapshot } from '../types';
-import { daysLabel, daysUntil, isoDate, mmdd } from './dates';
+import { daysLabel, daysUntil, isoDate, shortDate } from './dates';
 import { noteDate } from './dividends';
 import { liabilityNextDue, nextDue } from './recurring';
 import type { AsideDatum } from './shell';
@@ -106,7 +106,7 @@ export function liabilityDue(l: Liability, now: Date): UpcomingItem | null {
     days,
     pending,
     warn: pending || days <= UPCOMING_WARN_DAYS,
-    sub: `${mmdd(date)} · ${daysLabel(days)}`,
+    sub: `${shortDate(date, now)} · ${daysLabel(days)}`,
     liability: l,
   };
 }
@@ -168,7 +168,7 @@ export function upcomingItems(
         days,
         pending: false,
         warn: overdue,
-        sub: `${mmdd(slot.dueDate)} · ${overdue ? '待確認' : '固定收入'}`,
+        sub: `${shortDate(slot.dueDate, now)} · ${overdue ? '待確認' : '固定收入'}`,
         rule,
         period: slot.period,
       });
@@ -188,7 +188,7 @@ export function upcomingItems(
       days,
       pending: false,
       warn: false,
-      sub: date && days !== null ? `${mmdd(date)} · ${daysLabel(days)}` : '待領',
+      sub: date && days !== null ? `${shortDate(date, now)} · ${daysLabel(days)}` : '待領',
       reward: r,
     });
   }

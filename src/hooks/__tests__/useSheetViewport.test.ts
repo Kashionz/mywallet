@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEYBOARD_MIN, SHEET_RATIO, sheetViewportVars } from '../useSheetViewport';
+import { KEYBOARD_MIN, SHEET_RATIO, SHRINK_MIN, sheetViewportVars, shouldRevealFocus } from '../useSheetViewport';
 
 /**
  * 螢幕鍵盤的那一段算式單獨測 —— e2e 只能把整個視窗縮小（`innerHeight` 跟著變），
@@ -51,5 +51,21 @@ describe('sheetViewportVars', () => {
 
   it('安全區讀成負數（壞掉的 env()）不會反而把面板撐高', () => {
     expect(sheetViewportVars(844, 508, 0, -50).maxHeight).toBe(508);
+  });
+});
+
+describe('shouldRevealFocus：什麼時候把焦點欄位捲回來', () => {
+  it('鍵盤推上來：捲', () => {
+    expect(shouldRevealFocus({ keyboard: 0, visible: 844 }, { keyboard: 336, visible: 508 })).toBe(true);
+  });
+
+  it('整個視窗變矮（分割畫面、layout viewport 縮給鍵盤）：鍵盤高度一直是 0，照樣要捲', () => {
+    expect(shouldRevealFocus({ keyboard: 0, visible: 640 }, { keyboard: 0, visible: 400 })).toBe(true);
+  });
+
+  it('網址列那種小幅變動、變高、沒變：不捲（不搶使用者自己捲的位置）', () => {
+    expect(shouldRevealFocus({ keyboard: 0, visible: 844 }, { keyboard: 0, visible: 844 - SHRINK_MIN })).toBe(false);
+    expect(shouldRevealFocus({ keyboard: 0, visible: 400 }, { keyboard: 0, visible: 640 })).toBe(false);
+    expect(shouldRevealFocus({ keyboard: 336, visible: 508 }, { keyboard: 336, visible: 508 })).toBe(false);
   });
 });

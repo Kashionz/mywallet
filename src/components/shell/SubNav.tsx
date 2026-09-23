@@ -29,6 +29,8 @@ interface Props {
   /** 「永豐行情」之類的來源名稱 */
   sourceLabel: string;
   updatedAt: number;
+  /** 後端從一開始就連不上：更新時間寫「—」，不是一直「載入中…」 */
+  failed?: boolean;
 }
 
 export default function SubNav({
@@ -41,6 +43,7 @@ export default function SubNav({
   asides,
   sourceLabel,
   updatedAt,
+  failed = false,
 }: Props) {
   return (
     <aside className="wb-list" aria-label={`${title}子分頁`}>
@@ -74,7 +77,7 @@ export default function SubNav({
 
       <div className="wb-list-foot">
         <span className="src">{sourceLabel}</span>
-        <RelativeTime timestamp={updatedAt} className="ago" prefix="" tickMs={5_000} />
+        <RelativeTime timestamp={updatedAt} className="ago" prefix="" tickMs={5_000} failed={failed} />
       </div>
     </aside>
   );

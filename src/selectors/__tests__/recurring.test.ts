@@ -206,7 +206,20 @@ describe('liabilityNextDue', () => {
     expect(liabilityNextDue(l, '2026-09-05')).toBe('2026-09-10');
   });
 
-  it('提前繳：本期（9/10）之後才記的還款（10/07）算下一期的 → 再往下一期（11/10）', () => {
+  it('後端給了 nextDueDate 就用它：10/12 遲繳 10/10 那期 → 下一期是 11/10（不是 12/10）', () => {
+    const due = { tracked: true, dueDate: '2026-10-10', paid: true, pending: false, lastRepaidDate: '2026-10-12' };
+    expect(liabilityNextDue(lia({ due: { ...due, nextDueDate: '2026-11-10' } }), '2026-10-12')).toBe('2026-11-10');
+    // 同一份資料少了 nextDueDate（舊雲端映像）：退回舊推算（遲繳那一筆會被多算一期）
+    expect(liabilityNextDue(lia({ due }), '2026-10-12')).toBe('2026-12-10');
+  });
+
+  it('設計資料：學貸下一期跟後端算的一樣', () => {
+    const loan = snap.liabilities.find((l) => l.kind === 'loan')!;
+    expect(loan.due.nextDueDate).toBeTruthy();
+    expect(liabilityNextDue(loan, DESIGN_TODAY)).toBe(loan.due.nextDueDate);
+  });
+
+  it('提前繳（舊後端沒有 nextDueDate 時的推算）：本期（9/10）之後才記的還款（10/07）算下一期的 → 再往下一期（11/10）', () => {
     const due = { tracked: true, dueDate: '2026-09-10', paid: true, pending: false };
     expect(liabilityNextDue(lia({ due: { ...due, lastRepaidDate: '2026-10-07' } }), '2026-10-08')).toBe('2026-11-10');
     // 對照：最後一筆就是本期那一天 → 下一期照常是 10/10

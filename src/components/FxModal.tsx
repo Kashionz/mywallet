@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../api';
 import type { CashRow, FxPreview, FxTransfer } from '../types';
-import { formatCrossRate, money } from '../format';
+import { ccyAmount, formatCrossRate } from '../format';
 import Modal from './Modal';
 import { Field, NumberInput, SummaryBlock, TextInput } from './form';
 import { FormError, FormFooter, PickField, type PickOption } from './modals/parts';
@@ -117,13 +117,13 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
     cash.map((c) => ({
       value: c.id,
       label: mixed ? `${c.institution} ${c.currency}` : c.institution,
-      title: `${c.currency} ${money(c.amount)}`,
+      title: ccyAmount(c.amount, c.currency),
       disabled: c.id === other,
     }));
   const balanceHint = (acc: CashRow | null): ReactNode =>
     acc ? (
       <>
-        {acc.institution} 目前 <span className="num">{money(acc.amount)}</span> {acc.currency}
+        {acc.institution} 目前 <span className="num">{ccyAmount(acc.amount, acc.currency, { code: false })}</span> {acc.currency}
       </>
     ) : undefined;
   const showSuggest = Boolean(fromAcc && toAcc && fromAcc.currency !== toAcc.currency);
@@ -226,7 +226,7 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
 
         <SummaryBlock
           label={pv ? (pv.isFx ? '換匯 · 成交匯率' : '同幣轉帳') : '試算'}
-          value={pv && !pv.warning ? (pv.isFx ? formatCrossRate(pv.fromCurrency, pv.toCurrency, pv.rate) : money(pv.toAmount)) : '—'}
+          value={pv && !pv.warning ? (pv.isFx ? formatCrossRate(pv.fromCurrency, pv.toCurrency, pv.rate) : ccyAmount(pv.toAmount, pv.toCurrency, { code: false })) : '—'}
           detail={
             pv
               ? pv.isFx
@@ -244,13 +244,13 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
               <div className="fm-summary-row">
                 <span>轉出後餘額</span>
                 <span className="fm-summary-num">
-                  <span className="num">{money(pv.fromBalance - pv.fromAmount)}</span> {pv.fromCurrency}
+                  <span className="num">{ccyAmount(pv.fromBalance - pv.fromAmount, pv.fromCurrency, { code: false })}</span> {pv.fromCurrency}
                 </span>
               </div>
               <div className="fm-summary-row">
                 <span>轉入後餘額</span>
                 <span className="fm-summary-num">
-                  <span className="num">{money(pv.toBalance + pv.toAmount)}</span> {pv.toCurrency}
+                  <span className="num">{ccyAmount(pv.toBalance + pv.toAmount, pv.toCurrency, { code: false })}</span> {pv.toCurrency}
                 </span>
               </div>
             </>

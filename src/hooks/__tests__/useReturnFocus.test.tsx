@@ -72,6 +72,68 @@ describe('useReturnFocus：對話框轉開對話框', () => {
   });
 });
 
+describe('useReturnFocus：殼層換掉（跨過 720px）之後', () => {
+  it('原本那顆鈕卸掉了：用 data-focus-key 找新殼層裡同一個起點，不掉到 body', async () => {
+    render(<ShellSwap />);
+    const row = screen.getByRole('button', { name: '2330 台積電（手機）' });
+    row.focus();
+    fireEvent.click(row);
+    await screen.findByRole('dialog', { name: '個股明細' });
+    fireEvent.click(screen.getByRole('button', { name: '換殼層' }));
+    const closeBtn = screen.getByRole('button', { name: '關閉' });
+    fireEvent.click(closeBtn);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '2330 台積電（桌機）' })));
+  });
+
+  it('新殼層裡也沒有那一列：回記一筆的入口，還是不掉到 body', async () => {
+    render(<ShellSwap dropRow />);
+    const row = screen.getByRole('button', { name: '2330 台積電（手機）' });
+    row.focus();
+    fireEvent.click(row);
+    await screen.findByRole('dialog', { name: '個股明細' });
+    fireEvent.click(screen.getByRole('button', { name: '換殼層' }));
+    fireEvent.click(screen.getByRole('button', { name: '關閉' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '記一筆' })));
+  });
+});
+
+/** App 跨過 720px：兩種殼層整個換掉，modal 掛在殼層外面活下來 */
+function ShellSwap({ dropRow = false }: { dropRow?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [desktop, setDesktop] = useState(false);
+  return (
+    <>
+      {desktop ? (
+        <div key="desktop">
+          <button type="button" data-focus-key="record">
+            記一筆
+          </button>
+          {!dropRow && (
+            <button type="button" data-focus-key="stock:2330">
+              2330 台積電（桌機）
+            </button>
+          )}
+        </div>
+      ) : (
+        <div key="mobile">
+          <button type="button" data-focus-key="stock:2330" onClick={() => setOpen(true)}>
+            2330 台積電（手機）
+          </button>
+        </div>
+      )}
+      {open && (
+        <Modal title="個股明細" onClose={() => setOpen(false)}>
+          <button type="button" onClick={() => setDesktop(true)}>
+            換殼層
+          </button>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 /** SyncModal 的樣子：Modal 還開著，上面再疊一個 ConfirmDialog */
 function Nested() {
   const [open, setOpen] = useState(false);

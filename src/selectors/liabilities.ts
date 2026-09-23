@@ -11,7 +11,7 @@
 import { ccyAmount, money, ratioPct } from '../format';
 import type { Liability, LiabilityKind, Repayment, Snapshot } from '../types';
 import { toTwd, type Rates } from './cashflow';
-import { isoDate, isoYear, mmdd, shiftMonth } from './dates';
+import { isoDate, isoYear, mmdd, shiftMonth, shortDate } from './dates';
 import { liabilityNextDue, periodDueDate } from './recurring';
 import { UPCOMING_WARN_DAYS, liabilityDue } from './upcoming';
 
@@ -141,11 +141,11 @@ const clamp01 = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.mi
  *   比例 = 本期已還本金 ÷（本期已還本金 ＋ 目前餘額）；一筆都沒有 →「本期未繳」。
  *   「這一期」跟後端 `due_status` 同一個切法：本期沒繳 → 本期繳款日的前一期之後；
  *   本期已繳 → 本期繳款日之後（算的是下一期）。沒設繳款日 → 沒有「期」可講。
- * - **貸款，有剩餘期數**：已繳 = 這筆負債記過幾筆還款；總期數 = 已繳 ＋ 剩餘期數。
- *   原始總期數後端沒有（`termMonths` 是剩餘期數，記還款也不會自己減），所以
- *   App 之前繳過的期數不算在內。
- * - **貸款，沒填期數**：已還本金佔「原始餘額」（目前餘額 ＋ 記過的已還本金）的比例；
- *   一筆都沒記 →「—」。
+ * - **貸款**：比例 = 記過的已還本金佔「原始餘額」（目前餘額 ＋ 記過的已還本金）。
+ *   有填剩餘期數時字寫「已還 N 期 · 剩 M 期」，沒填寫「已還 x%」；一筆都沒記 →
+ *   「剩 M 期」或「—」。
+ *   **不要**寫成「N / (N ＋ M) 期」：`termMonths` 是使用者自己維護的剩餘期數，記還款
+ *   不會改它，相加的話每記一筆分母就多 1（3 / 10 → 4 / 11）。原始總期數後端沒有。
  * - 餘額是 0：信用卡「已繳清」、貸款「已還清」。
  * - 還款紀錄還沒回來（`null`：讀取中或讀取失敗）→「—」。不能當成「一筆都沒有」，
  *   否則讀取那一下會閃過「本期未繳」「0 / 7 期」這種假的狀態。
@@ -179,24 +179,20 @@ export function liabilityProgress(l: Liability, repayments: readonly Repayment[]
   }
 
   const term = Math.trunc(l.termMonths || 0);
-  if (term > 0) {
-    const paid = mine.length;
-    const total = paid + term;
-    return { ratio: clamp01(paid / total), label: `${paid} / ${total} 期` };
-  }
   const repaid = mine.reduce((a, r) => a + r.principal, 0);
+  const ratio = repaid > 0 ? clamp01(repaid / (repaid + l.balance)) : 0;
+  if (term > 0) {
+    const label = mine.length > 0 ? `已還 ${mine.length} 期 · 剩 ${term} 期` : `剩 ${term} 期`;
+    return { ratio, label };
+  }
   if (!(repaid > 0)) return { ratio: 0, label: '—' };
-  const ratio = clamp01(repaid / (repaid + l.balance));
   return { ratio, label: `已還 ${ratioPct(ratio, 0)}` };
 }
 
 /* ---------- 明細（展開區） ---------- */
 
-/** 同一年只寫月日，跨年把年份寫出來（去年 12/10 跟今年 12/10 不能長一樣） */
-export function shortDate(iso: string, now: Date): string {
-  if (!iso) return '—';
-  return iso.slice(0, 4) === isoYear(now) ? mmdd(iso) : iso.slice(0, 10);
-}
+/** 同一年只寫月日，跨年寫出年份（住在 dates.ts，股息與即將發生也用它） */
+export { shortDate } from './dates';
 
 /** 展開區的「本期」：後端 `due_status` 講的是哪一期、繳了沒 */
 export function dueStatusText(l: Liability, now: Date): string {

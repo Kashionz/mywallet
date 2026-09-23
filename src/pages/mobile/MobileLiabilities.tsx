@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { money } from '../../format';
+import LedgerNotices from '../../components/wb/LedgerNotices';
+import { LEDGER_LABELS } from '../../hooks/ledgerStatus';
+import { ccyAmount, money } from '../../format';
 import {
   dueView,
   liabilityProgress,
@@ -72,7 +74,8 @@ export default function MobileLiabilities(props: LiabilityScreenProps) {
                 <span className="n">{l.institution}</span>
                 <KindBadge kind={l.kind} />
                 {l.currency !== 'TWD' && <span className="ccy">{l.currency}</span>}
-                <span className="bal">−{money(l.balance)}</span>
+                {/* 帶號的原幣金額：繳清（0）不會變成「−0」，外幣留兩位小數；中性色，不套漲跌 */}
+                <span className="bal">{ccyAmount(-l.balance, l.currency, { signed: true, code: false })}</span>
               </span>
               <ProgressBar ratio={prog.ratio} label={`${l.institution} 進度：${prog.label}`} />
               <span className="r3">
@@ -98,8 +101,7 @@ export default function MobileLiabilities(props: LiabilityScreenProps) {
             </button>
           )}
         </div>
-        {repayments.notice && <div className="wb-inline-notice">{repayments.notice}</div>}
-        {repayments.error && <div className="wb-inline-notice err">{repayments.error}</div>}
+        <LedgerNotices books={[{ label: LEDGER_LABELS.repayments, ledger: repayments }]} />
         {reps === null && !repayments.error && <div className="wb-empty">讀取中…</div>}
         {reps?.length === 0 && <div className="wb-empty">還沒有還款紀錄。</div>}
         {shown.map((r) => {

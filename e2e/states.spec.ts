@@ -89,7 +89,7 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     await expect(hero.locator('.wb-kpi').filter({ hasText: '本月變動' })).toContainText('—');
     await expect(page.getByRole('group', { name: '月份' })).toContainText('9 月 · — 筆');
     await expect(page.locator('.af .wb-card-foot .v')).toHaveText('—');
-    await expect(page.locator('.af .wb-inline-notice.err')).toHaveText(
+    await expect(page.locator('.af .wb-inline-notice.err .t')).toHaveText(
       '交易紀錄、股息紀錄、還款紀錄、換匯紀錄讀取失敗：暫時性錯誤（測試）',
     );
     await expect(page.locator('.af-body')).toContainText('讀取失敗');
@@ -585,12 +585,201 @@ async function tableProblems(page: Page): Promise<string[]> {
   });
 }
 
+
+/* ================================================================
+ * 最終檢查修掉的：讀取失敗講是哪幾本帳、snapshot 還沒回來、輪詢與寫入的先後、開機
+ * ================================================================ */
+
+test.describe('讀取失敗：一行講清楚是哪幾本帳，表身不空白', () => {
+  test('收支 › 流水：四本帳同一個錯 → 只有一行，寫出四本帳的名字；「重試」只重抓失敗的', async ({ page }) => {
+    await start(page, 'flow/ledger', DESKTOP, { overrides: all(FLOW_BOOKS, fail()) });
+    const errs = page.locator('.wb-inline-notice.err');
+    await expect(errs).toHaveCount(1);
+    await expect(errs).toContainText('支出流水、固定收入、固定支出、還款紀錄讀取失敗：暫時性錯誤（測試）');
+    const before = api.requests.filter((r) => r.startsWith('GET /api/expenses')).length;
+    await errs.getByRole('button', { name: '重試' }).click();
+    await expect.poll(() => api.requests.filter((r) => r.startsWith('GET /api/expenses')).length).toBeGreaterThan(before);
+  });
+
+  test('投資 › 交易紀錄：讀取失敗 → 錯誤帶帳名，表格裡是「讀取失敗」那一列（不是空白）', async ({ page }) => {
+    await start(page, 'invest/trades', DESKTOP, { overrides: { 'GET /api/trades': fail() } });
+    await expect(page.locator('.iv-tt .wb-inline-notice.err')).toContainText('交易紀錄讀取失敗：暫時性錯誤（測試）');
+    await expect(page.getByRole('table', { name: '交易紀錄' }).getByRole('cell', { name: '讀取失敗，見上方訊息。' })).toBeVisible();
+  });
+
+  test('投資 › 股息：兩本都失敗 → 一行、兩個帳名；表格說讀取失敗', async ({ page }) => {
+    await start(page, 'invest/dividends', DESKTOP, {
+      overrides: { 'GET /api/dividends': fail(), 'GET /api/dividend-rewards': fail() },
+    });
+    const errs = page.locator('.iv-dt .wb-inline-notice.err');
+    await expect(errs).toHaveCount(1);
+    await expect(errs).toContainText('待領股息、股息紀錄讀取失敗');
+    await expect(page.getByRole('table', { name: '股息' }).getByRole('cell', { name: '讀取失敗，見上方訊息。' })).toBeVisible();
+  });
+
+  test('後端回來之後，讀取失敗過的帳自己重抓（頁面上沒有一顆鈕能讓它好起來以前）', async ({ page }) => {
+    const data = structuredClone(designData);
+    data.snapshot.refreshSeconds = 5;
+    let down = true;
+    await start(page, 'invest/trades', DESKTOP, {
+      data,
+      overrides: {
+        'GET /api/trades': (route) => (down ? route.abort('connectionrefused') : fulfillJson(route, designData.trades)),
+      },
+    });
+    await expect(page.locator('.iv-tt .wb-inline-notice.err')).toContainText('無法連線到後端');
+    down = false;
+    // 下一輪輪詢成功（5 秒）→ 讀取失敗的那本跟著重抓
+    await expect(page.locator('.iv-tt-row')).toHaveCount(7, { timeout: 12_000 });
+    await expect(page.locator('.iv-tt .wb-inline-notice.err')).toHaveCount(0);
+  });
+});
+
+test.describe('寫入失敗：表單被關掉之後由殼層提示講', () => {
+  test('新增固定收入：送出中按 Esc 關掉，後端之後回錯誤 → 右下角講出來（不會安靜地消失）', async ({ page }) => {
+    await start(page, 'flow/ledger', DESKTOP, {
+      overrides: {
+        'POST /api/recurring-incomes': async (route) => {
+          await new Promise((r) => setTimeout(r, 1_200));
+          await fulfillJson(route, { detail: '寫入失敗：磁碟已滿' }, 500);
+        },
+      },
+    });
+    await page.getByRole('button', { name: '更多動作' }).first().click();
+    await page.getByRole('menuitem', { name: '新增固定收入' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel('名稱').fill('租金');
+    await dlg.getByLabel('每月預期金額').fill('12000');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    await expect(page.locator('.wb-toast')).toContainText('寫入失敗：磁碟已滿');
+  });
+});
+
+test.describe('snapshot 還沒回來：不是 0、不是「未安裝 SDK」、不邀人記帳', () => {
+  test('讀取中：投資 meta「—」（不是 0 檔）、底部不說未安裝 SDK、窄軌沒有可以按的「記一筆」', async ({ page }) => {
+    await start(page, 'invest/holdings', DESKTOP, { overrides: { 'GET /api/snapshot': hang }, pending: true });
+    await expect(page.locator('.wb-list-meta')).toHaveText('—');
+    await expect(page.locator('.wb-list-foot')).not.toContainText('未安裝 SDK');
+    await expect(page.locator('.wb-list-foot')).toContainText('連線中…');
+    await expect(page.getByRole('button', { name: '記一筆' })).toHaveCount(0);
+  });
+
+  test('資金：snapshot 還沒回來 → meta「—」，不是「0 帳戶 · 0 負債」', async ({ page }) => {
+    await start(page, 'funds/accounts', DESKTOP, { overrides: { 'GET /api/snapshot': hang }, pending: true });
+    await expect(page.locator('.wb-list-meta')).toHaveText('—');
+  });
+
+  test('唯讀的 snapshot 晚到：「記一筆」從頭到尾都沒出現過', async ({ page }) => {
+    const data = structuredClone(designData);
+    data.snapshot.capabilities = { ...data.snapshot.capabilities!, edit: false };
+    let seen = false;
+    await page.exposeFunction('__sawRecord', () => {
+      seen = true;
+    });
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('button.rail-btn.record, button.m-fab')) (window as unknown as { __sawRecord: () => void }).__sawRecord();
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await start(page, 'overview/all', DESKTOP, {
+      data,
+      overrides: { 'GET /api/snapshot': later(800, () => data.snapshot) },
+      pending: true,
+    });
+    await expect(page.locator('.ov-hero')).toContainText('1,856,643');
+    expect(seen).toBe(false);
+  });
+
+  test('走勢還在抓：淨值走勢卡寫「讀取中…」，不是只有格線的一張空圖', async ({ page }) => {
+    await start(page, 'overview/trend', DESKTOP, { overrides: { 'GET /api/history': hang }, pending: true });
+    await expect(page.locator('.ov-trend')).toContainText('讀取中…');
+  });
+});
+
+test.describe('開機與後端掛掉', () => {
+  /** 用假時鐘跑開機的重試與寬限期（不用真的等 10 秒） */
+  async function boot(page: Page, view: string, overrides: Record<string, RouteHandler>) {
+    errors = collectPageErrors(page, [...EXPECTED_HTTP_ERRORS, /ERR_CONNECTION_REFUSED/]);
+    api = await mockApi(page, designData, { overrides });
+    await page.clock.install({ time: DESIGN_NOW });
+    await page.setViewportSize(DESKTOP);
+    await page.addInitScript((v) => localStorage.setItem('mywallet.view', v), view);
+    await page.goto('/', { waitUntil: 'load' });
+    await expect(page.locator('.wb-main')).toBeVisible();
+  }
+
+  test('後端還在起來（頭幾秒連不上）：不亮紅字、講「正在連線後端…」，一連上馬上有資料', async ({ page }) => {
+    let up = false;
+    await boot(page, 'overview/all', {
+      'GET /api/snapshot': (route) => (up ? fulfillJson(route, designData.snapshot) : route.abort('connectionrefused')),
+    });
+    await page.clock.runFor(1_500);
+    await expect(page.locator('.banner.err')).toHaveCount(0);
+    await expect(page.locator('.banner.info')).toContainText('正在連線後端…');
+    up = true;
+    // 開機時是短間隔重試（0.5／1／2／4 秒…），不是等一整個輪詢間隔（15 秒）
+    await page.clock.runFor(4_000);
+    await expect(page.locator('.ov-hero')).toContainText('1,856,643');
+    await expect(page.locator('.banner')).toHaveCount(0);
+  });
+
+  test('過了寬限期還是連不上：紅字、燈號說「後端未連線」、內容只說等待連線（沒有假的「讀取中…」「未安裝 SDK」）', async ({ page }) => {
+    await boot(page, 'flow/ledger', { 'GET /api/snapshot': fail() });
+    await page.clock.runFor(11_000);
+    await expect(page.locator('.banner.err')).toBeVisible();
+    await expect(page.locator('.wb-list-foot')).toContainText('後端未連線');
+    await expect(page.locator('.wb-list-foot')).not.toContainText('未安裝 SDK');
+    await expect(page.locator('.wb-list-foot')).not.toContainText('載入中…');
+    await expect(page.locator('.wb-main')).toContainText('等待後端連線…');
+    await expect(page.locator('.wb-main')).not.toContainText('讀取中…');
+    await expect(page.locator('.rail-dot')).toHaveAttribute('aria-label', '後端未連線');
+  });
+
+  test('輪詢在寫入之前就發出、寫入之後才回來：不會把剛存的餘額蓋回舊的', async ({ page }) => {
+    const data = structuredClone(designData);
+    data.snapshot.refreshSeconds = 5;
+    const saved = structuredClone(data.snapshot);
+    saved.cash[0]!.amount = 300_000;
+    saved.cash[0]!.twdValue = 300_000;
+    let armed = false;
+    let held: Route | null = null;
+    await start(page, 'funds/accounts', DESKTOP, {
+      data,
+      overrides: {
+        'GET /api/snapshot': async (route) => {
+          if (armed && !held) {
+            held = route; // 寫入之前發出、先不回
+            return;
+          }
+          await fulfillJson(route, held ? saved : data.snapshot);
+        },
+        'PUT /api/cash/:id': (route) => fulfillJson(route, saved),
+      },
+    });
+    armed = true;
+    await expect.poll(() => held !== null, { timeout: 10_000 }).toBe(true);
+    await page.getByRole('button', { name: '調整餘額' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel('餘額').fill('300000');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    await expect(page.locator('.wb-hero .wb-big')).toContainText('300,000');
+    // 寫入前的那份現在才回來
+    await fulfillJson(held!, data.snapshot);
+    await page.waitForTimeout(600);
+    await expect(page.locator('.wb-hero .wb-big')).toContainText('300,000');
+    await expect(page.locator('.wb-hero .wb-big')).not.toContainText('268,400');
+  });
+});
+
 test.describe('ARIA 表格結構', () => {
   for (const edit of [true, false]) {
-    test(`${edit ? '可以改' : '唯讀'}：交易紀錄、股息、流水、固定收支、負債、持股`, async ({ page }) => {
+    test(`${edit ? '可以改' : '唯讀'}：交易紀錄、股息、流水、固定收支、負債、持股、帳戶近期流水`, async ({ page }) => {
       const data = structuredClone(designData);
       data.snapshot.capabilities = { ...data.snapshot.capabilities!, edit };
-      for (const view of ['invest/trades', 'invest/dividends', 'flow/ledger', 'flow/recurring', 'funds/liabilities', 'invest/holdings']) {
+      for (const view of ['invest/trades', 'invest/dividends', 'flow/ledger', 'flow/recurring', 'funds/liabilities', 'invest/holdings', 'funds/accounts']) {
         await start(page, view, DESKTOP, { data });
         await expect(page.locator('[role="table"]').first()).toBeVisible();
         expect(await tableProblems(page), view).toEqual([]);

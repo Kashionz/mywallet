@@ -1,5 +1,5 @@
 import { money } from '../../format';
-import { currentLabels, ppText, targetPctText } from '../../selectors/rebalance';
+import { currentLabels, goalText, ppText, targetPctText } from '../../selectors/rebalance';
 import type { Rebalance, RebalanceHolding, RebalanceRow } from '../../types';
 import Badge from './Badge';
 
@@ -58,9 +58,6 @@ export function TargetBar({ row, current, size = 'lg' }: BarProps) {
     </div>
   );
 }
-
-/** 目標比例「70 / 30」（台股 / 現金） */
-export const goalText = (r: Rebalance): string => `${r.targets.stock} / ${r.targets.cash}`;
 
 /** 建議句子的片段：`b` = 粗體（偏離幾 pp、金額），`num` = 等寬數字 */
 type HintPart = string | { b: string; num?: boolean };
@@ -184,7 +181,7 @@ export default function TargetsSplit({ rebalance, title, onEditTargets, showStat
     <div className="tg-split">
       <section className="wb-card tg-card" aria-label={title}>
         <div className="tg-head">
-          <span className="wb-card-title">{title}</span>
+          <h2 className="wb-card-title">{title}</h2>
           {showStatus &&
             (rebalance.balanced ? (
               <Badge pill>已達標</Badge>
@@ -202,7 +199,7 @@ export default function TargetsSplit({ rebalance, title, onEditTargets, showStat
 
       <section className="wb-card rb-card" aria-label="再平衡建議">
         <div className="rb-title">
-          <span className="wb-card-title">再平衡建議</span>
+          <h2 className="wb-card-title">再平衡建議</h2>
         </div>
         <RebalanceList rebalance={rebalance} />
       </section>

@@ -1,5 +1,6 @@
 import MoreMenu from '../../components/wb/MoreMenu';
-import TargetsSplit, { goalText } from '../../components/wb/TargetsSplit';
+import TargetsSplit from '../../components/wb/TargetsSplit';
+import { goalText } from '../../selectors/rebalance';
 import WbHero from '../../components/wb/WbHero';
 import type { PageProps } from '../types';
 import { driftHead, targetsMenu } from './menus';

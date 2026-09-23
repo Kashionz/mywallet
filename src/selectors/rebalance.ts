@@ -34,7 +34,16 @@ export function ppText(n: number, signed = true): string {
 }
 
 /** 目標比例：使用者輸入的，通常是整數（「70%」），有小數才寫一位 */
-export const targetPctText = (n: number): string => `${Number.isInteger(n) ? n : round1(n).toFixed(1)}%`;
+export const targetPctText = (n: number): string => `${targetNum(n)}%`;
+
+/**
+ * 目標比例的數字（不帶 %）：整數照寫，否則一位小數。後端存的目標是兩位小數
+ * （2:1 會變成 66.67 / 33.33），畫面上一律跟目標條的「66.7%」同一個捨入。
+ */
+export const targetNum = (n: number): string => (Number.isInteger(n) ? String(n) : round1(n).toFixed(1));
+
+/** 目標比例「70 / 30」（台股 / 現金），hero 與建議句子共用 */
+export const goalText = (r: Pick<Rebalance, 'targets'>): string => `${targetNum(r.targets.stock)} / ${targetNum(r.targets.cash)}`;
 
 /**
  * 台股／現金兩個比重的文字（0..1 的比例）。兩者都不是負的而且加起來是 1 時，

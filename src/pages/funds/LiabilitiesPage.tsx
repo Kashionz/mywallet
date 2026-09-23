@@ -1,10 +1,12 @@
 import { Fragment, useId, useState, type KeyboardEvent } from 'react';
+import LedgerNotices from '../../components/wb/LedgerNotices';
+import { LEDGER_LABELS } from '../../hooks/ledgerStatus';
 import AnimatedNumber from '../../components/AnimatedNumber';
 import IconButton from '../../components/IconButton';
 import MoreMenu from '../../components/wb/MoreMenu';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import WbHero from '../../components/wb/WbHero';
-import { money, ratioPct } from '../../format';
+import { ccyAmount, money, ratioPct } from '../../format';
 import {
   dueKpi,
   dueView,
@@ -162,7 +164,8 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
                       className="bal"
                       title={l.currency !== 'TWD' ? `約台幣 ${money(l.twdValue)}` : undefined}
                     >
-                      {money(l.balance)}
+                      {/* 原幣：外幣兩位小數（跟即將發生、手機卡片同一個寫法）；幣別在名稱格 */}
+                      {ccyAmount(l.balance, l.currency, { code: false })}
                     </span>
                     <span role="cell" className="per">
                       {perPeriodLabel(l)}
@@ -190,12 +193,11 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
 
         <div className="lb-rep">
           <div className="lb-rep-title">
-            <span className="wb-card-title" id={repTitleId}>
+            <h2 className="wb-card-title" id={repTitleId}>
               還款紀錄
-            </span>
+            </h2>
           </div>
-          {repayments.notice && <div className="wb-inline-notice">{repayments.notice}</div>}
-          {repayments.error && <div className="wb-inline-notice err">{repayments.error}</div>}
+          <LedgerNotices books={[{ label: LEDGER_LABELS.repayments, ledger: repayments }]} />
           <div className="lb-rtable" role="table" aria-labelledby={repTitleId}>
             <div className="lb-rhead" role="row">
               <span role="columnheader">日期</span>

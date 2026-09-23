@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useRef } from 'react';
 import { api } from '../api';
 import { money } from '../format';
 import type { Ledger } from '../hooks/useLedger';
@@ -111,6 +111,9 @@ export default function ModalHost({
   incomes,
   recurringExpenses,
 }: Props) {
+  // 目前開著的是哪一個（寫入失敗時用來判斷：發起存檔的那個表單還在不在）
+  const current = useRef(modal);
+  current.current = modal;
   if (!modal) return null;
   // 唯讀（edit:false）時會寫入的視窗不該開得起來；入口都有擋，這裡再擋一次
   if (!canEdit && WRITE_KINDS.has(modal.kind)) return <CloseNow close={close} />;
@@ -118,14 +121,19 @@ export default function ModalHost({
   /**
    * 寫入失敗的統一出口。409 照舊交給 `handleConflict`（它自己會提示重新整理）。
    *
-   * 其餘錯誤**先送到外層橫幅、再往上丟**：丟上去是讓還開著的表單把錯誤畫在自己
-   * 裡面；橫幅則是為了「送出中被 Esc／點外面關掉了」那條路 —— Esc 與遮罩關閉是
-   * Modal 的硬規定，不能為了這件事把它擋掉，但也不能讓 `setErr` 落在已經卸掉的
-   * 樹上、使用者以為存成功了。
+   * 其餘錯誤**往上丟**，讓還開著的表單把錯誤畫在自己裡面。表單要是在送出中被
+   * Esc／點外面關掉了（Esc 與遮罩關閉是 Modal 的硬規定，不能為了這件事擋掉），
+   * `setErr` 會落在已經卸掉的樹上 —— 那時才改由殼層的提示講。表單還開著就不送
+   * 殼層提示：同一句話會畫兩次，而且手機上提示就疊在表單的錯誤上面。
    */
+  const started = modal;
+  const formStillOpen = () =>
+    current.current === started &&
+    typeof document !== 'undefined' &&
+    document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]') !== null;
   const writeFailed = async (e: unknown): Promise<void> => {
     if (await handleConflict(e)) return;
-    notify(e instanceof Error && e.message ? e.message : '儲存失敗');
+    if (!formStillOpen()) notify(e instanceof Error && e.message ? e.message : '儲存失敗');
     throw e;
   };
 
@@ -150,12 +158,14 @@ export default function ModalHost({
               canEdit={canEdit}
               onClose={close}
               onTrade={(side) => open({ kind: 'record', tab: 'trade', preset: { side, symbol: row.symbol } })}
-              onEdit={() => open({ kind: 'stock', row })}
+              // 編輯／刪除取代這張明細；按「取消」要回到明細，不是整個關掉
+              onEdit={() => open({ kind: 'stock', row, back: { kind: 'stockDetail', stockId: row.id } })}
               onDelete={() =>
                 open({
                   kind: 'confirm',
                   title: '刪除持股',
                   body: `確定要刪除「${row.name} ${row.symbol}」嗎？此動作無法復原。`,
+                  back: { kind: 'stockDetail', stockId: row.id },
                   run: async () => {
                     try {
                       apply(await api.deleteStock(row.id, snap.version));
@@ -172,7 +182,8 @@ export default function ModalHost({
       {modal.kind === 'stock' && (
         <StockModal
           row={modal.row}
-          onClose={close}
+          // 從個股明細開的：取消回到明細（存檔成功走下面的 close()）
+          onClose={modal.back ? () => open(modal.back!) : close}
           onSave={async (payload) => {
             try {
               const ver = snap?.version;
@@ -300,10 +311,14 @@ export default function ModalHost({
           presetStockId={modal.stockId}
           onClose={close}
           onSave={async (payload) => {
-            await api.createDividendReward(payload);
-            rewards.setNotice('已加入待領。入帳時點「領取」選帳戶即可。');
-            await rewards.reload();
-            close();
+            try {
+              await api.createDividendReward(payload);
+              rewards.setNotice('已加入待領。入帳時點「領取」選帳戶即可。');
+              await rewards.reload();
+              close();
+            } catch (e) {
+              await writeFailed(e);
+            }
           }}
         />
       )}
@@ -338,32 +353,31 @@ export default function ModalHost({
         />
       )}
 
-      {(modal.kind === 'record' || modal.kind === 'trade' || modal.kind === 'expense') &&
+      {(modal.kind === 'record' || modal.kind === 'expense') &&
         // 唯讀（edit:false）時不該開得起來；入口都有擋，這裡再擋一次
         (!canEdit ? (
           <CloseNow close={close} />
         ) : (
           <RecordModal
-            tab={modal.kind === 'record' ? (modal.tab ?? 'trade') : modal.kind}
-            editTrade={modal.kind === 'trade' ? modal.row : null}
+            tab={modal.kind === 'record' ? (modal.tab ?? 'trade') : 'expense'}
             editExpense={modal.kind === 'expense' ? modal.row : null}
-            preset={modal.kind === 'expense' ? undefined : modal.preset}
+            preset={modal.kind === 'record' ? modal.preset : undefined}
             stocks={snap?.stocks ?? []}
             cash={snap?.cash ?? []}
-            categories={expenses.data?.categories ?? []}
+            // null ≠ 空清單：支出流水帳還在讀或讀失敗時，分類欄要講出來、給重試
+            categories={expenses.data?.categories ?? null}
+            categoriesError={expenses.error}
+            onRetryCategories={() => void expenses.reload()}
             expenses={expenses.data?.expenses ?? []}
             onClose={close}
             onSaveTrade={async (payload) => {
-              const editing = modal.kind === 'trade' ? modal.row : null;
               try {
-                const next = editing?.id
-                  ? await api.updateTrade(editing.id, payload, snap?.version)
-                  : await api.createTrade(payload, snap?.version);
+                const next = await api.createTrade(payload, snap?.version);
                 apply(next);
 
                 // 賣光一批、甚至整檔被移除，都是「按了記錄」的連帶後果。
                 // 使用者不會預期記一筆帳會讓某檔從清單上消失，所以要明說。
-                const text = tradeNotice(next.tradeResult, Boolean(editing?.id));
+                const text = tradeNotice(next.tradeResult);
                 trades.setNotice(text);
                 notify(text);
 
@@ -399,11 +413,15 @@ export default function ModalHost({
           categories={incomes.data?.categories ?? ['薪資', '租金', '年金', '津貼', '其他']}
           onClose={close}
           onSave={async (payload) => {
-            if (modal.row?.id) await api.updateRecurringIncome(modal.row.id, payload);
-            else await api.createRecurringIncome(payload);
-            incomes.setNotice(modal.row?.id ? '已更新固定收入。' : '已新增固定收入。');
-            await incomes.reload();
-            close();
+            try {
+              if (modal.row?.id) await api.updateRecurringIncome(modal.row.id, payload);
+              else await api.createRecurringIncome(payload);
+              incomes.setNotice(modal.row?.id ? '已更新固定收入。' : '已新增固定收入。');
+              await incomes.reload();
+              close();
+            } catch (e) {
+              await writeFailed(e);
+            }
           }}
         />
       )}
@@ -415,11 +433,15 @@ export default function ModalHost({
           row={modal.row}
           onClose={close}
           onSave={async (payload) => {
-            if (modal.row) await api.updateIncomeOccurrence(modal.row.id, payload);
-            else if (modal.rule && modal.period) await api.receiveIncome(modal.rule.id, modal.period, payload);
-            incomes.setNotice(modal.row ? '已更新收入流水。' : '已確認收到收入；現金餘額未變更。');
-            await incomes.reload();
-            close();
+            try {
+              if (modal.row) await api.updateIncomeOccurrence(modal.row.id, payload);
+              else if (modal.rule && modal.period) await api.receiveIncome(modal.rule.id, modal.period, payload);
+              incomes.setNotice(modal.row ? '已更新收入流水。' : '已確認收到收入；現金餘額未變更。');
+              await incomes.reload();
+              close();
+            } catch (e) {
+              await writeFailed(e);
+            }
           }}
         />
       )}
@@ -430,11 +452,15 @@ export default function ModalHost({
           categories={recurringExpenses.data?.categories ?? expenses.data?.categories ?? ['房租居住', '其他']}
           onClose={close}
           onSave={async (payload) => {
-            if (modal.row?.id) await api.updateRecurringExpense(modal.row.id, payload);
-            else await api.createRecurringExpense(payload);
-            recurringExpenses.setNotice(modal.row?.id ? '已更新固定支出。' : '已新增固定支出。');
-            await recurringExpenses.reload();
-            close();
+            try {
+              if (modal.row?.id) await api.updateRecurringExpense(modal.row.id, payload);
+              else await api.createRecurringExpense(payload);
+              recurringExpenses.setNotice(modal.row?.id ? '已更新固定支出。' : '已新增固定支出。');
+              await recurringExpenses.reload();
+              close();
+            } catch (e) {
+              await writeFailed(e);
+            }
           }}
         />
       )}
@@ -446,11 +472,15 @@ export default function ModalHost({
           row={modal.row}
           onClose={close}
           onSave={async (payload) => {
-            if (modal.row) await api.updateExpenseOccurrence(modal.row.id, payload);
-            else if (modal.rule && modal.period) await api.payRecurringExpense(modal.rule.id, modal.period, payload);
-            recurringExpenses.setNotice(modal.row ? '已更新固定支出流水。' : '已確認支付；現金餘額未變更。');
-            await recurringExpenses.reload();
-            close();
+            try {
+              if (modal.row) await api.updateExpenseOccurrence(modal.row.id, payload);
+              else if (modal.rule && modal.period) await api.payRecurringExpense(modal.rule.id, modal.period, payload);
+              recurringExpenses.setNotice(modal.row ? '已更新固定支出流水。' : '已確認支付；現金餘額未變更。');
+              await recurringExpenses.reload();
+              close();
+            } catch (e) {
+              await writeFailed(e);
+            }
           }}
         />
       )}
@@ -493,9 +523,11 @@ export default function ModalHost({
           title={modal.title}
           body={modal.body}
           confirmLabel={modal.confirmLabel}
-          // 關閉交給 ConfirmDialog 自己（退場結束後才 onCancel → close），
-          // 這裡收掉的話會跳過退場、焦點也回不到原本那顆鈕
-          onCancel={close}
+          // 關閉交給 ConfirmDialog 自己（退場結束後才 onCancel／onAfterConfirm），
+          // 這裡收掉的話會跳過退場、焦點也回不到原本那顆鈕。
+          // 從明細開的確認框：取消回到那張明細；確定之後照常關（那一列多半已經刪了）
+          onCancel={modal.back ? () => open(modal.back!) : close}
+          onAfterConfirm={close}
           onConfirm={() => modal.run()}
         />
       )}

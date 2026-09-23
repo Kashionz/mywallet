@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import type { CashRow, Liability, Repayment, RepaymentPreview } from '../types';
-import { money } from '../format';
+import { ccyAmount } from '../format';
 import Modal from './Modal';
 import { Disclosure, Field, NumberInput, SummaryBlock, TextInput } from './form';
 import { FormError, FormFooter, PickField } from './modals/parts';
@@ -11,7 +11,9 @@ import { groupDigits, localToday, num } from './record/recordUtils';
 /**
  * 記一筆還款（含繳卡費）。
  *
- * 實付總額扣現金並等額減負債餘額（不再拆利息／本金欄位）。
+ * 實付總額扣現金並減負債餘額。新增的紀錄不拆利息（全額減負債）；**編輯**舊紀錄時
+ * 沿用它原本記的利息 —— 那一部分當初沒有減負債，存檔時把它當 0 送出去的話，後端
+ * 會把「沒改任何東西」算成多還了那筆利息的本金。
  * 這是**記帳**，不會對任何金融機構送出指令。
  */
 
@@ -80,6 +82,11 @@ export default function RepaymentModal({
     [liabilities, liabilityId],
   );
 
+  // 編輯：沿用原紀錄的利息（不可為負、不可大於實付；後端的不變條件 1）。新增一律 0
+  const interest = editing ? Math.min(Math.max(editing.interest ?? 0, 0), Math.max(num(amount), 0)) : 0;
+  /** 負債與帳戶的原幣金額（外幣兩位小數），幣別另外寫在後面 */
+  const amt = (n: number, ccy: string | undefined) => ccyAmount(n, ccy, { code: false });
+
   // 扣款帳戶只能是同幣別的（不變條件 4）
   const options = useMemo(
     () => (liability ? cash.filter((c) => c.currency === liability.currency) : []),
@@ -106,10 +113,10 @@ export default function RepaymentModal({
       liabilityId,
       cashId,
       amount: num(amount),
-      // UI 不再拆利息；一律 0 = 全額減負債
-      interest: 0,
+      // 新增：0 = 全額減負債；編輯：沿用原紀錄的利息（只有本金減負債）
+      interest,
     };
-  }, [date, liabilityId, cashId, amount]);
+  }, [date, liabilityId, cashId, amount, interest]);
 
   const { pv, pvErr, pending: pvPending } = usePreview<RepaymentPreview>(
     previewBody,
@@ -136,7 +143,7 @@ export default function RepaymentModal({
         liabilityId,
         cashId,
         amount: num(amount),
-        interest: 0,
+        interest,
         note: note.trim(),
       });
     } catch (e2) {
@@ -168,7 +175,7 @@ export default function RepaymentModal({
           options={liabilities.map((l) => ({
             value: l.id,
             label: l.institution,
-            title: `餘額 ${money(l.balance)} ${l.currency}`,
+            title: `餘額 ${ccyAmount(l.balance, l.currency)}`,
           }))}
           value={liabilityId}
           onChange={(v) => {
@@ -180,7 +187,7 @@ export default function RepaymentModal({
           hint={
             liability ? (
               <>
-                目前餘額 <span className="num">{money(liability.balance)}</span> {liability.currency}
+                目前餘額 <span className="num">{amt(liability.balance, liability.currency)}</span> {liability.currency}
               </>
             ) : undefined
           }
@@ -196,7 +203,7 @@ export default function RepaymentModal({
             hint={
               !isEdit && liability?.kind === 'card' && liability.balance > 0 ? (
                 <>
-                  已帶入本期餘額 <span className="num">{money(liability.balance)}</span>
+                  已帶入本期餘額 <span className="num">{amt(liability.balance, liability.currency)}</span>{' '}
                   {liability.currency}，可再改。
                 </>
               ) : undefined
@@ -227,7 +234,7 @@ export default function RepaymentModal({
           options={options.map((c) => ({
             value: c.id,
             label: c.institution,
-            title: `${c.currency} ${money(c.amount)}`,
+            title: ccyAmount(c.amount, c.currency),
           }))}
           value={cashId}
           onChange={setCashId}
@@ -242,7 +249,7 @@ export default function RepaymentModal({
 
         <SummaryBlock
           label="還款後負債餘額"
-          value={pv && !pv.warning ? money(pv.balanceAfter) : '—'}
+          value={pv && !pv.warning ? amt(pv.balanceAfter, pv.currency) : '—'}
           detail={
             pv
               ? pv.currency
@@ -257,7 +264,15 @@ export default function RepaymentModal({
             <div className="fm-summary-row">
               <span>扣款後帳戶餘額</span>
               <span className="fm-summary-num">
-                <span className="num">{money(pv.cashAfter)}</span> {pv.currency}
+                <span className="num">{amt(pv.cashAfter, pv.currency)}</span> {pv.currency}
+              </span>
+            </div>
+          )}
+          {interest > 0 && (
+            <div className="fm-summary-row">
+              <span>其中利息（沿用原紀錄，只有本金減負債）</span>
+              <span className="fm-summary-num">
+                <span className="num">{amt(interest, liability?.currency)}</span> {liability?.currency}
               </span>
             </div>
           )}

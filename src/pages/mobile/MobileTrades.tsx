@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import LedgerNotices from '../../components/wb/LedgerNotices';
+import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 import Badge from '../../components/wb/Badge';
 import Segmented from '../../components/wb/Segmented';
 import { isEtfSymbol, money, signed } from '../../format';
@@ -48,11 +50,11 @@ export default function MobileTrades({ open, trades }: Props) {
         </span>
         <Segmented options={TRADE_FILTERS} value={filter} onChange={setFilter} label="篩選買賣" />
       </div>
-      {trades.notice && <div className="wb-inline-notice">{trades.notice}</div>}
-      {trades.error && <div className="wb-inline-notice err">{trades.error}</div>}
+      <LedgerNotices books={[{ label: LEDGER_LABELS.trades, ledger: trades }]} />
 
       <div className="iv-m-body">
         {loading && <div className="wb-empty">讀取中…</div>}
+        {!ready && trades.error && <div className="wb-empty">{pendingText([trades])}</div>}
         {ready && rows.length === 0 && (
           <div className="wb-empty">{inYear.length === 0 ? '這一年還沒有交易紀錄。' : '沒有符合的紀錄。'}</div>
         )}
@@ -63,6 +65,7 @@ export default function MobileTrades({ open, trades }: Props) {
               key={t.id}
               type="button"
               className="iv-mt-row"
+              data-focus-key={`trade:${t.id}`}
               onClick={() => open({ kind: 'tradeDetail', tradeId: t.id })}
               aria-label={`${t.date} ${buy ? '買進' : '賣出'} ${t.symbol} ${t.name} 明細`}
             >

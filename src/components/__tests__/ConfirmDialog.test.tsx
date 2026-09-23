@@ -84,3 +84,24 @@ describe('關閉後焦點回到打開它的那顆鈕', () => {
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 });
+
+describe('ConfirmDialog：取消與確定是兩條路', () => {
+  it('取消只呼叫 onCancel；確定成功之後呼叫 onAfterConfirm（從明細開的確認框：取消回明細、確定就關）', async () => {
+    const onCancel = vi.fn();
+    const onAfterConfirm = vi.fn();
+    const { unmount } = render(
+      <ConfirmDialog title="刪除" body="x" onCancel={onCancel} onAfterConfirm={onAfterConfirm} onConfirm={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(onCancel).toHaveBeenCalled());
+    expect(onAfterConfirm).not.toHaveBeenCalled();
+    unmount();
+
+    const cancel2 = vi.fn();
+    const after2 = vi.fn();
+    render(<ConfirmDialog title="刪除" body="x" onCancel={cancel2} onAfterConfirm={after2} onConfirm={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '確定刪除' }));
+    await waitFor(() => expect(after2).toHaveBeenCalled());
+    expect(cancel2).not.toHaveBeenCalled();
+  });
+});

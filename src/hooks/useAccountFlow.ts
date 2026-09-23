@@ -1,6 +1,7 @@
+import { useEffect, useRef } from 'react';
 import { useBrokerLabel } from '../brokers';
 import type { Ledger } from './useLedger';
-import { ledgerErrors, ledgersReady } from './ledgerStatus';
+import { LEDGER_LABELS, ledgerErrors, ledgersReady } from './ledgerStatus';
 import { accountEvents, pickAccount } from '../selectors/accounts';
 import { isoMonth } from '../selectors/dates';
 import type {
@@ -30,12 +31,22 @@ export function useAccountFlow(cashId: string | null, snap: Snapshot | null, led
   const brokerLabel = useBrokerLabel();
   const account = pickAccount(snap, cashId);
   const named = [
-    { label: '交易紀錄', ledger: ledgers.trades },
-    { label: '股息紀錄', ledger: ledgers.dividends },
-    { label: '還款紀錄', ledger: ledgers.repayments },
-    { label: '換匯紀錄', ledger: ledgers.fx },
+    { label: LEDGER_LABELS.trades, ledger: ledgers.trades },
+    { label: LEDGER_LABELS.dividends, ledger: ledgers.dividends },
+    { label: LEDGER_LABELS.repayments, ledger: ledgers.repayments },
+    { label: LEDGER_LABELS.fx, ledger: ledgers.fx },
   ];
   const books = named.map((n) => n.ledger);
+
+  // 「已記錄換匯／轉帳」只跟當下看的那個帳戶有關 —— 換到別的帳戶（不一定是轉帳
+  // 的兩端）就收掉，不要掛在不相干的帳戶上
+  const accountId = account?.id ?? null;
+  const shownId = useRef(accountId);
+  const fx = ledgers.fx;
+  useEffect(() => {
+    if (shownId.current !== accountId) fx.setNotice('');
+    shownId.current = accountId;
+  }, [accountId, fx]);
   const events = account
     ? accountEvents(
         account.id,
@@ -59,5 +70,7 @@ export function useAccountFlow(cashId: string | null, snap: Snapshot | null, led
     books,
     /** 讀取錯誤，同一個訊息只講一次並標出是哪幾本帳；空字串 = 沒事 */
     error: ledgerErrors(named),
+    /** 四本帳 ＋ 名字（`LedgerNotices` 畫錯誤那一行與重試用） */
+    named,
   };
 }

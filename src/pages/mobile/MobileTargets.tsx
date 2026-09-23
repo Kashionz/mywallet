@@ -1,4 +1,5 @@
-import { goalText, RebalanceList, TargetBar } from '../../components/wb/TargetsSplit';
+import { RebalanceList, TargetBar } from '../../components/wb/TargetsSplit';
+import { goalText } from '../../selectors/rebalance';
 import { currentLabels } from '../../selectors/rebalance';
 import type { PageProps } from '../types';
 

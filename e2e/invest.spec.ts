@@ -293,6 +293,11 @@ test.describe('手機', () => {
     await sheet.getByRole('button', { name: '刪除這筆紀錄' }).click();
     await expect(page.getByRole('alertdialog')).toContainText('不會還原持股或現金');
     await page.getByRole('alertdialog').getByRole('button', { name: '取消' }).click();
+    // 取消 = 什麼都沒變：回到剛剛那張交易明細，不是連明細一起關掉
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
 
     await page.getByRole('button', { name: '更多動作' }).click();
     await expect(page.getByRole('menuitem', { name: '累計統計' })).toBeVisible();

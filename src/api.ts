@@ -90,7 +90,42 @@ export async function loginUrl(): Promise<string> {
   return `${base || ''}${LOGIN_URL}`;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/**
+ * 讀取類請求的逾時。後端卡住（券商 SDK 沒回應之類）時不能讓「立即更新」一直轉、
+ * 輪詢一直疊上去而畫面什麼都不說。只套在快照、歷史與流水帳的讀取 —— AI 分析、
+ * 券商登入、同步這些本來就可能跑很久的請求不套。
+ */
+export const READ_TIMEOUT_MS = 30_000;
+/** 「立即更新」會叫後端重抓報價，給它多一點時間 */
+export const REFRESH_TIMEOUT_MS = 45_000;
+
+export const TIMEOUT_MESSAGE = '後端沒有回應，請稍後再試';
+
+/**
+ * 呼叫端的 signal（離開頁面時中止）＋ 逾時，任一個觸發就中止。逾時用一般的
+ * `setTimeout`（不是 `AbortSignal.timeout`）：假時鐘測得到，而且請求結束就收掉。
+ */
+function withTimeout(signal: AbortSignal | null | undefined, ms: number) {
+  const controller = new AbortController();
+  const state = { timedOut: false };
+  const timer = setTimeout(() => {
+    state.timedOut = true;
+    controller.abort();
+  }, ms);
+  const forward = () => controller.abort(signal?.reason);
+  if (signal?.aborted) forward();
+  else signal?.addEventListener('abort', forward, { once: true });
+  return {
+    signal: controller.signal,
+    state,
+    done: () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', forward);
+    },
+  };
+}
+
+async function request<T>(path: string, init?: RequestInit, timeoutMs?: number): Promise<T> {
   const base = await resolveBase();
   // 雲端同源靠 session cookie → include。
   // 桌面版打 127.0.0.1 時若 credentials=include，瀏覽器／WebView 會拒絕
@@ -109,13 +144,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getAuthToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
+  const limit = timeoutMs ? withTimeout(init?.signal, timeoutMs) : null;
+  const signal = limit ? limit.signal : init?.signal;
+  try {
+    return await send<T>(base + path, { ...init, ...(signal ? { signal } : null), headers, credentials }, token);
+  } catch (e) {
+    // 逾時不是呼叫端中止的：要講出來，不能被當成「使用者離開了」吞掉
+    if (limit?.state.timedOut) throw new ApiError(TIMEOUT_MESSAGE);
+    throw e;
+  } finally {
+    limit?.done();
+  }
+}
+
+async function send<T>(url: string, init: RequestInit, token: string | null): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(base + path, {
-      ...init,
-      headers,
-      credentials,
-    });
+    res = await fetch(url, init);
   } catch (e) {
     if (isAbortError(e)) throw e;
     throw new ApiError('無法連線到後端，請確認後端已啟動');
@@ -156,10 +201,10 @@ const withVersion = <T extends Record<string, unknown>>(
 export const api = {
   health: () => request<{ ok: boolean }>('/api/health'),
   status: () => request<StatusResponse>('/api/status'),
-  snapshot: () => request<Snapshot>('/api/snapshot'),
-  refresh: () => request<Snapshot>('/api/refresh', { method: 'POST' }),
+  snapshot: () => request<Snapshot>('/api/snapshot', undefined, READ_TIMEOUT_MS),
+  refresh: () => request<Snapshot>('/api/refresh', { method: 'POST' }, REFRESH_TIMEOUT_MS),
   history: (days = 0, signal?: AbortSignal) =>
-    request<History>(`/api/history?days=${days}`, signal ? { signal } : undefined),
+    request<History>(`/api/history?days=${days}`, signal ? { signal } : undefined, READ_TIMEOUT_MS),
   analyzePortfolio: (signal?: AbortSignal) =>
     request<AiAnalysis>('/api/ai/analyze', {
       method: 'POST',
@@ -256,13 +301,12 @@ export const api = {
     request<TradesResponse>(
       `/api/trades?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`,
       signal ? { signal } : undefined,
+      READ_TIMEOUT_MS,
     ),
   previewTrade: (t: Record<string, unknown>, signal?: AbortSignal) =>
     request<TradePreview>('/api/trades/preview', json(t, 'POST', signal)),
   createTrade: (t: Record<string, unknown>, version?: number) =>
     request<Snapshot>('/api/trades', json(withVersion({ ...t }, version), 'POST')),
-  updateTrade: (id: string, t: Record<string, unknown>, version?: number) =>
-    request<Snapshot>(`/api/trades/${id}`, json(withVersion({ ...t }, version), 'PUT')),
   deleteTrade: (id: string) =>
     request<{ ok: boolean }>(`/api/trades/${id}`, { method: 'DELETE' }),
 
@@ -279,6 +323,7 @@ export const api = {
     return request<ExpensesResponse>(
       `/api/expenses?${params.toString()}`,
       signal ? { signal } : undefined,
+      READ_TIMEOUT_MS,
     );
   },
   createExpense: (value: Record<string, unknown>) =>
@@ -298,7 +343,7 @@ export const api = {
     if (year) params.set('year', String(year));
     if (q) params.set('q', q);
     const suffix = params.size ? `?${params.toString()}` : '';
-    return request<IncomesResponse>(`/api/incomes${suffix}`, signal ? { signal } : undefined);
+    return request<IncomesResponse>(`/api/incomes${suffix}`, signal ? { signal } : undefined, READ_TIMEOUT_MS);
   },
   createRecurringIncome: (value: Record<string, unknown>) =>
     request<{ rule: RecurringIncome }>('/api/recurring-incomes', json(value, 'POST')),
@@ -325,7 +370,11 @@ export const api = {
     if (year) params.set('year', String(year));
     if (q) params.set('q', q);
     const suffix = params.size ? `?${params.toString()}` : '';
-    return request<RecurringExpensesResponse>(`/api/recurring-expenses${suffix}`, signal ? { signal } : undefined);
+    return request<RecurringExpensesResponse>(
+      `/api/recurring-expenses${suffix}`,
+      signal ? { signal } : undefined,
+      READ_TIMEOUT_MS,
+    );
   },
   createRecurringExpense: (value: Record<string, unknown>) =>
     request<{ rule: RecurringExpense }>('/api/recurring-expenses', json(value, 'POST')),
@@ -349,6 +398,7 @@ export const api = {
     request<DividendsResponse>(
       `/api/dividends?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`,
       signal ? { signal } : undefined,
+      READ_TIMEOUT_MS,
     ),
   deleteDividend: (id: string) =>
     request<{ ok: boolean }>(`/api/dividends/${id}`, { method: 'DELETE' }),
@@ -357,7 +407,7 @@ export const api = {
    * 股息待領佇列。建立／丟棄不動現金；claim 入帳並清掉待領。
    */
   dividendRewards: (signal?: AbortSignal) =>
-    request<DividendRewardsResponse>('/api/dividend-rewards', signal ? { signal } : undefined),
+    request<DividendRewardsResponse>('/api/dividend-rewards', signal ? { signal } : undefined, READ_TIMEOUT_MS),
   createDividendReward: (d: Record<string, unknown>) =>
     request<{ reward: DividendReward }>('/api/dividend-rewards', json(d, 'POST')),
   discardDividendReward: (id: string) =>
@@ -372,7 +422,7 @@ export const api = {
    * 換匯／轉帳。會改現金帳戶餘額；delete **不**還原。
    */
   fxTransfers: (limit = 0, signal?: AbortSignal) =>
-    request<FxTransfersResponse>(`/api/fx-transfers?limit=${limit}`, signal ? { signal } : undefined),
+    request<FxTransfersResponse>(`/api/fx-transfers?limit=${limit}`, signal ? { signal } : undefined, READ_TIMEOUT_MS),
   previewFx: (t: Record<string, unknown>, signal?: AbortSignal) =>
     request<FxPreview>('/api/fx-transfers/preview', json(t, 'POST', signal)),
   createFx: (t: Record<string, unknown>, version?: number) =>
@@ -387,7 +437,7 @@ export const api = {
    * delete **不**還原任何一邊。
    */
   liabilities: (limit = 0, signal?: AbortSignal) =>
-    request<RepaymentsResponse>(`/api/liabilities?limit=${limit}`, signal ? { signal } : undefined),
+    request<RepaymentsResponse>(`/api/liabilities?limit=${limit}`, signal ? { signal } : undefined, READ_TIMEOUT_MS),
   createLiability: (l: Record<string, unknown>, version?: number) =>
     request<Snapshot>('/api/liabilities', json(withVersion({ ...l }, version), 'POST')),
   updateLiability: (id: string, l: Record<string, unknown>, version?: number) =>

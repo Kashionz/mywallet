@@ -126,7 +126,7 @@ export default function LedgerPage(props: FlowPageProps) {
       <div className="fl-grid">
         <section className="wb-card fl-ledger" aria-label="流水">
           <div className="wb-card-head">
-            <span className="wb-card-title">流水</span>
+            <h2 className="wb-card-title">流水</h2>
             <Segmented options={FLOW_FILTERS} value={filter} onChange={setFilter} label="篩選收支" />
             {activeCat && (
               <button
@@ -157,7 +157,7 @@ export default function LedgerPage(props: FlowPageProps) {
             </MonthStepper>
           </div>
 
-          <FlowNotices ledgers={books} />
+          <FlowNotices ledgers={ledgers} />
 
           <div className="fl-table" role="table" aria-label={`${monthLabel(month)}流水`}>
             <div className="fl-head" role="row">
@@ -233,7 +233,7 @@ export default function LedgerPage(props: FlowPageProps) {
 
         <section className="wb-card fl-cats" aria-label="分類佔比">
           <div className="fl-cats-head">
-            <span className="wb-card-title">分類佔比</span>
+            <h2 className="wb-card-title">分類佔比</h2>
             {canEdit && (
               <button type="button" className="fl-link" onClick={() => open({ kind: 'expenseCategories' })}>
                 管理分類

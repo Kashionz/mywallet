@@ -5,8 +5,10 @@ import Badge from '../../components/wb/Badge';
 import WbHero from '../../components/wb/WbHero';
 import { money } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
+import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
+import LedgerNotices from '../../components/wb/LedgerNotices';
 import { useYearPicker } from '../../hooks/useYearPicker';
-import { mmdd } from '../../selectors/dates';
+import { shortDate } from '../../selectors/dates';
 import { dividendFacts, dividendView, dividendYears, perShareText } from '../../selectors/dividends';
 import type { DividendRewardsResponse, DividendsResponse } from '../../types';
 import { deleteDividend, discardReward } from './actions';
@@ -29,6 +31,7 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
   const { current, years, year, setYear } = useYearPicker((c) => dividendYears(dividends.data?.dividends ?? [], c));
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
 
+  const now = new Date();
   const view = dividendView(dividends.data?.dividends ?? null, rewards.data?.rewards ?? null, year, current);
   const loading = (!dividends.data && !dividends.error) || (!rewards.data && !rewards.error);
   // 表格欄數：6 欄 ＋ 能改資料時列尾的操作欄（空白列的 colspan 用）
@@ -91,10 +94,13 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
       />
 
       <section className="wb-card iv-dt">
-        {rewards.notice && <div className="wb-inline-notice iv-notice">{rewards.notice}</div>}
-        {dividends.notice && <div className="wb-inline-notice iv-notice">{dividends.notice}</div>}
-        {rewards.error && <div className="wb-inline-notice err iv-notice">{rewards.error}</div>}
-        {dividends.error && <div className="wb-inline-notice err iv-notice">{dividends.error}</div>}
+        <LedgerNotices
+          className="iv-notice"
+          books={[
+            { label: LEDGER_LABELS.rewards, ledger: rewards },
+            { label: LEDGER_LABELS.dividends, ledger: dividends },
+          ]}
+        />
 
         <div className="iv-table" role="table" aria-label="股息">
           <div className="iv-dt-head" role="row">
@@ -109,6 +115,10 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
 
           <div className="iv-dt-body" role="rowgroup">
             {loading && view.rows.length === 0 && <EmptyRow cols={cols}>讀取中…</EmptyRow>}
+            {/* 有一本讀取失敗（而且沒有讀到過）：表身不能空白 —— 講失敗，不說「沒有股息」 */}
+            {!loading && !view.complete && view.rows.length === 0 && (
+              <EmptyRow cols={cols}>{pendingText([dividends, rewards])}</EmptyRow>
+            )}
             {view.complete && view.rows.length === 0 && (
               <EmptyRow cols={cols}>
                 {`${yearLabel}還沒有股息。${canEdit && isCurrent ? '除息公告後按右上「登記股利」掛進待領，入帳時再領取。' : ''}`}
@@ -123,6 +133,7 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
                     className={`iv-dt-row${expanded ? ' open' : ''}`}
                     role="row"
                     tabIndex={0}
+                    data-focus-key={`dividend:${d.id}`}
                     aria-expanded={expanded}
                     title={pending ? '點一下看備註與登記日' : '點一下看入帳帳戶與備註'}
                     onClick={() => toggle(d.key)}
@@ -138,7 +149,8 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
                     <span role="cell" className="a">{money(d.amount)}</span>
                     <span role="cell" className="st">
                       <Badge tone={pending ? 'warn' : 'neutral'}>{pending ? '待領' : '已領'}</Badge>
-                      {d.date && <span className="dt">{mmdd(d.date)}</span>}
+                      {/* 去年的待領在 1 月還掛著：寫出年份，不然 09/25 看起來像今年 */}
+                      {d.date && <span className="dt">{shortDate(d.date, now)}</span>}
                     </span>
                     {canEdit && (
                       <span className="row-tools" role="cell" onClick={(e) => e.stopPropagation()}>

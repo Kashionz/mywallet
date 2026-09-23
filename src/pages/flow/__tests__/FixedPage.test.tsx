@@ -205,6 +205,6 @@ describe('收支 › 固定收支（桌機）', () => {
     ledgers.incomes.error = '讀不到固定收入';
     setup({ ledgers });
     expect(screen.getByText('讀取失敗，見上方訊息。')).toBeInTheDocument();
-    expect(screen.getByText('讀不到固定收入')).toHaveClass('err');
+    expect(screen.getByText('讀不到固定收入').closest('.wb-inline-notice')).toHaveClass('err');
   });
 });

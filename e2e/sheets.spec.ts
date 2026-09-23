@@ -759,7 +759,7 @@ test.describe('設計稿的三張彈出', () => {
     expect((await spark.boundingBox())!.height).toBe(72);
     await expect(spark.locator('path')).toHaveAttribute('stroke-width', '2');
 
-    await expect(dlg.locator('.sd-list dt')).toHaveText(['股數', '均價', '現價', '已領股息']);
+    await expect(dlg.locator('.sd > .sd-list dt')).toHaveText(['股數', '均價', '現價', '已領股息']);
     // 批次明細（設計稿沒畫，但多券商是這個 App 的核心）照舊在
     await expect(dlg.getByLabel('批次明細')).toBeVisible();
 
@@ -1269,5 +1269,275 @@ test.describe('桌機 1440×900 沒有退步', () => {
     const dlg = page.getByRole('alertdialog');
     await expect(dlg).not.toHaveClass(/modal--sheet/);
     expect(Math.round((await dlg.boundingBox())!.width)).toBe(380);
+  });
+});
+
+
+/* ========== 最終檢查修掉的：手機彈出的細節 ========== */
+
+/** start 的變體：額外的覆寫（讀取失敗、寫入失敗）與預期會出現的主控台錯誤 */
+async function startWith(
+  page: Page,
+  view: string,
+  size: { width: number; height: number },
+  extra: Record<string, RouteHandler>,
+  ignore: RegExp[] = [],
+) {
+  errors = collectPageErrors(page, ignore);
+  api = await mockApi(page, designData, { overrides: { ...OVERRIDES, ...extra } });
+  await page.clock.setFixedTime(DESIGN_NOW);
+  await page.setViewportSize(size);
+  await page.addInitScript((v) => localStorage.setItem('mywallet.view', v), view);
+  await page.goto('/', { waitUntil: 'networkidle' });
+}
+
+const HTTP_ERRORS = [/Failed to load resource/, /status of (400|500)/];
+const tsmc = snap.stocks.find((s) => s.symbol === '2330')!;
+const int = (n: number) => Math.round(n).toLocaleString('zh-TW');
+
+/** 元素正中間那一點點下去，點到的是不是它自己（沒被操作列、遮罩蓋住） */
+const hittable = (loc: Locator) =>
+  loc.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return Boolean(top && el.contains(top));
+  });
+
+async function pickStock(dlg: Locator, symbol: string) {
+  const combo = dlg.getByRole('combobox', { name: '股票' });
+  await combo.fill(symbol);
+  await dlg.getByRole('option', { name: new RegExp(symbol) }).first().click();
+}
+
+test.describe('最終檢查：手機彈出', () => {
+  test('個股明細裡有全部賣出試算（手機以前拿得到）；持股 ⋯ 有整份的全部賣出試算', async ({ page }) => {
+    await start(page, 'invest/holdings');
+    await page.locator(`[data-focus-key="stock:${tsmc.id}"]`).click();
+    const dlg = page.getByRole('dialog', { name: '2330 台積電' });
+    await dlg.getByRole('button', { name: /^全部賣出試算/ }).click();
+    const sell = dlg.locator('.sd-sell');
+    await expect(sell).toContainText('手續費');
+    await expect(sell).toContainText('證交稅');
+    await expect(sell).toContainText(`實收淨額${int(tsmc.netProceeds)}`);
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+
+    await menu(page, '全部賣出試算');
+    const totals = page.getByRole('dialog', { name: '全部賣出試算' });
+    await expect(totals).toContainText(int(snap.totals.netProceeds));
+    await expect(totals).toContainText(int(snap.stocks.reduce((a, r) => a + r.sellFee, 0)));
+  });
+
+  test('記一筆 › 消費：支出流水讀取失敗 → 分類欄講錯誤、有重試；存不出去時講原因、什麼都不送', async ({ page }) => {
+    await startWith(
+      page,
+      'invest/holdings',
+      PHONE,
+      { 'GET /api/expenses': (r) => fulfillJson(r, { detail: '暫時性錯誤（測試）' }, 500) },
+      HTTP_ERRORS,
+    );
+    await page.locator('.m-fab').click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.getByRole('tab', { name: '消費' }).click();
+    await expect(dlg).toContainText('分類讀取失敗：暫時性錯誤（測試）');
+    const gets = () => api.requests.filter((r) => r.startsWith('GET /api/expenses')).length;
+    const before = gets();
+    await dlg.getByRole('button', { name: '重試' }).click();
+    await expect.poll(gets).toBeGreaterThan(before);
+    await dlg.getByLabel('金額').fill('100');
+    await dlg.getByLabel('項目').fill('測試');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toContainText('分類清單讀取失敗');
+    await expect(dlg).not.toContainText('請選擇或新增一個分類');
+    expect(api.requests.some((r) => r.startsWith('POST /api/expenses'))).toBe(false);
+  });
+
+  test('記一筆 › 消費：分類還在讀 → 說「讀取分類中…」，不是一排空的 chips', async ({ page }) => {
+    await startWith(page, 'invest/holdings', PHONE, { 'GET /api/expenses': () => new Promise<void>(() => {}) });
+    await page.locator('.m-fab').click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.getByRole('tab', { name: '消費' }).click();
+    await expect(dlg).toContainText('讀取分類中…');
+  });
+
+  test('提示在彈出開著時先收著：不蓋在欄位上，點原本的位置不會關掉填到一半的表單', async ({ page }) => {
+    await start(page, 'flow/ledger');
+    await menu(page, '記一筆消費');
+    let dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.getByLabel('金額').fill('320');
+    await dlg.getByLabel('項目').fill('午餐');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    const toast = page.locator('.wb-toast');
+    await expect(toast).toBeVisible();
+    const box = (await toast.boundingBox())!;
+
+    await page.locator('.m-fab').click();
+    dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.waitFor();
+    await expect(toast).toHaveCount(0);
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
+    await page.keyboard.press('Escape'); // 先收清單
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(dlg).toBeVisible();
+    await expect(dlg.getByRole('combobox', { name: '股票' })).toHaveValue('2330');
+    // 關掉之後提示才出來
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    await expect(toast).toBeVisible();
+  });
+
+  test('存檔失敗：錯誤只畫在表單裡，不再疊一個一樣的提示在上面', async ({ page }) => {
+    await startWith(
+      page,
+      'invest/holdings',
+      PHONE,
+      { 'POST /api/trades': (r) => fulfillJson(r, { detail: '後端拒絕：股數不足' }, 400) },
+      HTTP_ERRORS,
+    );
+    await page.locator('.m-fab').click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await pickStock(dlg, '2330');
+    await dlg.getByLabel('股數', { exact: true }).fill('200');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    const err = dlg.getByText('後端拒絕：股數不足');
+    await expect(err).toBeVisible();
+    expect(await hittable(err)).toBe(true);
+    await expect(page.locator('.wb-toast')).toHaveCount(0);
+  });
+
+  test('小手機＋鍵盤：股票建議清單放進看得到的那一截，第一個選項點得到', async ({ page }) => {
+    await start(page, 'invest/holdings', SMALL);
+    await page.locator('.m-fab').click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await dlg.waitFor();
+    const combo = dlg.getByRole('combobox', { name: '股票' });
+    await expect(combo).toBeFocused();
+    await page.evaluate((kb) => {
+      const vv = window.visualViewport!;
+      Object.defineProperty(vv, 'height', { configurable: true, get: () => window.innerHeight - kb });
+      Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => 0 });
+      vv.dispatchEvent(new Event('resize'));
+    }, 260);
+    await page.waitForTimeout(300);
+    await combo.pressSequentially('2');
+    const first = dlg.getByRole('option').first();
+    await expect(first).toBeVisible();
+    await page.waitForTimeout(100);
+    expect(await hittable(first)).toBe(true);
+    const code = (await first.locator('.code').textContent())!.trim();
+    await first.click();
+    await expect(combo).toHaveValue(code);
+  });
+
+  test('視窗整個變矮（分割畫面）：正在填的股數不會躲在釘住的操作列底下', async ({ page }) => {
+    await start(page, 'invest/holdings', SMALL);
+    await page.locator('.m-fab').click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await pickStock(dlg, '2330');
+    const shares = dlg.getByLabel('股數', { exact: true });
+    await shares.click();
+    await page.setViewportSize({ width: SMALL.width, height: 400 });
+    await page.waitForTimeout(400);
+    await expect(shares).toBeFocused();
+    await expect(shares).toBeInViewport();
+    expect(await hittable(shares)).toBe(true);
+  });
+
+  // 每一條路各自一個乾淨的頁面：同一頁 goto 好幾次時假時鐘會卡住退場動畫（測試環境的問題）
+  const trade = designData.trades!.trades[0]!;
+  const received = designData.dividends!.dividends[0]!;
+  const pendingReward = designData.dividendRewards!.rewards[0]!;
+  const BACK_CASES: [string, string, string, string, string, 'alert' | 'dialog'][] = [
+    ['持股 › 刪除', 'invest/holdings', `stock:${tsmc.id}`, '2330 台積電', '刪除', 'alert'],
+    ['持股 › 編輯持股', 'invest/holdings', `stock:${tsmc.id}`, '2330 台積電', '編輯持股', 'dialog'],
+    ['交易 › 刪除這筆紀錄', 'invest/trades', `trade:${trade.id}`, `${trade.symbol} ${trade.name} ${trade.side === 'buy' ? '買進' : '賣出'}`, '刪除這筆紀錄', 'alert'],
+    ['已領股息 › 刪除這筆紀錄', 'invest/dividends', `dividend:${received.id}`, `${received.symbol} ${received.name} 股息`, '刪除這筆紀錄', 'alert'],
+    ['待領股息 › 丟棄', 'invest/dividends', `dividend:${pendingReward.id}`, `${pendingReward.symbol} ${pendingReward.name} 股息`, '丟棄', 'alert'],
+  ];
+  for (const [label, view, key, detail, action, kind] of BACK_CASES) {
+    test(`明細裡的「${label}」按取消：回到那張明細，不是連明細一起關掉`, async ({ page }) => {
+      await start(page, view);
+      await page.locator(`[data-focus-key="${key}"]`).click();
+      const sheet = page.getByRole('dialog', { name: detail });
+      await sheet.waitFor();
+      await sheet.getByRole('button', { name: action, exact: true }).click();
+      const second =
+        kind === 'alert' ? page.getByRole('alertdialog') : page.getByRole('dialog', { name: '編輯持股' });
+      await second.waitFor();
+      await second.getByRole('button', { name: '取消' }).click();
+      await expect(second).toHaveCount(0);
+      await expect(page.getByRole('dialog', { name: detail })).toBeVisible();
+    });
+  }
+
+  test('明細開著跨過 720px 再回來：關掉之後焦點回到那一列；記一筆回到記一筆的入口（都不是 body）', async ({ page }) => {
+    await start(page, 'invest/holdings');
+    const key = `[data-focus-key="stock:${tsmc.id}"]`;
+    await page.locator(key).click();
+    const dlg = page.getByRole('dialog', { name: '2330 台積電' });
+    await dlg.waitFor();
+    await page.setViewportSize(DESKTOP);
+    await page.waitForTimeout(300);
+    await page.setViewportSize(PHONE);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    await expect(page.locator(key)).toBeFocused();
+
+    await page.locator('.m-fab').click();
+    const rec = page.getByRole('dialog', { name: '記一筆' });
+    await rec.waitFor();
+    await page.setViewportSize(DESKTOP);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Escape');
+    await expect(rec).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '記一筆' })).toBeFocused();
+  });
+});
+
+test.describe('最終檢查：桌機的焦點與版面', () => {
+  test('提示不蓋在持股表的 TOTAL 列上（剛更新的就是那一列）', async ({ page }) => {
+    await startWith(page, 'invest/holdings', DESKTOP, {
+      'POST /api/trades': (r) =>
+        fulfillJson(r, {
+          ...snap,
+          tradeResult: { trade: { symbol: '2330' }, lotClosed: false, stockRemoved: false, lostDividends: 0, cashDelta: 0 },
+        }),
+    });
+    await page.getByRole('button', { name: '記一筆' }).click();
+    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    await pickStock(dlg, '2330');
+    await dlg.getByLabel('股數', { exact: true }).fill('100');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    const toast = page.locator('.wb-toast');
+    await expect(toast).toBeVisible();
+    const t = (await toast.boundingBox())!;
+    const total = (await page.locator('.ht-total').boundingBox())!;
+    expect(t.y + t.height).toBeLessThanOrEqual(total.y);
+  });
+
+  test('內容裡的「看明細 →」換頁之後，焦點在新頁的內容區（不是 body）', async ({ page }) => {
+    await start(page, 'overview/all', DESKTOP);
+    await page.getByRole('button', { name: '看明細 →' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.wb-eyebrow')).toContainText('投資 › 持股');
+    await expect(page.locator('main#main')).toBeFocused();
+  });
+
+  test('跳到內容：第一個 Tab 就是它，按下去焦點進內容區；每頁一個 h1、卡片標題是 h2', async ({ page }) => {
+    await start(page, 'invest/trades', DESKTOP);
+    await page.keyboard.press('Tab');
+    const skip = page.getByRole('link', { name: '跳到內容' });
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('main#main')).toBeFocused();
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveCount(1);
+
+    await start(page, 'flow/ledger', DESKTOP);
+    await expect(page.getByRole('main').getByRole('heading', { level: 2, name: '流水' })).toBeVisible();
+    await start(page, 'overview/today', PHONE);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   });
 });

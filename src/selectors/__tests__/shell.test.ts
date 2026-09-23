@@ -3,7 +3,7 @@ import { designData } from '../../../e2e/fixtures/design-data';
 import { sliceHistory } from '../../../e2e/fixtures/backend-logic';
 import { groupShell, mobileHero, type ShellLedgers } from '../shell';
 import { flowRows, monthFlow } from '../cashflow';
-import { daysLabel, daysUntil, mmdd } from '../dates';
+import { daysLabel, daysUntil, mmdd, shortDate } from '../dates';
 import { trendSeries } from '../history';
 import type { Liability, Snapshot, StockRow } from '../../types';
 
@@ -63,6 +63,12 @@ function snap(partial: Partial<Snapshot>): Snapshot {
 }
 
 describe('dates', () => {
+  it('shortDate：同一年只寫月日，跨年寫出年份', () => {
+    expect(shortDate('2026-09-25', NOW)).toBe('09/25');
+    expect(shortDate('2026-09-25', new Date(2027, 0, 1))).toBe('2026-09-25');
+    expect(shortDate('', NOW)).toBe('—');
+  });
+
   it('mmdd', () => {
     expect(mmdd('2026-10-05')).toBe('10/05');
     expect(mmdd('bad')).toBe('bad');
@@ -83,9 +89,10 @@ describe('dates', () => {
 });
 
 describe('groupShell', () => {
-  it('投資：今日變動最大依 |今日損益| 排序、跳過沒有報價的檔', () => {
+  it('投資：今日變動最大 = 漲最多兩檔 ＋ 跌最多兩檔（README），依 |今日損益| 排序、跳過沒有報價的檔', () => {
     const s = snap({
       stocks: [
+        stock('g', '0050', 960, 0.51),
         stock('a', '2882', -600, -0.44),
         stock('b', '2330', 4000, 0.68),
         stock('c', '1234', null, null),
@@ -100,7 +107,51 @@ describe('groupShell', () => {
     expect(shell.asides[0]!.items[2]).toMatchObject({ amount: '−1,300', tone: 'down' });
     expect(shell.total).toBe(1_395_600);
     // 交易紀錄還沒載入時 meta 只講檔數
-    expect(shell.meta).toBe('6 檔');
+    expect(shell.meta).toBe('7 檔');
+  });
+
+  it('投資：只有漲的（或只有跌的）不到兩檔時由另一邊補滿四檔', () => {
+    const s = snap({
+      stocks: [
+        stock('a', '2330', 4000, 0.68),
+        stock('b', '2603', 2500, 1.23),
+        stock('c', '0050', 960, 0.51),
+        stock('d', '2412', 300, 0.2),
+        stock('e', '2454', -100, -0.1),
+        stock('f', '9999', 50, 0.1),
+      ],
+    });
+    const items = groupShell('invest', s, NO_LEDGERS, NOW, INFO).asides[0]!.items;
+    expect(items.map((a) => a.name.split(' ')[0])).toEqual(['2330', '2603', '0050', '2454']);
+    const allUp = snap({ stocks: [stock('a', '2330', 4000, 0.6), stock('b', '2603', 2500, 1), stock('c', '0050', 960, 0.5), stock('d', '2412', 300, 0.2), stock('e', '9999', 50, 0.1)] });
+    expect(groupShell('invest', allUp, NO_LEDGERS, NOW, INFO).asides[0]!.items.map((a) => a.name.split(' ')[0])).toEqual([
+      '2330',
+      '2603',
+      '0050',
+      '2412',
+    ]);
+  });
+
+  it('投資：今日變動最大是空的時候說原因（沒有報價 ≠ 今天沒動）', () => {
+    const noQuote = groupShell('invest', snap({ stocks: [stock('a', '2330', null, null)] }), NO_LEDGERS, NOW, INFO);
+    expect(noQuote.asides[0]).toMatchObject({ items: [], empty: '沒有即時報價' });
+    const still = groupShell('invest', snap({ stocks: [stock('a', '2330', 0, 0)] }), NO_LEDGERS, NOW, INFO);
+    expect(still.asides[0]!.empty).toBe('今日沒有變動');
+    expect(groupShell('invest', snap({ stocks: [] }), NO_LEDGERS, NOW, INFO).asides[0]!.empty).toBe('還沒有持股');
+    expect(groupShell('invest', null, NO_LEDGERS, NOW, INFO).asides[0]!.empty).toBeUndefined();
+  });
+
+  it('snapshot 還沒回來或讀取失敗：投資／資金的 meta 是「—」，不是「0 檔」「0 帳戶 · 0 負債」（null ≠ 0）', () => {
+    const invest = groupShell('invest', null, NO_LEDGERS, NOW, INFO);
+    expect(invest.meta).toBe('—');
+    expect(invest.counts.holdings).toBeUndefined();
+    const funds = groupShell('funds', null, NO_LEDGERS, NOW, INFO);
+    expect(funds.meta).toBe('—');
+    expect(funds.counts.accounts).toBeUndefined();
+    expect(funds.counts.liabilities).toBeUndefined();
+    // 有 snapshot 但真的沒有持股／帳戶：0 是真的
+    expect(groupShell('invest', snap({ stocks: [] }), NO_LEDGERS, NOW, INFO).meta).toBe('0 檔');
+    expect(groupShell('funds', snap({}), NO_LEDGERS, NOW, INFO).meta).toBe('0 帳戶 · 0 負債');
   });
 
   it('資金：總額 = 現金 − 負債，每個帳戶一項', () => {
@@ -260,6 +311,17 @@ describe('mobileHero', () => {
     ]);
     const hero = mobileHero('overview', snap({}), NOW, { trend90: { delta: -2_000, pct: -1.5, basis: 'total' } });
     expect(hero.kpis[1]).toMatchObject({ value: '−2,000', caption: '90 天 總資產 −1.50%', tone: 'down' });
+  });
+
+  it('沒有任何一檔有報價：總覽與投資的「今日」都是「—」，不是後端加總的 0', () => {
+    const noQuote = snap({ stocks: [stock('a', '2330', null, null)] });
+    noQuote.totals.dayPl = 0;
+    noQuote.totals.dayPlPct = 0;
+    expect(mobileHero('overview', noQuote, NOW).kpis[0]).toMatchObject({ value: '—', caption: '今日', tone: 'flat' });
+    expect(mobileHero('invest', noQuote, NOW).kpis[1]).toMatchObject({ value: '—', caption: '今日', tone: 'flat' });
+    // 有報價時照舊
+    const quoted = snap({ stocks: [stock('a', '2330', 4000, 0.68)] });
+    expect(mobileHero('invest', quoted, NOW).kpis[1]).toMatchObject({ value: '+5,580', tone: 'up' });
   });
 
   it('收支：主數字是本月淨流入，KPI 收入／支出', () => {

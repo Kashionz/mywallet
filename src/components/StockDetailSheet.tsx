@@ -4,6 +4,8 @@ import { useBrokerLabel } from '../brokers';
 import { holdingViews, investWeight, trendOf } from '../selectors/holdings';
 import Modal from './Modal';
 import Sparkline from './wb/Sparkline';
+import { Disclosure } from './form';
+import { SellEstimateList } from './StockDetail';
 
 interface Props {
   row: StockRow;
@@ -102,6 +104,20 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
             <dd>{row.dividends ? money(row.dividends) : '—'}</dd>
           </div>
         </dl>
+
+        {/* 全部賣出試算（桌機在展開列）。唯讀也看得到 —— 它只是試算，不寫入；
+            費用是後端算好的逐檔數字 */}
+        <Disclosure
+          label="全部賣出試算"
+          summary={
+            <>
+              實收 <span className="num">{money(row.netProceeds)}</span>
+            </>
+          }
+          className="sd-sell"
+        >
+          <SellEstimateList r={row} className="sd-list" />
+        </Disclosure>
 
         {row.lots.length > 0 && (
           <section className="sd-lots" aria-label="批次明細">

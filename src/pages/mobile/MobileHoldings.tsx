@@ -31,6 +31,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
             key={r.id}
             type="button"
             className="mh-row"
+            data-focus-key={`stock:${r.id}`}
             onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
             aria-label={`${r.symbol} ${r.name} 明細：市值 ${money(r.marketValue)}，未實現 ${signed(r.unrealized)}`}
           >

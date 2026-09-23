@@ -5,7 +5,7 @@ import {
   formatCalcNumber,
   monthlyPaymentFromRate,
 } from '../loanMath';
-import { formatFxRateToTwd, money } from '../format';
+import { ccyAmount, formatFxRateToTwd, money } from '../format';
 import Modal from './Modal';
 import { Disclosure, Field, FormSegmented, NumberInput, Select, TextInput } from './form';
 import { CURRENCIES } from './modals/constants';
@@ -382,7 +382,7 @@ export default function LiabilityModal({
             options={options.map((c) => ({
               value: c.id,
               label: c.institution,
-              title: `${c.currency} ${money(c.amount)}`,
+              title: ccyAmount(c.amount, c.currency),
             }))}
             value={cashId}
             onChange={setCashId}

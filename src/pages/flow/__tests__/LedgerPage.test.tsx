@@ -195,7 +195,27 @@ describe('收支 › 流水（桌機）', () => {
     setup({ flow: null, ledgers });
     expect(screen.queryByText('讀取中…')).toBeNull();
     expect(screen.getAllByText('讀取失敗，見上方訊息。')).toHaveLength(2);
-    expect(screen.getByText('讀不到還款紀錄')).toHaveClass('err');
+    expect(screen.getByText('讀不到還款紀錄').closest('.wb-inline-notice')).toHaveClass('err');
+  });
+
+  it('四本帳同一個錯誤（後端掛了）：合成一行、講是哪幾本帳，旁邊一顆重試只重抓失敗的', async () => {
+    const ledgers = designLedgers({ expenses: null, incomes: null, recurringExpenses: null, repayments: null });
+    for (const l of Object.values(ledgers)) l.error = '無法連線到後端，請確認後端已啟動';
+    setup({ flow: null, ledgers });
+    const errs = document.querySelectorAll('.wb-inline-notice.err');
+    expect(errs).toHaveLength(1);
+    expect(errs[0]).toHaveTextContent('支出流水、固定收入、固定支出、還款紀錄讀取失敗：無法連線到後端，請確認後端已啟動');
+    expect(errs[0]).toHaveAttribute('role', 'alert');
+    screen.getByRole('button', { name: '重試' }).click();
+    for (const l of Object.values(ledgers)) expect(l.reload).toHaveBeenCalled();
+  });
+
+  it('同一句提示只講一次', () => {
+    const ledgers = designLedgers();
+    ledgers.incomes.notice = '已刪除紀錄，2026-09 回到待確認。';
+    ledgers.recurringExpenses.notice = '已刪除紀錄，2026-09 回到待確認。';
+    setup({ ledgers });
+    expect(screen.getAllByText('已刪除紀錄，2026-09 回到待確認。')).toHaveLength(1);
   });
 
   it('提示與錯誤：每一本帳的都講出來', () => {
@@ -204,6 +224,6 @@ describe('收支 › 流水（桌機）', () => {
     ledgers.repayments.error = '讀不到還款紀錄';
     setup({ ledgers });
     expect(screen.getByText('已新增支出；現金餘額未變更。')).toHaveClass('wb-inline-notice');
-    expect(screen.getByText('讀不到還款紀錄')).toHaveClass('err');
+    expect(screen.getByText('讀不到還款紀錄').closest('.wb-inline-notice')).toHaveClass('err');
   });
 });

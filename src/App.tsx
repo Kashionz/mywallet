@@ -33,11 +33,17 @@ import PageTransition from './components/PageTransition';
 import { useIsMobile } from './hooks/useMediaQuery';
 import { useScrollMemory } from './hooks/useScrollMemory';
 import { useLedger } from './hooks/useLedger';
+import { LEDGER_LABELS } from './hooks/ledgerStatus';
 import { useHistory } from './hooks/useHistory';
 import { useFlowMonth } from './state/flowMonth';
 import { clearAuthToken, getAuthToken, parseAuthCallbackUrl, setAuthToken, takeOAuthState } from './authToken';
 import { isCloudShell } from './cloudShell';
 import type { Ledgers, PageProps, Pending, ScreenProps } from './pages/types';
+
+/** 開機寬限期：這段時間內連不上後端只說「連線中」，不亮紅字 */
+const BOOT_GRACE_MS = 10_000;
+/** 第一份 snapshot 回來之前的重試間隔（最後一個之後一直用它） */
+const BOOT_RETRY_MS = [500, 1_000, 2_000, 4_000, 5_000];
 
 /**
  * 外殼：snapshot 的取得與輪詢、兩層導覽、橫幅、子分頁切換、modal 掛載。
@@ -77,33 +83,71 @@ export default function App() {
   // 雲端推送連續失敗超過 30 分鐘 —— 由後端判定，前端只負責顯示那顆紅點
   const [cloudAlert, setCloudAlert] = useState(false);
 
-  const apply = (s: Snapshot) => {
+  // 目前畫面上那一份（pull 是 useCallback([])，要比 version 只能靠 ref）
+  const snapRef = useRef<Snapshot | null>(null);
+  /**
+   * 寫入結果套用了幾次。輪詢的請求在寫入之前就發出、寫入之後才回來時，帶回的是
+   * **寫入前**的持倉 —— 直接套上去會把剛存的數字蓋回舊的（雲端還會把 version
+   * 退回去，下一次寫入就 409）。pull 記下發出當下的值，回來時變了就丟掉。
+   */
+  const writeSeq = useRef(0);
+  // 正在等的 snapshot 請求（輪詢不疊上去：後端卡住時不會一直多開請求）
+  const inFlight = useRef(0);
+  // 「立即更新」或樂觀鎖衝突正在重抓全部的流水帳
+  const reloadingAll = useRef(false);
+  // 後端回答了幾次（不管資料有沒有套用）—— 「後端回來了」的訊號，給讀取失敗的帳重抓用。
+  // 不看 updatedAt：同一毫秒內兩次、或時鐘被固定時，時間戳不會變
+  const [answered, setAnswered] = useState(0);
+
+  const applySnap = (s: Snapshot) => {
+    snapRef.current = s;
     setSnap(s);
     setError(null);
     setUpdatedAt(Date.now() / 1000);
     canBrokerRef.current = s.capabilities?.brokerActions ?? true;
   };
 
+  /** 寫入端點回來的完整快照（頁面、modal、同步都走這個） */
+  const apply = (s: Snapshot) => {
+    writeSeq.current += 1;
+    applySnap(s);
+  };
+
   const pull = useCallback(async (force = false) => {
+    const seq = writeSeq.current;
+    inFlight.current += 1;
     try {
       // 雲端沒有 /api/refresh —— 它每次請求都重算，重抓 snapshot 就是最新的。
       // 「強制更新」在那邊的意思本來就只有「再問一次」。
       const next = force && canBrokerRef.current ? await api.refresh() : await api.snapshot();
-      apply(next);
       setNeedLogin(false);
+      setAnswered((n) => n + 1);
+      const cur = snapRef.current;
+      const stale =
+        writeSeq.current !== seq || (next.version != null && cur?.version != null && next.version < cur.version);
+      if (stale) {
+        // 後端是活的（錯誤可以收掉），但這份是寫入前的舊資料：留著畫面上那一份
+        setError(null);
+        return;
+      }
+      applySnap(next);
     } catch (e) {
       if (e instanceof AuthError) {
         setNeedLogin(true);
         return;
       }
       setError(e instanceof ApiError ? e.message : '讀取資料時發生錯誤');
+    } finally {
+      inFlight.current -= 1;
     }
   }, []);
 
   // 能力由後端宣告，不是前端偵測環境。舊版本機後端不回傳 capabilities，
   // 視為「什麼都能做」。
   const canBroker = snap?.capabilities?.brokerActions ?? true;
-  const canEdit = snap?.capabilities?.edit ?? true;
+  // 還沒有 snapshot（載入中、後端沒回應）時不知道能不能寫 —— 先當不能，不然唯讀的
+  // 遠端會先閃一下「記一筆」再消失，後端掛掉時也不該邀人記帳
+  const canEdit = snap ? (snap.capabilities?.edit ?? true) : false;
   // 遠端：這裡連不到券商，但可以下指令請本機去同步（指令佇列）。
   // 跟 canBroker 是兩件事 —— 舊後端沒有這個欄位，視為不支援。
   const canRemoteSync = snap?.capabilities?.remoteSync ?? false;
@@ -115,18 +159,18 @@ export default function App() {
   const needs = ledgerNeeds(shown, modal?.kind ?? null);
   const on = (id: LedgerId) => hasSnap && needs.has(id);
 
-  const trades = useLedger('交易紀錄', (signal) => api.trades(0, '', signal), on('trades'));
-  const expenses = useLedger('支出流水', (signal) => api.expenses(0, {}, signal), on('expenses'));
-  const incomes = useLedger('固定收入', (signal) => api.incomes(0, '', signal), on('incomes'));
+  const trades = useLedger(LEDGER_LABELS.trades, (signal) => api.trades(0, '', signal), on('trades'));
+  const expenses = useLedger(LEDGER_LABELS.expenses, (signal) => api.expenses(0, {}, signal), on('expenses'));
+  const incomes = useLedger(LEDGER_LABELS.incomes, (signal) => api.incomes(0, '', signal), on('incomes'));
   const recurringExpenses = useLedger(
-    '固定支出',
+    LEDGER_LABELS.recurringExpenses,
     (signal) => api.recurringExpenses(0, '', signal),
     on('recurringExpenses'),
   );
-  const fx = useLedger('換匯紀錄', (signal) => api.fxTransfers(0, signal), on('fx'));
-  const repayments = useLedger('還款紀錄', (signal) => api.liabilities(0, signal), on('repayments'));
-  const dividends = useLedger('股息紀錄', (signal) => api.dividends(0, '', signal), on('dividends'));
-  const rewards = useLedger('待領股息', (signal) => api.dividendRewards(signal), on('rewards'));
+  const fx = useLedger(LEDGER_LABELS.fx, (signal) => api.fxTransfers(0, signal), on('fx'));
+  const repayments = useLedger(LEDGER_LABELS.repayments, (signal) => api.liabilities(0, signal), on('repayments'));
+  const dividends = useLedger(LEDGER_LABELS.dividends, (signal) => api.dividends(0, '', signal), on('dividends'));
+  const rewards = useLedger(LEDGER_LABELS.rewards, (signal) => api.dividendRewards(signal), on('rewards'));
 
   // 本月收支（淨流入、分類、筆數）：四本帳合成一份。任一本還沒回來就是 null，
   // 殼層顯示「—」而不是一個少算了一本的數字。
@@ -217,6 +261,25 @@ export default function App() {
     setView(next);
     saveView(next);
   };
+
+  /*
+   * 換頁之後，焦點要是掉到 body（按的是內容裡的「看明細 →」這種會跟著舊頁消失的
+   * 連結）就放到新頁的內容區，鍵盤使用者不用從頁首重新 Tab 過來。窄軌、tab bar
+   * 的鈕還在畫面上，焦點本來就留在它們身上，不動。第一次載入不動。
+   */
+  const mainRef = useRef<HTMLElement | null>(null);
+  const shownKey = viewKey(shown);
+  const lastKey = useRef(shownKey);
+  useEffect(() => {
+    if (lastKey.current === shownKey) return;
+    lastKey.current = shownKey;
+    // 等分頁的 chunk 載完、舊頁拿掉（Suspense ＋ 淡入）
+    const id = window.setTimeout(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) mainRef.current?.focus({ preventScroll: true });
+    }, 250);
+    return () => window.clearTimeout(id);
+  }, [shownKey]);
   // 換群組一律回到第一個子分頁（桌機窄軌、手機底部 tab 都一樣）
   const gotoGroup = (group: Group) => goto({ group, sub: firstSub(group, isMobile) });
   const gotoSub = (sub: SubId) => goto({ group: shown.group, sub });
@@ -230,8 +293,13 @@ export default function App() {
   const handleConflict = async (e: unknown): Promise<boolean> => {
     if (!(e instanceof ConflictError)) return false;
     window.alert(e.message || '資料已被其他地方更新，畫面已重新整理，請再試一次');
-    await pull();
-    await Promise.all([...needs].map((id) => ledgers[id].reload()));
+    reloadingAll.current = true;
+    try {
+      await pull();
+      await Promise.all([...needs].map((id) => ledgers[id].reload()));
+    } finally {
+      reloadingAll.current = false;
+    }
     return true;
   };
 
@@ -239,16 +307,55 @@ export default function App() {
   const refreshSeconds = snap?.refreshSeconds ?? 15;
 
   useEffect(() => {
+    // 第一份 snapshot 回來之前由下面的開機重試負責
+    if (!hasSnap) return;
     // 尚未連上任何行情來源時（例如 App 剛啟動、券商還在登入）先用短間隔重試，
     // 否則間隔設成 30 分鐘就得枯等半小時才會發現已經連上了
-    const secs = hasSnap && !activeProvider ? 15 : refreshSeconds;
+    const secs = !activeProvider ? 15 : refreshSeconds;
 
     if (timer.current) window.clearInterval(timer.current);
-    timer.current = window.setInterval(() => void pull(), Math.max(5, secs) * 1000);
+    timer.current = window.setInterval(() => {
+      // 上一輪還沒回來（後端卡住）就不再疊一個
+      if (inFlight.current === 0) void pull();
+    }, Math.max(5, secs) * 1000);
     return () => {
       if (timer.current) window.clearInterval(timer.current);
     };
   }, [activeProvider, hasSnap, refreshSeconds, pull]);
+
+  /*
+   * 開機：Tauri 視窗一開就在，Python 後端還在載入（FastAPI ＋ 券商 SDK 要幾秒）。
+   * 第一份 snapshot 回來之前用短間隔重試（0.5／1／2／4 秒，之後每 5 秒），不要
+   * 等一整個輪詢間隔；頭 BOOT_GRACE_MS 內連不上是正常的，橫幅講「連線中」
+   * 而不是紅字。
+   */
+  const [booting, setBooting] = useState(true);
+  useEffect(() => {
+    const id = window.setTimeout(() => setBooting(false), BOOT_GRACE_MS);
+    return () => window.clearTimeout(id);
+  }, []);
+  useEffect(() => {
+    if (hasSnap || needLogin) return;
+    let cancelled = false;
+    let attempt = 0;
+    let id = 0;
+    const schedule = () => {
+      const delay = BOOT_RETRY_MS[Math.min(attempt, BOOT_RETRY_MS.length - 1)]!;
+      attempt += 1;
+      id = window.setTimeout(async () => {
+        if (cancelled) return;
+        if (inFlight.current === 0) await pull();
+        if (!cancelled) schedule();
+      }, delay);
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(id);
+    };
+  }, [hasSnap, needLogin, pull]);
+  // 還在開機寬限期、而且真的還沒有資料：連不上不算錯（後端還在起來）
+  const connecting = !snap && booting;
 
   // 系統匣選單的「立即更新」會在視窗裡派這個事件
   useEffect(() => {
@@ -280,12 +387,31 @@ export default function App() {
    */
   const manualRefresh = async () => {
     setBusy(true);
+    reloadingAll.current = true;
     try {
       await Promise.all([pull(true), ...[...needs].map((id) => ledgers[id].reload())]);
     } finally {
+      reloadingAll.current = false;
       setBusy(false);
     }
   };
+
+  /*
+   * 後端回來了（snapshot 又拉得到）：讀取失敗過的流水帳跟著重抓。不然橫幅消失、
+   * 燈號轉綠，頁面上卻還掛著「無法連線到後端」，而且沒有一顆鈕能讓它好起來。
+   */
+  const needsRef = useRef(needs);
+  needsRef.current = needs;
+  const ledgersRef = useRef(ledgers);
+  ledgersRef.current = ledgers;
+  useEffect(() => {
+    // 「立即更新」／衝突重載自己就會重抓全部的帳，這裡再抓一次只會把它們的請求中止重來
+    if (!answered || reloadingAll.current) return;
+    for (const id of needsRef.current) {
+      const ledger = ledgersRef.current[id];
+      if (ledger.error) void ledger.reload();
+    }
+  }, [answered]);
 
   const conn = snap?.connection;
   const active = conn?.activeProvider ?? null;
@@ -315,12 +441,17 @@ export default function App() {
 
   // 連線指示。雲端要講的是「本機那台在不在」，不是「這裡有沒有裝 SDK」——
   // 遠端顯示「未安裝 SDK」是完全看不懂的訊息。
-  let connState: ConnState = live ? 'live' : anySdk ? 'warn' : 'off';
-  let connLabel = live
-    ? `${(active && conn?.providers?.[active]?.label) || active}行情`
-    : anySdk
-      ? '未連線'
-      : '未安裝 SDK';
+  // 還沒有 snapshot：後端根本還沒回答，什麼 SDK 都不知道 —— 不能說「未安裝 SDK」
+  let connState: ConnState = !snap ? 'off' : live ? 'live' : anySdk ? 'warn' : 'off';
+  let connLabel = !snap
+    ? error && !connecting
+      ? '後端未連線'
+      : '連線中…'
+    : live
+      ? `${(active && conn?.providers?.[active]?.label) || active}行情`
+      : anySdk
+        ? '未連線'
+        : '未安裝 SDK';
 
   if (fresh) {
     if (fresh.agent === 'offline') {
@@ -355,6 +486,14 @@ export default function App() {
   // 那一次重畫少跑一個 hook，React 直接丟「Rendered fewer hooks than expected」，
   // 整個畫面變成錯誤邊界，登入畫面出不來。
   const mobileScroll = useScrollMemory<HTMLElement>(`${shown.group}/${shown.sub}`);
+  // 手機的 <main>：捲動記憶 ＋ 換頁後放焦點的目標（callback 要穩定，不然每次重畫都重接）
+  const mobileMainRef = useCallback(
+    (el: HTMLElement | null) => {
+      mobileScroll(el);
+      mainRef.current = el;
+    },
+    [mobileScroll],
+  );
 
   if (needLogin) return <LoginScreen />;
 
@@ -399,72 +538,94 @@ export default function App() {
     ),
   }));
 
+  /*
+   * 橫幅放在兩個**一直掛著**的 live region 裡（錯誤 assertive、其餘 polite）：
+   * 要先有容器、內容後來才塞進去，螢幕報讀器才會唸。不然後端半途掛掉時畫面上
+   * 多了一條紅字，非視覺使用者卻完全不知道數字停了。只用 aria-live、不掛
+   * role=alert／status —— 空的容器不該在無障礙樹裡多出兩個「狀態」地標。
+   */
+  const errorBanner = error && !connecting;
   const banners = (
     <>
-      {error && (
-        <div className="banner err">
-          <span className="grow">{error}</span>
-          <button className="btn" onClick={() => void pull()}>
-            重試
-          </button>
-        </div>
-      )}
+      <div className="wb-live" aria-live="assertive">
+        {errorBanner && (
+          <div className="banner err">
+            <span className="grow">{error}</span>
+            <button type="button" className="pill sm" onClick={() => void pull()}>
+              重試
+            </button>
+          </div>
+        )}
 
-      {/* 雲端版本落後。後端沒問題時**根本不會回這個欄位**，所以這裡不需要
-          任何判斷 —— 有值就是真的該去部署了。
+        {/* 雲端版本落後。後端沒問題時**根本不會回這個欄位**，所以這裡不需要
+            任何判斷 —— 有值就是真的該去部署了。
 
-          用 err 樣式而不是一般橫幅：這條的後果是「存進去的欄位會不見」，
-          跟「報價舊了」不是同一個等級。 */}
-      {snap?.schemaDrift && (
-        <div className="banner err">
-          <span className="grow">{snap.schemaDrift.message}</span>
-        </div>
-      )}
+            用 err 樣式而不是一般橫幅：這條的後果是「存進去的欄位會不見」，
+            跟「報價舊了」不是同一個等級。 */}
+        {snap?.schemaDrift && (
+          <div className="banner err">
+            <span className="grow">{snap.schemaDrift.message}</span>
+          </div>
+        )}
+      </div>
 
-      {/* 雲端：新鮮度由伺服器判定，前端只挑文案。
-          三條各自獨立 —— 「數字是估算的」「聯絡不上本機」「匯率是備援值」
-          是三個不同的問題，不該壓成一個 stale 布林。
+      <div className="wb-live" aria-live="polite">
+        {/* 開機寬限期：後端還在起來，連不上是正常的 */}
+        {!snap && connecting && error && (
+          <div className="banner info">
+            <span className="grow">正在連線後端…</span>
+          </div>
+        )}
 
-          刻意沒有「報價很舊」這一條：台股 13:30 收盤，晚上看到 20 小時前的
-          報價是正常的。心跳還在跳就代表本機也拿不到更新的價。 */}
-      {!error && fresh && (
-        <>
-          {fresh.basis === 'cost' && (
-            <div className="banner">
-              <span className="grow">
-                本機目前沒有行情來源，市值以成本價估算，未實現損益會顯示為 0。
-              </span>
-            </div>
-          )}
-          {fresh.agent === 'offline' && (
-            <div className="banner">
-              <span className="grow">
-                這台電腦目前沒有開機，數字停在 {isoStamp(fresh.quotesAt)}。
-              </span>
-            </div>
-          )}
-          {fresh.rates === 'fallback' && (
-            <div className="banner">
-              <span className="grow">
-                匯率為離線備援值，外幣現金僅供參考。
-                {fresh.missingRates.length > 0 &&
-                  `查不到 ${fresh.missingRates.join('、')} 的匯率，那幾筆以 1:1 計算。`}
-              </span>
-            </div>
-          )}
-        </>
-      )}
+        {/* 雲端：新鮮度由伺服器判定，前端只挑文案。
+            三條各自獨立 —— 「數字是估算的」「聯絡不上本機」「匯率是備援值」
+            是三個不同的問題，不該壓成一個 stale 布林。
 
-      {/* 桌面版：直連本機，沒有新鮮度的問題，但要講「還沒連上行情」 */}
-      {!error && !fresh && snap && !live && (
-        <div className="banner">
-          <span className="grow">尚未連上行情，以成本價估算中。{conn?.message}</span>
-          {/* 直接開在「券商連線」那一頁（舊設定預設就停在行情連線） */}
-          <button className="btn" onClick={() => setModal({ kind: 'settings', view: 'connection' })}>
-            前往設定
-          </button>
-        </div>
-      )}
+            刻意沒有「報價很舊」這一條：台股 13:30 收盤，晚上看到 20 小時前的
+            報價是正常的。心跳還在跳就代表本機也拿不到更新的價。 */}
+        {!error && fresh && (
+          <>
+            {fresh.basis === 'cost' && (
+              <div className="banner">
+                <span className="grow">
+                  本機目前沒有行情來源，市值以成本價估算，未實現損益會顯示為 0。
+                </span>
+              </div>
+            )}
+            {fresh.agent === 'offline' && (
+              <div className="banner">
+                <span className="grow">
+                  這台電腦目前沒有開機，數字停在 {isoStamp(fresh.quotesAt)}。
+                </span>
+              </div>
+            )}
+            {fresh.rates === 'fallback' && (
+              <div className="banner">
+                <span className="grow">
+                  匯率為離線備援值，外幣現金僅供參考。
+                  {fresh.missingRates.length > 0 &&
+                    `查不到 ${fresh.missingRates.join('、')} 的匯率，那幾筆以 1:1 計算。`}
+                </span>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* 桌面版：直連本機，沒有新鮮度的問題，但要講「還沒連上行情」 */}
+        {!error && !fresh && snap && !live && (
+          <div className="banner">
+            <span className="grow">尚未連上行情，以成本價估算中。{conn?.message}</span>
+            {/* 直接開在「券商連線」那一頁（舊設定預設就停在行情連線） */}
+            <button
+              type="button"
+              className="pill sm"
+              onClick={() => setModal({ kind: 'settings', view: 'connection' })}
+            >
+              前往設定
+            </button>
+          </div>
+        )}
+      </div>
     </>
   );
 
@@ -489,13 +650,18 @@ export default function App() {
 
   // Suspense 在外、淡入在內：第一次進到還沒載過的分頁時，淡入要播在真正的內容上，
   // 不是播在「載入分頁中…」那行字上（內容載完再硬切進來）
-  const page = (
-    <Suspense fallback={<div className="empty">載入分頁中…</div>}>
-      <PageTransition routeKey={viewKey(shown)}>
-        <GroupScreen group={shown.group} {...screenProps} />
-      </PageTransition>
-    </Suspense>
-  );
+  // 後端從一開始就連不上（過了開機寬限期）：流水帳根本不會去抓（要等 snapshot），
+  // 頁面上的「讀取中…」是假的 —— 換成一行實話，橫幅講原因
+  const page =
+    !snap && error && !connecting ? (
+      <div className="wb-empty wb-wait">等待後端連線…</div>
+    ) : (
+      <Suspense fallback={<div className="empty">載入分頁中…</div>}>
+        <PageTransition routeKey={viewKey(shown)}>
+          <GroupScreen group={shown.group} {...screenProps} />
+        </PageTransition>
+      </Suspense>
+    );
 
   const modals = (
     <ModalHost
@@ -531,8 +697,14 @@ export default function App() {
   });
   // 手機沒有 hero 右上的動作鈕列，設計稿沒畫的既有入口收在 ⋯
   const mobileMore = groupMenu(shown.group, screenProps);
+  const skipLink = (
+    <a className="skip-link" href="#main">
+      跳到內容
+    </a>
+  );
   const mobileShell = (
     <div className="m-app">
+      {skipLink}
       <MobileHero
         eyebrow={mobileHeroData.eyebrow}
         big={
@@ -558,7 +730,12 @@ export default function App() {
         alert={cloudAlert}
         more={mobileMore}
       />
-      <main className="m-content" ref={mobileScroll}>
+      <main
+        id="main"
+        tabIndex={-1}
+        className="m-content"
+        ref={mobileMainRef}
+      >
         {banners}
         {page}
       </main>
@@ -568,11 +745,14 @@ export default function App() {
 
   const desktopShell = (
     <div className="wb">
+      {skipLink}
       <div className="wb-shell">
         <Rail
           group={shown.group}
           onGroup={gotoGroup}
           onRecord={openRecord}
+          // snapshot 還沒回來：「＋」的位置先留著（不能按），回來之後不會把下面的鈕擠下去
+          recordPending={!snap}
           busy={busy}
           onRefresh={manualRefresh}
           onSettings={openSettings}
@@ -597,8 +777,9 @@ export default function App() {
           asides={asides}
           sourceLabel={connLabel}
           updatedAt={updatedAt}
+          failed={!snap && Boolean(error) && !connecting}
         />
-        <main className="wb-main" aria-label={`${shell.title}內容`}>
+        <main id="main" tabIndex={-1} ref={mainRef} className="wb-main" aria-label={`${shell.title}內容`}>
           {banners}
           {page}
         </main>
@@ -612,7 +793,8 @@ export default function App() {
     <>
       {isMobile ? mobileShell : desktopShell}
       {modals}
-      <NoticeToast notice={notice} onDone={clearNotice} mobile={isMobile} />
+      {/* modal 開著時先收著：浮在彈出上面會擋住欄位，點它還會被當成點外面而關掉表單 */}
+      <NoticeToast notice={notice} onDone={clearNotice} mobile={isMobile} suspended={Boolean(modal)} />
     </>
   );
 }

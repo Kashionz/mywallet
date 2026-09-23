@@ -98,7 +98,7 @@ describe('資金 › 負債（桌機）', () => {
     expect(l).toHaveTextContent('分期');
     expect(l.querySelector('.due')).not.toHaveClass('warn');
     expect(l.querySelector('.due')).toHaveTextContent('每月 10 日');
-    expect(l).toHaveTextContent('3 / 10 期');
+    expect(l).toHaveTextContent('已還 3 期 · 剩 7 期');
     expect(within(l).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '30');
   });
 
@@ -261,7 +261,7 @@ describe('資金 › 負債（手機）', () => {
     expect(c).toHaveTextContent('10/05 · 13 天');
     expect(c).toHaveTextContent('每期 全額');
     expect(c).toHaveTextContent('本期未繳');
-    expect(screen.getByRole('region', { name: '學貸' })).toHaveTextContent('3 / 10 期');
+    expect(screen.getByRole('region', { name: '學貸' })).toHaveTextContent('已還 3 期 · 剩 7 期');
     fireEvent.click(within(c).getByRole('button', { expanded: false }));
     fireEvent.click(within(c).getByRole('button', { name: '記一筆還款' }));
     expect(p.open).toHaveBeenCalledWith({ kind: 'repayment', preset: { liabilityId: card.id, amount: 28_457 } });

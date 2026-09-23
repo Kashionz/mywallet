@@ -16,7 +16,7 @@ import {
   type DividendRow,
 } from '../../../selectors/dividends';
 import { isoYear } from '../../../selectors/dates';
-import { trendOf } from '../../../selectors/holdings';
+import { sellTotals, trendOf } from '../../../selectors/holdings';
 import {
   signedAmount,
   summarizeTrades,
@@ -68,6 +68,8 @@ export default function InvestSheet(props: Props) {
       return <TradeStatsSheet {...props} />;
     case 'rebalanceSim':
       return <RebalanceSimSheet {...props} />;
+    case 'sellEstimate':
+      return <SellEstimateSheet {...props} />;
   }
 }
 
@@ -112,7 +114,7 @@ function TradeDetailSheet({ tradeId, snap, canEdit, open, close, handleConflict,
             <button
               type="button"
               className="m-link danger"
-              onClick={() => deleteTrade(askVia(open), handleConflict, trades, t)}
+              onClick={() => deleteTrade(askVia(open, { kind: 'tradeDetail', tradeId: t.id }), handleConflict, trades, t)}
             >
               刪除這筆紀錄
             </button>
@@ -170,7 +172,11 @@ function DividendDetailSheet({
       footer={
         canEdit && pending && row.reward ? (
           <>
-            <button type="button" className="btn" onClick={() => discardReward(askVia(open), rewards, row.reward!)}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => discardReward(askVia(open, { kind: 'dividendDetail', status, id }), rewards, row.reward!)}
+            >
               丟棄
             </button>
             <button
@@ -195,7 +201,7 @@ function DividendDetailSheet({
             <button
               type="button"
               className="m-link danger"
-              onClick={() => deleteDividend(askVia(open), dividends, row.dividend!)}
+              onClick={() => deleteDividend(askVia(open, { kind: 'dividendDetail', status, id }), dividends, row.dividend!)}
             >
               刪除這筆紀錄
             </button>
@@ -379,6 +385,57 @@ function RebalanceSimSheet({ snap, close }: Props) {
           )}
         </div>
       )}
+    </Modal>
+  );
+}
+
+/* ---------- 全部賣出試算（手機；桌機是持股表 TOTAL 列展開的那一條） ---------- */
+
+function SellEstimateSheet({ snap, close }: Props) {
+  if (!snap) return null;
+  const s = sellTotals(snap);
+  return (
+    <Modal
+      title="全部賣出試算"
+      description="以目前市價全部賣出，扣掉手續費與證交稅之後實際拿到多少。只是試算，不會送出任何委託。"
+      maxWidth={440}
+      className="mf-modal"
+      onClose={close}
+      footer={
+        <Dialog.Close asChild>
+          <button type="button" className="btn primary">
+            完成
+          </button>
+        </Dialog.Close>
+      }
+    >
+      <div className="sd">
+        <dl className="sd-list iv-factlist">
+          <div>
+            <dt>市值</dt>
+            <dd className="num">{money(snap.totals.stockMarketValue)}</dd>
+          </div>
+          <div>
+            <dt>手續費</dt>
+            <dd className="num">−{money(s.fee)}</dd>
+          </div>
+          <div>
+            <dt>證交稅</dt>
+            <dd className="num">−{money(s.tax)}</dd>
+          </div>
+          <div>
+            <dt>實收淨額</dt>
+            <dd className="num">{money(s.netProceeds)}</dd>
+          </div>
+          <div>
+            <dt>實收損益</dt>
+            <dd className={`num ${trendOf(s.netUnrealized)}`}>
+              {signed(s.netUnrealized)} {pctParen(s.netUnrealizedPct)}
+            </dd>
+          </div>
+        </dl>
+        <p className="iv-sheet-hint">費率照設定裡的手續費折扣與證交稅（ETF 0.1%）；每一檔的明細在個股明細裡。</p>
+      </div>
     </Modal>
   );
 }

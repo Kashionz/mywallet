@@ -154,6 +154,15 @@ export function monthSummary(events: readonly AccountEvent[], month: string): Mo
   return { count, outflow, inflow, net: outflow + inflow };
 }
 
+/**
+ * 一筆佔這個月進出總額（進帳 ＋ 出帳的絕對值）的比例 ——「佔本月」欄給螢幕報讀器
+ * 唸的百分比（畫面上的條是相對這個月最大的那一筆）。那個月沒有進出 → null。
+ */
+export const monthShare = (amount: number, m: Pick<MonthSummary, 'inflow' | 'outflow'>): number | null => {
+  const gross = m.inflow - m.outflow;
+  return gross > 0 ? Math.abs(amount) / gross : null;
+};
+
 /** 選中的帳戶：id 還在就用它，不在（被刪掉、還沒選過）就第一個 */
 export function pickAccount(snap: Snapshot | null, cashId: string | null): CashRow | null {
   const cash = snap?.cash ?? [];

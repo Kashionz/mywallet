@@ -127,7 +127,7 @@ test.describe('桌機 1440×900', () => {
     const loan = liabRow(page, '學貸');
     await expect(loan.locator('.per')).toHaveText('1,500');
     await expect(loan.locator('.due')).toHaveText('每月 10 日');
-    await expect(loan.locator('.cap')).toHaveText('3 / 10 期');
+    await expect(loan.locator('.cap')).toHaveText('已還 3 期 · 剩 7 期');
 
     // 提醒是琥珀、不是漲跌色；徽章也是
     const colors = await page.evaluate(() => {
@@ -389,7 +389,7 @@ test.describe('桌機 1440×900', () => {
 
     release();
     await expect(liabRow(page, '信用卡').locator('.cap')).toHaveText('本期未繳');
-    await expect(liabRow(page, '學貸').locator('.cap')).toHaveText('3 / 10 期');
+    await expect(liabRow(page, '學貸').locator('.cap')).toHaveText('已還 3 期 · 剩 7 期');
     await expect(page.locator('.lb .wb-card-foot')).toHaveText('今年已還32,340');
   });
 
@@ -419,7 +419,7 @@ test.describe('手機 390×844', () => {
     await expect(loan.locator('.bal')).toHaveText('−10,500');
     await expect(loan.locator('.due')).toHaveText('每月 10 日');
     await expect(loan.locator('.per')).toHaveText('每期 1,500');
-    await expect(loan.locator('.cap')).toHaveText('3 / 10 期');
+    await expect(loan.locator('.cap')).toHaveText('已還 3 期 · 剩 7 期');
     await expect(page.locator('.lb-mrow')).toHaveCount(5);
     await expect(page.locator('.lb-mfoot')).toHaveText('今年已還32,340');
     const overflow = await page.evaluate(() => {

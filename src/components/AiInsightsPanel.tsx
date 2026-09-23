@@ -16,10 +16,40 @@ const PRIORITY_LABEL = {
 
 interface Props {
   snap: Snapshot;
+  /** 手機：卡片用 m-card 那一層（圓角 18px），桌機是 wb-card */
+  mobile?: boolean;
+}
+
+/** 眉標前的小星芒（inline SVG：符號字元在 Windows 上會被字型替補成大小不一的字） */
+function SparkGlyph() {
+  return (
+    <svg className="ai-glyph" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <path d="M12 2.5c.5 4.6 2.4 6.9 7.5 7.5v.4c-5.1.6-7 2.9-7.5 7.5h-.4c-.5-4.6-2.4-6.9-7.5-7.5v-.4c5.1-.6 7-2.9 7.5-7.5z" />
+    </svg>
+  );
+}
+
+/** 隱私說明前的鎖頭 */
+function LockGlyph() {
+  return (
+    <svg
+      className="ai-glyph"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="5" y="10.5" width="14" height="10" rx="2.4" />
+      <path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7" />
+    </svg>
+  );
 }
 
 /** 按需產生的 AI 健檢。結果保存為獨立歷史，不寫進資產或帳務資料。 */
-export default function AiInsightsPanel({ snap }: Props) {
+export default function AiInsightsPanel({ snap, mobile = false }: Props) {
   const [analysis, setAnalysis] = useState<AiAnalysis | null>(null);
   const [history, setHistory] = useState<AiAnalysis[]>([]);
   const [loading, setLoading] = useState(false);
@@ -65,10 +95,14 @@ export default function AiInsightsPanel({ snap }: Props) {
 
   return (
     // 不另外做進場動畫：子分頁切換已經淡入過一次，面板再晚 90ms 滑進來是重複的第二段
-    <section className="glass panel ai-insights">
+    // 跟其他內容卡同一層玻璃（桌機 wb-card、手機 m-card），不是舊版的 .glass.panel
+    <section className={mobile ? 'm-card ai-insights mobile' : 'wb-card ai-insights'}>
       <div className="panel-head ai-insights-head">
         <div>
-          <div className="ai-eyebrow">✦ AI 財務健檢</div>
+          <div className="ai-eyebrow">
+            <SparkGlyph />
+            AI 財務健檢
+          </div>
           <h2>{analysis ? '你的資產觀察' : '即時分析資產配置'}</h2>
           <p className="sub">
             {analysis
@@ -100,11 +134,17 @@ export default function AiInsightsPanel({ snap }: Props) {
             </select>
           </label>
         )}
+        {/* 分析中不用 disabled：按下去之後鈕變 disabled，焦點會掉到 body（鍵盤使用者就迷路了）。
+            沒有資料時才是真的不能按 */}
         <button
           type="button"
-          className="btn primary ai-run"
-          onClick={() => void run()}
-          disabled={loading || !hasAssets}
+          className="pill primary ai-run"
+          aria-disabled={loading || undefined}
+          aria-busy={loading || undefined}
+          onClick={() => {
+            if (!loading) void run();
+          }}
+          disabled={!hasAssets}
         >
           {loading ? '分析中…' : analysis ? '重新分析' : '開始分析'}
         </button>
@@ -179,7 +219,7 @@ export default function AiInsightsPanel({ snap }: Props) {
 
       {!analysis && !loading && hasAssets && !error && (
         <div className="ai-privacy">
-          <span aria-hidden="true">◎</span>
+          <LockGlyph />
           會傳送彙整金額、持股比例、負債條件，以及最近 12 個月的消費品項與備註；不傳送帳號、銀行名稱、商家或憑證。
         </div>
       )}

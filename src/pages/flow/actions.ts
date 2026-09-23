@@ -111,7 +111,7 @@ export function deleteFlowRow(ctx: Ctx, ledgers: FlowLedgers, row: FlowRow): voi
     const o = row.incomeOccurrence;
     ctx.ask(
       skipped ? '刪除略過紀錄' : '刪除收入紀錄',
-      `確定刪除「${o.sourceName}」${o.period} 的${skipped ? '略過' : `收到 ${amount}`}紀錄？\n\n` +
+      `確定刪除「${o.sourceName}」${o.period} 的${skipped ? '略過' : `收到 ${amount} `}紀錄？\n\n` +
         `刪除後 ${o.period} 會重新出現在待確認清單。收入流水本來就沒有存進現金，現金餘額不會變動。`,
       () =>
         guarded(ctx, async () => {
@@ -126,7 +126,7 @@ export function deleteFlowRow(ctx: Ctx, ledgers: FlowLedgers, row: FlowRow): voi
     const o = row.expenseOccurrence;
     ctx.ask(
       skipped ? '刪除略過紀錄' : '刪除固定支出紀錄',
-      `確定刪除「${o.itemName}」${o.period} 的${skipped ? '略過' : `支付 ${amount}`}紀錄？\n\n` +
+      `確定刪除「${o.itemName}」${o.period} 的${skipped ? '略過' : `支付 ${amount} `}紀錄？\n\n` +
         `刪除後 ${o.period} 會重新出現在待確認清單。固定支出流水本來就沒有扣現金，現金餘額不會變動。`,
       () =>
         guarded(ctx, async () => {

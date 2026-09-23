@@ -5,6 +5,7 @@ import Modal from '../../../components/Modal';
 import { TextInput } from '../../../components/form';
 import { FormError } from '../../../components/modals/parts';
 import type { Ledger } from '../../../hooks/useLedger';
+import { pendingText } from '../../../hooks/ledgerStatus';
 import type { ExpensesResponse } from '../../../types';
 
 interface Props {
@@ -27,6 +28,9 @@ export default function CategoriesModal({ expenses, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState<string | null>(null);
+  // 支出流水帳還沒讀到（讀取中或讀取失敗）：分類清單是未知，不是「沒有分類」——
+  // 顯示「—」與讀取狀態，新增也先擋著（重複檢查要有清單才做得了）
+  const ready = expenses.data != null;
   const categories = expenses.data?.categories ?? [];
   const used = (category: string) =>
     (expenses.data?.expenses ?? []).filter((e) => e.category === category).length;
@@ -45,7 +49,7 @@ export default function CategoriesModal({ expenses, onClose }: Props) {
 
   const add = () => {
     const value = name.trim();
-    if (!value || busy) return;
+    if (!value || busy || !ready) return;
     // 後端比對不分大小寫（Netflix = netflix），重複時它會默默不加 —— 這裡先講出來
     const same = categories.find((c) => c.toLocaleLowerCase() === value.toLocaleLowerCase());
     if (same) {
@@ -92,11 +96,26 @@ export default function CategoriesModal({ expenses, onClose }: Props) {
               目前的分類
             </span>
             <span className="fm-aside">
-              <span className="num">{categories.length}</span> 個
+              <span className="num">{ready ? categories.length : '—'}</span> 個
             </span>
           </div>
           <div className="mf-tags" role="list" aria-labelledby={listId}>
-            {categories.length === 0 && <span className="mf-tags-empty">目前沒有分類，可以在下面新增。</span>}
+            {!ready && (
+              <span className="mf-tags-empty" role={expenses.error ? 'alert' : 'status'}>
+                {pendingText([expenses], true)}
+                {expenses.error && (
+                  <>
+                    {' '}
+                    <button type="button" className="fm-link" onClick={() => void expenses.reload()}>
+                      重試
+                    </button>
+                  </>
+                )}
+              </span>
+            )}
+            {ready && categories.length === 0 && (
+              <span className="mf-tags-empty">目前沒有分類，可以在下面新增。</span>
+            )}
             {categories.map((c) => (
               <span key={c} role="listitem" className="mf-tag" data-pending={pending === c || undefined}>
                 {c}
@@ -166,7 +185,7 @@ export default function CategoriesModal({ expenses, onClose }: Props) {
             />
             {/* 次要樣式（髮絲框白底）：操作列的「完成」在 16px 下方，那是這個視窗
                 唯一該有 --accent 實底的按鈕。兩顆一起填色會變成兩個主要動作。 */}
-            <button type="button" className="btn" disabled={!name.trim() || busy} onClick={add}>
+            <button type="button" className="btn" disabled={!name.trim() || busy || !ready} onClick={add}>
               {busy ? '處理中…' : '新增'}
             </button>
           </div>

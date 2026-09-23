@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDataExport, type CashflowExportData, type ExportOptions } from '../../dataExport';
+import { buildDataExport, exportFileName, type CashflowExportData, type ExportOptions } from '../../dataExport';
 import type { Snapshot } from '../../types';
 
 const snapshot = {
@@ -84,5 +84,11 @@ describe('data export', () => {
       recurringExpensesCount: 1,
     });
     expect(JSON.stringify(output)).not.toMatch(/inc-secret|exp-secret|rex-secret|exo-secret/);
+  });
+});
+
+describe('匯出檔名', () => {
+  it('用本地日期：台北凌晨 00:30 匯出的是當天，不是 UTC 的前一天', () => {
+    expect(exportFileName(new Date(2026, 9, 1, 0, 30))).toBe('mywallet-data-export-2026-10-01.json');
   });
 });

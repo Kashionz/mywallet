@@ -8,7 +8,8 @@ import type { ReactNode } from 'react';
  * - `warn`：待領、還款、需要處理的事。
  * - `accent2`：收入。
  * - `neutral`：其他（已領、支出、分期…）。
- * - `pill`：圓角 999 的大一號（「需調整」）。
+ * - `pill`：圓角 999 的大一號（「需調整」）。class 是 `round` 不是 `pill` ——
+ *   `.pill` 是按鈕的樣式（框線、hover 變白），靜態的標籤不能吃到。
  */
 export type BadgeTone = 'up' | 'down' | 'warn' | 'accent2' | 'neutral';
 
@@ -21,7 +22,7 @@ interface Props {
 
 export default function Badge({ tone = 'neutral', pill = false, title, children }: Props) {
   return (
-    <span className={`wb-badge ${tone}${pill ? ' pill' : ''}`} title={title}>
+    <span className={`wb-badge ${tone}${pill ? ' round' : ''}`} title={title}>
       {children}
     </span>
   );

@@ -53,6 +53,22 @@ describe('ledgerStatus', () => {
   });
 });
 
+describe('useAccountFlow：換匯提示只跟看著的帳戶有關', () => {
+  it('換帳戶才把「已記錄換匯」收掉；同一個帳戶重畫不動它', () => {
+    const books = ok();
+    const setNotice = vi.fn();
+    books.fx = { ...books.fx, notice: '已記錄換匯／轉帳，現金餘額已更新。', setNotice };
+    const other = designData.snapshot.cash[2]!.id;
+    const { rerender } = renderHook(({ id }: { id: string }) => useAccountFlow(id, designData.snapshot, books), {
+      initialProps: { id: TAISHIN },
+    });
+    rerender({ id: TAISHIN });
+    expect(setNotice).not.toHaveBeenCalled();
+    rerender({ id: other });
+    expect(setNotice).toHaveBeenCalledWith('');
+  });
+});
+
 describe('useAccountFlow', () => {
   it('四本帳都到了：ready、沒有錯誤', () => {
     const { result } = renderHook(() => useAccountFlow(TAISHIN, designData.snapshot, ok()));

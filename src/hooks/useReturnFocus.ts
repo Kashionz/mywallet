@@ -9,11 +9,29 @@ const DIALOG = '[role="dialog"], [role="alertdialog"]';
  * 不見；新的那個關掉時，焦點該回到最早打開這一串的地方（持股列），而不是 body。
  */
 let chainOrigin: HTMLElement | null = null;
+let chainOriginKey: string | null = null;
 
 /** 打開對話框那一刻記下的：先回 `primary`，它不在了才回 `fallback` */
 export interface FocusOrigin {
   primary: HTMLElement | null;
   fallback: HTMLElement | null;
+  /**
+   * 起點的穩定名字（`data-focus-key`，例如 `stock:<id>`、`record`）。跨過 720px 時
+   * 整個殼層會換掉，原本那顆鈕跟著卸掉 —— 用名字在新殼層裡找「同一個」起點。
+   */
+  key: string | null;
+}
+
+const FOCUS_KEY = '[data-focus-key]';
+const keyOf = (el: Element | null): string | null => el?.closest(FOCUS_KEY)?.getAttribute('data-focus-key') ?? null;
+
+/** 用名字在目前畫面上找起點；找不到就回記一筆的入口（FAB／窄軌 ＋），再不行回內容區 */
+function byKey(key: string | null): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  const find = (k: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>(FOCUS_KEY)).find((el) => el.getAttribute('data-focus-key') === k) ??
+    null;
+  return (key ? find(key) : null) ?? find('record') ?? document.querySelector<HTMLElement>('main[tabindex]');
 }
 
 /**
@@ -28,16 +46,20 @@ export interface FocusOrigin {
  * - 焦點在 body（例如程式直接開的）：都是 null，交給 Radix 的預設行為。
  */
 export function focusOrigin(): FocusOrigin {
-  const none = { primary: null, fallback: null };
+  const none = { primary: null, fallback: null, key: null };
   if (typeof document === 'undefined') return none;
   const el = document.activeElement;
   if (!(el instanceof HTMLElement) || el === document.body) return none;
-  if (el.closest(DIALOG)) return { primary: el, fallback: chainOrigin?.isConnected ? chainOrigin : null };
+  if (el.closest(DIALOG)) {
+    const fallback = chainOrigin?.isConnected ? chainOrigin : null;
+    return { primary: el, fallback, key: chainOriginKey };
+  }
   const menu = el.closest('[role="menu"]');
   const triggerId = menu?.getAttribute('aria-labelledby');
   const trigger = triggerId ? document.getElementById(triggerId) : null;
   chainOrigin = trigger ?? el;
-  return { primary: chainOrigin, fallback: null };
+  chainOriginKey = keyOf(chainOrigin);
+  return { primary: chainOrigin, fallback: null, key: chainOriginKey };
 }
 
 /** 關掉的這個之外，畫面上還開著的對話框 */
@@ -65,11 +87,15 @@ export function useReturnFocus(): (event: Event) => void {
   const [origin] = useState(focusOrigin);
   return useCallback(
     (event: Event) => {
+      // 原本那顆鈕不在了（刪掉的那一列、或跨過 720px 整個殼層換掉）：用名字找新殼層裡
+      // 同一個起點；有記名字才找（程式直接開的、焦點本來在 body 的，照 Radix 的預設）
       const target = origin.primary?.isConnected
         ? origin.primary
         : origin.fallback?.isConnected
           ? origin.fallback
-          : null;
+          : origin.key
+            ? byKey(origin.key)
+            : null;
       const others = otherDialogs(event.target);
       if (others.length > 0) {
         event.preventDefault();

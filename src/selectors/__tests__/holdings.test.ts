@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_HOLD_SORT,
+  dayPlKnown,
   holdingViews,
+  sellTotals,
   nextSort,
   sortHoldings,
   sparkPath,
@@ -159,5 +161,33 @@ describe('股價格式跟著跳動單位', () => {
     expect(avgPrice(540_000 / 500)).toBe('1,080');
     expect(avgPrice(130_000 / 2_000)).toBe('65');
     expect(avgPrice(36.874)).toBe('36.9');
+  });
+});
+
+describe('dayPlKnown：今日損益算不算得出來', () => {
+  it('有一檔有數字就算得出來；全部 null（沒有行情）就算不出來；沒持股是 0', () => {
+    expect(dayPlKnown(rows)).toBe(true);
+    expect(dayPlKnown(rows.map((r) => ({ ...r, dayPl: null })))).toBe(false);
+    expect(dayPlKnown([{ dayPl: null }, { dayPl: 0 }])).toBe(true);
+    expect(dayPlKnown([])).toBe(true);
+  });
+});
+
+describe('sellTotals：全部賣出試算只加總後端的逐檔費用，不在前端算費率', () => {
+  it('手續費／證交稅逐檔加總；實收淨額與損益用後端總計', () => {
+    const snap = {
+      stocks: [
+        { sellFee: 841, sellTax: 1_770 },
+        { sellFee: 292, sellTax: 615 },
+      ],
+      totals: { netProceeds: 790_482, netUnrealized: 46_482, netUnrealizedPct: 6.25 },
+    } as unknown as Snapshot;
+    expect(sellTotals(snap)).toEqual({
+      fee: 1_133,
+      tax: 2_385,
+      netProceeds: 790_482,
+      netUnrealized: 46_482,
+      netUnrealizedPct: 6.25,
+    });
   });
 });

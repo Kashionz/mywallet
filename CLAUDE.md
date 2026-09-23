@@ -311,7 +311,9 @@ interface Repayment {
 
 - **`--up` / `--down` 只給價格漲跌、損益與買賣別。** 交易金額、收支淨額、「相較上月」這類錢的流向用中性墨色；負債與中性狀態一律不用（狀態燈用 `--ok`）。
 - **費用不在前端算**。交易、換匯、還款的試算都打後端 preview，共用 `components/modals/usePreview.ts`（依 body 快取、換條件就中止舊請求、失敗要講出來）。
-- **資料還沒回來 ≠ 0。** 流水帳沒載入或讀取失敗時顯示「—」或錯誤訊息，不要讓 selector 把 `null` 當空陣列算出 0 或「沒有紀錄」（`hooks/ledgerStatus.ts`）。
+- **資料還沒回來 ≠ 0。** 流水帳沒載入或讀取失敗時顯示「—」或錯誤訊息，不要讓 selector 把 `null` 當空陣列算出 0 或「沒有紀錄」（`hooks/ledgerStatus.ts`）。snapshot 還沒回來時也一樣：殼層的檔數／帳戶數寫「—」、不說「未安裝 SDK」、不給記帳入口（`canEdit` 在沒有 snapshot 時是 false）；沒有任何一檔有報價時「今日」是「—」（`selectors/holdings.dayPlKnown`）。
+- **流水帳的提示與讀取錯誤走 `components/wb/LedgerNotices`**：錯誤合成一行並寫出帳名（`ledgerErrors`、`LEDGER_LABELS`）、旁邊一顆「重試」；提示 8 秒後自己消失、離開那一頁就清掉。重抓失敗時保留上一份資料，後端回來（snapshot 又拉得到）時讀取失敗的帳自動重抓。
+- **輪詢不能蓋掉寫入**：寫入端點回來的 snapshot 走 `apply`（會記一筆），輪詢在那之前發出的回應丟掉不套。讀取類請求有逾時（`api.READ_TIMEOUT_MS`），AI／券商登入／同步不套。
 - **斷點 720px**（`hooks/useMediaQuery.MOBILE_QUERY`）。桌機殼 `min-width: 1320px`，更窄時外層橫捲、不壓縮欄位；Tauri 預設視窗 1440×900。
 
 ### 檔案怎麼分

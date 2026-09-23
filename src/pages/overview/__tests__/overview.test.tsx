@@ -315,11 +315,16 @@ describe('TrendChart', () => {
     const empty = { ...seriesOf('90D'), dates: [], net: [], cost: [], total: [], ticks: [], delta: null, pct: null, stats: null };
     const { rerender, container } = render(<TrendChart variant="card" trend={trendState({ series: empty })} />);
     expect(screen.getByText(/還沒有歷史資料/)).toBeInTheDocument();
-    rerender(<TrendChart variant="card" trend={trendState({ series: null, error: '讀取歷史失敗' })} />);
-    expect(screen.getByText('讀取歷史失敗')).toBeInTheDocument();
+    rerender(<TrendChart variant="card" trend={trendState({ series: null, error: '500 Internal Server Error' })} />);
+    // 錯誤講是哪一份資料讀不到
+    expect(screen.getByText('讀取走勢失敗：500 Internal Server Error')).toBeInTheDocument();
     rerender(<TrendChart variant="card" trend={trendState({ series: null })} />);
     expect(container.querySelector('path.main')).toBeNull();
     expect(container.querySelectorAll('line.grid')).toHaveLength(3);
+    // 還在抓：講「讀取中…」，不是一張只有格線的空圖（桌機卡片、全高、手機都一樣）
+    expect(screen.getByText('讀取中…')).toBeInTheDocument();
+    rerender(<TrendChart variant="mobile" trend={trendState({ series: null })} />);
+    expect(screen.getByText('讀取中…')).toBeInTheDocument();
   });
 });
 
@@ -620,5 +625,51 @@ describe('HoldingsTable variant', () => {
   it('沒有持股時不叫人按「新增交易」（總覽沒有那顆鈕）', () => {
     render(<HoldingsTable {...base} views={[]} variant="overview" />);
     expect(screen.getByText('還沒有持股。')).toBeInTheDocument();
+  });
+
+  it('投資頁沒有持股：能寫入才叫人按「新增交易」；唯讀（沒有 onEdit）不提那顆看不到的鈕', () => {
+    const { rerender } = render(<HoldingsTable {...base} views={[]} />);
+    expect(screen.getByText('還沒有持股。')).toBeInTheDocument();
+    expect(screen.queryByText(/新增交易/)).toBeNull();
+    rerender(<HoldingsTable {...base} views={[]} onEdit={vi.fn()} />);
+    expect(screen.getByText('還沒有持股。按右上「新增交易」記一筆買進。')).toBeInTheDocument();
+  });
+
+  it('沒有任何一檔有報價：TOTAL 的今日是「—」，不是後端加總出來的 0', () => {
+    const noQuote = {
+      ...snap,
+      stocks: snap.stocks.map((r) => ({ ...r, dayPl: null, changePercent: null, hasLivePrice: false })),
+      totals: { ...snap.totals, dayPl: 0, dayPlPct: 0 },
+    };
+    const v = holdingViews(noQuote, noQuote.stocks);
+    const { container } = render(<HoldingsTable {...base} snap={noQuote} views={v} />);
+    expect(container.querySelector('.ht-total .t-day')).toHaveTextContent('—');
+    expect(container.querySelector('.ht-total .t-day')).not.toHaveClass('up');
+  });
+
+  it('ARIA：未報價的說明列與全部賣出試算是一整格（aria-colspan），不會把「手續費」對到「股數」欄', () => {
+    const one = { ...snap, stocks: snap.stocks.map((r, i) => (i === 0 ? { ...r, hasLivePrice: false } : r)) };
+    const v = holdingViews(one, one.stocks);
+    const { container } = render(<HoldingsTable {...base} snap={one} views={v} showSell />);
+    const note = container.querySelector('.ht-note')!;
+    expect(note.querySelectorAll('[role="cell"]')).toHaveLength(1);
+    expect(note.querySelector('[role="cell"]')).toHaveAttribute('aria-colspan', '9');
+    const sell = container.querySelector('.ht-sell')!;
+    expect(sell.querySelectorAll('[role="cell"]')).toHaveLength(1);
+    expect(sell.querySelector('[role="cell"]')).toHaveAttribute('aria-colspan', '9');
+    // 手續費、證交稅是後端逐檔算好的加總
+    const fee = one.stocks.reduce((a, r) => a + r.sellFee, 0);
+    expect(sell).toHaveTextContent(`手續費 −${Math.round(fee).toLocaleString('zh-TW')}`);
+  });
+
+  it('展開列的數字是等寬（.num）、成本跟均價同一個精度（不是一律兩位小數）', () => {
+    const { container } = render(<HoldingsTable {...base} />);
+    fireEvent.click(container.querySelector('.ht-row')!);
+    const detail = container.querySelector('.ht-detail')!;
+    const cells = Array.from(detail.querySelectorAll('.mini tbody td')).slice(1, 5);
+    for (const c of cells) expect(c).toHaveClass('num');
+    const cost = detail.querySelector('.mini tbody td:nth-child(3)')!;
+    expect(cost.textContent).not.toMatch(/\.\d\d$/);
+    expect(detail.querySelectorAll('.kv-list dd.num').length).toBeGreaterThanOrEqual(7);
   });
 });

@@ -5,6 +5,8 @@ import MoreMenu from '../../components/wb/MoreMenu';
 import Segmented from '../../components/wb/Segmented';
 import { MonthStepper } from '../../components/wb/Stepper';
 import WbHero from '../../components/wb/WbHero';
+import LedgerNotices from '../../components/wb/LedgerNotices';
+import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import { money, money2, ratioPct } from '../../format';
 import { pendingText } from '../../hooks/ledgerStatus';
 import { useAccountFlow, type AccountLedgerProps } from '../../hooks/useAccountFlow';
@@ -13,6 +15,7 @@ import {
   accountTitle,
   cashShare,
   filterEvents,
+  monthShare,
   monthSummary,
   signedIn,
   type FlowFilter,
@@ -69,6 +72,8 @@ export default function AccountsPage(props: Props) {
   const thisMonth = monthSummary(events, flow.month);
   const rows = filterEvents(inMonth, filter);
   const maxAbs = Math.max(1, ...rows.map((e) => Math.abs(e.amount)));
+  // 表格欄數：6 欄 ＋ 能改資料時列尾的轉帳工具（空白列的 colspan 用）
+  const cols = canEdit ? 7 : 6;
   const isTwd = account.currency === 'TWD';
   const fallbackRate = !isTwd && snap.fx.source === 'fallback';
 
@@ -125,7 +130,7 @@ export default function AccountsPage(props: Props) {
 
       <section className="wb-card af" aria-label="近期流水">
         <div className="wb-card-head">
-          <span className="wb-card-title">近期流水</span>
+          <h2 className="wb-card-title">近期流水</h2>
           <Segmented options={FLOW_FILTERS} value={filter} onChange={setFilter} label="篩選收支" />
           <MonthStepper
             className="wb-card-meta"
@@ -138,55 +143,78 @@ export default function AccountsPage(props: Props) {
           </MonthStepper>
         </div>
 
-        {fx.notice && <div className="wb-inline-notice">{fx.notice}</div>}
-        {flow.error && <div className="wb-inline-notice err">{flow.error}</div>}
+        {fx.notice && (
+          <div className="wb-inline-notice" role="status">
+            {fx.notice}
+          </div>
+        )}
+        <LedgerNotices books={flow.named} errorsOnly />
 
-        <div className="af-head">
-          <span>日期</span>
-          <span>項目</span>
-          <span>分類</span>
-          <span>對象</span>
-          <span className="r">金額</span>
-          <span>佔本月</span>
-        </div>
-        <div className="af-body">
-          {rows.length === 0 && (
-            <div className="wb-empty">
-              {!ready
-                ? pendingText(flow.books)
-                : filter === 'all'
-                  ? `${label(shown)}沒有連動這個帳戶的紀錄。交易、股利、還款、換匯轉帳有指定這個帳戶時會列在這裡。`
-                  : '沒有符合的紀錄。'}
-            </div>
-          )}
-          {rows.map((e) => (
-            <div className="af-row" key={e.key}>
-              <span className="d">{mmdd(e.date)}</span>
-              <span className="t" title={e.title}>
-                {e.title}
-              </span>
-              <span className="chip">{e.category}</span>
-              <span className="acc">{e.counterparty || '—'}</span>
-              <span className={`amt${e.amount > 0 ? ' in' : ''}`}>{signedIn(account, e.amount)}</span>
-              <span className="af-bar">
-                <span
-                  className={`fill${e.amount > 0 ? ' in' : ''}`}
-                  style={{ width: `${Math.min(100, (Math.abs(e.amount) / maxAbs) * 100).toFixed(1)}%` }}
-                />
-              </span>
-              {canEdit && e.transfer && (
-                <span className="row-tools">
-                  <IconButton label="編輯轉帳" icon="edit" onClick={() => open({ kind: 'fx', row: e.transfer })} />
-                  <IconButton
-                    className="danger"
-                    label="刪除轉帳"
-                    icon="trash"
-                    onClick={() => deleteTransfer(props, fx, e.transfer!)}
-                  />
+        {/* ARIA 表格（跟其他工作台表格同一套，見 wb/Table.tsx）：每一列的格數跟表頭一樣，
+            能改資料時列尾的轉帳工具也是一格（沒有工具的列放一個空格） */}
+        <div className="af-table" role="table" aria-label="近期流水">
+          <div className="af-head" role="row">
+            <span role="columnheader">日期</span>
+            <span role="columnheader">項目</span>
+            <span role="columnheader">分類</span>
+            <span role="columnheader">對象</span>
+            <span role="columnheader" className="r">
+              金額
+            </span>
+            <span role="columnheader">佔本月</span>
+            {canEdit && <ToolsHead />}
+          </div>
+          <div className="af-body" role="rowgroup">
+            {rows.length === 0 && (
+              <EmptyRow cols={cols}>
+                {!ready
+                  ? pendingText(flow.books)
+                  : filter === 'all'
+                    ? `${label(shown)}沒有連動這個帳戶的紀錄。交易、股利、還款、換匯轉帳有指定這個帳戶時會列在這裡。`
+                    : '沒有符合的紀錄。'}
+              </EmptyRow>
+            )}
+            {rows.map((e) => (
+              <div className="af-row" key={e.key} role="row">
+                <span role="cell" className="d">
+                  {mmdd(e.date)}
                 </span>
-              )}
-            </div>
-          ))}
+                <span role="cell" className="t" title={e.title}>
+                  {e.title}
+                </span>
+                <span role="cell">
+                  <span className="chip">{e.category}</span>
+                </span>
+                <span role="cell" className="acc">
+                  {e.counterparty || '—'}
+                </span>
+                <span role="cell" className={`amt${e.amount > 0 ? ' in' : ''}`}>
+                  {signedIn(account, e.amount)}
+                </span>
+                <span role="cell" className="af-bar">
+                  <span
+                    className={`fill${e.amount > 0 ? ' in' : ''}`}
+                    style={{ width: `${Math.min(100, (Math.abs(e.amount) / maxAbs) * 100).toFixed(1)}%` }}
+                  />
+                  <span className="visually-hidden">{ratioPct(monthShare(e.amount, summary))}</span>
+                </span>
+                {canEdit &&
+                  (e.transfer ? (
+                    <span role="cell" className="row-tools">
+                      <IconButton label="編輯轉帳" icon="edit" onClick={() => open({ kind: 'fx', row: e.transfer })} />
+                      <IconButton
+                        className="danger"
+                        label="刪除轉帳"
+                        icon="trash"
+                        onClick={() => deleteTransfer(props, fx, e.transfer!)}
+                      />
+                    </span>
+                  ) : (
+                    <span role="cell" className="visually-hidden" />
+                  ))}
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="wb-card-foot">

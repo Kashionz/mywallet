@@ -5,7 +5,7 @@ import HoldingsTable from '../../components/HoldingsTable';
 import MoreMenu, { type MoreItem } from '../../components/wb/MoreMenu';
 import WbHero from '../../components/wb/WbHero';
 import { pct, signed } from '../../format';
-import { holdingViews, sortHoldings, trendOf, type HoldSort, type HoldSortKey } from '../../selectors/holdings';
+import { dayPlKnown, holdingViews, sortHoldings, trendOf, type HoldSort, type HoldSortKey } from '../../selectors/holdings';
 import { holdingsMenu, syncState } from '../pageActions';
 import type { PageProps } from '../types';
 import AnimatedNumber from '../../components/AnimatedNumber';
@@ -59,6 +59,8 @@ export default function HoldingsPage({
   if (!snap) return null;
 
   const t = snap.totals;
+  // 沒有任何一檔有報價：後端加總出來的 0 是「不知道」（null ≠ 0）
+  const dayKnown = dayPlKnown(snap.stocks);
   const views = holdingViews(snap, sortHoldings(snap.stocks, sort));
   const byId = (id: string) => snap.stocks.find((s) => s.id === id);
 
@@ -99,16 +101,18 @@ export default function HoldingsPage({
             ),
             tone: trendOf(t.unrealized),
           },
-          {
-            key: 'day',
-            value: signed(t.dayPl),
-            caption: (
-              <>
-                今日 <span className="num">{pct(t.dayPlPct)}</span>
-              </>
-            ),
-            tone: trendOf(t.dayPl),
-          },
+          dayKnown
+            ? {
+                key: 'day',
+                value: signed(t.dayPl),
+                caption: (
+                  <>
+                    今日 <span className="num">{pct(t.dayPlPct)}</span>
+                  </>
+                ),
+                tone: trendOf(t.dayPl),
+              }
+            : { key: 'day', value: '—', caption: '今日', tone: 'flat' },
         ]}
         actions={
           <>

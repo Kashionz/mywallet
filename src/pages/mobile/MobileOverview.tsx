@@ -28,7 +28,7 @@ export default function MobileOverview(props: ScreenProps) {
       return props.snap ? (
         <div className="m-stack ov-mai">
           <Suspense fallback={<div className="wb-empty">載入中…</div>}>
-            <AiInsightsPanel snap={props.snap} />
+            <AiInsightsPanel snap={props.snap} mobile />
           </Suspense>
         </div>
       ) : null;

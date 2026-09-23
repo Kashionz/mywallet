@@ -11,6 +11,8 @@ interface Props {
    * 看起來卡住；其他地方 30 秒一次就夠了。
    */
   tickMs?: number;
+  /** 從來沒拿到過（後端連不上）：寫「—」，不要一直說「載入中…」 */
+  failed?: boolean;
 }
 
 export default function RelativeTime({
@@ -18,6 +20,7 @@ export default function RelativeTime({
   className,
   prefix = '更新於 ',
   tickMs = 30_000,
+  failed = false,
 }: Props) {
   const [, tick] = useState(0);
 
@@ -27,5 +30,7 @@ export default function RelativeTime({
     return () => window.clearInterval(id);
   }, [timestamp, tickMs]);
 
-  return <span className={className}>{timestamp ? `${prefix}${timeAgo(timestamp)}` : '載入中…'}</span>;
+  return (
+    <span className={className}>{timestamp ? `${prefix}${timeAgo(timestamp)}` : failed ? '—' : '載入中…'}</span>
+  );
 }

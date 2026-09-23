@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import Switch from '../Switch';
+import Badge from '../Badge';
 import CategoryBars from '../CategoryBars';
 import TargetsSplit from '../TargetsSplit';
 import { MonthStepper, YearStepper } from '../Stepper';
@@ -43,6 +45,23 @@ describe('Stepper', () => {
     expect(screen.getByRole('button', { name: '下個月' })).toBeEnabled();
   });
 
+  it('按到頭：那顆變 disabled，焦點移到另一顆（不掉到 body）', () => {
+    function Harness() {
+      const [m, setM] = useState('2026-08');
+      return (
+        <MonthStepper month={m} min="2026-07" max="2026-09" onChange={setM}>
+          {m}
+        </MonthStepper>
+      );
+    }
+    render(<Harness />);
+    const next = screen.getByRole('button', { name: '下個月' });
+    next.focus();
+    fireEvent.click(next);
+    expect(next).toBeDisabled();
+    expect(screen.getByRole('button', { name: '上個月' })).toHaveFocus();
+  });
+
   it('YearStepper 跟 MonthStepper 是同一個零件（同一組 class）', () => {
     const { container } = render(<YearStepper years={['2026', '2025']} year="2026" onChange={vi.fn()} />);
     expect(screen.getByRole('group', { name: '年份' })).toHaveClass('wb-stepper', 'wb-stepper-year');
@@ -66,6 +85,15 @@ describe('Table 零件', () => {
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['日期', '操作']);
     expect(screen.getByRole('cell')).toHaveAttribute('aria-colspan', '2');
     expect(screen.getByRole('cell')).toHaveTextContent('讀取中…');
+  });
+});
+
+describe('Badge', () => {
+  it('大一號的圓角徽章是 .round，不是按鈕的 .pill（不會吃到框線與 hover）', () => {
+    const { container } = render(<Badge tone="warn" pill>需調整</Badge>);
+    const badge = container.querySelector('.wb-badge')!;
+    expect(badge).toHaveClass('wb-badge', 'warn', 'round');
+    expect(badge).not.toHaveClass('pill');
   });
 });
 

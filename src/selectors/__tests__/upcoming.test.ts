@@ -199,6 +199,22 @@ describe('固定收入與待領股利', () => {
   });
 });
 
+describe('跨年：去年的日期寫出年份', () => {
+  it('1 月 1 日還掛著的去年待領股利不能寫成「09/25」（看起來像今年）', () => {
+    const newYear = new Date(2027, 0, 1, 0, 10, 0);
+    const rw = (id: string, symbol: string, note: string): DividendReward => ({ ...reward(id, symbol, 1_000), note });
+    const items = upcomingItems(
+      snapWith([]),
+      {
+        incomes: NONE.incomes,
+        rewards: { rewards: [rw('c', '2330', '預計 2026/9/25 發放'), rw('d', '2412', '預計 2027-01-15 發放')], summary: { count: 2, totalAmount: 2_000 } },
+      },
+      newYear,
+    );
+    expect(items.map((i) => i.sub)).toEqual(['2026-09-25 · 已過 98 天', '01/15 · 14 天後']);
+  });
+});
+
 describe('帳還沒讀到（或讀取失敗）：不能當成「沒有」', () => {
   it('讀取中：待領股息、固定收入各一列「—」的佔位，排最後', () => {
     const card = lia({ kind: 'card', dueDay: 5, due: { tracked: true, dueDate: '2026-09-05', paid: true, pending: false } });

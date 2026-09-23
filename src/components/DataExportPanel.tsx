@@ -3,6 +3,7 @@ import { api, isAbortError } from '../api';
 import {
   DEFAULT_EXPORT_OPTIONS,
   buildDataExport,
+  exportFileName,
   serializeDataExport,
   type CashflowExportData,
   type ExportOptions,
@@ -100,7 +101,7 @@ export default function DataExportPanel({ snapshot }: Props) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `mywallet-data-export-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = exportFileName(new Date());
     document.body.appendChild(link);
     link.click();
     link.remove();

@@ -49,16 +49,21 @@ export default function MobileHero({
   return (
     <header className="m-hero">
       <div className="m-hero-top">
-        <span className="m-eyebrow">{eyebrow}</span>
+        {/* 手機唯一的頁首：螢幕報讀器用標題跳轉時從這裡開始 */}
+        <h1 className="m-eyebrow">{eyebrow}</h1>
         <span className="m-hero-actions">
           <MoreMenu items={more} triggerClassName="m-round-btn" mobile />
+          {/* 更新中不用 disabled：按下去之後鈕變 disabled，焦點會掉到 body */}
           <button
             type="button"
             className="m-round-btn"
             title="立即更新"
             aria-label="立即更新"
-            onClick={onRefresh}
-            disabled={busy}
+            aria-disabled={busy || undefined}
+            aria-busy={busy || undefined}
+            onClick={() => {
+              if (!busy) onRefresh();
+            }}
           >
             <RefreshGlyph className={busy ? 'spin' : undefined} />
           </button>
@@ -66,12 +71,13 @@ export default function MobileHero({
             <button
               type="button"
               className="m-round-btn"
-              title="設定"
-              aria-label="設定"
+              title={alert ? '設定（雲端同步已連續失敗超過 30 分鐘）' : '設定'}
+              aria-label={alert ? '設定（雲端同步異常）' : '設定'}
+              data-focus-key="settings"
               onClick={onSettings}
             >
               <GearGlyph />
-              {alert && <span className="alert-dot" aria-label="雲端同步異常" />}
+              {alert && <span className="alert-dot" aria-hidden="true" />}
             </button>
           )}
         </span>

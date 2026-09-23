@@ -1,7 +1,7 @@
 import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Snapshot } from '../types';
 import { avgPrice, money, pctParen, ratioPct, signed, stockPrice } from '../format';
-import { trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
+import { dayPlKnown, sellTotals, trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
 import Sparkline from './wb/Sparkline';
 import { EmptyRow } from './wb/Table';
 import StockDetail from './StockDetail';
@@ -92,8 +92,11 @@ export default function HoldingsTable({
   const columns = keys ? COLUMNS.filter((c) => keys.includes(c.key)) : COLUMNS;
   const t = snap.totals;
   const estimated = views.filter((v) => !v.row.hasLivePrice).map((v) => v.row.symbol);
-  const sellFee = snap.stocks.reduce((a, r) => a + r.sellFee, 0);
-  const sellTax = snap.stocks.reduce((a, r) => a + r.sellTax, 0);
+  const sell = sellTotals(snap);
+  // 沒有任何一檔有報價時，後端的 totals.dayPl 是加總出來的 0 —— 那是「不知道」
+  const dayKnown = dayPlKnown(snap.stocks);
+  const totalDay = dayKnown ? signed(t.dayPl) : '—';
+  const totalDayTone = dayKnown ? trendOf(t.dayPl) : 'flat';
 
   const toggle = (id: string) =>
     setOpen((prev) => {
@@ -142,7 +145,8 @@ export default function HoldingsTable({
       <div className="ht-body" role="rowgroup">
         {views.length === 0 && (
           <EmptyRow cols={columns.length}>
-            {invest ? '還沒有持股。按右上「新增交易」記一筆買進。' : '還沒有持股。'}
+            {/* 唯讀時沒有「新增交易」鈕，就不要叫人去按它（onEdit 只在可寫入時給） */}
+            {invest && onEdit ? '還沒有持股。按右上「新增交易」記一筆買進。' : '還沒有持股。'}
           </EmptyRow>
         )}
         {views.map((v) => {
@@ -154,6 +158,7 @@ export default function HoldingsTable({
                 className={`ht-row${expanded ? ' open' : ''}`}
                 role="row"
                 tabIndex={0}
+                data-focus-key={`stock:${r.id}`}
                 aria-expanded={expanded}
                 title="點一下看批次明細"
                 onClick={() => toggle(r.id)}
@@ -212,7 +217,7 @@ export default function HoldingsTable({
 
       {estimated.length > 0 && (
         <div className="ht-note" role="row">
-          <span role="cell">
+          <span role="cell" aria-colspan={columns.length}>
             {estimated.join('、')} 取不到即時報價，市值以平均成本估算，未實現損益會顯示為 0。
           </span>
         </div>
@@ -240,7 +245,7 @@ export default function HoldingsTable({
           <span role="cell" className="t-cost">投入成本 {money(t.stockCostValue)}</span>
           <span role="cell" className="t-mv">{money(t.stockMarketValue)}</span>
           <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{signed(t.unrealized)}</span>
-          <span role="cell" className={`t-day ${trendOf(t.dayPl)}`}>{signed(t.dayPl)}</span>
+          <span role="cell" className={`t-day ${totalDayTone}`}>{totalDay}</span>
           <span role="cell" className="t-div">{money(t.dividends)}</span>
         </div>
       )}
@@ -254,27 +259,31 @@ export default function HoldingsTable({
           <span role="cell" className="t-cost">成本 {money(t.stockCostValue)}</span>
           <span role="cell" className="t-mv">{money(t.stockMarketValue)}</span>
           <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{signed(t.unrealized)}</span>
-          <span role="cell" className={`t-day ${trendOf(t.dayPl)}`}>{signed(t.dayPl)}</span>
+          <span role="cell" className={`t-day ${totalDayTone}`}>{totalDay}</span>
         </div>
       )}
 
+      {/* 一整格（aria-colspan）：五段文字不對應上面九欄的表頭，拆成五格的話
+          螢幕報讀器會把「手續費」唸成「股數」欄 */}
       {invest && showSell && (
         <div className="ht-sell" role="row" aria-label="全部賣出試算">
-          <span role="cell" className="k">全部賣出試算</span>
-          <span role="cell">
-            手續費 <b>−{money(sellFee)}</b>
-          </span>
-          <span role="cell">
-            證交稅 <b>−{money(sellTax)}</b>
-          </span>
-          <span role="cell">
-            實收淨額 <b>{money(t.netProceeds)}</b>
-          </span>
-          <span role="cell">
-            實收損益{' '}
-            <b className={trendOf(t.netUnrealized)}>
-              {signed(t.netUnrealized)} {pctParen(t.netUnrealizedPct)}
-            </b>
+          <span role="cell" aria-colspan={columns.length} className="ht-sell-cell">
+            <span className="k">全部賣出試算</span>
+            <span>
+              手續費 <b>−{money(sell.fee)}</b>
+            </span>
+            <span>
+              證交稅 <b>−{money(sell.tax)}</b>
+            </span>
+            <span>
+              實收淨額 <b>{money(sell.netProceeds)}</b>
+            </span>
+            <span>
+              實收損益{' '}
+              <b className={trendOf(sell.netUnrealized)}>
+                {signed(sell.netUnrealized)} {pctParen(sell.netUnrealizedPct)}
+              </b>
+            </span>
           </span>
         </div>
       )}

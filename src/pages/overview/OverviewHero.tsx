@@ -49,7 +49,7 @@ export default function OverviewHero({ snap, month, series, seriesRange, menu }:
     <header className="ov-hero">
       <div className="ov-hero-main">
         <div className="ov-hero-top">
-          <div className="wb-eyebrow">淨資產 · TWD</div>
+          <h1 className="wb-eyebrow">淨資產 · TWD</h1>
           <MoreMenu items={menu} />
         </div>
         <div className="ov-hero-row">

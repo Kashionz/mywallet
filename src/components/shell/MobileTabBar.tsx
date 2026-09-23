@@ -36,7 +36,14 @@ export default function MobileTabBar({ group, onGroup, onRecord }: Props) {
       {tab('invest')}
       <div className="m-fab-wrap">
         {onRecord && (
-          <button type="button" className="m-fab" title="記一筆" aria-label="記一筆" onClick={onRecord}>
+          <button
+            type="button"
+            className="m-fab"
+            title="記一筆"
+            aria-label="記一筆"
+            data-focus-key="record"
+            onClick={onRecord}
+          >
             <PlusGlyph strokeWidth={2.3} />
           </button>
         )}

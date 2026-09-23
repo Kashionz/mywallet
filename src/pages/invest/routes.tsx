@@ -47,7 +47,12 @@ export function investMenu(props: ScreenProps): MoreItem[] {
   switch (props.sub) {
     case 'holdings': {
       const sync = syncItem(props);
-      return holdingsMenu(props, sync ? [sync] : []);
+      // 全部賣出試算：桌機是 TOTAL 列展開的那一條，手機開一張唯讀的彈出（唯讀也看得到）
+      const sell: MoreItem | null =
+        props.snap && props.snap.stocks.length > 0
+          ? { key: 'sell', label: '全部賣出試算', onSelect: () => props.open({ kind: 'sellEstimate' }) }
+          : null;
+      return holdingsMenu(props, [...(sell ? [sell] : []), ...(sync ? [sync] : [])]);
     }
     case 'trades':
       return tradesMenu(props.open, (props.ledgers.trades.data?.trades.length ?? 0) > 0);
