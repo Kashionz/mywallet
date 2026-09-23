@@ -1,6 +1,8 @@
 import type {
   AccountProvider,
   BrokerOption,
+  CashSource,
+  CashSyncPlan,
   History,
   Job,
   ProviderMode,
@@ -509,4 +511,21 @@ export const api = {
       `/api/cash/${id}`,
       version != null ? json({ version }, 'DELETE') : { method: 'DELETE' },
     ),
+
+  /** 現金餘額同步：只讀比對 */
+  cashSyncPlan: (source: CashSource) => request<CashSyncPlan>(`/api/cash-sync/${source}/plan`),
+  /**
+   * 套用。只送**意圖**（哪些 key、綁到哪列、要不要新增），金額由後端當下重查，
+   * 前端就算把 plan 裡的數字送回去也不會被採用。
+   */
+  cashSyncApply: (
+    source: CashSource,
+    body: { keys: string[]; binds?: Record<string, string>; creates?: Record<string, { institution?: string }> },
+    version?: number,
+  ) => request<Snapshot>(`/api/cash-sync/${source}/apply`, json(withVersion({ ...body }, version), 'POST')),
+  /** 解除綁定。只動綁定表，餘額不變 */
+  cashUnlink: (cashId: string) =>
+    request<Snapshot>(`/api/cash-sync/links/${cashId}/unlink`, { method: 'POST' }),
+  cashSyncIgnore: (source: CashSource, key: string, ignored: boolean) =>
+    request<{ ok: boolean }>(`/api/cash-sync/${source}/ignore`, json({ key, ignored }, 'POST')),
 };

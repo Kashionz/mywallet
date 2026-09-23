@@ -8,6 +8,7 @@ from fastapi import APIRouter, Body, HTTPException
 
 import portfolio
 import runtime
+import source_links
 
 router = APIRouter()
 
@@ -51,9 +52,12 @@ def update_cash(cash_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any
 def delete_cash(cash_id: str, body: dict[str, Any] | None = Body(None)) -> dict[str, Any]:
     proxied = runtime.proxy_write(f"/api/cash/{cash_id}", "DELETE", body, version_only=True)
     if proxied is not None:
-        return proxied
+        # 綁定是本機 sidecar，雲端不知道它；列刪掉了綁定要跟著走
+        source_links.unlink(cash_id)
+        return runtime.snapshot()
 
     portfolio.mutate(
         lambda d: d.__setitem__("cash", [c for c in d["cash"] if c.get("id") != cash_id])
     )
+    source_links.unlink(cash_id)
     return runtime.snapshot()

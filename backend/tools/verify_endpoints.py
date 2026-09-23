@@ -358,6 +358,14 @@ try:
     )
     check("DELETE /api/cash/{id}", len(delete(f"/api/cash/{cash_id}").json()["cash"]) == 1)
 
+    # ── 現金餘額同步（沙盒沒登入永豐：plan 要回 ok:false 帶人話，不是 500 或餘額 0）──
+    check("GET /api/cash-sync/nope/plan → 404", get("/api/cash-sync/nope/plan").status_code == 404)
+    cs_plan = get("/api/cash-sync/sinopac/plan").json()
+    check("GET /api/cash-sync/sinopac/plan 未登入 → ok:false", cs_plan.get("ok") is False and bool(cs_plan.get("error")))
+    check("POST /api/cash-sync/sinopac/apply 沒有 keys → 400", post("/api/cash-sync/sinopac/apply", {"keys": []}).status_code == 400)
+    check("POST /api/cash-sync/links/{id}/unlink", "cash" in post("/api/cash-sync/links/cash-nope/unlink").json())
+    check("GET /api/snapshot 有 cashLinks", get("/api/snapshot").json().get("cashLinks") == {})
+
     # ── 交易紀錄 ────────────────────────────────────────────────────────────
     check("GET /api/trades", get("/api/trades").json()["summary"]["count"] == 0)
     preview = post(
@@ -698,9 +706,10 @@ try:
     # 順便把端點總數釘住。拆 router 之後最容易發生的錯就是某個
     # 檔案忘了 include，而那不會有任何測試失敗 —— 只會有一個端點安靜地 404。
     # 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 +4、消費 CRUD +4、
-    # 分類 +2、固定收入規則／每月處理 +10、固定支出規則／每月處理 +8 → 75。
+    # 分類 +2、固定收入規則／每月處理 +10、固定支出規則／每月處理 +8 → 75；
+    # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 75", _n_ops == 75, str(_n_ops))
+    check("端點總數 79", _n_ops == 79, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

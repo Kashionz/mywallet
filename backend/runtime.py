@@ -31,7 +31,7 @@ from __future__ import annotations
 import json
 import threading
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException
@@ -44,6 +44,7 @@ import liability_logic
 import portfolio
 import price_history
 import settings
+import source_links
 from cloud_agent import AGENT, META_PATH
 from market_data import MarketDataHub
 
@@ -59,6 +60,46 @@ def account_client(name: str):
     if name not in ACCOUNT_PROVIDERS:
         raise ValueError(f"{name} 不支援帳務查詢")
     return HUB.client(name)
+
+
+# 能回報「現金帳戶餘額」的來源。**跟 ACCOUNT_PROVIDERS / brokers.API_PROVIDERS 是
+# 兩件事**：那兩份是券商庫存，這份是銀行／交割戶餘額；雲端 job_store 用
+# API_PROVIDERS 判斷哪些券商可遠端觸發，把銀行塞進去會讓它誤判。
+# 之後集保 e 存摺（tdcc）會加進來。
+CASH_SOURCES = ("sinopac",)
+CASH_SOURCE_LABELS = {"sinopac": "永豐證券交割戶"}
+
+
+class CashSourceError(Exception):
+    """來源查詢失敗，訊息是要給使用者看的一行字。"""
+
+
+def cash_source_accounts(name: str) -> list[dict[str, Any]]:
+    """向來源查目前的餘額，回傳正規化的帳戶清單（形狀見 cash_sync_logic）。
+
+    查詢失敗一律 raise CashSourceError，**不會回 0**：把錯誤頁當成餘額 0 寫進
+    現金，資產會憑空少一截，而且看起來像是真的。
+    """
+    if name not in CASH_SOURCES:
+        raise ValueError(f"{name} 不是現金餘額來源")
+    if name == "sinopac":
+        if not ensure_account_login("sinopac"):
+            raise CashSourceError("永豐尚未登入，無法查交割戶餘額")
+        res = account_client("sinopac").bank_balance()
+        amount = res.get("amount")
+        if not res.get("ok") or not isinstance(amount, (int, float)) or isinstance(amount, bool):
+            raise CashSourceError(res.get("error") or "查詢永豐交割戶餘額失敗")
+        return [
+            {
+                "key": "sinopac:settlement:TWD",
+                "label": CASH_SOURCE_LABELS["sinopac"],
+                "currency": str(res.get("currency") or "TWD").upper(),
+                "balance": float(amount),
+                "available": None,
+                "asOf": datetime.now(timezone.utc).isoformat(),
+            }
+        ]
+    raise ValueError(f"{name} 不是現金餘額來源")
 
 
 def reload_config() -> None:
@@ -491,6 +532,10 @@ def snapshot() -> dict[str, Any]:
     # compute() 裡：price_history 是本機專屬模組，雲端容器沒有它。雲端那邊靠
     # agent 把這個鍵放進 envelope 原樣搬過去（cloud_agent.ENVELOPE_KEYS）。
     result["sparklines"] = price_history.sparklines(result)
+
+    # 現金帳戶 ↔ 外部來源（永豐交割戶…）的綁定。本機 sidecar，**不在 ENVELOPE_KEYS
+    # 裡**所以不上雲；雲端 snapshot 沒有這個鍵，前端據此決定要不要顯示入口。
+    result["cashLinks"] = source_links.summary()
 
     # 推送搭這裡的便車，一次都不會多打券商。offer() 只把最新結果放進單槽暫存，
     # 實際送出在背景執行緒 —— 雲端慢不能拖慢使用者按下的這一次重新整理。
