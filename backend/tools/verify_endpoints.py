@@ -157,9 +157,20 @@ portfolio.save(
 import requests  # noqa: E402
 import uvicorn  # noqa: E402
 
+import cathay_portal  # noqa: E402
+import esun_portal  # noqa: E402
 import local_guard  # noqa: E402
 import main  # noqa: E402
 import runtime  # noqa: E402
+
+# 玉山、國泰的查詢在檢查身分之前，先要 playwright 與 Edge。CI 是 Linux、只裝
+# requirements-test.txt，兩個都沒有，會先回 NO_PLAYWRIGHT／NO_EDGE，輪不到要驗的
+# 身分與 OTP 狀態檢查（本機有 Edge 所以綠燈，只在 CI 紅）。跟機密存放一樣，沙盒裡
+# 一律假裝有，各平台驗到同一條路徑。這幾條檢查都在開瀏覽器之前就結束；萬一哪條
+# 真的走到要開，Edge 是不存在的路徑，會失敗而不是連到銀行。
+for _portal in (esun_portal, cathay_portal):
+    _portal.available = lambda: True
+    _portal.edge_path = lambda: str(SANDBOX / "no-edge" / "msedge")
 
 # settings.load() 會重解 CONFIG_PATH；確認沙盒真的生效，否則這支腳本會打到
 # 本機真實持倉／雲端（比測失敗更糟）。資料路徑也要在沙盒底下 —— 只靠
