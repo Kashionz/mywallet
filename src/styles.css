@@ -5011,8 +5011,11 @@ button.ov-trow:hover {
 
 /* ---------- 桌機表格：交易紀錄／股息 ---------- */
 
+/* 多出來的寬度按比例分給各欄（股票最多，名稱長），不是全部塞給最後一欄或
+   股票欄 —— 否則不是右半邊空一大塊、就是名稱和股數之間空一大塊 */
 .iv-tt {
-  --iv-cols: 70px 50px 118px 62px 78px 106px 74px minmax(0, 1fr);
+  --iv-cols: 58px 34px minmax(140px, 1.6fr) minmax(56px, 0.7fr) minmax(70px, 0.8fr) minmax(92px, 1fr)
+    minmax(56px, 0.6fr) minmax(92px, 1fr) minmax(128px, 1.3fr) minmax(64px, 0.6fr);
 }
 
 .iv-dt {
@@ -5156,6 +5159,32 @@ button.ov-trow:hover {
   font-size: 11.5px;
   color: var(--ink-3);
   text-align: right;
+}
+
+/* 淨額：跟金額一樣中性墨色（錢的流向不是漲跌），字重低一級 */
+.iv-tt-row .n {
+  font-size: 12px;
+  color: var(--ink-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 已實現是損益：可以上漲跌色（.up / .down），買進那列是「—」 */
+.iv-tt-row .r {
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.iv-tt-row .r.flat {
+  color: var(--ink-4);
+  font-weight: 400;
+}
+
+.iv-tt-row .r .pp {
+  font-size: 10.5px;
+  opacity: 0.8;
 }
 
 .iv-tt-row .b {

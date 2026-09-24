@@ -145,9 +145,17 @@ describe('桌機 交易紀錄', () => {
   it('hero 只算今年；篩選賣出；展開看已實現；刪除要確認不還原', () => {
     const props = base();
     render(<TradesPage {...props} trades={tradesLedger()} />);
-    expect(screen.getByText('投資 › 交易紀錄 · 今年')).toBeInTheDocument();
-    expect(document.querySelector('.wb-big')).toHaveTextContent('2');
+    expect(screen.getByText('投資 › 交易紀錄 · 今年已實現損益')).toBeInTheDocument();
+    // 主數字是已實現損益（上漲跌色），筆數在 KPI 裡講買幾賣幾
+    expect(document.querySelector('.wb-big')).toHaveTextContent('+8,420');
+    expect(document.querySelector('.wb-big .up')).not.toBeNull();
+    expect(screen.getByText('2 筆')).toBeInTheDocument();
+    expect(screen.getByText('買 1 · 賣 1')).toBeInTheDocument();
     expect(screen.getAllByRole('row').filter((r) => r.classList.contains('iv-tt-row'))).toHaveLength(2);
+    // 淨額與已實現直接成欄：賣出那列不用展開就看得到
+    const sellRow = [...document.querySelectorAll('.iv-tt-row')].find((r) => r.textContent?.includes('2603'))!;
+    expect(sellRow.querySelector('.r')).toHaveTextContent('+8,420 (+9.34%)');
+    expect(sellRow.querySelector('.n')?.textContent).toMatch(/^\+/);
     expect(screen.getByText(/顯示 2 \/ 2 筆/)).toBeInTheDocument();
 
     fireEvent.click(within(screen.getByRole('group', { name: '篩選買賣' })).getByRole('button', { name: '賣出' }));
@@ -171,7 +179,7 @@ describe('桌機 交易紀錄', () => {
   it('年份步進：往前一年看 2025', () => {
     render(<TradesPage {...base()} trades={tradesLedger()} />);
     fireEvent.click(screen.getByRole('button', { name: '上一年' }));
-    expect(screen.getByText('投資 › 交易紀錄 · 2025 年')).toBeInTheDocument();
+    expect(screen.getByText('投資 › 交易紀錄 · 2025 年已實現損益')).toBeInTheDocument();
     expect(document.querySelectorAll('.iv-tt-row')).toHaveLength(1);
     // 188.05 不能被捨成 188.1
     expect(document.querySelector('.iv-tt-row .p')).toHaveTextContent('188.05');
@@ -196,10 +204,10 @@ describe('桌機 交易紀錄', () => {
     const tl = tradesLedger();
     const { rerender } = render(<TradesPage {...base()} trades={tl} />);
     fireEvent.click(screen.getByRole('button', { name: '上一年' }));
-    expect(screen.getByText('投資 › 交易紀錄 · 2025 年')).toBeInTheDocument();
+    expect(screen.getByText('投資 › 交易紀錄 · 2025 年已實現損益')).toBeInTheDocument();
     const withoutOld = { ...tl, data: { ...tl.data!, trades: trades.filter((x) => x.id !== 'c') } };
     rerender(<TradesPage {...base()} trades={withoutOld} />);
-    expect(screen.getByText('投資 › 交易紀錄 · 今年')).toBeInTheDocument();
+    expect(screen.getByText('投資 › 交易紀錄 · 今年已實現損益')).toBeInTheDocument();
     expect(document.querySelectorAll('.iv-tt-row')).toHaveLength(2);
     expect(screen.queryByRole('group', { name: '年份' })).not.toBeInTheDocument();
   });

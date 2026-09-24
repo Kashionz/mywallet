@@ -5,7 +5,7 @@ import Badge from '../../components/wb/Badge';
 import MoreMenu from '../../components/wb/MoreMenu';
 import Segmented from '../../components/wb/Segmented';
 import WbHero from '../../components/wb/WbHero';
-import { isEtfSymbol, money, pctParen, signed } from '../../format';
+import { isEtfSymbol, money, pct, pctParen, signed } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import { useYearPicker } from '../../hooks/useYearPicker';
 import { mmdd } from '../../selectors/dates';
@@ -13,6 +13,7 @@ import { trendOf } from '../../selectors/holdings';
 import {
   TRADE_FILTERS,
   filterTrades,
+  realizedPctOf,
   signedAmount,
   summarizeTrades,
   tradeFacts,
@@ -36,9 +37,13 @@ interface Props extends PageProps {
 }
 
 /**
- * 投資 › 交易紀錄（桌機）。hero 是**這一年**的筆數、手續費、已實現；表格可篩
- * 買／賣。每一列點一下就地展開（實付／實收、交易稅、已實現與成本價、連動帳戶、
- * 備註），刪除在列尾的工具鈕 —— 刪除只刪紀錄，不還原持股與現金。
+ * 投資 › 交易紀錄（桌機）。hero 的主數字是**這一年**的已實現損益（eyebrow 講它是
+ * 什麼），旁邊是報酬率、筆數（買幾賣幾）、費用。筆數以前當主數字，一個孤零零的
+ * 「9」看不出是什麼。
+ *
+ * 表格可篩買／賣。淨額（實付／實收）與已實現直接成欄 —— 以前要展開才看得到，
+ * 表格右半邊反而空著。展開列放剩下的（交易稅拆分、成本價、連動帳戶、備註），
+ * 刪除在列尾的工具鈕 —— 刪除只刪紀錄，不還原持股與現金。
  */
 export default function TradesPage({ canEdit, open, ask, handleConflict, snap, trades }: Props) {
   const brokerLabel = useBrokerLabel();
@@ -53,8 +58,8 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
   // 還沒讀到（讀取中或讀取失敗）：數字一律「—」，不是 0；也不說「沒有紀錄」
   const ready = trades.data !== null;
   const loading = !ready && !trades.error;
-  // 表格欄數：8 欄 ＋ 能改資料時列尾的操作欄（空白列的 colspan 用）
-  const cols = canEdit ? 9 : 8;
+  // 表格欄數：10 欄 ＋ 能改資料時列尾的操作欄（空白列的 colspan 用）
+  const cols = canEdit ? 11 : 10;
   const cashName = (id?: string) => (id ? (snap?.cash.find((c) => c.id === id)?.institution ?? '已刪除的帳戶') : '');
 
   const toggle = (id: string) =>
@@ -75,19 +80,30 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
   return (
     <div className="wb-page iv-page">
       <WbHero
-        eyebrow={`投資 › 交易紀錄 · ${year === current ? '今年' : `${year} 年`}`}
-        value={ready ? sum.count : '—'}
+        eyebrow={`投資 › 交易紀錄 · ${year === current ? '今年' : `${year} 年`}已實現損益`}
+        value={
+          // 沒有帶已實現數字的賣出：「—」，不是 0（0 會被讀成「賣了但打平」）
+          ready && sum.realized !== null ? <span className={trendOf(sum.realized)}>{signed(sum.realized)}</span> : '—'
+        }
+        valueTitle="已扣賣出手續費與交易稅，不含當初買進的手續費，也不含股利"
         kpis={[
-          { key: 'fee', value: ready ? money(sum.fees) : '—', caption: '手續費合計', title: '手續費合計（不含交易稅）' },
           {
-            key: 'pl',
-            value: sum.realized === null ? '—' : signed(sum.realized),
-            caption: '已實現損益',
-            tone: trendOf(sum.realized),
-            title:
-              sum.realizedPct === null
-                ? '已扣賣出手續費與交易稅，不含當初買進的手續費，也不含股利'
-                : `報酬率 ${pctParen(sum.realizedPct)}＝已實現 ÷ 賣出部位成本。已扣賣出費稅，不含買進手續費與股利`,
+            key: 'pct',
+            value: sum.realizedPct === null ? '—' : pct(sum.realizedPct),
+            caption: '報酬率',
+            tone: trendOf(sum.realizedPct),
+            title: '已實現 ÷ 賣出部位成本（股數 × 成本價）',
+          },
+          {
+            key: 'count',
+            value: ready ? `${sum.count} 筆` : '—',
+            caption: ready ? `買 ${sum.buys} · 賣 ${sum.sells}` : '交易筆數',
+          },
+          {
+            key: 'fee',
+            value: ready ? money(sum.costs) : '—',
+            caption: '手續費＋交易稅',
+            title: ready ? `手續費 ${money(sum.fees)} ＋ 交易稅 ${money(sum.taxes)}` : undefined,
           },
         ]}
         actions={
@@ -111,6 +127,10 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
             <span role="columnheader" className="r">成交價</span>
             <span role="columnheader" className="r">金額</span>
             <span role="columnheader" className="r">費用</span>
+            <span role="columnheader" className="r" title="買進＝實付（含手續費）、賣出＝實收（扣手續費與交易稅）">
+              淨額
+            </span>
+            <span role="columnheader" className="r">已實現</span>
             <span role="columnheader">券商</span>
             {canEdit && <ToolsHead />}
           </div>
@@ -153,6 +173,18 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
                     <span role="cell" className="a">{signed(signedAmount(t))}</span>
                     <span role="cell" className="f" title={t.tax > 0 ? `手續費 ${money(t.fee)} ＋ 交易稅 ${money(t.tax)}` : undefined}>
                       {money(t.fee + t.tax)}
+                    </span>
+                    <span role="cell" className="n" title={buy ? '實付' : '實收'}>
+                      {signed(buy ? -t.net : t.net)}
+                    </span>
+                    <span role="cell" className={`r ${buy ? 'flat' : trendOf(t.realized)}`}>
+                      {buy || t.realized === null ? (
+                        '—'
+                      ) : (
+                        <>
+                          {signed(t.realized)} <span className="pp">{pctParen(realizedPctOf(t))}</span>
+                        </>
+                      )}
                     </span>
                     <span role="cell" className="b">{brokerLabel(t.broker)}</span>
                     {canEdit && (
