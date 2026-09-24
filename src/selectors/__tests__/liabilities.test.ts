@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { designData } from '../../../e2e/fixtures/design-data';
 import {
+  repaidIn,
   KIND_LABEL,
   ackPayload,
   dueKpi,
@@ -365,5 +366,21 @@ describe('還款紀錄的小工具', () => {
   it('總資產是 0 → 佔比 null', () => {
     expect(liabilityShare({ totals: { total: 0, liabilities: 5 } } as unknown as Snapshot)).toBeNull();
     expect(liabilityShare(null)).toBeNull();
+  });
+});
+
+describe('repaidIn：某年／某月的還款合計（台幣）', () => {
+  const reps = designData.repayments!.repayments;
+  it('整年、單月、只算利息', () => {
+    expect(repaidIn(reps, { TWD: 1 }, '2026')).toBe(32_340);
+    expect(repaidIn(reps, { TWD: 1 }, '2026-09')).toBe(6_500);
+    expect(repaidIn(reps, { TWD: 1 }, '2026', 'interest')).toBe(60);
+    expect(repaidIn(reps, { TWD: 1 }, '2025')).toBe(0);
+  });
+
+  it('外幣照匯率換成台幣', () => {
+    const usd: Repayment = { ...reps[0]!, currency: 'USD', amount: 100, interest: 10 };
+    expect(repaidIn([usd], { TWD: 1, USD: 32 }, '2026')).toBe(3_200);
+    expect(repaidIn([usd], { TWD: 1, USD: 32 }, '2026', 'interest')).toBe(320);
   });
 });

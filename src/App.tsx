@@ -511,6 +511,7 @@ export default function App() {
       rewards: rewards.data,
       incomes: incomes.data,
       recurringExpenses: recurringExpenses.data,
+      repayments: repayments.data,
       flow,
       failed: { rewards: Boolean(rewards.error), incomes: Boolean(incomes.error) },
     },

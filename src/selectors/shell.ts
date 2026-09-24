@@ -12,6 +12,7 @@ import type {
   DividendsResponse,
   IncomesResponse,
   RecurringExpensesResponse,
+  RepaymentsResponse,
   Snapshot,
   TradesResponse,
 } from '../types';
@@ -45,6 +46,8 @@ export interface ShellLedgers {
   rewards: DividendRewardsResponse | null;
   incomes: IncomesResponse | null;
   recurringExpenses: RecurringExpensesResponse | null;
+  /** 資金 › 還款紀錄的筆數。省略 = 還沒讀（筆數不顯示） */
+  repayments?: RepaymentsResponse | null;
   /**
    * 四本收支流水帳合併後的列（`cashflow.flowRows`）。任一本還沒回來就是
    * null —— 少一本的月合計是錯的數字，寧可顯示「—」。
@@ -242,7 +245,11 @@ export function groupShell(
         meta: snap ? `${nCash} 帳戶 · ${nLia} 負債` : '—',
         total: t ? t.cashTwd - t.liabilities : null,
         totalSigned: false,
-        counts: { accounts: count(nCash), liabilities: count(nLia) },
+        counts: {
+          accounts: count(nCash),
+          liabilities: count(nLia),
+          repayments: count(ledgers.repayments ? ledgers.repayments.repayments.length : undefined),
+        },
         asides: [{ title: '帳戶', items: snap ? accounts(snap) : [] }],
       };
     }

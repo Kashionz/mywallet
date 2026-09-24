@@ -526,7 +526,7 @@ test.describe('對話框與鈕', () => {
   });
 
   test('綠漲紅跌時，每一頁的刪除鈕都是 --danger（不是灰色，也不跟著 --up 變綠）', async ({ page }) => {
-    const views = ['flow/ledger', 'invest/trades', 'invest/dividends', 'funds/liabilities', 'funds/accounts'];
+    const views = ['flow/ledger', 'invest/trades', 'invest/dividends', 'funds/repayments', 'funds/accounts'];
     for (const view of views) {
       await start(page, view, DESKTOP, { init: { 'mywallet.trendPalette': 'green-up' } });
       const danger = await page.evaluate(() => {

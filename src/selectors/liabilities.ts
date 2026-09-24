@@ -273,6 +273,19 @@ export function yearRepaid(rows: readonly Repayment[], rates: Rates | null | und
   return rows.filter((r) => r.date.startsWith(year)).reduce((a, r) => a + toTwd(r.amount, r.currency, rates), 0);
 }
 
+/**
+ * 某段期間的還款合計（台幣）。`prefix` 是 `YYYY`（整年）或 `YYYY-MM`（單月）；
+ * `field` 選實付總額或其中的利息。還款紀錄頁 hero 的本月已還、今年利息用它。
+ */
+export function repaidIn(
+  rows: readonly Repayment[],
+  rates: Rates | null | undefined,
+  prefix: string,
+  field: 'amount' | 'interest' = 'amount',
+): number {
+  return rows.filter((r) => r.date.startsWith(prefix)).reduce((a, r) => a + toTwd(r[field], r.currency, rates), 0);
+}
+
 /** 負債佔總資產（`total` 不含負債）。總資產是 0 → null */
 export function liabilityShare(snap: Pick<Snapshot, 'totals'> | null): number | null {
   const t = snap?.totals;

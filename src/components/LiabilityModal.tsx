@@ -250,7 +250,7 @@ export default function LiabilityModal({
 
   return (
     <Modal
-      title={row ? '編輯負債' : '新增負債'}
+      title={row ? '編輯債務' : '新增債務'}
       description="餘額手動維護。負債不計入總資產，而是另外算出淨資產。"
       maxWidth={560}
       className="mf-modal"
