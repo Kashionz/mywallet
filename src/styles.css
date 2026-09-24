@@ -7947,7 +7947,8 @@ button.lb-mrow[aria-expanded='true'] {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 8px 11px;
+  /* 上下留白放在輸入框裡（見 .rec-stock-code），外框只留左右 */
+  padding: 0 11px;
   border: 1px solid var(--total-line);
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.9);
@@ -7969,7 +7970,8 @@ button.lb-mrow[aria-expanded='true'] {
   min-width: 0;
   max-width: 60%;
   height: auto;
-  padding: 0;
+  /* 輸入框本身要有上下空間：只有一行字高（17px）時，游標會被裁成中間一小截 */
+  padding: 8px 0;
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -7986,6 +7988,7 @@ button.lb-mrow[aria-expanded='true'] {
   color: var(--ink-4);
   font-weight: 400;
 }
+
 
 .rec-stock-name {
   min-width: 0;
