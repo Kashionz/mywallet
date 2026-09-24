@@ -305,7 +305,7 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
               }}
             >
               <option value="">— 對應到哪一列 —</option>
-              <option value="__create">{kind === 'cash' ? `新增一列「${it.label}」` : `新增負債「${it.label}」`}</option>
+              <option value="__create">{kind === 'cash' ? `新增一列「${it.label}」` : `新增債務「${it.label}」`}</option>
               {candidates.map((c) => (
                 <option key={c.id} value={c.id}>
                   綁到 {c.institution}（{ccyAmount(c.amount, it.currency)}）

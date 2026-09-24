@@ -17,6 +17,7 @@ import { mmdd } from '../../selectors/dates';
 import type { CashRow } from '../../types';
 import { deleteTransfer } from '../pageActions';
 import type { PageProps } from '../types';
+import { PlusGlyph } from '../../navIcons';
 
 interface Props extends PageProps, AccountLedgerProps {
   cashId: string | null;
@@ -47,7 +48,8 @@ export default function MobileAccounts(props: Props) {
             還沒有現金帳戶。
             {canEdit && (
               <button type="button" className="pill primary" onClick={() => open({ kind: 'cash', row: null })}>
-                新增帳戶
+                <PlusGlyph strokeWidth={2.1} />
+                <span>新增帳戶</span>
               </button>
             )}
           </div>

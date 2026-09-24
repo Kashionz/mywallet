@@ -13,6 +13,7 @@ import { archiveRule, confirmDue, ruleItems, skipDue } from './actions';
 import { KIND_BADGE, RuleSwitch, clickable, fixedData, openFixedRow, ruleDetail } from './parts/fixed';
 import FlowNotices from './parts/FlowNotices';
 import { pendingText } from '../../hooks/ledgerStatus';
+import { PlusGlyph } from '../../navIcons';
 
 export interface FixedPageProps extends PageProps {
   ledgers: Pick<Ledgers, 'expenses' | 'incomes' | 'recurringExpenses'>;
@@ -100,7 +101,8 @@ export default function FixedPage(props: FixedPageProps) {
             items={ruleItems(props)}
             trigger={
               <button type="button" className="pill primary">
-                新增規則
+                <PlusGlyph strokeWidth={2.1} />
+                <span>新增規則</span>
               </button>
             }
           />

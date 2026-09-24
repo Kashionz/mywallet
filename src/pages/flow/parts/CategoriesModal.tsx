@@ -7,6 +7,7 @@ import { FormError } from '../../../components/modals/parts';
 import type { Ledger } from '../../../hooks/useLedger';
 import { pendingText } from '../../../hooks/ledgerStatus';
 import type { ExpensesResponse } from '../../../types';
+import { PlusGlyph } from '../../../navIcons';
 
 interface Props {
   expenses: Ledger<ExpensesResponse>;
@@ -185,8 +186,9 @@ export default function CategoriesModal({ expenses, onClose }: Props) {
             />
             {/* 次要樣式（髮絲框白底）：操作列的「完成」在 16px 下方，那是這個視窗
                 唯一該有 --accent 實底的按鈕。兩顆一起填色會變成兩個主要動作。 */}
-            <button type="button" className="btn" disabled={!name.trim() || busy || !ready} onClick={add}>
-              {busy ? '處理中…' : '新增'}
+            <button type="button" className="btn with-icon" disabled={!name.trim() || busy || !ready} onClick={add}>
+              {!busy && <PlusGlyph strokeWidth={2.1} />}
+              <span>{busy ? '處理中…' : '新增'}</span>
             </button>
           </div>
         </div>

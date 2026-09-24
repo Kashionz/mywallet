@@ -25,6 +25,7 @@ import { mmdd } from '../../selectors/dates';
 import { accountsMenu, canCashSync, deleteTransfer } from '../pageActions';
 import { timeAgo } from '../../format';
 import type { PageProps } from '../types';
+import { PlusGlyph } from '../../navIcons';
 
 interface Props extends PageProps, AccountLedgerProps {
   /** 第二層側欄選中的帳戶（App 管，側欄與這頁共用） */
@@ -56,7 +57,8 @@ export default function AccountsPage(props: Props) {
           還沒有現金帳戶。
           {canEdit && (
             <button type="button" className="pill primary" onClick={() => open({ kind: 'cash', row: null })}>
-              新增帳戶
+              <PlusGlyph strokeWidth={2.1} />
+              <span>新增帳戶</span>
             </button>
           )}
         </div>
@@ -127,9 +129,7 @@ export default function AccountsPage(props: Props) {
                 className="pill primary"
                 onClick={() => open({ kind: 'record', tab: 'trade', preset: isTwd ? { cashId: account.id } : undefined })}
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
-                  <path d="M12 5.5v13M5.5 12h13" />
-                </svg>
+                <PlusGlyph strokeWidth={2.1} />
                 <span>記一筆</span>
               </button>
             )}
