@@ -1,6 +1,6 @@
 import type { ProviderMode, ProviderName, StatusResponse } from '../../types';
-import { Field, FormSegmented, TabPanel, Tabs, TextInput, cx } from '../form';
-import { KvRow, List } from './parts';
+import { Field, FormSegmented, TabPanel, Tabs, TextInput } from '../form';
+import { ConnDot, KvRow, List } from './parts';
 import { MODES, PROVIDERS } from './settingsText';
 
 /** 富邦／永豐的登入欄位（狀態住在 SettingsModal：切去別頁再回來不會掉） */
@@ -82,7 +82,7 @@ export default function ConnectionView({ status, mode, tab, onTab, onMode, creds
               value: p.code,
               label: (
                 <>
-                  <span className={cx('st-dot', st?.logged_in && 'is-live')} aria-hidden="true" />
+                  <ConnDot live={Boolean(st?.logged_in)} />
                   {p.code === 'fubon' ? `${p.name}（行情）` : p.name}
                 </>
               ),

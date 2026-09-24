@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import Rail from '../Rail';
 import MobileHero from '../MobileHero';
 import NoticeToast from '../NoticeToast';
+import SubNav from '../SubNav';
 import RelativeTime from '../../RelativeTime';
 
 afterEach(() => {
@@ -16,8 +17,6 @@ const railProps = {
   busy: false,
   onRefresh: vi.fn(),
   onSettings: vi.fn(),
-  connState: 'live' as const,
-  connTitle: '永豐金行情',
 };
 
 describe('立即更新：更新中也留著焦點', () => {
@@ -114,5 +113,39 @@ describe('RelativeTime', () => {
     expect(screen.getByText('載入中…')).toBeInTheDocument();
     rerender(<RelativeTime timestamp={0} prefix="" failed />);
     expect(screen.getByText('—')).toBeInTheDocument();
+  });
+});
+
+describe('連線燈在第二欄底部，跟來源名稱放在一起', () => {
+  const subNav = (connState: 'live' | 'warn' | 'off', sourceLabel: string) => (
+    <SubNav
+      title="總覽"
+      meta=""
+      total="0"
+      subs={[]}
+      sub="all"
+      onSub={vi.fn()}
+      asides={[]}
+      sourceLabel={sourceLabel}
+      connState={connState}
+      connTitle={`${sourceLabel} · 券商訊息`}
+      updatedAt={Date.now()}
+    />
+  );
+
+  it('文字就是燈的說明；hover 有完整訊息；窄軌不再有燈', () => {
+    const { container, rerender } = render(subNav('live', '永豐金行情'));
+    const src = container.querySelector('.wb-list-foot .src')!;
+    expect(src).toHaveTextContent('永豐金行情');
+    expect(src).toHaveClass('conn-live');
+    expect(src).toHaveAttribute('title', '永豐金行情 · 券商訊息');
+    expect(src.querySelector('.conn-dot')).not.toBeNull();
+
+    rerender(subNav('off', '本機未連線'));
+    expect(src).toHaveClass('conn-off');
+
+    cleanup();
+    const rail = render(<Rail {...railProps} />);
+    expect(rail.container.querySelector('.rail-foot .conn-dot, .rail-foot .rail-dot')).toBeNull();
   });
 });

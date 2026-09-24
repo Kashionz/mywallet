@@ -1337,24 +1337,6 @@ select:focus {
   height: 19px;
 }
 
-/* 連線燈：正常綠、警告琥珀、離線灰。狀態色不套 --up/--down（那是漲跌） */
-.rail-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 16%, transparent);
-}
-
-.rail-dot.warn {
-  background: var(--warn);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 16%, transparent);
-}
-
-.rail-dot.off {
-  background: var(--ink-4);
-  box-shadow: 0 0 0 3px rgba(60, 60, 67, 0.1);
-}
 
 .rail-btn .alert-dot,
 .m-round-btn .alert-dot {
@@ -1639,7 +1621,29 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .wb-list-foot .src {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   color: var(--ink-3);
+}
+
+/* 連線燈：實心圓點，沒有光暈。正常綠、警告琥珀、離線灰。
+   狀態色不套 --up/--down（那是漲跌） */
+.wb-list-foot .conn-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.wb-list-foot .src.conn-warn .conn-dot {
+  background: var(--warn);
+}
+
+.wb-list-foot .src.conn-off .conn-dot {
+  background: var(--ink-4);
 }
 
 .wb-list-foot .ago {
@@ -8380,7 +8384,7 @@ button.lb-mrow[aria-expanded='true'] {
   margin-left: -4px;
 }
 
-/* 連線燈（跟窄軌的 .rail-dot 同一組色）：已登入綠、其他灰。不套 --up/--down */
+/* 連線燈（跟第二欄底部的連線燈同一組色）：已登入綠、其他灰。不套 --up/--down */
 .st-dot {
   display: inline-block;
   flex: none;
@@ -8392,7 +8396,6 @@ button.lb-mrow[aria-expanded='true'] {
 
 .st-dot.is-live {
   background: var(--ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 16%, transparent);
 }
 
 /* 只是顯示的列：名稱不縮，值靠右、太長就換行（雲端位址、憑證路徑） */

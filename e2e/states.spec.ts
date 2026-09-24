@@ -734,7 +734,7 @@ test.describe('開機與後端掛掉', () => {
     await expect(page.locator('.wb-list-foot')).not.toContainText('載入中…');
     await expect(page.locator('.wb-main')).toContainText('等待後端連線…');
     await expect(page.locator('.wb-main')).not.toContainText('讀取中…');
-    await expect(page.locator('.rail-dot')).toHaveAttribute('aria-label', '後端未連線');
+    await expect(page.locator('.wb-list-foot .src')).toHaveClass(/conn-off/);
   });
 
   test('輪詢在寫入之前就發出、寫入之後才回來：不會把剛存的餘額蓋回舊的', async ({ page }) => {

@@ -23,8 +23,8 @@ import { useBrokerInfo } from './brokers';
 import { GroupScreen, groupMenu } from './pages/routes';
 import { askVia } from './pages/pageActions';
 import NoticeToast from './components/shell/NoticeToast';
-import Rail, { type ConnState } from './components/shell/Rail';
-import SubNav from './components/shell/SubNav';
+import Rail from './components/shell/Rail';
+import SubNav, { type ConnState } from './components/shell/SubNav';
 import MobileHero from './components/shell/MobileHero';
 import MobileTabBar from './components/shell/MobileTabBar';
 import AnimatedNumber from './components/AnimatedNumber';
@@ -756,8 +756,6 @@ export default function App() {
           busy={busy}
           onRefresh={manualRefresh}
           onSettings={openSettings}
-          connState={connState}
-          connTitle={connTitle}
           alert={cloudAlert}
         />
         <SubNav
@@ -776,6 +774,8 @@ export default function App() {
           onSub={gotoSub}
           asides={asides}
           sourceLabel={connLabel}
+          connState={connState}
+          connTitle={connTitle}
           updatedAt={updatedAt}
           failed={!snap && Boolean(error) && !connecting}
         />

@@ -6,9 +6,12 @@ import ContextAside, { type AsideItem } from './ContextAside';
 /**
  * 第二欄：236px 第二層清單（中等透明度的那一層玻璃）。
  *
- * 由上到下：群組名＋meta、群組總額、子分頁清單、情境側欄、最下面的行情狀態。
+ * 由上到下：群組名＋meta、群組總額、子分頁清單、情境側欄、最下面的行情狀態
+ * （連線燈＋來源名稱＋更新時間；燈跟文字放在一起，燈的意思不必靠 hover 才看得懂）。
  * 內容全部由 App 算好傳進來 —— 這個元件不知道群組之間有什麼差別。
  */
+
+export type ConnState = 'live' | 'warn' | 'off';
 
 export interface SubItem {
   id: SubId;
@@ -26,8 +29,11 @@ interface Props {
   sub: SubId;
   onSub: (sub: SubId) => void;
   asides: readonly { title: string; items: readonly AsideItem[]; empty?: string }[];
-  /** 「永豐行情」之類的來源名稱 */
+  /** 「永豐行情」之類的來源名稱；也是連線燈的說明 */
   sourceLabel: string;
+  connState: ConnState;
+  /** hover 時的完整說明（來源＋券商回的訊息） */
+  connTitle: string;
   updatedAt: number;
   /** 後端從一開始就連不上：更新時間寫「—」，不是一直「載入中…」 */
   failed?: boolean;
@@ -42,6 +48,8 @@ export default function SubNav({
   onSub,
   asides,
   sourceLabel,
+  connState,
+  connTitle,
   updatedAt,
   failed = false,
 }: Props) {
@@ -76,7 +84,10 @@ export default function SubNav({
       </div>
 
       <div className="wb-list-foot">
-        <span className="src">{sourceLabel}</span>
+        <span className={`src conn-${connState}`} title={connTitle}>
+          <span className="conn-dot" aria-hidden="true" />
+          {sourceLabel}
+        </span>
         <RelativeTime timestamp={updatedAt} className="ago" prefix="" tickMs={5_000} failed={failed} />
       </div>
     </aside>
