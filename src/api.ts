@@ -553,6 +553,16 @@ export const api = {
   cashSyncIgnore: (source: CashSource, key: string, ignored: boolean) =>
     request<{ ok: boolean }>(`/api/cash-sync/${source}/ignore`, json({ key, ignored }, 'POST')),
 
+  /**
+   * 資料匯出：把前端組好的檔案（JSON 或 zip）存到這台電腦的「下載」資料夾，回傳
+   * 完整路徑。只有本機後端有 —— 瀏覽器版改用瀏覽器下載。
+   */
+  saveExport: (fileName: string, contentBase64: string) =>
+    request<{ path: string; fileName: string; directory: string }>(
+      '/api/export/save',
+      json({ fileName, contentBase64 }, 'POST'),
+    ),
+
   /** 集保 e 存摺。密碼只在 connect 的 body 裡走一次 loopback，後端不落地 */
   tdccStatus: () => request<TdccStatus>('/api/tdcc/status'),
   tdccConnect: (userId: string, password: string) =>

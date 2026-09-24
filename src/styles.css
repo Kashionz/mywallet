@@ -731,6 +731,13 @@ select:focus {
 .data-export-summary, .data-export-actions { display: flex; align-items: center; gap: 10px; }
 .data-export-summary { justify-content: space-between; color: var(--ink-3); font-size: 11px; }
 .data-export-actions { justify-content: flex-end; }
+/* CSV／JSON 小切換：靠左，按鈕靠右 */
+.data-export-format { width: 148px; margin-right: auto; }
+/* 存好之後：路徑可能很長，要能斷行；「在檔案總管中顯示」靠右不換行 */
+.data-export-saved { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.data-export-path { font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
+/* 按鈕不繼承行高與字級：沒有這兩行，連結字會比左邊的文字低一截 */
+.data-export-saved .m-link { flex: none; white-space: nowrap; font-size: inherit; line-height: inherit; }
 
 @media (max-width: 720px) {
   .export-option-grid, .export-privacy-list { grid-template-columns: 1fr; }

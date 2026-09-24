@@ -10,6 +10,7 @@
 | `epassbook` | 集保 e 存摺的連線、OTP、狀態（模組是 `tdcc.py`） |
 | `debt` | 負債 CRUD、還款流水帳 |
 | `ledger` | 消費紀錄、交易紀錄、已領股息、換匯／轉帳 |
+| `export` | 資料匯出：把前端組好的檔案存到「下載」資料夾（不讀、不改資料） |
 
 **檔名刻意跟 `backend/` 底下的同名模組錯開**（`debt` 不叫 `liabilities`、
 `ledger` 不叫 `trades`）。Python 3 的絕對 import 其實不會搞混
@@ -22,7 +23,7 @@
 
 from fastapi import FastAPI
 
-from . import cash, cashsync, debt, epassbook, insights, ledger, providers, stocks, system
+from . import cash, cashsync, debt, epassbook, export, insights, ledger, providers, stocks, system
 
 # 掛載順序不影響行為（路徑沒有重疊），排成跟上表一樣方便對照
 ROUTERS = (
@@ -35,6 +36,7 @@ ROUTERS = (
     debt.router,
     ledger.router,
     insights.router,
+    export.router,
 )
 
 

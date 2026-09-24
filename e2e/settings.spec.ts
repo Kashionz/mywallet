@@ -357,7 +357,7 @@ test.describe('桌機', () => {
     await cloud.getByRole('button', { name: '返回設定' }).click();
     await data.getByRole('button', { name: /^資料匯出/ }).click();
     const exp = settingsDialog(page, '資料匯出');
-    await expect(exp.getByRole('button', { name: '下載 JSON' })).toBeEnabled();
+    await expect(exp.getByRole('button', { name: '匯出 CSV' })).toBeEnabled();
     expect(await exp.ariaSnapshot()).not.toMatch(unnamed);
     // 「選擇資料」「隱私處理」是設定的「段」，不是舊設定頁那種有框的 fieldset
     const legend = await exp.locator('.export-fieldset legend').first().evaluate((el) => {
@@ -389,6 +389,32 @@ test.describe('桌機', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(gear(page)).toBeFocused();
+  });
+
+  test('資料匯出：CSV 打包成 zip 存到「下載」，畫面講出完整路徑', async ({ page }) => {
+    const saved: { fileName: string; bytes: number[] }[] = [];
+    await start(page, DESKTOP, {
+      overrides: {
+        'POST /api/export/save': async (route: Route) => {
+          const body = bodyOf(route) as { fileName: string; contentBase64: string };
+          saved.push({ fileName: body.fileName, bytes: [...Buffer.from(body.contentBase64, 'base64').subarray(0, 4)] });
+          await fulfillJson(route, {
+            path: `C:\\Users\\me\\Downloads\\${body.fileName}`,
+            fileName: body.fileName,
+            directory: 'C:\\Users\\me\\Downloads',
+          });
+        },
+      },
+    });
+    await gear(page).click();
+    await settingsDialog(page).getByRole('group', { name: '資料' }).getByRole('button', { name: /^資料匯出/ }).click();
+    const exp = settingsDialog(page, '資料匯出');
+    await exp.getByRole('button', { name: '匯出 CSV' }).click();
+    await expect(exp.getByRole('status')).toContainText('Downloads');
+    await expect(exp.getByRole('button', { name: '在檔案總管中顯示' })).toBeVisible();
+    expect(saved).toHaveLength(1);
+    expect(saved[0].fileName).toMatch(/^mywallet-data-export-\d{4}-\d{2}-\d{2}\.zip$/);
+    expect(saved[0].bytes).toEqual([0x50, 0x4b, 0x03, 0x04]); // zip 的檔頭 "PK\x03\x04"
   });
 
   /**
