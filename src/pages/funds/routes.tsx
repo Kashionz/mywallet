@@ -8,8 +8,9 @@ const AccountsPage = lazy(() => import('./AccountsPage'));
 const MobileAccounts = lazy(() => import('../mobile/MobileAccounts'));
 const LiabilitiesPage = lazy(() => import('./LiabilitiesPage'));
 const MobileLiabilities = lazy(() => import('../mobile/MobileLiabilities'));
+const RepaymentsPage = lazy(() => import('./RepaymentsPage'));
 
-/** 資金群組的子分頁：帳戶／負債 */
+/** 資金群組的子分頁：帳戶／負債／還款紀錄（還款紀錄只有桌機；手機在負債頁下半） */
 export default function FundsScreen(props: ScreenProps) {
   const { sub, isMobile, ledgers, cashId } = props;
   const accountLedgers = {
@@ -30,6 +31,13 @@ export default function FundsScreen(props: ScreenProps) {
         <MobileLiabilities {...props} repayments={ledgers.repayments} />
       ) : (
         <LiabilitiesPage {...props} repayments={ledgers.repayments} />
+      );
+    case 'repayments':
+      // 手機清單沒有這一頁（normalizeView 會帶到負債）；保險起見手機一樣給負債頁
+      return isMobile ? (
+        <MobileLiabilities {...props} repayments={ledgers.repayments} />
+      ) : (
+        <RepaymentsPage {...props} repayments={ledgers.repayments} />
       );
     default:
       return null;

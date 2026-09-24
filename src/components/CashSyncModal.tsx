@@ -305,7 +305,7 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
               }}
             >
               <option value="">— 對應到哪一列 —</option>
-              <option value="__create">{kind === 'cash' ? `新增一列「${it.label}」` : `新增負債「${it.label}」`}</option>
+              <option value="__create">{kind === 'cash' ? `新增一列「${it.label}」` : `新增債務「${it.label}」`}</option>
               {candidates.map((c) => (
                 <option key={c.id} value={c.id}>
                   綁到 {c.institution}（{ccyAmount(c.amount, it.currency)}）
@@ -498,10 +498,15 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
           </>
         )}
 
-        <p className="mf-row-hint">
-          套用會用來源回報的金額<strong>蓋掉</strong>這列現在的數字。剛記的交易若還在交割中（T+2），先不要勾。
-          來源查不到的帳戶不會被歸零，只能解除綁定。信用卡寫入的是本期剩餘應繳，不會自動記還款。
-        </p>
+        <ul className="mf-notes" aria-label="套用前須知">
+          <li>
+            套用會以來源金額<strong>取代</strong>目前餘額；還在交割中（T+2）的帳戶先別勾。
+          </li>
+          <li>來源查不到的帳戶不會被歸零，只能解除綁定。</li>
+          {(source === 'ctbc' || source === 'esun' || (plan?.cards?.items.length ?? 0) > 0) && (
+            <li>信用卡只更新本期應繳，不會自動記一筆還款。</li>
+          )}
+        </ul>
       </div>
     </Modal>
   );

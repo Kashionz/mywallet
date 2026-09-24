@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { money, pct, signed } from '../../format';
 import {
   hoverIndex,
@@ -50,7 +50,6 @@ export default function TrendChart({ variant, trend }: Props) {
   const { series, range, setRange, error } = trend;
   const box = BOX[variant];
   const withCost = variant !== 'mobile';
-  const gid = `ovg${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const [hover, setHover] = useState<number | null>(null);
 
   const geom = useMemo(
@@ -150,12 +149,6 @@ export default function TrendChart({ variant, trend }: Props) {
         onBlur={() => setHover(null)}
       >
         <svg viewBox={`0 0 ${box.width} ${box.height}`} preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="var(--accent)" stopOpacity={variant === 'mobile' ? 0.24 : 0.26} />
-              <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
-            </linearGradient>
-          </defs>
           {GRID[variant].map((y, i, all) => (
             <line
               key={y}
@@ -169,7 +162,7 @@ export default function TrendChart({ variant, trend }: Props) {
           ))}
           {geom && (
             <>
-              {geom.area && <path className="area" d={geom.area} fill={`url(#${gid})`} />}
+              {geom.area && <path className="area" d={geom.area} />}
               {geom.context && <path className="ctx" d={geom.context} vectorEffect="non-scaling-stroke" />}
               {geom.cost && <path className="cost" d={geom.cost} vectorEffect={lineEffect} />}
               {geom.line && <path className="main" d={geom.line} vectorEffect={lineEffect} />}

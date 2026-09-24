@@ -1,10 +1,8 @@
-import { Fragment, useId, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import LedgerNotices from '../../components/wb/LedgerNotices';
 import { LEDGER_LABELS } from '../../hooks/ledgerStatus';
 import AnimatedNumber from '../../components/AnimatedNumber';
-import IconButton from '../../components/IconButton';
-import MoreMenu from '../../components/wb/MoreMenu';
-import { EmptyRow, ToolsHead } from '../../components/wb/Table';
+import { EmptyRow } from '../../components/wb/Table';
 import WbHero from '../../components/wb/WbHero';
 import { ccyAmount, money, ratioPct } from '../../format';
 import {
@@ -12,11 +10,7 @@ import {
   dueView,
   liabilityProgress,
   liabilityShare,
-  payPreset,
   perPeriodLabel,
-  repaymentAccount,
-  repaymentAmount,
-  shortDate,
   sortRepayments,
   yearRepaid,
 } from '../../selectors/liabilities';
@@ -25,25 +19,27 @@ import {
   KindBadge,
   LiabilityDetail,
   ProgressBar,
-  RepaymentExtras,
-  liabilitiesMenu,
-  removeRepayment,
   type LiabilityScreenProps,
 } from './LiabilitiesParts';
+import { PlusGlyph } from '../../navIcons';
 
 /**
- * 資金 › 負債（桌機）。一張卡：上半負債表（點一列展開明細與動作）、下半還款紀錄
- * （hover 出編輯／刪除）、底部今年已還。兩段共用卡片高度，各自在卡片裡捲。
+ * 資金 › 負債（桌機）。一張卡：負債表（點一列展開明細與動作）、底部今年已還與
+ * 到還款紀錄的連結。還款紀錄原本是這張卡的下半，兩邊各分一半高度都看不到幾列，
+ * 拆到「資金 › 還款紀錄」自己一頁。這頁仍然要讀還款（進度條「已還 N 期」靠它）。
  *
  * **這一頁的任何東西都不套 `--up` / `--down`** —— 負債是中性資訊，欠得多不是「跌」。
  * 提醒用 `--warn`；進度條用次色。
  */
 export default function LiabilitiesPage(props: LiabilityScreenProps) {
-  const { snap, canEdit, open, repayments } = props;
+  const { snap, canEdit, open, goto, repayments } = props;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const repTitleId = useId();
-  // 還款紀錄的欄數：4 欄 ＋ 能改資料時列尾的操作欄
-  const repCols = canEdit ? 5 : 4;
+  // 剛展開的那一筆：明細捲進負債表看得到的範圍（列在下半、或視窗矮時會展開在捲軸外）
+  const [justOpened, setJustOpened] = useState<string | null>(null);
+  const openedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (justOpened) openedRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [justOpened]);
   if (!snap) return null;
 
   const now = new Date();
@@ -52,13 +48,16 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
   const reps = repayments.data ? sortRepayments(repayments.data.repayments) : null;
   const fallbackRate = snap.fx.source === 'fallback' && rows.some((l) => l.currency !== 'TWD');
 
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
+    const opening = !expanded.has(id);
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
+    setJustOpened(opening ? id : null);
+  };
   const onRowKey = (e: KeyboardEvent, id: string) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
@@ -94,25 +93,21 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
             <>匯率為離線備援值，外幣負債的台幣換算僅供參考。</>
           ) : undefined
         }
+        // 登記還款在還款紀錄頁（和展開列的「記一筆還款」）；這頁的主動作是新增債務。
+        // 原本的 ⋯ 只有「新增債務」一項，直接露出來就不需要選單了
         actions={
-          <>
-            <MoreMenu items={liabilitiesMenu(props, now, { withPay: false })} />
-            {canEdit && (
-              <button
-                type="button"
-                className="pill primary"
-                disabled={rows.length === 0}
-                title={rows.length === 0 ? '先新增一筆負債' : undefined}
-                onClick={() => open({ kind: 'repayment', preset: payPreset(rows, now) })}
-              >
-                登記還款
-              </button>
-            )}
-          </>
+          canEdit ? (
+            <button type="button" className="pill primary" onClick={() => open({ kind: 'liability', row: null })}>
+              <PlusGlyph strokeWidth={2.1} />
+              <span>新增債務</span>
+            </button>
+          ) : undefined
         }
       />
 
-      <section className="wb-card lb" aria-label="負債與還款">
+      <section className="wb-card lb" aria-label="負債">
+        {/* 還款讀不到時進度條會不準：錯誤一樣要講出來 */}
+        <LedgerNotices books={[{ label: LEDGER_LABELS.repayments, ledger: repayments }]} />
         <div className="lb-liab" role="table" aria-label="負債">
           <div className="lb-head" role="row">
             <span role="columnheader">負債</span>
@@ -132,7 +127,8 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
                 還沒有負債。貸款與信用卡的未償餘額都記在這裡。
                 {canEdit && (
                   <button type="button" className="pill" onClick={() => open({ kind: 'liability', row: null })}>
-                    新增負債
+                    <PlusGlyph strokeWidth={2.1} />
+                    <span>新增債務</span>
                   </button>
                 )}
               </EmptyRow>
@@ -179,7 +175,7 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
                     </span>
                   </div>
                   {isOpen && (
-                    <div className="lb-open" role="row">
+                    <div className="lb-open" role="row" ref={l.id === justOpened ? openedRef : undefined}>
                       <div role="cell" aria-colspan={6}>
                         <LiabilityDetail l={l} ctx={props} now={now} />
                       </div>
@@ -191,66 +187,11 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
           </div>
         </div>
 
-        <div className="lb-rep">
-          <div className="lb-rep-title">
-            <h2 className="wb-card-title" id={repTitleId}>
-              還款紀錄
-            </h2>
-          </div>
-          <LedgerNotices books={[{ label: LEDGER_LABELS.repayments, ledger: repayments }]} />
-          <div className="lb-rtable" role="table" aria-labelledby={repTitleId}>
-            <div className="lb-rhead" role="row">
-              <span role="columnheader">日期</span>
-              <span role="columnheader">負債</span>
-              <span role="columnheader" className="r">
-                金額
-              </span>
-              <span role="columnheader">來源帳戶</span>
-              {canEdit && <ToolsHead />}
-            </div>
-            <div className="lb-rbody" role="rowgroup">
-              {reps === null && !repayments.error && (
-                <EmptyRow cols={repCols}>讀取中…</EmptyRow>
-              )}
-              {reps?.length === 0 && (
-                <EmptyRow cols={repCols}>
-                  還沒有還款紀錄。{canEdit && rows.length > 0 && '按右上「登記還款」記一筆，會扣現金並減負債餘額。'}
-                </EmptyRow>
-              )}
-              {reps?.map((r) => (
-                <div className="lb-rrow" role="row" key={r.id} title={r.date}>
-                  <span role="cell" className="d">
-                    {shortDate(r.date, now)}
-                  </span>
-                  <span role="cell" className="n">
-                    {r.liabilityName || '—'}
-                  </span>
-                  <span role="cell" className="amt">
-                    {repaymentAmount(r)}
-                  </span>
-                  <span role="cell" className="acc">
-                    {repaymentAccount(r, snap)}
-                    <RepaymentExtras r={r} />
-                  </span>
-                  {canEdit && (
-                    <span className="row-tools" role="cell">
-                      <IconButton label="編輯還款紀錄" icon="edit" onClick={() => open({ kind: 'repayment', row: r })} />
-                      <IconButton
-                        className="danger"
-                        label="刪除還款紀錄"
-                        icon="trash"
-                        onClick={() => removeRepayment(props, r)}
-                      />
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
         <div className="wb-card-foot">
           <span className="k">今年已還</span>
+          <button type="button" className="ov-link lb-foot-link" onClick={() => goto({ group: 'funds', sub: 'repayments' })}>
+            看還款紀錄 →
+          </button>
           <span className="v">{reps ? money(yearRepaid(reps, snap.fx.rates, now)) : '—'}</span>
         </div>
       </section>

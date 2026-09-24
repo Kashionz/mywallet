@@ -163,6 +163,11 @@ describe('groupShell', () => {
       liabilities: [{} as Liability, {} as Liability],
     });
     const shell = groupShell('funds', s, NO_LEDGERS, NOW, INFO);
+    // 還款帳還沒讀：筆數不寫（不是 0 筆）；讀到就是總筆數
+    expect(shell.counts.repayments).toBeUndefined();
+    expect(
+      groupShell('funds', s, { ...NO_LEDGERS, repayments: designData.repayments! }, NOW, INFO).counts.repayments,
+    ).toBe(String(designData.repayments!.repayments.length));
     expect(shell.total).toBe(461_043);
     expect(shell.meta).toBe('2 帳戶 · 2 負債');
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.cashId])).toEqual([

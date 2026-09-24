@@ -150,5 +150,54 @@ class StatusTest(unittest.TestCase):
         self.assertNotIn("ABCDEFGHIJKL", repr(st))
 
 
+class UnhandledErrorTest(unittest.TestCase):
+    """沒接住的例外要回帶 CORS 標頭的 500，不然前端只看得到「無法連線到後端」。"""
+
+    def test_unhandled_exception_is_readable_by_the_app(self) -> None:
+        import asyncio
+        import json
+
+        import main
+
+        def boom() -> None:
+            raise ValueError("炸了")
+
+        path = "/api/__test_unhandled"
+        main.app.add_api_route(path, boom, methods=["GET"])
+        origin = next(iter(local_guard.ALLOWED_ORIGINS))
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "root_path": "",
+            "query_string": b"",
+            "headers": [(b"host", b"127.0.0.1:8756"), (b"origin", origin.encode())],
+            "client": ("127.0.0.1", 50000),
+            "server": ("127.0.0.1", 8756),
+        }
+        sent: list[dict] = []
+
+        async def receive() -> dict:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message: dict) -> None:
+            sent.append(message)
+
+        with mock.patch.dict(os.environ, {}, clear=False), mock.patch("traceback.print_exc"):
+            os.environ.pop(local_guard.TOKEN_ENV, None)
+            asyncio.run(main.app(scope, receive, send))
+
+        start = next(m for m in sent if m["type"] == "http.response.start")
+        headers = {k.decode().lower(): v.decode() for k, v in start["headers"]}
+        body = json.loads(b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body"))
+        self.assertEqual(start["status"], 500)
+        self.assertEqual(headers.get("access-control-allow-origin"), origin)
+        self.assertIn("ValueError", body["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()

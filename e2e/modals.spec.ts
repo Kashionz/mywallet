@@ -424,10 +424,12 @@ for (const size of ['desktop', 'mobile'] as const) {
       await expect(dlg.getByLabel(/轉入金額/)).toHaveValue(/^\d{1,3}(,\d{3})+(\.\d+)?$/);
     });
 
-    test('負債：⋯ 新增負債，年利率推月付 → POST /api/liabilities', async ({ page }) => {
+    test('負債：⋯ 新增債務，年利率推月付 → POST /api/liabilities', async ({ page }) => {
       await start(page, 'funds/liabilities', size);
-      await menu(page, '新增負債');
-      const dlg = page.getByRole('dialog', { name: '新增負債' });
+      // 桌機是 hero 的主鈕；手機在 ⋯
+      if (mobile) await menu(page, '新增債務');
+      else await page.getByRole('button', { name: '新增債務' }).click();
+      const dlg = page.getByRole('dialog', { name: '新增債務' });
       await expectShell(page, dlg, size, 560);
       await chip(dlg, '種類', '貸款').click();
       await dlg.getByLabel('名稱').fill('車貸');
@@ -465,7 +467,8 @@ for (const size of ['desktop', 'mobile'] as const) {
     });
 
     test('還款：登記還款帶好信用卡 → 換扣款帳戶 → POST /api/repayments', async ({ page }) => {
-      await start(page, 'funds/liabilities', size);
+      // 桌機的登記還款在還款紀錄頁；手機在負債頁的 ⋯
+      await start(page, mobile ? 'funds/liabilities' : 'funds/repayments', size);
       if (mobile) await menu(page, '登記還款');
       else await page.getByRole('button', { name: '登記還款' }).click();
       const dlg = page.getByRole('dialog', { name: '記一筆還款' });
@@ -717,7 +720,7 @@ for (const size of ['desktop', 'mobile'] as const) {
     });
 
     test('外殼：遮罩點擊關閉、卡片內點擊不關、Esc 關閉後焦點回到開啟鈕', async ({ page }) => {
-      await start(page, 'funds/liabilities', size);
+      await start(page, mobile ? 'funds/liabilities' : 'funds/repayments', size);
       const opener = mobile
         ? page.getByRole('button', { name: '更多動作' }).first()
         : page.getByRole('button', { name: '登記還款' });
@@ -743,7 +746,7 @@ for (const size of ['desktop', 'mobile'] as const) {
     });
 
     test('外殼：有說明的視窗，aria-describedby 指到那行說明', async ({ page }) => {
-      await start(page, 'funds/liabilities', size);
+      await start(page, mobile ? 'funds/liabilities' : 'funds/repayments', size);
       const opener = mobile
         ? page.getByRole('button', { name: '更多動作' }).first()
         : page.getByRole('button', { name: '登記還款' });
@@ -795,7 +798,7 @@ test.describe('階段 4 檢討修掉的坑', () => {
     });
     await page.clock.setFixedTime(DESIGN_NOW);
     await page.setViewportSize(SIZES.desktop);
-    await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/liabilities'));
+    await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/repayments'));
     await page.goto('/', { waitUntil: 'networkidle' });
 
     await page.getByRole('button', { name: '登記還款' }).click();
@@ -820,7 +823,7 @@ test.describe('階段 4 檢討修掉的坑', () => {
     });
     await page.clock.setFixedTime(DESIGN_NOW);
     await page.setViewportSize(SIZES.desktop);
-    await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/liabilities'));
+    await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/repayments'));
     await page.goto('/', { waitUntil: 'networkidle' });
 
     await page.getByRole('button', { name: '登記還款' }).click();

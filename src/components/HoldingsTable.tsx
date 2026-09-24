@@ -70,6 +70,11 @@ interface Props {
   variant?: HoldingsVariant;
   /** 卡片最上面、表頭之前的一列（總覽的「持股 · 7 檔 ／ 看明細 →」） */
   head?: ReactNode;
+  /**
+   * 給了就不在表裡展開，改成點一列開個股明細視窗。總覽用：那張卡只剩一小截高度，
+   * 批次明細塞進去會被裁到看不見。
+   */
+  onOpenRow?: (id: string) => void;
 }
 
 export default function HoldingsTable({
@@ -84,6 +89,7 @@ export default function HoldingsTable({
   onToggleSell = () => {},
   variant = 'invest',
   head,
+  onOpenRow,
 }: Props) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const invest = variant === 'invest';
@@ -98,6 +104,8 @@ export default function HoldingsTable({
   const totalDay = dayKnown ? signed(t.dayPl) : '—';
   const totalDayTone = dayKnown ? trendOf(t.dayPl) : 'flat';
 
+  const activate = (id: string) => (onOpenRow ? onOpenRow(id) : toggle(id));
+
   const toggle = (id: string) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -109,7 +117,7 @@ export default function HoldingsTable({
   const onRowKey = (e: KeyboardEvent, id: string) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      toggle(id);
+      activate(id);
     }
   };
 
@@ -159,9 +167,10 @@ export default function HoldingsTable({
                 role="row"
                 tabIndex={0}
                 data-focus-key={`stock:${r.id}`}
-                aria-expanded={expanded}
+                aria-expanded={onOpenRow ? undefined : expanded}
+                aria-haspopup={onOpenRow ? 'dialog' : undefined}
                 title="點一下看批次明細"
-                onClick={() => toggle(r.id)}
+                onClick={() => activate(r.id)}
                 onKeyDown={(e) => onRowKey(e, r.id)}
               >
                 <span role="cell" className="c-sym">

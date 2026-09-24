@@ -28,6 +28,7 @@ import { useFlowMonth } from '../../state/flowMonth';
 import { MonthStepper } from '../../components/wb/Stepper';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import { pendingText } from '../../hooks/ledgerStatus';
+import { PlusGlyph } from '../../navIcons';
 
 export interface FlowPageProps extends PageProps {
   /** 四本收支帳合成的一份（台幣）；任一本還沒回來就是 null */
@@ -113,9 +114,7 @@ export default function LedgerPage(props: FlowPageProps) {
             <MoreMenu items={ledgerMenu(props)} />
             {canEdit && (
               <button type="button" className="pill primary" onClick={() => open({ kind: 'record', tab: 'expense' })}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
-                  <path d="M12 5.5v13M5.5 12h13" />
-                </svg>
+                <PlusGlyph strokeWidth={2.1} />
                 <span>記一筆</span>
               </button>
             )}

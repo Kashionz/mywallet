@@ -1,4 +1,5 @@
 import AnimatedNumber from '../../components/AnimatedNumber';
+import { Masked, TotalsToggle } from '../../components/TotalsPrivacy';
 import MoreMenu, { type MoreItem } from '../../components/wb/MoreMenu';
 import { money } from '../../format';
 import type { MonthFlow } from '../../selectors/cashflow';
@@ -50,11 +51,16 @@ export default function OverviewHero({ snap, month, series, seriesRange, menu }:
       <div className="ov-hero-main">
         <div className="ov-hero-top">
           <h1 className="wb-eyebrow">淨資產 · TWD</h1>
-          <MoreMenu items={menu} />
+          <span className="ov-hero-tools">
+            <TotalsToggle />
+            <MoreMenu items={menu} />
+          </span>
         </div>
         <div className="ov-hero-row">
           <div className="ov-big num" title={t.liabilities > 0 ? '總資產 − 負債' : undefined}>
-            <AnimatedNumber value={t.netWorth} />
+            <Masked>
+              <AnimatedNumber value={t.netWorth} />
+            </Masked>
           </div>
           <Kpi k={dayKpi(snap)} name="day" />
           <Kpi k={rangeKpi(series, seriesRange)} name="range" />
@@ -62,10 +68,20 @@ export default function OverviewHero({ snap, month, series, seriesRange, menu }:
         <div className="ov-hero-struct">
           <StructureBar split={split} size="lg" />
           <div className="ov-hero-nums num">
-            <span title="台股市值">{money(t.stockMarketValue)}</span>
-            <span title="現金（台幣計）">{money(t.cashTwd)}</span>
-            {t.liabilities > 0 && <span className="lia">負債 −{money(t.liabilities)}</span>}
-            <span className="tot">總資產 {money(t.total)}</span>
+            <span title="台股市值">
+              <Masked>{money(t.stockMarketValue)}</Masked>
+            </span>
+            <span title="現金（台幣計）">
+              <Masked>{money(t.cashTwd)}</Masked>
+            </span>
+            {t.liabilities > 0 && (
+              <span className="lia">
+                負債 <Masked>−{money(t.liabilities)}</Masked>
+              </span>
+            )}
+            <span className="tot">
+              總資產 <Masked>{money(t.total)}</Masked>
+            </span>
           </div>
         </div>
       </div>

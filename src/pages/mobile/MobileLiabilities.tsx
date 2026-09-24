@@ -20,13 +20,14 @@ import {
   removeRepayment,
   type LiabilityScreenProps,
 } from '../funds/LiabilitiesParts';
+import { PlusGlyph } from '../../navIcons';
 
 /** 設計稿的「還款紀錄」只放最近 5 筆 */
 const RECENT = 5;
 
 /**
  * 手機 資金 › 負債：每筆負債一張卡（點開看明細與動作）＋ 還款紀錄（最近 5 筆，
- * 點一列出編輯／刪除）。「登記還款」「新增負債」在 hero 右上的 ⋯。
+ * 點一列出編輯／刪除）。「登記還款」「新增債務」在 hero 右上的 ⋯。
  *
  * 不套 `--up` / `--down`：餘額寫成負數是「欠的錢」，不是「跌」。
  */
@@ -51,7 +52,8 @@ export default function MobileLiabilities(props: LiabilityScreenProps) {
             還沒有負債。
             {canEdit && (
               <button type="button" className="pill primary" onClick={() => open({ kind: 'liability', row: null })}>
-                新增負債
+                <PlusGlyph strokeWidth={2.1} />
+                <span>新增債務</span>
               </button>
             )}
           </div>
