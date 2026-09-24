@@ -52,7 +52,8 @@ export type SettingsView = 'main' | 'connection' | 'tdcc' | 'updates' | 'cloud' 
 export type Pending =
   /** `back`：從手機個股明細開的編輯，取消時回到那張明細（不是整個關掉） */
   | { kind: 'stock'; row: StockRow | null; back?: Pending }
-  | { kind: 'cash'; row: CashRow | null }
+  /** `focus: 'name'`：從「編輯名稱與備註」開的，游標直接停在名稱欄 */
+  | { kind: 'cash'; row: CashRow | null; focus?: 'name' }
   /**
    * 記一筆（交易／消費兩個分頁，預設交易）。窄軌 ＋、手機 FAB、各頁的記一筆／
    * 新增交易／加碼／賣出都開這個；`preset` 帶進交易分頁。
