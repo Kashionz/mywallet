@@ -17,7 +17,7 @@ supervisor 永遠卡在 `join()`：舊 worker 繼續用舊程式碼服務，之�
 這裡改成不靠主控台訊號：supervisor 用 `multiprocessing.Event` 通知 worker，
 worker 的監看執行緒設 `server.should_exit`，走 uvicorn 正常的關閉流程（含
 lifespan 的 agent 停止與券商登出）。`STOP_TIMEOUT` 秒內沒結束（登出卡住、SDK
-留下非 daemon 執行緒）就 `terminate()`，並把這件事印出來 —— 寧可硬砍舊的，也
+留下非 daemon 執行緒）就 `kill()`，並把這件事印出來 —— 寧可硬砍舊的，也
 不要安靜地繼續跑舊程式碼。
 
 只有 reload 模式走這裡；release 建置是 `uvicorn.run(app)`，不經過這個檔案。
@@ -51,7 +51,7 @@ def _serve(server: uvicorn.Server, stop: Any, sockets: list[socket] | None = Non
     threading.Thread(target=watch, daemon=True, name="reload-stop").start()
     server.run(sockets=sockets)
     # 回到這裡代表 uvicorn 已經關乾淨。還活著的非 daemon 執行緒會讓直譯器
-    # 等著不結束，supervisor 最後只能 terminate() —— 先講出是誰。
+    # 等著不結束，supervisor 最後只能 kill() —— 先講出是誰。
     lingering = [
         t.name
         for t in threading.enumerate()
@@ -92,7 +92,9 @@ class _Reload(StatReload):
                 f"{self._stop_timeout:g} 秒內沒有結束（多半是券商登出卡住），強制結束",
                 flush=True,
             )
-            self.process.terminate()
+            # 不是 terminate()：Unix 上那是 SIGTERM，uvicorn 會攔下來當成「請
+            # 正常關閉」—— 卡在 lifespan 裡的 worker 照樣不會結束
+            self.process.kill()
             self.process.join()
         self._stop.clear()
 

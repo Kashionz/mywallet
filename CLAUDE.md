@@ -460,7 +460,7 @@ redact.py     往外送之前遮掉身分證字號與金鑰
 
 **重載曾經是假的（2026-09-24 修掉）。** 原本用 `uvicorn.run(reload=True)`，它在 Windows 上重啟 worker 是送 `CTRL_C_EVENT` 再無逾時 `join()`。Tauri 用 `CREATE_NO_WINDOW` 起的後端是自己那個隱藏主控台的根行程，Ctrl+C 落在 supervisor 身上、worker 收不到；從 Git Bash 起的話整棵樹還繼承了「忽略 Ctrl+C」旗標。結果 log 印一次 `Reloading...` 之後就永遠卡住，舊 worker 繼續跑舊程式碼。跟 lifespan 的券商登出無關（空的 app 一樣卡）。
 
-現在 reload 模式走 `backend/dev_reload.py`：用 `multiprocessing.Event` 叫 worker 自己設 `should_exit`（正常關閉，含登出），10 秒內沒結束就 `terminate()`。成功會印 `[mywallet] 後端已重新載入（舊 pid → 新 pid）`；**改了 .py 卻沒看到這行，就是沒重載**。印出「強制結束」代表關閉卡住（多半是券商登出），「這些執行緒還在跑」會點名是哪條非 daemon 執行緒。不要改回 `uvicorn.run(reload=True)`；`test_dev_reload.py` 用 `CREATE_NO_WINDOW` 起真的行程擋著。release 建置不經過 `dev_reload.py`。
+現在 reload 模式走 `backend/dev_reload.py`：用 `multiprocessing.Event` 叫 worker 自己設 `should_exit`（正常關閉，含登出），10 秒內沒結束就 `kill()`（不是 `terminate()`：Unix 上 SIGTERM 會被 uvicorn 攔下）。成功會印 `[mywallet] 後端已重新載入（舊 pid → 新 pid）`；**改了 .py 卻沒看到這行，就是沒重載**。印出「強制結束」代表關閉卡住（多半是券商登出），「這些執行緒還在跑」會點名是哪條非 daemon 執行緒。不要改回 `uvicorn.run(reload=True)`；`test_dev_reload.py` 用 `CREATE_NO_WINDOW` 起真的行程擋著。release 建置不經過 `dev_reload.py`。
 
 ### 孤兒後端佔住 port
 

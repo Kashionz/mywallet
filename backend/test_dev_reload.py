@@ -142,13 +142,17 @@ class DevReloadTest(unittest.TestCase):
     def reload_once(self, mode: str, stop_timeout: float, within: float) -> str:
         self.start(mode, stop_timeout)
         old_pid, _ = self.wait_for(lambda g: True, 30)
+        # StatReload 第一輪掃描（啟動後約 0.25 秒）才記下 mtime 基準。Linux 上
+        # spawn 快，worker 可能比那一輪先回應；這時改檔會被當成基準，永遠偵測不到
+        time.sleep(1.5)
         self.edit_app()
         new_pid, version = self.wait_for(lambda g: g[1] == 2, within)
         self.assertNotEqual(new_pid, old_pid)
         # 只重啟一次：StatReload 的 mtime 基準有清掉，不會每一輪都再偵測到同一個變更
         time.sleep(1.5)
-        self.assertEqual(self.get(), (new_pid, 2))
-        return self.output()
+        out = self.output()
+        self.assertEqual(out.count("後端已重新載入"), 1, out)
+        return out
 
     def test_reload_replaces_worker(self) -> None:
         out = self.reload_once("", stop_timeout=10, within=10)
