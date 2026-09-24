@@ -3467,6 +3467,29 @@ button.wb-aside-item[aria-pressed='true'] {
   font-weight: 650;
 }
 
+/* 桌機（置中視窗）：股數／均價／現價／已領股息排成一列四格，不是手機的四列清單 ——
+   視窗有 560px 寬，直排會留下一大片空白 */
+.modal:not(.modal--sheet) .sd-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.modal:not(.modal--sheet) .sd-facts > div {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 14px;
+}
+
+.modal:not(.modal--sheet) .sd-facts > div + div {
+  border-top: 0;
+  border-left: 1px solid var(--sep-soft);
+}
+
+.modal:not(.modal--sheet) .sd-spark {
+  height: 56px;
+}
+
 .sd-lots h4 {
   margin: 0 0 4px;
   font-size: 10.5px;

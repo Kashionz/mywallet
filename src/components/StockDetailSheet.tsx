@@ -28,6 +28,8 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
   const brokerLabel = useBrokerLabel();
   const view = holdingViews(snap, [row])[0]!;
   const plTone = trendOf(row.unrealized);
+  // 價格紀錄還不夠、或這幾天都同一個價：畫出來只是一條平線，佔掉一大塊卻什麼也沒說
+  const showSpark = Boolean(view.spark && new Set(view.spark).size > 1);
   const dayTone = trendOf(row.dayPl);
 
   return (
@@ -73,17 +75,19 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
           </span>
         </div>
 
-        <Sparkline
-          values={view.spark}
-          width={300}
-          height={72}
-          pad={6}
-          strokeWidth={2}
-          trend={view.sparkTrend}
-          className="sd-spark"
-        />
+        {showSpark && (
+          <Sparkline
+            values={view.spark}
+            width={300}
+            height={72}
+            pad={6}
+            strokeWidth={2}
+            trend={view.sparkTrend}
+            className="sd-spark"
+          />
+        )}
 
-        <dl className="sd-list">
+        <dl className="sd-list sd-facts">
           <div>
             <dt>股數</dt>
             <dd>{row.shares.toLocaleString('zh-TW')}</dd>

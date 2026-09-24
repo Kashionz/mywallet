@@ -185,14 +185,18 @@ test.describe('桌機 1440×900', () => {
     await expect(page.getByRole('dialog', { name: '目標配置' })).toBeVisible();
   });
 
-  test('持股：8 欄、列點開批次明細、到投資分頁', async ({ page }) => {
+  test('持股：8 欄、點一列開個股明細視窗（卡片太矮，不就地展開）、到投資分頁', async ({ page }) => {
     await openView(page, 'overview/holdings', DESKTOP);
     await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '7 日 · 佔比', '市值', '未實現', '今日']);
     const row = page.locator('.ht-row', { hasText: '2330' });
     await row.click();
-    await expect(row).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('heading', { name: '批次明細' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '編輯持股' })).toHaveCount(0);
+    const detail = page.getByRole('dialog', { name: '2330 台積電' });
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText('批次明細');
+    await expect(page.locator('.ht-detail')).toHaveCount(0);
+    await detail.getByRole('button', { name: '關閉' }).click();
+    await expect(detail).toHaveCount(0);
+    await expect(row).toBeFocused();
     await expectNoPageScroll(page);
     await page.getByRole('button', { name: '到投資分頁 →' }).click();
     await expect(page.getByRole('navigation', { name: '投資分頁' }).locator('[aria-current="page"]')).toContainText('持股');
