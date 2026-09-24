@@ -152,7 +152,7 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     const values = Array.from(fees.querySelectorAll('.st-fee-value')).map((v) => v.textContent);
     expect(values).toEqual(['2.8 折', '20', '0.30%ETF 0.10%']);
     expect(within(fees).queryByRole('textbox')).toBeNull();
-    expect(screen.getByText(/config\.ini 的 \[fees\]/)).toBeInTheDocument();
+    expect(screen.queryByText(/config\.ini/)).not.toBeInTheDocument();
   });
 
   it('瀏覽器版（不能直接連券商）：沒有行情與帳務、雲端同步，也不去問 /api/status；密度、費率、匯出還在', () => {

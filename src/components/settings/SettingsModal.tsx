@@ -480,7 +480,6 @@ export default function SettingsModal({
                 </span>
               </div>
             </div>
-            <p className="st-note">費率由本機 config.ini 的 [fees] 段設定，這裡只顯示。</p>
           </>
         )}
       </Section>

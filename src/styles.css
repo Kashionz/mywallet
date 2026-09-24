@@ -73,13 +73,9 @@
   --fill-2: rgba(60, 60, 67, 0.06);
   --fill-3: rgba(60, 60, 67, 0.07);
 
-  --shadow-card: 0 8px 26px rgba(35, 45, 90, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.78);
-  --shadow-m-card: 0 4px 16px rgba(35, 45, 90, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.78);
   --shadow-modal: 0 30px 80px rgba(35, 45, 90, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --shadow-sheet: 0 -14px 50px rgba(35, 45, 90, 0.24);
   --shadow-seg: 0 1px 2px rgba(35, 45, 90, 0.08);
-  /* 主色光暈跟著主題走（設計稿寫死靛藍 rgba(94,129,244,…)，換主題會露餡） */
-  --shadow-accent: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent);
 
   --r-card: 16px;
   --r-m-card: 18px;
@@ -177,7 +173,7 @@ button {
   -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--hairline);
   border-radius: var(--r-lg);
-  box-shadow: var(--shadow), var(--shadow-inset);
+  box-shadow: var(--shadow-inset);
 }
 
 /* ---------- 品牌標記（窄軌頂端；尺寸在 .wb-rail .brand-logo 覆寫） ---------- */
@@ -200,13 +196,24 @@ button {
   color: var(--ink);
   font-size: 12.5px;
   font-weight: 550;
-  transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
-  box-shadow: 0 1px 2px rgba(35, 45, 90, 0.07);
+  transition: transform 0.12s ease, background 0.15s ease;
 }
 
 .btn:hover {
   background: #fff;
-  box-shadow: 0 3px 10px rgba(35, 45, 90, 0.12);
+}
+
+/* 帶 ＋ 的次要鈕（分類管理的「新增」）：.btn 本身不是 flex，圖示要自己排 */
+.btn.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn.with-icon svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 
 .btn:active {
@@ -874,16 +881,13 @@ select:focus {
   flex: none;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent);
   animation: ai-pulse 1.35s ease-out infinite;
 }
 
+/* 進行中：圓點本身明暗呼吸，不向外擴散光圈 */
 @keyframes ai-pulse {
-  70% {
-    box-shadow: 0 0 0 9px transparent;
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
+  50% {
+    opacity: 0.35;
   }
 }
 
@@ -1277,9 +1281,7 @@ select:focus {
 .rail-btn[aria-current='page'] {
   background: var(--accent);
   color: #fff;
-  box-shadow:
-    0 5px 14px color-mix(in srgb, var(--accent) 34%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .rail-btn:focus-visible {
@@ -1457,7 +1459,6 @@ select:focus {
   background: rgba(255, 255, 255, 0.8);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(35, 45, 90, 0.06);
 }
 
 .wb-sub[aria-current='page']::before {
@@ -1552,7 +1553,6 @@ button.wb-aside-item:hover {
 
 button.wb-aside-item[aria-pressed='true'] {
   background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 3px 12px rgba(35, 45, 90, 0.1);
 }
 
 .wb-aside-item.warn {
@@ -1948,9 +1948,7 @@ button.wb-aside-item[aria-pressed='true'] {
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
-  box-shadow:
-    0 8px 22px color-mix(in srgb, var(--accent) 40%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .m-fab svg {
@@ -2097,7 +2095,6 @@ button.wb-aside-item[aria-pressed='true'] {
   background: var(--accent);
   color: #fff;
   font-weight: 600;
-  box-shadow: var(--shadow-accent);
 }
 
 .pill.primary:hover {
@@ -2178,7 +2175,7 @@ button.wb-aside-item[aria-pressed='true'] {
   border: 1px solid var(--stroke);
   border-radius: var(--r-card);
   background: var(--glass-card);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-inset);
 }
 
 .wb-card-head {
@@ -2822,7 +2819,7 @@ button.wb-aside-item[aria-pressed='true'] {
   padding: 2px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 2px 8px rgba(35, 45, 90, 0.12);
+  box-shadow: 0 0 0 1px var(--stroke);
   opacity: 0;
   transition: opacity 0.12s ease;
 }
@@ -2853,7 +2850,7 @@ button.wb-aside-item[aria-pressed='true'] {
   border: 1px solid var(--stroke);
   border-radius: var(--r-m-card);
   background: var(--glass-card);
-  box-shadow: var(--shadow-m-card);
+  box-shadow: var(--shadow-inset);
 }
 
 .m-card-title {
@@ -2966,7 +2963,7 @@ button.wb-aside-item[aria-pressed='true'] {
   width: 103px;
   border-right: 1px solid var(--stroke);
   background: rgba(255, 255, 255, 0.9);
-  box-shadow: 3px 0 8px rgba(35, 45, 90, 0.05);
+  box-shadow: 1px 0 0 var(--sep-soft);
 }
 
 /*
@@ -3098,7 +3095,6 @@ button.wb-aside-item[aria-pressed='true'] {
 
 .m-acct[aria-pressed='true'] {
   background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 3px 12px rgba(35, 45, 90, 0.1);
 }
 
 .m-acct-ind {
@@ -3558,7 +3554,6 @@ button.wb-aside-item[aria-pressed='true'] {
   height: 19px;
   border-radius: 999px;
   background: rgba(60, 60, 67, 0.18);
-  box-shadow: inset 0 1px 2px rgba(35, 45, 90, 0.12);
   transition: background-color 0.15s ease;
 }
 
@@ -3574,7 +3569,7 @@ button.wb-aside-item[aria-pressed='true'] {
   height: 15px;
   border-radius: 999px;
   background: #fff;
-  box-shadow: 0 1px 3px rgba(35, 45, 90, 0.2);
+  box-shadow: 0 0 0 0.5px rgba(35, 45, 90, 0.18);
   /* 位置用 transform 動（合成層就能做完），不動 left —— left 每一格都要重排版面 */
   transition: transform 0.15s ease;
 }
@@ -3701,7 +3696,6 @@ button.wb-aside-item[aria-pressed='true'] {
   height: 13px;
   border-radius: 4px;
   background: var(--fill-3);
-  box-shadow: inset 0 1px 2px rgba(35, 45, 90, 0.08);
 }
 
 .tg-row .fill {
@@ -4003,7 +3997,6 @@ button.wb-aside-item[aria-pressed='true'] {
   overflow: hidden;
   border-radius: 4px;
   background: var(--fill-2);
-  box-shadow: inset 0 1px 3px rgba(35, 45, 90, 0.12);
 }
 
 .ov-struct.lg {
@@ -4220,6 +4213,13 @@ button.wb-aside-item[aria-pressed='true'] {
   stroke-width: 2.2;
 }
 
+/* 線下面積：平塗一層淡主題色，不做由上往下淡出的漸層 */
+.ov-plot .area {
+  fill: var(--accent);
+  fill-opacity: 0.1;
+  stroke: none;
+}
+
 .ov-plot .cost {
   fill: none;
   stroke: var(--ink-4);
@@ -4255,7 +4255,6 @@ button.wb-aside-item[aria-pressed='true'] {
   border: 2px solid #fff;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 1px 4px rgba(35, 45, 90, 0.25);
   pointer-events: none;
 }
 
@@ -5080,7 +5079,7 @@ button.ov-trow:hover {
   padding: 2px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 2px 8px rgba(35, 45, 90, 0.12);
+  box-shadow: 0 0 0 1px var(--stroke);
   opacity: 0;
   cursor: default;
   transition: opacity 0.12s ease;
@@ -5832,7 +5831,7 @@ button.ov-trow:hover {
   padding: 2px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 2px 8px rgba(35, 45, 90, 0.12);
+  box-shadow: 0 0 0 1px var(--stroke);
   opacity: 0;
   transition: opacity 0.12s ease;
 }
@@ -5862,7 +5861,6 @@ button.ov-trow:hover {
   border: 1px solid var(--stroke);
   border-radius: var(--r-card);
   background: var(--glass-card);
-  box-shadow: 0 4px 16px rgba(35, 45, 90, 0.06);
 }
 
 .lb-msum {
@@ -6284,7 +6282,7 @@ button.lb-mrow[aria-expanded='true'] {
   padding: 2px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 2px 8px rgba(35, 45, 90, 0.12);
+  box-shadow: 0 0 0 1px var(--stroke);
   opacity: 0;
   transition: opacity 0.12s ease;
 }
@@ -7178,7 +7176,6 @@ button.lb-mrow[aria-expanded='true'] {
   background: var(--accent);
   color: #fff;
   font-weight: 650;
-  box-shadow: var(--shadow-accent);
 }
 
 .modal-actions .btn.primary:hover {
@@ -7189,7 +7186,6 @@ button.lb-mrow[aria-expanded='true'] {
 /* 確認框的危險動作：--danger 底（不用 --up：綠漲紅跌時 --up 是綠的） */
 .modal-actions .btn.primary.danger-fill {
   background: var(--danger);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--danger) 28%, transparent);
 }
 
 .modal-actions .btn.primary.danger-fill:hover {
@@ -8621,7 +8617,6 @@ button.lb-mrow[aria-expanded='true'] {
   background: var(--accent);
   color: #fff;
   font-weight: 650;
-  box-shadow: var(--shadow-accent);
 }
 
 .st-modal--export .data-export-actions .btn.primary:hover:not(:disabled) {
