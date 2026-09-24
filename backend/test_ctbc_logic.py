@@ -151,5 +151,16 @@ class CardApplyTest(unittest.TestCase):
         self.assertEqual(data["liabilities"][0]["balance"], 5000.0)
 
 
+class CardBoundElsewhereTest(unittest.TestCase):
+    def test_card_bound_to_another_bank_is_not_a_candidate_nor_bindable(self) -> None:
+        plan = cl.build_card_plan("esun", [{**CARD, "key": "esun:card:TWD"}], LIAS, {}, bound_elsewhere={"lia-a"})
+        self.assertNotIn("lia-a", {c["id"] for c in plan["candidates"]["esun:card:TWD"]})
+        with self.assertRaisesRegex(ValueError, "已綁定到其他來源"):
+            cl.apply_card_plan_to_data(
+                {"liabilities": copy.deepcopy(LIAS)}, "esun", [{**CARD, "key": "esun:card:TWD"}], ["esun:card:TWD"], {},
+                binds={"esun:card:TWD": "lia-a"}, bound_elsewhere={"lia-a"},
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

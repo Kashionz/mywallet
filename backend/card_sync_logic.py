@@ -46,8 +46,9 @@ def build_card_plan(
     links: dict[str, dict[str, Any]],
     *,
     ignored: set[str] | frozenset[str] = frozenset(),
+    bound_elsewhere: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """`links`：這個來源的 `liabilityId → link`。只讀。"""
+    """`links`：這個來源的 `liabilityId → link`；`bound_elsewhere`：已綁到其他來源的負債 id。只讀。"""
     by_id = {str(l.get("id")): l for l in liabilities}
     key_to_lia = {str(ln["key"]): lid for lid, ln in links.items() if ln.get("key")}
     items: list[dict[str, Any]] = []
@@ -137,7 +138,7 @@ def build_card_plan(
     counts: dict[str, int] = {}
     for it in items:
         counts[it["action"]] = counts.get(it["action"], 0) + 1
-    bound = set(links.keys())
+    bound = set(links.keys()) | set(bound_elsewhere)
     candidates = {
         it["key"]: [
             {"id": str(l.get("id")), "institution": l.get("institution"), "amount": _num(l.get("balance"))}
@@ -168,6 +169,7 @@ def apply_card_plan_to_data(
     *,
     binds: dict[str, str] | None = None,
     creates: dict[str, dict[str, Any]] | None = None,
+    bound_elsewhere: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """把本期應繳寫進 `data['liabilities']`（就地）。任何說不通的組合 raise ValueError。"""
     binds = binds or {}
@@ -184,6 +186,8 @@ def apply_card_plan_to_data(
             raise ValueError(f"{key} 已綁定到另一筆負債")
         if lid in bound and key_to_lia.get(key) != lid:
             raise ValueError("同一筆負債不能綁到兩張卡")
+        if lid in bound_elsewhere:
+            raise ValueError("這筆負債已綁定到其他來源，請改選別筆或新增一筆")
         if lid not in by_id:
             raise ValueError("要綁定的負債不存在")
         if str(by_id[lid].get("kind") or "loan") != "card":
