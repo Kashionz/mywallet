@@ -370,9 +370,17 @@ describe('彈出視窗', () => {
   it('再平衡試算：套用建議後落在範圍內', () => {
     render(<InvestSheet {...sheetProps({ kind: 'rebalanceSim' })} />);
     const dlg = screen.getByRole('dialog');
-    expect(dlg).toHaveTextContent('目前偏離目標 3.6 個百分點。');
-    fireEvent.click(within(dlg).getByRole('button', { name: /套用減碼/ }));
-    expect(dlg).toHaveTextContent('搬完之後落在目標 70% 的容許範圍內。');
+    expect(dlg).toHaveTextContent('目前偏離最大的是台股 +3.6pp。');
+    fireEvent.click(within(dlg).getByRole('button', { name: '套用建議' }));
+    expect(within(dlg).getByLabelText('台股買賣金額')).toHaveValue('−68,680');
+    expect(dlg.querySelector('.iv-sim-cash')).toHaveTextContent('+68,680');
+    expect(dlg).toHaveTextContent('調整之後各類都落在目標 ±2pp 以內。');
+    // 結果表：每一類一列，調整過的附原值
+    const rows = within(within(dlg).getByRole('table', { name: '試算結果' })).getAllByRole('row');
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent('原 1,395,600');
+    fireEvent.click(within(dlg).getByRole('button', { name: '清除' }));
+    expect(dlg).toHaveTextContent('目前偏離最大的是台股 +3.6pp。');
   });
 
   it('累計統計：累計與各年度', () => {

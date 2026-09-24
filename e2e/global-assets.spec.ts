@@ -220,6 +220,29 @@ test.describe('桌機', () => {
   });
 });
 
+test.describe('再平衡試算', () => {
+  for (const [name, size] of [['桌機', DESKTOP], ['手機', MOBILE]] as const) {
+    test(`${name}：每個股票類別一個金額欄，套用建議後各類都回到目標、現金補差額`, async ({ page }) => {
+      await openView(page, 'invest/targets', size);
+      await page.getByRole('button', { name: '更多動作' }).click();
+      await page.getByRole('menuitem', { name: '再平衡試算' }).click();
+      const dlg = page.getByRole('dialog', { name: '再平衡試算' });
+      for (const label of ['台股買賣金額', '美股買賣金額', '加密貨幣買賣金額']) await expect(dlg.getByLabel(label)).toBeVisible();
+      await expect(dlg).toContainText('目前偏離最大的是加密貨幣');
+      await dlg.getByRole('button', { name: '套用建議' }).click();
+      await expect(dlg.getByLabel('加密貨幣買賣金額')).toHaveValue(/^−/);
+      await expect(dlg).toContainText('調整之後各類都落在目標');
+      const rows = dlg.getByRole('table', { name: '試算結果' }).getByRole('row');
+      await expect(rows).toHaveCount(5);
+      await shoot(page, `global-sim-${size === DESKTOP ? 'desktop' : 'mobile'}`);
+      // 只買美股、不賣別的：現金不夠 → 講出來
+      await dlg.getByRole('button', { name: '清除' }).click();
+      await dlg.getByLabel('美股買賣金額').fill('5,000,000');
+      await expect(dlg.locator('.iv-sim-notice')).toHaveText('現金不夠付這麼多買進。');
+    });
+  }
+});
+
 test.describe('手機', () => {
   test('投資 › 目標：四條目標條', async ({ page }) => {
     await openView(page, 'invest/targets', MOBILE);

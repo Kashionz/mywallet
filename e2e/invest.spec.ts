@@ -206,9 +206,9 @@ test.describe('桌機 投資 › 目標配置', () => {
     await page.getByRole('button', { name: '更多動作' }).click();
     await page.getByRole('menuitem', { name: '再平衡試算' }).click();
     const sim = page.getByRole('dialog', { name: '再平衡試算' });
-    await expect(sim).toContainText('目前偏離目標 3.6 個百分點');
-    await sim.getByRole('button', { name: /套用減碼/ }).click();
-    await expect(sim).toContainText('落在目標 70% 的容許範圍內');
+    await expect(sim).toContainText('目前偏離最大的是台股 +3.6pp');
+    await sim.getByRole('button', { name: '套用建議' }).click();
+    await expect(sim).toContainText('調整之後各類都落在目標');
     await shoot(page, 'desktop-targets-sim');
   });
 

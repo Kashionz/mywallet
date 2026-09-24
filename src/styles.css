@@ -5657,6 +5657,116 @@ button.ov-trow:hover {
   margin: 0;
 }
 
+/* ---------- 再平衡試算：各類一個金額欄，現金補差額，結果表 ---------- */
+
+.iv-sim-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 24px;
+  margin-bottom: -4px;
+}
+
+.iv-sim-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 現金那一格不能輸入，只講它被補了多少 */
+.iv-sim-cash {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.iv-sim-cash b {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+
+.iv-sim-table {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.iv-sim-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px 76px 76px;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--row-line);
+  font-size: 12.5px;
+}
+
+.iv-sim-row.head {
+  padding-top: 0;
+  border-bottom-color: var(--sep);
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.iv-sim-row .r {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.iv-sim-row .k {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 手機：類別名稱（加密貨幣）要一行放得下，數字欄收窄 */
+@media (max-width: 720px) {
+  .iv-sim-row {
+    grid-template-columns: minmax(76px, 1fr) 92px 58px 46px;
+    gap: 8px;
+  }
+}
+
+.iv-sim-row .sw {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.iv-sim-row .was {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.iv-sim-row .t .st {
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+/* 範圍內用狀態綠（不是漲跌色），超出用 --warn */
+.iv-sim-row.ok .t .st {
+  color: var(--ok-ink);
+}
+
+.iv-sim-row.off .t .st {
+  color: var(--warn);
+}
+
 /* ===== stage2:liabilities ===== */
 /* ==========================================================================
    資金 › 負債／還款紀錄（桌機各一頁一張卡；手機：負債卡 ＋ 還款紀錄卡在同一頁）

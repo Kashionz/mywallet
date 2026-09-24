@@ -16,6 +16,7 @@ import {
   type DividendRow,
 } from '../../../selectors/dividends';
 import { isoYear } from '../../../selectors/dates';
+import { TARGET_COLORS, TARGET_LABELS, ppText, targetPctText } from '../../../selectors/rebalance';
 import { sellTotals, trendOf } from '../../../selectors/holdings';
 import {
   signedAmount,
@@ -27,6 +28,7 @@ import {
   type Fact,
 } from '../../../selectors/trades';
 import type {
+  AssetCategory,
   DividendRewardsResponse,
   DividendsResponse,
   Snapshot,
@@ -37,7 +39,7 @@ import { askVia } from '../../pageActions';
 import type { Pending } from '../../types';
 import { deleteDividend, deleteTrade, discardReward } from '../actions';
 import { FactList } from './Facts';
-import { parseAmount, simMessage, simulate, suggestedMove } from './rebalanceSim';
+import { movableKeys, parseAmount, simMessage, simulate, suggestedMoves, type Moves } from './rebalanceSim';
 import type { InvestSheetModal } from './sheetKinds';
 
 interface Props {
@@ -301,21 +303,23 @@ function TradeStatsSheet({ close, trades }: Props) {
 /* ---------- 再平衡試算 ---------- */
 
 function RebalanceSimSheet({ snap, close }: Props) {
-  const [raw, setRaw] = useState('');
+  const [raw, setRaw] = useState<Partial<Record<AssetCategory, string>>>({});
   if (!snap) return null;
   const r = snap.rebalance;
-  const stockValue = snap.totals.stockMarketValue;
-  const cashTwd = snap.totals.cashTwd;
-  const amount = parseAmount(raw);
-  const suggested = suggestedMove(r);
-  const sim = simulate(r, stockValue, cashTwd, amount);
+  const keys = movableKeys(r);
+  const moves: Moves = Object.fromEntries(keys.map((k) => [k, parseAmount(raw[k] ?? '')]));
+  const suggested = suggestedMoves(r);
+  const hasSuggestion = keys.some((k) => suggested[k]);
+  const sim = simulate(r, moves);
+  const spent = keys.reduce((a, k) => a + (moves[k] ?? 0), 0);
   const pct1 = (n: number) => ratioPct(n / 100);
+  const cashRow = sim.rows.find((x) => x.key === 'cash');
 
   return (
     <Modal
       title="再平衡試算"
-      description="在台股與現金之間搬一筆錢，看配置會變成什麼樣。正數買進、負數賣出；不含手續費與證交稅。"
-      maxWidth={440}
+      description="每一類輸入要買進（正數）或賣出（負數）多少，現金自動補差額，看配置會變成什麼樣。不含手續費與稅。"
+      maxWidth={480}
       className="mf-modal"
       onClose={close}
       footer={
@@ -330,59 +334,84 @@ function RebalanceSimSheet({ snap, close }: Props) {
         <div className="wb-empty">設定目標比例後，這裡可以試算要搬多少錢。</div>
       ) : (
         <div className="sd">
-          <Field
-            label="要買進或賣出的金額"
-            aside={
-              raw ? (
-                <button type="button" className="fm-link" onClick={() => setRaw('')}>
-                  清除
-                </button>
-              ) : undefined
-            }
-          >
-            <UnitAmount unit="TWD" inputMode="numeric" value={raw} onChange={setRaw} className="mf-sim-amount" />
-          </Field>
-          {suggested !== 0 && (
-            <div className="rec-sheets mf-sim-quick">
-              {/* 帶進去的字跟鈕上的字一字不差（`suggestedMove` 已四捨五入成整數，
-                  `parseAmount` 吃得下千分位與 U+2212） */}
-              <button type="button" className="fm-mini" onClick={() => setRaw(signed(suggested))}>
-                {suggested > 0 ? '套用加碼' : '套用減碼'} {signed(suggested)}
+          <div className="iv-sim-actions">
+            {hasSuggestion && (
+              // 帶進去的字就是建議的整數金額（`parseAmount` 吃得下千分位與 U+2212）
+              <button
+                type="button"
+                className="fm-mini"
+                onClick={() => setRaw(Object.fromEntries(keys.map((k) => [k, suggested[k] ? signed(suggested[k]) : ''])))}
+              >
+                套用建議
               </button>
+            )}
+            {sim.moved && (
+              <button type="button" className="fm-link" onClick={() => setRaw({})}>
+                清除
+              </button>
+            )}
+          </div>
+
+          <div className="iv-sim-inputs">
+            {keys.map((k) => (
+              <Field key={k} label={`${TARGET_LABELS[k]}買賣金額`}>
+                <UnitAmount
+                  unit="TWD"
+                  inputMode="numeric"
+                  value={raw[k] ?? ''}
+                  placeholder={suggested[k] ? `建議 ${signed(suggested[k])}` : '0'}
+                  onChange={(v) => setRaw((cur) => ({ ...cur, [k]: v }))}
+                  className="mf-sim-amount"
+                />
+              </Field>
+            ))}
+          </div>
+          {cashRow && (
+            <div className="iv-sim-cash num">
+              <span>現金（補差額）</span>
+              <b>{spent === 0 ? '0' : signed(-spent)}</b>
             </div>
           )}
 
-          {sim.invalid ? (
-            <div className="wb-inline-notice err iv-sim-notice">
-              {sim.invalid === 'cash' ? '現金不夠買這麼多。' : '持股不夠賣這麼多。'}
+          <div className="iv-sim-table" role="table" aria-label="試算結果">
+            <div className="iv-sim-row head" role="row">
+              <span role="columnheader">類別</span>
+              <span role="columnheader" className="r">
+                金額
+              </span>
+              <span role="columnheader" className="r">
+                比重
+              </span>
+              <span role="columnheader" className="r">
+                目標
+              </span>
             </div>
-          ) : (
-            <>
-              <dl className="sd-list iv-factlist">
-                <div>
-                  <dt>台股</dt>
-                  <dd className="num">
-                    {money(stockValue)} → {money(sim.stock)}{' '}
-                    <span className="iv-muted">
-                      {pct1(sim.stockPctNow)} → {pct1(sim.stockPct)}
-                    </span>
-                  </dd>
+            {sim.rows.map((row) => {
+              const changed = Math.abs(row.after - row.now) >= 0.5;
+              return (
+                <div key={row.key} className={`iv-sim-row${row.within ? ' ok' : ' off'}`} role="row">
+                  <span role="cell" className="k">
+                    <i className="sw" style={{ background: TARGET_COLORS[row.key] }} aria-hidden="true" />
+                    {row.label}
+                  </span>
+                  <span role="cell" className="r">
+                    {money(row.after)}
+                    {changed && <span className="was">原 {money(row.now)}</span>}
+                  </span>
+                  <span role="cell" className="r">
+                    {pct1(row.pctAfter)}
+                    {changed && <span className="was">原 {pct1(row.pctNow)}</span>}
+                  </span>
+                  <span role="cell" className="r t" title={row.within ? '在容許範圍內' : `離目標 ${ppText(row.gap)}`}>
+                    {targetPctText(row.targetPct)}
+                    <span className="st">{row.within ? '✓' : ppText(row.gap)}</span>
+                  </span>
                 </div>
-                <div>
-                  <dt>現金</dt>
-                  <dd className="num">
-                    {money(cashTwd)} → {money(sim.cash)}{' '}
-                    <span className="iv-muted">
-                      {pct1(sim.cashPctNow)} → {pct1(sim.cashPct)}
-                    </span>
-                  </dd>
-                </div>
-              </dl>
-              <div className="wb-inline-notice iv-sim-notice">
-                {simMessage(r, sim, amount)}
-              </div>
-            </>
-          )}
+              );
+            })}
+          </div>
+
+          <div className={`wb-inline-notice iv-sim-notice${sim.invalid ? ' err' : ''}`}>{simMessage(r, sim)}</div>
         </div>
       )}
     </Modal>

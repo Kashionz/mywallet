@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import TargetsSplit from '../../components/wb/TargetsSplit';
 import { holdingPrice, holdingQty, lotQty, qtyLabel } from '../../format';
 import { driftHead } from '../../pages/invest/menus';
+import { movableKeys, simMessage, simulate, suggestedMoves } from '../../pages/invest/parts/rebalanceSim';
 import type { Rebalance } from '../../types';
 import { driftKpi, structureSplit } from '../overview';
 import { cashDestination, currentLabels, goalCaption, goalText, headlineRow } from '../rebalance';
@@ -89,6 +90,32 @@ describe('結構條', () => {
       ['stock', '70.0%'],
       ['cash', '30.0%'],
     ]);
+  });
+});
+
+describe('再平衡試算：四類', () => {
+  it('每個股票類別一個金額，比重用總資產算', () => {
+    const r = four();
+    expect(movableKeys(r)).toEqual(['stock', 'usStock', 'crypto']);
+    const sim = simulate(r, {});
+    expect(sim.rows[0]!.pctNow).toBeCloseTo((1_000_000 / 2_124_000) * 100, 6);
+    expect(sim.worst!.key).toBe('usStock');
+  });
+
+  it('套用建議：各類都回到目標，現金補的差額讓總資產不變', () => {
+    const r = four();
+    const moves = suggestedMoves(r);
+    expect(moves).toEqual({ stock: -150_400, usStock: 573_200, crypto: -535_200 });
+    const sim = simulate(r, moves);
+    expect(sim.allWithin).toBe(true);
+    const cash = sim.rows.find((x) => x.key === 'cash')!;
+    expect(cash.after).toBe(100_000 + 150_400 - 573_200 + 535_200);
+    expect(sim.rows.reduce((a, x) => a + x.after, 0)).toBe(2_124_000);
+    expect(simMessage(r, sim)).toBe('調整之後各類都落在目標 ±1pp 以內。');
+  });
+
+  it('只動美股：現金不夠付就講現金', () => {
+    expect(simulate(four(), { usStock: 573_200 }).invalid).toEqual({ key: 'cash', label: '現金' });
   });
 });
 
