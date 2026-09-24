@@ -82,11 +82,17 @@ if __name__ == "__main__":
         # start-backend 模式：沒有 Tauri 發權杖，只剩來源檢查
         print(f"[mywallet] 未設定 {local_guard.TOKEN_ENV}，不驗啟動權杖")
 
-    uvicorn.run(
-        "main:app" if reload else app,
-        host=cfg.host,
-        port=cfg.port,
-        log_level="warning",
-        reload=reload,
-        reload_dirs=[str(settings.BASE_DIR)] if reload else None,
-    )
+    if reload:
+        # 不是 uvicorn.run(reload=True)：它在 Windows 上重啟 worker 會卡死，
+        # 原因見 dev_reload.py
+        import dev_reload
+
+        dev_reload.run(
+            "main:app",
+            host=cfg.host,
+            port=cfg.port,
+            log_level="warning",
+            reload_dirs=[str(settings.BASE_DIR)],
+        )
+    else:
+        uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="warning")
