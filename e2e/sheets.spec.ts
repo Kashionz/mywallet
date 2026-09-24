@@ -145,7 +145,7 @@ const SHEETS: SheetCase[] = [
   },
   { name: '現金帳戶', view: 'funds/accounts', open: (p) => menu(p, '新增帳戶') },
   { name: '換匯／轉帳', view: 'funds/accounts', open: (p) => menu(p, '換匯／轉帳') },
-  { name: '負債', view: 'funds/liabilities', open: (p) => menu(p, '新增負債') },
+  { name: '負債', view: 'funds/liabilities', open: (p) => menu(p, '新增債務') },
   { name: '還款', view: 'funds/liabilities', open: (p) => menu(p, '登記還款') },
   { name: '固定收入', view: 'flow/ledger', open: (p) => menu(p, '新增固定收入') },
   { name: '固定支出', view: 'flow/ledger', open: (p) => menu(p, '新增固定支出') },

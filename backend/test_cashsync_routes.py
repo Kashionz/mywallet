@@ -179,6 +179,21 @@ class ApplyLocalTest(_Base):
         self.assertEqual(portfolio.DATA_PATH.read_text(encoding="utf-8"), before)
         self.assertEqual(source_links.load()["cash"], {})
 
+    def test_row_bound_to_another_source_is_not_offered_and_bind_is_400(self) -> None:
+        # 實際踩到的：永豐已綁 cash-a，集保的候選卻列出它，選了在寫綁定時丟未處理的 ValueError
+        source_links.bind("cash-a", "sinopac", KEY, "永豐", state="active")
+        tkey = "tdcc:013:6064:TWD:17ac"
+        tdcc = [{**ACCOUNTS[0], "key": tkey, "label": "國泰世華銀行交割戶 …6064"}]
+        before = portfolio.DATA_PATH.read_text(encoding="utf-8")
+        with mock.patch.object(runtime, "cash_source_accounts", return_value=copy.deepcopy(tdcc)):
+            plan = api.cash_sync_plan("tdcc")
+            self.assertEqual({c["id"] for c in plan["candidates"][tkey]}, {"cash-b"})
+            with self.assertRaises(HTTPException) as ctx:
+                api.cash_sync_apply("tdcc", {"keys": [tkey], "binds": {tkey: "cash-a"}})
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(portfolio.DATA_PATH.read_text(encoding="utf-8"), before)
+        self.assertEqual(source_links.load()["cash"]["cash-a"]["source"], "sinopac")
+
     def test_source_failure_on_apply_is_502(self) -> None:
         with mock.patch.object(runtime, "cash_source_accounts", side_effect=runtime.CashSourceError("斷線")):
             with self.assertRaises(HTTPException) as ctx:

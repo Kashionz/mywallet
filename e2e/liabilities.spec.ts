@@ -109,7 +109,7 @@ function withPendingLoan(): ApiData {
 const liabRow = (page: Page, name: string) => page.locator('.lb-row', { hasText: name });
 
 test.describe('桌機 1440×900', () => {
-  test('hero、負債表、還款紀錄、今年已還（設計稿數字）', async ({ page }) => {
+  test('hero、負債表、今年已還；「看還款紀錄 →」到還款紀錄頁（設計稿數字）', async ({ page }) => {
     await openView(page, 'funds/liabilities', DESKTOP);
     await expect(page.locator('.wb-eyebrow')).toHaveText('資金 › 負債 · 總餘額');
     await expect(page.locator('.wb-big')).toHaveText('38,957');
@@ -137,10 +137,22 @@ test.describe('桌機 1440×900', () => {
     expect(colors).toEqual({ due: 'rgb(161, 92, 0)', kpi: 'rgb(161, 92, 0)', badge: 'rgb(161, 92, 0)' });
     expect(await page.locator('main .up, main .down').count()).toBe(0);
 
-    await expect(page.locator('.lb-rrow')).toHaveCount(5);
-    await expect(page.locator('.lb-rrow').first()).toContainText('09/10學貸−1,500台新銀行');
-    await expect(page.locator('.lb .wb-card-foot')).toHaveText('今年已還32,340');
+    // 還款紀錄拆到自己一頁：這裡只剩負債表與底部的今年已還
+    await expect(page.locator('.lb-rrow')).toHaveCount(0);
+    await expect(page.locator('.lb .wb-card-foot .v')).toHaveText('32,340');
     await shoot(page, 'liabilities-desktop');
+
+    await page.getByRole('button', { name: '看還款紀錄 →' }).click();
+    await expect(page.getByRole('navigation', { name: '資金分頁' }).locator('[aria-current="page"]')).toContainText('還款紀錄');
+    await expect(page.locator('.wb-eyebrow')).toHaveText('資金 › 還款紀錄 · 今年已還');
+    await expect(page.locator('.wb-big')).toHaveText('32,340');
+    await expect(page.locator('.wb-kpi').nth(0)).toContainText('6,500本月已還');
+    await expect(page.locator('.wb-kpi').nth(1)).toContainText('60今年利息');
+    await expect(page.locator('.lb-rrow')).toHaveCount(5);
+    await expect(page.locator('.lb-rrow').first()).toContainText('09/10學貸−1,5001,48218台新銀行');
+    await expect(page.locator('.lb .wb-card-foot')).toHaveText('共5 筆');
+    expect(await page.locator('main .up, main .down').count()).toBe(0);
+    await shoot(page, 'repayments-desktop');
   });
 
   test('版面：不捲整頁、欄寬照設計稿、數字等寬靠右', async ({ page }) => {
@@ -154,7 +166,6 @@ test.describe('桌機 1440×900', () => {
         mainScroll: main.scrollHeight - main.clientHeight,
         cardBottom: Math.round(card.bottom),
         cols: getComputedStyle(document.querySelector('.lb-row')!).gridTemplateColumns.split(' ').slice(0, 5),
-        rcols: getComputedStyle(document.querySelector('.lb-rrow')!).gridTemplateColumns.split(' ').slice(0, 3),
         balFont: bal.fontFamily,
         balAlign: bal.textAlign,
         balNums: bal.fontVariantNumeric,
@@ -164,45 +175,76 @@ test.describe('桌機 1440×900', () => {
     expect(m.mainScroll).toBeLessThanOrEqual(0);
     expect(m.cardBottom).toBeLessThanOrEqual(900);
     expect(m.cols).toEqual(['130px', '92px', '104px', '96px', '88px']);
-    expect(m.rcols).toEqual(['70px', '130px', '104px']);
     expect(m.balFont).toContain('SF Mono');
     expect(m.balAlign).toBe('right');
     expect(m.balNums).toBe('tabular-nums');
+
+    // 還款紀錄頁：一樣不捲整頁；日期固定 70px、負債欄隨卡片寬度伸縮、金額固定 104px
+    await openView(page, 'funds/repayments', DESKTOP);
+    const r = await page.evaluate(() => {
+      const main = document.querySelector('.wb-main')!;
+      const row = document.querySelector('.lb-rrow')!;
+      return {
+        pageScroll: document.documentElement.scrollHeight - innerHeight,
+        mainScroll: main.scrollHeight - main.clientHeight,
+        rcols: getComputedStyle(row).gridTemplateColumns.split(' '),
+        rowRight: Math.round(row.getBoundingClientRect().right),
+        cardRight: Math.round(document.querySelector('.wb-card.lb')!.getBoundingClientRect().right),
+      };
+    });
+    expect(r.pageScroll).toBeLessThanOrEqual(0);
+    expect(r.mainScroll).toBeLessThanOrEqual(0);
+    expect(r.rcols).toHaveLength(7);
+    expect(r.rcols[0]).toBe('70px');
+    expect(parseFloat(r.rcols[1]!)).toBeGreaterThanOrEqual(110);
+    expect(r.rcols[2]).toBe('104px');
+    // 欄位鋪滿整張卡，不是擠在左邊
+    expect(r.cardRight - r.rowRight).toBeLessThanOrEqual(2);
   });
 
-  test('長清單：負債與還款各自在卡片裡捲，整頁不捲', async ({ page }) => {
+  test('長清單：負債頁與還款紀錄頁各自在卡片裡捲，整頁不捲', async ({ page }) => {
     const data = structuredClone(designData);
     const base = data.snapshot.liabilities[1]!;
     data.snapshot.liabilities = [
       ...data.snapshot.liabilities,
-      ...Array.from({ length: 10 }, (_, i): Liability => ({ ...base, id: `lia-x${i}`, institution: `車貸 ${i + 1}` })),
+      ...Array.from({ length: 20 }, (_, i): Liability => ({ ...base, id: `lia-x${i}`, institution: `車貸 ${i + 1}` })),
     ];
     const r0 = data.repayments!.repayments[0]!;
     data.repayments!.repayments = [
       ...data.repayments!.repayments,
       ...Array.from({ length: 40 }, (_, i) => ({ ...r0, id: `rep-x${i}`, ts: r0.ts - i - 1, date: `2026-0${1 + (i % 6)}-15` })),
     ];
+    const measure = (body: string) =>
+      page.evaluate((sel) => {
+        const el = (s: string) => document.querySelector(s)!;
+        const main = el('.wb-main');
+        return {
+          page: document.documentElement.scrollHeight - innerHeight,
+          main: main.scrollHeight - main.clientHeight,
+          scrolls: el(sel).scrollHeight > el(sel).clientHeight,
+          visible: el(sel).clientHeight,
+          foot: Math.round(el('.lb .wb-card-foot').getBoundingClientRect().bottom),
+        };
+      }, body);
+
     await openView(page, 'funds/liabilities', DESKTOP, data);
-    const m = await page.evaluate(() => {
-      const el = (sel: string) => document.querySelector(sel)!;
-      const main = el('.wb-main');
-      return {
-        page: document.documentElement.scrollHeight - innerHeight,
-        main: main.scrollHeight - main.clientHeight,
-        liab: el('.lb-body').scrollHeight > el('.lb-body').clientHeight,
-        rep: el('.lb-rbody').scrollHeight > el('.lb-rbody').clientHeight,
-        repVisible: el('.lb-rbody').clientHeight,
-        foot: Math.round(el('.lb .wb-card-foot').getBoundingClientRect().bottom),
-      };
-    });
-    expect(m.page).toBeLessThanOrEqual(0);
-    expect(m.main).toBeLessThanOrEqual(0);
-    expect(m.liab).toBe(true);
-    expect(m.rep).toBe(true);
-    // 還款紀錄至少留得下幾列，不會被負債表擠到看不見
-    expect(m.repVisible).toBeGreaterThanOrEqual(60);
-    expect(m.foot).toBeLessThanOrEqual(900);
+    const liab = await measure('.lb-body');
+    expect(liab.page).toBeLessThanOrEqual(0);
+    expect(liab.main).toBeLessThanOrEqual(0);
+    expect(liab.scrolls).toBe(true);
+    // 整張卡都給負債表（原本只有一半）
+    expect(liab.visible).toBeGreaterThanOrEqual(500);
+    expect(liab.foot).toBeLessThanOrEqual(900);
     await shoot(page, 'liabilities-desktop-long');
+
+    await openView(page, 'funds/repayments', DESKTOP, data);
+    const rep = await measure('.lb-rbody');
+    expect(rep.page).toBeLessThanOrEqual(0);
+    expect(rep.main).toBeLessThanOrEqual(0);
+    expect(rep.scrolls).toBe(true);
+    expect(rep.visible).toBeGreaterThanOrEqual(500);
+    expect(rep.foot).toBeLessThanOrEqual(900);
+    await shoot(page, 'repayments-desktop-long');
   });
 
   test('列高跟著表格密度（--rpy）', async ({ page }) => {
@@ -212,17 +254,16 @@ test.describe('桌機 1440×900', () => {
       ['compact', '9px', '5px'],
     ] as const) {
       await openView(page, 'funds/liabilities', DESKTOP, designData, {}, { 'mywallet.density': density });
-      const got = await page.evaluate(() => ({
-        liab: getComputedStyle(document.querySelector('.lb-row')!).paddingTop,
-        rep: getComputedStyle(document.querySelector('.lb-rrow')!).paddingTop,
-      }));
-      expect(got).toEqual({ liab, rep });
+      const gotLiab = await page.evaluate(() => getComputedStyle(document.querySelector('.lb-row')!).paddingTop);
       if (density !== 'standard') await shoot(page, `liabilities-desktop-${density}`);
+      await openView(page, 'funds/repayments', DESKTOP, designData, {}, { 'mywallet.density': density });
+      const gotRep = await page.evaluate(() => getComputedStyle(document.querySelector('.lb-rrow')!).paddingTop);
+      expect({ liab: gotLiab, rep: gotRep }).toEqual({ liab, rep });
     }
   });
 
-  test('登記還款：只有信用卡在提醒 → 還款視窗帶好信用卡與餘額', async ({ page }) => {
-    await openView(page, 'funds/liabilities', DESKTOP);
+  test('登記還款（還款紀錄頁）：只有信用卡在提醒 → 還款視窗帶好信用卡與餘額', async ({ page }) => {
+    await openView(page, 'funds/repayments', DESKTOP);
     await page.getByRole('button', { name: '登記還款' }).click();
     const dialog = page.getByRole('dialog', { name: '記一筆還款' });
     await expect(dialog).toBeVisible();
@@ -231,11 +272,12 @@ test.describe('桌機 1440×900', () => {
     await expect(dialog.getByText('還款後負債餘額')).toBeVisible();
   });
 
-  test('⋯ 選單：新增負債開既有的負債視窗', async ({ page }) => {
+  test('新增債務是 hero 的主鈕（沒有 ⋯、沒有登記還款）→ 開既有的負債視窗', async ({ page }) => {
     await openView(page, 'funds/liabilities', DESKTOP);
-    await page.getByRole('button', { name: '更多動作' }).click();
-    await page.getByRole('menuitem', { name: '新增負債' }).click();
-    await expect(page.getByRole('dialog', { name: '新增負債' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '登記還款' })).toHaveCount(0);
+    await expect(page.locator('.wb-hero').getByRole('button', { name: '更多動作' })).toHaveCount(0);
+    await page.getByRole('button', { name: '新增債務' }).click();
+    await expect(page.getByRole('dialog', { name: '新增債務' })).toBeVisible();
   });
 
   test('點一列展開明細；記一筆還款帶這筆、編輯開負債視窗、刪除要確認', async ({ page }) => {
@@ -270,7 +312,7 @@ test.describe('桌機 1440×900', () => {
     await expect(pay).toHaveCount(0);
 
     await detail.getByRole('button', { name: '編輯' }).click();
-    const edit = page.getByRole('dialog', { name: '編輯負債' });
+    const edit = page.getByRole('dialog', { name: '編輯債務' });
     await expect(edit).toBeVisible();
     await edit.getByRole('button', { name: '取消' }).click();
     await expect(edit).toHaveCount(0);
@@ -327,7 +369,7 @@ test.describe('桌機 1440×900', () => {
   test('還款紀錄：hover 出編輯／刪除；刪除講明不還原，確定後重載', async ({ page }) => {
     const data = structuredClone(designData);
     let deleted = '';
-    await openView(page, 'funds/liabilities', DESKTOP, data, {
+    await openView(page, 'funds/repayments', DESKTOP, data, {
       'DELETE /api/repayments/:id': async (route, request) => {
         deleted = new URL(request.url()).pathname.split('/').pop()!;
         data.repayments!.repayments = data.repayments!.repayments.filter((r) => r.id !== deleted);
@@ -356,7 +398,8 @@ test.describe('桌機 1440×900', () => {
     await confirm.getByRole('button', { name: '確定刪除' }).click();
     await expect(page.locator('.lb-rrow')).toHaveCount(4);
     await expect(page.getByText('已刪除還款紀錄（現金與負債餘額未還原）。')).toBeVisible();
-    await expect(page.locator('.lb .wb-card-foot')).toHaveText('今年已還27,340');
+    await expect(page.locator('.wb-big')).toHaveText('27,340');
+    await expect(page.locator('.lb .wb-card-foot')).toHaveText('共4 筆');
     expect(deleted).toBe(designData.repayments!.repayments.find((r) => r.date === '2026-09-05')!.id);
     // 待繳狀態拿還款紀錄算：刪完要重拉 snapshot
     expect(api.requests.filter((r) => r.startsWith('GET /api/snapshot')).length).toBeGreaterThanOrEqual(2);
@@ -380,17 +423,16 @@ test.describe('桌機 1440×900', () => {
     await page.setViewportSize(DESKTOP);
     await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/liabilities'));
     await page.goto('/');
-    await expect(page.locator('.lb-rbody')).toContainText('讀取中…');
     await expect(liabRow(page, '信用卡').locator('.cap')).toHaveText('—');
     await expect(liabRow(page, '學貸').locator('.cap')).toHaveText('—');
-    await expect(page.locator('.lb .wb-card-foot')).toHaveText('今年已還—');
+    await expect(page.locator('.lb .wb-card-foot .v')).toHaveText('—');
     // 到期與 KPI 是 snapshot 算的，不必等
     await expect(liabRow(page, '信用卡').locator('.due')).toHaveText('10/05 · 13 天');
 
     release();
     await expect(liabRow(page, '信用卡').locator('.cap')).toHaveText('本期未繳');
     await expect(liabRow(page, '學貸').locator('.cap')).toHaveText('已還 3 期 · 剩 7 期');
-    await expect(page.locator('.lb .wb-card-foot')).toHaveText('今年已還32,340');
+    await expect(page.locator('.lb .wb-card-foot .v')).toHaveText('32,340');
   });
 
   test('唯讀（雲端沒開寫入）：看得到明細，沒有任何寫入入口', async ({ page }) => {
@@ -454,10 +496,10 @@ test.describe('手機 390×844', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: '取消' }).click();
   });
 
-  test('hero ⋯：登記還款（帶信用卡）、新增負債', async ({ page }) => {
+  test('hero ⋯：登記還款（帶信用卡）、新增債務', async ({ page }) => {
     await openView(page, 'funds/liabilities', MOBILE);
     await page.getByRole('button', { name: '更多動作' }).click();
-    await expect(page.getByRole('menuitem', { name: '新增負債' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '新增債務' })).toBeVisible();
     await page.getByRole('menuitem', { name: '登記還款' }).click();
     const pay = page.getByRole('dialog', { name: '記一筆還款' });
     await expect(pickedLiability(pay)).toHaveAccessibleName('信用卡');

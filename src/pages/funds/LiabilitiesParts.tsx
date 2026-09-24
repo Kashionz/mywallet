@@ -109,7 +109,7 @@ export function liabilitiesMenu(
       onSelect: () => ctx.open({ kind: 'repayment', preset: payPreset(rows, now) }),
     });
   }
-  items.push({ key: 'add', label: '新增負債', onSelect: () => ctx.open({ kind: 'liability', row: null }) });
+  items.push({ key: 'add', label: '新增債務', onSelect: () => ctx.open({ kind: 'liability', row: null }) });
   return items;
 }
 

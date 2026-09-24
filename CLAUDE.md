@@ -79,7 +79,7 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile test_ctbc_client test_ctbc_logic test_ctbc_routes test_esun -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile test_ctbc_client test_ctbc_logic test_ctbc_routes test_esun test_export_route -v
 cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ./scripts/check-build-context.sh                 :: Docker context 體積與機密
@@ -409,7 +409,7 @@ hooks/useLedger.ts         流水帳共用的載入
 
 ### 版面
 
-桌機是三欄：58px 窄軌（四個群組、記一筆，底部是連線燈／立即更新／設定）、236px 第二層清單（群組名與總額、子分頁與筆數、隨群組變的情境側欄）、內容區。四個群組：總覽（全部／淨值走勢／持股／目標偏離／現金流／AI 健檢）、投資（持股／交易紀錄／目標配置／股息）、資金（帳戶／負債）、收支（流水／固定收支）。
+桌機是三欄：58px 窄軌（四個群組、記一筆，底部是立即更新／設定）、236px 第二層清單（群組名與總額＋隱藏總資產的眼睛、子分頁與筆數、隨群組變的情境側欄、最底下是連線燈＋行情來源）、內容區。四個群組：總覽（全部／淨值走勢／持股／目標偏離／現金流／AI 健檢）、投資（持股／交易紀錄／目標配置／股息）、資金（帳戶／負債／還款紀錄；還款紀錄只有桌機，手機在負債頁下半）、收支（流水／固定收支）。
 
 手機是 hero ＋ 子頁 segmented ＋ 底部 4 tab ＋ 中央 FAB（記一筆），子頁清單跟桌機不同（總覽是今天／結構／走勢／AI，收支多一個分類）；換斷點時 `nav.normalizeView` 對到另一份清單，但不改使用者選的位置。modal 在手機全部是底部彈出。
 

@@ -16,6 +16,7 @@ import { FactStrip } from './parts/Facts';
 import { YearStepper } from '../../components/wb/Stepper';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import type { PageProps } from '../types';
+import { PlusGlyph } from '../../navIcons';
 
 interface Props extends PageProps {
   dividends: Ledger<DividendsResponse>;
@@ -83,9 +84,7 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
             <YearStepper years={years} year={year} onChange={setYear} />
             {canEdit && (
               <button type="button" className="pill primary" onClick={() => open({ kind: 'dividendReward' })}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
-                  <path d="M12 5.5v13M5.5 12h13" />
-                </svg>
+                <PlusGlyph strokeWidth={2.1} />
                 <span>登記股利</span>
               </button>
             )}

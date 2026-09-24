@@ -204,6 +204,7 @@ export default function ModalHost({
       {modal.kind === 'cash' && (
         <CashModal
           row={modal.row}
+          focusName={modal.focus === 'name'}
           rates={snap?.fx.rates ?? { TWD: 1 }}
           onClose={close}
           onSave={async (payload) => {

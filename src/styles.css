@@ -73,13 +73,9 @@
   --fill-2: rgba(60, 60, 67, 0.06);
   --fill-3: rgba(60, 60, 67, 0.07);
 
-  --shadow-card: 0 8px 26px rgba(35, 45, 90, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.78);
-  --shadow-m-card: 0 4px 16px rgba(35, 45, 90, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.78);
   --shadow-modal: 0 30px 80px rgba(35, 45, 90, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --shadow-sheet: 0 -14px 50px rgba(35, 45, 90, 0.24);
   --shadow-seg: 0 1px 2px rgba(35, 45, 90, 0.08);
-  /* 主色光暈跟著主題走（設計稿寫死靛藍 rgba(94,129,244,…)，換主題會露餡） */
-  --shadow-accent: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent);
 
   --r-card: 16px;
   --r-m-card: 18px;
@@ -177,7 +173,7 @@ button {
   -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--hairline);
   border-radius: var(--r-lg);
-  box-shadow: var(--shadow), var(--shadow-inset);
+  box-shadow: var(--shadow-inset);
 }
 
 /* ---------- 品牌標記（窄軌頂端；尺寸在 .wb-rail .brand-logo 覆寫） ---------- */
@@ -200,13 +196,24 @@ button {
   color: var(--ink);
   font-size: 12.5px;
   font-weight: 550;
-  transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
-  box-shadow: 0 1px 2px rgba(35, 45, 90, 0.07);
+  transition: transform 0.12s ease, background 0.15s ease;
 }
 
 .btn:hover {
   background: #fff;
-  box-shadow: 0 3px 10px rgba(35, 45, 90, 0.12);
+}
+
+/* 帶 ＋ 的次要鈕（分類管理的「新增」）：.btn 本身不是 flex，圖示要自己排 */
+.btn.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn.with-icon svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 
 .btn:active {
@@ -724,6 +731,13 @@ select:focus {
 .data-export-summary, .data-export-actions { display: flex; align-items: center; gap: 10px; }
 .data-export-summary { justify-content: space-between; color: var(--ink-3); font-size: 11px; }
 .data-export-actions { justify-content: flex-end; }
+/* CSV／JSON 小切換：靠左，按鈕靠右 */
+.data-export-format { width: 148px; margin-right: auto; }
+/* 存好之後：路徑可能很長，要能斷行；「在檔案總管中顯示」靠右不換行 */
+.data-export-saved { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.data-export-path { font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
+/* 按鈕不繼承行高與字級：沒有這兩行，連結字會比左邊的文字低一截 */
+.data-export-saved .m-link { flex: none; white-space: nowrap; font-size: inherit; line-height: inherit; }
 
 @media (max-width: 720px) {
   .export-option-grid, .export-privacy-list { grid-template-columns: 1fr; }
@@ -874,16 +888,13 @@ select:focus {
   flex: none;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent);
   animation: ai-pulse 1.35s ease-out infinite;
 }
 
+/* 進行中：圓點本身明暗呼吸，不向外擴散光圈 */
 @keyframes ai-pulse {
-  70% {
-    box-shadow: 0 0 0 9px transparent;
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
+  50% {
+    opacity: 0.35;
   }
 }
 
@@ -1277,9 +1288,7 @@ select:focus {
 .rail-btn[aria-current='page'] {
   background: var(--accent);
   color: #fff;
-  box-shadow:
-    0 5px 14px color-mix(in srgb, var(--accent) 34%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .rail-btn:focus-visible {
@@ -1335,24 +1344,6 @@ select:focus {
   height: 19px;
 }
 
-/* 連線燈：正常綠、警告琥珀、離線灰。狀態色不套 --up/--down（那是漲跌） */
-.rail-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 16%, transparent);
-}
-
-.rail-dot.warn {
-  background: var(--warn);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 16%, transparent);
-}
-
-.rail-dot.off {
-  background: var(--ink-4);
-  box-shadow: 0 0 0 3px rgba(60, 60, 67, 0.1);
-}
 
 .rail-btn .alert-dot,
 .m-round-btn .alert-dot {
@@ -1408,6 +1399,9 @@ select:focus {
 }
 
 .wb-list-total {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 14px;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
@@ -1415,6 +1409,69 @@ select:focus {
   font-weight: 650;
   letter-spacing: -0.03em;
   white-space: nowrap;
+}
+
+/* 隱藏總資產：遮罩用同一套等寬字，寬度固定，切換時版面不跳 */
+.masked {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+}
+
+/* 大數字的位置：點跟數字一樣大會變成一排黑球。縮小但不動外層字級，行高不變 */
+.ov-big .masked,
+.m-big .masked,
+.wb-list-total .masked {
+  font-size: 0.5em;
+  letter-spacing: 0.12em;
+  vertical-align: middle;
+}
+
+.totals-eye {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--ink-4);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.totals-eye:hover {
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--ink-2);
+}
+
+.totals-eye[aria-pressed='true'] {
+  color: var(--ink-2);
+}
+
+.totals-eye svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 手機的圓鈕尺寸由 .m-round-btn 決定 */
+.totals-eye.m-round-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.totals-eye.m-round-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ov-hero-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .wb-subs {
@@ -1457,7 +1514,6 @@ select:focus {
   background: rgba(255, 255, 255, 0.8);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(35, 45, 90, 0.06);
 }
 
 .wb-sub[aria-current='page']::before {
@@ -1552,7 +1608,6 @@ button.wb-aside-item:hover {
 
 button.wb-aside-item[aria-pressed='true'] {
   background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 3px 12px rgba(35, 45, 90, 0.1);
 }
 
 .wb-aside-item.warn {
@@ -1639,7 +1694,29 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .wb-list-foot .src {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   color: var(--ink-3);
+}
+
+/* 連線燈：實心圓點，沒有光暈。正常綠、警告琥珀、離線灰。
+   狀態色不套 --up/--down（那是漲跌） */
+.wb-list-foot .conn-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.wb-list-foot .src.conn-warn .conn-dot {
+  background: var(--warn);
+}
+
+.wb-list-foot .src.conn-off .conn-dot {
+  background: var(--ink-4);
 }
 
 .wb-list-foot .ago {
@@ -1948,9 +2025,7 @@ button.wb-aside-item[aria-pressed='true'] {
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
-  box-shadow:
-    0 8px 22px color-mix(in srgb, var(--accent) 40%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .m-fab svg {
@@ -2097,7 +2172,6 @@ button.wb-aside-item[aria-pressed='true'] {
   background: var(--accent);
   color: #fff;
   font-weight: 600;
-  box-shadow: var(--shadow-accent);
 }
 
 .pill.primary:hover {
@@ -2178,7 +2252,7 @@ button.wb-aside-item[aria-pressed='true'] {
   border: 1px solid var(--stroke);
   border-radius: var(--r-card);
   background: var(--glass-card);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-inset);
 }
 
 .wb-card-head {
@@ -2822,7 +2896,7 @@ button.wb-aside-item[aria-pressed='true'] {
   padding: 2px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 2px 8px rgba(35, 45, 90, 0.12);
+  box-shadow: 0 0 0 1px var(--stroke);
   opacity: 0;
   transition: opacity 0.12s ease;
 }
@@ -2853,7 +2927,7 @@ button.wb-aside-item[aria-pressed='true'] {
   border: 1px solid var(--stroke);
   border-radius: var(--r-m-card);
   background: var(--glass-card);
-  box-shadow: var(--shadow-m-card);
+  box-shadow: var(--shadow-inset);
 }
 
 .m-card-title {
@@ -2966,7 +3040,7 @@ button.wb-aside-item[aria-pressed='true'] {
   width: 103px;
   border-right: 1px solid var(--stroke);
   background: rgba(255, 255, 255, 0.9);
-  box-shadow: 3px 0 8px rgba(35, 45, 90, 0.05);
+  box-shadow: 1px 0 0 var(--sep-soft);
 }
 
 /*
@@ -3098,7 +3172,6 @@ button.wb-aside-item[aria-pressed='true'] {
 
 .m-acct[aria-pressed='true'] {
   background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 3px 12px rgba(35, 45, 90, 0.1);
 }
 
 .m-acct-ind {
@@ -3394,6 +3467,29 @@ button.wb-aside-item[aria-pressed='true'] {
   font-weight: 650;
 }
 
+/* 桌機（置中視窗）：股數／均價／現價／已領股息排成一列四格，不是手機的四列清單 ——
+   視窗有 560px 寬，直排會留下一大片空白 */
+.modal:not(.modal--sheet) .sd-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.modal:not(.modal--sheet) .sd-facts > div {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 14px;
+}
+
+.modal:not(.modal--sheet) .sd-facts > div + div {
+  border-top: 0;
+  border-left: 1px solid var(--sep-soft);
+}
+
+.modal:not(.modal--sheet) .sd-spark {
+  height: 56px;
+}
+
 .sd-lots h4 {
   margin: 0 0 4px;
   font-size: 10.5px;
@@ -3558,7 +3654,6 @@ button.wb-aside-item[aria-pressed='true'] {
   height: 19px;
   border-radius: 999px;
   background: rgba(60, 60, 67, 0.18);
-  box-shadow: inset 0 1px 2px rgba(35, 45, 90, 0.12);
   transition: background-color 0.15s ease;
 }
 
@@ -3574,7 +3669,7 @@ button.wb-aside-item[aria-pressed='true'] {
   height: 15px;
   border-radius: 999px;
   background: #fff;
-  box-shadow: 0 1px 3px rgba(35, 45, 90, 0.2);
+  box-shadow: 0 0 0 0.5px rgba(35, 45, 90, 0.18);
   /* 位置用 transform 動（合成層就能做完），不動 left —— left 每一格都要重排版面 */
   transition: transform 0.15s ease;
 }
@@ -3701,7 +3796,6 @@ button.wb-aside-item[aria-pressed='true'] {
   height: 13px;
   border-radius: 4px;
   background: var(--fill-3);
-  box-shadow: inset 0 1px 2px rgba(35, 45, 90, 0.08);
 }
 
 .tg-row .fill {
@@ -4003,7 +4097,6 @@ button.wb-aside-item[aria-pressed='true'] {
   overflow: hidden;
   border-radius: 4px;
   background: var(--fill-2);
-  box-shadow: inset 0 1px 3px rgba(35, 45, 90, 0.12);
 }
 
 .ov-struct.lg {
@@ -4220,6 +4313,13 @@ button.wb-aside-item[aria-pressed='true'] {
   stroke-width: 2.2;
 }
 
+/* 線下面積：平塗一層淡主題色，不做由上往下淡出的漸層 */
+.ov-plot .area {
+  fill: var(--accent);
+  fill-opacity: 0.1;
+  stroke: none;
+}
+
 .ov-plot .cost {
   fill: none;
   stroke: var(--ink-4);
@@ -4255,7 +4355,6 @@ button.wb-aside-item[aria-pressed='true'] {
   border: 2px solid #fff;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 1px 4px rgba(35, 45, 90, 0.25);
   pointer-events: none;
 }
 
@@ -5080,7 +5179,7 @@ button.ov-trow:hover {
   padding: 2px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 2px 8px rgba(35, 45, 90, 0.12);
+  box-shadow: 0 0 0 1px var(--stroke);
   opacity: 0;
   cursor: default;
   transition: opacity 0.12s ease;
@@ -5506,7 +5605,7 @@ button.ov-trow:hover {
 
 /* ===== stage2:liabilities ===== */
 /* ==========================================================================
-   資金 › 負債（桌機一張卡：上半負債表、下半還款紀錄；手機：負債卡 ＋ 還款紀錄卡）
+   資金 › 負債／還款紀錄（桌機各一頁一張卡；手機：負債卡 ＋ 還款紀錄卡在同一頁）
    這裡的東西都不套 --up / --down：負債是中性資訊。提醒用 --warn、進度用次色。
    ========================================================================== */
 
@@ -5537,14 +5636,12 @@ button.ov-trow:hover {
 
 /* ---- 桌機：上半負債表 ---- */
 
-/* 兩段共用卡片高度：負債表照內容高、最多佔一半（多了在自己裡面捲），
-   其餘給還款紀錄 */
+/* 負債表佔滿整張卡，多了在自己裡面捲（還款紀錄已經拆到自己一頁） */
 .lb-liab {
   display: flex;
   flex-direction: column;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 96px;
-  max-height: 50%;
 }
 
 .lb-head,
@@ -5725,16 +5822,14 @@ button.ov-trow:hover {
 
 /* ---- 桌機：下半還款紀錄 ---- */
 
-.lb-rep {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 132px;
+/* 還款紀錄頁：表格佔滿整張卡，表頭上緣留一點空（原本上面有「還款紀錄」小標） */
+.lb-repcard .lb-rtable {
+  padding-top: 14px;
 }
 
-.lb-rep-title {
-  flex: none;
-  padding: 16px 16px 10px;
+/* 負債頁底部：「今年已還」旁邊的「看還款紀錄 →」 */
+.lb-foot-link {
+  margin: 0 auto 0 12px;
 }
 
 /* 表頭＋列（標題與提示在表格外面，給讀屏的 table 只含列） */
@@ -5745,10 +5840,12 @@ button.ov-trow:hover {
   min-height: 0;
 }
 
+/* 桌機欄位鋪滿整張卡（原本四欄擠在左邊 400px，右邊一大片空白）。備註放最後、最寬：
+   列尾浮出的編輯／刪除落在它上面，不會蓋到金額 */
 .lb-rhead,
 .lb-rrow {
   display: grid;
-  grid-template-columns: 70px 130px 104px minmax(0, 1fr);
+  grid-template-columns: 70px minmax(110px, 1fr) 104px 96px 80px minmax(96px, 1fr) minmax(0, 2fr);
   gap: 12px;
 }
 
@@ -5803,7 +5900,14 @@ button.ov-trow:hover {
   white-space: nowrap;
 }
 
-.lb-rrow .acc {
+/* 本金／利息：跟金額同一套等寬靠右，但是細一點、灰一點 —— 金額才是主數字 */
+.lb-rrow .amt.sub {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.lb-rrow .acc,
+.lb-rrow .note {
   overflow: hidden;
   font-family: var(--font);
   font-size: 11.5px;
@@ -5832,7 +5936,7 @@ button.ov-trow:hover {
   padding: 2px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 2px 8px rgba(35, 45, 90, 0.12);
+  box-shadow: 0 0 0 1px var(--stroke);
   opacity: 0;
   transition: opacity 0.12s ease;
 }
@@ -5862,7 +5966,6 @@ button.ov-trow:hover {
   border: 1px solid var(--stroke);
   border-radius: var(--r-card);
   background: var(--glass-card);
-  box-shadow: 0 4px 16px rgba(35, 45, 90, 0.06);
 }
 
 .lb-msum {
@@ -6284,7 +6387,7 @@ button.lb-mrow[aria-expanded='true'] {
   padding: 2px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 2px 8px rgba(35, 45, 90, 0.12);
+  box-shadow: 0 0 0 1px var(--stroke);
   opacity: 0;
   transition: opacity 0.12s ease;
 }
@@ -7178,7 +7281,6 @@ button.lb-mrow[aria-expanded='true'] {
   background: var(--accent);
   color: #fff;
   font-weight: 650;
-  box-shadow: var(--shadow-accent);
 }
 
 .modal-actions .btn.primary:hover {
@@ -7189,7 +7291,6 @@ button.lb-mrow[aria-expanded='true'] {
 /* 確認框的危險動作：--danger 底（不用 --up：綠漲紅跌時 --up 是綠的） */
 .modal-actions .btn.primary.danger-fill {
   background: var(--danger);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--danger) 28%, transparent);
 }
 
 .modal-actions .btn.primary.danger-fill:hover {
@@ -7874,7 +7975,8 @@ button.lb-mrow[aria-expanded='true'] {
   align-items: center;
   gap: 10px;
   min-width: 0;
-  padding: 8px 11px;
+  /* 上下留白放在輸入框裡（見 .rec-stock-code），外框只留左右 */
+  padding: 0 11px;
   border: 1px solid var(--total-line);
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.9);
@@ -7896,7 +7998,8 @@ button.lb-mrow[aria-expanded='true'] {
   min-width: 0;
   max-width: 60%;
   height: auto;
-  padding: 0;
+  /* 輸入框本身要有上下空間：只有一行字高（17px）時，游標會被裁成中間一小截 */
+  padding: 8px 0;
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -7913,6 +8016,7 @@ button.lb-mrow[aria-expanded='true'] {
   color: var(--ink-4);
   font-weight: 400;
 }
+
 
 .rec-stock-name {
   min-width: 0;
@@ -8384,7 +8488,7 @@ button.lb-mrow[aria-expanded='true'] {
   margin-left: -4px;
 }
 
-/* 連線燈（跟窄軌的 .rail-dot 同一組色）：已登入綠、其他灰。不套 --up/--down */
+/* 連線燈（跟第二欄底部的連線燈同一組色）：已登入綠、其他灰。不套 --up/--down */
 .st-dot {
   display: inline-block;
   flex: none;
@@ -8396,7 +8500,6 @@ button.lb-mrow[aria-expanded='true'] {
 
 .st-dot.is-live {
   background: var(--ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 16%, transparent);
 }
 
 /* 只是顯示的列：名稱不縮，值靠右、太長就換行（雲端位址、憑證路徑） */
@@ -8621,7 +8724,6 @@ button.lb-mrow[aria-expanded='true'] {
   background: var(--accent);
   color: #fff;
   font-weight: 650;
-  box-shadow: var(--shadow-accent);
 }
 
 .st-modal--export .data-export-actions .btn.primary:hover:not(:disabled) {
@@ -8781,6 +8883,29 @@ button.lb-mrow[aria-expanded='true'] {
 .mf-facts dd .num {
   font-weight: 650;
   color: var(--ink);
+}
+
+/* 套用前須知（更新現金餘額）：淺底小字條列，重點字加深 */
+.mf-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 10px 14px 10px 30px;
+  border-radius: var(--r-tile);
+  background: var(--fill-1);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+.mf-notes li::marker {
+  color: var(--ink-3);
+}
+
+.mf-notes strong {
+  font-weight: 650;
+  color: var(--ink-2);
 }
 
 /* ---------- 勾選框 ---------- */

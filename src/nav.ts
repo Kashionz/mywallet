@@ -28,6 +28,7 @@ export type SubId =
   // 資金
   | 'accounts'
   | 'liabilities'
+  | 'repayments'
   // 收支
   | 'ledger'
   | 'recurring'
@@ -70,9 +71,12 @@ export const DESKTOP_SUBS: Readonly<Record<Group, readonly SubDef[]>> = {
     { id: 'targets', label: '目標配置' },
     { id: 'dividends', label: '股息' },
   ],
+  // 還款紀錄自己一頁（桌機）：跟負債表擠在同一張卡，兩邊都只剩半張卡的高度。
+  // 手機是整頁往下捲，負債卡下面接還款卡就好，不另開
   funds: [
     { id: 'accounts', label: '帳戶' },
     { id: 'liabilities', label: '負債' },
+    { id: 'repayments', label: '還款紀錄' },
   ],
   flow: [
     { id: 'ledger', label: '流水' },
@@ -120,8 +124,14 @@ export const isGroup = (value: unknown): value is Group =>
  */
 export function normalizeView(view: View, mobile: boolean): View {
   const subs = subsFor(view.group, mobile);
-  return subs.some((s) => s.id === view.sub) ? view : { group: view.group, sub: subs[0]!.id };
+  if (subs.some((s) => s.id === view.sub)) return view;
+  // 另一份清單沒有、但有「最接近的那一頁」：還款紀錄在手機是負債頁的下半
+  const near = NEAREST[view.sub];
+  if (near && subs.some((s) => s.id === near)) return { group: view.group, sub: near };
+  return { group: view.group, sub: subs[0]!.id };
 }
+
+const NEAREST: Partial<Record<SubId, SubId>> = { repayments: 'liabilities' };
 
 export const viewKey = (view: View): string => `${view.group}/${view.sub}`;
 
@@ -178,6 +188,7 @@ const SUB_LEDGERS: Readonly<Record<string, readonly LedgerId[]>> = {
   // 帳戶的現金異動：連動現金的交易、股利、還款、換匯轉帳
   'funds/accounts': ['fx', 'trades', 'repayments', 'dividends'],
   'funds/liabilities': ['repayments'],
+  'funds/repayments': ['repayments'],
   'flow/ledger': ['expenses', 'incomes', 'recurringExpenses', 'repayments'],
   'flow/recurring': ['incomes', 'recurringExpenses'],
 };
@@ -194,7 +205,8 @@ const GROUP_LEDGERS: Readonly<Record<Group, readonly LedgerId[]>> = {
   overview: ['rewards', ...FLOW_LEDGERS],
   // 交易紀錄／股息筆數
   invest: ['trades', 'dividends', 'rewards'],
-  funds: [],
+  // 還款紀錄的筆數
+  funds: ['repayments'],
   // 本月淨流入、流水筆數、固定收支筆數、本月分類
   flow: FLOW_LEDGERS,
 };

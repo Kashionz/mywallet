@@ -81,6 +81,7 @@ function OverviewHoldings({
   holdSort,
   onHoldSort,
   goto,
+  open,
   variant,
 }: ScreenProps & { snap: Snapshot; variant: 'overview' | 'overviewFull' }) {
   const brokerLabel = useBrokerLabel();
@@ -93,6 +94,8 @@ function OverviewHoldings({
       onSort={onHoldSort}
       brokerLabel={brokerLabel}
       variant={variant}
+      // 卡片太矮，就地展開會被裁掉：改開個股明細視窗（跟手機同一個）
+      onOpenRow={(id) => open({ kind: 'stockDetail', stockId: id })}
       head={
         <div className="ov-ht-head" role="caption">
           <h2 className="wb-card-title">

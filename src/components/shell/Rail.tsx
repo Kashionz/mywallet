@@ -5,11 +5,9 @@ import { BrandMark, GearGlyph, GroupGlyph, PlusGlyph, RefreshGlyph } from '../..
 /**
  * 第一欄：58px 窄軌（最透的那一層玻璃）。
  *
- * 四個群組圖示 → 記一筆 → 最下面是連線燈、立即更新、設定。沒有文字標籤，
+ * 四個群組圖示 → 記一筆 → 最下面是立即更新、設定。沒有文字標籤，
  * 所以每顆鈕都要有 title，也是它的無障礙名稱。
  */
-
-export type ConnState = 'live' | 'warn' | 'off';
 
 interface Props {
   group: Group;
@@ -25,9 +23,6 @@ interface Props {
   onRefresh: () => void;
   /** 省略 = 沒有可改的設定 */
   onSettings?: () => void;
-  connState: ConnState;
-  /** 燈號的說明（行情來源＋券商回的訊息） */
-  connTitle: string;
   /**
    * 雲端推送連續失敗超過 30 分鐘時，在齒輪上點一個紅點。安靜重試會吸收掉
    * 短暫抖動，所以它幾乎不會亮 —— 亮起來的時候一定會被看見。
@@ -43,8 +38,6 @@ export default function Rail({
   busy,
   onRefresh,
   onSettings,
-  connState,
-  connTitle,
   alert = false,
 }: Props) {
   return (
@@ -90,7 +83,6 @@ export default function Rail({
       )}
 
       <div className="rail-foot">
-        <span className={`rail-dot ${connState}`} title={connTitle} role="img" aria-label={connTitle} />
         {/* 更新中不用 disabled：鍵盤按下去之後鈕變 disabled，焦點會掉到 body */}
         <button
           type="button"

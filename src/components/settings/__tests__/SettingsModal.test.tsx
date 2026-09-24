@@ -152,7 +152,7 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     const values = Array.from(fees.querySelectorAll('.st-fee-value')).map((v) => v.textContent);
     expect(values).toEqual(['2.8 折', '20', '0.30%ETF 0.10%']);
     expect(within(fees).queryByRole('textbox')).toBeNull();
-    expect(screen.getByText(/config\.ini 的 \[fees\]/)).toBeInTheDocument();
+    expect(screen.queryByText(/config\.ini/)).not.toBeInTheDocument();
   });
 
   it('瀏覽器版（不能直接連券商）：沒有行情與帳務、雲端同步，也不去問 /api/status；密度、費率、匯出還在', () => {
@@ -298,13 +298,17 @@ describe('設定：鑽入頁', () => {
     expect(screen.getByText(/已經連續失敗超過 30 分鐘/)).toBeInTheDocument();
   });
 
-  it('資料匯出：同一個匯出面板（複製／下載 JSON）', async () => {
+  it('資料匯出：同一個匯出面板（預設 CSV；切到 JSON 才有「複製」）', async () => {
     const user = userEvent.setup();
     // snapshot 還沒回來：面板照樣出現，只是還不能匯出（這裡的假 snapshot 不夠完整）
     renderModal({ showBrokerSettings: false, snapshot: null });
     await user.click(screen.getByRole('button', { name: /資料匯出/ }));
     expect(screen.getByRole('dialog', { name: '資料匯出' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '下載 JSON' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '匯出 CSV' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '複製 JSON' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /^JSON/ }));
+    expect(screen.getByRole('button', { name: '匯出 JSON' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '複製 JSON' })).toBeInTheDocument();
   });
 
   it('status 讀不到：紅字說出來，間隔照 snapshot 顯示且改得動', async () => {

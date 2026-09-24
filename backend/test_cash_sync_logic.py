@@ -68,6 +68,12 @@ class PlanTest(unittest.TestCase):
         self.assertIn("cash-a", {c["id"] for c in plan["candidates"][other["key"]]})
         self.assertNotIn("cash-a", {c["id"] for c in plan2["candidates"][other["key"]]})
 
+    def test_candidates_exclude_cash_bound_to_another_source(self) -> None:
+        # cash-a 已綁永豐；集保的候選不能再列它，否則選了在寫綁定時才炸
+        other = {**ACCT, "key": "tdcc:807:99999:TWD", "label": "永豐 807"}
+        plan = logic.build_cash_plan("tdcc", [other], CASH, {}, rates=RATES, bound_elsewhere={"cash-a"})
+        self.assertEqual({c["id"] for c in plan["candidates"][other["key"]]}, {"cash-b"})
+
     def test_link_missing_when_cash_deleted(self) -> None:
         plan = logic.build_cash_plan("sinopac", [ACCT], CASH[1:], LINK_A, rates=RATES)
         self.assertEqual(plan["items"][0]["action"], "link-missing")
@@ -196,6 +202,17 @@ class ApplyTest(unittest.TestCase):
         after3 = copy.deepcopy(CASH)
         after3[0]["note"] = "動到 amount 以外的欄位"
         self.assertFalse(logic.only_targets_changed(before, after3, {"cash-a"}, set()))
+
+
+class BoundElsewhereTest(unittest.TestCase):
+    def test_bind_to_cash_bound_to_another_source_is_rejected(self) -> None:
+        other = {**ACCT, "key": "tdcc:807:99999:TWD", "label": "永豐 807"}
+        data = {"cash": copy.deepcopy(CASH)}
+        with self.assertRaisesRegex(ValueError, "已綁定到其他來源"):
+            logic.apply_cash_plan_to_data(
+                data, "tdcc", [other], [other["key"]], {}, binds={other["key"]: "cash-a"}, rates=RATES, bound_elsewhere={"cash-a"}
+            )
+        self.assertEqual(data["cash"], CASH)
 
 
 if __name__ == "__main__":

@@ -89,6 +89,8 @@ os.environ["MYWALLET_API_TOKEN"] = TOKEN
 # 中信／玉山的查詢會先回 NO_SECRET_STORE、輪不到身分檢查。沙盒一律用記憶體版，
 # 各平台驗到的是同一條路徑，也不會寫進使用者的鑰匙圈。
 os.environ["MYWALLET_SECRET_STORE"] = "memory"
+# 資料匯出存檔：寫進沙盒，不碰使用者真的「下載」資料夾
+os.environ["MYWALLET_EXPORT_DIR"] = str(SANDBOX / "exports")
 
 import settings  # noqa: E402
 
@@ -369,6 +371,19 @@ try:
     check("POST /api/cash-sync/sinopac/apply 沒有 keys → 400", post("/api/cash-sync/sinopac/apply", {"keys": []}).status_code == 400)
     check("POST /api/cash-sync/links/{id}/unlink", "cash" in post("/api/cash-sync/links/cash-nope/unlink").json())
     check("GET /api/snapshot 有 cashLinks", get("/api/snapshot").json().get("cashLinks") == {})
+
+    # ── 資料匯出存檔（只落地前端給的檔案；檔名收緊） ──
+    exp = post("/api/export/save", {"fileName": "mywallet-data-export-2026-09-24.json", "contentBase64": "e30="})
+    exp_path = Path(exp.json().get("path", "")) if exp.status_code == 200 else None
+    check(
+        "POST /api/export/save 寫進沙盒",
+        exp_path is not None and exp_path.parent == SANDBOX / "exports" and exp_path.read_bytes() == b"{}",
+        exp.text[:120],
+    )
+    check(
+        "POST /api/export/save 帶路徑的檔名 → 400",
+        post("/api/export/save", {"fileName": "../x.json", "contentBase64": "e30="}).status_code == 400,
+    )
 
     # ── 集保 e 存摺（沙盒沒有裝置身分：status 要能回、connect 缺欄位 400、otp 沒有 challenge 410）──
     tdcc_st = get("/api/tdcc/status").json()
@@ -741,7 +756,7 @@ try:
     # 分類 +2、固定收入規則／每月處理 +10、固定支出規則／每月處理 +8 → 75；
     # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84；庫存對帳 +2 → 86；中信（query / card unlink / forget / status）+4 → 90。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 90", _n_ops == 90, str(_n_ops))
+    check("端點總數 91", _n_ops == 91, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

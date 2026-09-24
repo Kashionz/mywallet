@@ -67,10 +67,12 @@ def build_cash_plan(
     rates: dict[str, Any] | None = None,
     fx_source: str = "online",
     recent_ledger: set[str] | frozenset[str] = frozenset(),
+    bound_elsewhere: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """比對來源帳戶與本地現金。只讀，不改任何東西。
 
-    `links` 是**這個來源**的 `cashId → link`（呼叫端先用 source 篩過）。
+    `links` 是**這個來源**的 `cashId → link`（呼叫端先用 source 篩過）；
+    `bound_elsewhere` 是已綁到**其他來源**的 cashId —— 一列只能綁一個來源，不能當候選。
     """
     rates = rates or {}
     cash_by_id = {str(c.get("id")): c for c in cash}
@@ -185,7 +187,7 @@ def build_cash_plan(
     recommended = [it["key"] for it in items if it["action"] == "update" and not it["recentLedger"]]
     actionable = [it["key"] for it in items if it["action"] == "update"]
     # 可綁定的候選：同幣別、還沒被綁到任何來源的 cash 列
-    bound_ids = set(links.keys())
+    bound_ids = set(links.keys()) | set(bound_elsewhere)
     candidates: dict[str, list[dict[str, Any]]] = {}
     for it in items:
         if it["action"] != "unbound":
@@ -219,6 +221,7 @@ def apply_cash_plan_to_data(
     creates: dict[str, dict[str, Any]] | None = None,
     rates: dict[str, Any] | None = None,
     fx_source: str = "online",
+    bound_elsewhere: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """把來源餘額寫進 `data['cash']`（就地修改）。
 
@@ -227,6 +230,7 @@ def apply_cash_plan_to_data(
     - `creates`：`key → {"id": 事先產好的 id, "institution": 名稱, "note": …}`，
       這次要新增一列的。
     - `links`：這個來源已有的綁定 `cashId → link`。
+    - `bound_elsewhere`：已綁到其他來源的 cashId，不能再綁。
 
     任何說不通的組合一律 raise ValueError，不猜。回傳 outcome 給呼叫端寫綁定與稽核。
     """
@@ -250,6 +254,8 @@ def apply_cash_plan_to_data(
             raise ValueError(f"{key} 已綁定到另一個現金帳戶")
         if cid in bound_cash and key_to_cash.get(key) != cid:
             raise ValueError("同一個現金帳戶不能綁到兩個來源帳戶")
+        if cid in bound_elsewhere:
+            raise ValueError("這個現金帳戶已綁定到其他來源，請改選別的帳戶或新增一列")
         if cid not in cash_by_id:
             raise ValueError("要綁定的現金帳戶不存在")
         key_to_cash[key] = cid

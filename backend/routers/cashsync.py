@@ -129,6 +129,7 @@ def _plan(source: str, accounts: list[dict[str, Any]], cards: list[dict[str, Any
         rates=fxinfo.get("rates") or {},
         fx_source=str(fxinfo.get("source") or "online"),
         recent_ledger=recent_ledger_cash_ids(),
+        bound_elsewhere=source_links.bound_elsewhere(source),
     )
     plan["sourceLabel"] = runtime.CASH_SOURCE_LABELS.get(source, source)
     plan["needsCredentials"] = source in runtime.CREDENTIAL_SOURCES
@@ -138,7 +139,12 @@ def _plan(source: str, accounts: list[dict[str, Any]], cards: list[dict[str, Any
         source_links.touch_synced(same_ids)
     if source in runtime.CARD_SOURCES:
         card_plan = card_sync_logic.build_card_plan(
-            source, cards, lias, source_links.links_for(source, kind="liabilities"), ignored=ignored
+            source,
+            cards,
+            lias,
+            source_links.links_for(source, kind="liabilities"),
+            ignored=ignored,
+            bound_elsewhere=source_links.bound_elsewhere(source, kind="liabilities"),
         )
         same_lias = [it["liabilityId"] for it in card_plan["items"] if it["action"] == "same" and it.get("liabilityId")]
         if same_lias:
@@ -221,6 +227,8 @@ def cash_sync_apply(source: str, body: dict[str, Any] = Body(...)) -> dict[str, 
     source_links.reconcile({str(l.get("id")) for l in before.get("liabilities") or []}, kind="liabilities")
     links = source_links.links_for(source)
     card_links = source_links.links_for(source, kind="liabilities")
+    elsewhere = source_links.bound_elsewhere(source)
+    card_elsewhere = source_links.bound_elsewhere(source, kind="liabilities")
 
     # 雲端 replace_holdings 對空白 institution 會整批 400；先擋，錯誤才講得清楚
     if keys:
@@ -231,12 +239,16 @@ def cash_sync_apply(source: str, body: dict[str, Any] = Body(...)) -> dict[str, 
     draft = copy.deepcopy(before)
     try:
         outcome = (
-            cash_sync_logic.apply_cash_plan_to_data(draft, source, accounts, keys, links, binds=binds, creates=creates, **fx_kwargs)
+            cash_sync_logic.apply_cash_plan_to_data(
+                draft, source, accounts, keys, links, binds=binds, creates=creates, bound_elsewhere=elsewhere, **fx_kwargs
+            )
             if keys
             else {"source": source, "updated": [], "created": [], "count": 0}
         )
         card_outcome = (
-            card_sync_logic.apply_card_plan_to_data(draft, source, cards, card_keys, card_links, binds=card_binds, creates=card_creates)
+            card_sync_logic.apply_card_plan_to_data(
+                draft, source, cards, card_keys, card_links, binds=card_binds, creates=card_creates, bound_elsewhere=card_elsewhere
+            )
             if card_keys
             else {"source": source, "updated": [], "created": [], "count": 0}
         )
@@ -250,21 +262,28 @@ def cash_sync_apply(source: str, body: dict[str, Any] = Body(...)) -> dict[str, 
 
     # 新綁定先以 pending 落地，寫入成功再轉 active（當機或 502 時不會留下孤兒列）
     new_cash_links: list[str] = []
-    for key, cid in binds.items():
-        if key in keys:
-            source_links.bind(cid, source, key, str(acct_by_key[key].get("label") or key))
-            new_cash_links.append(cid)
-    for c in outcome["created"]:
-        source_links.bind(c["cashId"], source, c["key"], str(c.get("label") or c["key"]))
-        new_cash_links.append(c["cashId"])
     new_card_links: list[str] = []
-    for key, lid in card_binds.items():
-        if key in card_keys:
-            source_links.bind(lid, source, key, str(card_by_key[key].get("label") or key), kind="liabilities")
-            new_card_links.append(lid)
-    for c in card_outcome["created"]:
-        source_links.bind(c["liabilityId"], source, c["key"], str(c.get("label") or c["key"]), kind="liabilities")
-        new_card_links.append(c["liabilityId"])
+    try:
+        for key, cid in binds.items():
+            if key in keys:
+                source_links.bind(cid, source, key, str(acct_by_key[key].get("label") or key))
+                new_cash_links.append(cid)
+        for c in outcome["created"]:
+            source_links.bind(c["cashId"], source, c["key"], str(c.get("label") or c["key"]))
+            new_cash_links.append(c["cashId"])
+        for key, lid in card_binds.items():
+            if key in card_keys:
+                source_links.bind(lid, source, key, str(card_by_key[key].get("label") or key), kind="liabilities")
+                new_card_links.append(lid)
+        for c in card_outcome["created"]:
+            source_links.bind(c["liabilityId"], source, c["key"], str(c.get("label") or c["key"]), kind="liabilities")
+            new_card_links.append(c["liabilityId"])
+    except ValueError as exc:
+        # 上面的套用已擋過；這裡是綁定表自己的不變條件（一列一個來源）。寫到一半的先撤掉
+        # （原本就綁著這個來源的列不動）
+        source_links.drop([cid for cid in new_cash_links if cid not in links])
+        source_links.drop([lid for lid in new_card_links if lid not in card_links], kind="liabilities")
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if runtime.CFG.cloud_ready:
         _cloud_write_cash(body, before, draft, keys, new_cash_links)
@@ -273,9 +292,13 @@ def cash_sync_apply(source: str, body: dict[str, Any] = Body(...)) -> dict[str, 
 
         def apply(d: dict[str, Any]) -> None:
             if keys:
-                cash_sync_logic.apply_cash_plan_to_data(d, source, accounts, keys, links, binds=binds, creates=creates, **fx_kwargs)
+                cash_sync_logic.apply_cash_plan_to_data(
+                    d, source, accounts, keys, links, binds=binds, creates=creates, bound_elsewhere=elsewhere, **fx_kwargs
+                )
             if card_keys:
-                card_sync_logic.apply_card_plan_to_data(d, source, cards, card_keys, card_links, binds=card_binds, creates=card_creates)
+                card_sync_logic.apply_card_plan_to_data(
+                    d, source, cards, card_keys, card_links, binds=card_binds, creates=card_creates, bound_elsewhere=card_elsewhere
+                )
 
         portfolio.mutate(apply)
 

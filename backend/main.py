@@ -15,10 +15,12 @@
 from __future__ import annotations
 
 import sys
+import traceback
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 import jobs
 import local_guard
@@ -51,6 +53,23 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="MyWallet API", version="1.1.0", lifespan=lifespan)
+
+
+# 最先掛 → 在最裡層（CORS 之內）。沒接住的例外原本由最外層的 ServerErrorMiddleware
+# 回 500，那個回應沒有 CORS 標頭，WebView 讀不到就變成 fetch TypeError，畫面上只剩
+# 「無法連線到後端」—— 其實後端活著，只是某一行炸了。在這裡接住，前端才看得到原因。
+@app.middleware("http")
+async def unhandled_errors(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception as exc:  # noqa: BLE001
+        traceback.print_exc()
+        return JSONResponse(
+            {"detail": f"後端發生未預期的錯誤（{type(exc).__name__}: {str(exc)[:200]}）"},
+            status_code=500,
+        )
+
+
 # 後加的包在外層。門禁要在 CORS 裡面：preflight 由 CORS 回，門禁回的 403
 # 也才會帶 CORS 標頭，前端讀得到 detail。為什麼需要門禁見 local_guard.py。
 app.add_middleware(local_guard.LocalGuard)

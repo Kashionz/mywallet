@@ -83,7 +83,7 @@ export function DrillRow({
       aria-label={[name, statusText, value].filter(Boolean).join('，')}
       onClick={onClick}
     >
-      {dot && <span className={cx('st-dot', dot === 'live' && 'is-live')} aria-hidden="true" />}
+      {dot && <ConnDot live={dot === 'live'} />}
       <span className={cx('st-row-name', muted && 'is-muted')}>{name}</span>
       {statusText ? (
         <span className={cx('st-row-status', statusTone && `is-${statusTone}`)}>{statusText}</span>
@@ -92,6 +92,14 @@ export function DrillRow({
       <Chevron />
     </button>
   );
+}
+
+/**
+ * 連線燈：跟第二欄底部同一組實心圓點，已登入綠、其他灰，沒有光暈。
+ * 純裝飾，狀態文字在旁邊。
+ */
+export function ConnDot({ live }: { live: boolean }) {
+  return <span className={cx('st-dot', live && 'is-live')} aria-hidden="true" />;
 }
 
 /** 清單卡的一列，只是顯示（鑽入頁的「套件安裝狀態」「雲端位址」…） */

@@ -28,7 +28,7 @@ describe('兩層導覽定義', () => {
       'AI 健檢',
     ]);
     expect(DESKTOP_SUBS.invest.map((s) => s.label)).toEqual(['持股', '交易紀錄', '目標配置', '股息']);
-    expect(DESKTOP_SUBS.funds.map((s) => s.label)).toEqual(['帳戶', '負債']);
+    expect(DESKTOP_SUBS.funds.map((s) => s.label)).toEqual(['帳戶', '負債', '還款紀錄']);
     expect(DESKTOP_SUBS.flow.map((s) => s.label)).toEqual(['流水', '固定收支']);
   });
 
@@ -49,6 +49,11 @@ describe('normalizeView：換斷點時對到另一份清單', () => {
   it('另一份清單有同名子分頁就留著', () => {
     expect(normalizeView({ group: 'invest', sub: 'trades' }, true)).toEqual({ group: 'invest', sub: 'trades' });
     expect(normalizeView({ group: 'overview', sub: 'trend' }, true)).toEqual({ group: 'overview', sub: 'trend' });
+  });
+
+  it('還款紀錄（只有桌機）縮成手機時回到負債頁 —— 手機的還款紀錄在負債頁下半，不是帳戶', () => {
+    expect(normalizeView({ group: 'funds', sub: 'repayments' }, true)).toEqual({ group: 'funds', sub: 'liabilities' });
+    expect(normalizeView({ group: 'funds', sub: 'repayments' }, false)).toEqual({ group: 'funds', sub: 'repayments' });
   });
 
   it('沒有就回到同群組第一個，不跳到別的群組', () => {

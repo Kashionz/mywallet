@@ -526,7 +526,7 @@ test.describe('對話框與鈕', () => {
   });
 
   test('綠漲紅跌時，每一頁的刪除鈕都是 --danger（不是灰色，也不跟著 --up 變綠）', async ({ page }) => {
-    const views = ['flow/ledger', 'invest/trades', 'invest/dividends', 'funds/liabilities', 'funds/accounts'];
+    const views = ['flow/ledger', 'invest/trades', 'invest/dividends', 'funds/repayments', 'funds/accounts'];
     for (const view of views) {
       await start(page, view, DESKTOP, { init: { 'mywallet.trendPalette': 'green-up' } });
       const danger = await page.evaluate(() => {
@@ -734,7 +734,7 @@ test.describe('開機與後端掛掉', () => {
     await expect(page.locator('.wb-list-foot')).not.toContainText('載入中…');
     await expect(page.locator('.wb-main')).toContainText('等待後端連線…');
     await expect(page.locator('.wb-main')).not.toContainText('讀取中…');
-    await expect(page.locator('.rail-dot')).toHaveAttribute('aria-label', '後端未連線');
+    await expect(page.locator('.wb-list-foot .src')).toHaveClass(/conn-off/);
   });
 
   test('輪詢在寫入之前就發出、寫入之後才回來：不會把剛存的餘額蓋回舊的', async ({ page }) => {

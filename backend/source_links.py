@@ -113,6 +113,11 @@ def links_for(source: str, kind: str = "cash") -> dict[str, dict[str, Any]]:
     return {cid: ln for cid, ln in load()[kind].items() if ln.get("source") == source}
 
 
+def bound_elsewhere(source: str, kind: str = "cash") -> set[str]:
+    """已綁到**其他來源**的 rowId。一列只能綁一個來源，比對與套用都要排除它們。"""
+    return {cid for cid, ln in load()[kind].items() if ln.get("source") != source}
+
+
 def bind(
     cash_id: str,
     source: str,

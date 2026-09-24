@@ -87,6 +87,9 @@ export function accountsMenu(ctx: Ctx, account: CashRow | null): MoreItem[] {
   if (!ctx.canEdit) return [];
   return [
     { key: 'add', label: '新增帳戶', onSelect: () => ctx.open({ kind: 'cash', row: null }) },
+    ...(account
+      ? [{ key: 'rename', label: '編輯名稱與備註', onSelect: () => ctx.open({ kind: 'cash', row: account, focus: 'name' }) }]
+      : []),
     ...(canCashSync(ctx)
       ? [{ key: 'cashSync', label: '從券商／集保更新餘額', onSelect: () => ctx.open({ kind: 'cashSync' }) }]
       : []),
