@@ -356,7 +356,7 @@ Get-NetTCPConnection -LocalPort 8756 -State Listen | ForEach-Object { Stop-Proce
 佔著 8756 的後端不是這次的 App 起的，而且拿不到它的權杖（權杖檔 `backend.token` 在資料目錄，每次 spawn 後端時重寫）。用上面的指令關掉佔用者再重開 App；開發時 `npm run app:fresh` 會一起處理。
 
 **改了 Python 但行為沒變**
-`npm run app`（debug）會帶 `MYWALLET_RELOAD=1`，uvicorn 監看 `backend/*.py` 自動重啟。若用 `start-backend.bat` 手動啟動，要自己 `set MYWALLET_RELOAD=1`，否則得重啟後端才生效。前端由 Vite 熱更新，不受影響。
+`npm run app`（debug）會帶 `MYWALLET_RELOAD=1`，監看 `backend/*.py` 自動重啟；成功時終端機會印 `[mywallet] 後端已重新載入（舊 pid → 新 pid）`，沒看到這行就是沒重載，`npm run app:fresh`。改 `config.ini` 不算（不是 .py），一樣要重啟。若用 `start-backend.bat` 手動啟動，要自己 `set MYWALLET_RELOAD=1`，否則得重啟後端才生效。前端由 Vite 熱更新，不受影響。
 
 ---
 

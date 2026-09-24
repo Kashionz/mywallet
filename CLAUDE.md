@@ -79,7 +79,7 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile test_ctbc_client test_ctbc_logic test_ctbc_routes test_esun test_export_route -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile test_ctbc_client test_ctbc_logic test_ctbc_routes test_esun test_export_route test_dev_reload -v
 cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ./scripts/check-build-context.sh                 :: Docker context 體積與機密
@@ -423,6 +423,7 @@ hooks/useLedger.ts         流水帳共用的載入
 
 ```
 main.py       只建 app、掛 middleware、include router。不放任何端點
+dev_reload.py `MYWALLET_RELOAD=1` 的重載 supervisor（取代 uvicorn 在 Windows 上會卡死的 Ctrl+C 重啟）
 runtime.py    CFG / HUB / AGENT、雲端 proxy、snapshot() 組裝、券商登入
 routers/      端點：system / providers / stocks / cash / debt / ledger
 jobs.py       執行從雲端領回來的指令（券商邊界的內側）
@@ -455,7 +456,11 @@ redact.py     往外送之前遮掉身分證字號與金鑰
 
 **這個坑我犯過一次。** 改完 Python 之後用獨立腳本驗證會載入新程式碼，但**執行中的後端還是舊的**，使用者看到的行為不會變。前端有 Vite HMR，Python 沒有。
 
-現在 debug 建置會帶 `MYWALLET_RELOAD=1`，uvicorn 監看 `backend/*.py` 自動重啟。**驗證後端改動時，要打真實的 API 端點，不要只跑獨立腳本。**
+現在 debug 建置會帶 `MYWALLET_RELOAD=1`，監看 `backend/*.py` 自動重啟。**驗證後端改動時，要打真實的 API 端點，不要只跑獨立腳本。**
+
+**重載曾經是假的（2026-09-24 修掉）。** 原本用 `uvicorn.run(reload=True)`，它在 Windows 上重啟 worker 是送 `CTRL_C_EVENT` 再無逾時 `join()`。Tauri 用 `CREATE_NO_WINDOW` 起的後端是自己那個隱藏主控台的根行程，Ctrl+C 落在 supervisor 身上、worker 收不到；從 Git Bash 起的話整棵樹還繼承了「忽略 Ctrl+C」旗標。結果 log 印一次 `Reloading...` 之後就永遠卡住，舊 worker 繼續跑舊程式碼。跟 lifespan 的券商登出無關（空的 app 一樣卡）。
+
+現在 reload 模式走 `backend/dev_reload.py`：用 `multiprocessing.Event` 叫 worker 自己設 `should_exit`（正常關閉，含登出），10 秒內沒結束就 `kill()`（不是 `terminate()`：Unix 上 SIGTERM 會被 uvicorn 攔下）。成功會印 `[mywallet] 後端已重新載入（舊 pid → 新 pid）`；**改了 .py 卻沒看到這行，就是沒重載**。印出「強制結束」代表關閉卡住（多半是券商登出），「這些執行緒還在跑」會點名是哪條非 daemon 執行緒。不要改回 `uvicorn.run(reload=True)`；`test_dev_reload.py` 用 `CREATE_NO_WINDOW` 起真的行程擋著。release 建置不經過 `dev_reload.py`。
 
 ### 孤兒後端佔住 port
 
