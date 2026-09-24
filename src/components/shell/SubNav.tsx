@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { SubId } from '../../nav';
 import RelativeTime from '../RelativeTime';
+import { Masked, TotalsToggle } from '../TotalsPrivacy';
 import ContextAside, { type AsideItem } from './ContextAside';
 
 /**
@@ -59,7 +60,12 @@ export default function SubNav({
         <h2>{title}</h2>
         <span className="wb-list-meta">{meta}</span>
       </div>
-      <div className="wb-list-total">{total}</div>
+      <div className="wb-list-total">
+        <span className="v">
+          <Masked>{total}</Masked>
+        </span>
+        <TotalsToggle />
+      </div>
 
       <nav className="wb-subs" aria-label={`${title}分頁`}>
         {subs.map((s) => (

@@ -1392,6 +1392,9 @@ select:focus {
 }
 
 .wb-list-total {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 14px;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
@@ -1399,6 +1402,69 @@ select:focus {
   font-weight: 650;
   letter-spacing: -0.03em;
   white-space: nowrap;
+}
+
+/* 隱藏總資產：遮罩用同一套等寬字，寬度固定，切換時版面不跳 */
+.masked {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+}
+
+/* 大數字的位置：點跟數字一樣大會變成一排黑球。縮小但不動外層字級，行高不變 */
+.ov-big .masked,
+.m-big .masked,
+.wb-list-total .masked {
+  font-size: 0.5em;
+  letter-spacing: 0.12em;
+  vertical-align: middle;
+}
+
+.totals-eye {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--ink-4);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.totals-eye:hover {
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--ink-2);
+}
+
+.totals-eye[aria-pressed='true'] {
+  color: var(--ink-2);
+}
+
+.totals-eye svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 手機的圓鈕尺寸由 .m-round-btn 決定 */
+.totals-eye.m-round-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.totals-eye.m-round-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ov-hero-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .wb-subs {

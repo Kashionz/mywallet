@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { SubDef, SubId } from '../../nav';
 import { GearGlyph, RefreshGlyph } from '../../navIcons';
 import { toneClass } from '../../selectors/holdings';
+import { Masked, TotalsToggle } from '../TotalsPrivacy';
 import MoreMenu, { type MoreItem } from '../wb/MoreMenu';
 
 /**
@@ -52,6 +53,7 @@ export default function MobileHero({
         {/* 手機唯一的頁首：螢幕報讀器用標題跳轉時從這裡開始 */}
         <h1 className="m-eyebrow">{eyebrow}</h1>
         <span className="m-hero-actions">
+          <TotalsToggle className="m-round-btn" />
           <MoreMenu items={more} triggerClassName="m-round-btn" mobile />
           {/* 更新中不用 disabled：按下去之後鈕變 disabled，焦點會掉到 body */}
           <button
@@ -82,7 +84,9 @@ export default function MobileHero({
           )}
         </span>
       </div>
-      <div className="m-big">{big}</div>
+      <div className="m-big">
+        <Masked>{big}</Masked>
+      </div>
       {kpis.length > 0 && (
         <div className="m-kpis">
           {kpis.map((k) => (
