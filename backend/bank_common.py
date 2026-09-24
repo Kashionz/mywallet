@@ -2,7 +2,7 @@
 
 每家銀行的協定層（`*_client.py`）與解析層（`*_logic.py`）各自獨立；只有「怎麼把錯誤講給
 使用者聽」「快照放多久」「狀態檔長什麼樣」是一樣的，所以抽在這裡，讓 `runtime` 與
-`routers/cashsync.py` 用同一個介面對待中信、玉山與之後的銀行。
+`routers/cashsync.py` 用同一個介面對待玉山與之後的銀行。
 """
 
 from __future__ import annotations
@@ -15,7 +15,17 @@ from typing import Any
 SNAPSHOT_TTL = 10 * 60
 
 # 這些錯誤碼代表「要使用者先去做一件事」，不是連線壞了：回 428／ok:false，不是 502
-NEEDS_USER_SUFFIXES = ("NEEDS_QUERY", "NEEDS_IDENTITY", "NEEDS_VERIFICATION", "CONFIRM_REQUIRED", "VERIFICATION")
+NEEDS_USER_SUFFIXES = (
+    "NEEDS_QUERY",
+    "NEEDS_IDENTITY",
+    "NEEDS_VERIFICATION",
+    "CONFIRM_REQUIRED",
+    "VERIFICATION",
+    # 國泰的 OTP：選寄送方式、輸入驗證碼、驗證碼錯了再輸入一次
+    "OTP_CHANNEL",
+    "OTP_REQUIRED",
+    "OTP_INVALID",
+)
 NEEDS_USER_CODES = frozenset({"NO_CRYPTO", "NO_SECRET_STORE", "BROKEN"})
 
 

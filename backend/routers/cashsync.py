@@ -1,11 +1,11 @@
-"""現金餘額與信用卡帳單同步：從外部來源（永豐交割戶、集保、中信）更新現金帳戶與卡片負債。
+"""現金餘額與信用卡帳單同步：從外部來源（永豐交割戶、集保、玉山）更新現金帳戶與卡片負債。
 
 流程跟券商庫存同步一樣：plan（只讀比對）→ 使用者勾選 → apply（寫入）。不變條件寫在
 `cash_sync_logic.py` / `card_sync_logic.py` 開頭。
 
 三種來源三種取得方式，但比對與寫入共用同一條路：
 - sinopac／tdcc：`GET plan` 當下向來源查；apply 再查一次（payload 只搬意圖）。
-- ctbc（`CREDENTIAL_SOURCES`）：沒有可復用的 session，每次查詢都要密碼。`POST query`
+- esun（`CREDENTIAL_SOURCES`）：沒有可復用的 session，每次查詢都要密碼。`POST query`
   帶密碼登入一次，把活存與信用卡抓成後端快照（10 分鐘）；plan 與 apply 都用那份快照，
   不再登入第二次。金額仍然是後端自己查的，不信任前端。
 
@@ -96,8 +96,9 @@ def recent_ledger_cash_ids(days: int = RECENT_LEDGER_DAYS) -> set[str]:
     return out
 
 
-def _empty_plan(source: str, error: str, code: str | None) -> dict[str, Any]:
+def _empty_plan(source: str, error: str, code: str | None, extra: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
+        "errorExtra": extra or {},
         "ok": False,
         "source": source,
         "sourceLabel": runtime.CASH_SOURCE_LABELS.get(source, source),
@@ -112,7 +113,25 @@ def _empty_plan(source: str, error: str, code: str | None) -> dict[str, Any]:
     }
 
 
-def _plan(source: str, accounts: list[dict[str, Any]], cards: list[dict[str, Any]]) -> dict[str, Any]:
+def _cards(source: str) -> tuple[list[dict[str, Any]] | None, str | None]:
+    """信用卡帳單。查不到（CARDS_UNAVAILABLE）時回 (None, 原因)：活存照常比對，
+    卡片那一段換成一句說明，而不是整個同步失敗。"""
+    if source not in runtime.CARD_SOURCES:
+        return [], None
+    try:
+        return runtime.card_source_cards(source), None
+    except runtime.CashSourceError as exc:
+        if exc.code != "CARDS_UNAVAILABLE":
+            raise
+        return None, str(exc)
+
+
+def _plan(
+    source: str,
+    accounts: list[dict[str, Any]],
+    cards: list[dict[str, Any]] | None,
+    cards_error: str | None = None,
+) -> dict[str, Any]:
     data = portfolio.load()
     cash = data.get("cash") or []
     lias = data.get("liabilities") or []
@@ -137,7 +156,12 @@ def _plan(source: str, accounts: list[dict[str, Any]], cards: list[dict[str, Any
     same_ids = [it["cashId"] for it in plan["items"] if it["action"] == "same" and it.get("cashId")]
     if same_ids:
         source_links.touch_synced(same_ids)
-    if source in runtime.CARD_SOURCES:
+    if cards_error:
+        plan["cardsError"] = cards_error
+    notes = runtime.cash_source_notes(source)
+    if notes:
+        plan["notes"] = notes
+    if source in runtime.CARD_SOURCES and cards is not None:
         card_plan = card_sync_logic.build_card_plan(
             source,
             cards,
@@ -147,6 +171,10 @@ def _plan(source: str, accounts: list[dict[str, Any]], cards: list[dict[str, Any
             bound_elsewhere=source_links.bound_elsewhere(source, kind="liabilities"),
         )
         same_lias = [it["liabilityId"] for it in card_plan["items"] if it["action"] == "same" and it.get("liabilityId")]
+        # 已綁定的卡：記下銀行的本期繳款截止日（待繳提示以它為準）
+        source_links.note_due_dates(
+            {it["liabilityId"]: it["paymentDueDate"] for it in card_plan["items"] if it.get("liabilityId") and it.get("paymentDueDate")}
+        )
         if same_lias:
             source_links.touch_synced(same_lias, kind="liabilities")
         plan["cards"] = card_plan
@@ -159,17 +187,17 @@ def cash_sync_plan(source: str) -> dict[str, Any]:
     _source_or_404(source)
     try:
         accounts = runtime.cash_source_accounts(source)
-        cards = runtime.card_source_cards(source) if source in runtime.CARD_SOURCES else []
+        cards, cards_error = _cards(source)
     except runtime.CashSourceError as exc:
         return _empty_plan(source, str(exc), exc.code)
-    return _plan(source, accounts, cards)
+    return _plan(source, accounts, cards, cards_error)
 
 
 @router.post("/api/cash-sync/{source}/query")
 def cash_sync_query(source: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    """需要密碼的來源（中信）：登入一次抓回快照，再回 plan。
+    """需要密碼的來源（玉山、國泰）：登入一次抓回快照，再回 plan。
 
-    body：`{password, userId?, account?, confirm?}`。`confirm=true` 是使用者對
+    body：`{password, userId?, account?, confirm?, otpChannel?, otp?, trustDevice?}`。`confirm=true` 是使用者對
     「另一個裝置登入中／新裝置」按了確認後的重送。密碼不落地、不 log。
     需要使用者處理的情況回 200 + `ok:false` + `errorCode`（不是 4xx），前端據此分流。
     """
@@ -179,12 +207,12 @@ def cash_sync_query(source: str, body: dict[str, Any] = Body(...)) -> dict[str, 
     try:
         runtime.bank_query(source, body)
         accounts = runtime.cash_source_accounts(source)
-        cards = runtime.card_source_cards(source) if source in runtime.CARD_SOURCES else []
+        cards, cards_error = _cards(source)
     except runtime.CashSourceError as exc:
         if bank_common.needs_user(exc.code):
-            return _empty_plan(source, str(exc), exc.code)
+            return _empty_plan(source, str(exc), exc.code, exc.extra)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return _plan(source, accounts, cards)
+    return _plan(source, accounts, cards, cards_error)
 
 
 @router.post("/api/cash-sync/{source}/apply")
@@ -307,6 +335,10 @@ def cash_sync_apply(source: str, body: dict[str, Any] = Body(...)) -> dict[str, 
         {**{u["liabilityId"]: u["after"] for u in card_outcome["updated"]}, **{c["liabilityId"]: c["after"] for c in card_outcome["created"]}},
         kind="liabilities",
     )
+    due_by_key = {str(c.get("key")): c.get("paymentDueDate") for c in (cards or [])}
+    source_links.note_due_dates(
+        {r["liabilityId"]: due_by_key.get(r["key"]) for r in card_outcome["updated"] + card_outcome["created"] if due_by_key.get(r["key"])}
+    )
 
     now = time.time()
     source_links.append_log(
@@ -409,7 +441,7 @@ def cash_sync_ignore(source: str, body: dict[str, Any] = Body(...)) -> dict[str,
 
 @router.post("/api/cash-sync/{source}/forget")
 def cash_sync_forget(source: str) -> dict[str, Any]:
-    """忘記這個來源存在本機的身分（中信：身分證字號、使用者代號、deviceCode）。綁定不動。"""
+    """忘記這個來源存在本機的身分（玉山：身分證字號、網銀使用者名稱）。綁定不動。"""
     _source_or_404(source)
     if source in runtime.CREDENTIAL_SOURCES:
         return {"ok": True, **runtime.bank_connector(source).forget()}
@@ -423,3 +455,18 @@ def cash_sync_status(source: str) -> dict[str, Any]:
     if source in runtime.CREDENTIAL_SOURCES:
         return runtime.bank_connector(source).status()
     return {"configured": True}
+
+
+@router.get("/api/card-sync/transactions/{liability_id}")
+def card_sync_transactions(liability_id: str) -> dict[str, Any]:
+    """綁定銀行帳單的卡片負債：最近一次查詢存下的刷卡明細。只讀、只有本機。"""
+    return runtime.card_transactions_for(liability_id)
+
+
+@router.post("/api/card-sync/transactions/{liability_id}/import")
+def card_sync_import(liability_id: str, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    """勾選的刷卡明細 → 收支的消費紀錄。不改任何餘額。"""
+    try:
+        return runtime.import_card_transactions(liability_id, body)
+    except runtime.CashSourceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc  # 不用 409：前端把 409 一律當樂觀鎖衝突

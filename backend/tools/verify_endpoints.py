@@ -86,7 +86,7 @@ os.environ["MYWALLET_DATA_DIR"] = str(SANDBOX)
 TOKEN = secrets.token_hex(16)
 os.environ["MYWALLET_API_TOKEN"] = TOKEN
 # 機密存放只有 Windows（DPAPI）與 macOS（鑰匙圈）有實作；CI 跑在 Linux，沒有它的話
-# 中信／玉山的查詢會先回 NO_SECRET_STORE、輪不到身分檢查。沙盒一律用記憶體版，
+# 玉山的查詢會先回 NO_SECRET_STORE、輪不到身分檢查。沙盒一律用記憶體版，
 # 各平台驗到的是同一條路徑，也不會寫進使用者的鑰匙圈。
 os.environ["MYWALLET_SECRET_STORE"] = "memory"
 # 資料匯出存檔：寫進沙盒，不碰使用者真的「下載」資料夾
@@ -395,20 +395,34 @@ try:
     check("POST /api/tdcc/disconnect", post("/api/tdcc/disconnect", {}).json().get("status") == "unconfigured")
     tdcc_plan = get("/api/cash-sync/tdcc/plan").json()
     check("GET /api/cash-sync/tdcc/plan 未驗證 → errorCode", tdcc_plan.get("errorCode") == "TDCC_NEEDS_VERIFICATION")
-    # ── 中信（沒有身分、沒有快照）：plan 回 ok:false、query 缺欄位回 ok:false、apply 428 ──
-    ctbc_plan = get("/api/cash-sync/ctbc/plan").json()
-    check("GET /api/cash-sync/ctbc/plan 無快照 → CTBC_NEEDS_QUERY", ctbc_plan.get("errorCode") == "CTBC_NEEDS_QUERY" and ctbc_plan.get("needsCredentials") is True)
-    ctbc_q = post("/api/cash-sync/ctbc/query", {"password": "x"}).json()
-    check("POST /api/cash-sync/ctbc/query 缺身分 → CTBC_NEEDS_IDENTITY", ctbc_q.get("errorCode") == "CTBC_NEEDS_IDENTITY")
-    check("POST /api/cash-sync/ctbc/apply 無快照 → 428", post("/api/cash-sync/ctbc/apply", {"cardKeys": ["ctbc:card:TWD"]}).status_code == 428)
-    check("GET /api/cash-sync/ctbc/status", get("/api/cash-sync/ctbc/status").json().get("configured") is False)
+    # ── 直連銀行（玉山；沒有身分、沒有快照）：apply 428、status、forget ──
+    check("POST /api/cash-sync/esun/apply 無快照 → 428", post("/api/cash-sync/esun/apply", {"cardKeys": ["esun:card:TWD"]}).status_code == 428)
+    check("GET /api/cash-sync/esun/status 未設定", get("/api/cash-sync/esun/status").json().get("configured") is False)
     check("POST /api/card-sync/links/{id}/unlink", "liabilities" in post("/api/card-sync/links/lia-nope/unlink").json())
-    check("POST /api/cash-sync/ctbc/forget", post("/api/cash-sync/ctbc/forget").json().get("ok") is True)
+    tx = get("/api/card-sync/transactions/lia-nope").json()
+    check("GET /api/card-sync/transactions/{id} 沒綁定", tx.get("ok") is True and tx.get("linked") is False and tx.get("items") == [])
+    imp = post("/api/card-sync/transactions/lia-nope/import", {"ids": ["tx-1"]})
+    check("POST /api/card-sync/transactions/{id}/import 沒明細 → 400", imp.status_code == 400, str(imp.status_code))
+    check("POST /api/cash-sync/esun/forget", post("/api/cash-sync/esun/forget").json().get("ok") is True)
     check("GET /api/snapshot 有 liabilityLinks", get("/api/snapshot").json().get("liabilityLinks") == {})
     esun_plan = get("/api/cash-sync/esun/plan").json()
-    check("GET /api/cash-sync/esun/plan 無快照 → ESUN_NEEDS_QUERY", esun_plan.get("errorCode") == "ESUN_NEEDS_QUERY")
+    check(
+        "GET /api/cash-sync/esun/plan 第一次 → ESUN_NEEDS_IDENTITY、不說過期",
+        esun_plan.get("errorCode") == "ESUN_NEEDS_IDENTITY" and "過期" not in str(esun_plan.get("error")),
+    )
     check("POST /api/cash-sync/esun/query 缺身分 → ESUN_NEEDS_IDENTITY", post("/api/cash-sync/esun/query", {"password": "x"}).json().get("errorCode") == "ESUN_NEEDS_IDENTITY")
     check("GET /api/cash-sync/esun/status 標示 experimental", get("/api/cash-sync/esun/status").json().get("experimental") is True)
+    cathay_plan = get("/api/cash-sync/cathay/plan").json()
+    check(
+        "GET /api/cash-sync/cathay/plan 第一次 → CATHAY_NEEDS_IDENTITY、不說過期",
+        cathay_plan.get("errorCode") == "CATHAY_NEEDS_IDENTITY" and "過期" not in str(cathay_plan.get("error")) and cathay_plan.get("errorExtra") == {},
+    )
+    check("POST /api/cash-sync/cathay/query 缺身分 → CATHAY_NEEDS_IDENTITY", post("/api/cash-sync/cathay/query", {"password": "x"}).json().get("errorCode") == "CATHAY_NEEDS_IDENTITY")
+    check(
+        "POST /api/cash-sync/cathay/query 沒有等待中的驗證 → CATHAY_NEEDS_QUERY（不開瀏覽器）",
+        post("/api/cash-sync/cathay/query", {"otpChannel": "sms"}).json().get("errorCode") == "CATHAY_NEEDS_QUERY",
+    )
+    check("GET /api/cash-sync/cathay/status", get("/api/cash-sync/cathay/status").json().get("trustedDevice") is False)
     check("GET /api/tdcc/reconcile 未驗證 → 428", get("/api/tdcc/reconcile").status_code == 428)
     check("POST /api/tdcc/broker-map 缺 map → 400", post("/api/tdcc/broker-map", {}).status_code == 400)
     check("POST /api/tdcc/broker-map", post("/api/tdcc/broker-map", {"map": {"9A92": "永豐"}}).json()["map"] == {"9A92": "sinopac"})
@@ -754,9 +768,10 @@ try:
     # 檔案忘了 include，而那不會有任何測試失敗 —— 只會有一個端點安靜地 404。
     # 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 +4、消費 CRUD +4、
     # 分類 +2、固定收入規則／每月處理 +10、固定支出規則／每月處理 +8 → 75；
-    # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84；庫存對帳 +2 → 86；中信（query / card unlink / forget / status）+4 → 90。
+    # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84；庫存對帳 +2 → 86；直連銀行（query / card unlink / forget / status，當初為中信加的）+4 → 90；
+    # 資料匯出 +1 → 91；刷卡明細 +1 → 92；刷卡匯入收支 +1 → 93。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 91", _n_ops == 91, str(_n_ops))
+    check("端點總數 93", _n_ops == 93, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

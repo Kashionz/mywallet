@@ -10173,3 +10173,223 @@ input.mf-checkbox:focus-visible {
     animation: none;
   }
 }
+
+/* ===== 刷卡明細（CardTransactionsModal）=====
+   金額是錢的流向：中性墨色，不套 --up / --down。月份用細標題分段，不用邊框分區。 */
+.ctx-tools {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+/* 篩選片不撐滿、字不換行（全域 .fm-seg-opt 是等寬 flex:1，放三個帶數字的標籤會折成兩行） */
+.ctx-tools .fm-seg {
+  flex: none;
+}
+
+.ctx-tools .fm-seg-opt {
+  flex: none;
+  flex-direction: row;
+  align-items: baseline;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+.ctx-count {
+  margin-left: 4px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.fm-seg-opt.is-on .ctx-count {
+  color: var(--ink-2);
+}
+
+.ctx-tools .ctx-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.ctx-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: -4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.ctx-bar .num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.ctx-none {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.ctx-month-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--sep);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.ctx-month-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ctx-month-n {
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.ctx-month-head > .num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-list {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.ctx-row {
+  display: grid;
+  grid-template-columns: 16px 46px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: var(--rpy) 4px;
+  border-bottom: 1px solid var(--row-line);
+  font-size: 13px;
+}
+
+.ctx-row.is-on {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.ctx-pick {
+  display: flex;
+}
+
+.ctx-date {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  color: var(--ink-2);
+}
+
+.ctx-date small {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.ctx-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ctx-merchant {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ctx-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.ctx-sub:empty {
+  display: none;
+}
+
+.ctx-amt {
+  text-align: right;
+  font-weight: 650;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.ctx-row .num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-cat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.ctx-cat .fm-input {
+  width: auto;
+  min-width: 128px;
+}
+
+@media (max-width: 720px) {
+  .ctx-tools {
+    flex-direction: column;
+  }
+
+  .ctx-tools .fm-seg-opt {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+/* ===== 更新餘額：國泰的驗證碼（CashSyncModal）===== */
+.csm-otp {
+  display: flex;
+  gap: 10px;
+}
+
+.csm-otp .btn {
+  flex: 1;
+}
+
+.csm-trust {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.csm-trust input {
+  margin-top: 2px;
+}
+
+.csm-trust small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}

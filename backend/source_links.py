@@ -182,6 +182,24 @@ def activate(applied: dict[str, float], kind: str = "cash") -> None:
         save(data)
 
 
+def note_due_dates(due: dict[str, str], kind: str = "liabilities") -> None:
+    """記下銀行回報的本期繳款截止日（`rowId → YYYY-MM-DD`）。只給待繳提示用，不改負債列。"""
+    with _lock:
+        data = load()
+        changed = False
+        for rid, day in due.items():
+            ln = data[kind].get(rid)
+            if ln is not None and day and ln.get("paymentDueDate") != day:
+                ln["paymentDueDate"] = day
+                changed = True
+        if changed:
+            save(data)
+
+
+def due_dates(kind: str = "liabilities") -> dict[str, str]:
+    return {rid: str(ln["paymentDueDate"]) for rid, ln in load()[kind].items() if ln.get("paymentDueDate")}
+
+
 def touch_synced(cash_ids: list[str], kind: str = "cash") -> None:
     """比對過、數字一致：只更新時間，不動金額。"""
     now = time.time()

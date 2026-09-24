@@ -11,8 +11,8 @@ rate／monthlyPayment／termMonths／cashId／dueAckDate／note 一律不碰。
 
 **不產生還款紀錄、不寫 dueAckDate**（「待繳不自動扣款」）。
 
-來源卡片的形狀（由 ctbc_logic.credit_cards 產生）：
-    {"key": "ctbc:card:TWD", "label": "中國信託信用卡", "currency": "TWD",
+來源卡片的形狀（由 esun_logic.credit_cards 產生）：
+    {"key": "esun:card:TWD", "label": "玉山銀行信用卡", "currency": "TWD",
      "remainingDue": 8000.0, "statementAmount": 10000.0, "minimumPayment": 800.0,
      "paymentDueDate": "2026-08-05", "billingPeriod": "2026-07", ...}
 """

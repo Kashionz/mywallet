@@ -175,7 +175,7 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
   const cash = ctx.snap?.cash.find((c) => c.id === l.cashId);
   const foreign = l.currency !== 'TWD';
   const canAck = Boolean(ackPayload(l));
-  // 這筆負債綁了銀行帳單來源（中信／玉山信用卡）：餘額由「更新餘額」帶入，寫出來免得手改後又被蓋掉
+  // 這筆負債綁了銀行帳單來源（玉山信用卡）：餘額由「更新餘額」帶入，寫出來免得手改後又被蓋掉
   const link = ctx.snap?.liabilityLinks?.[l.id];
   const rows: { k: string; v: string; num?: boolean; wide?: boolean }[] = [
     ...(link ? [{ k: '餘額來源', v: `${link.label}${link.lastSyncedAt ? `，${timeAgo(link.lastSyncedAt)}同步` : ''}`, wide: true }] : []),
@@ -200,12 +200,20 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
           </div>
         ))}
       </dl>
-      {ctx.canEdit && (
+      {(ctx.canEdit || link) && (
         <div className="lb-actions">
-          <button type="button" className="pill sm primary" onClick={() => payFor(ctx, l, now)}>
-            記一筆還款
-          </button>
-          {canAck && (
+          {ctx.canEdit && (
+            <button type="button" className="pill sm primary" onClick={() => payFor(ctx, l, now)}>
+              記一筆還款
+            </button>
+          )}
+          {/* 綁了銀行帳單的卡片：看最近一次查詢存下的刷卡明細（唯讀，不用 canEdit） */}
+          {link && l.kind === 'card' && (
+            <button type="button" className="pill sm" onClick={() => ctx.open({ kind: 'cardTransactions', liabilityId: l.id })}>
+              刷卡明細
+            </button>
+          )}
+          {ctx.canEdit && canAck && (
             <button
               type="button"
               className="pill sm"
@@ -215,12 +223,16 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
               忽略本期
             </button>
           )}
-          <button type="button" className="pill sm" onClick={() => ctx.open({ kind: 'liability', row: l })}>
-            編輯
-          </button>
-          <button type="button" className="pill sm danger" onClick={() => removeLiability(ctx, l)}>
-            刪除
-          </button>
+          {ctx.canEdit && (
+            <>
+              <button type="button" className="pill sm" onClick={() => ctx.open({ kind: 'liability', row: l })}>
+                編輯
+              </button>
+              <button type="button" className="pill sm danger" onClick={() => removeLiability(ctx, l)}>
+                刪除
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>

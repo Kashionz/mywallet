@@ -26,15 +26,36 @@ interface Props {
 const SOURCES: { code: CashSource; label: string; hint: string }[] = [
   { code: 'sinopac', label: '永豐證券交割戶', hint: '用現有的永豐證券連線，只有台幣交割戶一個帳戶' },
   { code: 'tdcc', label: '集保 e 存摺', hint: '所有綁成證券交割戶的銀行帳戶，含外幣；要先在設定完成驗證' },
-  { code: 'ctbc', label: '中國信託', hint: '活存餘額與信用卡本期應繳。每次查詢都要輸入網銀密碼，密碼不會被記住' },
   {
     code: 'esun',
     label: '玉山銀行',
     hint: '台幣、外幣存款與信用卡本期應繳。每次查詢都要輸入網銀密碼。這條登入方式沒有在正式環境驗證過，失敗請回報',
   },
+  {
+    code: 'cathay',
+    label: '國泰世華',
+    hint: '台幣存款、信用卡本期應繳與已出帳的刷卡明細。每次查詢都要輸入網銀密碼；新電腦第一次要 Email 或簡訊驗證碼',
+  },
 ];
 
-/** 後端錯誤碼只看後綴，不看是哪家銀行（`CTBC_NEEDS_QUERY`、`ESUN_NEEDS_QUERY`…） */
+/**
+ * 送出前就能看出一定會登入失敗的憑證。國泰的網頁登入頁會把密碼裡英數字以外的字元吃掉、
+ * 超過長度上限的截掉（實測：`Pw9xYz!@#…` 變成 `Pw9xYz…`）—— 送出去一定是錯的密碼，還會累計
+ * 錯誤次數。所以在這裡擋下來講清楚，不要讓它送出。
+ */
+export function credentialProblem(source: CashSource, password: string, account: string): string | null {
+  if (source !== 'cathay') return null;
+  if (/[^A-Za-z0-9]/.test(password))
+    return '國泰網頁版登入只收英文與數字，密碼裡的符號會被國泰的網頁自動去掉，送出去一定是錯的密碼。請確認這組密碼在國泰網頁版（不是 App）登得進去';
+  if (password.length > 16) return '國泰網頁版的密碼最多 16 碼，多的會被截掉';
+  if (account.length > 12) return '國泰的用戶代號最多 12 碼';
+  return null;
+}
+
+/** 帳號欄在各家網銀的叫法 */
+const ACCOUNT_LABEL: Partial<Record<CashSource, string>> = { esun: '網銀使用者名稱', cathay: '網銀用戶代號' };
+
+/** 後端錯誤碼只看後綴，不看是哪家銀行（`ESUN_NEEDS_QUERY`…） */
 const codeEnds = (code: string | null | undefined, ...suffixes: string[]) =>
   Boolean(code) && suffixes.some((s) => (code as string).endsWith(s));
 
@@ -66,7 +87,7 @@ const BADGE: Record<CashSyncItem['action'] | CardSyncItem['action'], { label: st
  * 3. 第一次要先把來源帳戶對應到一列現金（綁既有列或新增一列）；對應關係記在
  *    本機，不會因為手動改餘額或改名稱而消失。
  *
- * 中信這種每次都要密碼的來源：先在這裡輸入密碼查一次（後端登入一次、抓回活存與
+ * 玉山這種每次都要密碼的來源：先在這裡輸入密碼查一次（後端登入一次、抓回活存與
  * 信用卡快照），比對與套用都用那份快照，不會登入第二次。密碼送出後就從畫面清掉。
  */
 export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdccSettings }: Props) {
@@ -85,6 +106,11 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
   const [userId, setUserId] = useState('');
   const [account, setAccount] = useState('');
   const [password, setPassword] = useState('');
+  // 國泰的 OTP：選寄送方式（channel）→ 輸入驗證碼（code）。這兩步用同一個背景瀏覽器，不用再輸入密碼
+  const [otpStage, setOtpStage] = useState<'channel' | 'code' | null>(null);
+  const [otpChannel, setOtpChannel] = useState<'sms' | 'email' | null>(null);
+  const [otp, setOtp] = useState('');
+  const [trustDevice, setTrustDevice] = useState(false);
   const narrow = useIsMobile();
 
   const applyPlan = (result: CashSyncPlan, keepMsg: boolean) => {
@@ -96,13 +122,22 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
     setConfirmKind(null);
     if (!result.ok) {
       const code = result.errorCode ?? '';
+      const stage = codeEnds(code, 'OTP_CHANNEL') ? 'channel' : codeEnds(code, 'OTP_REQUIRED', 'OTP_INVALID') ? 'code' : null;
+      setOtpStage(stage);
+      if (stage === 'code') setOtpChannel(result.errorExtra?.otpChannel ?? null);
+      if (stage) setOtp('');
       const creds = codeEnds(code, 'NEEDS_QUERY', 'NEEDS_IDENTITY', 'CONFIRM_REQUIRED');
-      setNeedCreds(creds || Boolean(result.needsCredentials));
+      // 等驗證碼的時候不顯示密碼表單（瀏覽器還開著，不必再輸入）
+      setNeedCreds(!stage && (creds || Boolean(result.needsCredentials)));
       setNeedIdentity(codeEnds(code, 'NEEDS_IDENTITY'));
       if (codeEnds(code, 'CONFIRM_REQUIRED')) setConfirmKind('confirm');
-      setMsg({ kind: codeEnds(code, 'NEEDS_QUERY') ? 'info' : 'err', text: result.error || '查詢失敗' });
+      // 要使用者輸入東西（第一次的身分、每次的密碼、驗證碼）是提示，不是錯誤：不用紅字
+      const info = codeEnds(code, 'NEEDS_QUERY', 'NEEDS_IDENTITY', 'OTP_CHANNEL', 'OTP_REQUIRED');
+      setMsg({ kind: info ? 'info' : 'err', text: result.error || '查詢失敗' });
       return;
     }
+    setOtpStage(null);
+    setOtp('');
     setNeedCreds(false);
     setNeedIdentity(false);
     setPassword('');
@@ -137,6 +172,11 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
       setMsg({ kind: 'err', text: '請輸入網銀密碼' });
       return;
     }
+    const problem = credentialProblem(source, password, account.trim());
+    if (problem) {
+      setMsg({ kind: 'err', text: problem });
+      return;
+    }
     if (needIdentity && (!userId.trim() || !account.trim())) {
       setMsg({ kind: 'err', text: '第一次使用請輸入身分證字號與網銀使用者代號' });
       return;
@@ -158,11 +198,32 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
     }
   };
 
+  /** OTP 的後兩步：寄驗證碼、送出驗證碼。沒有密碼，後端接著用還開著的那個瀏覽器 */
+  const otpStep = async (body: { otpChannel?: 'sms' | 'email'; otp?: string; trustDevice?: boolean }, e?: FormEvent) => {
+    e?.preventDefault();
+    if (body.otp !== undefined && !body.otp.trim()) {
+      setMsg({ kind: 'err', text: '請輸入驗證碼' });
+      return;
+    }
+    setBusy(true);
+    setMsg({ kind: 'info', text: body.otp !== undefined ? '正在驗證並查詢，可能需要十幾秒…' : '正在寄送驗證碼…' });
+    try {
+      applyPlan(await api.cashSyncQuery(source, body), false);
+    } catch (err) {
+      setMsg({ kind: 'err', text: err instanceof Error ? err.message : '驗證失敗' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   useEffect(() => {
     setNeedCreds(false);
     setNeedIdentity(false);
     setConfirmKind(null);
     setPassword('');
+    setOtpStage(null);
+    setOtp('');
+    setTrustDevice(false);
     void load(source);
     // load 每次 render 都是新的閉包，放進依賴會無限重跑
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -453,18 +514,76 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
                 <Field label="身分證字號">
                   <TextInput value={userId} onChange={(e) => setUserId(e.target.value.toUpperCase())} autoComplete="off" spellCheck={false} data-1p-ignore />
                 </Field>
-                <Field label={source === 'esun' ? '網銀使用者名稱' : '網銀使用者代號'}>
+                <Field label={ACCOUNT_LABEL[source] ?? '網銀使用者代號'}>
                   <TextInput value={account} onChange={(e) => setAccount(e.target.value)} autoComplete="off" spellCheck={false} data-1p-ignore />
                 </Field>
               </div>
             )}
-            <Field label="網銀密碼" hint="不會被記住。後端登入一次、抓回餘額後立刻登出">
+            <Field
+              label="網銀密碼"
+              hint="不會被記住。後端登入一次、抓回餘額後立刻登出"
+              error={credentialProblem(source, password, account.trim()) ?? undefined}
+            >
               <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" data-1p-ignore autoFocus />
             </Field>
             <div className="modal-actions" style={{ padding: 0, border: 0 }}>
+              {/* 第一次存下的身分證字號／代號打錯的話，之後每次都會送錯的：給一個改的地方 */}
+              {!needIdentity && (
+                <button type="button" className="m-link" disabled={busy} onClick={() => setNeedIdentity(true)}>
+                  更換身分證字號／{ACCOUNT_LABEL[source]?.replace('網銀', '') ?? '使用者代號'}
+                </button>
+              )}
               <span className="grow" />
-              <button type="submit" className="btn primary" disabled={busy || !password}>
+              <button type="submit" className="btn primary" disabled={busy || !password || Boolean(credentialProblem(source, password, account.trim()))}>
                 {busy ? '查詢中…' : '登入並查詢'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {otpStage === 'channel' && (
+          <div className="csm-otp" role="group" aria-label="驗證碼寄送方式">
+            <button type="button" className="btn" disabled={busy} onClick={() => void otpStep({ otpChannel: 'sms' })}>
+              寄到手機簡訊
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => void otpStep({ otpChannel: 'email' })}>
+              寄到 Email
+            </button>
+          </div>
+        )}
+
+        {otpStage === 'code' && (
+          <form className="mf-stack" onSubmit={(e) => void otpStep({ otp: otp.trim(), trustDevice }, e)} noValidate aria-label="輸入驗證碼">
+            <Field label="驗證碼" hint={otpChannel === 'email' ? '寄到你在國泰登記的 Email' : otpChannel === 'sms' ? '寄到你在國泰登記的手機' : undefined}>
+              <TextInput
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.toUpperCase())}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                spellCheck={false}
+                mono
+                autoFocus
+              />
+            </Field>
+            <label className="csm-trust">
+              <input type="checkbox" className="mf-checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)} />
+              <span>
+                把這台電腦加入國泰的信任裝置
+                <small>之後查詢不必再輸入驗證碼。會出現在國泰「信任裝置」清單，名稱是「mywallet 資產配置」，隨時可以到網銀移除</small>
+              </span>
+            </label>
+            <div className="modal-actions" style={{ padding: 0, border: 0 }}>
+              <button
+                type="button"
+                className="m-link"
+                disabled={busy}
+                onClick={() => void otpStep({ otpChannel: otpChannel === 'email' ? 'sms' : 'email' })}
+              >
+                {otpChannel === 'email' ? '改寄到手機簡訊' : '改寄到 Email'}
+              </button>
+              <span className="grow" />
+              <button type="submit" className="btn primary" disabled={busy || !otp.trim()}>
+                {busy ? '驗證中…' : '送出驗證碼'}
               </button>
             </div>
           </form>
@@ -477,6 +596,15 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
               renderRow(it, 'cash', selected, choices, toggleIn(selected, setSelected), chooseIn(selected, setSelected, setChoices), plan.candidates[it.key] ?? []),
             ),
           )}
+
+        {plan?.ok && plan.cardsError && (
+          <>
+            <div className="wb-card-title">信用卡 → 負債（本期應繳）</div>
+            <div className="notice info" role="status">
+              {plan.cardsError}
+            </div>
+          </>
+        )}
 
         {plan?.cards && plan.cards.items.length > 0 && (
           <>
@@ -503,9 +631,13 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
             套用會以來源金額<strong>取代</strong>目前餘額；還在交割中（T+2）的帳戶先別勾。
           </li>
           <li>來源查不到的帳戶不會被歸零，只能解除綁定。</li>
-          {(source === 'ctbc' || source === 'esun' || (plan?.cards?.items.length ?? 0) > 0) && (
+          {(source === 'esun' || source === 'cathay' || (plan?.cards?.items.length ?? 0) > 0) && (
             <li>信用卡只更新本期應繳，不會自動記一筆還款。</li>
           )}
+          {plan?.ok &&
+            (plan.notes ?? []).map((note) => (
+              <li key={note}>{note}</li>
+            ))}
         </ul>
       </div>
     </Modal>

@@ -515,7 +515,7 @@ export interface SyncPlan {
  * 現金餘額的來源。**不是** `AccountProvider`：那份是券商庫存，這份是銀行／交割戶
  * 餘額。目前只有永豐證券交割戶；集保 e 存摺之後加進來。
  */
-export type CashSource = 'sinopac' | 'tdcc' | 'ctbc' | 'esun';
+export type CashSource = 'sinopac' | 'tdcc' | 'esun' | 'cathay';
 
 export type CashSyncAction =
   | 'update'
@@ -564,8 +564,20 @@ export interface CashSyncPlan {
   errorCode?: string | null;
   /** 這個來源每次查詢都要輸入密碼（沒有可復用的 session） */
   needsCredentials?: boolean;
-  /** 信用卡帳單 → 卡片負債。只有能回報帳單的來源（中信）才有 */
+  /**
+   * 錯誤的附加資訊。國泰的 OTP：`CATHAY_OTP_REQUIRED`／`CATHAY_OTP_INVALID` 時是
+   * `{ otpChannel: 'sms' | 'email' }`（驗證碼寄到哪）
+   */
+  errorExtra?: { otpChannel?: 'sms' | 'email' | null };
+  /** 信用卡帳單 → 卡片負債。只有能回報帳單的來源（玉山、國泰）才有 */
   cards?: CardSyncPlan;
+  /**
+   * 活存查到了、信用卡帳單沒查到時的原因（例如玉山的信用卡網站逾時）。這時沒有 `cards`，
+   * 活存照常比對；畫面在信用卡的位置講這一句，而不是整個同步失敗。
+   */
+  cardsError?: string;
+  /** 來源對這次查詢結果的補充說明（例：玉山的本期剩餘應繳是估計值） */
+  notes?: string[];
   items: CashSyncItem[];
   counts: Partial<Record<CashSyncAction, number>>;
   /** 可更新的 key（含 recentLedger 的） */
@@ -619,6 +631,64 @@ export interface CashSyncResult {
   updated: { cashId: string; key: string; label: string; before: number; after: number }[];
   created: { cashId: string; key: string; label: string; after: number }[];
   count: number;
+}
+
+/** 一筆刷卡交易（`GET /api/card-sync/transactions/{liabilityId}`）。只給畫面看，不影響任何餘額 */
+export interface CardTransaction {
+  id: string;
+  /** 消費日 YYYY-MM-DD */
+  date: string;
+  /** HH:MM，只有即時消費有 */
+  time: string | null;
+  /** 入帳日；未入帳是 null */
+  postingDate: string | null;
+  merchant: string;
+  /** 正數＝消費，負數＝退款／回饋 */
+  amount: number;
+  currency: string;
+  /** 外幣消費的原幣金額 */
+  foreignAmount: number | null;
+  foreignCurrency: string | null;
+  /** 卡號末四碼 */
+  card: string | null;
+  status: 'posted' | 'unposted';
+  /** 已經匯入到收支（而且那筆消費還在） */
+  imported?: boolean;
+  /** 不能匯入的原因（未入帳、退款）；可以匯入是 null */
+  blocked?: string | null;
+  /** 收支已經有同日、同金額的消費：可能手動記過了，不預設勾選 */
+  possibleDuplicate?: boolean;
+}
+
+export interface CardTransactionsResponse {
+  ok: boolean;
+  /** 這筆負債有沒有綁定銀行帳單來源 */
+  linked: boolean;
+  source: CashSource | null;
+  label?: string | null;
+  /** 這個來源抓得到明細（目前只有玉山） */
+  supported?: boolean;
+  /** 最近一次查詢的時間（epoch 秒）；還沒查過是 null */
+  fetchedAt: number | null;
+  /** 上次查詢只抓到一部分（例如未入帳那段沒抓到） */
+  partial: boolean;
+  items: CardTransaction[];
+  /** 收支的消費分類（匯入時選） */
+  categories?: string[];
+}
+
+/** `POST /api/card-sync/transactions/{liabilityId}/import` */
+export interface CardImportResult {
+  ok: boolean;
+  imported: number;
+  /** 選了但不能匯入（已匯入、未入帳、退款） */
+  skipped: number;
+  /** 中途失敗時沒寫進去的筆數 */
+  remaining: number;
+  error: string | null;
+  items: CardTransaction[];
+  fetchedAt: number | null;
+  partial: boolean;
 }
 
 /** snapshot 的 `cashLinks[cashId]`：這列現金綁到哪個來源。只有本機後端會回 */

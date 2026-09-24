@@ -37,9 +37,11 @@ from typing import Any
 from fastapi import HTTPException
 
 import bank_common
+import card_transactions
+import cathay
 import brokers
-import ctbc
 import esun
+import expenses
 import fx
 import history
 import liabilities
@@ -69,20 +71,22 @@ def account_client(name: str):
 # 能回報「現金帳戶餘額」的來源。**跟 ACCOUNT_PROVIDERS / brokers.API_PROVIDERS 是
 # 兩件事**：那兩份是券商庫存，這份是銀行／交割戶餘額；雲端 job_store 用
 # API_PROVIDERS 判斷哪些券商可遠端觸發，把銀行塞進去會讓它誤判。
-CASH_SOURCES = ("sinopac", "tdcc", "ctbc", "esun")
-CASH_SOURCE_LABELS = {"sinopac": "永豐證券交割戶", "tdcc": "集保 e 存摺交割戶", "ctbc": "中國信託", "esun": "玉山銀行"}
+CASH_SOURCES = ("sinopac", "tdcc", "esun", "cathay")
+CASH_SOURCE_LABELS = {"sinopac": "永豐證券交割戶", "tdcc": "集保 e 存摺交割戶", "esun": "玉山銀行", "cathay": "國泰世華"}
 # 能回報信用卡帳單、寫進 liabilities（kind=card）的來源
-CARD_SOURCES = ("ctbc", "esun")
+CARD_SOURCES = ("esun", "cathay")
 # 每次查詢都要使用者輸入密碼的來源（沒有可復用的 session）：plan 走 POST query
-CREDENTIAL_SOURCES = ("ctbc", "esun")
+CREDENTIAL_SOURCES = ("esun", "cathay")
 
 
 class CashSourceError(Exception):
     """來源查詢失敗，訊息是要給使用者看的一行字。`code` 給前端分流（例如需要驗證）。"""
 
-    def __init__(self, message: str, code: str = "") -> None:
+    def __init__(self, message: str, code: str = "", extra: dict[str, Any] | None = None) -> None:
         super().__init__(message)
         self.code = code
+        # 給前端的附加資訊（例如驗證碼寄到哪），原樣帶進 plan 的 errorExtra
+        self.extra = extra or {}
 
 
 def tdcc_session():
@@ -90,17 +94,102 @@ def tdcc_session():
     return tdcc.SESSION
 
 
-def ctbc_connector():
-    return ctbc.CONNECTOR
-
-
 def bank_connector(name: str):
     """需要密碼的直連銀行 connector（fetch / snapshot / status / forget 同一個介面）。"""
-    if name == "ctbc":
-        return ctbc_connector()
     if name == "esun":
         return esun.CONNECTOR
+    if name == "cathay":
+        return cathay.CONNECTOR
     raise ValueError(f"{name} 不是直連銀行")
+
+
+def _save_card_transactions(source: str) -> None:
+    """查詢成功後把刷卡明細存到本機（只給畫面看）。存不了不影響這次查詢。"""
+    try:
+        snap = bank_connector(source).snapshot()
+        card_transactions.save_snapshot(source, snap.get("cardTransactions") or {}, snap.get("fetchedAt"))
+    except (bank_common.BankUserError, OSError) as exc:
+        print(f"[mywallet] 刷卡明細存檔失敗：{type(exc).__name__}")
+
+
+def card_transactions_for(liability_id: str) -> dict[str, Any]:
+    """負債列 → 綁定的卡片 key → 本機存的刷卡明細。沒綁、或還沒查過都回 ok 但沒有 items。"""
+    link = source_links.load()["liabilities"].get(liability_id)
+    if not link:
+        return {"ok": True, "linked": False, "items": [], "fetchedAt": None, "partial": False, "source": None}
+    source = str(link.get("source") or "")
+    entry = card_transactions.for_key(str(link.get("key") or ""))
+    items = card_transactions.annotate(entry, expenses._read_lines())
+    return {
+        "ok": True,
+        "linked": True,
+        "source": source,
+        "label": link.get("label"),
+        "supported": source in ("esun", "cathay"),
+        "fetchedAt": entry.get("fetchedAt") if entry else None,
+        "partial": bool(entry.get("partial")) if entry else False,
+        "items": items,
+        "categories": expenses.load_categories(),
+    }
+
+
+_CARD_IMPORT_LOCK = threading.Lock()
+
+
+def import_card_transactions(liability_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    """把勾選的刷卡明細寫成收支的消費紀錄。payload 只帶 id 與分類 —— 金額、日期、商店都從
+    本機存的明細拿，不信前端。雲端 SoT 時逐筆寫到雲端，全部寫完才 pull 一次。
+
+    中途失敗：已寫進去的那些照樣記成「已匯入」（否則重試會重複），剩下的回報錯誤。"""
+    if not _CARD_IMPORT_LOCK.acquire(blocking=False):
+        raise CashSourceError("上一次匯入還在進行中", "IMPORT_BUSY")
+    try:
+        state = card_transactions_for(liability_id)
+        if not state["linked"] or state["fetchedAt"] is None:
+            raise CashSourceError("這張卡還沒有刷卡明細可以匯入", "NO_TRANSACTIONS")
+        ids = [str(x) for x in (body.get("ids") or []) if x]
+        category = str(body.get("category") or "").strip() or "其他"
+        label = str(state.get("label") or "信用卡")
+        todo = card_transactions.import_payloads(state["items"], ids, category, label)
+        key = str(source_links.load()["liabilities"][liability_id].get("key") or "")
+        done: dict[str, str] = {}
+        error: str | None = None
+        try:
+            for tx_id, payload in todo:
+                if CFG.cloud_ready:
+                    res = cloud_write("/api/expenses", "POST", payload)
+                else:
+                    res = expenses.record(payload)
+                row = res.get("expense") if isinstance(res, dict) else None
+                if not isinstance(row, dict) or not row.get("id"):
+                    raise CashSourceError("收支沒有回傳新紀錄", "IMPORT_FAILED")
+                done[tx_id] = str(row["id"])
+                if CFG.cloud_ready:
+                    try:
+                        expenses.upsert_row(row)
+                    except Exception:  # noqa: BLE001
+                        pass
+        except HTTPException as exc:
+            error = str(exc.detail)
+        except (CashSourceError, expenses.ExpenseError) as exc:
+            error = str(exc)
+        finally:
+            card_transactions.mark_imported(key, done)
+        if CFG.cloud_ready and done:
+            try:
+                AGENT.pull_now()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[mywallet] 刷卡匯入後 pull 失敗：{exc}")
+        return {
+            "ok": error is None,
+            "imported": len(done),
+            "skipped": len(ids) - len(todo),
+            "error": error,
+            "remaining": len(todo) - len(done),
+            **{k: v for k, v in card_transactions_for(liability_id).items() if k in ("items", "fetchedAt", "partial")},
+        }
+    finally:
+        _CARD_IMPORT_LOCK.release()
 
 
 def bank_query(source: str, body: dict[str, Any]) -> None:
@@ -115,9 +204,14 @@ def bank_query(source: str, body: dict[str, Any]) -> None:
                 account=body.get("account"),
                 confirm=bool(body.get("confirm")),
                 salt=source_links.salt(),
+                # 國泰的 OTP 回合（玉山忽略）。驗證碼只活在這個呼叫裡
+                otp_channel=str(body.get("otpChannel") or "") or None,
+                otp=str(body.get("otp") or "") or None,
+                trust_device=bool(body.get("trustDevice")),
             )
         except bank_common.BankUserError as exc:
-            raise CashSourceError(str(exc), exc.code) from exc
+            raise CashSourceError(str(exc), exc.code, exc.extra) from exc
+        _save_card_transactions(source)
         return
     raise ValueError(f"{source} 不需要輸入密碼查詢")
 
@@ -127,9 +221,24 @@ def card_source_cards(name: str) -> list[dict[str, Any]]:
     if name not in CARD_SOURCES:
         raise ValueError(f"{name} 不是信用卡來源")
     try:
-        return list(bank_connector(name).snapshot()["cards"])
+        snap = bank_connector(name).snapshot()
     except bank_common.BankUserError as exc:
         raise CashSourceError(str(exc), exc.code) from exc
+    if snap.get("cards") is None:
+        # 活存查到了、帳單沒查到：不能回空清單（已綁定的卡會被當成「來源查無」）
+        raise CashSourceError(str(snap.get("cardsError") or "這次查不到信用卡帳單"), "CARDS_UNAVAILABLE")
+    return list(snap["cards"])
+
+
+def cash_source_notes(name: str) -> list[str]:
+    """來源快照附帶的說明（例：玉山的剩餘應繳是估計、外幣這次查不到）。沒有就空。"""
+    if name not in CREDENTIAL_SOURCES:
+        return []
+    try:
+        snap = bank_connector(name).snapshot()
+    except bank_common.BankUserError:
+        return []
+    return [str(n) for n in (snap.get("notes") or []) if n]
 
 
 def cash_source_accounts(name: str) -> list[dict[str, Any]]:
@@ -565,8 +674,12 @@ def snapshot() -> dict[str, Any]:
     )
     # 待繳判定掛在這一層而不是 compute() 裡 —— portfolio.py 不 import
     # liability_logic（依賴單向），而且 compute() 拿不到還款流水帳。
+    # 綁定銀行帳單的卡：帶上銀行回報的本期繳款截止日（本機 sidecar，不在負債列上、不上雲）
+    bank_due = source_links.due_dates()
     result["liabilities"] = liability_logic.attach_due(
-        result.get("liabilities") or [], liabilities.rows(), date.today()
+        [{**l, "bankDueDate": bank_due[l["id"]]} if l.get("id") in bank_due else l for l in result.get("liabilities") or []],
+        liabilities.rows(),
+        date.today(),
     )
     result["fx"] = rate_info
     result["fees"] = {"discount": CFG.fee_discount, "minFee": CFG.min_fee}

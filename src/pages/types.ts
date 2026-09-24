@@ -91,6 +91,8 @@ export type Pending =
   | { kind: 'sellEstimate' }
   | { kind: 'fx'; row?: FxTransfer | null }
   | { kind: 'liability'; row?: Liability | null }
+  /** 綁定銀行帳單的卡片負債：最近一次查詢存下的刷卡明細（唯讀）。只有本機後端有 */
+  | { kind: 'cardTransactions'; liabilityId: string }
   | {
       kind: 'repayment';
       row?: Repayment | null;

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import time
 from calendar import monthrange
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Callable
 
 NewId = Callable[[str], str]
@@ -316,6 +316,19 @@ def due_status(
             ack = date.fromisoformat(ack_raw)
         except ValueError:
             ack = None
+
+    # 銀行告訴我們的「本期帳單繳款截止日」（信用卡同步時帶進來，不存在負債列上）：
+    # 那一天以前的期別銀行都不再要錢了 —— 沒繳的話會併進本期帳單 —— 所以當成同一條
+    # 水位線。不這樣做的話，沒在這裡記還款的上一期會一直掛著「待繳」（9/24 查到
+    # 10/12 到期的帳單，畫面卻說 9/12 待繳）。銀行的截止日過了還沒繳，本期照樣待繳。
+    bank_raw = str(liability.get("bankDueDate") or "").strip()
+    if bank_raw:
+        try:
+            bank_mark = date.fromisoformat(bank_raw) - timedelta(days=1)
+        except ValueError:
+            bank_mark = None
+        if bank_mark is not None and (ack is None or bank_mark > ack):
+            ack = bank_mark
 
     # 還款**分配到期別**，而不是「上一期繳款日之後有沒有紀錄」：
     # - 每一筆還款給它**自然那一期以前、最早還沒繳的那一期** —— 遲繳的補最舊的
