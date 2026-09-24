@@ -8783,6 +8783,29 @@ button.lb-mrow[aria-expanded='true'] {
   color: var(--ink);
 }
 
+/* 套用前須知（更新現金餘額）：淺底小字條列，重點字加深 */
+.mf-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 10px 14px 10px 30px;
+  border-radius: var(--r-tile);
+  background: var(--fill-1);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+.mf-notes li::marker {
+  color: var(--ink-3);
+}
+
+.mf-notes strong {
+  font-weight: 650;
+  color: var(--ink-2);
+}
+
 /* ---------- 勾選框 ---------- */
 
 /* 全域的 input 規則（34px 高、內距、邊框）不能套到勾選框上 */
