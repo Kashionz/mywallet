@@ -45,6 +45,8 @@ async function start(page: Page, view: string, size: { width: number; height: nu
   await page.setViewportSize(size);
   await page.addInitScript(
     ([v, extra]) => {
+      // leave() 會先切到 about:blank：那裡沒有 localStorage（碰了就是頁面錯誤）
+      if (location.protocol === 'about:') return;
       localStorage.setItem('mywallet.view', v as string);
       for (const [k, val] of Object.entries(extra as Record<string, string>)) localStorage.setItem(k, val);
     },
@@ -66,6 +68,17 @@ test.afterEach(() => {
 const fail = (detail = '暫時性錯誤（測試）'): RouteHandler => (route) => fulfillJson(route, { detail }, 500);
 /** 永遠不回應（讀取中） */
 const hang: RouteHandler = () => new Promise<void>(() => {});
+
+/**
+ * 換一組 mock 之前先離開頁面。直接 unrouteAll 的話，還在路上的請求（`hang` 卡住的、
+ * 或剛好發出的輪詢）會掉到真的網路 —— 本機開著 App 時就打到 127.0.0.1:8756，被
+ * 門禁拒絕、主控台多一條 CORS 錯誤，測試因此只在「App 開著」時失敗。
+ * 切到 about:blank 時瀏覽器會取消所有進行中的請求。
+ */
+async function leave(page: Page) {
+  await page.goto('about:blank');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+}
 /** 晚一點才回預設資料 */
 const later =
   (ms: number, body: (req: Request) => unknown): RouteHandler =>
@@ -211,7 +224,7 @@ test.describe('總覽', () => {
     data.dividendRewards = { rewards: [], summary: { count: 0, totalAmount: 0 } };
     data.incomes = { ...data.incomes!, rules: [], occurrences: [], due: [] };
     for (const l of data.snapshot.liabilities) l.dueDay = 0;
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await leave(page);
     await start(page, 'overview/all', DESKTOP, { data });
     await expect(page.getByRole('region', { name: '即將發生' })).toContainText('近期沒有待辦');
   });
@@ -349,7 +362,7 @@ test.describe('收支', () => {
       await page.setViewportSize(DESKTOP);
       await page.getByRole('button', { name: '收支' }).click();
       heights.desk!.push((await page.locator('.fl-row').first().boundingBox())!.height);
-      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await leave(page);
     }
     for (const k of ['flow', 'recurring', 'lia'] as const) expect(new Set(heights[k]).size, k).toBe(1);
     expect(heights.desk![0]!).toBeLessThan(heights.desk![2]!);
@@ -542,7 +555,7 @@ test.describe('對話框與鈕', () => {
         .evaluateAll((els) => els.map((e) => getComputedStyle(e).color));
       expect(colors.length, view).toBeGreaterThan(0);
       expect(new Set(colors), view).toEqual(new Set([danger]));
-      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await leave(page);
     }
   });
 });
@@ -779,11 +792,11 @@ test.describe('ARIA 表格結構', () => {
     test(`${edit ? '可以改' : '唯讀'}：交易紀錄、股息、流水、固定收支、負債、持股、帳戶近期流水`, async ({ page }) => {
       const data = structuredClone(designData);
       data.snapshot.capabilities = { ...data.snapshot.capabilities!, edit };
-      for (const view of ['invest/trades', 'invest/dividends', 'flow/ledger', 'flow/recurring', 'funds/liabilities', 'invest/holdings', 'funds/accounts']) {
+      for (const view of ['invest/trades', 'invest/dividends', 'flow/ledger', 'flow/recurring', 'funds/liabilities', 'funds/repayments', 'invest/holdings', 'funds/accounts']) {
         await start(page, view, DESKTOP, { data });
         await expect(page.locator('[role="table"]').first()).toBeVisible();
         expect(await tableProblems(page), view).toEqual([]);
-        await page.unrouteAll({ behavior: 'ignoreErrors' });
+        await leave(page);
       }
     });
   }
