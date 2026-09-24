@@ -43,6 +43,7 @@ import brokers
 import esun
 import expenses
 import fx
+import global_quotes
 import history
 import liabilities
 import liability_logic
@@ -654,8 +655,16 @@ def proxy_ledger_write(
 
 def snapshot() -> dict[str, Any]:
     data = portfolio.load()
-    symbols = sorted({str(s.get("symbol")) for s in data.get("stocks", []) if s.get("symbol")})
-    quotes = HUB.quotes(symbols)
+    # 券商行情只有台股；美股與加密貨幣走公開行情（global_quotes），鍵帶市場前綴
+    symbols = sorted(
+        {
+            str(s.get("symbol"))
+            for s in data.get("stocks", [])
+            if s.get("symbol") and portfolio.is_tw_market(s.get("market"))
+        }
+    )
+    quotes: dict[str, dict[str, Any] | None] = dict(HUB.quotes(symbols))
+    quotes.update(global_quotes.quotes(data.get("stocks", [])))
     rate_info = rates()
 
     conn = HUB.status()

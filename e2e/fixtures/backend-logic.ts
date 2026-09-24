@@ -9,7 +9,7 @@
  * 對照來源（改後端公式時這裡要跟著改）：
  * - `backend/fees.py`            sellCosts / buyFee / isEtf
  * - `backend/brokers.py`         normalizeBroker / brokerLabel / brokerHasApi
- * - `backend/portfolio.py`       compute / _rebalance / _rebalance_holdings / _pct
+ * - `backend/portfolio.py`       compute / _rebalance / _rebalance_holdings / _pct / category_of / quote_key
  * - `backend/liability_logic.py` dueStatus / attachDue
  * - `backend/trade_logic.py`     summarizeTrades
  * - `backend/expense_logic.py`   summarizeExpenses / filterExpenses
@@ -233,7 +233,7 @@ export interface RawPortfolio {
   stocks: RawStockData[];
   cash: RawCashData[];
   liabilities: RawLiabilityData[];
-  targets: { stock: number; cash: number };
+  targets: { stock: number; cash: number; usStock?: number; crypto?: number };
 }
 
 /** 行情來源回來的一筆報價（`sinopac_client.quotes` 的形狀，加上 hub 補的 source）。 */
@@ -255,31 +255,50 @@ export interface Quote {
 
 const REBALANCE_BAND = 1.0;
 
-function normalizeTargets(targets: { stock?: number; cash?: number } | undefined) {
+// `portfolio.CATEGORIES` / `category_of` / `quote_currency` / `quote_key`
+type Category = 'stock' | 'usStock' | 'crypto';
+type TargetKey = Category | 'cash';
+const CATEGORIES: readonly (readonly [TargetKey, string])[] = [
+  ['stock', '台股'],
+  ['usStock', '美股'],
+  ['crypto', '加密貨幣'],
+  ['cash', '現金'],
+];
+const HOLDING_DECIMALS: Record<Category, number> = { stock: 0, usStock: 0, crypto: 6 };
+
+export function categoryOf(market: string | null | undefined): Category {
+  const m = String(market ?? '').trim().toUpperCase();
+  return m === 'US' ? 'usStock' : m === 'CRYPTO' ? 'crypto' : 'stock';
+}
+const quoteCurrency = (market: string) => (categoryOf(market) === 'stock' ? 'TWD' : 'USD');
+export const quoteKey = (symbol: string, market: string) =>
+  categoryOf(market) === 'stock' ? symbol.trim() : `${market.trim().toUpperCase()}:${symbol.trim().toUpperCase()}`;
+
+function normalizeTargets(targets: Partial<Record<TargetKey, number>> | undefined): Record<TargetKey, number> {
   const clamp = (v: unknown) => Math.max(0, Math.min(100, Number(v) || 0));
-  return { stock: pyRound(clamp(targets?.stock), 2), cash: pyRound(clamp(targets?.cash), 2) };
+  return Object.fromEntries(CATEGORIES.map(([k]) => [k, pyRound(clamp(targets?.[k]), 2)])) as Record<TargetKey, number>;
 }
 
 function rebalance(
   targets: RawPortfolio['targets'],
-  stockValue: number,
-  cashValue: number,
+  values: Record<TargetKey, number>,
   total: number,
   stocks: readonly HoldingSource[] = [],
 ) {
   const t = normalizeTargets(targets);
-  const weight = t.stock + t.cash;
+  const weight = sum(CATEGORIES.map(([k]) => t[k]));
   if (weight <= 0 || total <= 0) {
     return { enabled: false, band: REBALANCE_BAND, targets: t, rows: [], holdings: [] as RebalanceHolding[] };
   }
   const scale = 100 / weight;
-  const plan = [
-    ['stock', '台股', stockValue, t.stock * scale],
-    ['cash', '現金', cashValue, t.cash * scale],
-  ] as const;
+  const plan = CATEGORIES.filter(([k]) => k === 'stock' || k === 'cash' || t[k] > 0 || values[k] > 0).map(
+    ([key, label]) => [key, label, values[key], t[key] * scale] as const,
+  );
+  const drifts = new Map<TargetKey, number>(); // 未四捨五入，給 holdings 用
   const rows = plan.map(([key, label, current, targetPct]) => {
     const targetValue = (total * targetPct) / 100;
     const drift = current - targetValue;
+    drifts.set(key, drift);
     const driftPct = pct(drift, total);
     const action = Math.abs(driftPct) < REBALANCE_BAND ? 'hold' : drift > 0 ? 'reduce' : 'add';
     return {
@@ -295,15 +314,24 @@ function rebalance(
       amount: pyRound(Math.abs(drift), 2),
     } as const;
   });
-  const stockRow = rows[0]!;
-  const stockDrift = stockValue - (total * t.stock * scale) / 100; // 未四捨五入，給 holdings 用
+  const holdings = rows
+    .filter((r) => r.key !== 'cash')
+    .flatMap((r) =>
+      holdingsFor(
+        stocks.filter((s) => (s.category ?? 'stock') === r.key),
+        r.action,
+        Math.abs(drifts.get(r.key)!),
+        values[r.key],
+        r.key as Category,
+      ),
+    );
   return {
     enabled: true,
     band: REBALANCE_BAND,
-    targets: { stock: pyRound(t.stock * scale, 2), cash: pyRound(t.cash * scale, 2) },
+    targets: Object.fromEntries(CATEGORIES.map(([k]) => [k, pyRound(t[k] * scale, 2)])) as Record<TargetKey, number>,
     rows,
     balanced: rows.every((r) => r.action === 'hold'),
-    holdings: holdingsFor(stocks, stockRow.action, Math.abs(stockDrift), stockValue),
+    holdings,
   };
 }
 
@@ -315,37 +343,47 @@ interface HoldingSource {
   price: number;
   marketValue: number;
   hasLivePrice?: boolean;
+  category?: Category;
+  currency?: string;
+  fxRate?: number;
 }
 
 /**
- * `_rebalance_holdings`：股票類別要減碼（加碼）的金額依各檔市值比例分攤。
- * 按市值比例攤＝每一檔動同一個比例的股數，所以直接 `floor(股數 × 金額 ÷ 台股市值)`，
- * `amount = shares × price`。只列 ≥ 1 股的，金額大到小；減碼不超過現有股數。
+ * `_rebalance_holdings`：某個股票類別要減碼（加碼）的金額依該類各檔市值比例分攤。
+ * 按市值比例攤＝每一檔動同一個比例的股數，所以直接 `floor(股數 × 金額 ÷ 類別市值)`
+ * （加密貨幣到小數六位），`amount = shares × price × 匯率`。只列 > 0 的，金額大到小；
+ * 減碼不超過現有股數。
  */
 function holdingsFor(
   stocks: readonly HoldingSource[],
   action: string,
   amount: number,
   stockValue: number,
+  category: Category = 'stock',
 ): RebalanceHolding[] {
   if ((action !== 'reduce' && action !== 'add') || amount <= 0 || stockValue <= 0) return [];
   if (stocks.some((s) => s.marketValue < 0)) return [];
   const fraction = amount / stockValue;
+  const step = 10 ** HOLDING_DECIMALS[category];
   const out: RebalanceHolding[] = [];
   for (const s of stocks) {
+    const rate = s.fxRate ?? 1;
     if (s.price <= 0 || s.shares <= 0 || s.marketValue <= 0) continue;
-    const exact = s.shares * fraction;
-    let shares = Math.floor(exact + 1e-9 * Math.max(1, exact));
-    if (action === 'reduce') shares = Math.min(shares, Math.floor(s.shares + 1e-9));
-    if (shares <= 0) continue;
+    const exact = s.shares * fraction * step;
+    let units = Math.floor(exact + 1e-9 * Math.max(1, exact));
+    if (action === 'reduce') units = Math.min(units, Math.floor(s.shares * step + 1e-9));
+    if (units <= 0) continue;
+    const shares = step === 1 ? units : units / step;
     out.push({
       stockId: s.id,
       symbol: s.symbol,
       name: s.name,
+      category,
+      currency: s.currency ?? 'TWD',
       action,
       shares,
       price: pyRound(s.price, 4),
-      amount: pyRound(shares * s.price, 2),
+      amount: pyRound(shares * s.price * rate, 2),
       hasLivePrice: Boolean(s.hasLivePrice),
     });
   }
@@ -359,7 +397,8 @@ export function rebalanceHoldings(
 ): RebalanceHolding[] {
   const row = rb.rows.find((r) => r.key === 'stock');
   if (!rb.enabled || !row) return [];
-  return holdingsFor(stocks, row.action, row.amount, sum(stocks.map((s) => s.marketValue)));
+  const tw = stocks.filter((s) => (s.category ?? 'stock') === 'stock');
+  return holdingsFor(tw, row.action, row.amount, sum(tw.map((s) => s.marketValue)));
 }
 
 /** `portfolio.compute()` 的逐行移植。回傳形狀與後端相同（不含 snapshot 層補的欄位）。 */
@@ -375,30 +414,41 @@ export function compute(
   let stockDividends = 0;
   let stockNetProceeds = 0;
   const byBroker = new Map<string, number>();
+  const byCategory: Record<Category, number> = { stock: 0, usStock: 0, crypto: 0 };
 
   const stocks = data.stocks.map((s) => {
+    const market = (s.market || 'TSE').trim().toUpperCase() || 'TSE';
+    const category = categoryOf(market);
+    const currency = quoteCurrency(market);
+    const fxRate = currency !== 'TWD' ? (rates[currency] ?? 1) : 1;
+
     const lots = s.lots;
     const shares = sum(lots.map((l) => l.shares));
-    const costValue = sum(lots.map((l) => l.shares * l.cost));
-    const avgCost = shares ? costValue / shares : 0;
+    const costNative = sum(lots.map((l) => l.shares * l.cost));
+    const avgCost = shares ? costNative / shares : 0;
 
-    const q = quotes[s.symbol] ?? null;
+    const q = quotes[quoteKey(s.symbol, market)] ?? null;
     const hasPrice = q !== null && q.price !== null && q.price !== undefined;
     const effective = hasPrice ? q!.price : avgCost;
 
-    const marketValue = shares * effective;
+    const marketValue = shares * effective * fxRate;
+    const costValue = costNative * fxRate;
     const unrealized = marketValue - costValue;
     const dividends = s.dividends;
-    const costs = sellCosts(marketValue, s.symbol, feeDiscount, minFee);
+    const costs =
+      category === 'stock'
+        ? sellCosts(marketValue, s.symbol, feeDiscount, minFee)
+        : { fee: 0, tax: 0, total: 0, net: pyRound(marketValue, 2) };
 
     stockMarketValue += marketValue;
     stockCostValue += costValue;
     stockDividends += dividends;
     stockNetProceeds += costs.net;
+    byCategory[category] += marketValue;
 
     for (const lot of lots) {
       const code = normalizeBroker(lot.broker);
-      byBroker.set(code, (byBroker.get(code) ?? 0) + lot.shares * effective);
+      byBroker.set(code, (byBroker.get(code) ?? 0) + lot.shares * effective * fxRate);
     }
 
     const opt = (v: number | null | undefined, digits: number) =>
@@ -408,7 +458,10 @@ export function compute(
       id: s.id,
       symbol: s.symbol,
       name: (q?.name ? q.name : s.name) || s.symbol,
-      market: s.market || 'TSE',
+      market,
+      category,
+      currency,
+      fxRate: pyRound(fxRate, 6),
       lots,
       shares,
       sheets: pyRound(shares / 1000, 3),
@@ -416,7 +469,13 @@ export function compute(
       costValue: pyRound(costValue, 2),
       price: pyRound(effective, 4),
       hasLivePrice: hasPrice,
-      priceSource: (hasPrice && q ? q.source || 'unknown' : 'cost') as 'fubon' | 'sinopac' | 'cost' | 'unknown',
+      priceSource: (hasPrice && q ? q.source || 'unknown' : 'cost') as
+        | 'fubon'
+        | 'sinopac'
+        | 'yahoo'
+        | 'binance'
+        | 'cost'
+        | 'unknown',
       priceSourceLabel: hasPrice && q ? q.sourceLabel || '' : '成本價',
       change: opt(q?.change, 4),
       changePercent: opt(q?.changePercent, 2),
@@ -432,13 +491,15 @@ export function compute(
       netProceeds: costs.net,
       netUnrealized: pyRound(costs.net - costValue, 2),
       netUnrealizedPct: pct(costs.net - costValue, costValue),
-      isEtf: isEtf(s.symbol),
+      isEtf: category === 'stock' && isEtf(s.symbol),
       unrealized: pyRound(unrealized, 2),
       unrealizedPct: pct(unrealized, costValue),
       dividends: pyRound(dividends, 2),
       totalPl: pyRound(unrealized + dividends, 2),
       totalPlPct: pct(unrealized + dividends, costValue),
-      dayPl: q && q.change !== null && q.change !== undefined ? pyRound(shares * q.change, 2) : null,
+      dayPl: q && q.change !== null && q.change !== undefined ? pyRound(shares * q.change * fxRate, 2) : null,
+      // compute() 算完總資產才補（下面）
+      assetPct: 0,
     };
   });
   // Python 的 sort 是穩定排序，JS 的 Array.prototype.sort 也是（ES2019 起）
@@ -491,6 +552,9 @@ export function compute(
   const unrealizedTotal = stockMarketValue - stockCostValue;
   const dayPl = sum(stocks.flatMap((s) => (s.dayPl === null ? [] : [s.dayPl])));
 
+  for (const row of stocks) row.assetPct = pct(row.marketValue, total);
+  const categoryValues: Record<TargetKey, number> = { ...byCategory, cash: cashTotalTwd };
+
   const byCurrency = new Map<string, number>();
   for (const c of cash) byCurrency.set(c.currency, (byCurrency.get(c.currency) ?? 0) + c.twdValue);
 
@@ -498,10 +562,14 @@ export function compute(
     stocks,
     cash,
     liabilities,
-    allocation: [
-      { key: 'stock', label: '台股', value: pyRound(stockMarketValue, 2), percent: pct(stockMarketValue, total) },
-      { key: 'cash', label: '現金', value: pyRound(cashTotalTwd, 2), percent: pct(cashTotalTwd, total) },
-    ],
+    allocation: CATEGORIES.filter(([k]) => k === 'stock' || k === 'cash' || categoryValues[k] > 0).map(
+      ([key, label]) => ({
+        key,
+        label,
+        value: pyRound(categoryValues[key], 2),
+        percent: pct(categoryValues[key], total),
+      }),
+    ),
     cashByCurrency: [...byCurrency.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([currency, v]) => ({ currency, twdValue: pyRound(v, 2), percent: pct(v, total) })),
@@ -540,10 +608,13 @@ export function compute(
           hasApi: false,
         })),
     ],
-    rebalance: rebalance(data.targets, stockMarketValue, cashTotalTwd, total, stocks),
+    rebalance: rebalance(data.targets, categoryValues, total, stocks),
     totals: {
       total: pyRound(total, 2),
       stockMarketValue: pyRound(stockMarketValue, 2),
+      twStockMarketValue: pyRound(byCategory.stock, 2),
+      usStockMarketValue: pyRound(byCategory.usStock, 2),
+      cryptoMarketValue: pyRound(byCategory.crypto, 2),
       stockCostValue: pyRound(stockCostValue, 2),
       cashTwd: pyRound(cashTotalTwd, 2),
       liabilities: pyRound(liabilityTotalTwd, 2),

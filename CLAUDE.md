@@ -79,7 +79,7 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile test_bank_routes test_esun test_cathay test_export_route -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile test_bank_routes test_esun test_cathay test_export_route test_global_quotes -v
 cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ./scripts/check-build-context.sh                 :: Docker context 體積與機密
@@ -182,6 +182,17 @@ def account_client(name: str):
 `brokers.py` 的 ALIASES / LABELS / SUGGESTIONS **保留 yuanta 等字典** —— 拿掉 API 不是拿掉標籤，
 否則畫面上會顯示原始代號 `yuanta` 而不是「元大」。對認不出的名稱**原樣保留**，不要「清理」掉。
 
+### 美股與加密貨幣（`portfolio.category_of` / `global_quotes.py`）
+
+同一份持股清單，靠 `market` 分三類：台股各板別（TSE／OTC／ESB／TIB／PSB，認不出的也算台股）→ `stock`、`US` → `usStock`、`CRYPTO` → `crypto`。目標配置是這三類加現金（`targets` 的鍵 `stock` / `usStock` / `crypto` / `cash`；`stock` 沿用舊鍵名＝台股）。
+
+- **以 USD 計價**：`lot.cost`、報價、`avgCost`／`price`／`change`／`previousClose` 是原幣；`marketValue`／`costValue`／損益／`dayPl`／股利是台幣（`fxRate` 是 USD 匯率）。成本也用**現在的**匯率換，未實現損益不含匯差（lot 沒記買進匯率）。加密貨幣報價對 USDT，當 USD。
+- **報價不是券商來的**：富邦、永豐只有台灣市場。`global_quotes.py`（本機專屬）抓 Yahoo Finance chart API 與 Binance 24hr ticker，免帳號；抓不到回 None（退回成本價），上一筆成功的沿用 30 分鐘。報價 dict 的鍵是 `portfolio.quote_key()`：台股就是代碼，其他加前綴（`US:AAPL`、`CRYPTO:BTC`）—— agent 推 `market_state` 也用這個鍵。`HUB.quotes()` 只拿台股代碼。
+- **只有台股會碰券商**：`sync.py`、集保對帳（`routers/epassbook.py`）略過非台股；`trade_logic._reject_foreign` 讓記帳對美股／加密貨幣 `raise TradeError`（台股費率、台幣現金連動套不上 USD），前端記一筆的股票清單也濾掉。這些持股在持股頁直接編輯。
+- 費用：`compute()` 對非台股 `sellFee`／`sellTax` 給 0、`netProceeds` = 市值；畫面上寫「不估算」，不要列 0 讓人以為免費。
+- `rebalance.rows` 一定有台股與現金；美股、加密貨幣**設了目標或有持股**才出現 —— 只用台股的人看到的形狀、文字跟以前一樣。`holdings` 每列帶 `category`，股數精度台股／美股整股、加密貨幣小數六位。`trade_logic` 不能 import `portfolio`（容器白名單），市場代碼另抄一份在 `FOREIGN_MARKETS`。
+- 雲端 schema 11 起才存得住 `usStock`／`crypto` 目標（`REQUIRED_CLOUD_SCHEMA = 11`）。
+
 ---
 
 ## 資料模型
@@ -231,7 +242,8 @@ interface Repayment {
 |---|---|
 | `sellFee` / `sellTax` / `netProceeds` / `netUnrealized` | 賣出試算（每檔與總計都有） |
 | `allocation` / `holdingAllocation` / `brokerAllocation` | 類別／個股／券商的佔比（舊版圓環用的；新畫面目前在 `selectors/` 從 `totals`／`stocks` 自己算，要統一改用這三個欄位也可以） |
-| `rebalance` | 目標配置的偏離與買賣金額；`holdings` 把台股那列的金額按市值攤成逐檔股數（捨去、毛額不含費稅；沒報價的以成本價參與並標 `hasLivePrice:false`；不送 AI 健檢） |
+| `rebalance` | 目標配置（台股／美股／加密貨幣／現金）的偏離與買賣金額；`holdings` 把各股票類別那列的金額按市值攤成該類的逐檔股數（捨去、台幣毛額不含費稅；沒報價的以成本價參與並標 `hasLivePrice:false`；不送 AI 健檢） |
+| `stocks[].assetPct` / `totals.{tw,us,crypto}StockMarketValue` | 每檔佔總資產 %（持股表「佔總資產」欄）；各類別的台幣市值（結構條）。`stockMarketValue` 是三類合計 |
 | `unrealized` vs `totalPl` | 不含息 vs 含息 |
 | `dayPl` | 今日損益 |
 | `liabilities[]` / `totals.liabilities` / `totals.netWorth` | 負債列表（含 `twdValue`）、負債台幣總額、淨資產＝`total − liabilities`。**`total` 本身不含負債** |

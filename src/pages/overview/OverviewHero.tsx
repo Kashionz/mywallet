@@ -68,7 +68,7 @@ export default function OverviewHero({ snap, month, series, seriesRange, menu }:
         <div className="ov-hero-struct">
           <StructureBar split={split} size="lg" />
           <div className="ov-hero-nums num">
-            <span title="台股市值">
+            <span title={split && split.segments.length > 2 ? '持股市值（台股＋美股＋加密貨幣）' : '台股市值'}>
               <Masked>{money(t.stockMarketValue)}</Masked>
             </span>
             <span title="現金（台幣計）">

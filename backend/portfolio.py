@@ -47,6 +47,60 @@ EMPTY: dict[str, Any] = {
 # 偏離目標多少（佔總資產的百分點）才提出調整建議
 REBALANCE_BAND = 1.0
 
+# --------------------------------------------------------------------------
+# 市場 → 資產類別
+# --------------------------------------------------------------------------
+#
+# 持股清單是同一份，靠 `market` 分成三個類別。台股的各個板別（上市、上櫃、興櫃…）
+# 都是 `stock`；認不出來的市場也當台股 —— 舊資料只有台股，這樣才不會改變它們的算法。
+#
+# 美股與加密貨幣以 USD 計價（`lot.cost`、報價都是 USD），compute() 用匯率換成台幣。
+# 加密貨幣的報價是對 USDT，這裡當成 USD。
+
+MARKET_US = "US"
+MARKET_CRYPTO = "CRYPTO"
+
+# 目標配置的類別，順序就是畫面上的順序。`stock` 沿用舊鍵名（= 台股），
+# 舊的 {"stock", "cash"} 目標不必搬移。
+CATEGORIES: tuple[tuple[str, str], ...] = (
+    ("stock", "台股"),
+    ("usStock", "美股"),
+    ("crypto", "加密貨幣"),
+    ("cash", "現金"),
+)
+CATEGORY_LABELS = dict(CATEGORIES)
+# 再平衡建議的股數精度：台股、美股整股；加密貨幣到小數六位
+_HOLDING_DECIMALS = {"stock": 0, "usStock": 0, "crypto": 6}
+
+
+def category_of(market: Any) -> str:
+    """持股的資產類別：`stock`（台股）/ `usStock` / `crypto`。"""
+    m = str(market or "").strip().upper()
+    if m == MARKET_US:
+        return "usStock"
+    if m == MARKET_CRYPTO:
+        return "crypto"
+    return "stock"
+
+
+def is_tw_market(market: Any) -> bool:
+    """台股（券商同步、集保對帳、記帳只認這一類）。"""
+    return category_of(market) == "stock"
+
+
+def quote_currency(market: Any) -> str:
+    """報價與成本的幣別。"""
+    return "TWD" if is_tw_market(market) else "USD"
+
+
+def quote_key(symbol: Any, market: Any) -> str:
+    """報價 dict 的鍵。台股就是代碼（跟既有的行情、雲端 market_state 相容）；
+    美股與加密貨幣加上市場前綴，避免 `BTC`、`ETH` 之類跟另一個市場撞名。"""
+    sym = str(symbol or "").strip()
+    if is_tw_market(market):
+        return sym
+    return f"{str(market).strip().upper()}:{sym.upper()}"
+
 _lock = threading.RLock()
 
 
@@ -126,18 +180,24 @@ def normalize_stock(payload: dict[str, Any], existing_id: str | None = None) -> 
                 "note": str(raw.get("note") or ""),
             }
         )
+    market = str(payload.get("market") or "TSE").strip().upper() or "TSE"
+    symbol = str(payload.get("symbol") or "").strip()
+    if not is_tw_market(market):
+        # 美股代碼、幣種一律大寫（aapl → AAPL），報價查詢才對得上
+        symbol = symbol.upper()
     return {
         "id": existing_id or str(payload.get("id") or new_id("stk")),
-        "symbol": str(payload.get("symbol") or "").strip(),
+        "symbol": symbol,
         "name": str(payload.get("name") or "").strip(),
-        "market": str(payload.get("market") or "TSE").strip().upper(),
+        "market": market,
         "dividends": float(payload.get("dividends") or 0),
         "lots": lots,
     }
 
 
 def normalize_targets(payload: dict[str, Any]) -> dict[str, float]:
-    """目標比例。兩者都是 0 代表未設定，介面會顯示提示而不給建議。"""
+    """目標比例（台股／美股／加密貨幣／現金）。全部是 0 代表未設定，介面會顯示
+    提示而不給建議。缺的鍵當 0 —— 舊資料只有 stock / cash。"""
 
     def pct(key: str) -> float:
         try:
@@ -145,7 +205,7 @@ def normalize_targets(payload: dict[str, Any]) -> dict[str, float]:
         except (TypeError, ValueError):
             return 0.0
 
-    return {"stock": round(pct("stock"), 2), "cash": round(pct("cash"), 2)}
+    return {key: round(pct(key), 2) for key, _ in CATEGORIES}
 
 
 def normalize_cash(payload: dict[str, Any], existing_id: str | None = None) -> dict[str, Any]:
@@ -278,22 +338,29 @@ def _pct(part: float, whole: float) -> float:
 
 
 def _rebalance_holdings(
-    stocks: list[dict[str, Any]], action: str, amount: float, stock_value: float
+    stocks: list[dict[str, Any]],
+    action: str,
+    amount: float,
+    stock_value: float,
+    category: str = "stock",
 ) -> list[dict[str, Any]]:
-    """把台股那一列要買賣的金額，按市值比例攤到現有持股，換算成股數。
+    """把某個類別（台股／美股／加密貨幣）要買賣的金額，按市值比例攤到該類別
+    現有的持股，換算成股數。`stocks` 只傳那個類別的持股。
 
     按市值比例攤，等於每一檔都動**同一個比例的股數**：
-    `amount × 市值ᵢ ÷ 台股市值 ÷ 價格ᵢ ＝ 股數ᵢ × (amount ÷ 台股市值)`。
+    `amount × 市值ᵢ ÷ 類別市值 ÷ 價格ᵢ ＝ 股數ᵢ × (amount ÷ 類別市值)`。
     所以直接拿這個比例乘股數，不做「金額 ÷ 價格」—— 沒報價時價格是成本均價，
     輸出只留小數四位，拿它去除的話，目標台股 0%（全部賣掉）會每檔少賣一股。
     `amount` 與 `stock_value` 要傳**未四捨五入**的值，全賣時比例才會剛好是 1。
 
-    - 只攤到 `price > 0` 的持股；股數無條件捨去（允許零股），0 股的列不出。
-      捨去的關係，合計會略少於類別金額 —— 不補零頭，補了就得猜要補在哪一檔。
+    - 只攤到 `price > 0` 的持股；股數無條件捨去（台股、美股到整股，加密貨幣到
+      小數六位），0 股的列不出。捨去的關係，合計會略少於類別金額 —— 不補零頭，
+      補了就得猜要補在哪一檔。
       （價格超過四位小數時，例如多批成本的均價，`股數 × price` 可能比類別金額
       多幾毛：那是 `price` 輸出只留四位的誤差，不是多賣。）
-    - 每列的 `amount` 是 **股數 × 價格 的毛額，不含手續費與證交稅**。費用試算
-      只有 `/api/trades/preview` 那一份，這裡不再算一次。
+    - 每列的 `amount` 是 **股數 × 價格 × 匯率 的台幣毛額，不含手續費與證交稅**。
+      `price` 是原幣（美股、加密貨幣是 USD）。費用試算只有 `/api/trades/preview`
+      那一份，這裡不再算一次。
     - 沒有即時報價的持股**照樣參與**，`price` 是成本價、`hasLivePrice: false`。
       上面那一列的類別金額就是用同一個成本價市值算的：把它排除等於把它那份
       轉嫁到別檔；整個 App 沒行情時更會變成「類別說要賣、逐檔一列都沒有」。
@@ -308,28 +375,33 @@ def _rebalance_holdings(
         return []
 
     fraction = amount / stock_value
+    step = 10 ** _HOLDING_DECIMALS.get(category, 0)
     out: list[dict[str, Any]] = []
     for s in stocks:
         price = float(s.get("price") or 0)
+        rate = float(s.get("fxRate") or 1.0)
         held = float(s.get("shares") or 0)
         if price <= 0 or held <= 0 or float(s.get("marketValue") or 0) <= 0:
             continue
-        exact = held * fraction
+        exact = held * fraction * step
         # 正數的 int() 就是 floor；相對容忍吸收「剛好整除卻算成 8.999…」的浮點誤差
-        shares = int(exact + 1e-9 * max(1.0, exact))
+        units = int(exact + 1e-9 * max(1.0, exact))
         if action == "reduce":
-            shares = min(shares, int(held + 1e-9))
-        if shares <= 0:
+            units = min(units, int(held * step + 1e-9))
+        if units <= 0:
             continue
+        shares: float = units if step == 1 else units / step
         out.append(
             {
                 "stockId": s.get("id"),
                 "symbol": s.get("symbol"),
                 "name": s.get("name"),
+                "category": category,
+                "currency": s.get("currency") or "TWD",
                 "action": action,
                 "shares": shares,
                 "price": round(price, 4),
-                "amount": round(shares * price, 2),
+                "amount": round(shares * price * rate, 2),
                 "hasLivePrice": bool(s.get("hasLivePrice")),
             }
         )
@@ -340,18 +412,22 @@ def _rebalance_holdings(
 
 def _rebalance(
     targets: dict[str, Any] | None,
-    stock_value: float,
-    cash_value: float,
+    values: dict[str, float],
     total: float,
     stocks: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """算出各類別偏離目標多少，以及要買賣多少才能回到目標。
 
-    `stocks` 是 compute() 算好的持股列（要有 id/symbol/name/price/marketValue/
-    shares/hasLivePrice），用來把台股的買賣金額攤成逐檔股數（`holdings`）。
+    `values` 是各類別的台幣市值（`stock` / `usStock` / `crypto` / `cash`，缺的
+    當 0）。`stocks` 是 compute() 算好的持股列（要有 id/symbol/name/category/
+    price/fxRate/marketValue/shares/hasLivePrice），用來把各股票類別的買賣金額
+    攤成逐檔股數（`holdings`）。
+
+    `rows` 一定有台股與現金兩列（舊的畫面與雲端都認得這個形狀）；美股、加密
+    貨幣只有在設了目標或有持股時才出現。
     """
     t = normalize_targets(targets or {})
-    weight = t["stock"] + t["cash"]
+    weight = sum(t.values())
 
     if weight <= 0 or total <= 0:
         return {
@@ -365,18 +441,18 @@ def _rebalance(
     # 允許使用者只填「台股 70」這種寫法，內部自動補成 100
     scale = 100.0 / weight
     plan = [
-        ("stock", "台股", stock_value, t["stock"] * scale),
-        ("cash", "現金", cash_value, t["cash"] * scale),
+        (key, label, float(values.get(key) or 0), t[key] * scale)
+        for key, label in CATEGORIES
+        if key in ("stock", "cash") or t[key] > 0 or float(values.get(key) or 0) > 0
     ]
 
     rows: list[dict[str, Any]] = []
-    stock_drift = 0.0  # 未四捨五入，給 holdings 用
+    drifts: dict[str, float] = {}  # 未四捨五入，給 holdings 用
     for key, label, current, target_pct in plan:
         target_value = total * target_pct / 100
         drift = current - target_value
         drift_pct = _pct(drift, total)
-        if key == "stock":
-            stock_drift = drift
+        drifts[key] = drift
 
         if abs(drift_pct) < REBALANCE_BAND:
             action = "hold"
@@ -400,16 +476,26 @@ def _rebalance(
             }
         )
 
-    stock_row = next(r for r in rows if r["key"] == "stock")
+    holdings: list[dict[str, Any]] = []
+    for row in rows:
+        key = row["key"]
+        if key == "cash":
+            continue
+        holdings += _rebalance_holdings(
+            [s for s in stocks or [] if (s.get("category") or "stock") == key],
+            row["action"],
+            abs(drifts[key]),
+            float(values.get(key) or 0),
+            key,
+        )
+
     return {
         "enabled": True,
         "band": REBALANCE_BAND,
-        "targets": {"stock": round(t["stock"] * scale, 2), "cash": round(t["cash"] * scale, 2)},
+        "targets": {key: round(t[key] * scale, 2) for key, _ in CATEGORIES},
         "rows": rows,
         "balanced": all(r["action"] == "hold" for r in rows),
-        "holdings": _rebalance_holdings(
-            stocks or [], stock_row["action"], abs(stock_drift), stock_value
-        ),
+        "holdings": holdings,
     }
 
 
@@ -428,42 +514,66 @@ def compute(
     stock_dividends = 0.0
     stock_net_proceeds = 0.0
     by_broker: dict[str, float] = {}
+    # 各類別的台幣市值（台股／美股／加密貨幣），給 allocation 與 rebalance
+    by_category: dict[str, float] = {"stock": 0.0, "usStock": 0.0, "crypto": 0.0}
 
     for s in data.get("stocks", []):
+        market = str(s.get("market") or "TSE").strip().upper() or "TSE"
+        category = category_of(market)
+        currency = quote_currency(market)
+        # 原幣 → 台幣。台股恆為 1；美股與加密貨幣用 USD 匯率
+        fx_rate = float(rates.get(currency, 1.0)) if currency != "TWD" else 1.0
+
         lots = s.get("lots") or []
         shares = sum(float(l.get("shares") or 0) for l in lots)
-        cost_value = sum(float(l.get("shares") or 0) * float(l.get("cost") or 0) for l in lots)
-        avg_cost = cost_value / shares if shares else 0.0
+        # 原幣的成本（lot.cost 是原幣的成交價）
+        cost_native = sum(float(l.get("shares") or 0) * float(l.get("cost") or 0) for l in lots)
+        avg_cost = cost_native / shares if shares else 0.0
 
-        q = quotes.get(str(s.get("symbol")))
+        q = quotes.get(quote_key(s.get("symbol"), market))
         price = float(q["price"]) if q and q.get("price") is not None else None
         has_price = price is not None
         # 沒有即時報價時退回成本價，讓總覽仍可計算
         effective = price if has_price else avg_cost
 
-        market_value = shares * effective
+        # 以下金額都是台幣。外幣持股的成本用**現在的**匯率換算 —— 未實現損益
+        # 因此只反映價格變動，不含匯差（lot 沒有記買進當時的匯率）。
+        market_value = shares * effective * fx_rate
+        cost_value = cost_native * fx_rate
         unrealized = market_value - cost_value
         dividends = float(s.get("dividends") or 0)
 
-        # 若現在全部賣出，扣掉手續費與證交稅之後實際能拿回多少
-        costs = fees.sell_costs(market_value, str(s.get("symbol") or ""), fee_discount, min_fee)
+        # 若現在全部賣出，扣掉手續費與證交稅之後實際能拿回多少。費率只有台股的；
+        # 美股與加密貨幣的費用各平台不同，不猜，當 0。
+        if category == "stock":
+            costs = fees.sell_costs(market_value, str(s.get("symbol") or ""), fee_discount, min_fee)
+        else:
+            costs = {"fee": 0.0, "tax": 0.0, "total": 0.0, "net": round(market_value, 2)}
 
         stock_market_value += market_value
         stock_cost_value += cost_value
         stock_dividends += dividends
         stock_net_proceeds += costs["net"]
+        by_category[category] += market_value
 
         # 依券商累計市值，未標記的歸到空字串（介面顯示「未指定」）
         for lot in lots:
             code = brokers.normalize(lot.get("broker"))
-            by_broker[code] = by_broker.get(code, 0.0) + float(lot.get("shares") or 0) * effective
+            by_broker[code] = (
+                by_broker.get(code, 0.0) + float(lot.get("shares") or 0) * effective * fx_rate
+            )
 
         stocks.append(
             {
                 "id": s.get("id"),
                 "symbol": s.get("symbol"),
                 "name": (q.get("name") if q and q.get("name") else s.get("name")) or s.get("symbol"),
-                "market": s.get("market", "TSE"),
+                "market": market,
+                "category": category,
+                # 原幣。avgCost / price / change / previousClose / 開高低是原幣，
+                # 其餘金額（市值、成本、損益）都是台幣
+                "currency": currency,
+                "fxRate": round(fx_rate, 6),
                 "lots": lots,
                 "shares": shares,
                 "sheets": round(shares / 1000, 3),
@@ -502,14 +612,14 @@ def compute(
                 "netProceeds": costs["net"],
                 "netUnrealized": round(costs["net"] - cost_value, 2),
                 "netUnrealizedPct": _pct(costs["net"] - cost_value, cost_value),
-                "isEtf": fees.is_etf(str(s.get("symbol") or "")),
+                "isEtf": category == "stock" and fees.is_etf(str(s.get("symbol") or "")),
                 "unrealized": round(unrealized, 2),
                 "unrealizedPct": _pct(unrealized, cost_value),
                 "dividends": round(dividends, 2),
                 "totalPl": round(unrealized + dividends, 2),
                 "totalPlPct": _pct(unrealized + dividends, cost_value),
                 "dayPl": (
-                    round(shares * float(q["change"]), 2)
+                    round(shares * float(q["change"]) * fx_rate, 2)
                     if q and q.get("change") is not None
                     else None
                 ),
@@ -576,19 +686,21 @@ def compute(
     unrealized_total = stock_market_value - stock_cost_value
     day_pl = sum(s["dayPl"] for s in stocks if s.get("dayPl") is not None)
 
+    # 每一檔佔總資產（不含負債）幾 %
+    for row in stocks:
+        row["assetPct"] = _pct(row["marketValue"], total)
+
+    category_values = {**by_category, "cash": cash_total_twd}
+    # 台股與現金一定列出（舊形狀）；美股、加密貨幣有持股才列
     allocation = [
         {
-            "key": "stock",
-            "label": "台股",
-            "value": round(stock_market_value, 2),
-            "percent": _pct(stock_market_value, total),
-        },
-        {
-            "key": "cash",
-            "label": "現金",
-            "value": round(cash_total_twd, 2),
-            "percent": _pct(cash_total_twd, total),
-        },
+            "key": key,
+            "label": label,
+            "value": round(category_values[key], 2),
+            "percent": _pct(category_values[key], total),
+        }
+        for key, label in CATEGORIES
+        if key in ("stock", "cash") or category_values[key] > 0
     ]
 
     by_currency: dict[str, float] = {}
@@ -646,12 +758,14 @@ def compute(
             for c in cash
             if c["twdValue"] > 0
         ],
-        "rebalance": _rebalance(
-            data.get("targets"), stock_market_value, cash_total_twd, total, stocks
-        ),
+        "rebalance": _rebalance(data.get("targets"), category_values, total, stocks),
         "totals": {
             "total": round(total, 2),
+            # 全部持股（台股＋美股＋加密貨幣）的台幣市值；各類別另列在下面三個欄位
             "stockMarketValue": round(stock_market_value, 2),
+            "twStockMarketValue": round(by_category["stock"], 2),
+            "usStockMarketValue": round(by_category["usStock"], 2),
+            "cryptoMarketValue": round(by_category["crypto"], 2),
             "stockCostValue": round(stock_cost_value, 2),
             "cashTwd": round(cash_total_twd, 2),
             # 負債台幣總額。**total 不含它** —— 負債另算淨資產

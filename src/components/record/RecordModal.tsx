@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import type { CashRow, Expense, StockRow } from '../../types';
 import type { RecordTab, TradePreset } from '../../pages/types';
 import Modal from '../Modal';
@@ -87,10 +87,14 @@ export default function RecordModal({
 
   const title = editing ? '編輯消費' : '記一筆';
 
+  // 記帳只支援台股：美股與加密貨幣以 USD 計價，台股費率與台幣現金連動套不上去
+  // （後端 trade_logic 也會擋）。那些持股在持股頁直接編輯股數與成本。
+  const twStocks = useMemo(() => stocks.filter((s) => s.currency !== 'USD'), [stocks]);
+
   const tradeForm = showTrade && (
     <TradeForm
       formId={formId('trade')}
-      stocks={stocks}
+      stocks={twStocks}
       cash={cash}
       preset={editing ? undefined : preset}
       autoFocus={tab === 'trade'}

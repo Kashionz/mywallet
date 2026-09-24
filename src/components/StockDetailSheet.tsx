@@ -1,5 +1,5 @@
 import type { Snapshot, StockRow } from '../types';
-import { avgPrice, money, pctParen, ratioPct, sheetLabel, signed, stockPrice } from '../format';
+import { holdingPrice, holdingQty, lotQty, money, pctParen, ratioPct, signed } from '../format';
 import { useBrokerLabel } from '../brokers';
 import { holdingViews, investWeight, trendOf } from '../selectors/holdings';
 import Modal from './Modal';
@@ -41,7 +41,8 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
             <span className="code">{row.symbol}</span> <span className="name">{row.name}</span>
           </div>
           <div className="sd-sub">
-            佔投資 <span className="num">{ratioPct(investWeight(snap, row))}</span>
+            佔總資產 <span className="num">{ratioPct(view.weight)}</span> · 佔投資{' '}
+            <span className="num">{ratioPct(investWeight(snap, row))}</span>
           </div>
         </div>
       }
@@ -50,7 +51,8 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
       /* 設計稿的「加碼／賣出」是釘在底部的操作列，不是內容的最後一段 ——
          批次明細長起來的時候它們會被捲出畫面，而它們正是這張彈出的目的 */
       footer={
-        canEdit ? (
+        // 記帳只支援台股（USD 計價的持股直接編輯股數與成本）
+        canEdit && row.currency !== 'USD' ? (
           <>
             <button type="button" className="btn" onClick={() => onTrade('buy')}>
               加碼
@@ -89,17 +91,17 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
 
         <dl className="sd-list sd-facts">
           <div>
-            <dt>股數</dt>
-            <dd>{row.shares.toLocaleString('zh-TW')}</dd>
+            <dt>{row.category === 'crypto' ? '數量' : '股數'}</dt>
+            <dd>{holdingQty(row.shares, row)}</dd>
           </div>
           <div>
             <dt>均價</dt>
-            <dd>{avgPrice(row.avgCost)}</dd>
+            <dd>{holdingPrice(row.avgCost, row, true)}</dd>
           </div>
           <div>
             <dt>現價</dt>
             <dd>
-              {stockPrice(row.price, row.isEtf)}
+              {holdingPrice(row.price, row)}
               {!row.hasLivePrice && '（估）'}
             </dd>
           </div>
@@ -132,8 +134,8 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
                   {brokerLabel(l.broker)}
                   {!l.broker?.trim() && <span className="tag warn">不同步</span>}
                 </span>
-                <span className="num">{sheetLabel(l.shares)}</span>
-                <span className="num muted">@ {stockPrice(l.cost, row.isEtf)}</span>
+                <span className="num">{lotQty(l.shares, row)}</span>
+                <span className="num muted">@ {holdingPrice(l.cost, row)}</span>
               </div>
             ))}
           </section>

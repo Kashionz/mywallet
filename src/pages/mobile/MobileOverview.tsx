@@ -1,11 +1,12 @@
 import { lazy, Suspense } from 'react';
 import Sparkline from '../../components/wb/Sparkline';
-import { money, pct, ratioPct, signed } from '../../format';
+import { money, pct, qtyLabel, ratioPct, signed } from '../../format';
 import { monthFlow } from '../../selectors/cashflow';
 import { isoMonth } from '../../selectors/dates';
 import { rangeDef } from '../../selectors/history';
 import { holdingViews, sortHoldings, toneClass, trendOf } from '../../selectors/holdings';
 import { accountBars, structureSplit, todayRows, type TodayRow } from '../../selectors/overview';
+import { TARGET_COLORS } from '../../selectors/rebalance';
 import { setFlowMonth } from '../../state/flowMonth';
 import { dueLiabilities, openRepayment } from '../overview/actions';
 import StructureBar from '../overview/parts/StructureBar';
@@ -118,7 +119,7 @@ function Today(props: ScreenProps) {
                   <span className="code num">{r.symbol}</span> <span className="n">{r.name}</span>
                 </span>
                 <span className="s num">
-                  {ratioPct(v.weight)} · {r.shares.toLocaleString('zh-TW')} 股
+                  {ratioPct(v.weight)} · {qtyLabel(r.shares, r)}
                 </span>
               </span>
               <Sparkline values={v.spark} width={40} height={16} pad={2} trend={v.sparkTrend} strokeWidth={1.5} className="ov-mspark" />
@@ -140,22 +141,25 @@ function Structure({ snap, goto, onCashId }: ScreenProps) {
   if (!snap) return null;
   const t = snap.totals;
   const bars = accountBars(snap);
+  const split = structureSplit(t);
+  // 總資產是 0 時沒有 split，圖例照舊列台股／現金兩列（都是 0）
+  const legend = split?.segments ?? [
+    { key: 'stock' as const, label: '台股', value: t.stockMarketValue },
+    { key: 'cash' as const, label: '現金', value: t.cashTwd },
+  ];
   return (
     <div className="m-stack">
       <section className="m-card ov-mstruct" aria-label="資產結構">
         <div className="ov-mtitle">資產結構</div>
-        <StructureBar split={structureSplit(t)} size="sm" />
+        <StructureBar split={split} size="sm" />
         <div className="ov-lrows">
-          <div className="lr">
-            <i className="sw stock" aria-hidden="true" />
-            <span className="k">台股</span>
-            <span className="v num">{money(t.stockMarketValue)}</span>
-          </div>
-          <div className="lr">
-            <i className="sw cash" aria-hidden="true" />
-            <span className="k">現金</span>
-            <span className="v num">{money(t.cashTwd)}</span>
-          </div>
+          {legend.map((s) => (
+            <div key={s.key} className="lr">
+              <i className={`sw ${s.key}`} style={{ background: TARGET_COLORS[s.key] }} aria-hidden="true" />
+              <span className="k">{s.label}</span>
+              <span className="v num">{money(s.value)}</span>
+            </div>
+          ))}
           <div className="sep" />
           {t.liabilities > 0 && (
             <div className="lr">

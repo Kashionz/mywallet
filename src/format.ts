@@ -123,6 +123,54 @@ export const sheetLabel = (shares: number): string => {
   return `${n.toLocaleString('zh-TW')} 股`;
 };
 
+/** 持股的計價：美股與加密貨幣是 USD（後端 `compute()` 的 `currency`）；舊後端沒有這個欄位 = 台股 */
+interface Priced {
+  currency?: string;
+  isEtf?: boolean;
+  category?: string;
+}
+
+const usdPrice = (n: number): string => {
+  const abs = Math.abs(n);
+  // ≥ 1,000 整數（BTC 83,718）、≥ 1 兩位（AAPL 337.02）、< 1 的幣價留四位有效數字（0.1234）
+  const opts: Intl.NumberFormatOptions =
+    abs >= 1000
+      ? { maximumFractionDigits: 0 }
+      : abs >= 1
+        ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+        : { maximumSignificantDigits: 4 };
+  return `$${n.toLocaleString('en-US', opts)}`;
+};
+
+/**
+ * 持股的原幣價格（現價、均價、批次成本、昨收）。台股照台股跳動單位；
+ * USD 計價的前面加 `$` —— 不寫的話 337.02 會被當成台幣。
+ * `avg`：台股均價用 `avgPrice`（最多一位小數），不是跳動單位。
+ */
+export const holdingPrice = (n: number | null | undefined, r: Priced, avg = false): string => {
+  if (missing(n)) return '—';
+  if (r.currency === 'USD') return usdPrice(n);
+  return avg ? avgPrice(n) : stockPrice(n, r.isEtf);
+};
+
+/** 持股數量：台股整數股；美股零股到四位、加密貨幣到八位小數 */
+export const holdingQty = (n: number | null | undefined, r: Priced): string => {
+  if (missing(n)) return '—';
+  const digits = r.category === 'crypto' ? 8 : r.category === 'usStock' ? 4 : 0;
+  return n.toLocaleString('zh-TW', { maximumFractionDigits: digits });
+};
+
+/** 數量帶單位：台股、美股「7,335 股」；加密貨幣不帶單位（「0.5」） */
+export const qtyLabel = (n: number | null | undefined, r: Priced): string =>
+  r.category === 'crypto' ? holdingQty(n, r) : `${holdingQty(n, r)} 股`;
+
+/** 批次的數量：台股照 `sheetLabel`（「7 張」「335 股」）；美股「股」、加密貨幣不帶單位 */
+export const lotQty = (n: number, r: Priced): string => {
+  if (r.category === 'crypto') return holdingQty(n, r);
+  if (r.category === 'usStock') return `${holdingQty(n, r)} 股`;
+  return sheetLabel(n);
+};
+
 /**
  * 市價／成交匯率顯示：**只回數字**，意義一律「1 外幣 = x 台幣」。
  * 日圓也是 1 JPY（如 0.208），不再用每 100 圓。

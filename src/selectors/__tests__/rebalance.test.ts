@@ -64,7 +64,8 @@ describe('比重', () => {
     const t = designData.snapshot.totals;
     const labels = currentLabels(r.rows);
     const split = structureSplit(t)!;
-    expect(labels).toEqual(shareLabels(split.stock, split.cash));
+    expect({ stock: labels.stock, cash: labels.cash }).toEqual(shareLabels(split.stock, split.cash));
+    expect(split.segments.map((s) => s.text)).toEqual([labels.stock, labels.cash]);
     const sum = Number(labels.stock.replace('%', '')) + Number(labels.cash.replace('%', ''));
     expect(sum).toBeCloseTo(100, 6);
   });

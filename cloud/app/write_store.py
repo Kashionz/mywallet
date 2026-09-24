@@ -208,11 +208,7 @@ async def _persist_data(
     await sync_stocks(session, user_id, data.get("stocks") or [])
     await sync_cash(session, user_id, data.get("cash") or [])
     await sync_liabilities(session, user_id, data.get("liabilities") or [])
-    targets = data.get("targets") or {}
-    portfolio_row.targets = {
-        "stock": float(targets.get("stock") or 0),
-        "cash": float(targets.get("cash") or 0),
-    }
+    portfolio_row.targets = portfolio.normalize_targets(data.get("targets") or {})
     await session.flush()
 
 

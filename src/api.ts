@@ -16,6 +16,7 @@ import type {
   Snapshot,
   StatusResponse,
   SyncPlan,
+  TargetKey,
   TradePreview,
   TradesResponse,
   FxPreview,
@@ -269,7 +270,8 @@ export const api = {
   setRefreshSeconds: (seconds: number) =>
     request<Snapshot>('/api/settings/refresh', json({ seconds }, 'POST')),
 
-  setTargets: (targets: { stock: number; cash: number }, version?: number) =>
+  /** 四類都送（沒設的送 0）：雲端整份替換，少送一個鍵等於把它清掉 */
+  setTargets: (targets: Record<TargetKey, number>, version?: number) =>
     request<Snapshot>('/api/targets', json(withVersion(targets, version), 'POST')),
 
   syncPlan: (provider: AccountProvider) => request<SyncPlan>(`/api/sync/${provider}/plan`),

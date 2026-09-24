@@ -214,9 +214,9 @@ class TestRebalance(unittest.TestCase):
 
     def test_target_percentages_are_clamped(self) -> None:
         t = portfolio.normalize_targets({"stock": 150, "cash": -20})
-        self.assertEqual(t, {"stock": 100.0, "cash": 0.0})
+        self.assertEqual(t, {"stock": 100.0, "usStock": 0.0, "crypto": 0.0, "cash": 0.0})
         t2 = portfolio.normalize_targets({"stock": "abc", "cash": None})
-        self.assertEqual(t2, {"stock": 0.0, "cash": 0.0})
+        self.assertEqual(t2, {"stock": 0.0, "usStock": 0.0, "crypto": 0.0, "cash": 0.0})
 
 
 # 設計稿（design_handoff README 畫面 6）的七檔持股：代號、名稱、股數、成本、現價
@@ -270,8 +270,9 @@ class TestRebalanceHoldings(unittest.TestCase):
         self.assertEqual(stock["action"], "reduce")
         self.assertEqual(stock["amount"], 68_680.0)
 
+        self.assertTrue(all(h["category"] == "stock" and h["currency"] == "TWD" for h in r["holdings"]))
         self.assertEqual(
-            r["holdings"],
+            [{k: v for k, v in h.items() if k not in ("category", "currency")} for h in r["holdings"]],
             [
                 {"stockId": "stk-2330", "symbol": "2330", "name": "台積電", "action": "reduce",
                  "shares": 24, "price": 1180.0, "amount": 28_320.0, "hasLivePrice": True},
@@ -435,8 +436,7 @@ class TestRebalanceHoldings(unittest.TestCase):
         totals = out["totals"]
         without = portfolio._rebalance(
             {"stock": 70, "cash": 30},
-            totals["stockMarketValue"],
-            totals["cashTwd"],
+            {"stock": totals["stockMarketValue"], "cash": totals["cashTwd"]},
             totals["total"],
         )
         self.assertEqual(without["holdings"], [])
@@ -1035,6 +1035,25 @@ class TestSync(unittest.TestCase):
         self.assertEqual(item["action"], "local-only")
         self.assertIsNone(item["broker"])
 
+    def test_foreign_holdings_are_not_compared(self) -> None:
+        """美股（複委託）標了永豐也不比對：券商庫存只有台股，比了就會被列成 local-only。"""
+        import sync
+
+        portfolio.save(
+            {
+                "version": 1,
+                "targets": {},
+                "cash": [],
+                "stocks": [
+                    {"id": "us", "symbol": "AAPL", "name": "Apple", "market": "US", "dividends": 0,
+                     "lots": [{"shares": 10, "cost": 150, "broker": "sinopac"}]},
+                ],
+            }
+        )
+        plan = sync.build_plan([], "sinopac")
+        self.assertEqual(plan["items"], [])
+        self.assertEqual(plan["removable"], [])
+
     # ---------- local-only 的移除 ----------
 
     def test_local_only_never_enters_recommended(self) -> None:
@@ -1380,6 +1399,159 @@ class TestLiabilities(unittest.TestCase):
         self.assertEqual(out["liabilities"], [])
         self.assertEqual(out["totals"]["liabilities"], 0.0)
         self.assertEqual(out["totals"]["netWorth"], 0.0)
+
+
+class TestGlobalAssets(unittest.TestCase):
+    """美股與加密貨幣：以 USD 計價換成台幣、自成類別、不收台股費稅。"""
+
+    RATES = {"TWD": 1.0, "USD": 32.0}
+
+    def _data(self, targets: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {
+            "stocks": [
+                {"id": "tw", "symbol": "2330", "name": "台積電", "market": "TSE",
+                 "lots": [{"shares": 1000, "cost": 500}]},
+                {"id": "us", "symbol": "AAPL", "name": "Apple", "market": "US",
+                 "lots": [{"shares": 10, "cost": 150}]},
+                {"id": "btc", "symbol": "BTC", "name": "Bitcoin", "market": "CRYPTO",
+                 "lots": [{"shares": 0.5, "cost": 40_000}]},
+            ],
+            "cash": [{"id": "c", "institution": "銀行", "currency": "TWD", "amount": 100_000}],
+            "targets": targets or {},
+        }
+
+    QUOTES = {
+        "2330": {"price": 1000.0, "change": 10.0},
+        "US:AAPL": {"price": 200.0, "change": 2.0},
+        "CRYPTO:BTC": {"price": 60_000.0, "change": -1000.0},
+    }
+
+    def _compute(self, targets: dict[str, Any] | None = None) -> dict[str, Any]:
+        return portfolio.compute(self._data(targets), self.QUOTES, self.RATES)
+
+    def _row(self, out: dict[str, Any], sid: str) -> dict[str, Any]:
+        return next(s for s in out["stocks"] if s["id"] == sid)
+
+    def test_market_helpers(self) -> None:
+        self.assertEqual(portfolio.category_of("TSE"), "stock")
+        self.assertEqual(portfolio.category_of("otc"), "stock")
+        self.assertEqual(portfolio.category_of(""), "stock")
+        self.assertEqual(portfolio.category_of("us"), "usStock")
+        self.assertEqual(portfolio.category_of("CRYPTO"), "crypto")
+        self.assertEqual(portfolio.quote_key("2330", "TSE"), "2330")
+        self.assertEqual(portfolio.quote_key("aapl", "US"), "US:AAPL")
+        self.assertEqual(portfolio.quote_currency("CRYPTO"), "USD")
+
+    def test_normalize_uppercases_foreign_symbols(self) -> None:
+        self.assertEqual(portfolio.normalize_stock({"symbol": "aapl", "market": "us"})["symbol"], "AAPL")
+        self.assertEqual(portfolio.normalize_stock({"symbol": "00679b"})["symbol"], "00679b")
+
+    def test_usd_holdings_are_converted_to_twd(self) -> None:
+        out = self._compute()
+        us = self._row(out, "us")
+        self.assertEqual(us["category"], "usStock")
+        self.assertEqual(us["currency"], "USD")
+        self.assertEqual(us["fxRate"], 32.0)
+        # 價格與均價是原幣；金額是台幣
+        self.assertEqual(us["price"], 200.0)
+        self.assertEqual(us["avgCost"], 150.0)
+        self.assertEqual(us["marketValue"], 10 * 200 * 32)
+        self.assertEqual(us["costValue"], 10 * 150 * 32)
+        self.assertEqual(us["unrealized"], 10 * 50 * 32)
+        self.assertEqual(us["dayPl"], 10 * 2 * 32)
+
+        btc = self._row(out, "btc")
+        self.assertEqual(btc["category"], "crypto")
+        self.assertEqual(btc["marketValue"], 0.5 * 60_000 * 32)
+        self.assertEqual(btc["dayPl"], 0.5 * -1000 * 32)
+
+    def test_foreign_holdings_have_no_tw_fees(self) -> None:
+        us = self._row(self._compute(), "us")
+        self.assertEqual((us["sellFee"], us["sellTax"]), (0.0, 0.0))
+        self.assertEqual(us["netProceeds"], us["marketValue"])
+        self.assertFalse(us["isEtf"])
+
+    def test_missing_quote_falls_back_to_cost(self) -> None:
+        out = portfolio.compute(self._data(), {}, self.RATES)
+        us = self._row(out, "us")
+        self.assertFalse(us["hasLivePrice"])
+        self.assertEqual(us["marketValue"], us["costValue"])
+
+    def test_tw_symbol_does_not_pick_up_prefixed_quote(self) -> None:
+        # 美股報價的鍵有前綴，同名的台股代碼不會誤用
+        out = portfolio.compute(self._data(), {"US:2330": {"price": 1.0}}, self.RATES)
+        self.assertFalse(self._row(out, "tw")["hasLivePrice"])
+
+    def test_asset_pct_is_share_of_total_assets(self) -> None:
+        out = self._compute()
+        total = out["totals"]["total"]
+        self.assertEqual(total, 1_000_000 + 64_000 + 960_000 + 100_000)
+        for s in out["stocks"]:
+            self.assertAlmostEqual(s["assetPct"], round(s["marketValue"] / total * 100, 2))
+        self.assertAlmostEqual(
+            sum(s["assetPct"] for s in out["stocks"]) + out["allocation"][-1]["percent"], 100.0, places=1
+        )
+
+    def test_totals_and_allocation_by_category(self) -> None:
+        out = self._compute()
+        t = out["totals"]
+        self.assertEqual(t["twStockMarketValue"], 1_000_000)
+        self.assertEqual(t["usStockMarketValue"], 64_000)
+        self.assertEqual(t["cryptoMarketValue"], 960_000)
+        self.assertEqual(t["stockMarketValue"], 1_000_000 + 64_000 + 960_000)
+        self.assertEqual([a["key"] for a in out["allocation"]], ["stock", "usStock", "crypto", "cash"])
+
+    def test_allocation_keeps_old_shape_without_foreign_holdings(self) -> None:
+        out = portfolio.compute(SAMPLE, {"3231": {"price": 150}}, {"TWD": 1.0, "JPY": 0.2})
+        self.assertEqual([a["key"] for a in out["allocation"]], ["stock", "cash"])
+        r = portfolio.compute({**SAMPLE, "targets": {"stock": 70, "cash": 30}}, {}, {"TWD": 1.0})["rebalance"]
+        self.assertEqual([x["key"] for x in r["rows"]], ["stock", "cash"])
+
+    def test_rebalance_has_four_categories(self) -> None:
+        r = self._compute({"stock": 40, "usStock": 30, "crypto": 20, "cash": 10})["rebalance"]
+        self.assertTrue(r["enabled"])
+        self.assertEqual([x["key"] for x in r["rows"]], ["stock", "usStock", "crypto", "cash"])
+        self.assertEqual([x["label"] for x in r["rows"]], ["台股", "美股", "加密貨幣", "現金"])
+        self.assertEqual(r["targets"], {"stock": 40.0, "usStock": 30.0, "crypto": 20.0, "cash": 10.0})
+        # 買賣金額加總為 0（總資產不變，只是搬家）
+        self.assertAlmostEqual(sum(x["drift"] for x in r["rows"]), 0.0, places=1)
+
+        rows = {x["key"]: x for x in r["rows"]}
+        self.assertEqual(rows["usStock"]["action"], "add")
+        self.assertEqual(rows["crypto"]["action"], "reduce")
+
+    def test_rebalance_holdings_per_category(self) -> None:
+        r = self._compute({"stock": 40, "usStock": 30, "crypto": 20, "cash": 10})["rebalance"]
+        by_cat = {h["category"]: h for h in r["holdings"]}
+        # 台股 49.4% → 40%：賣台股
+        self.assertEqual(by_cat["stock"]["action"], "reduce")
+        self.assertIsInstance(by_cat["stock"]["shares"], int)
+        # 美股整股、台幣金額 = 股數 × USD 價 × 匯率
+        us = by_cat["usStock"]
+        self.assertEqual(us["action"], "add")
+        self.assertEqual(us["currency"], "USD")
+        self.assertEqual(us["shares"], int(us["shares"]))
+        self.assertAlmostEqual(us["amount"], us["shares"] * 200 * 32, places=2)
+        # 加密貨幣到小數六位，減碼不超過持有量
+        btc = by_cat["crypto"]
+        self.assertEqual(btc["action"], "reduce")
+        self.assertLessEqual(btc["shares"], 0.5)
+        self.assertEqual(round(btc["shares"], 6), btc["shares"])
+        crypto_row = next(x for x in r["rows"] if x["key"] == "crypto")
+        self.assertLessEqual(btc["amount"], crypto_row["amount"])
+        self.assertGreater(btc["amount"], crypto_row["amount"] - 60_000 * 32 / 1e6 - 0.01)
+        # 類別順序：台股 → 美股 → 加密貨幣
+        self.assertEqual([h["category"] for h in r["holdings"]], ["stock", "usStock", "crypto"])
+
+    def test_targets_for_foreign_category_without_holdings(self) -> None:
+        data = {**SAMPLE, "targets": {"stock": 50, "usStock": 20, "cash": 30}}
+        r = portfolio.compute(data, {"3231": {"price": 150}}, {"TWD": 1.0, "JPY": 0.2})["rebalance"]
+        rows = {x["key"]: x for x in r["rows"]}
+        self.assertEqual(set(rows), {"stock", "usStock", "cash"})
+        self.assertEqual(rows["usStock"]["current"], 0)
+        self.assertEqual(rows["usStock"]["action"], "add")
+        # 沒有美股持股，就沒有逐檔建議
+        self.assertFalse(any(h["category"] == "usStock" for h in r["holdings"]))
 
 
 if __name__ == "__main__":

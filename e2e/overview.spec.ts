@@ -185,9 +185,9 @@ test.describe('桌機 1440×900', () => {
     await expect(page.getByRole('dialog', { name: '目標配置' })).toBeVisible();
   });
 
-  test('持股：8 欄、點一列開個股明細視窗（卡片太矮，不就地展開）、到投資分頁', async ({ page }) => {
+  test('持股：9 欄、點一列開個股明細視窗（卡片太矮，不就地展開）、到投資分頁', async ({ page }) => {
     await openView(page, 'overview/holdings', DESKTOP);
-    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '7 日 · 佔比', '市值', '未實現', '今日']);
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '7 日', '市值', '佔總資產', '未實現', '今日']);
     const row = page.locator('.ht-row', { hasText: '2330' });
     await row.click();
     const detail = page.getByRole('dialog', { name: '2330 台積電' });

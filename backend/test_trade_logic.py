@@ -434,6 +434,34 @@ class TestPreview(unittest.TestCase):
         self.assertIn("不夠賣", out["warning"])
 
 
+class TestForeignMarkets(unittest.TestCase):
+    """美股與加密貨幣以 USD 計價，記帳（台股費率、台幣現金）不適用。"""
+
+    def test_existing_foreign_stock_rejected(self) -> None:
+        data = _empty()
+        data["stocks"].append({**_stock("AAPL", [{"id": "l1", "shares": 10, "cost": 150}]), "market": "US"})
+        before = copy.deepcopy(data)
+        for fn in (
+            lambda: preview_from_data(data, {"side": "sell", "symbol": "AAPL", "shares": 1, "price": 200}),
+            lambda: apply_to_data(
+                data, {"side": "sell", "symbol": "AAPL", "shares": 1, "price": 200}, 1.0, 20, new_id=_id
+            ),
+        ):
+            with self.assertRaises(TradeError):
+                fn()
+        self.assertEqual(data, before)
+
+    def test_new_crypto_buy_rejected(self) -> None:
+        with self.assertRaises(TradeError):
+            apply_to_data(
+                _empty(),
+                {"side": "buy", "symbol": "BTC", "market": "CRYPTO", "shares": 1, "price": 60000},
+                1.0,
+                20,
+                new_id=_id,
+            )
+
+
 class TestParseAndCosts(unittest.TestCase):
     def test_parse_rejects_bad_side(self) -> None:
         with self.assertRaises(TradeError):

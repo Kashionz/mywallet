@@ -54,7 +54,13 @@ def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]
     """比對券商庫存與本地「該券商的批次」，回傳差異。"""
     provider = brokers.normalize(provider)
     data = portfolio.load()
-    local = {str(s.get("symbol")): s for s in data.get("stocks", []) if s.get("symbol")}
+    # 券商庫存只有台股。美股／加密貨幣的持股就算標了這家券商（複委託）也不比對，
+    # 否則會被當成「券商查不到」而出現在移除清單裡
+    local = {
+        str(s.get("symbol")): s
+        for s in data.get("stocks", [])
+        if s.get("symbol") and portfolio.is_tw_market(s.get("market"))
+    }
 
     items: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -192,7 +198,11 @@ def apply_plan_to_data(
     removed: list[dict[str, Any]] = []
 
     stocks: list[dict[str, Any]] = data.setdefault("stocks", [])
-    index = {str(s.get("symbol")): i for i, s in enumerate(stocks) if s.get("symbol")}
+    index = {
+        str(s.get("symbol")): i
+        for i, s in enumerate(stocks)
+        if s.get("symbol") and portfolio.is_tw_market(s.get("market"))
+    }
 
     for symbol in sorted(wanted):
         p = by_symbol.get(symbol)

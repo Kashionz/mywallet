@@ -30,11 +30,27 @@ export interface RawCash {
   note?: string;
 }
 
+/** 目標配置／資產結構的類別。`stock` 是台股（沿用舊鍵名） */
+export type AssetCategory = 'stock' | 'usStock' | 'crypto';
+export type TargetKey = AssetCategory | 'cash';
+
 export interface StockRow {
   id: string;
   symbol: string;
   name: string;
+  /** TSE／OTC／ESB／TIB／PSB（台股）、US（美股）、CRYPTO（加密貨幣） */
   market: string;
+  /** 舊後端沒有 = 台股 */
+  category?: AssetCategory;
+  /**
+   * 原幣：台股 TWD、美股與加密貨幣 USD。`avgCost`／`price`／`change`／
+   * `previousClose`／開高低／`lots[].cost` 是原幣；市值、成本、損益、股利都是台幣。
+   */
+  currency?: string;
+  /** 原幣 → 台幣的匯率（台股 1） */
+  fxRate?: number;
+  /** 市值佔總資產（不含負債）的 %，兩位小數。舊後端沒有 → 前端用市值 ÷ 總資產 */
+  assetPct?: number;
   lots: Lot[];
   shares: number;
   sheets: number;
@@ -42,7 +58,7 @@ export interface StockRow {
   costValue: number;
   price: number;
   hasLivePrice: boolean;
-  priceSource: 'fubon' | 'sinopac' | 'cost' | 'unknown';
+  priceSource: 'fubon' | 'sinopac' | 'yahoo' | 'binance' | 'cost' | 'unknown';
   priceSourceLabel: string;
   change: number | null;
   changePercent: number | null;
@@ -185,7 +201,8 @@ export interface Slice {
 export type RebalanceAction = 'hold' | 'reduce' | 'add';
 
 export interface RebalanceRow {
-  key: 'stock' | 'cash';
+  /** 台股與現金一定有；美股、加密貨幣只有設了目標或有持股才出現 */
+  key: TargetKey;
   label: string;
   current: number;
   currentPct: number;
@@ -205,6 +222,10 @@ export interface RebalanceHolding {
   stockId: string;
   symbol: string;
   name: string;
+  /** 屬於哪一列（舊後端沒有 = 台股） */
+  category?: AssetCategory;
+  /** `price` 的幣別；`amount` 一律是台幣 */
+  currency?: string;
   action: 'reduce' | 'add';
   shares: number;
   price: number;
@@ -216,7 +237,8 @@ export interface RebalanceHolding {
 export interface Rebalance {
   enabled: boolean;
   band: number;
-  targets: { stock: number; cash: number };
+  /** 換算成加總 100 的目標。舊後端（雲端 schema < 11）只有 stock / cash */
+  targets: { stock: number; cash: number; usStock?: number; crypto?: number };
   rows: RebalanceRow[];
   balanced?: boolean;
   /**
@@ -228,7 +250,12 @@ export interface Rebalance {
 
 export interface Totals {
   total: number;
+  /** 全部持股（台股＋美股＋加密貨幣）的台幣市值 */
   stockMarketValue: number;
+  /** 各類別的台幣市值（舊後端沒有） */
+  twStockMarketValue?: number;
+  usStockMarketValue?: number;
+  cryptoMarketValue?: number;
   stockCostValue: number;
   cashTwd: number;
   /** 負債台幣總額。**total 不含它** */

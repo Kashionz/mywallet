@@ -100,7 +100,8 @@ def tdcc_reconcile() -> dict[str, Any]:
     }
     report = tdcc_logic.reconcile(
         holdings,
-        portfolio.load().get("stocks") or [],
+        # 集保只有台股；美股／加密貨幣不進對帳，否則會被列成「本地有、集保查無」
+        [s for s in portfolio.load().get("stocks") or [] if portfolio.is_tw_market(s.get("market"))],
         saved,
         normalize_broker=brokers.normalize,
         recent_symbols=_recent_symbols(),

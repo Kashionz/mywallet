@@ -336,7 +336,8 @@ for (const size of ['desktop', 'mobile'] as const) {
       await expectDangerToned(page, dlg.getByRole('button', { name: '關閉建議' }), 'color');
       await shoot(page, `${size}-targets`);
       await dlg.getByRole('button', { name: '儲存' }).click();
-      expect(await saved(dlg, 'POST /api/targets')).toEqual({ stock: 60, cash: 40, version: VERSION });
+      // 四類都送（沒填的 0）：雲端整份替換
+      expect(await saved(dlg, 'POST /api/targets')).toEqual({ stock: 60, usStock: 0, crypto: 0, cash: 40, version: VERSION });
     });
 
     test('同步庫存：未標記不能勾、移除走 removeSymbols 且先確認 → POST /api/sync/sinopac/apply', async ({ page }) => {

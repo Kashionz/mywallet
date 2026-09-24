@@ -1,6 +1,6 @@
 import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Snapshot } from '../types';
-import { avgPrice, money, pctParen, ratioPct, signed, stockPrice } from '../format';
+import { holdingPrice, holdingQty, money, pctParen, ratioPct, signed } from '../format';
 import { dayPlKnown, sellTotals, trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
 import Sparkline from './wb/Sparkline';
 import { EmptyRow } from './wb/Table';
@@ -26,17 +26,19 @@ const COLUMNS: Column[] = [
   { key: 'qty', label: '股數', align: 'right', sort: 'qty' },
   { key: 'avg', label: '均價', align: 'right' },
   { key: 'price', label: '現價', align: 'right' },
-  { key: 'spark', label: '7 日 · 佔比' },
+  { key: 'spark', label: '7 日' },
   { key: 'mv', label: '市值', align: 'right', sort: 'mv' },
+  // 市值 ÷ 總資產（不含負債）。排序跟市值一樣，所以不另外給排序鈕
+  { key: 'share', label: '佔總資產', align: 'right' },
   { key: 'pl', label: '未實現', align: 'right', sort: 'pl' },
   { key: 'day', label: '今日', align: 'right', sort: 'day' },
   { key: 'div', label: '已領息', align: 'right', sort: 'div' },
 ];
 
 /**
- * - `invest`（預設）：投資 › 持股的 9 欄，表頭可排序、TOTAL 列可展開全部賣出試算；
- * - `overview`：總覽 › 全部的 7 欄（沒有均價、已領息）＋ 合計列；
- * - `overviewFull`：總覽 › 持股的 8 欄（多了均價），沒有合計列。
+ * - `invest`（預設）：投資 › 持股的 10 欄，表頭可排序、TOTAL 列可展開全部賣出試算；
+ * - `overview`：總覽 › 全部的 8 欄（沒有均價、已領息）＋ 合計列；
+ * - `overviewFull`：總覽 › 持股的 9 欄（多了均價），沒有合計列。
  *
  * 總覽的兩種表頭不能點（跟設計稿一樣是靜態的；排序跟著投資頁那一份），
  * 列一樣可以點開看批次明細。
@@ -45,8 +47,8 @@ export type HoldingsVariant = 'invest' | 'overview' | 'overviewFull';
 
 const VARIANT_COLUMNS: Record<HoldingsVariant, readonly string[] | null> = {
   invest: null,
-  overview: ['code', 'qty', 'price', 'spark', 'mv', 'pl', 'day'],
-  overviewFull: ['code', 'qty', 'avg', 'price', 'spark', 'mv', 'pl', 'day'],
+  overview: ['code', 'qty', 'price', 'spark', 'mv', 'share', 'pl', 'day'],
+  overviewFull: ['code', 'qty', 'avg', 'price', 'spark', 'mv', 'share', 'pl', 'day'],
 };
 
 const VARIANT_CLASS: Record<HoldingsVariant, string> = {
@@ -103,6 +105,8 @@ export default function HoldingsTable({
   const dayKnown = dayPlKnown(snap.stocks);
   const totalDay = dayKnown ? signed(t.dayPl) : '—';
   const totalDayTone = dayKnown ? trendOf(t.dayPl) : 'flat';
+  // 全部持股合計佔總資產（剩下的是現金）
+  const totalShare = t.total > 0 ? ratioPct(t.stockMarketValue / t.total) : '—';
 
   const activate = (id: string) => (onOpenRow ? onOpenRow(id) : toggle(id));
 
@@ -177,19 +181,24 @@ export default function HoldingsTable({
                   <span className="code">{r.symbol}</span>
                   <span className="name">{r.name}</span>
                 </span>
-                <span role="cell" className="c-qty">{r.shares.toLocaleString('zh-TW')}</span>
-                {has('avg') && <span role="cell" className="c-avg">{avgPrice(r.avgCost)}</span>}
-                <span role="cell" className="c-price" title={r.hasLivePrice ? undefined : '無即時報價，以成本價估算'}>
-                  {stockPrice(r.price, r.isEtf)}
+                <span role="cell" className="c-qty">{holdingQty(r.shares, r)}</span>
+                {has('avg') && <span role="cell" className="c-avg">{holdingPrice(r.avgCost, r, true)}</span>}
+                <span
+                  role="cell"
+                  className="c-price"
+                  title={r.hasLivePrice ? (r.currency === 'USD' ? '美元報價' : undefined) : '無即時報價，以成本價估算'}
+                >
+                  {holdingPrice(r.price, r)}
                 </span>
                 <span role="cell" className="c-spark">
                   <Sparkline values={v.spark} width={72} height={20} pad={2.5} trend={v.sparkTrend} />
-                  <span className="heat">
+                  {/* 長度 = 市值 ÷ 最大那一檔；數字在「佔總資產」那一欄 */}
+                  <span className="heat" aria-hidden="true">
                     <span className="fill" style={{ width: `${(v.heat * 100).toFixed(1)}%` }} />
-                    <span className="lbl">{ratioPct(v.weight)}</span>
                   </span>
                 </span>
                 <span role="cell" className="c-mv">{money(r.marketValue)}</span>
+                <span role="cell" className="c-share">{ratioPct(v.weight)}</span>
                 <span role="cell" className={`c-pl ${trendOf(r.unrealized)}`}>
                   {signed(r.unrealized)} <span className="pp">{pctParen(r.unrealizedPct)}</span>
                 </span>
@@ -253,6 +262,7 @@ export default function HoldingsTable({
           <span role="cell" />
           <span role="cell" className="t-cost">投入成本 {money(t.stockCostValue)}</span>
           <span role="cell" className="t-mv">{money(t.stockMarketValue)}</span>
+          <span role="cell" className="t-share">{totalShare}</span>
           <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{signed(t.unrealized)}</span>
           <span role="cell" className={`t-day ${totalDayTone}`}>{totalDay}</span>
           <span role="cell" className="t-div">{money(t.dividends)}</span>
@@ -267,6 +277,7 @@ export default function HoldingsTable({
           <span role="cell" />
           <span role="cell" className="t-cost">成本 {money(t.stockCostValue)}</span>
           <span role="cell" className="t-mv">{money(t.stockMarketValue)}</span>
+          <span role="cell" className="t-share">{totalShare}</span>
           <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{signed(t.unrealized)}</span>
           <span role="cell" className={`t-day ${totalDayTone}`}>{totalDay}</span>
         </div>

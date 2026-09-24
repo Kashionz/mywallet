@@ -1,0 +1,230 @@
+/**
+ * 美股與加密貨幣（桌機 1440×900、手機 390×844）：持股表的「佔總資產」欄與 USD 價格、
+ * 四類的目標配置（目標條、建議、調整目標視窗）、新增持股選美股。
+ *
+ * 資料：設計稿的台股／現金，加一檔 AAPL（美股）與 0.5 BTC（加密貨幣），用
+ * `backend-logic.compute`（`portfolio.compute` 的逐行移植）算出 snapshot ——
+ * 數字跟後端同一條公式，不是手填的。
+ *
+ * 順便存截圖：`SHOTS_DIR=/some/dir E2E_PORT=1442 npx playwright test e2e/global-assets.spec.ts`
+ */
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { compute, quoteKey, type Quote, type RawPortfolio } from './fixtures/backend-logic';
+import { DESIGN_NOW, DESIGN_TIMEZONE, DESIGN_TODAY, designData } from './fixtures/design-data';
+import { collectPageErrors, fulfillJson, mockApi, type MockApi } from './fixtures/mock-api';
+import type { Snapshot } from '../src/types';
+
+const SHOTS_DIR = process.env.SHOTS_DIR ? path.resolve(process.env.SHOTS_DIR) : '';
+
+test.use({
+  locale: 'zh-TW',
+  timezoneId: DESIGN_TIMEZONE,
+  contextOptions: { reducedMotion: 'reduce' },
+});
+
+const DESKTOP = { width: 1440, height: 900 };
+const MOBILE = { width: 390, height: 844 };
+const USD = 32;
+
+/** 設計稿的持股反推回 raw（批次原樣帶著）＋ 美股、加密貨幣 */
+function globalSnapshot(): Snapshot {
+  const base = designData.snapshot;
+  const raw: RawPortfolio = {
+    version: 1,
+    stocks: [
+      ...base.stocks.map((s) => ({
+        id: s.id,
+        symbol: s.symbol,
+        name: s.name,
+        market: s.market,
+        dividends: s.dividends,
+        lots: s.lots.map((l) => ({ id: l.id ?? '', shares: l.shares, cost: l.cost, broker: l.broker ?? '', note: l.note ?? '' })),
+      })),
+      {
+        id: 'stk-aapl',
+        symbol: 'AAPL',
+        name: 'Apple',
+        market: 'US',
+        dividends: 0,
+        lots: [{ id: 'lot-aapl', shares: 60, cost: 250, broker: '', note: '' }],
+      },
+      {
+        id: 'stk-btc',
+        symbol: 'BTC',
+        name: '比特幣',
+        market: 'CRYPTO',
+        dividends: 0,
+        lots: [{ id: 'lot-btc', shares: 0.5, cost: 60_000, broker: '', note: '' }],
+      },
+    ],
+    cash: base.cash.map((c) => ({ id: c.id, institution: c.institution, currency: c.currency, amount: c.amount, note: c.note })),
+    liabilities: [],
+    targets: { stock: 50, usStock: 20, crypto: 5, cash: 25 },
+  };
+
+  const quote = (symbol: string, price: number, change: number, source: string, label: string): Quote => ({
+    symbol,
+    name: null,
+    price,
+    previousClose: price - change,
+    change,
+    changePercent: null,
+    openPrice: null,
+    highPrice: null,
+    lowPrice: null,
+    isClose: true,
+    date: DESIGN_TODAY,
+    source,
+    sourceLabel: label,
+  });
+  const quotes: Record<string, Quote> = {};
+  for (const s of base.stocks) {
+    quotes[s.symbol] = quote(s.symbol, s.price, s.change ?? 0, 'sinopac', '永豐金');
+  }
+  quotes[quoteKey('AAPL', 'US')] = quote('AAPL', 337.02, 2.5, 'yahoo', 'Yahoo Finance');
+  quotes[quoteKey('BTC', 'CRYPTO')] = quote('BTC', 83_718, -1200, 'binance', 'Binance');
+
+  const rates = { ...base.fx.rates, USD };
+  const core = compute(raw, quotes, rates, base.fees.discount, base.fees.minFee);
+  return {
+    ...base,
+    ...core,
+    liabilities: base.liabilities,
+    fx: { ...base.fx, rates },
+    // compute 的負債是空的（這裡只測資產），淨資產跟著總資產
+    totals: { ...core.totals, liabilities: 0, netWorth: core.totals.total },
+  } as Snapshot;
+}
+
+const data = () => ({ ...designData, snapshot: globalSnapshot() });
+
+let api: MockApi;
+let errors: string[];
+
+test.beforeEach(async ({ page }) => {
+  errors = collectPageErrors(page);
+  await page.clock.setFixedTime(DESIGN_NOW);
+});
+
+test.afterEach(() => {
+  expect(api.unmocked, '有請求沒被 mock 到').toEqual([]);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+async function openView(page: Page, view: string, size: { width: number; height: number }, overrides = {}) {
+  api = await mockApi(page, data(), { overrides });
+  await page.setViewportSize(size);
+  await page.addInitScript((v) => localStorage.setItem('mywallet.view', v), view);
+  await page.goto('/', { waitUntil: 'networkidle' });
+}
+
+async function shoot(page: Page, name: string) {
+  if (!SHOTS_DIR) return;
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(SHOTS_DIR, `${name}.png`), animations: 'disabled' });
+}
+
+test.describe('桌機', () => {
+  test('持股表：佔總資產一欄；美股、加密貨幣的價格是 USD、數量可以有小數', async ({ page }) => {
+    await openView(page, 'invest/holdings', DESKTOP);
+    const snap = globalSnapshot();
+    const headers = await page.getByRole('columnheader').allTextContents();
+    expect(headers.map((h) => h.replace(/[ ↑↓]/g, ''))).toContain('佔總資產');
+
+    const aapl = page.locator('.ht-row', { hasText: 'AAPL' });
+    await expect(aapl.locator('.c-price')).toHaveText('$337.02');
+    await expect(aapl.locator('.c-avg')).toHaveText('$250.00');
+    const aaplRow = snap.stocks.find((s) => s.symbol === 'AAPL')!;
+    expect(aaplRow.marketValue).toBeCloseTo(60 * 337.02 * USD, 2);
+    await expect(aapl.locator('.c-share')).toHaveText(`${aaplRow.assetPct!.toFixed(1)}%`);
+
+    const btc = page.locator('.ht-row', { hasText: 'BTC' });
+    await expect(btc.locator('.c-qty')).toHaveText('0.5');
+    await expect(btc.locator('.c-price')).toHaveText('$83,718');
+
+    // 各檔 ＋ 現金 = 100%（合計列是全部持股佔總資產）
+    const total = snap.totals.stockMarketValue / snap.totals.total;
+    await expect(page.locator('.ht-total .t-share')).toHaveText(`${(total * 100).toFixed(1)}%`);
+
+    // 展開：匯率、市場、手續費不估算
+    await btc.click();
+    const detail = page.locator('.ht-detail');
+    await expect(detail).toContainText('加密貨幣');
+    await expect(detail).toContainText('1 USD = 32.000 TWD');
+    await expect(detail).toContainText('不估算');
+    await shoot(page, 'global-holdings');
+  });
+
+  test('目標配置：四條目標條、多類的建議句子、依類別分段的逐檔建議', async ({ page }) => {
+    await openView(page, 'invest/targets', DESKTOP);
+    // 主數字是偏離最大的加密貨幣，eyebrow 講出來
+    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 目標配置 · 加密貨幣偏離');
+    await expect(page.locator('.wb-kpi')).toContainText('50 / 20 / 5 / 25');
+    await expect(page.locator('.wb-kpi')).toContainText('台股 / 美股 / 加密貨幣 / 現金 目標');
+    const bars = page.locator('.tg-row .n');
+    await expect(bars).toHaveText(['台股', '美股', '加密貨幣', '現金']);
+    await expect(page.locator('.tg-hint')).toContainText('照右邊的建議調整即可回到 50 / 20 / 5 / 25');
+
+    const list = page.getByRole('region', { name: '再平衡建議' });
+    await expect(list.locator('.rb-group')).not.toHaveCount(0);
+    await expect(list.locator('.rb-row', { hasText: 'BTC' })).toContainText('賣出');
+    await shoot(page, 'global-targets');
+  });
+
+  test('調整目標：四格，送出四個鍵', async ({ page }) => {
+    let body: Record<string, unknown> | null = null;
+    await openView(page, 'invest/targets', DESKTOP, {
+      'POST /api/targets': async (route: Parameters<typeof fulfillJson>[0]) => {
+        body = route.request().postDataJSON();
+        await fulfillJson(route, globalSnapshot());
+      },
+    });
+    await page.locator('.wb-hero').getByRole('button', { name: '調整目標' }).click();
+    const dlg = page.getByRole('dialog', { name: '目標配置' });
+    await expect(dlg.getByLabel('美股（%）')).toHaveValue('20');
+    await expect(dlg.getByLabel('加密貨幣（%）')).toHaveValue('5');
+    // 設了美股／加密貨幣：沒有只管台股／現金的常用比例
+    await expect(dlg.getByRole('radiogroup', { name: '常用比例' })).toHaveCount(0);
+    await dlg.getByLabel('加密貨幣（%）').fill('10');
+    await dlg.getByLabel('現金（%）').fill('20');
+    await expect(dlg.locator('.fm-summary')).toContainText('50.0 / 20.0 / 10.0 / 20.0');
+    await shoot(page, 'global-targets-modal');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(body).toMatchObject({ stock: 50, usStock: 20, crypto: 10, cash: 20 });
+  });
+
+  test('新增持股選美股：一個股數欄（可小數）、成本價是 USD', async ({ page }) => {
+    let body: Record<string, unknown> | null = null;
+    await openView(page, 'invest/holdings', DESKTOP, {
+      'POST /api/stocks': async (route: Parameters<typeof fulfillJson>[0]) => {
+        body = route.request().postDataJSON();
+        await fulfillJson(route, globalSnapshot());
+      },
+    });
+    await page.getByRole('button', { name: '更多動作' }).click();
+    await page.getByRole('menuitem', { name: '新增持股' }).click();
+    const dlg = page.getByRole('dialog', { name: '新增持股' });
+    await dlg.getByLabel('市場').selectOption('US');
+    await expect(dlg.getByLabel('第 1 批 張數')).toHaveCount(0);
+    await dlg.getByLabel('股票代碼').fill('nvda');
+    await dlg.getByLabel('第 1 批 股數').fill('2.5');
+    await dlg.getByLabel('第 1 批 成本價').fill('120');
+    await expect(dlg.locator('.mf-lot-cols')).toContainText('成本價（USD）');
+    await expect(dlg.locator('.fm-summary')).toContainText('USD 300.00');
+    await shoot(page, 'global-stock-modal');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(body).toMatchObject({ symbol: 'NVDA', market: 'US', lots: [{ shares: 2.5, cost: 120, broker: '' }] });
+  });
+});
+
+test.describe('手機', () => {
+  test('投資 › 目標：四條目標條', async ({ page }) => {
+    await openView(page, 'invest/targets', MOBILE);
+    await expect(page.locator('.iv-mg .tg-row .n')).toHaveText(['台股', '美股', '加密貨幣', '現金']);
+    await expect(page.locator('.iv-mg-title')).toContainText('50 / 20 / 5 / 25');
+    await shoot(page, 'global-targets-mobile');
+  });
+});

@@ -83,7 +83,7 @@ describe('⋯ 選單', () => {
 
 describe('目標 hero', () => {
   it('+3.6pp、需要調整時 warn', () => {
-    expect(driftHead(rebalance())).toEqual({ sign: '+', value: '3.6', warn: true });
+    expect(driftHead(rebalance())).toEqual({ sign: '+', value: '3.6', warn: true, label: '台股' });
   });
 
   it('範圍內中性色、負偏離用 −', () => {
@@ -91,7 +91,7 @@ describe('目標 hero', () => {
       balanced: true,
       rows: rebalance().rows.map((x) => ({ ...x, driftPct: -1.24, action: 'hold' as const })),
     });
-    expect(driftHead(r)).toEqual({ sign: '−', value: '1.2', warn: false });
+    expect(driftHead(r)).toEqual({ sign: '−', value: '1.2', warn: false, label: '台股' });
   });
 
   it('沒設目標是 null', () => {
