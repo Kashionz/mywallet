@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { designData } from '../../../e2e/fixtures/design-data';
 import {
+  bankUnpostedLabel,
   repaidIn,
   KIND_LABEL,
   ackPayload,
@@ -382,5 +383,35 @@ describe('repaidIn：某年／某月的還款合計（台幣）', () => {
     const usd: Repayment = { ...reps[0]!, currency: 'USD', amount: 100, interest: 10 };
     expect(repaidIn([usd], { TWD: 1, USD: 32 }, '2026')).toBe(3_200);
     expect(repaidIn([usd], { TWD: 1, USD: 32 }, '2026', 'interest')).toBe(320);
+  });
+});
+
+describe('下期未入帳（銀行回報）', () => {
+  const now = new Date(2026, 8, 24, 20, 0, 0);
+  const at = (d: Date) => d.getTime() / 1000;
+  const card = (bankCard: Liability['bankCard']) => ({ currency: 'TWD', bankCard });
+
+  it('bank figure vs transaction estimate, with when it was fetched', () => {
+    expect(bankUnpostedLabel(card({ source: 'esun', paymentDueDate: null, unposted: 12437.5, unpostedSource: 'bank', unpostedAsOf: at(new Date(2026, 8, 24, 19, 23)) }), now)).toBe(
+      '12,438（銀行數字，今天查詢）',
+    );
+    expect(
+      bankUnpostedLabel(card({ source: 'esun', paymentDueDate: null, unposted: 450, unpostedSource: 'transactions', unpostedAsOf: at(new Date(2026, 8, 20)) }), now),
+    ).toBe('450（依刷卡授權紀錄推算，估計，2026-09-20 查詢）');
+    expect(
+      bankUnpostedLabel(card({ source: 'esun', paymentDueDate: null, unposted: 35193, unpostedSource: 'unbilled', unpostedAsOf: at(new Date(2026, 8, 24, 21, 0)) }), now),
+    ).toBe('35,193（銀行的未入帳明細，今天查詢）');
+  });
+
+  it('fetched last night is not "today" the next morning', () => {
+    const noon = new Date(2026, 8, 25, 11, 59);
+    expect(
+      bankUnpostedLabel(card({ source: 'esun', paymentDueDate: null, unposted: 45218.5, unpostedSource: 'transactions', unpostedAsOf: at(new Date(2026, 8, 24, 19, 23)) }), noon),
+    ).toBe('45,219（依刷卡授權紀錄推算，估計，2026-09-24 查詢）');
+  });
+
+  it('no number → no row (not 0)', () => {
+    expect(bankUnpostedLabel(card(undefined), now)).toBeNull();
+    expect(bankUnpostedLabel(card({ source: 'cathay', paymentDueDate: '2026-10-12', unposted: null, unpostedSource: null, unpostedAsOf: null }), now)).toBeNull();
   });
 });

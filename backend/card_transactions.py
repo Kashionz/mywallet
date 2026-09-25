@@ -51,6 +51,8 @@ def save_snapshot(source: str, by_key: dict[str, Any], fetched_at: float | None 
                 "source": source,
                 "fetchedAt": fetched_at or time.time(),
                 "partial": bool(entry.get("partial")),
+                # 未入帳的來源：unbilled（銀行的未入帳明細）／realtime（授權紀錄反推）
+                "unpostedFeed": entry.get("unpostedFeed"),
                 "items": entry["items"],
                 # 匯入紀錄跨查詢保留：明細整份換新，但「已匯入」不能忘
                 "imported": dict(prev.get("imported") or {}),

@@ -70,6 +70,8 @@ def build_card_plan(
             "minimumPayment": _num(card.get("minimumPayment")),
             "paymentDueDate": card.get("paymentDueDate"),
             "billingPeriod": card.get("billingPeriod"),
+            "unpostedAmount": _num(card.get("unpostedAmount")),
+            "statementClosingDate": card.get("statementClosingDate"),
             "liabilityId": None,
             "institution": None,
             "localAmount": None,

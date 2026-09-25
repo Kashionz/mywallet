@@ -175,6 +175,8 @@ def credit_cards(overview: dict[str, Any], bills: list[dict[str, Any]] | None, a
             "creditLimit": ov.get("creditLimit"),
             "availableCredit": ov.get("availableCredit"),
             "outstanding": None,
+            # 國泰沒有未入帳消費的資料來源
+            "unpostedAmount": None,
             "cards": list(ov.get("cards") or []),
             "asOf": as_of,
         }

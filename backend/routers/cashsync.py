@@ -172,8 +172,18 @@ def _plan(
         )
         same_lias = [it["liabilityId"] for it in card_plan["items"] if it["action"] == "same" and it.get("liabilityId")]
         # 已綁定的卡：記下銀行的本期繳款截止日（待繳提示以它為準）
-        source_links.note_due_dates(
-            {it["liabilityId"]: it["paymentDueDate"] for it in card_plan["items"] if it.get("liabilityId") and it.get("paymentDueDate")}
+        now = time.time()
+        source_links.note_card_meta(
+            {
+                it["liabilityId"]: {
+                    "paymentDueDate": it.get("paymentDueDate"),
+                    "unpostedAmount": it.get("unpostedAmount"),
+                    "unpostedAsOf": now if it.get("unpostedAmount") is not None else None,
+                    "statementClosingDate": it.get("statementClosingDate"),
+                }
+                for it in card_plan["items"]
+                if it.get("liabilityId")
+            }
         )
         if same_lias:
             source_links.touch_synced(same_lias, kind="liabilities")
@@ -335,9 +345,17 @@ def cash_sync_apply(source: str, body: dict[str, Any] = Body(...)) -> dict[str, 
         {**{u["liabilityId"]: u["after"] for u in card_outcome["updated"]}, **{c["liabilityId"]: c["after"] for c in card_outcome["created"]}},
         kind="liabilities",
     )
-    due_by_key = {str(c.get("key")): c.get("paymentDueDate") for c in (cards or [])}
-    source_links.note_due_dates(
-        {r["liabilityId"]: due_by_key.get(r["key"]) for r in card_outcome["updated"] + card_outcome["created"] if due_by_key.get(r["key"])}
+    card_by_key_all = {str(c.get("key")): c for c in (cards or [])}
+    source_links.note_card_meta(
+        {
+            r["liabilityId"]: {
+                "paymentDueDate": card_by_key_all.get(r["key"], {}).get("paymentDueDate"),
+                "unpostedAmount": card_by_key_all.get(r["key"], {}).get("unpostedAmount"),
+                "unpostedAsOf": time.time() if card_by_key_all.get(r["key"], {}).get("unpostedAmount") is not None else None,
+                "statementClosingDate": card_by_key_all.get(r["key"], {}).get("statementClosingDate"),
+            }
+            for r in card_outcome["updated"] + card_outcome["created"]
+        }
     )
 
     now = time.time()

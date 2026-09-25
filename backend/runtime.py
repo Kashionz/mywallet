@@ -653,6 +653,38 @@ def proxy_ledger_write(
 # --------------------------------------------------------------------------
 
 
+def _with_bank_card(liability: dict[str, Any], meta: dict[str, Any] | None) -> dict[str, Any]:
+    """負債列 ＋ 銀行回報的卡片資訊：`bankDueDate`（待繳推算用）、`bankCard`（畫面用）。
+
+    下期未入帳優先用網銀自己算的數字（`unpostedSource: "bank"`）；網銀沒給時，用上次查到的
+    未入帳明細加總（`"transactions"`，即時消費紀錄跟入帳後的金額可能有出入，畫面會標估計）。
+    兩邊都沒有就不給 —— 不當 0。
+    """
+    if not meta:
+        return liability
+    out = dict(liability)
+    if meta.get("paymentDueDate"):
+        out["bankDueDate"] = meta["paymentDueDate"]
+    unposted, source, as_of = meta.get("unpostedAmount"), "bank", meta.get("unpostedAsOf")
+    if unposted is None and meta.get("key"):
+        entry = card_transactions.for_key(str(meta["key"]))
+        if entry:
+            # 已入帳的授權在解析時就配對掉了（esun_logic.card_transactions）。不能再用結帳日過濾：
+            # 即時紀錄的日期是**授權日**，結帳前刷、結帳後才入帳的就是下期的
+            rows = [i for i in entry.get("items") or [] if i.get("status") == "unposted" and i.get("currency") == "TWD"]
+            if rows:
+                feed = "unbilled" if entry.get("unpostedFeed") == "unbilled" else "transactions"
+                unposted, source, as_of = round(sum(float(i.get("amount") or 0) for i in rows), 2), feed, entry.get("fetchedAt")
+    out["bankCard"] = {
+        "source": meta.get("source"),
+        "paymentDueDate": meta.get("paymentDueDate"),
+        "unposted": unposted,
+        "unpostedSource": source if unposted is not None else None,
+        "unpostedAsOf": as_of if unposted is not None else None,
+    }
+    return out
+
+
 def snapshot() -> dict[str, Any]:
     data = portfolio.load()
     # 券商行情只有台股；美股與加密貨幣走公開行情（global_quotes），鍵帶市場前綴
@@ -683,10 +715,10 @@ def snapshot() -> dict[str, Any]:
     )
     # 待繳判定掛在這一層而不是 compute() 裡 —— portfolio.py 不 import
     # liability_logic（依賴單向），而且 compute() 拿不到還款流水帳。
-    # 綁定銀行帳單的卡：帶上銀行回報的本期繳款截止日（本機 sidecar，不在負債列上、不上雲）
-    bank_due = source_links.due_dates()
+    # 綁定銀行帳單的卡：帶上銀行回報的本期繳款截止日與下期未入帳（本機 sidecar，不在負債列上、不上雲）
+    meta = source_links.card_meta()
     result["liabilities"] = liability_logic.attach_due(
-        [{**l, "bankDueDate": bank_due[l["id"]]} if l.get("id") in bank_due else l for l in result.get("liabilities") or []],
+        [_with_bank_card(l, meta.get(str(l.get("id")))) for l in result.get("liabilities") or []],
         liabilities.rows(),
         date.today(),
     )

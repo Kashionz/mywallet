@@ -143,6 +143,20 @@ export interface Liability {
   twdValue: number;
   note: string;
   due: DueStatus;
+  /**
+   * 綁定銀行帳單的卡：銀行最近一次回報的卡片資訊（本機 sidecar，只有本機後端會回）。
+   * `unposted` 是下期未入帳：`unpostedSource` 為 `bank` 是網銀總覽的數字、`unbilled` 是銀行的
+   * 未入帳刷卡明細加總（玉山 App 的數字就是它）、`transactions` 是從授權紀錄反推的估計；
+   * 拿不到就是 null（不是 0）。
+   */
+  bankCard?: {
+    source: string | null;
+    paymentDueDate: string | null;
+    unposted: number | null;
+    unpostedSource: 'bank' | 'unbilled' | 'transactions' | null;
+    /** epoch 秒 */
+    unpostedAsOf: number | null;
+  };
 }
 
 export interface Repayment {

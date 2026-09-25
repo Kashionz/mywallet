@@ -185,6 +185,50 @@ class ApplyLocalTest(_Base):
         api.cash_sync_plan("esun")
         self.assertEqual(source_links.due_dates(), {"lia-a": "2026-09-05"})
 
+    def test_next_period_unposted_prefers_the_bank_figure(self) -> None:
+        import card_transactions
+
+        patch = mock.patch.object(card_transactions, "DATA_PATH", Path(self._tmp.name) / "card_transactions.json")
+        patch.start()
+        self.addCleanup(patch.stop)
+        api.cash_sync_query("esun", {"password": "pw"})
+        api.cash_sync_apply("esun", {"cardKeys": [CARD_KEY], "cardBinds": {CARD_KEY: "lia-a"}})
+        lia = {"id": "lia-a", "kind": "card"}
+        # 網銀沒給、也沒有明細：不給數字（不當 0）
+        self.assertIsNone(runtime._with_bank_card(lia, source_links.card_meta()["lia-a"])["bankCard"]["unposted"])
+        # 只有明細：用未入帳明細加總，標成 transactions
+        card_transactions.save_snapshot(
+            "esun",
+            {CARD_KEY: {"items": [
+                {"id": "a", "status": "unposted", "amount": 100.0, "currency": "TWD"},
+                {"id": "b", "status": "unposted", "amount": 50.5, "currency": "TWD"},
+                {"id": "c", "status": "posted", "amount": 999.0, "currency": "TWD"},
+            ], "partial": False}},
+            123.0,
+        )
+        bc = runtime._with_bank_card(lia, source_links.card_meta()["lia-a"])["bankCard"]
+        self.assertEqual((bc["unposted"], bc["unpostedSource"], bc["unpostedAsOf"]), (150.5, "transactions", 123.0))
+        # 知道本期結帳日也一樣全部加總
+        source_links.note_card_meta({"lia-a": {"statementClosingDate": "2026-09-18"}})
+        card_transactions.save_snapshot(
+            "esun",
+            {CARD_KEY: {"items": [
+                {"id": "a", "status": "unposted", "amount": 100.0, "currency": "TWD", "date": "2026-09-05"},
+                {"id": "b", "status": "unposted", "amount": 50.5, "currency": "TWD", "date": "2026-09-18"},
+                {"id": "c", "status": "unposted", "amount": 30.0, "currency": "TWD", "date": "2026-09-20"},
+            ], "partial": False}},
+            123.0,
+        )
+        bc = runtime._with_bank_card(lia, source_links.card_meta()["lia-a"])["bankCard"]
+        # 即時紀錄的日期是授權日，不拿結帳日過濾（結帳前刷、結帳後入帳的算下期）
+        self.assertEqual(bc["unposted"], 180.5)
+        # 網銀有自己的數字：以它為準
+        self.conn.snap = {**SNAP, "cards": [{**SNAP["cards"][0], "unpostedAmount": 45218.0}]}
+        api.cash_sync_plan("esun")
+        out = runtime._with_bank_card(lia, source_links.card_meta()["lia-a"])
+        self.assertEqual((out["bankCard"]["unposted"], out["bankCard"]["unpostedSource"]), (45218.0, "bank"))
+        self.assertEqual(out["bankDueDate"], "2026-08-05")
+
     def test_card_only_apply_and_create(self) -> None:
         api.cash_sync_query("esun", {"password": "pw"})
         api.cash_sync_apply("esun", {"cardKeys": [CARD_KEY], "cardCreates": {CARD_KEY: {}}})

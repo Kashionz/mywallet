@@ -5,6 +5,7 @@ import type { Ledger } from '../../hooks/useLedger';
 import {
   KIND_LABEL,
   ackPayload,
+  bankUnpostedLabel,
   dueStatusText,
   kindTone,
   payPreset,
@@ -179,6 +180,8 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
   const link = ctx.snap?.liabilityLinks?.[l.id];
   const rows: { k: string; v: string; num?: boolean; wide?: boolean }[] = [
     ...(link ? [{ k: '餘額來源', v: `${link.label}${link.lastSyncedAt ? `，${timeAgo(link.lastSyncedAt)}同步` : ''}`, wide: true }] : []),
+    // 下期未入帳：銀行回報的（或未入帳明細加總的估計）；沒有數字就不列，不寫 0
+    ...(bankUnpostedLabel(l, now) ? [{ k: '下期未入帳', v: bankUnpostedLabel(l, now) as string, num: true, wide: true }] : []),
     { k: '年利率', v: l.rate > 0 ? `${l.rate}%` : '—', num: true },
     { k: '月付', v: l.monthlyPayment > 0 ? ccyAmount(l.monthlyPayment, l.currency) : '—', num: true },
     { k: '剩餘期數', v: l.termMonths > 0 ? `${l.termMonths} 期` : '—', num: true },
