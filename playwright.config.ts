@@ -31,7 +31,11 @@ export default defineConfig({
   // server，Windows 上會出現 ERR_NO_BUFFER_SPACE 之類的網路錯誤，測試隨機失敗。
   workers: process.env.CI ? undefined : 4,
   forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 2 : 0,
+  // 本機重試 1 次：降到 4 個 worker 之後，Windows 上仍偶爾有 ERR_NO_BUFFER_SPACE（WSAENOBUFS），
+  // 每次落在不同的測試（2026-09-25 連跑三輪，分別是 record／routes 的三個不同測試）。量過不是
+  // 連線埠用光（TIME_WAIT 峰值約 700，上限 16384），是機器上其他程式一起吃掉核心的 socket 緩衝。
+  // 重試過才通過的測試 Playwright 會標成 flaky 列在結果裡 —— 看到同一條一直 flaky 就是真的不穩，要修。
+  retries: process.env.CI ? 2 : 1,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL,
