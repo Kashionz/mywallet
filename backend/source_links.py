@@ -182,6 +182,45 @@ def activate(applied: dict[str, float], kind: str = "cash") -> None:
         save(data)
 
 
+CARD_META_FIELDS = ("paymentDueDate", "unpostedAmount", "unpostedAsOf", "statementClosingDate")
+
+
+def note_card_meta(meta: dict[str, dict[str, Any]], kind: str = "liabilities") -> None:
+    """記下銀行回報的卡片資訊（`rowId → {paymentDueDate, unpostedAmount, unpostedAsOf}`）：
+    本期繳款截止日給待繳提示用、下期未入帳給畫面看。**不改負債列**，不上雲。
+    值是 None 的欄位不覆蓋（這次沒抓到，保留上次的）。"""
+    with _lock:
+        data = load()
+        changed = False
+        for rid, fields in meta.items():
+            ln = data[kind].get(rid)
+            if ln is None:
+                continue
+            for k in CARD_META_FIELDS:
+                v = fields.get(k)
+                if v is not None and ln.get(k) != v:
+                    ln[k] = v
+                    changed = True
+        if changed:
+            save(data)
+
+
+def note_due_dates(due: dict[str, str], kind: str = "liabilities") -> None:
+    note_card_meta({rid: {"paymentDueDate": day} for rid, day in due.items() if day}, kind)
+
+
+def due_dates(kind: str = "liabilities") -> dict[str, str]:
+    return {rid: str(ln["paymentDueDate"]) for rid, ln in load()[kind].items() if ln.get("paymentDueDate")}
+
+
+def card_meta(kind: str = "liabilities") -> dict[str, dict[str, Any]]:
+    """`rowId → {source, key, paymentDueDate?, unpostedAmount?, unpostedAsOf?}`（有綁定的才有）。"""
+    return {
+        rid: {"source": ln.get("source"), "key": ln.get("key"), **{k: ln.get(k) for k in CARD_META_FIELDS if ln.get(k) is not None}}
+        for rid, ln in load()[kind].items()
+    }
+
+
 def touch_synced(cash_ids: list[str], kind: str = "cash") -> None:
     """比對過、數字一致：只更新時間，不動金額。"""
     now = time.time()

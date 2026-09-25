@@ -249,7 +249,7 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
                     f"現金 {cid} 的 {field} 不同：本機 {lc.get(field)!r}／雲端 {cc.get(field)!r}"
                 )
 
-    for key in ("stock", "cash"):
+    for key, _ in portfolio.CATEGORIES:
         lv = float((local["targets"] or {}).get(key) or 0)
         cv = float((cloud["targets"] or {}).get(key) or 0)
         if lv != cv:

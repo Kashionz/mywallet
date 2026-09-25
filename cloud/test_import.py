@@ -105,7 +105,7 @@ class ImportTest(unittest.TestCase):
     def test_round_trip_preserves_every_field(self) -> None:
         self.push()
         out = self.export()
-        self.assertEqual(out["targets"], {"stock": 80.0, "cash": 20.0})
+        self.assertEqual(out["targets"], {"stock": 80.0, "usStock": 0.0, "crypto": 0.0, "cash": 20.0})
         stock = out["stocks"][1]
         self.assertEqual(stock["symbol"], "0050")
         self.assertEqual(stock["dividends"], 1200.0)

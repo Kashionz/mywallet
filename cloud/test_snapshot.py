@@ -240,6 +240,8 @@ class SnapshotShapeTest(unittest.TestCase):
                     "stockId": "stk-2330",
                     "symbol": "2330",
                     "name": "台積電",
+                    "category": "stock",
+                    "currency": "TWD",
                     "action": "reduce",
                     "shares": 518,
                     "price": 1085.0,

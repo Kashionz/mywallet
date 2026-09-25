@@ -2,6 +2,8 @@ import type {
   AccountProvider,
   BrokerOption,
   CashSource,
+  CardImportResult,
+  CardTransactionsResponse,
   CashSyncPlan,
   History,
   TdccReconcile,
@@ -14,6 +16,7 @@ import type {
   Snapshot,
   StatusResponse,
   SyncPlan,
+  TargetKey,
   TradePreview,
   TradesResponse,
   FxPreview,
@@ -267,7 +270,8 @@ export const api = {
   setRefreshSeconds: (seconds: number) =>
     request<Snapshot>('/api/settings/refresh', json({ seconds }, 'POST')),
 
-  setTargets: (targets: { stock: number; cash: number }, version?: number) =>
+  /** 四類都送（沒設的送 0）：雲端整份替換，少送一個鍵等於把它清掉 */
+  setTargets: (targets: Record<TargetKey, number>, version?: number) =>
     request<Snapshot>('/api/targets', json(withVersion(targets, version), 'POST')),
 
   syncPlan: (provider: AccountProvider) => request<SyncPlan>(`/api/sync/${provider}/plan`),
@@ -533,16 +537,32 @@ export const api = {
     version?: number,
   ) => request<Snapshot>(`/api/cash-sync/${source}/apply`, json(withVersion({ ...body }, version), 'POST')),
   /**
-   * 需要密碼的來源（中信）：登入一次抓回快照再比對。密碼只走一次 loopback、後端不落地。
+   * 需要密碼的來源（玉山）：登入一次抓回快照再比對。密碼只走一次 loopback、後端不落地。
    * 第一次要帶 userId 與 account；`confirm` 是對「另一個裝置登入中」按了確認的重送。
    */
   cashSyncQuery: (
     source: CashSource,
-    body: { password: string; userId?: string; account?: string; confirm?: boolean },
+    body: {
+      password?: string;
+      userId?: string;
+      account?: string;
+      confirm?: boolean;
+      /** 國泰的 OTP 回合：選寄送方式、送出驗證碼、要不要加入信任裝置。這兩回合不用再送密碼 */
+      otpChannel?: 'sms' | 'email';
+      otp?: string;
+      trustDevice?: boolean;
+    },
   ) => request<CashSyncPlan>(`/api/cash-sync/${source}/query`, json(body, 'POST')),
   cashSyncStatus: (source: CashSource) =>
     request<{ configured: boolean; snapshotFresh?: boolean; lastSyncAt?: number | null; lastError?: string | null }>(
       `/api/cash-sync/${source}/status`,
+    ),
+  cardTransactions: (liabilityId: string) =>
+    request<CardTransactionsResponse>(`/api/card-sync/transactions/${encodeURIComponent(liabilityId)}`),
+  importCardTransactions: (liabilityId: string, ids: string[], category: string) =>
+    request<CardImportResult>(
+      `/api/card-sync/transactions/${encodeURIComponent(liabilityId)}/import`,
+      json({ ids, category }, 'POST'),
     ),
   cashSyncForget: (source: CashSource) => request<{ ok: boolean }>(`/api/cash-sync/${source}/forget`, { method: 'POST' }),
   /** 解除綁定。只動綁定表，餘額不變 */

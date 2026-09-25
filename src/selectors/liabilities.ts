@@ -15,6 +15,24 @@ import { isoDate, isoYear, mmdd, shiftMonth, shortDate } from './dates';
 import { liabilityNextDue, periodDueDate } from './recurring';
 import { UPCOMING_WARN_DAYS, liabilityDue } from './upcoming';
 
+/* ---------- 銀行回報的卡片資訊 ---------- */
+
+/**
+ * 負債明細的「下期未入帳」。沒有數字（沒綁銀行、銀行沒給、也沒有明細）回 null ——
+ * 不寫「0」，那會讓人以為這期真的沒刷卡。
+ */
+export function bankUnpostedLabel(l: Pick<Liability, 'bankCard' | 'currency'>, now: Date): string | null {
+  const bc = l.bankCard;
+  if (!bc || bc.unposted == null) return null;
+  const amount = ccyAmount(bc.unposted, l.currency);
+  const at = bc.unpostedAsOf ? new Date(bc.unpostedAsOf * 1000) : null;
+  // 用日曆日比，不用「24 小時內」：昨晚 19:23 查的，隔天中午不能說是「今天」
+  const when = at ? (isoDate(at) === isoDate(now) ? '今天查詢' : `${isoDate(at)} 查詢`) : '';
+  const how =
+    bc.unpostedSource === 'transactions' ? '依刷卡授權紀錄推算，估計' : bc.unpostedSource === 'unbilled' ? '銀行的未入帳明細' : '銀行數字';
+  return `${amount}（${[how, when].filter(Boolean).join('，')}）`;
+}
+
 /* ---------- 類型 ---------- */
 
 /** 設計稿的叫法：信用卡是「循環」、貸款是「分期」 */

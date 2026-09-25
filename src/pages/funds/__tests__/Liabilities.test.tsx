@@ -220,6 +220,24 @@ describe('資金 › 負債（桌機）', () => {
     expect(screen.queryByRole('button', { name: '記一筆還款' })).toBeNull();
   });
 
+  it('綁了銀行帳單的卡片：展開有「刷卡明細」，開唯讀的明細視窗；沒綁的沒有', () => {
+    const open = vi.fn();
+    const linked: Snapshot = {
+      ...snap,
+      liabilityLinks: {
+        [card.id]: { source: 'esun', key: 'esun:card:TWD', label: '玉山銀行信用卡', state: 'active', lastSyncedAt: null, lastAppliedAmount: null },
+      },
+    };
+    render(<LiabilitiesPage {...props({ snap: linked, open, canEdit: false })} />);
+    fireEvent.click(row(card.institution));
+    fireEvent.click(screen.getByRole('button', { name: '刷卡明細' }));
+    expect(open).toHaveBeenCalledWith({ kind: 'cardTransactions', liabilityId: card.id });
+    // 唯讀也看得到明細，但沒有寫入的按鈕
+    expect(screen.queryByRole('button', { name: '記一筆還款' })).toBeNull();
+    fireEvent.click(row('學貸'));
+    expect(screen.getAllByRole('button', { name: '刷卡明細' })).toHaveLength(1);
+  });
+
   it('沒有負債、還款還沒回來', () => {
     const p = props({ snap: { ...snap, liabilities: [] }, repayments: { ...ledger(), data: null } });
     render(<LiabilitiesPage {...p} />);

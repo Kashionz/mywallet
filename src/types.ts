@@ -30,11 +30,27 @@ export interface RawCash {
   note?: string;
 }
 
+/** 目標配置／資產結構的類別。`stock` 是台股（沿用舊鍵名） */
+export type AssetCategory = 'stock' | 'usStock' | 'crypto';
+export type TargetKey = AssetCategory | 'cash';
+
 export interface StockRow {
   id: string;
   symbol: string;
   name: string;
+  /** TSE／OTC／ESB／TIB／PSB（台股）、US（美股）、CRYPTO（加密貨幣） */
   market: string;
+  /** 舊後端沒有 = 台股 */
+  category?: AssetCategory;
+  /**
+   * 原幣：台股 TWD、美股與加密貨幣 USD。`avgCost`／`price`／`change`／
+   * `previousClose`／開高低／`lots[].cost` 是原幣；市值、成本、損益、股利都是台幣。
+   */
+  currency?: string;
+  /** 原幣 → 台幣的匯率（台股 1） */
+  fxRate?: number;
+  /** 市值佔總資產（不含負債）的 %，兩位小數。舊後端沒有 → 前端用市值 ÷ 總資產 */
+  assetPct?: number;
   lots: Lot[];
   shares: number;
   sheets: number;
@@ -42,7 +58,7 @@ export interface StockRow {
   costValue: number;
   price: number;
   hasLivePrice: boolean;
-  priceSource: 'fubon' | 'sinopac' | 'cost' | 'unknown';
+  priceSource: 'fubon' | 'sinopac' | 'yahoo' | 'binance' | 'cost' | 'unknown';
   priceSourceLabel: string;
   change: number | null;
   changePercent: number | null;
@@ -127,6 +143,20 @@ export interface Liability {
   twdValue: number;
   note: string;
   due: DueStatus;
+  /**
+   * 綁定銀行帳單的卡：銀行最近一次回報的卡片資訊（本機 sidecar，只有本機後端會回）。
+   * `unposted` 是下期未入帳：`unpostedSource` 為 `bank` 是網銀總覽的數字、`unbilled` 是銀行的
+   * 未入帳刷卡明細加總（玉山 App 的數字就是它）、`transactions` 是從授權紀錄反推的估計；
+   * 拿不到就是 null（不是 0）。
+   */
+  bankCard?: {
+    source: string | null;
+    paymentDueDate: string | null;
+    unposted: number | null;
+    unpostedSource: 'bank' | 'unbilled' | 'transactions' | null;
+    /** epoch 秒 */
+    unpostedAsOf: number | null;
+  };
 }
 
 export interface Repayment {
@@ -185,7 +215,8 @@ export interface Slice {
 export type RebalanceAction = 'hold' | 'reduce' | 'add';
 
 export interface RebalanceRow {
-  key: 'stock' | 'cash';
+  /** 台股與現金一定有；美股、加密貨幣只有設了目標或有持股才出現 */
+  key: TargetKey;
   label: string;
   current: number;
   currentPct: number;
@@ -205,6 +236,10 @@ export interface RebalanceHolding {
   stockId: string;
   symbol: string;
   name: string;
+  /** 屬於哪一列（舊後端沒有 = 台股） */
+  category?: AssetCategory;
+  /** `price` 的幣別；`amount` 一律是台幣 */
+  currency?: string;
   action: 'reduce' | 'add';
   shares: number;
   price: number;
@@ -216,7 +251,8 @@ export interface RebalanceHolding {
 export interface Rebalance {
   enabled: boolean;
   band: number;
-  targets: { stock: number; cash: number };
+  /** 換算成加總 100 的目標。舊後端（雲端 schema < 11）只有 stock / cash */
+  targets: { stock: number; cash: number; usStock?: number; crypto?: number };
   rows: RebalanceRow[];
   balanced?: boolean;
   /**
@@ -228,7 +264,12 @@ export interface Rebalance {
 
 export interface Totals {
   total: number;
+  /** 全部持股（台股＋美股＋加密貨幣）的台幣市值 */
   stockMarketValue: number;
+  /** 各類別的台幣市值（舊後端沒有） */
+  twStockMarketValue?: number;
+  usStockMarketValue?: number;
+  cryptoMarketValue?: number;
   stockCostValue: number;
   cashTwd: number;
   /** 負債台幣總額。**total 不含它** */
@@ -515,7 +556,7 @@ export interface SyncPlan {
  * 現金餘額的來源。**不是** `AccountProvider`：那份是券商庫存，這份是銀行／交割戶
  * 餘額。目前只有永豐證券交割戶；集保 e 存摺之後加進來。
  */
-export type CashSource = 'sinopac' | 'tdcc' | 'ctbc' | 'esun';
+export type CashSource = 'sinopac' | 'tdcc' | 'esun' | 'cathay';
 
 export type CashSyncAction =
   | 'update'
@@ -564,8 +605,20 @@ export interface CashSyncPlan {
   errorCode?: string | null;
   /** 這個來源每次查詢都要輸入密碼（沒有可復用的 session） */
   needsCredentials?: boolean;
-  /** 信用卡帳單 → 卡片負債。只有能回報帳單的來源（中信）才有 */
+  /**
+   * 錯誤的附加資訊。國泰的 OTP：`CATHAY_OTP_REQUIRED`／`CATHAY_OTP_INVALID` 時是
+   * `{ otpChannel: 'sms' | 'email' }`（驗證碼寄到哪）
+   */
+  errorExtra?: { otpChannel?: 'sms' | 'email' | null };
+  /** 信用卡帳單 → 卡片負債。只有能回報帳單的來源（玉山、國泰）才有 */
   cards?: CardSyncPlan;
+  /**
+   * 活存查到了、信用卡帳單沒查到時的原因（例如玉山的信用卡網站逾時）。這時沒有 `cards`，
+   * 活存照常比對；畫面在信用卡的位置講這一句，而不是整個同步失敗。
+   */
+  cardsError?: string;
+  /** 來源對這次查詢結果的補充說明（例：玉山的本期剩餘應繳是估計值） */
+  notes?: string[];
   items: CashSyncItem[];
   counts: Partial<Record<CashSyncAction, number>>;
   /** 可更新的 key（含 recentLedger 的） */
@@ -619,6 +672,64 @@ export interface CashSyncResult {
   updated: { cashId: string; key: string; label: string; before: number; after: number }[];
   created: { cashId: string; key: string; label: string; after: number }[];
   count: number;
+}
+
+/** 一筆刷卡交易（`GET /api/card-sync/transactions/{liabilityId}`）。只給畫面看，不影響任何餘額 */
+export interface CardTransaction {
+  id: string;
+  /** 消費日 YYYY-MM-DD */
+  date: string;
+  /** HH:MM，只有即時消費有 */
+  time: string | null;
+  /** 入帳日；未入帳是 null */
+  postingDate: string | null;
+  merchant: string;
+  /** 正數＝消費，負數＝退款／回饋 */
+  amount: number;
+  currency: string;
+  /** 外幣消費的原幣金額 */
+  foreignAmount: number | null;
+  foreignCurrency: string | null;
+  /** 卡號末四碼 */
+  card: string | null;
+  status: 'posted' | 'unposted';
+  /** 已經匯入到收支（而且那筆消費還在） */
+  imported?: boolean;
+  /** 不能匯入的原因（未入帳、退款）；可以匯入是 null */
+  blocked?: string | null;
+  /** 收支已經有同日、同金額的消費：可能手動記過了，不預設勾選 */
+  possibleDuplicate?: boolean;
+}
+
+export interface CardTransactionsResponse {
+  ok: boolean;
+  /** 這筆負債有沒有綁定銀行帳單來源 */
+  linked: boolean;
+  source: CashSource | null;
+  label?: string | null;
+  /** 這個來源抓得到明細（目前只有玉山） */
+  supported?: boolean;
+  /** 最近一次查詢的時間（epoch 秒）；還沒查過是 null */
+  fetchedAt: number | null;
+  /** 上次查詢只抓到一部分（例如未入帳那段沒抓到） */
+  partial: boolean;
+  items: CardTransaction[];
+  /** 收支的消費分類（匯入時選） */
+  categories?: string[];
+}
+
+/** `POST /api/card-sync/transactions/{liabilityId}/import` */
+export interface CardImportResult {
+  ok: boolean;
+  imported: number;
+  /** 選了但不能匯入（已匯入、未入帳、退款） */
+  skipped: number;
+  /** 中途失敗時沒寫進去的筆數 */
+  remaining: number;
+  error: string | null;
+  items: CardTransaction[];
+  fetchedAt: number | null;
+  partial: boolean;
 }
 
 /** snapshot 的 `cashLinks[cashId]`：這列現金綁到哪個來源。只有本機後端會回 */

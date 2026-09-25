@@ -1,5 +1,5 @@
 import type { StructureSplit } from '../../../selectors/overview';
-import { shareLabels } from '../../../selectors/rebalance';
+import { TARGET_COLORS } from '../../../selectors/rebalance';
 
 interface Props {
   split: StructureSplit | null;
@@ -8,29 +8,35 @@ interface Props {
 }
 
 /**
- * 資產結構條：台股（主色）＋ 現金（次色），條內嵌白字標籤。比例是佔**總資產**
- * （負債不是資產的一塊，另外寫在旁邊）。總資產是 0 時只剩一條空軌。
- * 比重文字跟目標條同一套（`shareLabels`：現金 = 100 − 台股），兩處不會差 0.1%。
+ * 資產結構條：台股（主色）、美股、加密貨幣（有持股才有）＋ 現金（次色），條內嵌
+ * 白字標籤。比例是佔**總資產**（負債不是資產的一塊，另外寫在旁邊）。總資產是 0
+ * 時只剩一條空軌。比重文字跟目標條同一套（`shareLabelList`：最後一段 = 100 −
+ * 前面的和），兩處不會差 0.1%。
  */
 export default function StructureBar({ split, size }: Props) {
-  const pct = split ? shareLabels(split.stock, split.cash) : null;
-  const label = pct ? `台股 ${pct.stock}、現金 ${pct.cash}` : '還沒有資產';
+  const segs = split?.segments ?? [];
+  const label = split ? segs.map((s) => `${s.label} ${s.text}`).join('、') : '還沒有資產';
   return (
     <div className={`ov-struct ${size}`} role="img" aria-label={`資產結構：${label}`}>
-      {split && split.stock > 0 && (
-        <span className="seg stock" style={{ width: `${(split.stock * 100).toFixed(2)}%` }}>
-          <span className="lbl">
-            台股 <span className="num">{pct!.stock}</span>
+      {segs
+        .filter((s) => s.ratio > 0)
+        .map((s) => (
+          <span
+            key={s.key}
+            className={`seg ${s.key}`}
+            style={{ width: `${(s.ratio * 100).toFixed(2)}%`, background: TARGET_COLORS[s.key] }}
+          >
+            <span className="lbl">
+              {s.label}
+              {!(size === 'sm' && s.key === 'cash') && (
+                <>
+                  {' '}
+                  <span className="num">{s.text}</span>
+                </>
+              )}
+            </span>
           </span>
-        </span>
-      )}
-      {split && split.cash > 0 && (
-        <span className="seg cash" style={{ width: `${(split.cash * 100).toFixed(2)}%` }}>
-          <span className="lbl">
-            現金{size === 'lg' && <> <span className="num">{pct!.cash}</span></>}
-          </span>
-        </span>
-      )}
+        ))}
     </div>
   );
 }

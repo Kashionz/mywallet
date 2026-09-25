@@ -10,10 +10,31 @@
  * - 一位小數，.5 一律遠離 0（`round1`；1e-9 吃掉浮點誤差，3.65 × 10 在浮點數裡
  *   是 36.499…）。
  * - 正負號看**捨入後**的值：−0.04 寫「0.0pp」，不會出現「−0.0pp」。
- * - 台股與現金的比重從同一組金額算，現金 = 100 − 台股，兩個加起來一定是 100.0%。
+ * - 各類的比重從同一組金額算，最後一類 = 100 − 前面各類，加起來一定是 100.0%。
+ *
+ * 類別：台股（`stock`，沿用舊鍵名）、美股、加密貨幣、現金。後端的 `rows` 一定有
+ * 台股與現金；美股、加密貨幣只有設了目標或有持股時才出現 —— 只有兩列時，每一個
+ * 字都跟以前一樣。
  */
 
-import type { Rebalance, RebalanceRow } from '../types';
+import type { Rebalance, RebalanceRow, TargetKey } from '../types';
+
+export const TARGET_KEYS: readonly TargetKey[] = ['stock', 'usStock', 'crypto', 'cash'];
+
+export const TARGET_LABELS: Record<TargetKey, string> = {
+  stock: '台股',
+  usStock: '美股',
+  crypto: '加密貨幣',
+  cash: '現金',
+};
+
+/** 各類在結構條、目標條、圖例上的顏色。台股／現金沿用主色／次色，隨主題換 */
+export const TARGET_COLORS: Record<TargetKey, string> = {
+  stock: 'var(--accent)',
+  usStock: 'var(--chart-3)',
+  crypto: 'var(--chart-4)',
+  cash: 'var(--accent-2)',
+};
 
 /** 四捨五入到一位小數（.5 遠離 0） */
 export const round1 = (n: number): number => {
@@ -42,33 +63,82 @@ export const targetPctText = (n: number): string => `${targetNum(n)}%`;
  */
 export const targetNum = (n: number): string => (Number.isInteger(n) ? String(n) : round1(n).toFixed(1));
 
-/** 目標比例「70 / 30」（台股 / 現金），hero 與建議句子共用 */
-export const goalText = (r: Pick<Rebalance, 'targets'>): string => `${targetNum(r.targets.stock)} / ${targetNum(r.targets.cash)}`;
+/** 目標裡有哪幾類（照 rows 的順序）。沒有 rows（沒設目標、測試只給 targets）→ 台股／現金 */
+const goalKeys = (r: Pick<Rebalance, 'targets'> & { rows?: readonly RebalanceRow[] }): TargetKey[] =>
+  r.rows && r.rows.length > 0 ? r.rows.map((x) => x.key) : ['stock', 'cash'];
+
+/** 目標比例「70 / 30」（台股 / 現金）、「50 / 20 / 10 / 20」，hero 與建議句子共用 */
+export const goalText = (r: Pick<Rebalance, 'targets'> & { rows?: readonly RebalanceRow[] }): string =>
+  goalKeys(r)
+    .map((k) => targetNum(r.targets[k] ?? 0))
+    .join(' / ');
+
+/** 上面那串數字是哪幾類：「台股 / 現金 目標」 */
+export const goalCaption = (r: Pick<Rebalance, 'targets'> & { rows?: readonly RebalanceRow[] }): string =>
+  `${goalKeys(r)
+    .map((k) => TARGET_LABELS[k])
+    .join(' / ')} 目標`;
+
+/**
+ * 一組比重（0..1 的比例）的文字。都不是負的而且加起來是 1 時，最後一個寫成
+ * 100 − 前面的和，保證加總 100.0%；否則各自捨入。
+ */
+export function shareLabelList(ratios: readonly number[]): string[] {
+  const rounded = ratios.map((x) => round1(x * 100));
+  const complement =
+    ratios.length > 1 && ratios.every((x) => x >= 0) && Math.abs(ratios.reduce((a, x) => a + x, 0) - 1) < 1e-9;
+  if (complement) {
+    const head = rounded.slice(0, -1).reduce((a, x) => a + x, 0);
+    rounded[rounded.length - 1] = round1(100 - head);
+  }
+  return rounded.map((x) => `${x.toFixed(1)}%`);
+}
 
 /**
  * 台股／現金兩個比重的文字（0..1 的比例）。兩者都不是負的而且加起來是 1 時，
  * 現金寫成 100 − 台股，保證加總 100.0%；否則各自捨入。
  */
 export function shareLabels(stock: number, cash: number): { stock: string; cash: string } {
-  const s = round1(stock * 100);
-  const complement = stock >= 0 && cash >= 0 && Math.abs(stock + cash - 1) < 1e-9;
-  const c = complement ? round1(100 - s) : round1(cash * 100);
-  return { stock: `${s.toFixed(1)}%`, cash: `${c.toFixed(1)}%` };
+  const [s, c] = shareLabelList([stock, cash]) as [string, string];
+  return { stock: s, cash: c };
 }
 
 /**
- * 目標條的現值比重（「73.7%」）。從兩列的金額算（跟總覽 hero 的結構條同一個
+ * 目標條的現值比重（「73.7%」）。從各列的金額算（跟總覽 hero 的結構條同一個
  * 比例），不是拿後端已經捨入到兩位的 `currentPct` 再捨入一次。
  */
-export function currentLabels(rows: readonly RebalanceRow[]): Record<RebalanceRow['key'], string> {
-  const stock = rows.find((r) => r.key === 'stock');
-  const cash = rows.find((r) => r.key === 'cash');
-  const sum = (stock?.current ?? 0) + (cash?.current ?? 0);
-  if (stock && cash && sum > 0) return shareLabels(stock.current / sum, cash.current / sum);
-  return {
-    stock: stock ? `${round1(stock.currentPct).toFixed(1)}%` : '—',
-    cash: cash ? `${round1(cash.currentPct).toFixed(1)}%` : '—',
-  };
+export function currentLabels(rows: readonly RebalanceRow[]): Record<TargetKey, string> {
+  const out: Record<TargetKey, string> = { stock: '—', usStock: '—', crypto: '—', cash: '—' };
+  const sum = rows.reduce((a, r) => a + r.current, 0);
+  const hasBoth = rows.some((r) => r.key === 'stock') && rows.some((r) => r.key === 'cash');
+  if (hasBoth && sum > 0) {
+    const labels = shareLabelList(rows.map((r) => r.current / sum));
+    rows.forEach((r, i) => (out[r.key] = labels[i]!));
+  } else {
+    for (const r of rows) out[r.key] = `${round1(r.currentPct).toFixed(1)}%`;
+  }
+  return out;
+}
+
+/**
+ * 最需要處理的那一類：|偏離| 最大的一列（同樣大時取前面的 —— 只有台股／現金
+ * 兩列時兩者互為相反數，所以永遠是台股，跟以前一樣）。hero 與總覽 KPI 的主數字。
+ */
+export function headlineRow(r: Pick<Rebalance, 'rows'>): RebalanceRow | null {
+  let best: RebalanceRow | null = null;
+  for (const row of r.rows) {
+    if (!best || Math.abs(round1(row.driftPct)) > Math.abs(round1(best.driftPct))) best = row;
+  }
+  return best;
+}
+
+/**
+ * 現金超配時要「投入」到哪裡：低配的那幾類（「投入台股」「投入美股、加密貨幣」）。
+ * 都沒有低配（理論上不會）→「投入投資」。
+ */
+export function cashDestination(rows: readonly RebalanceRow[]): string {
+  const under = rows.filter((r) => r.key !== 'cash' && r.action === 'add').map((r) => r.label);
+  return `投入${under.length ? under.join('、') : '投資'}`;
 }
 
 /**

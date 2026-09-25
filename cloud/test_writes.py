@@ -354,6 +354,35 @@ class WritesEndpointTest(unittest.TestCase):
         self.assertEqual(again["rebalance"]["targets"]["stock"], 70)
         self.assertEqual(again["version"], ver + 1)
 
+    def test_foreign_targets_and_holdings_survive(self) -> None:
+        """schema 11：美股／加密貨幣目標要存得住；外幣持股以原幣記、分到自己的類別。"""
+        self.login()
+        r = self.client.post(
+            "/api/targets",
+            json={"version": self.version(), "stock": 50, "usStock": 20, "crypto": 10, "cash": 20},
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        r = self.client.post(
+            "/api/stocks",
+            json={
+                "version": self.version(),
+                "symbol": "aapl",
+                "name": "Apple",
+                "market": "US",
+                "lots": [{"shares": 10, "cost": 150}],
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+
+        snap = self.client.get("/api/snapshot").json()
+        self.assertEqual(
+            snap["rebalance"]["targets"], {"stock": 50, "usStock": 20, "crypto": 10, "cash": 20}
+        )
+        row = snap["stocks"][0]
+        self.assertEqual((row["symbol"], row["market"]), ("AAPL", "US"))
+        self.assertEqual((row["category"], row["currency"]), ("usStock", "USD"))
+        self.assertEqual(snap["totals"]["usStockMarketValue"], row["marketValue"])
+
     def test_set_targets_clamps(self) -> None:
         self.login()
         r = self.client.post(

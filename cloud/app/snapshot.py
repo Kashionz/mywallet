@@ -173,7 +173,7 @@ async def load_data(session, user_id: int) -> dict[str, Any]:
             }
             for l in liabilities
         ],
-        "targets": {"stock": _f(targets.get("stock")), "cash": _f(targets.get("cash"))},
+        "targets": portfolio.normalize_targets(targets),
     }
 
 

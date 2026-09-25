@@ -167,6 +167,20 @@ def _find_stock(data: dict[str, Any], symbol: str) -> dict[str, Any] | None:
     return None
 
 
+# 美股與加密貨幣（`portfolio.MARKET_US` / `MARKET_CRYPTO`）。這個檔案在雲端容器裡
+# 不能 import portfolio（見 cloud/test_snapshot 的白名單），所以抄一份市場代碼。
+FOREIGN_MARKETS = ("US", "CRYPTO")
+
+
+def _reject_foreign(data: dict[str, Any], parsed: dict[str, Any]) -> None:
+    """記帳只支援台股：費率、證交稅、台幣現金連動都是台股的。美股與加密貨幣以
+    USD 計價，套這條路徑會把 USD 當台幣扣現金 —— 那些持股請直接編輯。"""
+    stock = _find_stock(data, parsed["symbol"])
+    market = str((stock or {}).get("market") or parsed["market"] or "TSE").strip().upper()
+    if market in FOREIGN_MARKETS:
+        raise TradeError("美股與加密貨幣目前不支援記帳，請到持股頁直接編輯股數與成本")
+
+
 def _find_cash(data: dict[str, Any], cash_id: str) -> dict[str, Any] | None:
     for c in data.get("cash") or []:
         if str(c.get("id") or "") == cash_id:
@@ -293,6 +307,7 @@ def preview_from_data(
     賣出時如果指定得出批次，順便把成本基礎與實現損益算出來。
     """
     parsed = parse(payload)
+    _reject_foreign(data, parsed)
     c = costs(parsed, fee_discount, min_fee)
 
     out: dict[str, Any] = {
@@ -369,6 +384,7 @@ def apply_to_data(
     跨批賣出時回傳 `trades` 陣列（每批一列流水），`trade` 為第一列（相容舊呼叫端）。
     """
     parsed = parse(payload)
+    _reject_foreign(data, parsed)
     c = costs(parsed, fee_discount, min_fee)
 
     stock_id = ""

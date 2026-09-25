@@ -336,7 +336,8 @@ for (const size of ['desktop', 'mobile'] as const) {
       await expectDangerToned(page, dlg.getByRole('button', { name: '關閉建議' }), 'color');
       await shoot(page, `${size}-targets`);
       await dlg.getByRole('button', { name: '儲存' }).click();
-      expect(await saved(dlg, 'POST /api/targets')).toEqual({ stock: 60, cash: 40, version: VERSION });
+      // 四類都送（沒填的 0）：雲端整份替換
+      expect(await saved(dlg, 'POST /api/targets')).toEqual({ stock: 60, usStock: 0, crypto: 0, cash: 40, version: VERSION });
     });
 
     test('同步庫存：未標記不能勾、移除走 removeSymbols 且先確認 → POST /api/sync/sinopac/apply', async ({ page }) => {
@@ -760,19 +761,18 @@ for (const size of ['desktop', 'mobile'] as const) {
       expect(described).toContain('扣現金帳戶並減負債餘額');
     });
 
-    test('再平衡試算：金額欄右對齊等寬、套用減碼；「完成」關閉（沒有寫入）', async ({ page }) => {
+    test('再平衡試算：金額欄右對齊等寬、套用建議；「完成」關閉（沒有寫入）', async ({ page }) => {
       await start(page, 'invest/targets', size);
       await menu(page, '再平衡試算');
       const dlg = page.getByRole('dialog', { name: '再平衡試算' });
-      await expectShell(page, dlg, size, 440);
-      const quick = dlg.getByRole('button', { name: /套用減碼/ });
-      const amount = (await quick.innerText()).replace(/^套用減碼\s*/, '').trim();
-      await quick.click();
-      const input = dlg.getByLabel('要買進或賣出的金額');
-      // 帶進去的字就是鈕上那個數字（含千分位），不是另一種寫法
-      await expect(input).toHaveValue(amount);
+      await expectShell(page, dlg, size, 480);
+      const input = dlg.getByLabel('台股買賣金額');
+      // 還沒填時 placeholder 就講建議多少；套用後帶進去的字跟它一樣（含千分位）
+      const hint = ((await input.getAttribute('placeholder')) ?? '').replace(/^建議\s*/, '');
+      await dlg.getByRole('button', { name: '套用建議' }).click();
+      await expect(input).toHaveValue(hint);
       await expect(input).toHaveCSS('text-align', 'right');
-      await expect(dlg).toContainText('落在目標 70% 的容許範圍內');
+      await expect(dlg).toContainText('調整之後各類都落在目標');
       await expectNamedControls(dlg);
       await shoot(page, `${size}-rebalance-sim`);
       await dlg.getByRole('button', { name: '完成' }).click();

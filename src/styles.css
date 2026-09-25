@@ -2448,7 +2448,7 @@ button.wb-aside-item[aria-pressed='true'] {
    ========================================================================== */
 
 .ht {
-  --ht-cols: 112px 60px 74px 74px minmax(0, 1fr) 100px 108px 84px 76px;
+  --ht-cols: 112px 60px 74px 74px minmax(0, 1fr) 100px 60px 108px 84px 76px;
 }
 
 .ht-head,
@@ -2558,10 +2558,17 @@ button.wb-aside-item[aria-pressed='true'] {
 .c-avg,
 .c-price,
 .c-mv,
+.c-share,
 .c-pl,
 .c-day,
 .c-div {
   text-align: right;
+}
+
+/* 佔總資產：市值旁邊的註解，比市值低一級 */
+.c-share {
+  font-size: 12px;
+  color: var(--ink-2);
 }
 
 .c-qty {
@@ -2629,7 +2636,7 @@ button.wb-aside-item[aria-pressed='true'] {
   color: var(--down);
 }
 
-/* 佔比熱度條：長度 = 市值 ÷ 最大那一檔，右邊的字 = 佔總資產 */
+/* 佔比熱度條：長度 = 市值 ÷ 最大那一檔（佔總資產的數字在右邊自己一欄） */
 .heat {
   position: relative;
   flex: 1;
@@ -2645,17 +2652,6 @@ button.wb-aside-item[aria-pressed='true'] {
   inset: 0 auto 0 0;
   border-radius: 3px;
   background: color-mix(in srgb, var(--accent) 30%, transparent);
-}
-
-.heat .lbl {
-  position: absolute;
-  top: 0;
-  right: 5px;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  font-size: 10px;
-  color: var(--ink-2);
 }
 
 .ht-detail {
@@ -2716,10 +2712,15 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .ht-total .t-day,
-.ht-total .t-div {
+.ht-total .t-div,
+.ht-total .t-share {
   font-size: 12px;
   font-weight: 700;
   text-align: right;
+}
+
+.ht-total .t-share {
+  color: var(--ink-2);
 }
 
 .ht-total .t-div {
@@ -3945,6 +3946,30 @@ button.wb-aside-item[aria-pressed='true'] {
   padding: 12px 16px;
 }
 
+/* 多個類別時的分段標題（台股／美股／加密貨幣） */
+.rb-group {
+  padding: 9px 16px 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+/* 設了目標、還沒有持股的類別：只講要買多少 */
+.rb-note {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--row-line);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+/* 同時有賣有買：兩組合計並排 */
+.rb-foot .rb-sum {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
 /* 手機：標的 ＋ 名稱堆疊，沒有表頭 */
 .rb-head.sm {
   display: none;
@@ -4485,11 +4510,11 @@ button.wb-aside-item[aria-pressed='true'] {
 /* ---------- 總覽持股表（HoldingsTable 的 overview / overviewFull） ---------- */
 
 .ht.ov-ht7 {
-  --ht-cols: 104px 56px 68px minmax(0, 1fr) 96px 104px 78px;
+  --ht-cols: 104px 56px 68px minmax(0, 1fr) 96px 56px 104px 78px;
 }
 
 .ht.ov-ht8 {
-  --ht-cols: 112px 60px 74px 74px minmax(0, 1fr) 100px 108px 84px;
+  --ht-cols: 112px 60px 74px 74px minmax(0, 1fr) 100px 60px 108px 84px;
 }
 
 .ov-ht7 .ht-head,
@@ -4986,8 +5011,11 @@ button.ov-trow:hover {
 
 /* ---------- 桌機表格：交易紀錄／股息 ---------- */
 
+/* 多出來的寬度按比例分給各欄（股票最多，名稱長），不是全部塞給最後一欄或
+   股票欄 —— 否則不是右半邊空一大塊、就是名稱和股數之間空一大塊 */
 .iv-tt {
-  --iv-cols: 70px 50px 118px 62px 78px 106px 74px minmax(0, 1fr);
+  --iv-cols: 58px 34px minmax(140px, 1.6fr) minmax(56px, 0.7fr) minmax(70px, 0.8fr) minmax(92px, 1fr)
+    minmax(56px, 0.6fr) minmax(92px, 1fr) minmax(128px, 1.3fr) minmax(64px, 0.6fr);
 }
 
 .iv-dt {
@@ -5131,6 +5159,32 @@ button.ov-trow:hover {
   font-size: 11.5px;
   color: var(--ink-3);
   text-align: right;
+}
+
+/* 淨額：跟金額一樣中性墨色（錢的流向不是漲跌），字重低一級 */
+.iv-tt-row .n {
+  font-size: 12px;
+  color: var(--ink-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 已實現是損益：可以上漲跌色（.up / .down），買進那列是「—」 */
+.iv-tt-row .r {
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.iv-tt-row .r.flat {
+  color: var(--ink-4);
+  font-weight: 400;
+}
+
+.iv-tt-row .r .pp {
+  font-size: 10.5px;
+  opacity: 0.8;
 }
 
 .iv-tt-row .b {
@@ -5601,6 +5655,116 @@ button.ov-trow:hover {
 
 .iv-sim-notice {
   margin: 0;
+}
+
+/* ---------- 再平衡試算：各類一個金額欄，現金補差額，結果表 ---------- */
+
+.iv-sim-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 24px;
+  margin-bottom: -4px;
+}
+
+.iv-sim-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 現金那一格不能輸入，只講它被補了多少 */
+.iv-sim-cash {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.iv-sim-cash b {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+
+.iv-sim-table {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.iv-sim-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px 76px 76px;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--row-line);
+  font-size: 12.5px;
+}
+
+.iv-sim-row.head {
+  padding-top: 0;
+  border-bottom-color: var(--sep);
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.iv-sim-row .r {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.iv-sim-row .k {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 手機：類別名稱（加密貨幣）要一行放得下，數字欄收窄 */
+@media (max-width: 720px) {
+  .iv-sim-row {
+    grid-template-columns: minmax(76px, 1fr) 92px 58px 46px;
+    gap: 8px;
+  }
+}
+
+.iv-sim-row .sw {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.iv-sim-row .was {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.iv-sim-row .t .st {
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+/* 範圍內用狀態綠（不是漲跌色），超出用 --warn */
+.iv-sim-row.ok .t .st {
+  color: var(--ok-ink);
+}
+
+.iv-sim-row.off .t .st {
+  color: var(--warn);
 }
 
 /* ===== stage2:liabilities ===== */
@@ -9031,6 +9195,15 @@ input.mf-checkbox:focus-visible {
   font-size: 12.5px;
 }
 
+/* 美股／加密貨幣：一個數量欄跨「張數＋零股」兩格；第一格只是佔 nth-child 的位子 */
+.mf-lot.one-qty > .mf-lot-skip {
+  display: none;
+}
+
+.mf-lot.one-qty > .mf-lot-qty {
+  grid-column: span 2;
+}
+
 .mf-lot .btn.icon.mf-lot-remove {
   width: 28px;
   height: 28px;
@@ -10172,4 +10345,224 @@ input.mf-checkbox:focus-visible {
   .ai-pulse {
     animation: none;
   }
+}
+
+/* ===== 刷卡明細（CardTransactionsModal）=====
+   金額是錢的流向：中性墨色，不套 --up / --down。月份用細標題分段，不用邊框分區。 */
+.ctx-tools {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+/* 篩選片不撐滿、字不換行（全域 .fm-seg-opt 是等寬 flex:1，放三個帶數字的標籤會折成兩行） */
+.ctx-tools .fm-seg {
+  flex: none;
+}
+
+.ctx-tools .fm-seg-opt {
+  flex: none;
+  flex-direction: row;
+  align-items: baseline;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+.ctx-count {
+  margin-left: 4px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.fm-seg-opt.is-on .ctx-count {
+  color: var(--ink-2);
+}
+
+.ctx-tools .ctx-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.ctx-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: -4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.ctx-bar .num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.ctx-none {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.ctx-month-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--sep);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.ctx-month-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ctx-month-n {
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.ctx-month-head > .num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-list {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.ctx-row {
+  display: grid;
+  grid-template-columns: 16px 46px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: var(--rpy) 4px;
+  border-bottom: 1px solid var(--row-line);
+  font-size: 13px;
+}
+
+.ctx-row.is-on {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.ctx-pick {
+  display: flex;
+}
+
+.ctx-date {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  color: var(--ink-2);
+}
+
+.ctx-date small {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.ctx-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ctx-merchant {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ctx-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.ctx-sub:empty {
+  display: none;
+}
+
+.ctx-amt {
+  text-align: right;
+  font-weight: 650;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.ctx-row .num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-cat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.ctx-cat .fm-input {
+  width: auto;
+  min-width: 128px;
+}
+
+@media (max-width: 720px) {
+  .ctx-tools {
+    flex-direction: column;
+  }
+
+  .ctx-tools .fm-seg-opt {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+/* ===== 更新餘額：國泰的驗證碼（CashSyncModal）===== */
+.csm-otp {
+  display: flex;
+  gap: 10px;
+}
+
+.csm-otp .btn {
+  flex: 1;
+}
+
+.csm-trust {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.csm-trust input {
+  margin-top: 2px;
+}
+
+.csm-trust small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
 }

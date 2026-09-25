@@ -21,6 +21,7 @@ import type {
 const CashModal = lazy(() => import('./CashModal'));
 const CashSyncModal = lazy(() => import('./CashSyncModal'));
 const TdccReconcileModal = lazy(() => import('./TdccReconcileModal'));
+const CardTransactionsModal = lazy(() => import('./CardTransactionsModal'));
 const CategoriesModal = lazy(() => import('../pages/flow/parts/CategoriesModal'));
 const ConfirmDialog = lazy(() => import('./ConfirmDialog'));
 const DividendClaimModal = lazy(() => import('./DividendClaimModal'));
@@ -507,6 +508,19 @@ export default function ModalHost({
             onClose={close}
             onApplied={(next) => apply(next)}
             onOpenTdccSettings={() => open({ kind: 'settings', view: 'tdcc' })}
+          />
+        ))}
+
+      {modal.kind === 'cardTransactions' &&
+        // 明細只存在本機（跟更新餘額一樣看 canBroker）
+        (!canBroker ? (
+          <CloseNow close={close} />
+        ) : (
+          <CardTransactionsModal
+            liability={snap?.liabilities?.find((l) => l.id === modal.liabilityId) ?? null}
+            onClose={close}
+            onOpenCashSync={() => open({ kind: 'cashSync' })}
+            onImported={() => void expenses.reload()}
           />
         ))}
 

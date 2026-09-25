@@ -1,0 +1,277 @@
+"""美股與加密貨幣的報價（本機專屬，雲端容器沒有這個檔）。
+
+富邦與永豐的行情只有台灣市場（永豐的交易所只有 TSE／OTC／OES／TAIFEX／TIM；
+富邦走 Fugle 的台股行情），所以這兩類改抓免費的公開來源，不需要帳號：
+
+- 美股：Yahoo Finance 的 chart API（`/v8/finance/chart/{代碼}`），一檔一個請求。
+- 加密貨幣：Binance 的 24 小時行情（`/api/v3/ticker/24hr`），對 USDT 報價，
+  這裡當成 USD。穩定幣本身（USDT、USDC…）固定 1。
+
+回傳的形狀跟 `MarketDataHub.quotes()` 一樣（price / change / previousClose /
+開高低 / date / source / sourceLabel），鍵是 `portfolio.quote_key()`
+（`US:AAPL`、`CRYPTO:BTC`），`compute()` 直接吃。
+
+**抓不到就回 None，不回 0。** compute() 會退回成本價並標 `hasLivePrice: false`，
+畫面上看得出來是估算。上一筆成功的報價在 `STALE_SECONDS` 內沿用（網路抖一下
+不該讓市值跳回成本價）。
+
+失敗也記進快取時間：離線時每 `CACHE_SECONDS` 才重試一次，snapshot 不會每一輪
+都卡在逾時上。
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+import portfolio
+
+YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
+BINANCE_URL = "https://api.binance.com/api/v3/ticker/24hr"
+# Yahoo 沒帶瀏覽器的 User-Agent 會回 429
+HEADERS = {"User-Agent": "Mozilla/5.0 (mywallet)"}
+
+TIMEOUT = 5
+CACHE_SECONDS = 60
+STALE_SECONDS = 30 * 60
+
+STABLECOINS = frozenset({"USDT", "USDC", "FDUSD", "DAI", "TUSD", "USDP"})
+
+TAIPEI = timezone(timedelta(hours=8))
+
+_lock = threading.Lock()
+# key → {"at": 上次嘗試的時間, "ok": 上次成功的時間, "quote": 上次成功的報價}
+_cache: dict[str, dict[str, Any]] = {}
+
+
+def _num(value: Any) -> float | None:
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return None
+    return n if n == n else None  # NaN → None
+
+
+def _last(values: Any) -> float | None:
+    """indicators 陣列的最後一個有值的元素（盤中最後一根可能是 null）。"""
+    if not isinstance(values, list):
+        return None
+    for v in reversed(values):
+        n = _num(v)
+        if n is not None:
+            return n
+    return None
+
+
+# ── 解析（純函式） ────────────────────────────────────────────────────
+
+
+def parse_yahoo(payload: dict[str, Any], now: float | None = None) -> dict[str, Any] | None:
+    """Yahoo chart API（range=1d）→ 報價 dict。格式不對回 None。
+
+    `chartPreviousClose` 在 range=1d 時是前一個交易日的收盤。
+    """
+    try:
+        result = payload["chart"]["result"][0]
+        meta = result["meta"]
+    except (KeyError, IndexError, TypeError):
+        return None
+
+    price = _num(meta.get("regularMarketPrice"))
+    if price is None or price <= 0:
+        return None
+    prev = _num(meta.get("chartPreviousClose"))
+    if prev is None:
+        prev = _num(meta.get("previousClose"))
+    change = round(price - prev, 4) if prev else None
+    change_pct = round(change / prev * 100, 2) if prev and change is not None else None
+
+    quote_block: dict[str, Any] = {}
+    try:
+        quote_block = result["indicators"]["quote"][0] or {}
+    except (KeyError, IndexError, TypeError):
+        pass
+
+    # 報價日期用交易所當地時間（美東的 9/23 收盤，台北已經是 9/24）
+    date = None
+    ts = _num(meta.get("regularMarketTime"))
+    offset = _num(meta.get("gmtoffset")) or 0
+    if ts:
+        date = datetime.fromtimestamp(ts + offset, tz=timezone.utc).date().isoformat()
+
+    is_close = None
+    regular = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+    start, end = _num(regular.get("start")), _num(regular.get("end"))
+    if start and end:
+        t = time.time() if now is None else now
+        is_close = not (start <= t < end)
+
+    return {
+        "price": price,
+        "name": str(meta.get("longName") or meta.get("shortName") or "").strip() or None,
+        "change": change,
+        "changePercent": change_pct,
+        "previousClose": prev,
+        "openPrice": _last(quote_block.get("open")),
+        "highPrice": _num(meta.get("regularMarketDayHigh")) or _last(quote_block.get("high")),
+        "lowPrice": _num(meta.get("regularMarketDayLow")) or _last(quote_block.get("low")),
+        "isClose": is_close,
+        "date": date,
+        "source": "yahoo",
+        "sourceLabel": "Yahoo Finance",
+    }
+
+
+def parse_binance(row: dict[str, Any]) -> dict[str, Any] | None:
+    """Binance 24hr ticker 的一列 → 報價 dict。"""
+    if not isinstance(row, dict):
+        return None
+    price = _num(row.get("lastPrice"))
+    if price is None or price <= 0:
+        return None
+    close_ms = _num(row.get("closeTime"))
+    date = (
+        datetime.fromtimestamp(close_ms / 1000, tz=TAIPEI).date().isoformat() if close_ms else None
+    )
+    return {
+        "price": price,
+        "name": None,
+        "change": _num(row.get("priceChange")),
+        "changePercent": _num(row.get("priceChangePercent")),
+        # 24 小時滾動：「昨收」是 24 小時前的價，跟「今日漲跌」同一個基準
+        "previousClose": _num(row.get("openPrice")) or _num(row.get("prevClosePrice")),
+        "openPrice": _num(row.get("openPrice")),
+        "highPrice": _num(row.get("highPrice")),
+        "lowPrice": _num(row.get("lowPrice")),
+        # 加密貨幣沒有收盤
+        "isClose": False,
+        "date": date,
+        "source": "binance",
+        "sourceLabel": "Binance",
+    }
+
+
+def stablecoin_quote(symbol: str) -> dict[str, Any]:
+    return {
+        "price": 1.0,
+        "name": None,
+        "change": 0.0,
+        "changePercent": 0.0,
+        "previousClose": 1.0,
+        "openPrice": 1.0,
+        "highPrice": 1.0,
+        "lowPrice": 1.0,
+        "isClose": False,
+        "date": datetime.now(TAIPEI).date().isoformat(),
+        "source": "binance",
+        "sourceLabel": "穩定幣（固定 1 USD）",
+    }
+
+
+# ── 抓取 ──────────────────────────────────────────────────────────────
+
+
+def _get(url: str, params: dict[str, Any] | None = None) -> Any:
+    import requests
+
+    resp = requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def _fetch_us(symbol: str) -> dict[str, Any] | None:
+    try:
+        return parse_yahoo(_get(YAHOO_URL.format(symbol=symbol), {"range": "1d", "interval": "1d"}))
+    except Exception as exc:  # 網路、HTTP 錯誤、JSON 壞掉都一樣：這一檔沒報價
+        print(f"[mywallet] 美股 {symbol} 取價失敗：{exc}")
+        return None
+
+
+def _fetch_crypto(symbols: list[str]) -> dict[str, dict[str, Any] | None]:
+    """幣種 → 報價。一次批次查；只要有一個交易對不存在 Binance 就整批 400，
+    那時改成逐一查，查不到的那一個回 None。"""
+    out: dict[str, dict[str, Any] | None] = {}
+    need = []
+    for sym in symbols:
+        if sym in STABLECOINS:
+            out[sym] = stablecoin_quote(sym)
+        else:
+            need.append(sym)
+    if not need:
+        return out
+
+    pairs = {f"{sym}USDT": sym for sym in need}
+
+    def one(pair: str) -> dict[str, Any] | None:
+        try:
+            return parse_binance(_get(BINANCE_URL, {"symbol": pair}))
+        except Exception as exc:
+            print(f"[mywallet] 加密貨幣 {pairs[pair]} 取價失敗：{exc}")
+            return None
+
+    try:
+        import json
+
+        rows = _get(BINANCE_URL, {"symbols": json.dumps(list(pairs), separators=(",", ":"))})
+        by_pair = {str(r.get("symbol")): r for r in rows if isinstance(r, dict)}
+        for pair, sym in pairs.items():
+            out[sym] = parse_binance(by_pair.get(pair) or {})
+    except Exception:
+        for pair, sym in pairs.items():
+            out[sym] = one(pair)
+    return out
+
+
+def quotes(stocks: list[dict[str, Any]]) -> dict[str, dict[str, Any] | None]:
+    """portfolio 的 stocks → {quote_key: 報價或 None}，只處理美股與加密貨幣。"""
+    wanted: dict[str, tuple[str, str]] = {}
+    for s in stocks:
+        market = str(s.get("market") or "").strip().upper()
+        symbol = str(s.get("symbol") or "").strip().upper()
+        if not symbol or portfolio.is_tw_market(market):
+            continue
+        wanted[portfolio.quote_key(symbol, market)] = (market, symbol)
+    if not wanted:
+        return {}
+
+    now = time.time()
+    with _lock:
+        due = [k for k in wanted if now - float((_cache.get(k) or {}).get("at") or 0) >= CACHE_SECONDS]
+
+    if due:
+        us = [wanted[k][1] for k in due if wanted[k][0] == portfolio.MARKET_US]
+        crypto = [wanted[k][1] for k in due if wanted[k][0] == portfolio.MARKET_CRYPTO]
+        fetched: dict[str, dict[str, Any] | None] = {}
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            crypto_job = pool.submit(_fetch_crypto, crypto) if crypto else None
+            us_jobs = {sym: pool.submit(_fetch_us, sym) for sym in us}
+            for sym, job in us_jobs.items():
+                fetched[portfolio.quote_key(sym, portfolio.MARKET_US)] = job.result()
+            if crypto_job is not None:
+                for sym, q in crypto_job.result().items():
+                    fetched[portfolio.quote_key(sym, portfolio.MARKET_CRYPTO)] = q
+
+        with _lock:
+            for key in due:
+                entry = _cache.setdefault(key, {})
+                entry["at"] = now
+                q = fetched.get(key)
+                if q is not None:
+                    entry["ok"] = now
+                    entry["quote"] = q
+
+    out: dict[str, dict[str, Any] | None] = {}
+    with _lock:
+        for key in wanted:
+            entry = _cache.get(key) or {}
+            fresh = entry.get("quote") and now - float(entry.get("ok") or 0) <= STALE_SECONDS
+            out[key] = dict(entry["quote"]) if fresh else None
+    return out
+
+
+def clear_cache() -> None:
+    with _lock:
+        _cache.clear()

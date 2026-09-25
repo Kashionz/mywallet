@@ -7,29 +7,69 @@
  */
 
 import { ccyAmount, money, money2, pct, signed } from '../format';
-import type { DividendRewardsResponse, Liability, Rebalance, Snapshot, StockRow, Totals } from '../types';
+import type { DividendRewardsResponse, Liability, Rebalance, Snapshot, StockRow, TargetKey, Totals } from '../types';
 import type { MonthFlow } from './cashflow';
 import { mmdd } from './dates';
 import { rangeDef, type RangeId, type TrendSeries } from './history';
 import { dayPlKnown, trendOf } from './holdings';
-import { currentLabels, driftWarn, ppText, targetPctText } from './rebalance';
+import { TARGET_LABELS, currentLabels, driftWarn, headlineRow, ppText, shareLabelList, targetPctText } from './rebalance';
 import type { UpcomingItem } from './upcoming';
 
 export type OvTone = 'up' | 'down' | 'warn' | 'flat';
 
 /* ---------- 資產結構 ---------- */
 
+export interface StructureSegment {
+  key: TargetKey;
+  label: string;
+  /** 台幣市值 */
+  value: number;
+  /** 佔總資產（0..1） */
+  ratio: number;
+  /** 「73.7%」—— 各段加起來一定是 100.0%（`shareLabelList`） */
+  text: string;
+}
+
 export interface StructureSplit {
   /** 台股市值 ÷ 總資產（0..1） */
   stock: number;
   /** 現金 ÷ 總資產（0..1） */
   cash: number;
+  /** 由左到右的各段：台股、美股、加密貨幣（有持股才有）、現金 */
+  segments: StructureSegment[];
 }
 
-/** 結構條：佔總資產（**不含負債** —— 負債不是資產的一塊）。總資產 ≤ 0 → null */
-export function structureSplit(t: Pick<Totals, 'total' | 'stockMarketValue' | 'cashTwd'>): StructureSplit | null {
+type StructureTotals = Pick<Totals, 'total' | 'stockMarketValue' | 'cashTwd'> &
+  Partial<Pick<Totals, 'twStockMarketValue' | 'usStockMarketValue' | 'cryptoMarketValue'>>;
+
+/**
+ * 結構條：佔總資產（**不含負債** —— 負債不是資產的一塊）。總資產 ≤ 0 → null。
+ * 舊後端沒有分類別的市值 → 全部持股都算台股（那時也只有台股）。
+ */
+export function structureSplit(t: StructureTotals): StructureSplit | null {
   if (!(t.total > 0)) return null;
-  return { stock: t.stockMarketValue / t.total, cash: t.cashTwd / t.total };
+  const us = t.usStockMarketValue ?? 0;
+  const crypto = t.cryptoMarketValue ?? 0;
+  const tw = t.twStockMarketValue ?? t.stockMarketValue - us - crypto;
+  const values: [TargetKey, number][] = [
+    ['stock', tw],
+    ['usStock', us],
+    ['crypto', crypto],
+    ['cash', t.cashTwd],
+  ];
+  const shown = values.filter(([key, v]) => key === 'stock' || key === 'cash' || v > 0);
+  const texts = shareLabelList(shown.map(([, v]) => v / t.total));
+  return {
+    stock: tw / t.total,
+    cash: t.cashTwd / t.total,
+    segments: shown.map(([key, value], i) => ({
+      key,
+      label: TARGET_LABELS[key],
+      value,
+      ratio: value / t.total,
+      text: texts[i]!,
+    })),
+  };
 }
 
 /* ---------- 目標偏離 ---------- */
@@ -43,17 +83,18 @@ export interface DriftKpi {
 }
 
 /**
- * 台股相對目標的偏離（現金剛好是它的相反數）。數字與提醒色的規則在
- * `selectors/rebalance`，跟投資 › 目標配置、目標條同一份。
+ * 偏離最大那一類相對目標的偏離（只有台股／現金時就是台股，現金剛好是它的
+ * 相反數）。數字與提醒色的規則在 `selectors/rebalance`，跟投資 › 目標配置、
+ * 目標條同一份。
  */
 export function driftKpi(r: Rebalance | null | undefined): DriftKpi {
   if (!r || !r.enabled) return { value: '—', tone: 'flat', title: '還沒有設定目標配置' };
-  const stock = r.rows.find((row) => row.key === 'stock');
-  if (!stock) return { value: '—', tone: 'flat', title: '還沒有設定目標配置' };
+  const row = headlineRow(r);
+  if (!row) return { value: '—', tone: 'flat', title: '還沒有設定目標配置' };
   return {
-    value: ppText(stock.driftPct),
+    value: ppText(row.driftPct),
     tone: driftWarn(r) ? 'warn' : 'flat',
-    title: `台股 ${currentLabels(r.rows).stock} → 目標 ${targetPctText(r.targets.stock)}（±${r.band}pp 以內算達標）`,
+    title: `${row.label} ${currentLabels(r.rows)[row.key]} → 目標 ${targetPctText(r.targets[row.key] ?? row.targetPct)}（±${r.band}pp 以內算達標）`,
   };
 }
 

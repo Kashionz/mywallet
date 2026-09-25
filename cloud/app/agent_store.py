@@ -21,6 +21,7 @@ from datetime import date as date_cls
 from datetime import datetime, timezone
 from typing import Any
 
+import portfolio  # /srv/shared/portfolio.py，與本機同一份
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -507,10 +508,8 @@ async def import_all(
         row = Portfolio(user_id=user_id)
         session.add(row)
     if isinstance(targets, dict):
-        row.targets = {
-            "stock": _num(targets.get("stock")) or 0.0,
-            "cash": _num(targets.get("cash")) or 0.0,
-        }
+        # 鍵的清單只有 portfolio.normalize_targets 一份（台股／美股／加密貨幣／現金）
+        row.targets = portfolio.normalize_targets(targets)
 
     removed = {"stocks": 0, "lots": 0, "cash": 0}
     if prune:
@@ -790,7 +789,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
             }
             for l in liabilities
         ],
-        "targets": (row.targets if row else None) or {"stock": 0, "cash": 0},
+        "targets": portfolio.normalize_targets((row.targets if row else None) or {}),
         "version": int(row.version) if row else 1,
         "trades": trades_payload["trades"],
         "fxTransfers": fx_payload["transfers"],

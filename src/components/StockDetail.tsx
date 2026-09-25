@@ -1,5 +1,5 @@
 import type { StockRow } from '../types';
-import { money, pctParen, ratioPct, sheetLabel, signed, stockPrice } from '../format';
+import { ccyAmount, holdingPrice, lotQty, money, pctParen, ratioPct, signed } from '../format';
 import { trendOf } from '../selectors/holdings';
 
 /** 報價時間戳。券商回的格式不一，能當日期解析就格式化，不行就原樣顯示。 */
@@ -13,11 +13,32 @@ function quoteTime(raw: string | null): string {
     : d.toLocaleString('zh-TW', { hour12: false });
 }
 
+const MARKET_LABELS: Record<string, string> = { US: '美股', CRYPTO: '加密貨幣' };
+
+/** 市場代碼 → 顯示：台股照原代碼（TSE、OTC…），美股／加密貨幣寫中文 */
+export const marketLabel = (market: string | null | undefined): string =>
+  market ? (MARKET_LABELS[market] ?? market) : '—';
+
 /**
  * 一檔的全部賣出試算（市值、手續費、證交稅、實收淨額、實收損益）。費用都是後端
  * `compute()` 算好的 —— 前端不算費率。桌機展開列與手機個股明細共用這一份。
  */
 export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; className?: string }) {
+  // 費率只有台股的；美股與加密貨幣各平台不同，後端當 0 —— 列出 0 會像是真的免費
+  if (r.currency === 'USD') {
+    return (
+      <dl className={className}>
+        <div>
+          <dt>市值</dt>
+          <dd className="num">{money(r.marketValue)}</dd>
+        </div>
+        <div>
+          <dt>手續費、稅</dt>
+          <dd>不估算（依平台而定）</dd>
+        </div>
+      </dl>
+    );
+  }
   return (
     <dl className={className}>
       <div>
@@ -77,10 +98,10 @@ export default function StockDetail({
                     <div className="note">{l.note}</div>
                   )}
                 </td>
-                <td className="num">{sheetLabel(l.shares)}</td>
+                <td className="num">{lotQty(l.shares, r)}</td>
                 {/* 跟持股表的均價／現價同一個精度（台股跳動單位），不是一律兩位 */}
-                <td className="num">{stockPrice(l.cost, r.isEtf)}</td>
-                <td className="num">{money(l.shares * l.cost)}</td>
+                <td className="num">{holdingPrice(l.cost, r)}</td>
+                <td className="num">{ccyAmount(l.shares * l.cost, r.currency)}</td>
                 <td className="num">{r.shares > 0 ? ratioPct(l.shares / r.shares) : '—'}</td>
               </tr>
             ))}
@@ -106,8 +127,8 @@ export default function StockDetail({
             </dd>
           </div>
           <div>
-            <dt>昨收</dt>
-            <dd className="num">{stockPrice(r.previousClose, r.isEtf)}</dd>
+            <dt>{r.category === 'crypto' ? '24 小時前' : '昨收'}</dt>
+            <dd className="num">{holdingPrice(r.previousClose, r)}</dd>
           </div>
           <div>
             <dt>報價時間</dt>
@@ -115,7 +136,19 @@ export default function StockDetail({
           </div>
           <div>
             <dt>市場</dt>
-            <dd>{r.market || '—'}</dd>
+            <dd>{marketLabel(r.market)}</dd>
+          </div>
+          {r.currency === 'USD' && (
+            <div>
+              <dt>匯率</dt>
+              <dd className="num" title="市值、成本與損益都用這個匯率換成台幣（成本也用現在的匯率，不含匯差）">
+                1 USD = {r.fxRate?.toFixed(3) ?? '—'} TWD
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt>佔總資產</dt>
+            <dd className="num">{r.assetPct == null ? '—' : ratioPct(r.assetPct / 100)}</dd>
           </div>
         </dl>
       </div>

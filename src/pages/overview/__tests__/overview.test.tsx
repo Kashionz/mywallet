@@ -366,7 +366,7 @@ describe('總覽（桌機）', () => {
     );
   });
 
-  it('全部：走勢卡 ＋ 7 欄持股卡（靜態表頭、TOTAL 列），「看明細 →」去投資 › 持股', () => {
+  it('全部：走勢卡 ＋ 8 欄持股卡（靜態表頭、TOTAL 列），「看明細 →」去投資 › 持股', () => {
     const props = screenProps();
     render(<OverviewScreen {...props} />);
     expect(screen.getByRole('region', { name: '淨值走勢' })).toBeInTheDocument();
@@ -375,23 +375,25 @@ describe('總覽（桌機）', () => {
       '股票',
       '股數',
       '現價',
-      '7 日 · 佔比',
+      '7 日',
       '市值',
+      '佔總資產',
       '未實現',
       '今日',
     ]);
     expect(within(table).queryAllByRole('button', { name: /市值/ })).toHaveLength(0);
-    expect(table.querySelector('.ht-total')).toHaveTextContent('TOTAL成本 1,372,4001,395,600+23,200+5,580');
+    // 合計列的佔總資產 = 全部持股 ÷ 總資產（1,395,600 ÷ 1,895,600）
+    expect(table.querySelector('.ht-total')).toHaveTextContent('TOTAL成本 1,372,4001,395,60073.6%+23,200+5,580');
     expect(table).toHaveTextContent('持股 · 7 檔');
     fireEvent.click(within(table).getByRole('button', { name: '看明細 →' }));
     expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'holdings' });
   });
 
-  it('持股：8 欄（多均價）、沒有合計列、「到投資分頁 →」；點一列開個股明細視窗，不在卡片裡展開', () => {
+  it('持股：9 欄（多均價）、沒有合計列、「到投資分頁 →」；點一列開個股明細視窗，不在卡片裡展開', () => {
     const props = screenProps({ sub: 'holdings' });
     render(<OverviewScreen {...props} />);
     const table = screen.getByRole('table', { name: '持股明細' });
-    expect(within(table).getAllByRole('columnheader')).toHaveLength(8);
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(9);
     expect(within(table).getByRole('columnheader', { name: '均價' })).toBeInTheDocument();
     expect(table.querySelector('.ht-total')).toBeNull();
     const row = table.querySelector('.ht-row') as HTMLElement;
@@ -602,23 +604,26 @@ describe('HoldingsTable variant', () => {
     brokerLabel: (c?: string) => c ?? '',
   };
 
-  it('預設（投資）：9 欄、可排序、TOTAL 列開賣出試算', () => {
+  it('預設（投資）：10 欄、可排序、TOTAL 列開賣出試算', () => {
     const onToggleSell = vi.fn();
     const { container } = render(<HoldingsTable {...base} showSell={false} onToggleSell={onToggleSell} />);
-    expect(screen.getAllByRole('columnheader')).toHaveLength(9);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(10);
+    // 每一列、合計列都跟表頭一樣多格
+    expect(container.querySelector('.ht-row')!.children).toHaveLength(10);
+    expect(container.querySelector('.ht-total')!.children).toHaveLength(10);
     expect(screen.getByRole('button', { name: '市值 ↓' })).toBeInTheDocument();
     fireEvent.click(container.querySelector('.ht-total')!);
     expect(onToggleSell).toHaveBeenCalled();
     expect(container.firstElementChild).toHaveClass('wb-card ht', { exact: true });
   });
 
-  it('overview：7 欄，每列 7 格；overviewFull：8 欄，每列 8 格', () => {
+  it('overview：8 欄，每列 8 格；overviewFull：9 欄，每列 9 格', () => {
     const { container, rerender } = render(<HoldingsTable {...base} variant="overview" />);
-    expect(container.querySelector('.ht-row')!.children).toHaveLength(7);
-    expect(container.querySelector('.ht-total')!.children).toHaveLength(7);
+    expect(container.querySelector('.ht-row')!.children).toHaveLength(8);
+    expect(container.querySelector('.ht-total')!.children).toHaveLength(8);
     expect(container.firstElementChild).toHaveClass('ov-ht7');
     rerender(<HoldingsTable {...base} variant="overviewFull" />);
-    expect(container.querySelector('.ht-row')!.children).toHaveLength(8);
+    expect(container.querySelector('.ht-row')!.children).toHaveLength(9);
     expect(container.querySelector('.c-div')).toBeNull();
     expect(container.firstElementChild).toHaveClass('ov-ht8');
   });
@@ -654,10 +659,10 @@ describe('HoldingsTable variant', () => {
     const { container } = render(<HoldingsTable {...base} snap={one} views={v} showSell />);
     const note = container.querySelector('.ht-note')!;
     expect(note.querySelectorAll('[role="cell"]')).toHaveLength(1);
-    expect(note.querySelector('[role="cell"]')).toHaveAttribute('aria-colspan', '9');
+    expect(note.querySelector('[role="cell"]')).toHaveAttribute('aria-colspan', '10');
     const sell = container.querySelector('.ht-sell')!;
     expect(sell.querySelectorAll('[role="cell"]')).toHaveLength(1);
-    expect(sell.querySelector('[role="cell"]')).toHaveAttribute('aria-colspan', '9');
+    expect(sell.querySelector('[role="cell"]')).toHaveAttribute('aria-colspan', '10');
     // 手續費、證交稅是後端逐檔算好的加總
     const fee = one.stocks.reduce((a, r) => a + r.sellFee, 0);
     expect(sell).toHaveTextContent(`手續費 −${Math.round(fee).toLocaleString('zh-TW')}`);

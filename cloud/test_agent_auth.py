@@ -298,7 +298,7 @@ class AgentPortfolioPullTest(unittest.TestCase):
         )
         body = self.client.get("/api/agent/portfolio", headers=AUTH).json()
         self.assertEqual(body["portfolio"]["stocks"][0]["symbol"], "2330")
-        self.assertEqual(body["portfolio"]["targets"], {"stock": 90.0, "cash": 10.0})
+        self.assertEqual(body["portfolio"]["targets"], {"stock": 90.0, "usStock": 0.0, "crypto": 0.0, "cash": 10.0})
         self.assertEqual(body["trades"], [])
         self.assertGreaterEqual(body["version"], 1)
 

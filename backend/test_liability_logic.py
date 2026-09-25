@@ -280,6 +280,36 @@ class TestDueStatus(unittest.TestCase):
         base.update(over)
         return base
 
+    def test_bank_due_date_settles_earlier_periods(self):
+        # 實際遇到的：國泰卡每月 12 日繳，上一筆還款 8/05；9/24 查到本期帳單 10/12 到期。
+        # 9/12 那期（8 月帳單）銀行已不再要錢，不該顯示待繳；下次是 10/12
+        card = self._card(dueDay=12, balance=26133.0, bankDueDate="2026-10-12")
+        reps = [{"liabilityId": "lia-card", "date": "2026-08-05"}]
+        out = L.due_status(card, reps, date(2026, 9, 24))
+        self.assertTrue(out["paid"])
+        self.assertFalse(out["pending"])
+        self.assertEqual(out["nextDueDate"], "2026-10-12")
+        self.assertEqual(out["overduePeriods"], 0)
+        # 沒有銀行的截止日：舊的推算（9/12 待繳）
+        self.assertTrue(L.due_status(self._card(dueDay=12, balance=26133.0), reps, date(2026, 9, 24))["pending"])
+
+    def test_bank_due_date_past_and_unpaid_is_still_pending(self):
+        card = self._card(dueDay=12, balance=26133.0, bankDueDate="2026-10-12")
+        out = L.due_status(card, [], date(2026, 10, 15))
+        self.assertEqual(out["dueDate"], "2026-10-12")
+        self.assertTrue(out["pending"])
+        # 10/05 記了還款：本期就繳了
+        paid = L.due_status(card, [{"liabilityId": "lia-card", "date": "2026-10-05"}], date(2026, 10, 15))
+        self.assertTrue(paid["paid"])
+
+    def test_bank_due_date_older_than_ack_keeps_ack(self):
+        card = self._card(dueDay=12, dueAckDate="2026-10-12", bankDueDate="2026-09-12")
+        self.assertTrue(L.due_status(card, [], date(2026, 10, 20))["paid"])
+
+    def test_bad_bank_due_date_is_ignored(self):
+        card = self._card(dueDay=12, bankDueDate="not-a-date")
+        self.assertTrue(L.due_status(card, [], date(2026, 9, 24))["pending"])
+
     def test_untracked_when_due_day_zero(self):
         out = L.due_status(self._card(dueDay=0), [], date(2026, 8, 4))
         self.assertFalse(out["tracked"])

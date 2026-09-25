@@ -243,7 +243,8 @@ describe('TargetsModal', () => {
     expect(radios('常用比例').queryByRole('radio', { checked: true })).toBeNull();
     expect(screen.getByText('換算後比例').closest('.fm-summary')).toHaveTextContent('61.9 / 38.1');
     await u.click(screen.getByRole('button', { name: '儲存' }));
-    expect(onSave).toHaveBeenCalledWith({ stock: 65, cash: 40 });
+    // 四類都送（沒填的送 0）：雲端整份替換
+    expect(onSave).toHaveBeenCalledWith({ stock: 65, usStock: 0, crypto: 0, cash: 40 });
   });
 
   it('「關閉建議」送 0 / 0；兩格都 0 時儲存停用並說要按關閉建議', async () => {
@@ -255,7 +256,27 @@ describe('TargetsModal', () => {
     expect(screen.getByRole('button', { name: '儲存' })).toBeDisabled();
     expect(screen.getByText(/請按左下的「關閉建議」/)).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: '關閉建議' }));
-    expect(onSave).toHaveBeenCalledWith({ stock: 0, cash: 0 });
+    expect(onSave).toHaveBeenCalledWith({ stock: 0, usStock: 0, crypto: 0, cash: 0 });
+  });
+
+  it('美股／加密貨幣：填了就不顯示常用比例（套用會把它們歸零），換算後比例列出四類', async () => {
+    const u = user();
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<TargetsModal rebalance={rebalance} total={1_000_000} onClose={vi.fn()} onSave={onSave} />);
+    await u.clear(screen.getByLabelText('台股（%）'));
+    await u.type(screen.getByLabelText('台股（%）'), '50');
+    await u.clear(screen.getByLabelText('美股（%）'));
+    await u.type(screen.getByLabelText('美股（%）'), '20');
+    await u.clear(screen.getByLabelText('加密貨幣（%）'));
+    await u.type(screen.getByLabelText('加密貨幣（%）'), '10');
+    await u.clear(screen.getByLabelText('現金（%）'));
+    await u.type(screen.getByLabelText('現金（%）'), '20');
+    expect(screen.queryByRole('radiogroup', { name: '常用比例' })).toBeNull();
+    const summary = screen.getByText('換算後比例').closest('.fm-summary')!;
+    expect(summary).toHaveTextContent('50.0 / 20.0 / 10.0 / 20.0');
+    expect(summary).toHaveTextContent('加密貨幣');
+    await u.click(screen.getByRole('button', { name: '儲存' }));
+    expect(onSave).toHaveBeenCalledWith({ stock: 50, usStock: 20, crypto: 10, cash: 20 });
   });
 });
 

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CashSyncModal from '../CashSyncModal';
@@ -126,19 +126,19 @@ describe('CashSyncModal', () => {
   });
 });
 
-describe('CashSyncModal · 中信（需要密碼的來源）', () => {
-  const needQuery: CashSyncPlan = { ...plan, source: 'ctbc', ok: false, error: '請重新輸入密碼查詢', errorCode: 'CTBC_NEEDS_IDENTITY', needsCredentials: true, items: [], candidates: {} };
-  const ctbcPlan: CashSyncPlan = {
+describe('CashSyncModal · 玉山（需要密碼的來源）', () => {
+  const needQuery: CashSyncPlan = { ...plan, source: 'esun', ok: false, error: '請重新輸入密碼查詢', errorCode: 'ESUN_NEEDS_IDENTITY', needsCredentials: true, items: [], candidates: {} };
+  const esunPlan: CashSyncPlan = {
     ...plan,
-    source: 'ctbc',
-    items: [{ ...plan.items[0], key: 'ctbc:9012:TWD:abcd', label: '中國信託 日常 …9012' }],
-    candidates: { 'ctbc:9012:TWD:abcd': [{ id: 'cash-a', institution: '中信活存', amount: 100 }] },
+    source: 'esun',
+    items: [{ ...plan.items[0], key: 'esun:9012:TWD:abcd', label: '玉山銀行 薪轉 …9012' }],
+    candidates: { 'esun:9012:TWD:abcd': [{ id: 'cash-a', institution: '玉山活存', amount: 100 }] },
     cards: {
-      source: 'ctbc',
+      source: 'esun',
       items: [
         {
-          key: 'ctbc:card:TWD',
-          label: '中國信託信用卡',
+          key: 'esun:card:TWD',
+          label: '玉山銀行信用卡',
           currency: 'TWD',
           sourceAmount: 8000,
           statementAmount: 10000,
@@ -146,7 +146,7 @@ describe('CashSyncModal · 中信（需要密碼的來源）', () => {
           paymentDueDate: '2026-08-05',
           billingPeriod: '2026-07',
           liabilityId: 'lia-a',
-          institution: '中信卡',
+          institution: '玉山卡',
           localAmount: 5000,
           diff: 3000,
           action: 'update',
@@ -154,55 +154,175 @@ describe('CashSyncModal · 中信（需要密碼的來源）', () => {
         },
       ],
       counts: { update: 1 },
-      actionable: ['ctbc:card:TWD'],
-      recommended: ['ctbc:card:TWD'],
+      actionable: ['esun:card:TWD'],
+      recommended: ['esun:card:TWD'],
       candidates: {},
     },
   };
 
+  it('card bills unavailable: deposits still listed, the card section explains why', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'esun' ? needQuery : plan));
+    vi.spyOn(api, 'cashSyncQuery').mockResolvedValue({
+      ...esunPlan,
+      cards: undefined,
+      cardsError: '這次查不到玉山信用卡帳單（TIMEOUT），存款照常更新',
+    });
+    render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
+    await user.click(await screen.findByRole('radio', { name: '玉山銀行' }));
+    await user.type(await screen.findByLabelText('身分證字號'), 'a123456789');
+    await user.type(screen.getByLabelText('網銀使用者名稱'), 'user01');
+    await user.type(screen.getByLabelText(/網銀密碼/), 'secret');
+    await user.click(screen.getByRole('button', { name: '登入並查詢' }));
+    expect((await screen.findAllByText(/玉山銀行 薪轉/)).length).toBeGreaterThan(0);
+    expect(screen.getByText(/查不到玉山信用卡帳單/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('lists notes from the source with the other notes', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'esun' ? needQuery : plan));
+    vi.spyOn(api, 'cashSyncQuery').mockResolvedValue({ ...esunPlan, notes: ['本期剩餘應繳是估計值'] });
+    render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
+    await user.click(await screen.findByRole('radio', { name: '玉山銀行' }));
+    await user.type(await screen.findByLabelText('身分證字號'), 'a123456789');
+    await user.type(screen.getByLabelText('網銀使用者名稱'), 'user01');
+    await user.type(screen.getByLabelText(/網銀密碼/), 'secret');
+    await user.click(screen.getByRole('button', { name: '登入並查詢' }));
+    const notes = await screen.findByRole('list', { name: '套用前須知' });
+    expect(notes).toHaveTextContent('本期剩餘應繳是估計值');
+  });
+
   it('asks for credentials, sends them once, then applies card keys alongside cash', async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'ctbc' ? needQuery : plan));
-    const query = vi.spyOn(api, 'cashSyncQuery').mockResolvedValue(ctbcPlan);
+    vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'esun' ? needQuery : plan));
+    const query = vi.spyOn(api, 'cashSyncQuery').mockResolvedValue(esunPlan);
     const applied = vi.spyOn(api, 'cashSyncApply').mockResolvedValue({
-      cashSyncResult: { source: 'ctbc', updated: [], created: [], count: 0 },
-      cardSyncResult: { source: 'ctbc', updated: [{ liabilityId: 'lia-a', key: 'k', label: 'l', before: 5000, after: 8000 }], created: [], count: 1 },
+      cashSyncResult: { source: 'esun', updated: [], created: [], count: 0 },
+      cardSyncResult: { source: 'esun', updated: [{ liabilityId: 'lia-a', key: 'k', label: 'l', before: 5000, after: 8000 }], created: [], count: 1 },
     } as unknown as Snapshot);
     render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
 
-    await user.click(await screen.findByRole('radio', { name: '中國信託' }));
+    await user.click(await screen.findByRole('radio', { name: '玉山銀行' }));
+    // 第一次使用：身分欄位直接列出來；「請輸入」是提示（status），不是紅字錯誤（alert）
+    expect(await screen.findByRole('status')).toHaveTextContent('請重新輸入密碼查詢');
+    expect(screen.queryByRole('alert')).toBeNull();
     await user.type(await screen.findByLabelText('身分證字號'), 'a123456789');
-    await user.type(screen.getByLabelText('網銀使用者代號'), 'user01');
+    await user.type(screen.getByLabelText('網銀使用者名稱'), 'user01');
     const pw = screen.getByLabelText(/網銀密碼/);
     await user.type(pw, 'secret');
     await user.click(screen.getByRole('button', { name: '登入並查詢' }));
 
-    await waitFor(() => expect(query).toHaveBeenCalledWith('ctbc', { password: 'secret', userId: 'A123456789', account: 'user01', confirm: false }));
+    await waitFor(() => expect(query).toHaveBeenCalledWith('esun', { password: 'secret', userId: 'A123456789', account: 'user01', confirm: false }));
     // 查詢成功後密碼欄消失（表單收起）
     await waitFor(() => expect(screen.queryByLabelText(/網銀密碼/)).toBeNull());
     // 卡片列預設勾選；現金列還沒對應
-    expect(screen.getByRole('checkbox', { name: '更新 中國信託信用卡' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '更新 玉山銀行信用卡' })).toBeChecked();
     await user.click(screen.getByRole('button', { name: /套用 1 個項目/ }));
     await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
     const body = applied.mock.calls[0][1];
     expect(body.keys).toEqual([]);
-    expect(body.cardKeys).toEqual(['ctbc:card:TWD']);
+    expect(body.cardKeys).toEqual(['esun:card:TWD']);
     expect(JSON.stringify(body)).not.toContain('secret');
   });
 
   it('confirm-required keeps the password and resends with confirm=true', async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'ctbc' ? { ...needQuery, errorCode: 'CTBC_NEEDS_QUERY' } : plan));
+    vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'esun' ? { ...needQuery, errorCode: 'ESUN_NEEDS_QUERY' } : plan));
     const query = vi
       .spyOn(api, 'cashSyncQuery')
-      .mockResolvedValueOnce({ ...needQuery, errorCode: 'CTBC_CONFIRM_REQUIRED', error: '另一個裝置登入中，要繼續嗎？' })
-      .mockResolvedValueOnce(ctbcPlan);
+      .mockResolvedValueOnce({ ...needQuery, errorCode: 'ESUN_CONFIRM_REQUIRED', error: '另一個裝置登入中，要繼續嗎？' })
+      .mockResolvedValueOnce(esunPlan);
     render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
-    await user.click(await screen.findByRole('radio', { name: '中國信託' }));
+    await user.click(await screen.findByRole('radio', { name: '玉山銀行' }));
     await user.type(await screen.findByLabelText(/網銀密碼/), 'secret');
     await user.click(screen.getByRole('button', { name: '登入並查詢' }));
     await user.click(await screen.findByRole('button', { name: '確認並繼續' }));
     await waitFor(() => expect(query).toHaveBeenCalledTimes(2));
     expect(query.mock.calls[1][1]).toMatchObject({ password: 'secret', confirm: true });
+  });
+});
+
+describe('CashSyncModal · 國泰（驗證碼）', () => {
+  const needIdentity: CashSyncPlan = { ...plan, source: 'cathay', ok: false, error: '第一次使用請輸入身分證字號、網銀用戶代號與密碼', errorCode: 'CATHAY_NEEDS_IDENTITY', needsCredentials: true, items: [], candidates: {} };
+  const step = (errorCode: string, error: string, extra: CashSyncPlan['errorExtra'] = {}): CashSyncPlan => ({ ...needIdentity, errorCode, error, errorExtra: extra });
+  const done: CashSyncPlan = {
+    ...plan,
+    source: 'cathay',
+    items: [{ ...plan.items[0], key: 'cathay:9012:TWD:abcd', label: '國泰世華 活期儲蓄存款 …9012' }],
+    candidates: {},
+  };
+
+  it('password → pick SMS → wrong code → right code with trust; no password resent', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'cathay' ? needIdentity : plan));
+    const query = vi
+      .spyOn(api, 'cashSyncQuery')
+      .mockResolvedValueOnce(step('CATHAY_OTP_CHANNEL', '國泰要求驗證這台電腦：選擇要把驗證碼寄到 Email 還是手機簡訊'))
+      .mockResolvedValueOnce(step('CATHAY_OTP_REQUIRED', '國泰簡訊驗證碼已寄出，請輸入驗證碼', { otpChannel: 'sms' }))
+      .mockResolvedValueOnce(step('CATHAY_OTP_INVALID', '驗證碼錯誤；可以再輸入一次', { otpChannel: 'sms' }))
+      .mockResolvedValueOnce(done);
+    render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
+
+    await user.click(await screen.findByRole('radio', { name: '國泰世華' }));
+    await user.type(await screen.findByLabelText('身分證字號'), 'a123456789');
+    await user.type(screen.getByLabelText('網銀用戶代號'), 'user01');
+    await user.type(screen.getByLabelText(/網銀密碼/), 'secret');
+    await user.click(screen.getByRole('button', { name: '登入並查詢' }));
+
+    // 選寄送方式：密碼表單收起來，是提示不是錯誤
+    const channels = await screen.findByRole('group', { name: '驗證碼寄送方式' });
+    expect(screen.queryByLabelText(/網銀密碼/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(within(channels).getByRole('button', { name: '寄到手機簡訊' }));
+    expect(query.mock.calls[1][1]).toEqual({ otpChannel: 'sms' });
+
+    // 輸入驗證碼：信任裝置預設不勾
+    const trust = await screen.findByRole('checkbox', { name: /加入國泰的信任裝置/ });
+    expect(trust).not.toBeChecked();
+    await user.type(screen.getByRole('textbox', { name: '驗證碼' }), '111111');
+    await user.click(screen.getByRole('button', { name: '送出驗證碼' }));
+    expect(query.mock.calls[2][1]).toEqual({ otp: '111111', trustDevice: false });
+    expect(await screen.findByRole('alert')).toHaveTextContent('驗證碼錯誤');
+
+    // 錯了還在同一步，可以再輸入；這次勾信任裝置
+    await user.clear(screen.getByRole('textbox', { name: '驗證碼' }));
+    await user.type(screen.getByRole('textbox', { name: '驗證碼' }), 'ab-222222');
+    await user.click(screen.getByRole('checkbox', { name: /加入國泰的信任裝置/ }));
+    await user.click(screen.getByRole('button', { name: '送出驗證碼' }));
+    expect(query.mock.calls[3][1]).toEqual({ otp: 'AB-222222', trustDevice: true });
+    expect((await screen.findAllByText(/國泰世華 活期儲蓄存款/)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('textbox', { name: '驗證碼' })).toBeNull();
+    // 只有第一次送了密碼
+    expect(query.mock.calls.filter((c) => 'password' in c[1])).toHaveLength(1);
+  });
+});
+
+describe('CashSyncModal · 國泰（送出前擋下一定會錯的密碼）', () => {
+  const needQuery: CashSyncPlan = { ...plan, source: 'cathay', ok: false, error: '輸入網銀密碼，查詢國泰世華的存款與信用卡', errorCode: 'CATHAY_NEEDS_QUERY', needsCredentials: true, items: [], candidates: {} };
+
+  it('symbols in the password are refused before anything is sent; identity can be re-entered', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'cathay' ? needQuery : plan));
+    const query = vi.spyOn(api, 'cashSyncQuery').mockResolvedValue(needQuery);
+    render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
+    await user.click(await screen.findByRole('radio', { name: '國泰世華' }));
+
+    // 身分已經存過：只問密碼，但可以改身分
+    expect(screen.queryByLabelText('身分證字號')).toBeNull();
+    await user.type(await screen.findByLabelText(/網銀密碼/), 'abc!123');
+    expect(screen.getByLabelText(/網銀密碼/)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/只收英文與數字/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '登入並查詢' })).toBeDisabled();
+    await user.keyboard('{Enter}');
+    expect(query).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByLabelText(/網銀密碼/));
+    await user.type(screen.getByLabelText(/網銀密碼/), 'abc123');
+    await user.click(screen.getByRole('button', { name: '更換身分證字號／用戶代號' }));
+    await user.type(screen.getByLabelText('身分證字號'), 'a123456789');
+    await user.type(screen.getByLabelText('網銀用戶代號'), 'newuser');
+    await user.click(screen.getByRole('button', { name: '登入並查詢' }));
+    expect(query).toHaveBeenCalledWith('cathay', expect.objectContaining({ password: 'abc123', userId: 'A123456789', account: 'newuser' }));
   });
 });

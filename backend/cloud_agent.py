@@ -95,6 +95,9 @@ META_PATH = portfolio.resolve_data_dir() / "cloud_meta.json"
 #   3 → history 的 `liabilities` / `netWorth`。同上。
 #   4 → 指令佇列。**不列入** —— 少了它只是遠端沒有「請本機同步」這個按鈕，
 #        沒有任何資料會消失，而桌面版本來就直接連券商，根本用不到。
+#  11 → 目標配置的 `usStock` / `crypto`。舊雲端只存 stock / cash，另外兩個目標
+#        寫入回 200 但不見了；舊雲端的 compute() 也不會把美股／加密貨幣的 USD
+#        換成台幣。
 #
 # 分清楚這件事的理由：警告要留給真的會掉資料的情況。把「少一個遠端才用得到的
 # 功能」也算成漂移的話，一條紅色橫幅會在桌面版上一直亮著講一件跟它無關的事，
@@ -102,7 +105,7 @@ META_PATH = portfolio.resolve_data_dir() / "cloud_meta.json"
 #
 # 為什麼是「提示」而不是「拒絕寫入」：拒絕的話部署空窗期整個 App 不能用，
 # 而實際的後果只是某幾個欄位存不進去。講清楚讓使用者自己決定要不要先用。
-REQUIRED_CLOUD_SCHEMA = 3
+REQUIRED_CLOUD_SCHEMA = 11
 
 
 class CloudAgent:
@@ -173,8 +176,9 @@ class CloudAgent:
         if self._thread is None:
             return
 
+        # 鍵跟 compute() 查報價用的一樣（台股是代碼，美股／加密貨幣帶市場前綴）
         quotes = {
-            s["symbol"]: {
+            portfolio.quote_key(s["symbol"], s.get("market")): {
                 "price": s.get("price"),
                 "name": s.get("name"),
                 "change": s.get("change"),

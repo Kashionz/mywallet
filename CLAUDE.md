@@ -79,7 +79,7 @@ npm run app:build    :: 打包安裝檔
 
 start-backend.bat    :: 只跑後端
 
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile test_ctbc_client test_ctbc_logic test_ctbc_routes test_esun test_export_route test_dev_reload -v
+cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers test_price_history test_local_guard test_cash_sync_logic test_source_links test_cashsync_routes test_tdcc_client test_tdcc_logic test_tdcc_session test_secret_store test_tdcc_reconcile test_bank_routes test_esun test_cathay test_export_route test_global_quotes test_dev_reload -v
 cd backend && python tools/verify_endpoints.py   :: 真的起服務打 HTTP，沙盒設定
 cd cloud   && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ./scripts/check-build-context.sh                 :: Docker context 體積與機密
@@ -182,6 +182,17 @@ def account_client(name: str):
 `brokers.py` 的 ALIASES / LABELS / SUGGESTIONS **保留 yuanta 等字典** —— 拿掉 API 不是拿掉標籤，
 否則畫面上會顯示原始代號 `yuanta` 而不是「元大」。對認不出的名稱**原樣保留**，不要「清理」掉。
 
+### 美股與加密貨幣（`portfolio.category_of` / `global_quotes.py`）
+
+同一份持股清單，靠 `market` 分三類：台股各板別（TSE／OTC／ESB／TIB／PSB，認不出的也算台股）→ `stock`、`US` → `usStock`、`CRYPTO` → `crypto`。目標配置是這三類加現金（`targets` 的鍵 `stock` / `usStock` / `crypto` / `cash`；`stock` 沿用舊鍵名＝台股）。
+
+- **以 USD 計價**：`lot.cost`、報價、`avgCost`／`price`／`change`／`previousClose` 是原幣；`marketValue`／`costValue`／損益／`dayPl`／股利是台幣（`fxRate` 是 USD 匯率）。成本也用**現在的**匯率換，未實現損益不含匯差（lot 沒記買進匯率）。加密貨幣報價對 USDT，當 USD。
+- **報價不是券商來的**：富邦、永豐只有台灣市場。`global_quotes.py`（本機專屬）抓 Yahoo Finance chart API 與 Binance 24hr ticker，免帳號；抓不到回 None（退回成本價），上一筆成功的沿用 30 分鐘。報價 dict 的鍵是 `portfolio.quote_key()`：台股就是代碼，其他加前綴（`US:AAPL`、`CRYPTO:BTC`）—— agent 推 `market_state` 也用這個鍵。`HUB.quotes()` 只拿台股代碼。
+- **只有台股會碰券商**：`sync.py`、集保對帳（`routers/epassbook.py`）略過非台股；`trade_logic._reject_foreign` 讓記帳對美股／加密貨幣 `raise TradeError`（台股費率、台幣現金連動套不上 USD），前端記一筆的股票清單也濾掉。這些持股在持股頁直接編輯。
+- 費用：`compute()` 對非台股 `sellFee`／`sellTax` 給 0、`netProceeds` = 市值；畫面上寫「不估算」，不要列 0 讓人以為免費。
+- `rebalance.rows` 一定有台股與現金；美股、加密貨幣**設了目標或有持股**才出現 —— 只用台股的人看到的形狀、文字跟以前一樣。`holdings` 每列帶 `category`，股數精度台股／美股整股、加密貨幣小數六位。`trade_logic` 不能 import `portfolio`（容器白名單），市場代碼另抄一份在 `FOREIGN_MARKETS`。
+- 雲端 schema 11 起才存得住 `usStock`／`crypto` 目標（`REQUIRED_CLOUD_SCHEMA = 11`）。
+
 ---
 
 ## 資料模型
@@ -231,7 +242,8 @@ interface Repayment {
 |---|---|
 | `sellFee` / `sellTax` / `netProceeds` / `netUnrealized` | 賣出試算（每檔與總計都有） |
 | `allocation` / `holdingAllocation` / `brokerAllocation` | 類別／個股／券商的佔比（舊版圓環用的；新畫面目前在 `selectors/` 從 `totals`／`stocks` 自己算，要統一改用這三個欄位也可以） |
-| `rebalance` | 目標配置的偏離與買賣金額；`holdings` 把台股那列的金額按市值攤成逐檔股數（捨去、毛額不含費稅；沒報價的以成本價參與並標 `hasLivePrice:false`；不送 AI 健檢） |
+| `rebalance` | 目標配置（台股／美股／加密貨幣／現金）的偏離與買賣金額；`holdings` 把各股票類別那列的金額按市值攤成該類的逐檔股數（捨去、台幣毛額不含費稅；沒報價的以成本價參與並標 `hasLivePrice:false`；不送 AI 健檢） |
+| `stocks[].assetPct` / `totals.{tw,us,crypto}StockMarketValue` | 每檔佔總資產 %（持股表「佔總資產」欄）；各類別的台幣市值（結構條）。`stockMarketValue` 是三類合計 |
 | `unrealized` vs `totalPl` | 不含息 vs 含息 |
 | `dayPl` | 今日損益 |
 | `liabilities[]` / `totals.liabilities` / `totals.netWorth` | 負債列表（含 `twdValue`）、負債台幣總額、淨資產＝`total − liabilities`。**`total` 本身不含負債** |
@@ -304,25 +316,44 @@ interface Repayment {
 - 前端：設定 › 集保 e 存摺（`TdccView`）三步（帳密 → Email OTP → 必要時簡訊 OTP）；`CashSyncModal` 的來源 Chips 選集保。需要驗證時 `cash-sync/tdcc/plan` 回 `errorCode: TDCC_NEEDS_VERIFICATION`（apply 回 **428**，不用 409 —— 前端把 409 一律當樂觀鎖衝突）。
 - **庫存對帳只讀**（`GET /api/tdcc/reconcile`、`TdccReconcileModal`）：TR001 各券商股數 vs 本地 lot，六種狀態（match／diff／tdcc-only／local-only／untagged／unmapped-broker），**沒有套用端點** —— 集保沒有成本、反映 T+2 後的數量、融資借券不一定在內，硬套會破壞 lot.cost 與規則 3 對無 API 券商的保護。brokerNo → 券商代碼的對照存 `source_links.json` 的 `brokerMap`，名稱猜到的只是建議，要使用者按下儲存才生效。
 
-### 中信（`ctbc_client.py` / `ctbc_logic.py` / `ctbc.py` / `card_sync_logic.py`）
+### 直連銀行的共同規則（`bank_common.py` / `card_sync_logic.py` / `routers/cashsync.py`）
 
-第一家直連銀行。移植自 all-set-tw 的中信行動銀行 MobileFirst App API（**私有協定**：client secret、PIN 加密的 RSA 公鑰、App 版本都寫死；`backend/test_ctbc_client.py` 用 node-forge 產的 golden vector 釘住加密）。同樣三層：協定 → 純解析 → 有 I/O 的 connector。
+需要網銀密碼的來源（`runtime.CREDENTIAL_SOURCES`）共用一個介面：`runtime.bank_connector(name)` 回傳有 `fetch / snapshot / status / forget` 的 connector。
 
-- **沒有可復用的 session，每次查詢都要密碼。** 使用者選了不記密碼，所以 `POST /api/cash-sync/ctbc/query {password}` 登入一次、把活存與信用卡抓成後端快照（10 分鐘，`ctbc.CONNECTOR`），plan 與 apply 都用那份快照，**不登入第二次**。金額仍是後端自己查的，「payload 只搬意圖」的性質不變。身分證字號、使用者代號、deviceCode 存 `secret_store`（`ctbc.identity`）。
-- **重複登入／新裝置確認不自動按。** 上游會自動帶時間戳重送（等於幫使用者按確認，可能踢掉手機上的官方 App）。這裡回 `errorCode: CTBC_CONFIRM_REQUIRED`，使用者在 UI 按「確認並繼續」才帶 `confirm=true` 重送一次。裝置綁定／OTP（`CTBC_VERIFICATION`）這裡做不到，請使用者到官方 App。
-- **deviceCode 持久化**（同一身分沿用），不是每次隨機 —— 每次像新裝置會反覆觸發確認。
-- 資源白名單只有登入／登出／活存總覽／信用卡帳單。
-- **信用卡 → `liabilities[]`（kind=card）**，`balance` 寫**本期剩餘應繳**（`currPmtAmt`，否則 `max(0, billAmt − pmtAmt + adjust)`）。這正是 mywallet 對卡片 `balance` 的語意；`due_status` 的 `pending = not paid and balance > 0`，銀行回報已繳清時提示自然消失。只在 `dueDay == 0` 時才從繳款截止日帶入；rate／monthlyPayment／termMonths／cashId／dueAckDate／note 不碰。**不產生還款、不寫 dueAckDate**。綁定在 `source_links.json` 的 `liabilities`（跟 cash 同一套 pending／unknown／active）。
-- 雲端 SoT 時負債沒有整包端點：逐筆 `PUT/POST /api/liabilities`，每筆之後 refresh 再取新 version。中信的活存只解析台幣（上游也是）。
+- **沒有可復用的 session，每次查詢都要密碼。** 使用者選了不記密碼，所以 `POST /api/cash-sync/{source}/query {password}` 登入一次、把存款與信用卡抓成後端快照（10 分鐘），plan 與 apply 都用那份快照，**不登入第二次**。金額仍是後端自己查的，「payload 只搬意圖」的性質不變。身分證字號與使用者代號存 `secret_store`。
+- **重複登入／新裝置確認不自動按**（上游會自動按，等於踢掉使用者手機上的官方 App）。回 `*_CONFIRM_REQUIRED`，使用者按「確認並繼續」才帶 `confirm=true` 重送一次。OTP／裝置綁定做不到的回 `*_VERIFICATION`，請使用者到官方 App。**登入被拒一律不重送**。
+- **信用卡 → `liabilities[]`（kind=card）**，`balance` 寫**本期剩餘應繳**。這正是 mywallet 對卡片 `balance` 的語意；`due_status` 的 `pending = not paid and balance > 0`，銀行回報已繳清時提示自然消失。只在 `dueDay == 0` 時才從繳款截止日帶入；rate／monthlyPayment／termMonths／cashId／dueAckDate／note 不碰。**不產生還款、不寫 dueAckDate**。綁定在 `source_links.json` 的 `liabilities`（跟 cash 同一套 pending／unknown／active）。
+- 雲端 SoT 時負債沒有整包端點：逐筆 `PUT/POST /api/liabilities`，每筆之後 refresh 再取新 version。
+- 信用卡查不到時快照給 `cards: None` ＋ `cardsError`，存款照常比對；來源的補充說明放快照 `notes`，plan 帶出去、UI 列在「套用前須知」。
 
-### 玉山（`esun_client.py` / `esun_logic.py` / `esun.py`）
+**中信已移除（2026-09）。** 移植自 all-set-tw 的行動銀行 MobileFirst API；中信對部分帳號換了登入流程（登入後回 SVC 0131／0133「此功能有重要調整，請更新」，改報 iOS、改 `webVer` 都一樣，同帳號在真 App 正常），要看過新版 App 的實際請求才修得好，使用者也不常用，就整個拿掉。要重接先看上游 TedLin1993/all-set-tw#171；程式在 git 歷史裡（`backend/ctbc*.py`）。教訓：**不要拿使用者的帳號盲試版本號**，這類檢查發生在帳密驗過之後，事先探測不到。
 
-第二家直連銀行，跟中信同一個形狀（`bank_common.py` 抽共用：`BankUserError`、狀態檔、10 分鐘快照；`runtime.bank_connector()` 用同一個介面對待兩家）。**走的是上游沒有啟用、也沒有在正式環境驗證過的純 HTTP 登入**（`EsunHttpClient.login()`：使用者名稱 AES-CBC＋密碼 RSA，參數由 `sys/loadAesData.do`／`loadE2EData.do` 給），所以不需要 Playwright；status 標 `experimental: true`，UI 有講。真的登不進去再考慮瀏覽器路線。
+### 玉山（`esun_portal.py` / `esun_logic.py` / `esun.py`）
 
-- 別處已登入（`rsStatus.code` 9017）不自動接管：`ESUN_CONFIRM_REQUIRED` → 使用者確認後才帶 `duplicateLogin:"Y"` 重送。
-- 存款：`fms01029` 的 `twDetails` ＋ `frDetails`（外幣一帳號多幣別，各一列現金，小數保留）。
-- 信用卡：`fcm01010` overview ＋ `fcm01003` 卡片清單 → 一筆跨卡合計的卡片負債，`balance` 同樣是**本期剩餘應繳**（`bills[0].tamt − payam`）。上游拿 `trsam − useam`（總已用額度）當餘額，那是另一個口徑，這裡只放 `outstanding` 供顯示。
+直連銀行，形狀見上一節（`bank_common.py` 抽共用：`BankUserError`、狀態檔、10 分鐘快照）。**舊版行動網銀（`indexMobile.jsp`、`fms01029`、`fcm01010`）在 2026-09 關了**，舊端點都 302 到新版網銀 `/esb/`；新版是 Angular 單頁、請求帶 `uniqueKey`／`txnFlowToken`，純 HTTP 重做不划算，所以改成 **Playwright 開本機的 Edge**（`channel="msedge"`，不必 `playwright install`）：在頁面上輸入、按登入，之後在同一個頁面裡呼叫網銀自己的 API。status 仍標 `experimental: true`。
+
+- **瀏覽器只在一條專屬執行緒上跑**（`esun_portal.WORKER`）：Playwright sync API 綁執行緒，FastAPI 的請求會落在不同的 threadpool 執行緒。測試把 `esun.SESSION_FACTORY`／`esun.RUN` 換掉，不開瀏覽器。
+- **開頁面後先檢查欄位**，選擇器對不上就 `SITE_CHANGED`（狀態 `broken`），**帳密一個字都還沒送出**。路徑白名單在 `PORTAL_PATHS`／`IESC_PATHS`，只有存款與帳單的查詢。
+- 登入回應 `resultCode` 9005 = 別處已登入：`ESUN_CONFIRM_REQUIRED`，**瀏覽器留著**（90 秒 TTL，逾時自動關），使用者按「確認並繼續」才去點頁面上的「確定登入」，不必再輸入密碼。其他非 0000 一律 `ESUN_LOGIN_REJECTED`，**不重送**。登入後沒進到首頁（簡訊驗證之類）→ `ESUN_VERIFICATION`。
+- 存款：`ctw01002` 的 `preQueryTWTransactionDetail`／`preQueryFRTransactionDetail`，每個帳號一次；台幣必須成功，外幣查不到只在 `notes` 講一句。`account_key` 演算法跟舊版相同，已綁定的現金列不必重綁。
+- 信用卡：網銀卡片總覽（盡力而為）＋ 信用卡網站 iesc 的帳單摘要 → 一筆跨卡合計的卡片負債。**新版沒有已繳金額**，只有「本期已繳清」旗標：繳清 → 0，否則 → 整期帳單金額（`remainingDueEstimated`，部分繳款看不出來；snapshot `notes` 會講，UI 列在「套用前須知」）。信用卡查不到時 `cards: None` ＋ `cardsError`，存款照常。
+- **刷卡明細（唯讀）**：同一次查詢順便抓近一年明細（`creditLastYear/getFilterResult`，最多 8 頁）與未入帳即時消費（在信用卡網站畫面上點「未入帳 → 即時消費紀錄」，只讀頁面自己的 `realTime/getDetailResult` 回應）。`esun_logic.card_transactions` 解析，查詢成功後 `runtime._save_card_transactions` 存到本機 `<data>/card_transactions.json`（`card_transactions.py`，以卡片 key **整份替換**；沒抓到就保留上次的）。**不上雲、不改任何餘額、不產生消費紀錄**。畫面：負債展開列的「刷卡明細」→ `CardTransactionsModal`（`GET /api/card-sync/transactions/{liabilityId}`）。
+- **匯入到收支**（`POST …/{liabilityId}/import {ids, category}`）：payload 只帶 id 與分類，金額、日期、商店從本機存的明細拿。**只匯入已入帳、金額 > 0 的列**（未入帳入帳後商店名稱會變、id 跟著變，先匯入會重複；退款在收支沒有形狀）。`card_transactions.json` 的 `imported`（txId → expenseId）跨查詢保留，那筆消費被刪掉後才可再匯入；收支已有同日同額的標 `possibleDuplicate`，月份全選不勾它。雲端 SoT 時逐筆 `cloud_write`、最後 pull 一次；中途失敗已寫入的照樣記成已匯入（重試只補剩下的）。消費紀錄不扣現金、不改負債，匯入不動任何餘額。未入帳與已入帳的去重是「同日同額一對一」，不比商店名（即時紀錄用支付通道名稱）。
+- **2026-09 實測，跟上游不同的地方**：信用卡網站帳單摘要的日期是 `YYYYMMDD`（`portal_date` 要認）；網銀卡片總覽 `ccmB1001/getCardOverview` 對這個帳號回 `0999`（先開信用卡網站再叫也一樣），所以官方的下期未入帳拿不到。未入帳改用信用卡網站「未入帳 → **未入帳刷卡明細**」（`creditUnposted/getDetailResult`，點選單、讀頁面自己的回應），它的合計就是玉山 App 的「下期未入帳」（注意：9 月分組實測是同一份列串接兩遍 —— 分組裡每一種列都出現偶數次就每種留一半，有奇數次的原樣保留；不同分組間一模一樣的列只算一次；分期款的日期是原始消費月）；拿不到才退回「即時消費紀錄」—— 那是**刷卡授權**（授權日、支付通道名稱、含 NT$1 驗證），要用「同金額、入帳日在授權日後 10 天內、一對一」跟明細配對掉，仍會多算。未入帳明細的退款是負數、沒有 `positiveTrans` 旗標，不能取絕對值。銀行回報的本期截止日／結帳日／下期未入帳存在 `source_links.json` 的負債綁定上（`note_card_meta`），snapshot 掛成 `bankDueDate`（待繳推算的水位線）與 `bankCard`（畫面）。欄位解析不到時看 `esun_state.json` 的 `diag`（只有鍵名與格式，沒有值）。
 - 前端錯誤碼**只看後綴**（`*_NEEDS_QUERY`／`*_NEEDS_IDENTITY`／`*_CONFIRM_REQUIRED`／`*_VERIFICATION`），不看是哪家；後端 `bank_common.needs_user()` 同一套規則，之後接新銀行不必再改 `CashSyncModal`。
+
+### 國泰世華（`cathay_portal.py` / `cathay_logic.py` / `cathay.py`）
+
+移植自 all-set-tw 的國泰連接器（MIT）。跟玉山一樣用 Playwright 開本機 Edge（`bank_browser`：兩家共用 guarded import、找 Edge、遮罩、**同一條**專屬執行緒），在 `https://www.cathaybk.com.tw/MyBank/` 登入頁輸入、呼叫頁面的 `NormalDataCheck()`（帳密的 RSA 加密由頁面自己做）。status 標 `experimental: true`。
+
+- **OTP 三回合，瀏覽器停在驗證頁等使用者**（`OTP_TTL` 300 秒，逾時自動關）：密碼送出 → `CATHAY_OTP_CHANNEL`（選 Email／簡訊）→ `fetch(otp_channel)` 按寄送 → `CATHAY_OTP_REQUIRED` → `fetch(otp, trust_device)`；錯了回 `CATHAY_OTP_INVALID`、瀏覽器還開著可再輸入。後兩回合不送密碼。寄送方式經 `BankUserError.extra` → `CashSourceError.extra` → plan 的 `errorExtra` 到前端。
+- **信任裝置只在使用者勾了才加**（上游一律自動加入、自動命名）。勾了才把 `CUB.eBank.DeviceId` cookie 存 `secret_store`（`cathay.device`），下次登入前放回去跳過 OTP；其他 cookie 一律不留。換身分就丟掉舊的 cookie。沒勾而國泰跳出「加入信任裝置」時找「略過／下次再說」，找不到回 `CATHAY_VERIFICATION`，不替人按確定。
+- 登入與 OTP 成功用**同一個** `is_authenticated_url()`（上游 #179：兩處判斷不一致，新版首頁 `/MyBank/Quicklinks/Home` 被當成 OTP 失敗）。
+- **登入被拒不重送**；登入後出現「未完成正常的登出程序」也不重送（上游會重送 3 次），回 `CATHAY_LOGIN_REJECTED` 請使用者等一下。登入前出現的同一句只是提示，按「回登入頁」無妨（還沒輸入任何東西）。
+- **查完一定登出**（`/OnlineBanking/Logout/Index`）再關瀏覽器，下次才不會卡在上面那句。
+- 存款：`B0101_DepInq` 畫面上文字是帳號的按鈕，往上找含 `$` 的列（第一個是餘額、第二個是可用）。**只有台幣**（上游也是），`notes` 會講。讀不到金額報錯、不當 0（上游是 `|| 0`）。
+- 信用卡：`C0101_BillOverview` 畫面文字（末四碼、「無需繳費」、應繳金額、繳款截止日）＋ `GetJWT` 之後打 `C_BILL_Q_HistoryBillList`／`C_BILL_Q_RecentBillDetail`（白名單 `CARD_API`）。額度各卡共用，合成一張 `cathay:card:TWD`。應繳讀不到時退回最新一期帳單金額並標 `remainingDueEstimated`，兩邊都沒有就報錯。
+- 刷卡明細：各期 `twdBillDetailInfo[].tradeData[]`（略過 `LastBillAmount` 上期結轉），全是已出帳 —— **國泰沒有未入帳消費的端點**。走同一套 `card_transactions.json`／刷卡明細視窗／匯入收支。
 
 ## 負債與還款（`liabilities.py` / `liability_logic.py`）
 

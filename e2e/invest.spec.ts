@@ -74,10 +74,14 @@ const readOnly = { ...designData, snapshot: { ...designData.snapshot, capabiliti
 test.describe('桌機 投資 › 交易紀錄', () => {
   test('hero 是今年的筆數／手續費／已實現；買賣篩選，底部筆數跟著變', async ({ page }) => {
     await openView(page, 'invest/trades', DESKTOP);
-    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 交易紀錄 · 今年');
-    await expect(page.locator('.wb-big')).toHaveText('7');
-    await expect(page.locator('.wb-kpi').nth(0)).toContainText('1,154');
-    await expect(page.locator('.wb-kpi').nth(1)).toContainText('+8,420');
+    // 主數字是今年已實現損益；筆數（買幾賣幾）與費用在 KPI
+    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 交易紀錄 · 今年已實現損益');
+    await expect(page.locator('.wb-big')).toHaveText('+8,420');
+    await expect(page.locator('.wb-kpi').nth(1)).toContainText('7 筆');
+    await expect(page.locator('.wb-kpi').nth(1)).toContainText('買 6 · 賣 1');
+    await expect(page.locator('.wb-kpi').nth(2)).toContainText('手續費＋交易稅');
+    // 淨額與已實現直接成欄
+    await expect(page.locator('.iv-tt-row', { hasText: '2603' }).locator('.r')).toContainText('+8,420');
     await expect(page.locator('.iv-tt-row')).toHaveCount(7);
     await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('顯示 7 / 7 筆');
     await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('淨投入 612,400');
@@ -127,7 +131,7 @@ test.describe('桌機 投資 › 交易紀錄', () => {
     await expect(years).toContainText('2026');
     await expect(years.getByRole('button', { name: '下一年' })).toBeDisabled();
     await years.getByRole('button', { name: '上一年' }).click();
-    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 交易紀錄 · 2025 年');
+    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 交易紀錄 · 2025 年已實現損益');
     await expect(page.locator('.iv-tt-row')).toHaveCount(1);
 
     await page.getByRole('button', { name: '更多動作' }).click();
@@ -202,9 +206,9 @@ test.describe('桌機 投資 › 目標配置', () => {
     await page.getByRole('button', { name: '更多動作' }).click();
     await page.getByRole('menuitem', { name: '再平衡試算' }).click();
     const sim = page.getByRole('dialog', { name: '再平衡試算' });
-    await expect(sim).toContainText('目前偏離目標 3.6 個百分點');
-    await sim.getByRole('button', { name: /套用減碼/ }).click();
-    await expect(sim).toContainText('落在目標 70% 的容許範圍內');
+    await expect(sim).toContainText('目前偏離最大的是台股 +3.6pp');
+    await sim.getByRole('button', { name: '套用建議' }).click();
+    await expect(sim).toContainText('調整之後各類都落在目標');
     await shoot(page, 'desktop-targets-sim');
   });
 

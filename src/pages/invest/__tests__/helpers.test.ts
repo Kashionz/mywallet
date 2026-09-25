@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Rebalance } from '../../../types';
 import { dividendsMenu, driftHead, targetsMenu, tradesMenu } from '../menus';
-import { parseAmount, simMessage, simulate, suggestedMove } from '../parts/rebalanceSim';
+import { movableKeys, parseAmount, simMessage, simulate, suggestedMoves } from '../parts/rebalanceSim';
 import { isInvestSheet } from '../parts/sheetKinds';
 
 const rebalance = (over: Partial<Rebalance> = {}): Rebalance => ({
@@ -25,32 +25,42 @@ describe('再平衡試算', () => {
     expect(parseAmount('abc')).toBe(0);
   });
 
-  it('建議金額：減碼負、加碼正、達標 0', () => {
-    expect(suggestedMove(rebalance())).toBe(-68_680);
+  it('可以輸入的類別：現金以外的每一列（現金補差額）', () => {
+    expect(movableKeys(rebalance())).toEqual(['stock']);
+  });
+
+  it('建議金額：減碼負、加碼正、達標不給', () => {
+    expect(suggestedMoves(rebalance())).toEqual({ stock: -68_680 });
     const add = rebalance({
       rows: rebalance().rows.map((r) => (r.key === 'stock' ? { ...r, action: 'add' as const } : r)),
     });
-    expect(suggestedMove(add)).toBe(68_680);
+    expect(suggestedMoves(add)).toEqual({ stock: 68_680 });
     const hold = rebalance({ rows: rebalance().rows.map((r) => ({ ...r, action: 'hold' as const })) });
-    expect(suggestedMove(hold)).toBe(0);
+    expect(suggestedMoves(hold)).toEqual({});
   });
 
-  it('照建議搬完回到目標、落在容許範圍內', () => {
+  it('照建議搬完回到目標、現金補差額、落在容許範圍內', () => {
     const r = rebalance();
-    const sim = simulate(r, 1_395_600, 500_000, -68_680);
-    expect(sim.stock).toBe(1_326_920);
-    expect(sim.cash).toBe(568_680);
-    expect(sim.stockPct).toBeCloseTo(70, 6);
-    expect(sim.withinBand).toBe(true);
+    const sim = simulate(r, { stock: -68_680 });
+    const [stock, cash] = sim.rows;
+    expect(stock!.after).toBe(1_326_920);
+    expect(cash!.after).toBe(568_680);
+    expect(stock!.pctAfter).toBeCloseTo(70, 6);
+    expect(sim.allWithin).toBe(true);
     expect(sim.invalid).toBeNull();
-    expect(simMessage(r, sim, -68_680)).toBe('搬完之後落在目標 70% 的容許範圍內。');
-    expect(simMessage(r, simulate(r, 1_395_600, 500_000, 0), 0)).toBe('目前偏離目標 3.6 個百分點。');
-    expect(simMessage(r, simulate(r, 1_395_600, 500_000, -10_000), -10_000)).toMatch(/^搬完之後還差目標 3\.1 個百分點/);
+    expect(simMessage(r, sim)).toBe('調整之後各類都落在目標 ±2pp 以內。');
+    expect(simMessage(r, simulate(r, {}))).toBe('目前偏離最大的是台股 +3.6pp。');
+    expect(simMessage(r, simulate(r, { stock: -10_000 }))).toBe('調整之後台股還差目標 +3.1pp。');
   });
 
-  it('現金不夠買／持股不夠賣', () => {
-    expect(simulate(rebalance(), 100, 50, 60).invalid).toBe('cash');
-    expect(simulate(rebalance(), 100, 50, -150).invalid).toBe('stock');
+  it('現金不夠買／持股不夠賣：講是哪一類', () => {
+    const r = rebalance();
+    const broke = simulate(r, { stock: 600_000 });
+    expect(broke.invalid).toEqual({ key: 'cash', label: '現金' });
+    expect(simMessage(r, broke)).toBe('現金不夠付這麼多買進。');
+    const oversold = simulate(r, { stock: -1_500_000 });
+    expect(oversold.invalid).toEqual({ key: 'stock', label: '台股' });
+    expect(simMessage(r, oversold)).toBe('台股持股不夠賣這麼多。');
   });
 });
 
@@ -83,7 +93,7 @@ describe('⋯ 選單', () => {
 
 describe('目標 hero', () => {
   it('+3.6pp、需要調整時 warn', () => {
-    expect(driftHead(rebalance())).toEqual({ sign: '+', value: '3.6', warn: true });
+    expect(driftHead(rebalance())).toEqual({ sign: '+', value: '3.6', warn: true, label: '台股' });
   });
 
   it('範圍內中性色、負偏離用 −', () => {
@@ -91,7 +101,7 @@ describe('目標 hero', () => {
       balanced: true,
       rows: rebalance().rows.map((x) => ({ ...x, driftPct: -1.24, action: 'hold' as const })),
     });
-    expect(driftHead(r)).toEqual({ sign: '−', value: '1.2', warn: false });
+    expect(driftHead(r)).toEqual({ sign: '−', value: '1.2', warn: false, label: '台股' });
   });
 
   it('沒設目標是 null', () => {
