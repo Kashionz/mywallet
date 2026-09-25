@@ -91,7 +91,7 @@ CI 的後端相依裝的是 `backend/requirements-test.txt`（不含券商 SDK�
 
 雲端有自己的 venv（`cd cloud && python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt`）。**要用 `.venv/Scripts/python`**，全域的 Python 沒有 fastapi。`requirements-dev.txt` 比 `requirements.txt` 多一個 `aiosqlite`，因為測試跑 SQLite；容器只裝後者。
 
-前端的 e2e 用 `e2e/fixtures/design-data.ts`（設計稿的那組數字）＋ `mockApi` 攔截所有 `/api/**`，不碰真的後端。那組數字是由 `e2e/fixtures/backend-logic.ts` **逐行移植後端公式**算出來的 —— 改了 `portfolio.py` / `fees.py` / 各 `*_logic.py` 的公式，這份移植要跟著改，否則 e2e 會拿舊公式的數字綠燈通過。**E2E 一律指定 `E2E_PORT`**：1420 常被正在跑的 App 佔著，而 Playwright 預設不沿用現成的伺服器（刻意的，免得測到別份 checkout 的程式碼）。
+前端的 e2e 用 `e2e/fixtures/design-data.ts`（設計稿的那組數字）＋ `mockApi` 攔截所有 `/api/**`，不碰真的後端。那組數字是由 `e2e/fixtures/backend-logic.ts` **逐行移植後端公式**算出來的 —— 改了 `portfolio.py` / `fees.py` / 各 `*_logic.py` 的公式，這份移植要跟著改，否則 e2e 會拿舊公式的數字綠燈通過。**E2E 一律指定 `E2E_PORT`**：1420 常被正在跑的 App 佔著，而 Playwright 預設不沿用現成的伺服器（刻意的，免得測到別份 checkout 的程式碼）。本機會重試 1 次：Windows 上偶爾有 `ERR_NO_BUFFER_SPACE`，每次落在不同的測試，是機器負載不是程式問題；結果裡被標成 **flaky** 的才要看 —— 同一條反覆 flaky 就是真的不穩。
 
 改完 code 至少要跑 `npm run typecheck`；動到 `src/` 要跑 vitest 與 e2e；動到 `portfolio.py` / `fees.py` / `sync.py` / `trades.py` / `trade_logic.py` / `liability_logic.py` / `liabilities.py` 一定要跑 Python 測試。動到 `cloud/` 要跑雲端那一套（用 SQLite，不需要 Postgres）。動到 `routers/` 或 `runtime.py` 要跑 `tools/verify_endpoints.py`。
 
