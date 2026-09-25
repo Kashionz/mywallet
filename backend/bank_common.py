@@ -52,7 +52,7 @@ class StateFile:
         self.protocol_rev = protocol_rev
 
     def load(self) -> dict[str, Any]:
-        base: dict[str, Any] = {"lastSyncAt": None, "lastError": None, "lastErrorCode": None, "lastErrorAt": None, "broken": False, "protocolRev": self.protocol_rev}
+        base: dict[str, Any] = {"lastSyncAt": None, "lastError": None, "lastErrorCode": None, "lastErrorAt": None, "broken": False, "protocolRev": self.protocol_rev, "diag": None, "diagAt": None}
         if not self.path.exists():
             return base
         try:
@@ -80,6 +80,13 @@ class StateFile:
         st["lastErrorAt"] = time.time()
         if broken:
             st["broken"] = True
+        self.save(st)
+
+    def record_diag(self, diag: dict[str, Any]) -> None:
+        """除錯用的欄位形狀（呼叫端保證不含值）。只留最近一次。"""
+        st = self.load()
+        st["diag"] = diag
+        st["diagAt"] = time.time()
         self.save(st)
 
     def record_success(self) -> None:

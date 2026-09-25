@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+from datetime import date as date_cls
 from typing import Any
 
 INSTITUTION = "玉山銀行"
@@ -65,9 +66,11 @@ def account_key(account: str, currency: str, salt: str) -> str:
 
 
 def portal_date(value: Any) -> str | None:
-    """'YYYY-MM-DD'／'YYYY/MM/DD'／民國 '0YYYMMDD'／'YYYMMDD' → 'YYYY-MM-DD'。"""
+    """'YYYY-MM-DD'／'YYYY/MM/DD'／'YYYYMMDD'／民國 '0YYYMMDD'／'YYYMMDD' → 'YYYY-MM-DD'。
+
+    信用卡網站的帳單摘要實際回的是 'YYYYMMDD'（2026-09 實測），不是上游寫的格式。"""
     text = _s(value).strip()
-    m = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})", text)
+    m = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})", text) or re.match(r"^((?:19|20)\d{2})(\d{2})(\d{2})$", text)
     if m:
         y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
     else:
@@ -163,6 +166,38 @@ def _paid_flag(value: Any) -> bool:
     return value is True or _s(value).strip().upper() in ("Y", "TRUE")
 
 
+def overview_unposted_problem(overview: dict[str, Any] | None, overview_error: str | None) -> str | None:
+    """總覽為什麼沒有下期未入帳。有數字回 None。原因裡只有錯誤碼與**欄位名稱**，沒有任何值。"""
+    if overview is None:
+        return f"卡片總覽沒有回應（{overview_error or '未知原因'}）"
+    ov = _rec(overview)
+    nxt = [_rec(r) for r in (ov.get("nextStatement") or []) if isinstance(r, dict)]
+    if not nxt:
+        return "卡片總覽裡沒有下期帳單（nextStatement）；有的欄位：" + "、".join(sorted(ov.keys())[:20])
+    row = next((r for r in nxt if _s(r.get("currency")).upper() == "TWD"), nxt[0])
+    if _num(row.get("unpostedAmount")) is None:
+        return "下期帳單裡沒有未入帳金額（unpostedAmount）；有的欄位：" + "、".join(sorted(row.keys())[:20])
+    return None
+
+
+def shape(value: Any, depth: int = 0) -> Any:
+    """除錯用的形狀：dict 留鍵名、list 留第一個元素的形狀、字串只留格式（數字→9、字母→a）。
+    **不含任何值**：金額、日期、卡號都只剩「長什麼樣子」。"""
+    if depth > 6:
+        return "…"
+    if isinstance(value, dict):
+        return {str(k): shape(v, depth + 1) for k, v in list(value.items())[:40]}
+    if isinstance(value, list):
+        return [shape(value[0], depth + 1), f"×{len(value)}"] if value else []
+    if isinstance(value, bool) or value is None:
+        return type(value).__name__
+    if isinstance(value, (int, float)):
+        return "num"
+    text = re.sub(r"[0-9]", "9", str(value))
+    text = re.sub(r"[A-Za-z]", "a", text)
+    return "".join(ch if ord(ch) < 128 else "字" for ch in text)[:24]
+
+
 def credit_cards(
     overview: dict[str, Any] | None,
     bill: dict[str, Any] | None,
@@ -221,6 +256,8 @@ def credit_cards(
             "availableCredit": None,
             # 本期帳單 ＋ 下期未入帳：總已用的參考值，不是 balance 的口徑
             "outstanding": (statement or 0.0) + unposted if statement is not None and unposted is not None else None,
+            # 下期未入帳：網銀卡片總覽自己算好的數字（總覽沒抓到是 None，不當 0）
+            "unpostedAmount": unposted,
             "cards": sorted({last4(c) for c in card_nos if last4(c)}),
             "asOf": as_of,
         }
@@ -263,18 +300,87 @@ def _posting(detail: dict[str, Any], year: int, txn_month: int) -> str | None:
     return f"{year + (1 if mo < txn_month else 0):04d}-{mo:02d}-{d:02d}"
 
 
+# 授權到入帳最多幾天（實測 0～7 天；留一點餘裕）
+POSTING_WINDOW_DAYS = 10
+
+
+def _iso_to_date(value: str) -> date_cls | None:
+    try:
+        return date_cls.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _key(r: dict[str, Any]) -> tuple[Any, ...]:
+    return (r["date"], r["time"], r["merchant"], r["amount"], r["currency"], r["card"])
+
+
+def _undouble(group: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
+    """一個分組裡**每一種**列都出現偶數次 → 整份被串接了兩遍，每種留一半。回傳 (列, 有沒有減半)。
+
+    2026-09 實測：未入帳刷卡明細的 9 月分組 26 列＝13 列 ×2（350 元 4 列＝實際 2 筆）。減半後
+    合計剛好等於玉山 App 的「下期未入帳」；改成「一樣的只留一筆」會把真的刷兩次的吃掉。
+    只要有一種是奇數次，就不是串接兩遍，原樣保留。"""
+    counts: dict[tuple[Any, ...], int] = {}
+    for r in group:
+        counts[_key(r)] = counts.get(_key(r), 0) + 1
+    if len(group) < 2 or any(n % 2 for n in counts.values()):
+        return group, False
+    kept: dict[tuple[Any, ...], int] = {}
+    out = []
+    for r in group:
+        k = _key(r)
+        if kept.get(k, 0) < counts[k] // 2:
+            kept[k] = kept.get(k, 0) + 1
+            out.append(r)
+    return out, True
+
+
+def _merge_repeated_groups(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """未入帳刷卡明細的重複：分組內整份串接兩遍的先減半（`_undouble`），不同分組之間一模一樣
+    的列再只算一次。同一個分組裡的一般重複保留 —— 同一天同一家刷兩次同樣的金額是真的兩筆。
+    回傳 (列, 每個分組的摘要)；摘要只有筆數與旗標，給除錯用。"""
+    groups: dict[int, list[dict[str, Any]]] = {}
+    for r in rows:
+        groups.setdefault(r["_group"], []).append(r)
+    summary: list[dict[str, Any]] = []
+    cleaned: list[dict[str, Any]] = []
+    for g in sorted(groups):
+        kept, halved = _undouble(groups[g])
+        summary.append({"group": g, "rows": len(groups[g]), "kept": len(kept), "halved": halved})
+        cleaned.extend(kept)
+    per_group: dict[tuple[Any, ...], dict[int, list[dict[str, Any]]]] = {}
+    order: list[tuple[Any, ...]] = []
+    for r in cleaned:
+        k = _key(r)
+        if k not in per_group:
+            per_group[k] = {}
+            order.append(k)
+        per_group[k].setdefault(r["_group"], []).append(r)
+    out: list[dict[str, Any]] = []
+    for k in order:
+        out.extend(max(per_group[k].values(), key=len))
+    return out, summary
+
+
 def card_transactions(
     history: list[dict[str, Any]] | None,
     realtime: dict[str, Any] | None,
     today: str,
+    unbilled: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """近一年明細（`creditLastYear/getFilterResult` 各頁的 body）＋ 未入帳即時消費
-    （`realTime/getDetailResult` 的 body）→ 一份清單，新到舊。
+    """近一年明細（`creditLastYear/getFilterResult` 各頁的 body）＋ 未入帳 → 一份清單，新到舊。
+
+    未入帳有兩個來源，`unbilled` 優先：
+    - `unbilled`：信用卡網站的「未入帳刷卡明細」（`creditUnposted/getDetailResult`）。玉山自己
+      整理好的清單，玉山 App 的「下期未入帳」就是它的合計 —— 直接用，不配對。
+    - `realtime`：「即時消費紀錄」（`realTime/getDetailResult`）。那是**刷卡授權**，已入帳的也會
+      列，要自己跟明細配對掉（下面的規則），會有誤差。`unbilled` 拿不到時才用。
 
     - `amount` 正數＝消費、負數＝退款／回饋（`positiveTrans: false`）。
     - 日期：分組的年月是**帳單月**，消費月份比它大就是前一年（1 月帳單裡的 12/30）；
       推出來的日期晚於今天也往前一年（年底查到的未入帳沒有年份）。
-    - 未入帳那筆已經出現在明細裡（同日、同金額，一對一）就不重複列。
+    - 未入帳那筆已經出現在明細裡（同金額、入帳日在授權日後 10 天內，一對一）就不重複列。
     - 金額讀不到的列略過，不當 0。
     """
     ty, tm, td = (int(x) for x in today.split("-"))
@@ -282,7 +388,7 @@ def card_transactions(
 
     def rows(body: dict[str, Any] | None, unposted: bool) -> list[dict[str, Any]]:
         got: list[dict[str, Any]] = []
-        for month in _rec(body).get("transList") or []:
+        for group_no, month in enumerate(_rec(body).get("transList") or []):
             month = _rec(month)
             group_year = _year(month.get("year"), ty)
             group_month = int(_num(month.get("month")) or 0)
@@ -300,7 +406,10 @@ def card_transactions(
                 year = group_year - 1 if group_month and mo > group_month else group_year
                 if (year, mo, d) > (ty, tm, td):
                     year -= 1
-                amount = abs(raw) * (-1 if detail.get("positiveTrans") is False else 1)
+                # 有 positiveTrans 旗標的（近一年明細、即時紀錄）以旗標為準；未入帳刷卡明細沒有這個
+                # 旗標、退款直接是負數 —— 取絕對值的話退款會變成消費
+                flag = detail.get("positiveTrans")
+                amount = -abs(raw) if flag is False else abs(raw) if flag is True else raw
                 currency = (_s(detail.get("paymentCurrency")) or _s(detail.get("currency")) or "TWD").strip().upper()
                 foreign_ccy = _s(detail.get("transCurrency")).strip().upper()
                 foreign_amt = _num(detail.get("transAmount"))
@@ -309,6 +418,7 @@ def card_transactions(
                 is_unposted = unposted or status_name == "未入帳" or (not status_name and _s(detail.get("status")) == "N")
                 got.append(
                     {
+                        "_group": group_no,
                         "date": f"{year:04d}-{mo:02d}-{d:02d}",
                         "time": clock.group(1) if clock else None,
                         "postingDate": None if is_unposted else _posting(detail, year, mo),
@@ -326,19 +436,32 @@ def card_transactions(
     posted: list[dict[str, Any]] = []
     for page in history or []:
         posted.extend(rows(page, False))
-    # 即時紀錄常用支付通道命名（LINEPAY*…），入帳後換成特店名稱 —— 名稱對不上，
-    # 所以只比「同一天、同金額」，而且一對一配對：同天同額刷兩次、只入帳一筆時，另一筆仍列出來
-    pool: dict[tuple[str, float], int] = {}
-    for r in posted:
-        pool[(r["date"], r["amount"])] = pool.get((r["date"], r["amount"]), 0) + 1
+    # 即時紀錄是「刷卡授權」：日期是授權日、名稱常是支付通道（LINEPAY*…）；明細是入帳後的
+    # 樣子：日期是入帳日（實測晚 0～7 天）、名稱換成特店。所以配對只比金額，入帳日要落在
+    # 授權日當天到 POSTING_WINDOW_DAYS 天內，而且一對一：同額刷兩次、只入帳一筆時，另一筆仍列出來。
+    # 只比同一天的話（舊規則），9/11 授權、9/17 入帳的 5,190 會同時出現在兩邊，未入帳多算一大截。
+    unmatched = list(range(len(posted)))
     fresh = []
-    for r in rows(realtime, True):
-        k = (r["date"], r["amount"])
-        if pool.get(k, 0) > 0:
-            pool[k] -= 1
+    if unbilled is not None:
+        fresh, _ = _merge_repeated_groups(rows(unbilled, True))
+        realtime = None
+    for r in sorted(rows(realtime, True), key=lambda x: x["date"]):
+        auth = _iso_to_date(r["date"])
+        hit = None
+        for n, k in enumerate(unmatched):
+            p = posted[k]
+            if abs(p["amount"] - r["amount"]) < 0.005:
+                gap = (_iso_to_date(p["date"]) - auth).days if auth else None
+                if gap is not None and 0 <= gap <= POSTING_WINDOW_DAYS:
+                    hit = n
+                    break
+        if hit is not None:
+            unmatched.pop(hit)
             continue
         fresh.append(r)
     out = posted + fresh
+    for r in out:
+        r.pop("_group", None)
     # 同一天同商店同金額刷兩次是真的兩筆：id 帶上出現的序號
     counts: dict[str, int] = {}
     for r in out:

@@ -235,8 +235,33 @@ class EsunConnector:
         try:
             raw = RUN(session.cards)
             cards = esun_logic.credit_cards(raw.get("overview"), raw.get("bill"), raw.get("period"), raw.get("cardNos") or [], now)
+            # 欄位清單（只有鍵名與格式、沒有值）留在狀態檔，日期或金額解析不到時看這份
+            self.state.record_diag(
+                {
+                    "overview": esun_logic.shape(raw.get("overview")),
+                    "overviewError": raw.get("overviewError"),
+                    "bill": esun_logic.shape(raw.get("bill")),
+                    "period": esun_logic.shape(raw.get("period")),
+                    # 即時消費紀錄的外層（不含明細列）：看看有沒有未入帳合計可以取代總覽
+                    "realtime": esun_logic.shape({k: v for k, v in (raw.get("realtime") or {}).items() if k != "transList"}),
+                    "realtimeMenu": raw.get("realtimeMenu"),
+                    # 未入帳刷卡明細：API 路徑與回應形狀（明細列只留第一筆的形狀）
+                    "unbilled": {
+                        "path": (raw.get("unbilled") or {}).get("path"),
+                        "error": (raw.get("unbilled") or {}).get("error"),
+                        "body": esun_logic.shape((raw.get("unbilled") or {}).get("body")),
+                    },
+                    "parsed": {
+                        k: (cards[0].get(k) is not None) if cards else None
+                        for k in ("paymentDueDate", "statementClosingDate", "billingPeriod", "unpostedAmount", "remainingDue")
+                    },
+                }
+            )
             if cards:
                 notes.append(CARDS_ESTIMATE_NOTE)
+                problem = esun_logic.overview_unposted_problem(raw.get("overview"), raw.get("overviewError"))
+                if problem:
+                    notes.append(f"玉山這次沒有給下期未入帳金額（{problem}）；負債頁的下期未入帳改用未入帳明細加總估計")
             tx = self._transactions(raw, cards)
             if tx is not None:
                 card_tx = tx
@@ -259,12 +284,15 @@ class EsunConnector:
 
     @staticmethod
     def _transactions(raw: dict[str, Any], cards: list[dict[str, Any]]) -> dict[str, Any] | None:
-        """`{卡片負債的 key: {items, partial}}`；明細與未入帳都沒抓到回 None（保留上次存的）。"""
-        if not cards or (raw.get("history") is None and raw.get("realtime") is None):
+        """`{卡片負債的 key: {items, partial, unpostedFeed}}`；明細與未入帳都沒抓到回 None（保留上次存的）。"""
+        unbilled_raw = raw.get("unbilled") or {}
+        unbilled = unbilled_raw.get("body") if not unbilled_raw.get("error") and isinstance(unbilled_raw.get("body"), dict) else None
+        if not cards or (raw.get("history") is None and raw.get("realtime") is None and unbilled is None):
             return None
         today = datetime.now(TAIPEI).date().isoformat()
-        items = esun_logic.card_transactions(raw.get("history"), raw.get("realtime"), today)
-        return {cards[0]["key"]: {"items": items, "partial": bool(raw.get("txErrors"))}}
+        items = esun_logic.card_transactions(raw.get("history"), raw.get("realtime"), today, unbilled)
+        feed = "unbilled" if unbilled is not None else ("realtime" if raw.get("realtime") is not None else None)
+        return {cards[0]["key"]: {"items": items, "partial": bool(raw.get("txErrors")), "unpostedFeed": feed}}
 
     @staticmethod
     def _login_rejected(exc: LoginRejected) -> str:

@@ -425,12 +425,8 @@ class PortalSession:
 
     def cards(self) -> dict[str, Any]:
         """信用卡：網銀總覽（盡力而為）＋ 信用卡網站的帳單摘要。"""
-        overview: dict[str, Any] | None = None
-        try:
-            self._portal_ok("mib-ccm-portal/ccmB1/ccmB1001/home/init", {}, "查信用卡", reset=True)
-            overview = self._portal_ok("mib-ccm-portal/ccmB1/ccmB1001/home/getCardOverview", {}, "查信用卡")
-        except PortalError:
-            overview = None
+        # 總覽是盡力而為，但失敗要留下原因：下期未入帳只有它有（沒有它就只能用明細估計）
+        overview, overview_error = self._card_overview()
 
         iesc = self._open_iesc()
 
@@ -471,15 +467,63 @@ class PortalSession:
             realtime = self._read_realtime(iesc)
         except PortalError as exc:
             tx_errors.append(f"未入帳消費（{exc.code}{'：' + exc.detail if exc.detail else ''}）")
+        # 「未入帳刷卡明細」：玉山 App 的「下期未入帳」應該就是它（即時消費紀錄是授權，會多算）。
+        # 還不知道它打哪支 API：點一次，讀頁面自己送出的回應，只讀不送
+        unbilled: dict[str, Any] | None = None
+        try:
+            unbilled = self._read_menu_list(iesc, "未入帳刷卡明細")
+        except PortalError as exc:
+            unbilled = {"error": f"{exc.code}{'：' + exc.detail if exc.detail else ''}"}
+        if overview is None:
+            # 實測：一開始就叫會回 0999。上游是先開了信用卡網站、抓完帳單才叫總覽 ——
+            # 開信用卡網站那一步可能才在伺服器端建好卡片相關的狀態。照那個順序再試一次
+            overview, overview_error = self._card_overview()
         return {
             "overview": overview,
+            "overviewError": overview_error,
             "period": period,
             "bill": bill if isinstance(bill, dict) else None,
             "cardNos": card_nos,
             "history": history,
             "realtime": realtime,
             "txErrors": tx_errors,
+            "realtimeMenu": getattr(self, "realtime_menu", None),
+            "unbilled": unbilled,
         }
+
+    def _read_menu_list(self, iesc: Any, label: str) -> dict[str, Any]:
+        """在信用卡網站點「未入帳」選單裡的 `label`，回傳頁面自己送出的第一個 `/GW/` 回應：
+        `{path, body}`。只讀回應，不自己送任何請求。"""
+        try:
+            if not iesc.evaluate(_OPEN_UNPOSTED):
+                raise PortalError("SITE_CHANGED", "找不到「未入帳」選單", label)
+            iesc.wait_for_function(
+                "(label) => [...document.querySelectorAll('li')].some(e => (e.innerText || '').trim() === label)", arg=label, timeout=IESC_TIMEOUT
+            )
+            with iesc.expect_response(lambda r: "/GW/" in r.url and "realTime/getDetailResult" not in r.url, timeout=IESC_TIMEOUT) as info:
+                iesc.evaluate(
+                    "(label) => { const e = [...document.querySelectorAll('li')].find(e => (e.innerText || '').trim() === label); if (e) e.click(); return !!e; }",
+                    label,
+                )
+            response = info.value
+            data = response.json()
+        except PlaywrightTimeout as exc:
+            raise PortalError("TIMEOUT", f"「{label}」沒有回應", label) from exc
+        except PlaywrightError as exc:
+            raise PortalError("BROWSER", type(exc).__name__, label) from exc
+        path = response.url.split("/GW/", 1)[-1].split("?", 1)[0]
+        data = data if isinstance(data, dict) else {}
+        body = data.get("body") if isinstance(data.get("body"), dict) else {}
+        return {"path": path, "body": body}
+
+    def _card_overview(self) -> tuple[dict[str, Any] | None, str | None]:
+        try:
+            self._portal_ok("mib-ccm-portal/ccmB1/ccmB1001/home/init", {}, "查信用卡", reset=True)
+            return self._portal_ok("mib-ccm-portal/ccmB1/ccmB1001/home/getCardOverview", {}, "查信用卡"), None
+        except PortalError as exc:
+            return None, f"{exc.code}{'：' + exc.detail if exc.detail else ''}"
+        except PlaywrightError as exc:
+            return None, f"BROWSER：{type(exc).__name__}"
 
     def _read_realtime(self, iesc: Any) -> dict[str, Any]:
         """未入帳（即時）消費：信用卡網站沒有給這個的直接呼叫法，照上游在畫面上點
@@ -490,6 +534,10 @@ class PortalSession:
             if not opened:
                 raise PortalError("SITE_CHANGED", "找不到「未入帳」選單", "查未入帳消費")
             iesc.wait_for_function(_REALTIME_ITEM_VISIBLE, timeout=IESC_TIMEOUT)
+            # 除錯用：「未入帳」選單有哪些選項（只有選單文字）
+            self.realtime_menu = iesc.evaluate(
+                "() => [...document.querySelectorAll('li')].map(e => (e.innerText || '').trim()).filter(t => t && t.length <= 16).slice(0, 20)"
+            )
             with iesc.expect_response(lambda r: "/GW/realTime/getDetailResult" in r.url, timeout=IESC_TIMEOUT) as info:
                 iesc.evaluate(_CLICK_REALTIME_ITEM)
             data = info.value.json()

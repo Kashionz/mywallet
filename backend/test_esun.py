@@ -94,6 +94,12 @@ class LogicTest(unittest.TestCase):
         self.assertEqual(card["outstanding"], 7500.0)
         self.assertEqual(card["cards"], ["1204"])
 
+    def test_real_bill_shape_yyyymmdd(self) -> None:
+        bill = {**BILL, "billDate": "20260918", "paymentDueDate": "20261008", "isBillPaidShow": False}
+        [card] = el.credit_cards(None, bill, "202609", [], "t")
+        self.assertEqual((card["paymentDueDate"], card["statementClosingDate"]), ("2026-10-08", "2026-09-18"))
+        self.assertEqual(card["remainingDue"], 6000.0)
+
     def test_card_paid_off_is_zero_and_works_without_overview(self) -> None:
         [card] = el.credit_cards(None, {**BILL, "isBillPaidShow": "Y"}, "11509", [], "t")
         self.assertEqual(card["remainingDue"], 0.0)
@@ -102,8 +108,29 @@ class LogicTest(unittest.TestCase):
     def test_no_bill_at_all_is_no_card(self) -> None:
         self.assertEqual(el.credit_cards(None, None, None, [], "t"), [])
 
+    def test_overview_unposted_problem_names_fields_not_values(self) -> None:
+        self.assertIsNone(el.overview_unposted_problem(OVERVIEW, None))
+        self.assertIn("沒有回應（TIMEOUT）", el.overview_unposted_problem(None, "TIMEOUT"))
+        why = el.overview_unposted_problem({"currentStatement": [], "cardList": [{"x": 1}]}, None)
+        self.assertIn("nextStatement", why)
+        self.assertIn("cardList", why)
+        why2 = el.overview_unposted_problem({"nextStatement": [{"currency": "TWD", "amount": "123"}]}, None)
+        self.assertIn("unpostedAmount", why2)
+        self.assertNotIn("123", why2)
+
+    def test_shape_keeps_no_values(self) -> None:
+        out = el.shape({"billDate": "2026/09/28", "amt": 6000, "cardNo": "4311********1204", "name": "玉山", "list": [{"a": 1}, {"a": 2}]})
+        self.assertEqual(out["billDate"], "9999/99/99")
+        self.assertEqual(out["amt"], "num")
+        self.assertEqual(out["cardNo"], "9999********9999")
+        self.assertEqual(out["name"], "字字")
+        self.assertEqual(out["list"], [{"a": "num"}, "×2"])
+        self.assertNotIn("2026", json.dumps(out))
+
     def test_dates(self) -> None:
         self.assertEqual(el.portal_date("1151015"), "2026-10-15")
+        self.assertEqual(el.portal_date("20261008"), "2026-10-08")  # 帳單摘要實際的格式
+        self.assertEqual(el.portal_date("01151015"), "2026-10-15")  # 民國 8 碼（前面補 0）不能被當成西元
         self.assertEqual(el.portal_date("2026-10-05"), "2026-10-05")
         self.assertIsNone(el.portal_date(""))
 
@@ -197,6 +224,12 @@ class ConnectorTest(unittest.TestCase):
         self.assertEqual(snap["cards"][0]["remainingDue"], 6000.0)
         self.assertIsNone(snap["cardsError"])
         self.assertIn(esun.CARDS_ESTIMATE_NOTE, snap["notes"])
+        self.assertEqual(snap["cards"][0]["unpostedAmount"], 1500.0)
+        self.assertFalse(any("下期未入帳" in n for n in snap["notes"]))
+        diag = self.conn.state.load()["diag"]
+        self.assertEqual(diag["bill"]["billDate"], "9999/99/99")
+        self.assertTrue(diag["parsed"]["paymentDueDate"])
+        self.assertNotIn("6000", json.dumps(diag))
         self.assertEqual(self.sessions[0].calls, ["open", "login", "deposits", "cards", "close"])
         self.assertIs(self.conn.snapshot(), snap)
         self.assertEqual(secret_store.get(esun.IDENTITY_KEY), {"userId": "A123456789", "account": "user01"})
@@ -258,6 +291,12 @@ class ConnectorTest(unittest.TestCase):
         with self.assertRaises(BankUserError) as again:
             self.conn.snapshot()
         self.assertEqual(again.exception.code, "BROKEN")
+
+    def test_missing_overview_is_explained(self) -> None:
+        self.next = {"cards": {"overview": None, "overviewError": "9999：系統忙碌", "bill": BILL, "period": "202609", "cardNos": []}}
+        snap = self.fetch()
+        self.assertIsNone(snap["cards"][0]["unpostedAmount"])
+        self.assertTrue(any("下期未入帳" in n and "9999" in n for n in snap["notes"]))
 
     def test_card_failure_keeps_deposits(self) -> None:
         self.next = {"cards": ep.PortalError("TIMEOUT", "信用卡網站沒有準備好", "查信用卡帳單")}
@@ -375,6 +414,60 @@ class TransactionsLogicTest(unittest.TestCase):
         items = el.card_transactions([page], rt, "2026-01-21")
         self.assertEqual(sorted(i["status"] for i in items), ["posted", "unposted"])
 
+    def test_authorization_matches_a_later_posting(self) -> None:
+        # 實測：9/11 授權的 5,190 在 9/17 入帳；授權 9/20 的 3,200 還沒入帳
+        page = {"transList": [{"year": "2026", "month": "9", "transDetailList": [
+            {"merchantName": "特店A", "transMonthDay": "0917", "paymentAmount": 5190},
+            {"merchantName": "特店B", "transMonthDay": "0930", "paymentAmount": 100},
+        ]}]}
+        rt = {"transList": [{"transDetailList": [
+            {"merchantName": "LINEPAY*A", "transMonthDay": "0911", "amount": 5190},
+            {"merchantName": "X", "transMonthDay": "0920", "amount": 3200},
+            # 入帳比授權早不可能是同一筆；晚超過 10 天也不算
+            {"merchantName": "Y", "transMonthDay": "0918", "amount": 100},
+        ]}]}
+        items = el.card_transactions([page], rt, "2026-10-01")
+        un = sorted((i["date"], i["amount"]) for i in items if i["status"] == "unposted")
+        self.assertEqual(un, [("2026-09-18", 100.0), ("2026-09-20", 3200.0)])
+
+    def test_unbilled_list_replaces_realtime_authorizations(self) -> None:
+        unbilled = {"transList": [{"year": "2026", "month": "09", "transDetailList": [
+            {"merchantName": "特店C", "transMonthDay": "0922", "paymentAmount": 1200, "paymentCurrency": "TWD", "cardNo": "4311-xxxx-xxxx-1271"},
+            {"merchantName": "退款", "transMonthDay": "0924", "paymentAmount": -350, "paymentCurrency": "TWD"},
+        ]}]}
+        items = el.card_transactions([HISTORY_PAGE], REALTIME, "2026-09-25", unbilled)
+        un = sorted((i["date"], i["amount"], i["card"]) for i in items if i["status"] == "unposted")
+        self.assertEqual(un, [("2026-09-22", 1200.0, "1271"), ("2026-09-24", -350.0, None)])
+        # 授權紀錄（LINEPAY*咖啡）不再出現
+        self.assertFalse(any(i["merchant"] == "LINEPAY*咖啡" for i in items))
+
+    def test_unbilled_repeated_month_group_counts_once(self) -> None:
+        # 實測：未入帳刷卡明細把 9 月那組列了兩遍；分期（原始消費月）只有一份
+        sep = {"year": "2026", "month": "09", "transDetailList": [
+            {"merchantName": "A", "transMonthDay": "0920", "paymentAmount": 3200},
+            {"merchantName": "B", "transMonthDay": "0921", "paymentAmount": 350},
+            {"merchantName": "B", "transMonthDay": "0921", "paymentAmount": 350},  # 同組內重複：真的兩筆
+        ]}
+        inst = {"year": "2026", "month": "06", "transDetailList": [{"merchantName": "帳單消費分期", "transMonthDay": "0625", "paymentAmount": 7355}]}
+        unbilled = {"transList": [sep, inst, dict(sep)]}
+        items = el.card_transactions(None, None, "2026-09-25", unbilled)
+        self.assertEqual(sorted(i["amount"] for i in items), [350.0, 350.0, 3200.0, 7355.0])
+        self.assertTrue(all("_group" not in i for i in items))
+
+    def test_unbilled_group_concatenated_twice_is_halved(self) -> None:
+        # 實測：9 月分組 = 同一份列串接兩遍（350 元 4 列 = 實際 2 筆）
+        once = [
+            {"merchantName": "A", "transMonthDay": "0920", "paymentAmount": 3200},
+            {"merchantName": "B", "transMonthDay": "0923", "paymentAmount": 350},
+            {"merchantName": "B", "transMonthDay": "0923", "paymentAmount": 350},
+        ]
+        unbilled = {"transList": [{"year": "2026", "month": "09", "transDetailList": once + once}]}
+        items = el.card_transactions(None, None, "2026-09-25", unbilled)
+        self.assertEqual(sorted(i["amount"] for i in items), [350.0, 350.0, 3200.0])
+        # 有一種是奇數次：不是串接兩遍，原樣保留
+        odd = {"transList": [{"year": "2026", "month": "09", "transDetailList": once + once[:2]}]}
+        self.assertEqual(len(el.card_transactions(None, None, "2026-09-25", odd)), 5)
+
     def test_identical_purchases_keep_both(self) -> None:
         row = {"merchantName": "販賣機", "transMonthDay": "0105", "paymentAmount": 20}
         page = {"transList": [{"year": "2026", "month": "1", "transDetailList": [row, dict(row)]}]}
@@ -390,6 +483,13 @@ class TransactionsConnectorTest(ConnectorTest):
         entry = snap["cardTransactions"]["esun:card:TWD"]
         self.assertFalse(entry["partial"])
         self.assertEqual(len(entry["items"]), 4)
+
+    def test_unbilled_feed_is_recorded(self) -> None:
+        unbilled = {"transList": [{"year": "2026", "month": "9", "transDetailList": [{"merchantName": "C", "transMonthDay": "0922", "paymentAmount": 1200}]}]}
+        self.next = {"cards": {"overview": OVERVIEW, "bill": BILL, "period": "202609", "cardNos": [], "history": [HISTORY_PAGE], "realtime": REALTIME, "txErrors": [], "unbilled": {"path": "creditUnposted/getDetailResult", "body": unbilled}}}
+        entry = self.fetch()["cardTransactions"]["esun:card:TWD"]
+        self.assertEqual(entry["unpostedFeed"], "unbilled")
+        self.assertEqual([i["amount"] for i in entry["items"] if i["status"] == "unposted"], [1200.0])
 
     def test_partial_transactions_are_said(self) -> None:
         self.next = {"cards": {"overview": OVERVIEW, "bill": BILL, "period": "202609", "cardNos": [], "history": [HISTORY_PAGE], "realtime": None, "txErrors": ["未入帳消費（TIMEOUT）"]}}
