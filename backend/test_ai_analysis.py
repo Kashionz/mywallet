@@ -106,7 +106,9 @@ class SanitizedPortfolioTest(unittest.TestCase):
 
         self.assertNotIn("holdings", result["rebalance"])
         self.assertNotIn("stk-secret-id", json.dumps(result, ensure_ascii=False))
-        self.assertEqual(result["rebalance"], SNAPSHOT["rebalance"])
+        self.assertEqual(result["rebalance"], {
+            **SNAPSHOT["rebalance"], "basis": "totalAssets", "basisAmount": 1_000_000
+        })
 
     def test_missing_rebalance_is_reported_as_disabled(self) -> None:
         snapshot = {k: v for k, v in SNAPSHOT.items() if k != "rebalance"}
@@ -117,13 +119,22 @@ class SanitizedPortfolioTest(unittest.TestCase):
     def test_only_sends_twenty_largest_holdings(self) -> None:
         snapshot = {**SNAPSHOT, "stocks": []}
         snapshot["stocks"] = [
-            {"symbol": str(i), "marketValue": i, "name": str(i)} for i in range(25)
+            {"symbol": str(i), "marketValue": i * 1_000, "name": str(i),
+             "hasLivePrice": i != 24} for i in range(25)
         ]
         result = ai_analysis.sanitized_portfolio(snapshot)
 
         self.assertEqual(len(result["holdings"]), 20)
         self.assertEqual(result["holdings"][0]["symbol"], "24")
         self.assertEqual(result["holdings"][-1]["symbol"], "5")
+        self.assertEqual(result["holdingsSummary"], {
+            "totalCount": 25,
+            "shownCount": 20,
+            "omittedValue": 10_000,
+            "omittedPctOfAssets": 1,
+            "unpricedCount": 1,
+            "unpricedPctOfAssets": 2.4,
+        })
 
     def test_expenses_include_item_and_note_but_exclude_merchant(self) -> None:
         result = ai_analysis.sanitized_expenses(
