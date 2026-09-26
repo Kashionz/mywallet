@@ -131,6 +131,8 @@ export async function loginUrl(): Promise<string> {
 export const READ_TIMEOUT_MS = 30_000;
 /** 「立即更新」會叫後端重抓報價，給它多一點時間 */
 export const REFRESH_TIMEOUT_MS = 45_000;
+/** 集保登入最多經過取初始 token、登入及寄送驗證碼三個網路請求。 */
+export const TDCC_CONNECT_TIMEOUT_MS = 75_000;
 
 export const TIMEOUT_MESSAGE = '後端沒有回應，請稍後再試';
 
@@ -586,7 +588,7 @@ export const api = {
   /** 集保 e 存摺。密碼只在 connect 的 body 裡走一次 loopback，後端不落地 */
   tdccStatus: () => request<TdccStatus>('/api/tdcc/status'),
   tdccConnect: (userId: string, password: string) =>
-    request<TdccStatus>('/api/tdcc/connect', json({ userId, password }, 'POST')),
+    request<TdccStatus>('/api/tdcc/connect', json({ userId, password }, 'POST'), TDCC_CONNECT_TIMEOUT_MS),
   tdccOtp: (otp: string) => request<TdccStatus>('/api/tdcc/otp', json({ otp }, 'POST')),
   tdccOtpResend: () => request<TdccStatus>('/api/tdcc/otp/resend', { method: 'POST' }),
   tdccDisconnect: (forgetDevice: boolean) =>

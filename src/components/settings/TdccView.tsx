@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api } from '../../api';
+import { api, TIMEOUT_MESSAGE } from '../../api';
 import { timeAgo } from '../../format';
 import type { TdccStatus } from '../../types';
 import { Field, TextInput } from '../form';
@@ -54,7 +54,13 @@ export default function TdccView({ status, onChanged }: Props) {
       setMsg(okText ? { kind: 'ok', text: okText } : null);
       return next;
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : `${label}失敗` });
+      const detail = e instanceof Error ? e.message : `${label}失敗`;
+      setMsg({
+        kind: 'err',
+        text: label === '連線' && detail === TIMEOUT_MESSAGE
+          ? '集保連線等待逾時。後端可能仍在處理，請稍後重新開啟此頁查看狀態。'
+          : detail,
+      });
       return null;
     } finally {
       setBusy(false);

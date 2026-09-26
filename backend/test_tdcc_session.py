@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -155,6 +156,45 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(t.calls.count("AU001"), 1)
         self.assertEqual(self.session.status()["status"], "needs_action")
         self.assertNotIn("tdcc.session", self.store.items)
+
+    def test_concurrent_connect_does_not_queue_another_login(self) -> None:
+        started = threading.Event()
+        release = threading.Event()
+        calls: list[str] = []
+        result: list[dict | Exception] = []
+
+        def transport(url, headers, body):
+            endpoint = url[len(tc.BASE_URL) :]
+            calls.append(endpoint)
+            if endpoint == "AU001":
+                started.set()
+                if not release.wait(5):
+                    raise AssertionError("test transport was not released")
+                return ok({"isDiffDevice": "N"}, token="t1")
+            return ok({"tokenID": "t0"})
+
+        self.transport = transport  # type: ignore[assignment]
+
+        def first_connect() -> None:
+            try:
+                result.append(self.session.connect("A123456789", "pw"))
+            except Exception as exc:  # noqa: BLE001 — 傳回主執行緒斷言
+                result.append(exc)
+
+        worker = threading.Thread(target=first_connect)
+        worker.start()
+        try:
+            self.assertTrue(started.wait(5))
+            with self.assertRaises(tdcc.TdccUserError) as ctx:
+                self.session.connect("A123456789", "pw")
+            self.assertEqual(ctx.exception.code, "CONNECT_IN_PROGRESS")
+        finally:
+            release.set()
+            worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(len(result), 1)
+        self.assertIsInstance(result[0], dict)
+        self.assertEqual(calls, ["CM001", "AU001"])
 
     def test_wrong_otp_keeps_challenge(self) -> None:
         self._script({"CM001": [ok()], "AU001": [ok({"isDiffDevice": "Y"})], "AU013": [ok()], "AU015": [ok(code="V0001"), ok({}, token="t9")]})

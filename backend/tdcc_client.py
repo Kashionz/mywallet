@@ -147,19 +147,24 @@ def dumps(obj: Any) -> bytes:
 def _requests_transport(url: str, headers: dict[str, str], body: bytes) -> tuple[int, bytes]:
     import requests
 
-    res = requests.post(url, headers=headers, data=body, timeout=TIMEOUT, allow_redirects=False, stream=True)
     try:
-        if 300 <= res.status_code < 400:
-            raise TdccError("REDIRECT", "集保回了轉址，已中止")
-        length = res.headers.get("Content-Length")
-        if length and int(length) > MAX_RESPONSE_BYTES:
-            raise TdccError("TOO_LARGE", "回應過大")
-        content = res.raw.read(MAX_RESPONSE_BYTES + 1, decode_content=True)
-        if len(content) > MAX_RESPONSE_BYTES:
-            raise TdccError("TOO_LARGE", "回應過大")
-        return res.status_code, content
-    finally:
-        res.close()
+        res = requests.post(url, headers=headers, data=body, timeout=TIMEOUT, allow_redirects=False, stream=True)
+        try:
+            if 300 <= res.status_code < 400:
+                raise TdccError("REDIRECT", "集保回了轉址，已中止")
+            length = res.headers.get("Content-Length")
+            if length and int(length) > MAX_RESPONSE_BYTES:
+                raise TdccError("TOO_LARGE", "回應過大")
+            content = res.raw.read(MAX_RESPONSE_BYTES + 1, decode_content=True)
+            if len(content) > MAX_RESPONSE_BYTES:
+                raise TdccError("TOO_LARGE", "回應過大")
+            return res.status_code, content
+        finally:
+            res.close()
+    except requests.exceptions.Timeout as exc:
+        raise TdccError("NETWORK_TIMEOUT", "連線逾時") from exc
+    except requests.exceptions.RequestException as exc:
+        raise TdccError("NETWORK_ERROR", "連線失敗") from exc
 
 
 class TdccClient:
