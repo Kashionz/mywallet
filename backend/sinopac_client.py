@@ -417,6 +417,69 @@ class SinopacClient:
 
         return result
 
+    def daily_closes(
+        self, symbols: list[str], days: int = 7, max_lookback: int = 14
+    ) -> dict[str, list[tuple[str, float]]] | None:
+        """最近 `days` 個交易日的收盤價 `{代碼: [(YYYY-MM-DD, 收盤), …]}`，舊 → 新。
+
+        給迷你走勢圖補歷史用，有登入時優先於富邦（`runtime._backfill_price_history`）。
+        用 `daily_quotes(date)`：一次回傳**那一天全市場**的日 K，所以請求數只跟天數有關、
+        跟持股檔數無關（`kbars` 是逐檔的 1 分鐘 K，量大又要自己推收盤）。從昨天往回查，
+        湊滿 `days` 個有資料的交易日就停；週末與休市日回空，最多往回 `max_lookback` 天。
+        歷史查詢也算在永豐的每日流量裡，呼叫端要控制頻率。
+
+        沒登入、或每一天都查失敗回 None（跟「查到了但這些代碼都沒有成交」分開）。"""
+        wanted = {str(s).strip() for s in symbols if str(s).strip()}
+        with self._lock:
+            api = self._api
+        if api is None or not wanted:
+            return None
+        from datetime import datetime, timedelta, timezone
+
+        day = datetime.now(timezone(timedelta(hours=8))).date()
+        out: dict[str, dict[str, float]] = {}
+        found = failed = 0
+        for _ in range(max_lookback):
+            day -= timedelta(days=1)
+            if day.weekday() >= 5:
+                continue
+            try:
+                raw = api.daily_quotes(date=day)
+            except Exception:
+                failed += 1
+                continue
+            got = self._daily_quote_closes(raw, wanted)
+            if not got:
+                continue  # 休市日，或這天這些代碼都沒有成交
+            found += 1
+            for symbol, (iso, close) in got.items():
+                out.setdefault(symbol, {})[iso] = close
+            if found >= days:
+                break
+        if not found and failed:
+            return None
+        return {symbol: sorted(points.items()) for symbol, points in out.items()}
+
+    @staticmethod
+    def _daily_quote_closes(raw: Any, wanted: set[str]) -> dict[str, tuple[str, float]]:
+        """`DailyQuotes`（欄位式：Date／Code／Close 各一條清單）→ `{代碼: (日期, 收盤)}`。"""
+
+        def column(name: str) -> list[Any]:
+            value = raw.get(name) if isinstance(raw, dict) else getattr(raw, name, None)
+            return list(value) if isinstance(value, (list, tuple)) else []
+
+        out: dict[str, tuple[str, float]] = {}
+        for d, code, close in zip(column("Date"), column("Code"), column("Close")):
+            symbol = str(code).strip()
+            if symbol not in wanted or isinstance(close, bool) or not isinstance(close, (int, float)):
+                continue
+            if close != close or close <= 0:  # NaN、0 都不是收盤價
+                continue
+            iso = d.isoformat() if hasattr(d, "isoformat") else str(d)[:10]
+            if len(iso) == 10:
+                out[symbol] = (iso, float(close))
+        return out
+
     def quote(self, symbol: str) -> dict[str, Any] | None:
         return self.quotes([symbol]).get(str(symbol).strip())
 

@@ -471,6 +471,231 @@ class SharedModuleBoundaryTest(unittest.TestCase):
             self.assertNotIn("price_history", found, name)
 
 
+class BackfillTest(PriceHistoryCase):
+    """富邦日 K 補歷史：只補今天以前、過去的日子以日 K 為準。"""
+
+    def test_writes_past_closes_but_not_today(self) -> None:
+        written = price_history.backfill({"2330": [("2026-09-18", 1050.0), ("2026-09-21", 1060.0), ("2026-09-22", 1070.0)]})
+        self.assertEqual(written, 2)
+        self.assertEqual(self.stored(), {"2330": {"2026-09-18": 1050.0, "2026-09-21": 1060.0}})
+
+    def test_past_days_take_the_daily_close_over_a_live_point_today_stays(self) -> None:
+        # 9/21 收盤前關掉 App：記到的是盤中價；今天那一點由即時報價負責
+        self.seed({"2330": {"2026-09-21": 1055.0, "2026-09-22": 1072.0}})
+        price_history.backfill({"2330": [("2026-09-21", 1060.0), ("2026-09-22", 1070.0)]})
+        self.assertEqual(self.stored(), {"2330": {"2026-09-21": 1060.0, "2026-09-22": 1072.0}})
+
+    def test_bad_rows_and_expired_days_are_skipped(self) -> None:
+        old = (TODAY - timedelta(days=price_history.KEEP_DAYS + 1)).isoformat()
+        written = price_history.backfill({"2330": [(old, 900.0), ("not-a-date", 1.0), ("2026-09-19", 0), ("2026-09-19", float("nan"))], "": [("2026-09-19", 5.0)]})
+        self.assertEqual(written, 0)
+        self.assertFalse(self.path.exists())
+
+    def test_needs_backfill_lists_symbols_short_of_points(self) -> None:
+        self.seed({"2330": {f"2026-09-{d:02d}": 1000.0 + d for d in (10, 11, 14, 15, 16, 17, 18)}, "0050": {"2026-09-18": 180.0}})
+        self.assertEqual(price_history.needs_backfill(["2330", "0050", "009816", "0050", ""]), ["0050", "009816"])
+        self.assertEqual(price_history.needs_backfill(["2330"], n=8), ["2330"])
+
+
+class RuntimeBackfillTest(PriceHistoryCase):
+    """runtime 在背景向券商補（永豐優先、富邦備援）：只補台股、每檔只打一次、失敗一小時後才重試。"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        import runtime
+
+        self.runtime = runtime
+        self.calls: list[str] = []
+        self.fail: set[str] = set()
+        test = self
+
+        class FakeFubon:
+            logged_in = True
+
+            def status(self) -> dict:
+                return {"logged_in": self.logged_in}
+
+            def daily_closes(self, symbol: str):
+                test.calls.append(symbol)
+                if symbol in test.fail:
+                    return None
+                return [("2026-09-18", 100.0), ("2026-09-21", 101.0)]
+
+        class FakeSinopac:
+            logged_in = False
+
+            def status(self) -> dict:
+                return {"logged_in": self.logged_in}
+
+            def daily_closes(self, symbols):
+                test.calls.append(("sinopac", tuple(symbols)))
+                return {s: [("2026-09-17", 50.0), ("2026-09-18", 51.0)] for s in symbols}
+
+        self.fubon = FakeFubon()
+        self.sinopac = FakeSinopac()
+        patches = [
+            mock.patch.object(runtime.HUB, "fubon", self.fubon),
+            mock.patch.object(runtime.HUB, "sinopac", self.sinopac),
+            mock.patch.dict(runtime._PRICE_BACKFILL_TRIED, clear=True),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.clock_s = 1_000_000.0
+        t = mock.patch.object(runtime.time, "time", side_effect=lambda: self.clock_s)
+        t.start()
+        self.addCleanup(t.stop)
+
+    def run_once(self, stocks: list[dict]) -> None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            thread = self.runtime._backfill_price_history({"stocks": stocks})
+            if thread is not None:
+                thread.join(5)
+
+    def test_backfills_taiwan_holdings_once(self) -> None:
+        stocks = [
+            {"symbol": "2330", "category": "stock"},
+            {"symbol": "AAPL", "category": "usStock"},
+            {"symbol": "BTC", "category": "crypto"},
+        ]
+        self.run_once(stocks)
+        self.assertEqual(self.calls, ["2330"])
+        self.assertEqual(self.stored(), {"2330": {"2026-09-18": 100.0, "2026-09-21": 101.0}})
+        # 補完仍不足 7 點（剛開始用）：這次執行期間不再重抓
+        self.run_once(stocks)
+        self.assertEqual(self.calls, ["2330"])
+
+    def test_failed_fetch_retries_after_an_hour(self) -> None:
+        self.fail.add("2330")
+        self.run_once([{"symbol": "2330", "category": "stock"}])
+        self.run_once([{"symbol": "2330", "category": "stock"}])
+        self.assertEqual(self.calls, ["2330"])
+        self.fail.clear()
+        self.clock_s += self.runtime.PRICE_BACKFILL_RETRY_SECONDS
+        self.run_once([{"symbol": "2330", "category": "stock"}])
+        self.assertEqual(self.calls, ["2330", "2330"])
+        self.assertIn("2026-09-21", self.stored()["2330"])
+
+    def test_nothing_happens_when_no_broker_is_logged_in(self) -> None:
+        self.fubon.logged_in = False
+        self.run_once([{"symbol": "2330", "category": "stock"}])
+        self.assertEqual(self.calls, [])
+
+    def test_sinopac_is_used_when_logged_in(self) -> None:
+        self.sinopac.logged_in = True
+        self.run_once([{"symbol": "2330", "category": "stock"}, {"symbol": "0050", "category": "stock"}])
+        # 一次查全部代碼（daily_quotes 是全市場的）
+        self.assertEqual(self.calls, [("sinopac", ("2330", "0050"))])
+        self.assertEqual(self.stored()["0050"], {"2026-09-17": 50.0, "2026-09-18": 51.0})
+
+    def test_fubon_fills_in_when_sinopac_is_not_logged_in(self) -> None:
+        # setUp：富邦有登入、永豐沒有
+        self.run_once([{"symbol": "2330", "category": "stock"}])
+        self.assertEqual(self.calls, ["2330"])
+
+
+class FubonDailyClosesTest(unittest.TestCase):
+    def test_parses_candles_oldest_to_newest(self) -> None:
+        from fubon_client import FubonClient
+
+        raw = {"symbol": "2330", "timeframe": "D", "data": [
+            {"date": "2026-09-24", "close": 1085},
+            {"date": "2026-09-23", "close": 1080.5},
+            {"date": "2026-09-22", "close": None},
+            {"date": "bad", "close": 1},
+        ]}
+        self.assertEqual(FubonClient._parse_candles(raw), [("2026-09-23", 1080.5), ("2026-09-24", 1085.0)])
+        self.assertEqual(FubonClient._parse_candles({"data": []}), [])
+        # 錯誤回應（沒有 data）跟「沒有成交」分開：呼叫端要知道晚點再試
+        self.assertIsNone(FubonClient._parse_candles({"statusCode": 429, "message": "Rate limit exceeded"}))
+        self.assertIsNone(FubonClient._parse_candles(None))
+
+    def test_daily_closes_asks_for_the_last_three_weeks_of_closes(self) -> None:
+        from fubon_client import FubonClient
+
+        seen: dict = {}
+
+        class Historical:
+            def candles(self, **params):
+                seen.update(params)
+                return {"data": [{"date": "2026-09-24", "close": 412}]}
+
+        client = FubonClient()
+        client._rest = mock.Mock(historical=Historical())
+        self.assertEqual(client.daily_closes("6451"), [("2026-09-24", 412.0)])
+        self.assertEqual(seen["symbol"], "6451")
+        self.assertEqual(seen["fields"], "close")
+        span = date.fromisoformat(seen["to"]) - date.fromisoformat(seen["from"])
+        self.assertEqual(span, timedelta(days=21))
+
+        class Broken:
+            def candles(self, **params):
+                raise RuntimeError("network")
+
+        client._rest = mock.Mock(historical=Broken())
+        self.assertIsNone(client.daily_closes("6451"))
+        client._rest = None
+        self.assertIsNone(client.daily_closes("6451"))
+
+
+class SinopacDailyClosesTest(unittest.TestCase):
+    """永豐 daily_quotes：一天一次全市場，往回湊滿 n 個交易日。"""
+
+    def make(self, by_day: dict, fail: set | None = None):
+        from sinopac_client import SinopacClient
+
+        asked: list[date] = []
+
+        class Api:
+            def daily_quotes(self, date):  # noqa: A002 — 照 SDK 的參數名
+                asked.append(date)
+                if fail and date in fail:
+                    raise RuntimeError("quota")
+                rows = by_day.get(date, [])
+                return {
+                    "Date": [date] * len(rows),
+                    "Code": [c for c, _ in rows],
+                    "Close": [p for _, p in rows],
+                }
+
+        client = SinopacClient()
+        client._api = Api()
+        return client, asked
+
+    def test_walks_back_over_weekends_and_holidays_until_n_trading_days(self) -> None:
+        # 今天 9/26（六）：9/25 中秋休市、9/24 有、9/23 有、週末跳過
+        days = {date(2026, 9, 24): [("6451", 412.0), ("9999", 1.0)], date(2026, 9, 23): [("6451", 416.0)], date(2026, 9, 22): [("6451", 425.0)]}
+        client, asked = self.make(days)
+        fixed = datetime(2026, 9, 26, 10, 0, tzinfo=price_history.TAIPEI)
+        with mock.patch("datetime.datetime") as dt:
+            dt.now.return_value = fixed
+            got = client.daily_closes(["6451"], days=2)
+        self.assertEqual(got, {"6451": [("2026-09-23", 416.0), ("2026-09-24", 412.0)]})
+        # 週六、週日不查；9/25 查了但是空的（休市），湊滿 2 天就停
+        self.assertEqual(asked, [date(2026, 9, 25), date(2026, 9, 24), date(2026, 9, 23)])
+
+    def test_every_day_failing_is_none_not_empty(self) -> None:
+        client, asked = self.make({}, fail={date(2026, 9, 25), date(2026, 9, 24)})
+        fixed = datetime(2026, 9, 26, 10, 0, tzinfo=price_history.TAIPEI)
+        with mock.patch("datetime.datetime") as dt:
+            dt.now.return_value = fixed
+            self.assertIsNone(client.daily_closes(["6451"], days=2, max_lookback=3))
+            # 沒失敗、只是都沒資料：空的，不是 None
+            client2, _ = self.make({})
+            self.assertEqual(client2.daily_closes(["6451"], days=2, max_lookback=3), {})
+
+    def test_not_logged_in_is_none(self) -> None:
+        from sinopac_client import SinopacClient
+
+        self.assertIsNone(SinopacClient().daily_closes(["6451"]))
+
+    def test_bad_rows_are_skipped(self) -> None:
+        from sinopac_client import SinopacClient
+
+        raw = {"Date": [date(2026, 9, 24)] * 4, "Code": ["6451", "0050", "2330", "6451 "], "Close": [0, float("nan"), True, 412.5]}
+        self.assertEqual(SinopacClient._daily_quote_closes(raw, {"6451", "0050", "2330"}), {"6451": ("2026-09-24", 412.5)})
+
+
 class RuntimeSnapshotTest(unittest.TestCase):
     """runtime.snapshot() 把 sparklines 掛在頂層、不進 compute()，並交給 agent 推。"""
 
