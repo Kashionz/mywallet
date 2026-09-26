@@ -107,6 +107,54 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+/// 桌機殼的最小寬度（`styles.css` 的 `.wb-shell { min-width }`，邏輯像素）。
+/// 視窗比它窄時內容區右邊會被切掉、只能橫捲，所以視窗本身就不要縮到比它窄。
+#[cfg(desktop)]
+const SHELL_MIN_WIDTH: f64 = 1320.0;
+
+/// 還原上次的視窗位置與大小，再把寬度撐到至少 `SHELL_MIN_WIDTH`。
+///
+/// window-state 記的是實體像素：在 125% 縮放下存了 1550，還原回來只有 1240 邏輯像素，
+/// 比版面窄。螢幕本身不夠寬時以工作區為上限（這時只能橫捲），不讓視窗超出螢幕。
+#[cfg(desktop)]
+fn fit_main_window(app: &AppHandle) {
+    use tauri::{LogicalSize, PhysicalPosition, PhysicalSize};
+    use tauri_plugin_window_state::{StateFlags, WindowExt};
+
+    let Some(w) = app.get_webview_window("main") else { return };
+    let _ = w.restore_state(StateFlags::all());
+    let Ok(Some(monitor)) = w.current_monitor() else { return };
+    let scale = monitor.scale_factor();
+    let work = monitor.work_area();
+    let work_w = work.size.width as f64 / scale;
+    let work_h = work.size.height as f64 / scale;
+
+    let min_w = SHELL_MIN_WIDTH.min(work_w);
+    let _ = w.set_min_size(Some(LogicalSize::new(min_w, 660.0_f64.min(work_h))));
+
+    if w.is_maximized().unwrap_or(false) {
+        return;
+    }
+    let Ok(size) = w.outer_size() else { return };
+    let cur = size.to_logical::<f64>(scale);
+    if cur.width >= min_w {
+        return;
+    }
+    let _ = w.set_size(LogicalSize::new(min_w, cur.height.min(work_h)));
+
+    // 撐寬之後右邊可能跑出螢幕：往左推回工作區
+    if let (Ok(pos), Ok(new_size)) = (w.outer_position(), w.outer_size()) {
+        let PhysicalSize { width, height } = new_size;
+        let right = work.position.x + work.size.width as i32;
+        let bottom = work.position.y + work.size.height as i32;
+        let x = pos.x.min(right - width as i32).max(work.position.x);
+        let y = pos.y.min(bottom - height as i32).max(work.position.y);
+        if (x, y) != (pos.x, pos.y) {
+            let _ = w.set_position(PhysicalPosition::new(x, y));
+        }
+    }
+}
+
 /// 判斷 port 是否已被佔用（代表後端已在跑，例如開發時手動啟動）
 fn port_in_use(port: u16) -> bool {
     TcpListener::bind(("127.0.0.1", port)).is_err()
@@ -482,7 +530,13 @@ pub fn run() {
     #[cfg(desktop)]
     {
         builder = builder
-            .plugin(tauri_plugin_window_state::Builder::default().build())
+            // main 的初始還原交給 setup 裡的 fit_main_window（還原之後要再修正寬度）；
+            // 關閉時照樣由外掛存檔
+            .plugin(
+                tauri_plugin_window_state::Builder::default()
+                    .skip_initial_state("main")
+                    .build(),
+            )
             .plugin(tauri_plugin_autostart::init(
                 tauri_plugin_autostart::MacosLauncher::LaunchAgent,
                 None,
@@ -514,6 +568,8 @@ pub fn run() {
             // iOS 是雲端客戶端：不 spawn Python、不掛系統匣
             #[cfg(desktop)]
             {
+                fit_main_window(&handle);
+
                 let (child, token) = spawn_backend(&handle);
                 *app.state::<BackendToken>().0.lock().unwrap() = token;
                 if let Some(c) = child {
