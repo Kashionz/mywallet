@@ -153,7 +153,7 @@ class EsunConnector:
     ) -> dict[str, Any]:
         with self._lock:
             if not esun_portal.available():
-                raise BankUserError("需要安裝 playwright 套件才能連線玉山：python -m pip install playwright", 503, "NO_PLAYWRIGHT")
+                raise BankUserError("玉山網銀的瀏覽器元件未就緒；請確認網路連線後重新啟動 MyWallet", 503, "NO_PLAYWRIGHT")
             if esun_portal.edge_path() is None:
                 raise BankUserError("找不到 Microsoft Edge：玉山新版網銀要用 Edge 在背景登入", 503, "NO_EDGE")
             if not secret_store.available():

@@ -31,6 +31,7 @@ npm install
 ```
 
 `requirements.txt` 已含永豐的 `shioaji`（Windows / macOS arm64 皆有 wheel）。
+桌面 App 啟動時會檢查玉山／國泰共用的 Playwright；若所選 Python 尚未安裝，會自動補裝。它使用本機 Edge，不另下載瀏覽器。
 
 ### 3. 券商 SDK（都是選用）
 
@@ -439,7 +440,7 @@ cd cloud && .venv\Scripts\python -m unittest test_auth test_agent_auth test_snap
 不連券商、不動你的資料）。單元測試直接呼叫 handler 函式，繞過了路由註冊 ——
 「某個端點沒掛上」只有真的發請求才抓得到。
 
-想深入改程式的話，`CLAUDE.md` 有架構決策、不變條件與踩過的坑。
+想深入改程式的話，[`AGENTS.md`](AGENTS.md) 有指令、不變條件與不能違反的規則。
 
 ---
 

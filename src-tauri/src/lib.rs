@@ -269,6 +269,70 @@ fn scan_common_python_paths() -> Option<String> {
         .map(|p| p.to_string_lossy().into_owned())
 }
 
+/// 開 App 時在背景檢查銀行網銀元件（Playwright），缺少才安裝；不擋啟動。
+///
+/// 後端在啟動時就 import Playwright（`bank_browser.py`），所以這次裝好的要下次開 App
+/// 才用得到 —— 玉山／國泰缺元件時的錯誤訊息本來就請使用者重新啟動。
+#[cfg(desktop)]
+fn ensure_bank_browser_in_background(app: &AppHandle) {
+    let Some(script) = locate_backend(app) else { return };
+    let requirements = script
+        .parent()
+        .map(|dir| dir.join("requirements-browser.txt"))
+        .unwrap_or_default();
+    std::thread::spawn(move || {
+        let Some(python) = find_python() else { return };
+        match ensure_bank_browser(&python, &requirements) {
+            Ok(true) => println!("[mywallet] 已安裝銀行網銀元件，下次開啟 App 後可連線玉山／國泰"),
+            Ok(false) => {}
+            Err(e) => eprintln!("[mywallet] 瀏覽器元件自動安裝失敗：{e}"),
+        }
+    });
+}
+
+/// 用後端實際使用的 Python 檢查銀行網銀元件；缺少時自動安裝。回傳這次有沒有安裝。
+/// Playwright 使用電腦上已有的 Edge，不需要下載它自帶的瀏覽器。
+fn ensure_bank_browser(python: &str, requirements: &Path) -> Result<bool, String> {
+    let mut probe = Command::new(python);
+    probe
+        .args(["-c", "from playwright.sync_api import sync_playwright"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    no_window(&mut probe);
+    if probe.status().map_err(|e| e.to_string())?.success() {
+        return Ok(false);
+    }
+
+    println!("[mywallet] 正在安裝銀行網銀所需的瀏覽器元件");
+    let mut install = Command::new(python);
+    install.args([
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-input",
+        "-r",
+    ]);
+    install.arg(requirements);
+    no_window(&mut install);
+    let output = install.output().map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+
+    let mut verify = Command::new(python);
+    verify
+        .args(["-c", "from playwright.sync_api import sync_playwright"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    no_window(&mut verify);
+    if verify.status().map_err(|e| e.to_string())?.success() {
+        Ok(true)
+    } else {
+        Err("安裝完成，但 Python 無法載入 Playwright".into())
+    }
+}
+
 #[cfg(windows)]
 fn shell_command(script: &str) -> Command {
     use std::os::windows::process::CommandExt;
@@ -571,6 +635,7 @@ pub fn run() {
                 fit_main_window(&handle);
 
                 let (child, token) = spawn_backend(&handle);
+                ensure_bank_browser_in_background(&handle);
                 *app.state::<BackendToken>().0.lock().unwrap() = token;
                 if let Some(c) = child {
                     let state = app.state::<BackendProcess>();

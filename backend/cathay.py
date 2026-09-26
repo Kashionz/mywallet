@@ -177,7 +177,7 @@ class CathayConnector:
     ) -> dict[str, Any]:
         with self._lock:
             if not cathay_portal.available():
-                raise BankUserError("需要安裝 playwright 套件才能連線國泰：python -m pip install playwright", 503, "NO_PLAYWRIGHT")
+                raise BankUserError("國泰網銀的瀏覽器元件未就緒；請確認網路連線後重新啟動 MyWallet", 503, "NO_PLAYWRIGHT")
             if cathay_portal.edge_path() is None:
                 raise BankUserError("找不到 Microsoft Edge：國泰網銀要用 Edge 在背景登入", 503, "NO_EDGE")
             if not secret_store.available():
