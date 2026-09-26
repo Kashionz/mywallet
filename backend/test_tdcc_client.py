@@ -8,6 +8,9 @@ import re
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
+
+import requests
 
 import tdcc_client as tc
 
@@ -90,6 +93,17 @@ class GoldenVectorTest(unittest.TestCase):
 
 
 class GuardTest(unittest.TestCase):
+    def test_transport_network_failures_have_recoverable_error_codes(self) -> None:
+        for failure, code in (
+            (requests.exceptions.ReadTimeout("timed out"), "NETWORK_TIMEOUT"),
+            (requests.exceptions.ConnectionError("unreachable"), "NETWORK_ERROR"),
+        ):
+            with self.subTest(code=code), mock.patch.object(requests, "post", side_effect=failure):
+                with self.assertRaises(tc.TdccError) as ctx:
+                    tc._requests_transport(tc.BASE_URL + "CM001", {}, b"{}")
+                self.assertEqual(ctx.exception.code, code)
+                self.assertFalse(ctx.exception.is_protocol)
+
     def test_endpoint_whitelist_has_no_write_or_history_endpoints(self) -> None:
         for ep in tc.ENDPOINTS:
             self.assertIsNone(re.search(r"transfer|payment|pay|remit|TSP007|TR002|TR087", ep, re.I), ep)

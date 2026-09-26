@@ -36,7 +36,7 @@ const COLUMNS: Column[] = [
 ];
 
 /**
- * - `invest`（預設）：投資 › 持股的 10 欄，表頭可排序、TOTAL 列可展開全部賣出試算；
+ * - `invest`（預設）：投資 › 持股的 10 欄，表頭可排序、合計列可展開全部賣出試算；
  * - `overview`：總覽 › 全部的 8 欄（沒有均價、已領息）＋ 合計列；
  * - `overviewFull`：總覽 › 持股的 9 欄（多了均價），沒有合計列。
  *
@@ -256,7 +256,7 @@ export default function HoldingsTable({
             }
           }}
         >
-          <span role="cell" className="t-label">TOTAL {snap.stocks.length}</span>
+          <span role="cell" className="t-label">合計 {snap.stocks.length} 檔</span>
           <span role="cell" />
           <span role="cell" />
           <span role="cell" />
@@ -272,7 +272,7 @@ export default function HoldingsTable({
       {/* 總覽 › 全部的合計列：只是數字，不開賣出試算（那在投資頁） */}
       {variant === 'overview' && (
         <div className="ht-total" role="row">
-          <span role="cell" className="t-label">TOTAL</span>
+          <span role="cell" className="t-label">合計</span>
           <span role="cell" />
           <span role="cell" />
           <span role="cell" className="t-cost">成本 {money(t.stockCostValue)}</span>

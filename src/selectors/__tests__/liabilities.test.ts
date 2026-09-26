@@ -5,14 +5,14 @@ import {
   repaidIn,
   KIND_LABEL,
   ackPayload,
+  dueAmountLabel,
   dueKpi,
-  dueStatusText,
   dueView,
   kindTone,
   liabilityProgress,
   liabilityShare,
+  nextDueText,
   payPreset,
-  perPeriodLabel,
   presetFor,
   repaymentAccount,
   repaymentAmount,
@@ -92,7 +92,7 @@ describe('設計稿資料集（畫面 11）', () => {
     expect((share * 100).toFixed(1)).toBe('2.1');
   });
 
-  it('登記還款：只有信用卡在提醒 → 帶信用卡與未償餘額', () => {
+  it('新增還款：只有信用卡在提醒 → 帶信用卡與未償餘額', () => {
     expect(payPreset(snap.liabilities, NOW)).toEqual({ liabilityId: card.id, amount: 28_457 });
   });
 
@@ -104,9 +104,10 @@ describe('設計稿資料集（畫面 11）', () => {
     expect(p.ratio).toBeCloseTo(4_440 / 14_940, 6);
   });
 
-  it('每期：信用卡沒填月付 → 全額；學貸 1,500', () => {
-    expect(perPeriodLabel(card)).toBe('全額');
-    expect(perPeriodLabel(loan)).toBe('1,500');
+  it('應繳：信用卡是餘額（跟即將發生同一個數字）；學貸是月付 1,500', () => {
+    expect(dueAmountLabel(card, NOW)).toBe('28,457');
+    expect(liabilityDue(card, NOW)?.amount).toBe(28_457);
+    expect(dueAmountLabel(loan, NOW)).toBe('1,500');
   });
 
   it('今年已還 = 五筆實付合計（設計稿的 58,500 對不上列出的五筆，見 fixture 註解）', () => {
@@ -120,20 +121,23 @@ describe('設計稿資料集（畫面 11）', () => {
     expect(repaymentAccount(sorted[0]!, snap)).toBe('台新銀行');
   });
 
-  it('本期狀態文字：已繳、最近還款', () => {
-    expect(dueStatusText(card, NOW)).toBe('09/05 已繳 · 最近還款 09/05');
+  it('明細的「下期」只講應繳金額，不寫到期狀態與最近還款', () => {
+    expect(nextDueText(card, NOW)).toBe('應繳 28,457');
   });
 });
 
-describe('類型與每期', () => {
-  it('循環／分期；循環是琥珀、分期是中性 —— 都不是漲跌色', () => {
-    expect(KIND_LABEL).toEqual({ card: '循環', loan: '分期' });
+describe('類型與應繳', () => {
+  it('信用卡／貸款；信用卡是琥珀、貸款是中性 —— 都不是漲跌色', () => {
+    expect(KIND_LABEL).toEqual({ card: '信用卡', loan: '貸款' });
     expect(kindTone('card')).toBe('warn');
     expect(kindTone('loan')).toBe('neutral');
   });
 
-  it('沒填月付的貸款 → —', () => {
-    expect(perPeriodLabel({ kind: 'loan', monthlyPayment: 0 })).toBe('—');
+  it('沒填月付的貸款、已繳清的 → —；沒設繳款日 → 不追蹤', () => {
+    expect(dueAmountLabel(lia({ monthlyPayment: 0 }), NOW)).toBe('—');
+    expect(dueAmountLabel(lia({ balance: 0 }), NOW)).toBe('—');
+    expect(nextDueText(lia({ monthlyPayment: 0 }), NOW)).toBe('—');
+    expect(nextDueText(lia({ dueDay: 0, due: { tracked: false } }), NOW)).toBe('不追蹤到期');
   });
 });
 
@@ -311,23 +315,17 @@ describe('忽略本期', () => {
     expect(ackPayload(card)).toBeNull();
   });
 
-  it('按過忽略的那期寫「已忽略提醒」，逾期期數與應繳寫出來', () => {
-    const acked = lia({
-      dueAckDate: '2026-09-10',
-      due: { tracked: true, dueDate: '2026-09-10', paid: true, pending: false, lastRepaidDate: '2026-07-10' },
-    });
-    expect(dueStatusText(acked, NOW)).toBe('09/10 已忽略提醒 · 最近還款 07/10');
+  it('本期沒繳：下期應繳是後端的建議金額（含逾期累積），外幣帶幣別', () => {
     const late = lia({
-      due: { tracked: true, dueDate: '2026-09-10', paid: false, pending: true, suggested: 5_000, overduePeriods: 2, lastRepaidDate: '2025-06-10' },
+      due: { tracked: true, dueDate: '2026-09-10', paid: false, pending: true, suggested: 10_000, overduePeriods: 2, lastRepaidDate: '2025-06-10' },
     });
-    expect(dueStatusText(late, NOW)).toBe('09/10 未繳 · 已過 2 期 · 應繳 5,000 · 最近還款 2025-06-10');
-    expect(dueStatusText(lia({ due: { tracked: false } }), NOW)).toBe('不追蹤到期');
-    // 外幣：應繳帶幣別（舊的待繳提示也有寫幣別）
+    expect(nextDueText(late, NOW)).toBe('應繳 10,000');
+    expect(dueAmountLabel(late, NOW)).toBe('10,000');
     const usd = lia({
       currency: 'USD',
       due: { tracked: true, dueDate: '2026-09-10', paid: false, pending: true, suggested: 250, overduePeriods: 0 },
     });
-    expect(dueStatusText(usd, NOW)).toBe('09/10 未繳 · 應繳 USD 250.00');
+    expect(nextDueText(usd, NOW)).toBe('應繳 USD 250.00');
   });
 });
 
@@ -387,31 +385,20 @@ describe('repaidIn：某年／某月的還款合計（台幣）', () => {
 });
 
 describe('下期未入帳（銀行回報）', () => {
-  const now = new Date(2026, 8, 24, 20, 0, 0);
   const at = (d: Date) => d.getTime() / 1000;
   const card = (bankCard: Liability['bankCard']) => ({ currency: 'TWD', bankCard });
 
-  it('bank figure vs transaction estimate, with when it was fetched', () => {
-    expect(bankUnpostedLabel(card({ source: 'esun', paymentDueDate: null, unposted: 12437.5, unpostedSource: 'bank', unpostedAsOf: at(new Date(2026, 8, 24, 19, 23)) }), now)).toBe(
-      '12,438（銀行數字，今天查詢）',
-    );
-    expect(
-      bankUnpostedLabel(card({ source: 'esun', paymentDueDate: null, unposted: 450, unpostedSource: 'transactions', unpostedAsOf: at(new Date(2026, 8, 20)) }), now),
-    ).toBe('450（依刷卡授權紀錄推算，估計，2026-09-20 查詢）');
-    expect(
-      bankUnpostedLabel(card({ source: 'esun', paymentDueDate: null, unposted: 35193, unpostedSource: 'unbilled', unpostedAsOf: at(new Date(2026, 8, 24, 21, 0)) }), now),
-    ).toBe('35,193（銀行的未入帳明細，今天查詢）');
-  });
-
-  it('fetched last night is not "today" the next morning', () => {
-    const noon = new Date(2026, 8, 25, 11, 59);
-    expect(
-      bankUnpostedLabel(card({ source: 'esun', paymentDueDate: null, unposted: 45218.5, unpostedSource: 'transactions', unpostedAsOf: at(new Date(2026, 8, 24, 19, 23)) }), noon),
-    ).toBe('45,219（依刷卡授權紀錄推算，估計，2026-09-24 查詢）');
+  it('銀行給的寫「未入帳金額」；用刷卡授權紀錄推算的寫「估計未入帳金額」', () => {
+    const asOf = at(new Date(2026, 8, 24, 19, 23));
+    const label = (unpostedSource: 'bank' | 'unbilled' | 'transactions') =>
+      bankUnpostedLabel(card({ source: 'esun', paymentDueDate: null, unposted: 12437.5, unpostedSource, unpostedAsOf: asOf }));
+    expect(label('bank')).toBe('12,438（未入帳金額）');
+    expect(label('unbilled')).toBe('12,438（未入帳金額）');
+    expect(label('transactions')).toBe('12,438（估計未入帳金額）');
   });
 
   it('no number → no row (not 0)', () => {
-    expect(bankUnpostedLabel(card(undefined), now)).toBeNull();
-    expect(bankUnpostedLabel(card({ source: 'cathay', paymentDueDate: '2026-10-12', unposted: null, unpostedSource: null, unpostedAsOf: null }), now)).toBeNull();
+    expect(bankUnpostedLabel(card(undefined))).toBeNull();
+    expect(bankUnpostedLabel(card({ source: 'cathay', paymentDueDate: '2026-10-12', unposted: null, unpostedSource: null, unpostedAsOf: null }))).toBeNull();
   });
 });

@@ -363,6 +363,32 @@ def _merge_repeated_groups(rows: list[dict[str, Any]]) -> tuple[list[dict[str, A
     return out, summary
 
 
+def unbilled_structure(body: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """除錯用：未入帳刷卡明細每個分組的結構，**不含任何值**。
+
+    每一種列（同日期、同商店、同金額、同卡）給一個代號 `k0`、`k1`…（照第一次出現的順序），
+    分組列出它的年月與每一列的代號和消費月份。看得出同一份列有沒有被串接兩遍、分期款落在
+    哪一組 —— 去重規則要照這個改，不能用猜的。"""
+    codes: dict[tuple[Any, ...], str] = {}
+    out: list[dict[str, Any]] = []
+    for month in _rec(body).get("transList") or []:
+        month = _rec(month)
+        rows: list[str] = []
+        months: list[int | None] = []
+        for detail in month.get("transDetailList") or []:
+            detail = _rec(detail)
+            md = _month_day(detail)
+            amount = _num(detail.get("paymentAmount"))
+            if amount is None:
+                amount = _num(detail.get("transAmount"))
+            key = (md, amount, _s(detail.get("merchantName")).strip(), last4(_s(detail.get("cardNo"))))
+            codes.setdefault(key, f"k{len(codes)}")
+            rows.append(codes[key])
+            months.append(md[0] if md else None)
+        out.append({"year": _s(month.get("year")), "month": _s(month.get("month")), "rows": rows, "rowMonths": months})
+    return out
+
+
 def card_transactions(
     history: list[dict[str, Any]] | None,
     realtime: dict[str, Any] | None,
@@ -445,6 +471,11 @@ def card_transactions(
     if unbilled is not None:
         fresh, _ = _merge_repeated_groups(rows(unbilled, True))
         realtime = None
+        # 近一年明細也會列還沒入帳的消費（statusName「未入帳」）—— 跟未入帳刷卡明細是同一批。
+        # 未入帳以後者為準（它才有分期款），前者的未入帳列不再列，否則每筆算兩次
+        # （2026-09 實測：9 月 13 筆在兩邊各一份，下期未入帳多算 12,116）
+        posted = [r for r in posted if r["status"] == "posted"]
+        unmatched = list(range(len(posted)))
     for r in sorted(rows(realtime, True), key=lambda x: x["date"]):
         auth = _iso_to_date(r["date"])
         hit = None

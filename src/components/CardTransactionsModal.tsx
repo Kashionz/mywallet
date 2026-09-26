@@ -18,7 +18,7 @@ import { FormSegmented, Select, TextInput } from './form';
 interface Props {
   liability: Liability | null;
   onClose: () => void;
-  /** 還沒查過時的「去更新餘額」 */
+  /** 還沒查過時的「去同步帳戶」 */
   onOpenCashSync: () => void;
   /** 匯入成功：收支那本帳要重抓 */
   onImported?: (count: number) => void;
@@ -38,7 +38,7 @@ function Label({ text, count }: { text: string; count: number }) {
 }
 
 /**
- * 資金 › 負債 › 展開卡片 › 刷卡明細。列的是最近一次「更新餘額」查詢時存在本機的明細，
+ * 資金 › 負債 › 展開卡片 › 刷卡明細。列的是最近一次「同步帳戶」查詢時存在本機的明細，
  * 不會重新登入銀行。
  *
  * 可以勾選匯入到收支（變成消費紀錄）。只有**已入帳、金額為正**的列能匯入：未入帳那筆
@@ -117,9 +117,9 @@ export default function CardTransactionsModal({ liability, onClose, onOpenCashSy
   const empty = (() => {
     if (!liability) return '這筆負債已經不存在。';
     if (!data) return null;
-    if (!data.linked) return '這張卡還沒有綁定銀行帳單。到 資金 › 帳戶 的「更新餘額」查詢並套用一次，就能看到刷卡明細。';
+    if (!data.linked) return '這張卡還沒有綁定銀行帳單。到 資金 › 帳戶 的「同步帳戶」查詢並套用一次，就能看到刷卡明細。';
     if (data.supported === false) return '這家銀行目前只抓得到帳單金額，沒有刷卡明細。';
-    if (data.fetchedAt == null) return '還沒有刷卡明細。到「更新餘額」查詢一次玉山，就會存一份在這台電腦。';
+    if (data.fetchedAt == null) return '還沒有刷卡明細。到「同步帳戶」查詢一次玉山，就會存一份在這台電腦。';
     if (items.length === 0) return '最近一年沒有刷卡紀錄。';
     return null;
   })();

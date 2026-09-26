@@ -76,6 +76,11 @@ const LOCAL_TOKEN_HEADER = 'X-MyWallet-Token';
 
 let localTokenPromise: Promise<string> | null = null;
 
+/** App 重啟受管理的本機後端後，立即改用新啟動權杖。 */
+export function setLocalBackendToken(token: string): void {
+  localTokenPromise = Promise.resolve(token);
+}
+
 /**
  * 本機後端的啟動權杖。Tauri 每次 spawn 後端時產生，後端沒收到就回 403 ——
  * 否則使用者開著的任何網頁都能打 127.0.0.1:8756（見 backend/local_guard.py）。
@@ -131,6 +136,10 @@ export async function loginUrl(): Promise<string> {
 export const READ_TIMEOUT_MS = 30_000;
 /** 「立即更新」會叫後端重抓報價，給它多一點時間 */
 export const REFRESH_TIMEOUT_MS = 45_000;
+/** 券商 SDK 可能在連線階段卡住；前端等待上限，後端的工作仍可能繼續。 */
+export const LOGIN_TIMEOUT_MS = 60_000;
+/** 集保登入最多經過取初始 token、登入及寄送驗證碼三個網路請求。 */
+export const TDCC_CONNECT_TIMEOUT_MS = 75_000;
 
 export const TIMEOUT_MESSAGE = '後端沒有回應，請稍後再試';
 
@@ -300,6 +309,7 @@ export const api = {
     request<{ ok: boolean; message: string }>(
       '/api/providers/fubon/login',
       json(payload, 'POST'),
+      LOGIN_TIMEOUT_MS,
     ),
 
   loginSinopac: (payload: {
@@ -311,6 +321,7 @@ export const api = {
     request<{ ok: boolean; message: string }>(
       '/api/providers/sinopac/login',
       json(payload, 'POST'),
+      LOGIN_TIMEOUT_MS,
     ),
 
   /** 登出行情／帳務連線。富邦與永豐都可（富邦只行情）。 */
@@ -586,7 +597,7 @@ export const api = {
   /** 集保 e 存摺。密碼只在 connect 的 body 裡走一次 loopback，後端不落地 */
   tdccStatus: () => request<TdccStatus>('/api/tdcc/status'),
   tdccConnect: (userId: string, password: string) =>
-    request<TdccStatus>('/api/tdcc/connect', json({ userId, password }, 'POST')),
+    request<TdccStatus>('/api/tdcc/connect', json({ userId, password }, 'POST'), TDCC_CONNECT_TIMEOUT_MS),
   tdccOtp: (otp: string) => request<TdccStatus>('/api/tdcc/otp', json({ otp }, 'POST')),
   tdccOtpResend: () => request<TdccStatus>('/api/tdcc/otp/resend', { method: 'POST' }),
   tdccDisconnect: (forgetDevice: boolean) =>

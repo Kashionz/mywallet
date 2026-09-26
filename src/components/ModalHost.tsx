@@ -205,7 +205,6 @@ export default function ModalHost({
       {modal.kind === 'cash' && (
         <CashModal
           row={modal.row}
-          focusName={modal.focus === 'name'}
           rates={snap?.fx.rates ?? { TWD: 1 }}
           onClose={close}
           onSave={async (payload) => {
@@ -504,7 +503,9 @@ export default function ModalHost({
           <CloseNow close={close} />
         ) : (
           <CashSyncModal
+            target={modal.target}
             cashLinks={snap?.cashLinks}
+            liabilityLinks={snap?.liabilityLinks}
             onClose={close}
             onApplied={(next) => apply(next)}
             onOpenTdccSettings={() => open({ kind: 'settings', view: 'tdcc' })}
@@ -512,14 +513,14 @@ export default function ModalHost({
         ))}
 
       {modal.kind === 'cardTransactions' &&
-        // 明細只存在本機（跟更新餘額一樣看 canBroker）
+        // 明細只存在本機（跟同步帳戶一樣看 canBroker）
         (!canBroker ? (
           <CloseNow close={close} />
         ) : (
           <CardTransactionsModal
             liability={snap?.liabilities?.find((l) => l.id === modal.liabilityId) ?? null}
             onClose={close}
-            onOpenCashSync={() => open({ kind: 'cashSync' })}
+            onOpenCashSync={() => open({ kind: 'cashSync', target: 'liabilities' })}
             onImported={() => void expenses.reload()}
           />
         ))}

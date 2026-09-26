@@ -1,19 +1,24 @@
 """富邦新一代 API（Fubon Neo）—— **僅行情備援**。
 
-帳務（庫存／餘額）已收斂到永豐；此 client 只負責登入與報價。
+帳務（庫存／餘額）已收斂到永豐；此 client 只負責登入、報價與日 K 收盤（補迷你走勢圖）。
 SDK 未安裝或登入失敗時，不會讓服務崩潰；狀態會透過 status() 回報給前端。
 """
 
 from __future__ import annotations
 
+import math
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 import redact
 
 CERT_SUFFIXES = (".pfx", ".p12", ".pem", ".cer", ".crt")
+
+# 台股日 K 的日期是台北日期
+TAIPEI = timezone(timedelta(hours=8))
 
 
 def resolve_cert_path(raw: str) -> str:
@@ -218,6 +223,51 @@ class FubonClient:
         with self._lock:
             self._cache[symbol] = (now, parsed)
         return parsed
+
+    def daily_closes(self, symbol: str, days: int = 21) -> list[tuple[str, float]] | None:
+        """最近 `days` 個日曆日的日 K 收盤價 `[(YYYY-MM-DD, 收盤), …]`，舊 → 新。
+
+        給迷你走勢圖補歷史用，永豐沒登入時才用（`runtime._backfill_price_history`）。查詢失敗回 None —— 跟「這段期間
+        沒有成交」（空清單）分開，呼叫端才知道要不要晚點再試。不快取：每檔每次後端
+        啟動只補一次，由呼叫端控制頻率。"""
+        symbol = str(symbol).strip()
+        if not symbol:
+            return None
+        with self._lock:
+            if self._rest is None and self._logged_in and self._sdk is not None:
+                self._init_realtime_locked()
+            rest = self._rest
+        if rest is None:
+            return None
+        today = datetime.now(TAIPEI).date()
+        params = {"symbol": symbol, "from": (today - timedelta(days=days)).isoformat(), "to": today.isoformat(), "fields": "close"}
+        try:
+            # `from` 是保留字，只能用 dict 展開傳
+            raw = rest.historical.candles(**params)
+        except Exception:
+            return None
+        return self._parse_candles(raw)
+
+    @staticmethod
+    def _parse_candles(raw: Any) -> list[tuple[str, float]] | None:
+        d = raw if isinstance(raw, dict) else getattr(raw, "__dict__", None)
+        if not isinstance(d, dict):
+            return None
+        rows = d.get("data")
+        if not isinstance(rows, list):
+            # 錯誤回應是 {"statusCode": …, "message": …}，沒有 data
+            return None
+        out: dict[str, float] = {}
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            day = str(row.get("date") or "")[:10]
+            close = row.get("close")
+            if len(day) != 10 or isinstance(close, bool) or not isinstance(close, (int, float)):
+                continue
+            if math.isfinite(close) and close > 0:
+                out[day] = float(close)
+        return sorted(out.items())
 
     @staticmethod
     def _parse_quote(raw: Any) -> dict[str, Any] | None:

@@ -37,7 +37,7 @@ SESSION_FACTORY: Callable[[], Any] = esun_portal.PortalSession
 RUN: Callable[[Callable[[], Any]], Any] = esun_portal.WORKER.run
 
 TAIPEI = timezone(timedelta(hours=8))
-CARDS_ESTIMATE_NOTE = "玉山只提供「本期是否已繳清」，沒有已繳金額：未繳清時以整期帳單金額計，部分繳款看不出來"
+CARDS_ESTIMATE_NOTE = "未繳清時以整期帳單金額計，已部分繳款時會偏高"
 
 
 class EsunConnector:
@@ -153,7 +153,7 @@ class EsunConnector:
     ) -> dict[str, Any]:
         with self._lock:
             if not esun_portal.available():
-                raise BankUserError("需要安裝 playwright 套件才能連線玉山：python -m pip install playwright", 503, "NO_PLAYWRIGHT")
+                raise BankUserError("玉山網銀的瀏覽器元件未就緒；請確認網路連線後重新啟動 MyWallet", 503, "NO_PLAYWRIGHT")
             if esun_portal.edge_path() is None:
                 raise BankUserError("找不到 Microsoft Edge：玉山新版網銀要用 Edge 在背景登入", 503, "NO_EDGE")
             if not secret_store.available():
@@ -228,7 +228,7 @@ class EsunConnector:
         accounts = esun_logic.deposit_accounts(dep.get("tw") or [], dep.get("fr") or [], salt, now)
         notes: list[str] = []
         if dep.get("frError"):
-            notes.append(f"外幣存款這次查不到（玉山回報 {dep['frError']}），只更新了台幣帳戶；已綁定的外幣帳戶餘額不變")
+            notes.append(f"外幣存款這次查不到（{dep['frError']}），外幣帳戶餘額不變")
         cards: list[dict[str, Any]] | None
         cards_error: str | None = None
         card_tx: dict[str, Any] = {}
@@ -250,6 +250,8 @@ class EsunConnector:
                         "path": (raw.get("unbilled") or {}).get("path"),
                         "error": (raw.get("unbilled") or {}).get("error"),
                         "body": esun_logic.shape((raw.get("unbilled") or {}).get("body")),
+                        # 每個分組的列（只有代號與月份）：查未入帳合計為什麼跟玉山 App 不同時看這份
+                        "groups": esun_logic.unbilled_structure((raw.get("unbilled") or {}).get("body")),
                     },
                     "parsed": {
                         k: (cards[0].get(k) is not None) if cards else None
@@ -261,12 +263,12 @@ class EsunConnector:
                 notes.append(CARDS_ESTIMATE_NOTE)
                 problem = esun_logic.overview_unposted_problem(raw.get("overview"), raw.get("overviewError"))
                 if problem:
-                    notes.append(f"玉山這次沒有給下期未入帳金額（{problem}）；負債頁的下期未入帳改用未入帳明細加總估計")
+                    notes.append(f"下期未入帳為估計值（{problem}）")
             tx = self._transactions(raw, cards)
             if tx is not None:
                 card_tx = tx
             if raw.get("txErrors"):
-                notes.append("刷卡明細這次沒抓完整：" + "、".join(raw["txErrors"]) + "；帳單金額不受影響")
+                notes.append("刷卡明細這次沒抓完整：" + "、".join(raw["txErrors"]))
         except (PortalError, esun_logic.EsunProtocolError) as exc:
             code = getattr(exc, "code", "BROKEN")
             detail = getattr(exc, "detail", "") or ""

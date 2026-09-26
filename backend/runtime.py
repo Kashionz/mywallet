@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections.abc import Callable
 from datetime import date, datetime, timezone
 from typing import Any
@@ -685,6 +686,61 @@ def _with_bank_card(liability: dict[str, Any], meta: dict[str, Any] | None) -> d
     return out
 
 
+# 迷你走勢圖的歷史補抓：每檔每次後端啟動只打一次富邦日 K，失敗的一小時後才再試。
+PRICE_BACKFILL_RETRY_SECONDS = 3600
+_PRICE_BACKFILL_LOCK = threading.Lock()
+_PRICE_BACKFILL_TRIED: dict[str, float] = {}
+
+
+def _backfill_price_history(result: dict[str, Any]) -> threading.Thread | None:
+    """台股持股的迷你走勢圖點數不夠時，在背景向券商補最近幾個交易日的收盤。
+
+    - 永豐優先（`daily_quotes`：一天一次、全市場，湊滿 7 個交易日就停）；永豐沒登入時
+      改用富邦（逐檔日 K，近 3 週）。兩家都沒登入就不補。
+    - 只有台股（兩家都只有台灣市場）。
+    - 在背景執行緒跑：券商查詢要幾秒，不能拖慢 snapshot。補到的點下一輪 snapshot 就畫得出來。
+    - 查詢失敗（回 None）的代碼一小時後才再試；成功但仍不足 7 點的（剛上市、連假）
+      這次後端執行期間不再重抓。
+    """
+    if HUB.sinopac.status().get("logged_in"):
+        source = "sinopac"
+    elif HUB.fubon.status().get("logged_in"):
+        source = "fubon"
+    else:
+        return None
+    symbols = [
+        str(s.get("symbol") or "")
+        for s in result.get("stocks") or []
+        if isinstance(s, dict) and s.get("category", "stock") == "stock"
+    ]
+    todo = price_history.needs_backfill(symbols)
+    now = time.time()
+    with _PRICE_BACKFILL_LOCK:
+        todo = [s for s in todo if now - _PRICE_BACKFILL_TRIED.get(s, float("-inf")) >= PRICE_BACKFILL_RETRY_SECONDS]
+        for symbol in todo:
+            _PRICE_BACKFILL_TRIED[symbol] = now
+    if not todo:
+        return None
+
+    def run() -> None:
+        closes: dict[str, list[tuple[str, float]]] = {}
+        if source == "fubon":
+            for symbol in todo:
+                rows = HUB.fubon.daily_closes(symbol)
+                if rows is not None:
+                    closes[symbol] = rows
+        else:
+            closes = HUB.sinopac.daily_closes(todo) or {}
+        if closes:
+            written = price_history.backfill(closes)
+            label = "富邦" if source == "fubon" else "永豐"
+            print(f"[mywallet] 迷你走勢圖向{label}補了 {len(closes)} 檔的歷史收盤（{written} 點）")
+
+    thread = threading.Thread(target=run, daemon=True, name="price-backfill")
+    thread.start()
+    return thread
+
+
 def snapshot() -> dict[str, Any]:
     data = portfolio.load()
     # 券商行情只有台股；美股與加密貨幣走公開行情（global_quotes），鍵帶市場前綴
@@ -756,6 +812,10 @@ def snapshot() -> dict[str, Any]:
     # compute() 裡：price_history 是本機專屬模組，雲端容器沒有它。雲端那邊靠
     # agent 把這個鍵放進 envelope 原樣搬過去（cloud_agent.ENVELOPE_KEYS）。
     result["sparklines"] = price_history.sparklines(result)
+    try:
+        _backfill_price_history(result)
+    except Exception as exc:  # noqa: BLE001 — 顯示用資料不能拖垮 snapshot
+        print(f"[mywallet] 迷你走勢圖補抓失敗：{exc}")
 
     # 現金帳戶 ↔ 外部來源（永豐交割戶…）的綁定。本機 sidecar，**不在 ENVELOPE_KEYS
     # 裡**所以不上雲；雲端 snapshot 沒有這個鍵，前端據此決定要不要顯示入口。
@@ -780,6 +840,11 @@ def login_fubon() -> tuple[bool, str]:
 
 
 def login_sinopac() -> tuple[bool, str]:
+    # 永豐 SDK 連線逾時（這次執行中、或 App 因此重啟了後端）：自動登入暫停，
+    # 手動登入端點不經過這裡、仍可用；手動登入成功後 client 會解除暫停。
+    status = HUB.sinopac.status()
+    if status.get("retryBlocked"):
+        return False, str(status.get("message") or "永豐自動登入已暫停，請手動登入")
     if not CFG.has_sinopac_credentials:
         return False, "尚未設定永豐 API Key"
     return HUB.sinopac.login(CFG.sinopac_api_key, CFG.sinopac_secret_key, CFG.sinopac_simulation)

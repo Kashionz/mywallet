@@ -4,13 +4,13 @@ uvicorn>=0.32
 requests>=2.32
 # 集保 e 存摺的 AES-CBC（tdcc_client）。guarded import：沒裝只有集保功能停用
 cryptography>=42
-# 玉山新版網銀（esun_portal）：用本機的 Edge 開網銀頁面登入。guarded import：
-# 沒裝只有玉山停用。不必 `playwright install`，用的是系統已有的 Edge（channel="msedge"）
-playwright>=1.47
+# 玉山／國泰網銀：用本機 Edge 開網銀頁面。桌面殼會在缺少時自動安裝。
+# 不必 `playwright install`，用的是系統已有的 Edge（channel="msedge"）
+-r requirements-browser.txt
 
 # 永豐金證券 Shioaji：帳務（庫存同步）＋行情
 # 有 Windows / macOS arm64 wheel（PyPI）
-shioaji>=1.2
+shioaji>=1.7.4,<1.8  # 修正 Solace session 耗盡與斷線後復原
 
 # 富邦新一代 API：僅行情備援（帳務已收斂到永豐）。
 # 不在 PyPI，需自官網下載對應平台的 wheel：

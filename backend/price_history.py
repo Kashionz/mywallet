@@ -231,6 +231,55 @@ def _record_live(live: Live, today: date) -> int:
     return changed
 
 
+def needs_backfill(symbols: Iterable[Any], n: int = DEFAULT_POINTS) -> list[str]:
+    """點數不到 n 的代碼（剛開始用、或 App 幾天沒開）。讀檔失敗回空 —— 不確定就不補。"""
+    today = taipei_today()
+    edge = (today - timedelta(days=KEEP_DAYS)).isoformat()
+    with _lock:
+        store = _load_locked()
+    if store is None:
+        return []
+    out: list[str] = []
+    for raw in symbols:
+        symbol = str(raw or "").strip()
+        if symbol and symbol not in out and sum(1 for k in (store.get(symbol) or {}) if k >= edge) < n:
+            out.append(symbol)
+    return out
+
+
+def backfill(closes: Mapping[str, Iterable[tuple[str, float]]]) -> int:
+    """把券商的日 K 收盤寫進去（`{代碼: [(YYYY-MM-DD, 收盤), …]}`）。回傳寫入的點數。
+
+    - **只寫今天以前的日子。** 今天那一點照舊由即時報價記錄（盤中的 K 棒還不是收盤）。
+    - 過去的日子**以日 K 收盤為準**，蓋掉即時報價記的那一筆 —— App 在收盤前關掉的
+      那天，記到的是盤中價。
+    """
+    today = taipei_today()
+    cutoff = today - timedelta(days=KEEP_DAYS)
+    with _lock:
+        store = _load_locked()
+        if store is None:
+            return 0
+        changed = 0
+        for raw, rows in closes.items():
+            symbol = str(raw or "").strip()
+            if not symbol:
+                continue
+            for day_text, value in rows:
+                day = _parse_day(day_text)
+                price = _price(value)
+                if day is None or price is None or not (cutoff <= day < today):
+                    continue
+                points = store.setdefault(symbol, {})
+                if points.get(day.isoformat()) != price:
+                    points[day.isoformat()] = price
+                    changed += 1
+        pruned = _prune(store, cutoff)
+        if (changed or pruned) and not _save_locked(store):
+            return 0
+    return changed
+
+
 def record(snapshot: Mapping[str, Any]) -> int:
     """把 snapshot 裡的即時價寫進當天那一筆。回傳這次實際變動的代碼數。"""
     now = taipei_now()

@@ -5,7 +5,7 @@ import { ccyAmount, money } from '../../format';
 import {
   dueView,
   liabilityProgress,
-  perPeriodLabel,
+  dueAmountLabel,
   repaymentAccount,
   repaymentAmount,
   shortDate,
@@ -27,7 +27,7 @@ const RECENT = 5;
 
 /**
  * 手機 資金 › 負債：每筆負債一張卡（點開看明細與動作）＋ 還款紀錄（最近 5 筆，
- * 點一列出編輯／刪除）。「登記還款」「新增債務」在 hero 右上的 ⋯。
+ * 點一列出編輯／刪除）。「新增還款」「新增債務」在 hero 右上的 ⋯。
  *
  * 不套 `--up` / `--down`：餘額寫成負數是「欠的錢」，不是「跌」。
  */
@@ -85,7 +85,7 @@ export default function MobileLiabilities(props: LiabilityScreenProps) {
                   {due.label}
                   {due.days !== null && due.days < 0 && due.soon && ` ${-due.days} 天`}
                 </span>
-                <span className="per">每期 {perPeriodLabel(l)}</span>
+                <span className="per">應繳 {dueAmountLabel(l, now)}</span>
                 <span className="cap">{prog.label}</span>
               </span>
             </button>

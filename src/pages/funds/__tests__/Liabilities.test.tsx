@@ -86,17 +86,20 @@ describe('資金 › 負債（桌機）', () => {
     expect(screen.getByText('2.1%')).toBeInTheDocument();
   });
 
-  it('負債表：類型、每期、到期、進度', () => {
+  it('負債表：類型、應繳、到期、進度', () => {
     render(<LiabilitiesPage {...props()} />);
+    expect(screen.getByRole('columnheader', { name: '應繳' })).toBeInTheDocument();
     const c = row('信用卡');
-    expect(c).toHaveTextContent('循環');
+    expect(c.querySelector('.lb-kind')).toHaveTextContent('信用卡');
     expect(c).toHaveTextContent('28,457');
-    expect(c).toHaveTextContent('全額');
+    // 信用卡本期應繳是餘額（不再寫「全額」）；學貸是月付
+    expect(c.querySelector('.per')).toHaveTextContent('28,457');
+    expect(row('學貸').querySelector('.per')).toHaveTextContent('1,500');
     expect(c.querySelector('.due')).toHaveClass('warn');
     expect(c.querySelector('.due')).toHaveTextContent('10/05 · 13 天');
     expect(c).toHaveTextContent('本期未繳');
     const l = row('學貸');
-    expect(l).toHaveTextContent('分期');
+    expect(l.querySelector('.lb-kind')).toHaveTextContent('貸款');
     expect(l.querySelector('.due')).not.toHaveClass('warn');
     expect(l.querySelector('.due')).toHaveTextContent('每月 10 日');
     expect(l).toHaveTextContent('已還 3 期 · 剩 7 期');
@@ -108,10 +111,10 @@ describe('資金 › 負債（桌機）', () => {
     expect(container.querySelectorAll('.up, .down')).toHaveLength(0);
   });
 
-  it('登記還款（在還款紀錄頁）：只有信用卡在提醒 → 帶好信用卡與餘額', () => {
+  it('新增還款（在還款紀錄頁）：只有信用卡在提醒 → 帶好信用卡與餘額', () => {
     const p = props();
     render(<RepaymentsPage {...p} />);
-    fireEvent.click(screen.getByRole('button', { name: '登記還款' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增還款' }));
     expect(p.open).toHaveBeenCalledWith({ kind: 'repayment', preset: { liabilityId: card.id, amount: 28_457 } });
   });
 
@@ -121,11 +124,15 @@ describe('資金 › 負債（桌機）', () => {
     fireEvent.click(row('學貸'));
     expect(row('學貸')).toHaveAttribute('aria-expanded', 'true');
     const detail = within(container.querySelector<HTMLElement>('.lb-detail')!);
+    expect(detail.getByText('年利率')).toBeInTheDocument();
     expect(detail.getByText('1.775%')).toBeInTheDocument();
     expect(detail.getByText('7 期')).toBeInTheDocument();
     expect(detail.getByText('台新銀行')).toBeInTheDocument();
     expect(detail.getByText('就學貸款，共 29 期')).toBeInTheDocument();
-    expect(detail.getByText('09/10 已繳 · 最近還款 09/10')).toBeInTheDocument();
+    // 「下期」只講應繳，不寫到期狀態與最近還款
+    expect(detail.getByText('下期')).toBeInTheDocument();
+    expect(detail.getByText('應繳 1,500')).toBeInTheDocument();
+    expect(detail.queryByText(/最近還款|已繳/)).toBeNull();
     expect(screen.queryByRole('button', { name: '忽略本期' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '記一筆還款' }));
@@ -136,13 +143,47 @@ describe('資金 › 負債（桌機）', () => {
     expect(p.ask).toHaveBeenCalledWith('刪除負債', expect.stringContaining('還款紀錄會保留'), expect.any(Function));
   });
 
+  it('信用卡明細不列年利率、月付、剩餘期數、下期（貸款才有）', () => {
+    const { container } = render(<LiabilitiesPage {...props()} />);
+    fireEvent.click(row('信用卡'));
+    const detail = container.querySelector<HTMLElement>('.lb-detail')!;
+    for (const k of ['年利率', '月付', '剩餘期數', '下期']) expect(within(detail).queryByText(k)).toBeNull();
+    expect(within(detail).getByText('繳款日')).toBeInTheDocument();
+    cleanup();
+
+    // 綁了銀行帳單：只多一列下期未入帳，後面只寫「未入帳金額」
+    const withBank: Snapshot = {
+      ...snap,
+      liabilityLinks: {
+        [card.id]: { source: 'esun' as const, key: 'esun:card:TWD', label: '玉山銀行信用卡', state: 'active' as const, lastSyncedAt: NOW.getTime() / 1000 - 180, lastAppliedAmount: null },
+      },
+      liabilities: snap.liabilities.map((l): Liability =>
+        l.id === card.id
+          ? { ...l, bankCard: { source: 'esun', paymentDueDate: null, unposted: 35_193, unpostedSource: 'unbilled', unpostedAsOf: 1_790_000_000 } }
+          : l,
+      ),
+    };
+    const again = render(<LiabilitiesPage {...props({ snap: withBank })} />);
+    fireEvent.click(row('信用卡'));
+    const d2 = again.container.querySelector<HTMLElement>('.lb-detail')!;
+    expect(within(d2).getByText('下期未入帳')).toBeInTheDocument();
+    // 綁定的來源：「同步自」＋來源名稱與多久前同步
+    expect(within(d2).getByText('同步自')).toBeInTheDocument();
+    expect(within(d2).getByText(/^玉山銀行信用卡 · .+前$/)).toBeInTheDocument();
+    expect(within(d2).getByText('35,193（未入帳金額）')).toBeInTheDocument();
+    expect(within(d2).queryByText('下期')).toBeNull();
+  });
+
   it('忽略本期：送出整筆負債（termMonths 不能掉），只改 dueAckDate', async () => {
     const s = pendingLoan();
     const p = props({ snap: s });
     render(<LiabilitiesPage {...p} />);
     expect(row('學貸').querySelector('.due')).toHaveTextContent('09/10 · 逾期');
     fireEvent.click(row('學貸'));
-    expect(screen.getByText(/09\/10 未繳/)).toBeInTheDocument();
+    // 逾期那一期：下期應繳是後端的建議金額；「09/10 未繳」只留在到期欄，明細不再重複
+    const detail = document.querySelector<HTMLElement>('.lb-detail')!;
+    expect(within(detail).getByText('應繳 1,500')).toBeInTheDocument();
+    expect(detail).not.toHaveTextContent('未繳');
     fireEvent.click(screen.getByRole('button', { name: '忽略本期' }));
     await vi.waitFor(() => expect(p.apply).toHaveBeenCalled());
     expect(api.updateLiability).toHaveBeenCalledWith(
@@ -176,7 +217,7 @@ describe('資金 › 負債（桌機）', () => {
     // 沒拆利息：利息寫「—」，本金就是整筆；有備註的放在備註欄
     expect(cells(1).slice(3, 7)).toEqual(['5,000', '—', '台新銀行', '本期先繳部分']);
     expect(rows[0]?.querySelector('.lb-extras')).toBeNull();
-    expect(container.querySelector('.wb-card-foot')).toHaveTextContent('共5 筆');
+    expect(container.querySelector('.wb-card-foot')).toHaveTextContent('共 5 筆');
     // 9 月：09/10 的 1,500 ＋ 09/05 的 5,000；今年利息 18 ＋ 20 ＋ 22
     expect(screen.getByText('本月已還').previousElementSibling).toHaveTextContent('6,500');
     expect(screen.getByText('今年利息').previousElementSibling).toHaveTextContent('60');
@@ -210,7 +251,7 @@ describe('資金 › 負債（桌機）', () => {
 
   it('唯讀（canEdit=false）：沒有任何寫入的入口', () => {
     render(<LiabilitiesPage {...props({ canEdit: false, snap: pendingLoan() })} />);
-    expect(screen.queryByRole('button', { name: '登記還款' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '新增還款' })).toBeNull();
     expect(screen.queryByRole('button', { name: '新增債務' })).toBeNull();
     expect(screen.queryByRole('button', { name: '更多動作' })).toBeNull();
     expect(screen.queryByRole('button', { name: '刪除還款紀錄' })).toBeNull();
@@ -225,7 +266,7 @@ describe('資金 › 負債（桌機）', () => {
     const linked: Snapshot = {
       ...snap,
       liabilityLinks: {
-        [card.id]: { source: 'esun', key: 'esun:card:TWD', label: '玉山銀行信用卡', state: 'active', lastSyncedAt: null, lastAppliedAmount: null },
+        [card.id]: { source: 'esun' as const, key: 'esun:card:TWD', label: '玉山銀行信用卡', state: 'active' as const, lastSyncedAt: null, lastAppliedAmount: null },
       },
     };
     render(<LiabilitiesPage {...props({ snap: linked, open, canEdit: false })} />);
@@ -242,18 +283,41 @@ describe('資金 › 負債（桌機）', () => {
     const p = props({ snap: { ...snap, liabilities: [] }, repayments: { ...ledger(), data: null } });
     render(<LiabilitiesPage {...p} />);
     expect(screen.getByText(/還沒有負債/)).toBeInTheDocument();
-    // 負債頁的主動作是新增債務（hero 一顆、空狀態一顆，都帶 ＋）；登記還款在還款紀錄頁
+    // 負債頁的主動作是新增債務（hero 一顆、空狀態一顆，都帶 ＋）；新增還款在還款紀錄頁
     const adds = screen.getAllByRole('button', { name: '新增債務' });
     expect(adds).toHaveLength(2);
     for (const b of adds) expect(b.querySelector('svg')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: '登記還款' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '新增還款' })).toBeNull();
     cleanup();
     // 還款紀錄頁：還在讀是「讀取中…」，不是「還沒有還款紀錄」；hero 的數字是「—」
     render(<RepaymentsPage {...p} />);
     expect(screen.getByText('讀取中…')).toBeInTheDocument();
     expect(screen.queryByText(/還沒有還款紀錄/)).toBeNull();
-    expect(screen.getByRole('button', { name: '登記還款' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '新增還款' })).toBeDisabled();
     expect(screen.getByText('本月已還').previousElementSibling).toHaveTextContent('—');
+  });
+
+  it('同步負債：本機有銀行連線時 hero 多一顆，開只處理信用卡的同步視窗；瀏覽器版沒有', () => {
+    const p = props({ snap: { ...snap, cashLinks: {} } });
+    render(<LiabilitiesPage {...p} />);
+    const sync = screen.getByRole('button', { name: '同步負債' });
+    expect(sync.querySelector('svg')).not.toBeNull();
+    fireEvent.click(sync);
+    expect(p.open).toHaveBeenCalledWith({ kind: 'cashSync', target: 'liabilities' });
+    cleanup();
+    // 雲端 snapshot 沒有 cashLinks、或連不到券商：不顯示
+    render(<LiabilitiesPage {...props()} />);
+    expect(screen.queryByRole('button', { name: '同步負債' })).toBeNull();
+    cleanup();
+    render(<LiabilitiesPage {...props({ snap: { ...snap, cashLinks: {} }, canBroker: false })} />);
+    expect(screen.queryByRole('button', { name: '同步負債' })).toBeNull();
+  });
+
+  it('還款紀錄頁：主鈕是帶 ＋ 的「新增還款」，沒有 ⋯', () => {
+    render(<RepaymentsPage {...props()} />);
+    expect(screen.getByRole('button', { name: '新增還款' }).querySelector('svg')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: '更多動作' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '新增債務' })).toBeNull();
   });
 
   it('負債頁底部：今年已還、「看還款紀錄 →」到還款紀錄頁', () => {
@@ -293,13 +357,13 @@ describe('資金 › 負債（桌機）', () => {
 });
 
 describe('資金 › 負債（手機）', () => {
-  it('負債卡：負數餘額、到期、每期、進度；點開有同樣的動作', () => {
+  it('負債卡：負數餘額、到期、應繳、進度；點開有同樣的動作', () => {
     const p = props();
     render(<MobileLiabilities {...p} />);
     const c = screen.getByRole('region', { name: '信用卡' });
     expect(c).toHaveTextContent('−28,457');
     expect(c).toHaveTextContent('10/05 · 13 天');
-    expect(c).toHaveTextContent('每期 全額');
+    expect(c).toHaveTextContent('應繳 28,457');
     expect(c).toHaveTextContent('本期未繳');
     expect(screen.getByRole('region', { name: '學貸' })).toHaveTextContent('已還 3 期 · 剩 7 期');
     fireEvent.click(within(c).getByRole('button', { expanded: false }));
@@ -327,14 +391,22 @@ describe('資金 › 負債（手機）', () => {
     expect(container.querySelector('button.lb-mrow')).toBeNull();
   });
 
-  it('hero ⋯：登記還款（帶信用卡）、新增債務；唯讀沒有', () => {
+  it('hero ⋯：新增還款（帶信用卡）、新增債務；唯讀沒有', () => {
     const p = { ...props(), sub: 'liabilities' } as unknown as ScreenProps;
     const items = fundsMenu(p);
-    expect(items.map((i) => i.label)).toEqual(['登記還款', '新增債務']);
+    expect(items.map((i) => i.label)).toEqual(['新增還款', '新增債務']);
     items[0]!.onSelect();
     expect(p.open).toHaveBeenCalledWith({ kind: 'repayment', preset: { liabilityId: card.id, amount: 28_457 } });
     items[1]!.onSelect();
     expect(p.open).toHaveBeenLastCalledWith({ kind: 'liability', row: null });
     expect(fundsMenu({ ...p, canEdit: false })).toEqual([]);
+  });
+
+  it('hero ⋯：本機有銀行連線時多一項「同步負債」', () => {
+    const p = { ...props({ snap: { ...snap, cashLinks: {} } }), sub: 'liabilities' } as unknown as ScreenProps;
+    const items = fundsMenu(p);
+    expect(items.map((i) => i.label)).toEqual(['新增還款', '同步負債', '新增債務']);
+    items[1]!.onSelect();
+    expect(p.open).toHaveBeenCalledWith({ kind: 'cashSync', target: 'liabilities' });
   });
 });

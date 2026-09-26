@@ -70,6 +70,7 @@ class TdccSession:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
+        self._connect_gate = threading.Lock()
         self._challenge: dict[str, Any] | None = None
 
     # ---------- 狀態檔 ----------
@@ -206,6 +207,16 @@ class TdccSession:
         user_id = user_id.strip().upper()
         if not user_id or not password:
             raise TdccUserError("請輸入身分證字號與集保密碼")
+        # 瀏覽器等待逾時後，原請求仍可能在後端執行。不要把第二次登入排隊，
+        # 否則第一次成功寄出的 OTP 會被後續登入覆蓋，且可能多試一次帳密。
+        if not self._connect_gate.acquire(blocking=False):
+            raise TdccUserError("集保仍在連線中，請稍後查看狀態", 409, "CONNECT_IN_PROGRESS")
+        try:
+            return self._connect_once(user_id, password)
+        finally:
+            self._connect_gate.release()
+
+    def _connect_once(self, user_id: str, password: str) -> dict[str, Any]:
         with self._lock:
             self._require_ready()
             state = self._load_state()
@@ -390,6 +401,10 @@ class TdccSession:
 
     @staticmethod
     def _human(exc: TdccError) -> str:
+        if exc.code == "NETWORK_TIMEOUT":
+            return "集保連線逾時，請確認網路後稍後再試"
+        if exc.code == "NETWORK_ERROR":
+            return "無法連線到集保，請確認網路後稍後再試"
         if exc.is_protocol:
             return f"集保連線失敗（{exc.code}），可能是網路問題或集保改版"
         if exc.code == "LOGIN_ATTEMPTS":

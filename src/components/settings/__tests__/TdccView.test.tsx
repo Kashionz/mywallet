@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TdccView from '../TdccView';
-import { api } from '../../../api';
+import { api, ApiError, TIMEOUT_MESSAGE } from '../../../api';
 import type { TdccStatus } from '../../../types';
 
 const base: TdccStatus = {
@@ -42,6 +42,21 @@ describe('TdccView', () => {
     await waitFor(() => expect(connect).toHaveBeenCalledWith('A123456789', 'secret'));
     expect(connect).toHaveBeenCalledTimes(1);
     expect(onChanged).toHaveBeenCalledWith(awaiting);
+    expect((pw as HTMLInputElement).value).toBe('');
+  });
+
+  it('connect timeout stops loading, explains pending backend work, and clears password', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'tdccConnect').mockRejectedValue(new ApiError(TIMEOUT_MESSAGE));
+    render(<TdccView status={base} onChanged={vi.fn()} />);
+
+    await user.type(screen.getByLabelText('身分證字號'), 'a123456789');
+    const pw = screen.getByLabelText(/集保 e 存摺密碼/);
+    await user.type(pw, 'secret');
+    await user.click(screen.getByRole('button', { name: '連線並寄送驗證碼' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('集保連線等待逾時'));
+    expect(screen.getByRole('button', { name: '連線並寄送驗證碼' })).toBeEnabled();
     expect((pw as HTMLInputElement).value).toBe('');
   });
 

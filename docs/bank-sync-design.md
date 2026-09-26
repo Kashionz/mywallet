@@ -12,7 +12,7 @@
 
 ### 目標
 
-1. 資金 › 帳戶的現金列，可以綁到一個外部來源帳戶，按「更新餘額」把餘額帶進來。
+1. 資金 › 帳戶的現金列，可以綁到一個外部來源帳戶，按「同步帳戶」把餘額帶進來。
 2. 資金 › 負債的信用卡列，可以綁到銀行的信用卡帳單，帶入本期剩餘應繳。
 3. 用集保 e 存摺一次拿到所有券商的庫存股數，對照沒有 API 的券商（國泰、凱基…）手動維護的批次有沒有漏記。
 
@@ -38,7 +38,7 @@
                  ┌─────────────────────── 本機後端（127.0.0.1:8756）────────────────────────┐
                  │                                                                          │
   資金 › 帳戶     │  routers/cashsync.py                                                     │
-  「更新餘額」 ──▶│    GET  /api/cash-sync/{source}/plan     只讀比對                         │
+  「同步帳戶」 ──▶│    GET  /api/cash-sync/{source}/plan     只讀比對                         │
                  │    POST /api/cash-sync/{source}/query    需要密碼的來源：登入一次、抓快照   │
                  │    POST /api/cash-sync/{source}/apply    寫入（現金 + 卡片負債）            │
                  │         │                                                                │
@@ -123,7 +123,7 @@
 
 **來源帳戶的 key** 不含完整帳號：`tdcc:{bankId}:{末四碼}:{幣別}:{hmac4}`、`esun:{末四碼}:{幣別}:{hmac4}`、`ctbc:card:{幣別}`、`esun:card:TWD`、`sinopac:settlement:TWD`。HMAC 用 `source_links.json` 裡的 salt，只是為了區分同末四碼的帳戶；salt 放一般資料檔而不是 DPAPI，重灌後綁定不會跟著失效。
 
-`snapshot()` 多兩個鍵 `cashLinks` / `liabilityLinks`（`rowId → {source, label, state, lastSyncedAt}`），不上雲；前端以 `cashLinks !== undefined` 判斷要不要顯示「更新餘額」入口（雲端 snapshot 沒有它，遠端瀏覽器就看不到入口）。
+`snapshot()` 多兩個鍵 `cashLinks` / `liabilityLinks`（`rowId → {source, label, state, lastSyncedAt}`），不上雲；前端以 `cashLinks !== undefined` 判斷要不要顯示「同步帳戶」入口（雲端 snapshot 沒有它，遠端瀏覽器就看不到入口）。
 
 ---
 
@@ -267,7 +267,7 @@ backend/
   test_tdcc_client.py test_tdcc_logic.py test_tdcc_session.py test_tdcc_reconcile.py
   test_secret_store.py test_bank_routes.py test_esun.py test_cathay.py
 src/
-  components/CashSyncModal.tsx         更新餘額（來源 Chips、憑證表單、現金與卡片兩張表）
+  components/CashSyncModal.tsx         同步帳戶（來源 Chips、憑證表單、現金與卡片兩張表）
   components/TdccReconcileModal.tsx    集保庫存對帳
   components/settings/TdccView.tsx     設定 › 集保 e 存摺（三步）
   pages/pageActions.ts                 canCashSync / tdccReconcileItem

@@ -1,0 +1,2 @@
+# 玉山與國泰的網銀登入共用。直接使用系統 Edge，不需 playwright install。
+playwright>=1.47

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import * as Dialog from 'radix-ui/dialog';
-import { api } from '../../api';
+import { api, TIMEOUT_MESSAGE } from '../../api';
+import { restartLocalBackend } from '../../backendRestart';
 import type { ProviderMode, ProviderName, Snapshot, StatusResponse, TdccStatus } from '../../types';
 import type { SettingsView } from '../../pages/types';
 import { intervalLabel, money } from '../../format';
@@ -111,7 +112,6 @@ function tdccStatusText(t: TdccStatus): string {
 const FOOT_NOTE: Partial<Record<SettingsView, string>> = {
   main: '變更已即時生效',
   updates: '變更已即時生效',
-  tdcc: '密碼不會被記住，只保存本機的登入 token',
 };
 
 /**
@@ -307,7 +307,12 @@ export default function SettingsModal({
       await reload();
       onChanged();
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : '登入失敗' });
+      setMsg({
+        kind: 'err',
+        text: e instanceof Error && e.message === TIMEOUT_MESSAGE
+          ? '券商連線逾時；後端可能仍在嘗試連線。請稍後查看狀態，勿重複登入。'
+          : e instanceof Error ? e.message : '登入失敗',
+      });
     } finally {
       setBusy(false);
     }
@@ -324,6 +329,22 @@ export default function SettingsModal({
       setMsg({ kind: 'info', text: '已登出' });
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '登出失敗' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doRestartBrokerBackend = async () => {
+    if (busy) return;
+    setBusy(true);
+    setMsg({ kind: 'info', text: '正在重啟本機服務…' });
+    try {
+      await restartLocalBackend();
+      await reload();
+      onChanged();
+      setMsg({ kind: 'ok', text: '本機服務已重啟，永豐自動登入暫停到下次開啟 App；現在可以手動登入測試。' });
+    } catch (e) {
+      setMsg({ kind: 'err', text: e instanceof Error ? e.message : '重啟本機服務失敗' });
     } finally {
       setBusy(false);
     }
@@ -351,13 +372,19 @@ export default function SettingsModal({
       {done}
     </>
   );
-  if (view === 'export') {
-    // 匯出面板自己有「複製／下載 JSON」，底下再一顆「完成」是多的；關閉用標題的 ×、返回用 ‹
+  if (view === 'export' || view === 'tdcc') {
+    // 匯出面板自己有「複製／下載 JSON」、集保頁自己有連線按鈕，底下再一顆「完成」是多的；
+    // 關閉用標題的 ×、返回用 ‹
     footer = undefined;
   } else if (view === 'connection') {
     const current = status?.providers[tab];
     footer = (
       <>
+        {tab === 'sinopac' && current?.restartRequired && (
+          <button type="button" className="btn" onClick={() => void doRestartBrokerBackend()} aria-disabled={busy || undefined}>
+            重啟本機服務
+          </button>
+        )}
         {/* 兩顆都用 aria-disabled（不是 disabled）：登入要跑幾秒到十幾秒，真的
             disabled 會讓焦點在 busy 前後被丟掉。停用的樣子由 CSS 負責，點擊由
             doLogin／doLogout 開頭的 guard 擋。 */}

@@ -33,6 +33,11 @@ interface Props {
   maxWidth?: number;
   /** 固定高度（px）。給定時視窗不隨內容伸縮，超出的部分由內容區自己捲動 */
   height?: number;
+  /**
+   * 最大高度（px）。內容少時跟著縮，到這個高度為止，超出的部分由內容區自己捲動。
+   * 仍受「不超出視窗」的上限約束
+   */
+  maxHeight?: number;
   /** 底部操作列，會被固定在視窗底部不隨內容捲動 */
   footer?: ReactNode;
   /**
@@ -77,6 +82,7 @@ export default function Modal({
   description,
   maxWidth,
   height,
+  maxHeight,
   footer,
   tabs,
   onBack,
@@ -155,6 +161,7 @@ export default function Modal({
                       : {
                           width: maxWidth ?? 560,
                           ...(height ? { height } : null),
+                          ...(maxHeight ? { maxHeight: `min(${maxHeight}px, calc(100dvh - 48px))` } : null),
                         }
                   }
                   variants={reduce ? (sheet ? calm.sheetSlide : calm.fadeScale) : sheet ? sheetSlide : fadeScale}

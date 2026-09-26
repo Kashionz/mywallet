@@ -51,6 +51,10 @@ ANALYSIS_INSTRUCTIONS = """你是謹慎的個人資產分析助理。請使用�
 
 若提供目標配置，必須依 `rebalance.basis` 與 `rebalance.basisAmount` 計算。若未提供計算基準，不得自行假設目標配置以總資產為分母，也不得產生應投入或應減少的具體金額。
 
+`rebalance.basis = totalAssets` 表示目標以資產總額（持股加現金、不扣負債）為分母；`basisAmount` 是這個分母的台幣金額。不要把淨資產當成配置基準。
+
+`holdings` 只列市值最大的 20 檔。分析整體持股數量與涵蓋範圍時，以 `holdingsSummary` 為準；不得把這 20 檔當成全部持股。未取得即時報價的持股以成本價估算，相關結論須指出此限制。
+
 若消費紀錄不足12個月、有缺失月份或資料品質不足，不得將已記錄月份直接解讀為長期消費習慣。
 
 「某月支出最高」應表述為「在目前已記錄資料中最高」，除非資料明確顯示12個月紀錄完整。
@@ -256,11 +260,19 @@ def sanitized_portfolio(
     自由文字欄位全部排除；只有使用者要求的消費品項與備註會送入分析。
     """
     totals = snapshot.get("totals") or {}
-    stocks = sorted(
+    all_stocks = sorted(
         (row for row in snapshot.get("stocks") or [] if isinstance(row, dict)),
         key=lambda row: _round(row.get("marketValue")),
         reverse=True,
-    )[:20]
+    )
+    stocks = all_stocks[:20]
+    assets = _round(totals.get("total"))
+    omitted_value = sum(_round(row.get("marketValue")) for row in all_stocks[20:])
+    unpriced_value = sum(
+        _round(row.get("marketValue"))
+        for row in all_stocks
+        if not row.get("hasLivePrice")
+    )
 
     return {
         "currency": "TWD",
@@ -288,6 +300,14 @@ def sanitized_portfolio(
             }
             for row in stocks
         ],
+        "holdingsSummary": {
+            "totalCount": len(all_stocks),
+            "shownCount": len(stocks),
+            "omittedValue": _round(omitted_value),
+            "omittedPctOfAssets": _round(omitted_value / assets * 100) if assets else 0,
+            "unpricedCount": sum(not row.get("hasLivePrice") for row in all_stocks),
+            "unpricedPctOfAssets": _round(unpriced_value / assets * 100) if assets else 0,
+        },
         "cashByCurrency": [
             {
                 "currency": str(row.get("currency") or ""),
@@ -321,7 +341,11 @@ def sanitized_portfolio(
         # 逐檔買賣股數（holdings）不送：指示禁止模型要求買賣特定證券，而且
         # 那份清單帶內部 stockId、不受上面 20 檔的上限約束。類別層級照舊。
         "rebalance": (
-            {k: v for k, v in snapshot["rebalance"].items() if k != "holdings"}
+            {
+                **{k: v for k, v in snapshot["rebalance"].items() if k != "holdings"},
+                **({"basis": "totalAssets", "basisAmount": assets}
+                   if snapshot["rebalance"].get("enabled") else {}),
+            }
             if isinstance(snapshot.get("rebalance"), dict) and snapshot["rebalance"]
             else {"enabled": False}
         ),

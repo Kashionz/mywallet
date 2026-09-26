@@ -207,6 +207,10 @@ describe('CashSyncModal · 玉山（需要密碼的來源）', () => {
     // 第一次使用：身分欄位直接列出來；「請輸入」是提示（status），不是紅字錯誤（alert）
     expect(await screen.findByRole('status')).toHaveTextContent('請重新輸入密碼查詢');
     expect(screen.queryByRole('alert')).toBeNull();
+    // 還沒登入：沒有東西可套用，底部的說明與取消／套用都不出現
+    expect(screen.queryByRole('button', { name: /套用/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: '取消' })).toBeNull();
+    expect(screen.queryByText(/信用卡只更新本期應繳/)).toBeNull();
     await user.type(await screen.findByLabelText('身分證字號'), 'a123456789');
     await user.type(screen.getByLabelText('網銀使用者名稱'), 'user01');
     const pw = screen.getByLabelText(/網銀密碼/);
@@ -216,6 +220,7 @@ describe('CashSyncModal · 玉山（需要密碼的來源）', () => {
     await waitFor(() => expect(query).toHaveBeenCalledWith('esun', { password: 'secret', userId: 'A123456789', account: 'user01', confirm: false }));
     // 查詢成功後密碼欄消失（表單收起）
     await waitFor(() => expect(screen.queryByLabelText(/網銀密碼/)).toBeNull());
+    expect(screen.getByText(/信用卡只更新本期應繳/)).toBeInTheDocument();
     // 卡片列預設勾選；現金列還沒對應
     expect(screen.getByRole('checkbox', { name: '更新 玉山銀行信用卡' })).toBeChecked();
     await user.click(screen.getByRole('button', { name: /套用 1 個項目/ }));
@@ -224,6 +229,56 @@ describe('CashSyncModal · 玉山（需要密碼的來源）', () => {
     expect(body.keys).toEqual([]);
     expect(body.cardKeys).toEqual(['esun:card:TWD']);
     expect(JSON.stringify(body)).not.toContain('secret');
+  });
+
+  it('同步負債：只列有信用卡的銀行、停在綁過卡的那家；只顯示與套用卡片', async () => {
+    const user = userEvent.setup();
+    const planFor = vi.spyOn(api, 'cashSyncPlan').mockResolvedValue(esunPlan);
+    const applied = vi.spyOn(api, 'cashSyncApply').mockResolvedValue({} as Snapshot);
+    render(
+      <CashSyncModal
+        target="liabilities"
+        liabilityLinks={{ 'lia-a': { source: 'esun', key: 'esun:card:TWD', label: '玉山銀行信用卡', state: 'active', lastSyncedAt: null, lastAppliedAmount: null } }}
+        onClose={vi.fn()}
+        onApplied={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('dialog', { name: '同步負債' })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['玉山銀行', '國泰世華']);
+    expect(screen.getByRole('radio', { name: '玉山銀行' })).toBeChecked();
+    await waitFor(() => expect(planFor).toHaveBeenCalledWith('esun'));
+    // 現金那張表不出現，卡片照常
+    expect(await screen.findByRole('checkbox', { name: '更新 玉山銀行信用卡' })).toBeChecked();
+    expect(screen.queryByText(/玉山銀行 薪轉/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /套用 1 個項目/ }));
+    await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
+    expect(applied.mock.calls[0][1].keys).toEqual([]);
+    expect(applied.mock.calls[0][1].cardKeys).toEqual(['esun:card:TWD']);
+  });
+
+  it('切換銀行：查詢回來之前不會閃出固定高度與底部列', async () => {
+    const user = userEvent.setup();
+    let resolveCathay: (p: CashSyncPlan) => void = () => {};
+    vi.spyOn(api, 'cashSyncPlan').mockImplementation((src) =>
+      src === 'cathay' ? new Promise<CashSyncPlan>((r) => (resolveCathay = r)) : Promise.resolve(needQuery),
+    );
+    render(<CashSyncModal target="liabilities" onClose={vi.fn()} onApplied={vi.fn()} />);
+    const dialog = await screen.findByRole('dialog', { name: '同步負債' });
+    const card = () => dialog.closest('[style]') as HTMLElement | null ?? dialog;
+    await screen.findByLabelText(/網銀密碼/);
+    const settled = () => {
+      expect(screen.queryByRole('button', { name: /套用/ })).toBeNull();
+      // 同步負債登入前只剩信用卡那條，不講 → 整塊須知都不畫
+      expect(screen.queryByRole('list', { name: '套用前須知' })).toBeNull();
+      expect(card().style.height).toBe('');
+    };
+    settled();
+    await user.click(screen.getByRole('radio', { name: '國泰世華' }));
+    // 國泰的查詢還在路上
+    settled();
+    resolveCathay({ ...needQuery, source: 'cathay', errorCode: 'CATHAY_NEEDS_QUERY' });
+    await screen.findByLabelText(/網銀密碼/);
+    settled();
   });
 
   it('confirm-required keeps the password and resends with confirm=true', async () => {
@@ -274,6 +329,8 @@ describe('CashSyncModal · 國泰（驗證碼）', () => {
     const channels = await screen.findByRole('group', { name: '驗證碼寄送方式' });
     expect(screen.queryByLabelText(/網銀密碼/)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+    // 驗證到一半也還沒登入：底部操作列不出現
+    expect(screen.queryByRole('button', { name: /套用/ })).toBeNull();
     await user.click(within(channels).getByRole('button', { name: '寄到手機簡訊' }));
     expect(query.mock.calls[1][1]).toEqual({ otpChannel: 'sms' });
 
@@ -293,6 +350,7 @@ describe('CashSyncModal · 國泰（驗證碼）', () => {
     expect(query.mock.calls[3][1]).toEqual({ otp: 'AB-222222', trustDevice: true });
     expect((await screen.findAllByText(/國泰世華 活期儲蓄存款/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole('textbox', { name: '驗證碼' })).toBeNull();
+    expect(screen.getByRole('button', { name: /套用 \d+ 個項目/ })).toBeInTheDocument();
     // 只有第一次送了密碼
     expect(query.mock.calls.filter((c) => 'password' in c[1])).toHaveLength(1);
   });

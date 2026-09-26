@@ -94,6 +94,25 @@ export function RefreshGlyph({ className = 'ico' }: { className?: string }) {
   );
 }
 
+/** 鉛筆：編輯 */
+export function PencilGlyph({ className = 'ico' }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17v3z" />
+      <path d="M13.5 8.5l3 3" />
+    </svg>
+  );
+}
+
 /** 齒輪。齒要跟外圈連在一起 —— 圓圈加八條分離的放射線畫出來是太陽不是齒輪 */
 /** 眼睛：總資產目前看得到 */
 export function EyeGlyph({ className = 'ico' }: { className?: string }) {

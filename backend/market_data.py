@@ -52,6 +52,10 @@ class MarketDataHub:
 
     def _try_relogin(self, name: str) -> bool:
         """視情況重新登入。冷卻期內不重試，避免連續打券商。"""
+        # SDK 原生連線逾時後，不再由行情輪詢反覆啟動登入。
+        # 使用者仍可從設定手動登入；成功後 client 會解除封鎖。
+        if self.client(name).status().get("retryBlocked"):
+            return False
         fn = self._login.get(name)
         if fn is None:
             return False

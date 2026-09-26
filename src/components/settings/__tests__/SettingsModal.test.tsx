@@ -2,13 +2,15 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsModal from '../SettingsModal';
-import { api } from '../../../api';
+import { api, ApiError, TIMEOUT_MESSAGE } from '../../../api';
+import { restartBrokerBackend } from '../../../tauri';
 import { mockViewport } from '../../../test/viewport';
 import type { Connection, Snapshot, StatusResponse } from '../../../types';
 
 vi.mock('../../../tauri', () => ({
   getAutostart: vi.fn().mockResolvedValue(false),
   setAutostart: vi.fn(async (enabled: boolean) => enabled),
+  restartBrokerBackend: vi.fn().mockResolvedValue('new-token'),
 }));
 
 const connection: Connection = {
@@ -343,6 +345,36 @@ describe('設定：鑽入頁', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('金鑰錯誤');
     expect(scrollIntoView).toHaveBeenCalled();
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it('永豐登入逾時時提醒後端可能仍在連線', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'loginSinopac').mockRejectedValue(new ApiError(TIMEOUT_MESSAGE));
+    renderModal({ initialView: 'connection' });
+    await waitFor(() => expect(api.status).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: '登入 / 重新連線' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('後端可能仍在嘗試連線');
+    expect(screen.getByRole('button', { name: '登入 / 重新連線' })).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('永豐 SDK 卡住時能重啟本機後端再測試金鑰', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.status).mockResolvedValue({
+      ...status(),
+      providers: {
+        ...connection.providers,
+        sinopac: { ...connection.providers.sinopac, logged_in: false, restartRequired: true },
+      },
+    });
+    vi.spyOn(api, 'health').mockResolvedValue({ ok: true });
+    renderModal({ initialView: 'connection' });
+
+    const restart = await screen.findByRole('button', { name: '重啟本機服務' });
+    await user.click(restart);
+
+    await waitFor(() => expect(restartBrokerBackend).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('永豐自動登入暫停到下次開啟 App'));
+    expect(api.health).toHaveBeenCalled();
   });
 
   it('深連結：直接開在券商連線；瀏覽器版要開券商連線就退回主畫面', async () => {

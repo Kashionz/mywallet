@@ -107,6 +107,54 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+/// 桌機殼的最小寬度（`styles.css` 的 `.wb-shell { min-width }`，邏輯像素）。
+/// 視窗比它窄時內容區右邊會被切掉、只能橫捲，所以視窗本身就不要縮到比它窄。
+#[cfg(desktop)]
+const SHELL_MIN_WIDTH: f64 = 1320.0;
+
+/// 還原上次的視窗位置與大小，再把寬度撐到至少 `SHELL_MIN_WIDTH`。
+///
+/// window-state 記的是實體像素：在 125% 縮放下存了 1550，還原回來只有 1240 邏輯像素，
+/// 比版面窄。螢幕本身不夠寬時以工作區為上限（這時只能橫捲），不讓視窗超出螢幕。
+#[cfg(desktop)]
+fn fit_main_window(app: &AppHandle) {
+    use tauri::{LogicalSize, PhysicalPosition, PhysicalSize};
+    use tauri_plugin_window_state::{StateFlags, WindowExt};
+
+    let Some(w) = app.get_webview_window("main") else { return };
+    let _ = w.restore_state(StateFlags::all());
+    let Ok(Some(monitor)) = w.current_monitor() else { return };
+    let scale = monitor.scale_factor();
+    let work = monitor.work_area();
+    let work_w = work.size.width as f64 / scale;
+    let work_h = work.size.height as f64 / scale;
+
+    let min_w = SHELL_MIN_WIDTH.min(work_w);
+    let _ = w.set_min_size(Some(LogicalSize::new(min_w, 660.0_f64.min(work_h))));
+
+    if w.is_maximized().unwrap_or(false) {
+        return;
+    }
+    let Ok(size) = w.outer_size() else { return };
+    let cur = size.to_logical::<f64>(scale);
+    if cur.width >= min_w {
+        return;
+    }
+    let _ = w.set_size(LogicalSize::new(min_w, cur.height.min(work_h)));
+
+    // 撐寬之後右邊可能跑出螢幕：往左推回工作區
+    if let (Ok(pos), Ok(new_size)) = (w.outer_position(), w.outer_size()) {
+        let PhysicalSize { width, height } = new_size;
+        let right = work.position.x + work.size.width as i32;
+        let bottom = work.position.y + work.size.height as i32;
+        let x = pos.x.min(right - width as i32).max(work.position.x);
+        let y = pos.y.min(bottom - height as i32).max(work.position.y);
+        if (x, y) != (pos.x, pos.y) {
+            let _ = w.set_position(PhysicalPosition::new(x, y));
+        }
+    }
+}
+
 /// 判斷 port 是否已被佔用（代表後端已在跑，例如開發時手動啟動）
 fn port_in_use(port: u16) -> bool {
     TcpListener::bind(("127.0.0.1", port)).is_err()
@@ -219,6 +267,70 @@ fn scan_common_python_paths() -> Option<String> {
         .into_iter()
         .next()
         .map(|p| p.to_string_lossy().into_owned())
+}
+
+/// 開 App 時在背景檢查銀行網銀元件（Playwright），缺少才安裝；不擋啟動。
+///
+/// 後端在啟動時就 import Playwright（`bank_browser.py`），所以這次裝好的要下次開 App
+/// 才用得到 —— 玉山／國泰缺元件時的錯誤訊息本來就請使用者重新啟動。
+#[cfg(desktop)]
+fn ensure_bank_browser_in_background(app: &AppHandle) {
+    let Some(script) = locate_backend(app) else { return };
+    let requirements = script
+        .parent()
+        .map(|dir| dir.join("requirements-browser.txt"))
+        .unwrap_or_default();
+    std::thread::spawn(move || {
+        let Some(python) = find_python() else { return };
+        match ensure_bank_browser(&python, &requirements) {
+            Ok(true) => println!("[mywallet] 已安裝銀行網銀元件，下次開啟 App 後可連線玉山／國泰"),
+            Ok(false) => {}
+            Err(e) => eprintln!("[mywallet] 瀏覽器元件自動安裝失敗：{e}"),
+        }
+    });
+}
+
+/// 用後端實際使用的 Python 檢查銀行網銀元件；缺少時自動安裝。回傳這次有沒有安裝。
+/// Playwright 使用電腦上已有的 Edge，不需要下載它自帶的瀏覽器。
+fn ensure_bank_browser(python: &str, requirements: &Path) -> Result<bool, String> {
+    let mut probe = Command::new(python);
+    probe
+        .args(["-c", "from playwright.sync_api import sync_playwright"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    no_window(&mut probe);
+    if probe.status().map_err(|e| e.to_string())?.success() {
+        return Ok(false);
+    }
+
+    println!("[mywallet] 正在安裝銀行網銀所需的瀏覽器元件");
+    let mut install = Command::new(python);
+    install.args([
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-input",
+        "-r",
+    ]);
+    install.arg(requirements);
+    no_window(&mut install);
+    let output = install.output().map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+
+    let mut verify = Command::new(python);
+    verify
+        .args(["-c", "from playwright.sync_api import sync_playwright"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    no_window(&mut verify);
+    if verify.status().map_err(|e| e.to_string())?.success() {
+        Ok(true)
+    } else {
+        Err("安裝完成，但 Python 無法載入 Playwright".into())
+    }
 }
 
 #[cfg(windows)]
@@ -350,7 +462,7 @@ fn read_token_file(app: &tauri::AppHandle) -> String {
 }
 
 /// 啟動後端，回傳行程與前端要帶的權杖（沒有權杖時是空字串）。
-fn spawn_backend(app: &tauri::AppHandle) -> (Option<Child>, String) {
+fn spawn_backend(app: &tauri::AppHandle, skip_sinopac_auto_login: bool) -> (Option<Child>, String) {
     if port_in_use(BACKEND_PORT) {
         eprintln!("[mywallet] port {BACKEND_PORT} 已在使用中，沿用現有後端");
         // 沿用上一次的殼寫下的權杖。讀不到（例如是 start-backend 手動起的）
@@ -388,7 +500,14 @@ fn spawn_backend(app: &tauri::AppHandle) -> (Option<Child>, String) {
         .env("PYTHONUNBUFFERED", "1")
         .env("PYTHONIOENCODING", "utf-8")
         // 開發模式讓後端自己監看 .py 變更並重啟，改 Python 不必重建整個 App
-        .env("MYWALLET_RELOAD", if cfg!(debug_assertions) { "1" } else { "0" })
+        .env(
+            "MYWALLET_RELOAD",
+            if cfg!(debug_assertions) { "1" } else { "0" },
+        )
+        .env(
+            "MYWALLET_SKIP_SINOPAC_AUTO_LOGIN",
+            if skip_sinopac_auto_login { "1" } else { "0" },
+        )
         .env(TOKEN_ENV, &token)
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
@@ -428,6 +547,55 @@ fn spawn_backend(app: &tauri::AppHandle) -> (Option<Child>, String) {
             (None, String::new())
         }
     }
+}
+
+/// SDK 原生連線卡住時只能結束持有它的 Python 行程；重啟受 App 管理的後端，
+/// 並跳過這次啟動的永豐自動登入，讓使用者能手動測試新的 API Key。
+///
+/// 要 async：同步的 Tauri 指令在主執行緒上跑，而結束舊行程、等連接埠釋放、啟動新後端
+/// 加起來要好幾秒，整個視窗會凍住。實際工作放 `spawn_blocking`。
+#[cfg(desktop)]
+#[tauri::command]
+async fn restart_broker_backend(app: AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || restart_backend_blocking(&app))
+        .await
+        .map_err(|e| format!("重新啟動後端失敗：{e}"))?
+}
+
+#[cfg(desktop)]
+fn restart_backend_blocking(app: &AppHandle) -> Result<String, String> {
+    let state = app.state::<BackendProcess>();
+    let mut child = state.0.lock().unwrap();
+    let Some(mut old) = child.take() else {
+        return Err("目前的後端不是由 MyWallet 啟動，請手動重新啟動服務".into());
+    };
+    kill_tree(old.id());
+    let _ = old.kill();
+    let _ = old.wait();
+
+    for _ in 0..50 {
+        if !port_in_use(BACKEND_PORT) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    if port_in_use(BACKEND_PORT) {
+        return Err("舊後端仍占用連接埠，請完全結束 MyWallet 後重新啟動".into());
+    }
+
+    let (next, token) = spawn_backend(app, true);
+    let Some(next) = next else {
+        return Err("後端重新啟動失敗，請完全結束 MyWallet 後重新啟動".into());
+    };
+    *child = Some(next);
+    *app.state::<BackendToken>().0.lock().unwrap() = token.clone();
+    Ok(token)
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+async fn restart_broker_backend(_app: AppHandle) -> Result<String, String> {
+    Err("此平台不支援重新啟動本機後端".into())
 }
 
 /// 建立系統匣圖示與選單（僅桌面）
@@ -482,7 +650,13 @@ pub fn run() {
     #[cfg(desktop)]
     {
         builder = builder
-            .plugin(tauri_plugin_window_state::Builder::default().build())
+            // main 的初始還原交給 setup 裡的 fit_main_window（還原之後要再修正寬度）；
+            // 關閉時照樣由外掛存檔
+            .plugin(
+                tauri_plugin_window_state::Builder::default()
+                    .skip_initial_state("main")
+                    .build(),
+            )
             .plugin(tauri_plugin_autostart::init(
                 tauri_plugin_autostart::MacosLauncher::LaunchAgent,
                 None,
@@ -506,7 +680,8 @@ pub fn run() {
             backend_token,
             app_mode,
             autostart_enabled,
-            set_autostart
+            set_autostart,
+            restart_broker_backend
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -514,7 +689,10 @@ pub fn run() {
             // iOS 是雲端客戶端：不 spawn Python、不掛系統匣
             #[cfg(desktop)]
             {
-                let (child, token) = spawn_backend(&handle);
+                fit_main_window(&handle);
+
+                let (child, token) = spawn_backend(&handle, false);
+                ensure_bank_browser_in_background(&handle);
                 *app.state::<BackendToken>().0.lock().unwrap() = token;
                 if let Some(c) = child {
                     let state = app.state::<BackendProcess>();

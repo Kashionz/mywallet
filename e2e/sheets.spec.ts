@@ -146,7 +146,7 @@ const SHEETS: SheetCase[] = [
   { name: '現金帳戶', view: 'funds/accounts', open: (p) => menu(p, '新增帳戶') },
   { name: '換匯／轉帳', view: 'funds/accounts', open: (p) => menu(p, '換匯／轉帳') },
   { name: '負債', view: 'funds/liabilities', open: (p) => menu(p, '新增債務') },
-  { name: '還款', view: 'funds/liabilities', open: (p) => menu(p, '登記還款') },
+  { name: '還款', view: 'funds/liabilities', open: (p) => menu(p, '新增還款') },
   { name: '固定收入', view: 'flow/ledger', open: (p) => menu(p, '新增固定收入') },
   { name: '固定支出', view: 'flow/ledger', open: (p) => menu(p, '新增固定支出') },
   { name: '管理分類', view: 'flow/categories', open: (p) => p.getByRole('button', { name: '管理分類' }).click() },
@@ -1245,7 +1245,7 @@ test.describe('桌機 1440×900 沒有退步', () => {
   test('仍是置中卡片：沒有把手、操作列靠右、欄位 13px', async ({ page }) => {
     await start(page, 'funds/accounts', DESKTOP);
     await menu(page, '新增帳戶');
-    const dlg = page.getByRole('dialog', { name: '新增現金帳戶' });
+    const dlg = page.getByRole('dialog', { name: '新增帳戶' });
     await expect(dlg).not.toHaveClass(/modal--sheet/);
     await expect(dlg.locator('.modal-grip')).toHaveCount(0);
     const box = (await dlg.boundingBox())!;

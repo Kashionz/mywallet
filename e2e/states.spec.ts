@@ -139,7 +139,7 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     await expect(page.locator('.m-acct').first().locator('.amt .c')).toHaveText('−56,500');
   });
 
-  test('手機：很長的帳戶名稱一行截斷；「調整餘額」不會斷成兩行', async ({ page }) => {
+  test('手機：很長的帳戶名稱一行截斷；「編輯帳戶」不會斷成兩行', async ({ page }) => {
     const data = structuredClone(designData);
     data.snapshot.cash[0]!.institution = '台新國際商業銀行 Richart 數位帳戶（薪轉）';
     await start(page, 'funds/accounts', MOBILE, { data });
@@ -147,7 +147,7 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     const short = page.locator('.m-acct .n').nth(1);
     expect((await name.boundingBox())!.height).toBe((await short.boundingBox())!.height);
     expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    // 「調整餘額」不能被長名稱擠成兩行。量的是**文字排了幾行**，不是鈕的高度
+    // 「編輯帳戶」不能被長名稱擠成兩行。量的是**文字排了幾行**，不是鈕的高度
     // —— 階段 5 之後它的點擊區固定 40px（觸控目標），高度不再能代表行數。
     const link = page.locator('.mf .m-card-title .m-link');
     const lines = await link.evaluate((el) => {
@@ -773,7 +773,7 @@ test.describe('開機與後端掛掉', () => {
     });
     armed = true;
     await expect.poll(() => held !== null, { timeout: 10_000 }).toBe(true);
-    await page.getByRole('button', { name: '調整餘額' }).click();
+    await page.getByRole('button', { name: '編輯帳戶' }).click();
     const dlg = page.getByRole('dialog');
     await dlg.getByLabel('餘額').fill('300000');
     await dlg.getByRole('button', { name: '儲存' }).click();
