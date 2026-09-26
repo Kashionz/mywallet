@@ -102,7 +102,7 @@ export default function MobileAccounts(props: Props) {
             </span>
             {canEdit && (
               <button type="button" className="m-link" onClick={() => open({ kind: 'cash', row: selected })}>
-                調整餘額
+                編輯帳戶
               </button>
             )}
           </div>

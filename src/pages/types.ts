@@ -52,8 +52,7 @@ export type SettingsView = 'main' | 'connection' | 'tdcc' | 'updates' | 'cloud' 
 export type Pending =
   /** `back`：從手機個股明細開的編輯，取消時回到那張明細（不是整個關掉） */
   | { kind: 'stock'; row: StockRow | null; back?: Pending }
-  /** `focus: 'name'`：從「編輯名稱與備註」開的，游標直接停在名稱欄 */
-  | { kind: 'cash'; row: CashRow | null; focus?: 'name' }
+  | { kind: 'cash'; row: CashRow | null }
   /**
    * 記一筆（交易／消費兩個分頁，預設交易）。窄軌 ＋、手機 FAB、各頁的記一筆／
    * 新增交易／加碼／賣出都開這個；`preset` 帶進交易分頁。
@@ -74,8 +73,11 @@ export type Pending =
   | { kind: 'settings'; view?: SettingsView }
   | { kind: 'targets' }
   | { kind: 'sync' }
-  /** 從券商／銀行更新現金帳戶餘額（資金 › 帳戶的「更新餘額」）。只有本機後端有 */
-  | { kind: 'cashSync' }
+  /**
+   * 從券商／銀行更新現金帳戶餘額（資金 › 帳戶的「同步帳戶」）。只有本機後端有。
+   * `target: 'liabilities'`：負債頁的「同步負債」—— 只列有信用卡的銀行、只套用卡片
+   */
+  | { kind: 'cashSync'; target?: 'liabilities' }
   /** 集保庫存 vs 本地持股的唯讀對帳（投資 › 持股的 ⋯）。只有本機後端有 */
   | { kind: 'tdccReconcile' }
   /** 手機：點持股列開的個股明細（底部彈出）。桌機是就地展開，不用這個 */

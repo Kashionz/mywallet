@@ -16,25 +16,30 @@ import Badge from './wb/Badge';
 import { Chips, Field, Select, TextInput } from './form';
 
 interface Props {
+  /** 'liabilities'：負債頁的「同步負債」，只處理信用卡 */
+  target?: 'cash' | 'liabilities';
   cashLinks?: Record<string, CashLinkInfo>;
+  liabilityLinks?: Record<string, CashLinkInfo>;
   onClose: () => void;
   onApplied: (snap: Snapshot) => void;
   /** 集保還沒驗證時的「前往設定」 */
   onOpenTdccSettings?: () => void;
 }
 
-const SOURCES: { code: CashSource; label: string; hint: string }[] = [
-  { code: 'sinopac', label: '永豐證券交割戶', hint: '用現有的永豐證券連線，只有台幣交割戶一個帳戶' },
-  { code: 'tdcc', label: '集保 e 存摺', hint: '所有綁成證券交割戶的銀行帳戶，含外幣；要先在設定完成驗證' },
+const SOURCES: { code: CashSource; label: string; hint: string; cards?: boolean }[] = [
+  { code: 'sinopac', label: '永豐證券交割戶', hint: '台幣交割戶' },
+  { code: 'tdcc', label: '集保 e 存摺', hint: '交割戶的銀行帳戶，含外幣；需先在設定完成驗證' },
   {
     code: 'esun',
+    cards: true,
     label: '玉山銀行',
-    hint: '台幣、外幣存款與信用卡本期應繳。每次查詢都要輸入網銀密碼。這條登入方式沒有在正式環境驗證過，失敗請回報',
+    hint: '存款與信用卡，每次需輸入網銀密碼',
   },
   {
     code: 'cathay',
+    cards: true,
     label: '國泰世華',
-    hint: '台幣存款、信用卡本期應繳與已出帳的刷卡明細。每次查詢都要輸入網銀密碼；新電腦第一次要 Email 或簡訊驗證碼',
+    hint: '存款與信用卡，每次需輸入網銀密碼',
   },
 ];
 
@@ -90,8 +95,15 @@ const BADGE: Record<CashSyncItem['action'] | CardSyncItem['action'], { label: st
  * 玉山這種每次都要密碼的來源：先在這裡輸入密碼查一次（後端登入一次、抓回活存與
  * 信用卡快照），比對與套用都用那份快照，不會登入第二次。密碼送出後就從畫面清掉。
  */
-export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdccSettings }: Props) {
-  const [source, setSource] = useState<CashSource>('sinopac');
+export default function CashSyncModal({ target = 'cash', cashLinks, liabilityLinks, onClose, onApplied, onOpenTdccSettings }: Props) {
+  const cardsOnly = target === 'liabilities';
+  const sources = cardsOnly ? SOURCES.filter((s) => s.cards) : SOURCES;
+  // 同步負債：預設停在已經綁過卡片的那一家銀行
+  const [source, setSource] = useState<CashSource>(() =>
+    cardsOnly
+      ? (sources.find((s) => Object.values(liabilityLinks ?? {}).some((l) => l.source === s.code))?.code ?? sources[0]!.code)
+      : 'sinopac',
+  );
   const [plan, setPlan] = useState<CashSyncPlan | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [choices, setChoices] = useState<Record<string, Choice>>({});
@@ -115,7 +127,7 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
 
   const applyPlan = (result: CashSyncPlan, keepMsg: boolean) => {
     setPlan(result);
-    setSelected(new Set(result.recommended ?? []));
+    setSelected(new Set(cardsOnly ? [] : (result.recommended ?? [])));
     setChoices({});
     setCardSelected(new Set(result.cards?.recommended ?? []));
     setCardChoices({});
@@ -142,20 +154,21 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
     setNeedIdentity(false);
     setPassword('');
     if (keepMsg) return;
-    const unbound = (result.counts.unbound ?? 0) + (result.cards?.counts.unbound ?? 0);
-    const updates = result.actionable.length + (result.cards?.actionable.length ?? 0);
+    const unbound = (cardsOnly ? 0 : (result.counts.unbound ?? 0)) + (result.cards?.counts.unbound ?? 0);
+    const updates = (cardsOnly ? 0 : result.actionable.length) + (result.cards?.actionable.length ?? 0);
     setMsg(
       unbound > 0
         ? { kind: 'info', text: `有 ${unbound} 個來源帳戶還沒對應，請先選擇要綁到哪一列` }
         : updates > 0
           ? { kind: 'info', text: `有 ${updates} 個項目的金額與這裡不同` }
-          : { kind: 'ok', text: '餘額與來源一致，沒有需要更新的項目' },
+          : { kind: 'ok', text: cardsOnly ? '信用卡應繳與銀行一致，沒有需要更新的項目' : '餘額與來源一致，沒有需要更新的項目' },
     );
   };
 
   const load = async (src: CashSource, keepMsg = false) => {
     setBusy(true);
-    setPlan(null);
+    // 套用／解除綁定後的重新整理（keepMsg）保留舊的表，不要整個視窗縮一下再撐開
+    if (!keepMsg) setPlan(null);
     if (!keepMsg) setMsg({ kind: 'info', text: '正在查詢餘額…' });
     try {
       applyPlan(await api.cashSyncPlan(src), keepMsg);
@@ -265,10 +278,10 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
       }
       return { keys, binds, creates };
     };
-    const cash = collect(plan?.items ?? [], selected, choices);
+    const cash = collect(cardsOnly ? [] : (plan?.items ?? []), selected, choices);
     const cards = collect(plan?.cards?.items ?? [], cardSelected, cardChoices);
     return { ...cash, cardKeys: cards.keys, cardBinds: cards.binds, cardCreates: cards.creates };
-  }, [plan, selected, choices, cardSelected, cardChoices]);
+  }, [plan, selected, choices, cardSelected, cardChoices, cardsOnly]);
 
   const run = async () => {
     setBusy(true);
@@ -316,12 +329,29 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
   };
 
   const total = payload.keys.length + payload.cardKeys.length;
+  // 銀行還沒登入（要輸入密碼或驗證碼）：沒有東西可套用
+  const loggingIn = needCreds || otpStage !== null;
+  // 查詢還沒回來也算「沒有結果」：切換來源時先清空 plan、把 needCreds 重設掉，
+  // 用 loggingIn 判斷的話會在回應到之前閃一下底部列
+  const hasPlan = plan !== null && !loggingIn;
+  // 套用前須知。信用卡那條要等查到結果才講（登入前還沒有東西可套用）
+  const notes = [
+    !cardsOnly && (
+      <li key="replace">
+        套用會以查到的金額<strong>取代</strong>目前餘額；交割中的帳戶先別勾。
+      </li>
+    ),
+    hasPlan && (cardsOnly || source === 'esun' || source === 'cathay' || (plan?.cards?.items.length ?? 0) > 0) && (
+      <li key="card">信用卡只更新本期應繳，不會自動記一筆還款。</li>
+    ),
+    ...(plan?.ok ? (plan.notes ?? []).map((note) => <li key={note}>{note}</li>) : []),
+  ].filter(Boolean);
   const syncedAt = useMemo(() => {
-    const ts = Object.values(cashLinks ?? {})
+    const ts = Object.values((cardsOnly ? liabilityLinks : cashLinks) ?? {})
       .filter((l) => l.source === source && l.lastSyncedAt)
       .map((l) => l.lastSyncedAt as number);
     return ts.length ? Math.max(...ts) : null;
-  }, [cashLinks, source]);
+  }, [cashLinks, liabilityLinks, cardsOnly, source]);
 
   /**
    * 一列（現金或卡片）的表格列。兩種只差在「對應到哪一列」的候選來源與解除綁定打哪支 API，
@@ -453,30 +483,34 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
 
   return (
     <Modal
-      title="更新現金餘額"
-      description="從券商、集保或銀行查目前的餘額，先比對再套用，只處理勾選的項目。"
+      title={cardsOnly ? '同步負債' : '同步帳戶'}
+      description={cardsOnly ? '查詢信用卡帳單後勾選要套用的項目。' : '查詢後勾選要套用的項目。'}
       maxWidth={640}
-      height={600}
+      // 跟著內容伸縮，最多 600：結果只有一兩列時底下不會空一大塊，帳戶多時在裡面捲動
+      maxHeight={600}
       className="mf-modal"
       onClose={onClose}
       footer={
-        <>
-          <span className="footer-note">{syncedAt ? `上次同步 ${timeAgo(syncedAt)}` : '只會改綁定項目的餘額'}</span>
-          <Dialog.Close asChild>
-            <button type="button" className="btn" disabled={busy}>
-              取消
+        // 還沒登入、還在查時整列拿掉，關閉用標題的 ×
+        !hasPlan ? undefined : (
+          <>
+            {syncedAt && <span className="footer-note">上次同步 {timeAgo(syncedAt)}</span>}
+            <Dialog.Close asChild>
+              <button type="button" className="btn" disabled={busy}>
+                取消
+              </button>
+            </Dialog.Close>
+            <button type="button" className="btn primary" onClick={() => void run()} disabled={busy || total === 0}>
+              {busy ? '處理中…' : `套用 ${total} 個項目`}
             </button>
-          </Dialog.Close>
-          <button type="button" className="btn primary" onClick={() => void run()} disabled={busy || total === 0}>
-            {busy ? '處理中…' : `套用 ${total} 個項目`}
-          </button>
-        </>
+          </>
+        )
       }
     >
       <div className="mf-stack">
-        <Field label="來源" kind="group" hint={SOURCES.find((s) => s.code === source)?.hint}>
+        <Field label="來源" kind="group" hint={cardsOnly ? undefined : sources.find((s) => s.code === source)?.hint}>
           <Chips<CashSource>
-            options={SOURCES.map((s) => ({ value: s.code, label: s.label }))}
+            options={sources.map((s) => ({ value: s.code, label: s.label }))}
             value={source}
             disabled={busy}
             onChange={(v) => {
@@ -521,7 +555,7 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
             )}
             <Field
               label="網銀密碼"
-              hint="不會被記住。後端登入一次、抓回餘額後立刻登出"
+              hint="不會被記住"
               error={credentialProblem(source, password, account.trim()) ?? undefined}
             >
               <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" data-1p-ignore autoFocus />
@@ -569,7 +603,7 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
               <input type="checkbox" className="mf-checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)} />
               <span>
                 把這台電腦加入國泰的信任裝置
-                <small>之後查詢不必再輸入驗證碼。會出現在國泰「信任裝置」清單，名稱是「mywallet 資產配置」，隨時可以到網銀移除</small>
+                <small>之後查詢不必再輸入驗證碼</small>
               </span>
             </label>
             <div className="modal-actions" style={{ padding: 0, border: 0 }}>
@@ -589,7 +623,7 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
           </form>
         )}
 
-        {plan && plan.items.length > 0 &&
+        {!cardsOnly && plan && plan.items.length > 0 &&
           table(
             '來源帳戶',
             plan.items.map((it) =>
@@ -626,19 +660,11 @@ export default function CashSyncModal({ cashLinks, onClose, onApplied, onOpenTdc
           </>
         )}
 
-        <ul className="mf-notes" aria-label="套用前須知">
-          <li>
-            套用會以來源金額<strong>取代</strong>目前餘額；還在交割中（T+2）的帳戶先別勾。
-          </li>
-          <li>來源查不到的帳戶不會被歸零，只能解除綁定。</li>
-          {(source === 'esun' || source === 'cathay' || (plan?.cards?.items.length ?? 0) > 0) && (
-            <li>信用卡只更新本期應繳，不會自動記一筆還款。</li>
-          )}
-          {plan?.ok &&
-            (plan.notes ?? []).map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-        </ul>
+        {notes.length > 0 && (
+          <ul className="mf-notes" aria-label="套用前須知">
+            {notes}
+          </ul>
+        )}
       </div>
     </Modal>
   );

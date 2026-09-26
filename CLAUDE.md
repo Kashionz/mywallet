@@ -300,7 +300,7 @@ interface Repayment {
 - 只動綁定到該來源的列；**沒有刪除路徑**（來源查不到只能解除綁定，不歸零）；cash id 不換（liability／trade／fx／dividend／repayment 都用 cashId 指過來）。
 - 來源給的是**絕對餘額**，四本流水帳是增減量：近 3 天有流水帳連動的列標 `recentLedger`，不進 `recommended`（交割 T+2 可能還沒反映在銀行端）。
 - 雲端 SoT 時走 `POST /api/portfolio/apply`：它對 cash 是整包替換，所以送**完整** cash 陣列、stocks 原樣、一次只 bump 一次 version。寫入前 `only_targets_changed()` 再確認一次。新綁定先寫 `pending`；409／400 回滾，**502／逾時標 `unknown` 不回滾**（雲端可能已寫入，回滾會留下孤兒列，下次再「新增一列」就重複計算），等 pull 看到那列才轉 active。
-- `snapshot()` 的 `cashLinks` 不在 `cloud_agent.ENVELOPE_KEYS`，不上雲；前端以它是否存在決定顯示「更新餘額」入口。
+- `snapshot()` 的 `cashLinks` 不在 `cloud_agent.ENVELOPE_KEYS`，不上雲；前端以它是否存在決定顯示「同步帳戶」入口。
 - 稽核：每次套用寫 `<data>/cash_sync_log.jsonl`（before／after）。雲端模式下 `data/backups` 只涵蓋約 10 分鐘，要還原靠這份。
 
 ### 集保 e 存摺（`tdcc_client.py` / `tdcc_logic.py` / `tdcc.py` / `routers/epassbook.py`）
@@ -339,7 +339,7 @@ interface Repayment {
 - 信用卡：網銀卡片總覽（盡力而為）＋ 信用卡網站 iesc 的帳單摘要 → 一筆跨卡合計的卡片負債。**新版沒有已繳金額**，只有「本期已繳清」旗標：繳清 → 0，否則 → 整期帳單金額（`remainingDueEstimated`，部分繳款看不出來；snapshot `notes` 會講，UI 列在「套用前須知」）。信用卡查不到時 `cards: None` ＋ `cardsError`，存款照常。
 - **刷卡明細（唯讀）**：同一次查詢順便抓近一年明細（`creditLastYear/getFilterResult`，最多 8 頁）與未入帳即時消費（在信用卡網站畫面上點「未入帳 → 即時消費紀錄」，只讀頁面自己的 `realTime/getDetailResult` 回應）。`esun_logic.card_transactions` 解析，查詢成功後 `runtime._save_card_transactions` 存到本機 `<data>/card_transactions.json`（`card_transactions.py`，以卡片 key **整份替換**；沒抓到就保留上次的）。**不上雲、不改任何餘額、不產生消費紀錄**。畫面：負債展開列的「刷卡明細」→ `CardTransactionsModal`（`GET /api/card-sync/transactions/{liabilityId}`）。
 - **匯入到收支**（`POST …/{liabilityId}/import {ids, category}`）：payload 只帶 id 與分類，金額、日期、商店從本機存的明細拿。**只匯入已入帳、金額 > 0 的列**（未入帳入帳後商店名稱會變、id 跟著變，先匯入會重複；退款在收支沒有形狀）。`card_transactions.json` 的 `imported`（txId → expenseId）跨查詢保留，那筆消費被刪掉後才可再匯入；收支已有同日同額的標 `possibleDuplicate`，月份全選不勾它。雲端 SoT 時逐筆 `cloud_write`、最後 pull 一次；中途失敗已寫入的照樣記成已匯入（重試只補剩下的）。消費紀錄不扣現金、不改負債，匯入不動任何餘額。未入帳與已入帳的去重是「同日同額一對一」，不比商店名（即時紀錄用支付通道名稱）。
-- **2026-09 實測，跟上游不同的地方**：信用卡網站帳單摘要的日期是 `YYYYMMDD`（`portal_date` 要認）；網銀卡片總覽 `ccmB1001/getCardOverview` 對這個帳號回 `0999`（先開信用卡網站再叫也一樣），所以官方的下期未入帳拿不到。未入帳改用信用卡網站「未入帳 → **未入帳刷卡明細**」（`creditUnposted/getDetailResult`，點選單、讀頁面自己的回應），它的合計就是玉山 App 的「下期未入帳」（注意：9 月分組實測是同一份列串接兩遍 —— 分組裡每一種列都出現偶數次就每種留一半，有奇數次的原樣保留；不同分組間一模一樣的列只算一次；分期款的日期是原始消費月）；拿不到才退回「即時消費紀錄」—— 那是**刷卡授權**（授權日、支付通道名稱、含 NT$1 驗證），要用「同金額、入帳日在授權日後 10 天內、一對一」跟明細配對掉，仍會多算。未入帳明細的退款是負數、沒有 `positiveTrans` 旗標，不能取絕對值。銀行回報的本期截止日／結帳日／下期未入帳存在 `source_links.json` 的負債綁定上（`note_card_meta`），snapshot 掛成 `bankDueDate`（待繳推算的水位線）與 `bankCard`（畫面）。欄位解析不到時看 `esun_state.json` 的 `diag`（只有鍵名與格式，沒有值）。
+- **2026-09 實測，跟上游不同的地方**：信用卡網站帳單摘要的日期是 `YYYYMMDD`（`portal_date` 要認）；網銀卡片總覽 `ccmB1001/getCardOverview` 對這個帳號回 `0999`（先開信用卡網站再叫也一樣），所以官方的下期未入帳拿不到。未入帳改用信用卡網站「未入帳 → **未入帳刷卡明細**」（`creditUnposted/getDetailResult`，點選單、讀頁面自己的回應），它的合計就是玉山 App 的「下期未入帳」（注意：9 月分組實測是同一份列串接兩遍 —— 分組裡每一種列都出現偶數次就每種留一半，有奇數次的原樣保留；不同分組間一模一樣的列只算一次；分期款的日期是原始消費月）。**近一年明細也會列還沒入帳的消費**（`statusName` 未入帳），跟未入帳刷卡明細是同一批 —— 拿得到未入帳刷卡明細時，近一年明細的未入帳列不列，否則每筆算兩次（2026-09 踩過：47,309 vs App 的 35,193）；分組結構不確定時看 `esun_state.json` 的 `diag.unbilled.groups`（只有列代號與月份）；拿不到才退回「即時消費紀錄」—— 那是**刷卡授權**（授權日、支付通道名稱、含 NT$1 驗證），要用「同金額、入帳日在授權日後 10 天內、一對一」跟明細配對掉，仍會多算。未入帳明細的退款是負數、沒有 `positiveTrans` 旗標，不能取絕對值。銀行回報的本期截止日／結帳日／下期未入帳存在 `source_links.json` 的負債綁定上（`note_card_meta`），snapshot 掛成 `bankDueDate`（待繳推算的水位線）與 `bankCard`（畫面）。欄位解析不到時看 `esun_state.json` 的 `diag`（只有鍵名與格式，沒有值）。
 - 前端錯誤碼**只看後綴**（`*_NEEDS_QUERY`／`*_NEEDS_IDENTITY`／`*_CONFIRM_REQUIRED`／`*_VERIFICATION`），不看是哪家；後端 `bank_common.needs_user()` 同一套規則，之後接新銀行不必再改 `CashSyncModal`。
 
 ### 國泰世華（`cathay_portal.py` / `cathay_logic.py` / `cathay.py`）

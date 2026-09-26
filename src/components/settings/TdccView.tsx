@@ -26,8 +26,8 @@ const STATUS_TEXT: Record<TdccStatus['status'], string> = {
  * 驗證碼 → 必要時簡訊驗證碼。之後只靠存在本機的登入 token，**密碼不會被記住**；
  * token 失效就回到這裡重新輸入。
  *
- * 首次連線前把三件事講清楚：這是逆向的私有 App 介面、會以一台虛擬 Android 裝置的身分
- * 登入（手機上的集保 App 可能因此要求重新驗證）、以及它只讀不寫。
+ * 首次連線前只講使用者需要知道的：只讀不寫、要收 Email 驗證碼、手機上的集保 App
+ * 之後可能要求重新驗證（因為會以另一台裝置的身分登入）。
  */
 export default function TdccView({ status, onChanged }: Props) {
   const [userId, setUserId] = useState('');
@@ -71,7 +71,7 @@ export default function TdccView({ status, onChanged }: Props) {
     // 不管成功失敗，密碼欄一律清掉 —— 它不該留在畫面上
     setPassword('');
     if (next?.awaitingOtp) setMsg({ kind: 'info', text: '驗證碼已寄到你在集保登記的電子信箱，請在 5 分鐘內輸入。' });
-    else if (next?.status === 'healthy') setMsg({ kind: 'ok', text: '已連線。到 資金 › 帳戶 按「更新餘額」即可把交割戶餘額帶進來。' });
+    else if (next?.status === 'healthy') setMsg({ kind: 'ok', text: '已連線。到 資金 › 帳戶 按「同步帳戶」即可把交割戶餘額帶進來。' });
   };
 
   const submitOtp = async (e: FormEvent) => {
@@ -156,14 +156,13 @@ export default function TdccView({ status, onChanged }: Props) {
       ) : status.hasSession ? (
         <div className="st-conn-panel">
           <p className="st-note">
-            已用這台電腦的裝置身分登入集保。之後查餘額只用存在本機的登入 token，<strong>不會記住你的密碼</strong>；
-            token 失效時會請你回到這裡重新輸入。
+            已連線，密碼不會被記住。連線失效時會請你重新登入。
           </p>
           <div className="modal-actions" style={{ padding: 0, border: 0 }}>
             <button
               type="button"
               className="btn danger"
-              onClick={() => void run('中斷', () => api.tdccDisconnect(true), '已中斷並忘記這台裝置；下次連線會再收一次驗證碼')}
+              onClick={() => void run('中斷', () => api.tdccDisconnect(true), '已中斷，下次連線需要重新驗證')}
               aria-disabled={busy || undefined}
             >
               中斷並忘記這台裝置
@@ -172,7 +171,7 @@ export default function TdccView({ status, onChanged }: Props) {
             <button
               type="button"
               className="btn"
-              onClick={() => void run('中斷', () => api.tdccDisconnect(false), '已登出集保；裝置身分保留，下次連線通常不用再驗證')}
+              onClick={() => void run('中斷', () => api.tdccDisconnect(false), '已登出，下次連線通常不用再驗證')}
               aria-disabled={busy || undefined}
             >
               登出
@@ -182,9 +181,7 @@ export default function TdccView({ status, onChanged }: Props) {
       ) : (
         <form className="st-conn-panel" onSubmit={(e) => void connect(e)} noValidate aria-label="集保登入">
           <div className="notice info st-notice">
-            這會用集保 e 存摺 App 的<strong>非公開介面</strong>登入，並以一台虛擬 Android 裝置的身分出現在你的集保帳號裡；
-            手機上的集保 App 之後可能要求重新驗證。只讀取餘額與庫存，沒有任何轉帳或交易功能。
-            首次連線要收 Email 驗證碼，部分帳號還會再收一次簡訊。
+            只讀取餘額與庫存。首次連線需要 Email 驗證碼，手機上的集保 App 之後可能要重新驗證。
           </div>
           <div className="st-grid-2">
             <Field label="身分證字號">

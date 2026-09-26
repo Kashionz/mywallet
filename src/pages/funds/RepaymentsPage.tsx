@@ -2,7 +2,6 @@ import { useId } from 'react';
 import AnimatedNumber from '../../components/AnimatedNumber';
 import IconButton from '../../components/IconButton';
 import LedgerNotices from '../../components/wb/LedgerNotices';
-import MoreMenu from '../../components/wb/MoreMenu';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import WbHero from '../../components/wb/WbHero';
 import { ccyAmount, money } from '../../format';
@@ -17,7 +16,8 @@ import {
   shortDate,
   sortRepayments,
 } from '../../selectors/liabilities';
-import { liabilitiesMenu, removeRepayment, type LiabilityScreenProps } from './LiabilitiesParts';
+import { removeRepayment, type LiabilityScreenProps } from './LiabilitiesParts';
+import { PlusGlyph } from '../../navIcons';
 
 /**
  * 資金 › 還款紀錄（桌機）。原本是負債頁那張卡的下半，跟負債表各分一半高度，
@@ -56,7 +56,6 @@ export default function RepaymentsPage(props: LiabilityScreenProps) {
         ]}
         actions={
           <>
-            <MoreMenu items={liabilitiesMenu(props, now, { withPay: false })} />
             {canEdit && (
               <button
                 type="button"
@@ -65,7 +64,8 @@ export default function RepaymentsPage(props: LiabilityScreenProps) {
                 title={liabilities.length === 0 ? '先新增一筆負債' : undefined}
                 onClick={() => open({ kind: 'repayment', preset: payPreset(liabilities, now) })}
               >
-                登記還款
+                <PlusGlyph strokeWidth={2.1} />
+                <span>新增還款</span>
               </button>
             )}
           </>
@@ -99,7 +99,7 @@ export default function RepaymentsPage(props: LiabilityScreenProps) {
             {reps?.length === 0 && (
               <EmptyRow cols={cols}>
                 還沒有還款紀錄。
-                {canEdit && liabilities.length > 0 && '按右上「登記還款」記一筆，會扣現金並減負債餘額。'}
+                {canEdit && liabilities.length > 0 && '按右上「新增還款」記一筆，會扣現金並減負債餘額。'}
               </EmptyRow>
             )}
             {reps?.map((r) => (

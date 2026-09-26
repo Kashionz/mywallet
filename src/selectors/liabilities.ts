@@ -8,10 +8,10 @@
  * `upcoming.liabilityDue()`，總覽側欄說 13 天後到期、這頁就不會說 14 天。
  */
 
-import { ccyAmount, money, ratioPct } from '../format';
+import { ccyAmount, ratioPct } from '../format';
 import type { Liability, LiabilityKind, Repayment, Snapshot } from '../types';
 import { toTwd, type Rates } from './cashflow';
-import { isoDate, isoYear, mmdd, shiftMonth, shortDate } from './dates';
+import { isoDate, isoYear, mmdd, shiftMonth } from './dates';
 import { liabilityNextDue, periodDueDate } from './recurring';
 import { UPCOMING_WARN_DAYS, liabilityDue } from './upcoming';
 
@@ -21,33 +21,32 @@ import { UPCOMING_WARN_DAYS, liabilityDue } from './upcoming';
  * 負債明細的「下期未入帳」。沒有數字（沒綁銀行、銀行沒給、也沒有明細）回 null ——
  * 不寫「0」，那會讓人以為這期真的沒刷卡。
  */
-export function bankUnpostedLabel(l: Pick<Liability, 'bankCard' | 'currency'>, now: Date): string | null {
+export function bankUnpostedLabel(l: Pick<Liability, 'bankCard' | 'currency'>): string | null {
   const bc = l.bankCard;
   if (!bc || bc.unposted == null) return null;
-  const amount = ccyAmount(bc.unposted, l.currency);
-  const at = bc.unpostedAsOf ? new Date(bc.unpostedAsOf * 1000) : null;
-  // 用日曆日比，不用「24 小時內」：昨晚 19:23 查的，隔天中午不能說是「今天」
-  const when = at ? (isoDate(at) === isoDate(now) ? '今天查詢' : `${isoDate(at)} 查詢`) : '';
-  const how =
-    bc.unpostedSource === 'transactions' ? '依刷卡授權紀錄推算，估計' : bc.unpostedSource === 'unbilled' ? '銀行的未入帳明細' : '銀行數字';
-  return `${amount}（${[how, when].filter(Boolean).join('，')}）`;
+  // 用刷卡授權紀錄推算的會多算（NT$1 驗證、配不上的授權），要看得出是估計
+  const what = bc.unpostedSource === 'transactions' ? '估計未入帳金額' : '未入帳金額';
+  return `${ccyAmount(bc.unposted, l.currency)}（${what}）`;
 }
 
 /* ---------- 類型 ---------- */
 
-/** 設計稿的叫法：信用卡是「循環」、貸款是「分期」 */
-export const KIND_LABEL: Readonly<Record<LiabilityKind, string>> = { card: '循環', loan: '分期' };
+/** 跟新增負債時選的類型同一個叫法（設計稿原本寫「循環」「分期」，看不出是什麼債） */
+export const KIND_LABEL: Readonly<Record<LiabilityKind, string>> = { card: '信用卡', loan: '貸款' };
 
 /**
- * 類型徽章的色調。照設計稿：循環用琥珀（`--warn`，循環利率要留意）、分期用中性灰。
+ * 類型徽章的色調。照設計稿：信用卡用琥珀（`--warn`，循環利率要留意）、貸款用中性灰。
  * 兩個都不是漲跌色。
  */
 export const kindTone = (kind: LiabilityKind): 'warn' | 'neutral' => (kind === 'card' ? 'warn' : 'neutral');
 
-/** 「每期」欄：有月付寫月付；信用卡沒填月付 = 每期繳全額；貸款沒填 = 不知道 */
-export function perPeriodLabel(l: Pick<Liability, 'kind' | 'monthlyPayment'>): string {
-  if (l.monthlyPayment > 0) return money(l.monthlyPayment);
-  return l.kind === 'card' ? '全額' : '—';
+/**
+ * 「應繳」欄：下一筆要繳多少（本期沒繳 = 後端的建議金額；信用卡 = 餘額；
+ * 貸款 = 月付）。跟總覽「即將發生」同一個數字（`liabilityDue`）。算不出來 → 「—」
+ */
+export function dueAmountLabel(l: Liability, now: Date): string {
+  const amount = liabilityDue(l, now)?.amount;
+  return amount != null ? ccyAmount(amount, l.currency, { code: false }) : '—';
 }
 
 /* ---------- 到期 ---------- */
@@ -212,25 +211,14 @@ export function liabilityProgress(l: Liability, repayments: readonly Repayment[]
 /** 同一年只寫月日，跨年寫出年份（住在 dates.ts，股息與即將發生也用它） */
 export { shortDate } from './dates';
 
-/** 展開區的「本期」：後端 `due_status` 講的是哪一期、繳了沒 */
-export function dueStatusText(l: Liability, now: Date): string {
-  const d = l.due;
-  if (!d?.tracked || !d.dueDate) return '不追蹤到期';
-  const parts: string[] = [];
-  const when = shortDate(d.dueDate, now);
-  if (d.pending) {
-    parts.push(`${when} 未繳`);
-    if ((d.overduePeriods ?? 0) > 0) parts.push(`已過 ${d.overduePeriods} 期`);
-    if ((d.suggested ?? 0) > 0) parts.push(`應繳 ${ccyAmount(d.suggested, l.currency)}`);
-  } else {
-    // 後端的「已繳」有兩種來源：上一期繳款日之後有還款，或按過「忽略本期」
-    const prev = periodDueDate(shiftMonth(d.dueDate.slice(0, 7), -1), Math.trunc(l.dueDay || 1));
-    const repaid = Boolean(d.lastRepaidDate) && d.lastRepaidDate! > prev;
-    const acked = !repaid && Boolean(l.dueAckDate) && l.dueAckDate >= d.dueDate;
-    parts.push(acked ? `${when} 已忽略提醒` : `${when} 已繳`);
-  }
-  if (d.lastRepaidDate) parts.push(`最近還款 ${shortDate(d.lastRepaidDate, now)}`);
-  return parts.join(' · ');
+/**
+ * 展開區的「下期」：只講要繳多少。哪天到期、有沒有逾期在「到期」欄，
+ * 最近一筆還款在還款紀錄 —— 這裡不再重複。
+ */
+export function nextDueText(l: Liability, now: Date): string {
+  if (!l.due?.tracked && !(l.dueDay > 0)) return '不追蹤到期';
+  const amount = liabilityDue(l, now)?.amount;
+  return amount != null ? `應繳 ${ccyAmount(amount, l.currency)}` : '—';
 }
 
 /**

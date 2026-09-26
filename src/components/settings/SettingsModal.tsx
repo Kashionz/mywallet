@@ -111,7 +111,6 @@ function tdccStatusText(t: TdccStatus): string {
 const FOOT_NOTE: Partial<Record<SettingsView, string>> = {
   main: '變更已即時生效',
   updates: '變更已即時生效',
-  tdcc: '密碼不會被記住，只保存本機的登入 token',
 };
 
 /**
@@ -351,8 +350,9 @@ export default function SettingsModal({
       {done}
     </>
   );
-  if (view === 'export') {
-    // 匯出面板自己有「複製／下載 JSON」，底下再一顆「完成」是多的；關閉用標題的 ×、返回用 ‹
+  if (view === 'export' || view === 'tdcc') {
+    // 匯出面板自己有「複製／下載 JSON」、集保頁自己有連線按鈕，底下再一顆「完成」是多的；
+    // 關閉用標題的 ×、返回用 ‹
     footer = undefined;
   } else if (view === 'connection') {
     const current = status?.providers[tab];

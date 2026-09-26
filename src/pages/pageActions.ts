@@ -75,7 +75,7 @@ export function deleteAccount(ctx: Ctx, account: CashRow): void {
 }
 
 /**
- * 「更新餘額」（從券商／銀行抓現金餘額）能不能用：來源憑證只在本機，所以跟券商
+ * 「同步帳戶」（從券商／銀行抓現金餘額）能不能用：來源憑證只在本機，所以跟券商
  * 同步一樣看 canBroker；雲端 snapshot 沒有 `cashLinks`，遠端也沒有指令佇列的
  * 對應 kind，所以瀏覽器版整個不顯示。
  */
@@ -83,15 +83,16 @@ export function canCashSync(ctx: Pick<Ctx, 'snap' | 'canBroker' | 'canEdit'>): b
   return ctx.canBroker && ctx.canEdit && ctx.snap?.cashLinks !== undefined;
 }
 
-export function accountsMenu(ctx: Ctx, account: CashRow | null): MoreItem[] {
+/**
+ * 帳戶的「⋯」。編輯帳戶在外面（桌機 hero 的鈕、手機明細卡的連結），不重複放。
+ * 「同步帳戶」桌機是 hero 的鈕；手機沒有，所以 `withSync` 時放進選單。
+ */
+export function accountsMenu(ctx: Ctx, account: CashRow | null, opts: { withSync?: boolean } = {}): MoreItem[] {
   if (!ctx.canEdit) return [];
   return [
     { key: 'add', label: '新增帳戶', onSelect: () => ctx.open({ kind: 'cash', row: null }) },
-    ...(account
-      ? [{ key: 'rename', label: '編輯名稱與備註', onSelect: () => ctx.open({ kind: 'cash', row: account, focus: 'name' }) }]
-      : []),
-    ...(canCashSync(ctx)
-      ? [{ key: 'cashSync', label: '從券商／集保更新餘額', onSelect: () => ctx.open({ kind: 'cashSync' }) }]
+    ...(opts.withSync && canCashSync(ctx)
+      ? [{ key: 'cashSync', label: '同步帳戶', onSelect: () => ctx.open({ kind: 'cashSync' }) }]
       : []),
     { key: 'fx', label: '換匯／轉帳', onSelect: () => ctx.open({ kind: 'fx' }) },
     ...(account

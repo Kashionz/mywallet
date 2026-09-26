@@ -301,7 +301,7 @@ for (const size of ['desktop', 'mobile'] as const) {
     test('現金帳戶：⋯ 新增帳戶 → POST /api/cash', async ({ page }) => {
       await start(page, 'funds/accounts', size);
       await menu(page, '新增帳戶');
-      const dlg = page.getByRole('dialog', { name: '新增現金帳戶' });
+      const dlg = page.getByRole('dialog', { name: '新增帳戶' });
       await expectShell(page, dlg, size, 440);
       await expect(dlg.getByLabel('帳戶名稱')).toBeFocused();
       await expectNamedControls(dlg);
@@ -467,11 +467,11 @@ for (const size of ['desktop', 'mobile'] as const) {
       });
     });
 
-    test('還款：登記還款帶好信用卡 → 換扣款帳戶 → POST /api/repayments', async ({ page }) => {
-      // 桌機的登記還款在還款紀錄頁；手機在負債頁的 ⋯
+    test('還款：新增還款帶好信用卡 → 換扣款帳戶 → POST /api/repayments', async ({ page }) => {
+      // 桌機的新增還款在還款紀錄頁；手機在負債頁的 ⋯
       await start(page, mobile ? 'funds/liabilities' : 'funds/repayments', size);
-      if (mobile) await menu(page, '登記還款');
-      else await page.getByRole('button', { name: '登記還款' }).click();
+      if (mobile) await menu(page, '新增還款');
+      else await page.getByRole('button', { name: '新增還款' }).click();
       const dlg = page.getByRole('dialog', { name: '記一筆還款' });
       await expectShell(page, dlg, size, 560);
       await expect(chip(dlg, '負債', '信用卡')).toHaveAttribute('aria-checked', 'true');
@@ -724,9 +724,9 @@ for (const size of ['desktop', 'mobile'] as const) {
       await start(page, mobile ? 'funds/liabilities' : 'funds/repayments', size);
       const opener = mobile
         ? page.getByRole('button', { name: '更多動作' }).first()
-        : page.getByRole('button', { name: '登記還款' });
+        : page.getByRole('button', { name: '新增還款' });
       await opener.click();
-      if (mobile) await page.getByRole('menuitem', { name: '登記還款' }).click();
+      if (mobile) await page.getByRole('menuitem', { name: '新增還款' }).click();
       const dlg = page.getByRole('dialog', { name: '記一筆還款' });
       await expect(dlg).toBeVisible();
 
@@ -738,7 +738,7 @@ for (const size of ['desktop', 'mobile'] as const) {
       await expect(dlg).toHaveCount(0);
 
       await opener.click();
-      if (mobile) await page.getByRole('menuitem', { name: '登記還款' }).click();
+      if (mobile) await page.getByRole('menuitem', { name: '新增還款' }).click();
       await expect(dlg).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(dlg).toHaveCount(0);
@@ -750,9 +750,9 @@ for (const size of ['desktop', 'mobile'] as const) {
       await start(page, mobile ? 'funds/liabilities' : 'funds/repayments', size);
       const opener = mobile
         ? page.getByRole('button', { name: '更多動作' }).first()
-        : page.getByRole('button', { name: '登記還款' });
+        : page.getByRole('button', { name: '新增還款' });
       await opener.click();
-      if (mobile) await page.getByRole('menuitem', { name: '登記還款' }).click();
+      if (mobile) await page.getByRole('menuitem', { name: '新增還款' }).click();
       const dlg = page.getByRole('dialog', { name: '記一筆還款' });
       const described = await dlg.evaluate((el) => {
         const id = el.getAttribute('aria-describedby');
@@ -801,7 +801,7 @@ test.describe('階段 4 檢討修掉的坑', () => {
     await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/repayments'));
     await page.goto('/', { waitUntil: 'networkidle' });
 
-    await page.getByRole('button', { name: '登記還款' }).click();
+    await page.getByRole('button', { name: '新增還款' }).click();
     const dlg = page.getByRole('dialog', { name: '記一筆還款' });
     await chip(dlg, '負債', '學貸').click();
     await expect(dlg.locator('.fm-summary')).toContainText('試算失敗');
@@ -826,7 +826,7 @@ test.describe('階段 4 檢討修掉的坑', () => {
     await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/repayments'));
     await page.goto('/', { waitUntil: 'networkidle' });
 
-    await page.getByRole('button', { name: '登記還款' }).click();
+    await page.getByRole('button', { name: '新增還款' }).click();
     const dlg = page.getByRole('dialog', { name: '記一筆還款' });
     await chip(dlg, '負債', '學貸').click();
     await expect(dlg.locator('.fm-summary')).toContainText('扣款後帳戶餘額');

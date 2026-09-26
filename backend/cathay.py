@@ -47,8 +47,8 @@ def _run(fn: Callable[[], Any]) -> Any:
 
 RUN: Callable[[Callable[[], Any]], Any] = _run
 
-UNPOSTED_NOTE = "國泰只提供已出帳的刷卡明細，還沒出帳的消費要等下一期帳單才看得到"
-ESTIMATE_NOTE = "信用卡總覽讀不到本期應繳，改用最新一期帳單金額估計；已繳一部分的話會偏高"
+UNPOSTED_NOTE = "國泰只提供已出帳的刷卡明細"
+ESTIMATE_NOTE = "本期應繳為估計值，已部分繳款時會偏高"
 
 
 class CathayConnector:
@@ -290,7 +290,7 @@ class CathayConnector:
                     card_tx = {cards[0]["key"]: {"items": items, "partial": partial}}
                     notes.append(UNPOSTED_NOTE)
                     if partial:
-                        notes.append(f"有 {raw['detailErrors']} 期帳單的明細這次沒抓到；帳單金額不受影響")
+                        notes.append(f"有 {raw['detailErrors']} 期帳單的明細這次沒抓到")
         except (PortalError, cathay_logic.CathayProtocolError) as exc:
             code = getattr(exc, "code", "BROKEN")
             detail = getattr(exc, "detail", "") or str(exc)

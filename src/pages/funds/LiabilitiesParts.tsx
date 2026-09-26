@@ -6,7 +6,7 @@ import {
   KIND_LABEL,
   ackPayload,
   bankUnpostedLabel,
-  dueStatusText,
+  nextDueText,
   kindTone,
   payPreset,
   presetFor,
@@ -14,6 +14,7 @@ import {
   repaymentInterest,
 } from '../../selectors/liabilities';
 import type { Liability, LiabilityKind, Repayment, RepaymentsResponse } from '../../types';
+import { canCashSync } from '../pageActions';
 import type { PageProps } from '../types';
 
 /**
@@ -33,7 +34,7 @@ export interface LiabilityScreenProps extends PageProps {
 
 type Ctx = Pick<
   LiabilityScreenProps,
-  'snap' | 'canEdit' | 'open' | 'ask' | 'apply' | 'handleConflict' | 'repayments' | 'reloadSnapshot' | 'onError' | 'notify'
+  'snap' | 'canEdit' | 'canBroker' | 'open' | 'ask' | 'apply' | 'handleConflict' | 'repayments' | 'reloadSnapshot' | 'onError' | 'notify'
 >;
 
 /* ---------- 動作 ---------- */
@@ -91,13 +92,13 @@ export function removeRepayment(ctx: Ctx, r: Repayment): void {
 }
 
 /**
- * hero「⋯」（桌機）與手機 hero 右上「⋯」共用。桌機的「登記還款」是主鈕，
- * 手機沒有主鈕，所以手機把它放在第一項。
+ * 手機負債頁 hero 右上的「⋯」。桌機的「新增還款」「同步負債」「新增債務」都是外面的鈕，
+ * 手機沒有，所以全放進來，新增還款排第一。
  */
 export function liabilitiesMenu(
-  ctx: Pick<Ctx, 'snap' | 'canEdit' | 'open'>,
+  ctx: Pick<Ctx, 'snap' | 'canEdit' | 'canBroker' | 'open'>,
   now: Date,
-  opts: { withPay: boolean },
+  opts: { withPay: boolean; withSync?: boolean },
 ): MoreItem[] {
   if (!ctx.canEdit) return [];
   const rows = ctx.snap?.liabilities ?? [];
@@ -105,10 +106,13 @@ export function liabilitiesMenu(
   if (opts.withPay) {
     items.push({
       key: 'pay',
-      label: '登記還款',
+      label: '新增還款',
       disabled: rows.length === 0,
       onSelect: () => ctx.open({ kind: 'repayment', preset: payPreset(rows, now) }),
     });
+  }
+  if (opts.withSync && canCashSync(ctx)) {
+    items.push({ key: 'sync', label: '同步負債', onSelect: () => ctx.open({ kind: 'cashSync', target: 'liabilities' }) });
   }
   items.push({ key: 'add', label: '新增債務', onSelect: () => ctx.open({ kind: 'liability', row: null }) });
   return items;
@@ -118,7 +122,7 @@ export function liabilitiesMenu(
 
 export function KindBadge({ kind }: { kind: LiabilityKind }) {
   return (
-    <span className={`wb-badge ${kindTone(kind)} lb-kind`} title={kind === 'card' ? '信用卡' : '貸款'}>
+    <span className={`wb-badge ${kindTone(kind)} lb-kind`}>
       {KIND_LABEL[kind]}
     </span>
   );
@@ -176,20 +180,25 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
   const cash = ctx.snap?.cash.find((c) => c.id === l.cashId);
   const foreign = l.currency !== 'TWD';
   const canAck = Boolean(ackPayload(l));
-  // 這筆負債綁了銀行帳單來源（玉山信用卡）：餘額由「更新餘額」帶入，寫出來免得手改後又被蓋掉
+  // 這筆負債綁了銀行帳單來源（玉山信用卡）：餘額由「同步負債」帶入，寫出來免得手改後又被蓋掉
   const link = ctx.snap?.liabilityLinks?.[l.id];
   const rows: { k: string; v: string; num?: boolean; wide?: boolean }[] = [
-    ...(link ? [{ k: '餘額來源', v: `${link.label}${link.lastSyncedAt ? `，${timeAgo(link.lastSyncedAt)}同步` : ''}`, wide: true }] : []),
+    ...(link ? [{ k: '同步自', v: `${link.label}${link.lastSyncedAt ? ` · ${timeAgo(link.lastSyncedAt)}` : ''}`, wide: true }] : []),
     // 下期未入帳：銀行回報的（或未入帳明細加總的估計）；沒有數字就不列，不寫 0
-    ...(bankUnpostedLabel(l, now) ? [{ k: '下期未入帳', v: bankUnpostedLabel(l, now) as string, num: true, wide: true }] : []),
-    { k: '年利率', v: l.rate > 0 ? `${l.rate}%` : '—', num: true },
-    { k: '月付', v: l.monthlyPayment > 0 ? ccyAmount(l.monthlyPayment, l.currency) : '—', num: true },
-    { k: '剩餘期數', v: l.termMonths > 0 ? `${l.termMonths} 期` : '—', num: true },
+    ...(bankUnpostedLabel(l) ? [{ k: '下期未入帳', v: bankUnpostedLabel(l) as string, num: true, wide: true }] : []),
+    // 年利率、月付、剩餘期數是貸款的欄位：信用卡記的是本期應繳，列出來只會是一排「—」
+    ...(l.kind === 'card'
+      ? []
+      : [
+          { k: '年利率', v: l.rate > 0 ? `${l.rate}%` : '—', num: true },
+          { k: '月付', v: l.monthlyPayment > 0 ? ccyAmount(l.monthlyPayment, l.currency) : '—', num: true },
+          { k: '剩餘期數', v: l.termMonths > 0 ? `${l.termMonths} 期` : '—', num: true },
+        ]),
     { k: '繳款日', v: l.dueDay > 0 ? `每月 ${l.dueDay} 日` : '不追蹤', num: l.dueDay > 0 },
     { k: '扣款帳戶', v: l.cashId ? (cash?.institution ?? l.cashId) : '每次自己選' },
     ...(foreign ? [{ k: '台幣約', v: money(l.twdValue), num: true }] : []),
-    // 日期與金額混在一句裡：整句走等寬字（跟負債表「到期」欄一樣）
-    { k: '本期', v: dueStatusText(l, now), num: true, wide: true },
+    // 信用卡的應繳在表格「應繳」欄；明細只留下期未入帳
+    ...(l.kind === 'card' ? [] : [{ k: '下期', v: nextDueText(l, now), num: true, wide: true }]),
     { k: '備註', v: l.note || '—', wide: true },
   ];
 

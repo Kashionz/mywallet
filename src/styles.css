@@ -2943,7 +2943,7 @@ button.wb-aside-item[aria-pressed='true'] {
   color: var(--ink-3);
 }
 
-/* 標題太長時截斷，右邊的連結與筆數不換行（「調整餘額」不會被擠成兩行） */
+/* 標題太長時截斷，右邊的連結與筆數不換行（「編輯帳戶」不會被擠成兩行） */
 .m-card-title > .t {
   min-width: 0;
   overflow: hidden;
@@ -9049,7 +9049,7 @@ button.lb-mrow[aria-expanded='true'] {
   color: var(--ink);
 }
 
-/* 套用前須知（更新現金餘額）：淺底小字條列，重點字加深 */
+/* 套用前須知（同步帳戶）：淺底小字條列，重點字加深 */
 .mf-notes {
   display: flex;
   flex-direction: column;
@@ -10314,7 +10314,7 @@ input.mf-checkbox:focus-visible {
 }
 
 /*
- * hero 的 ⋯ 選單：手機上它是新增持股／同步庫存／調整目標／登記還款… 這些寫入
+ * hero 的 ⋯ 選單：手機上它是新增持股／同步庫存／調整目標／新增還款… 這些寫入
  * 動作**唯一**的入口，但選單被 Radix portal 到 body，`.m-app` 的子選擇器碰不到
  * 它 —— 觸發鈕在階段 5 被撐到 40×40，選單本身還是 32px 的項目。用 `MoreMenu`
  * 掛在 `Menu.Content` 上的 `mobile` 標記，桌機的 32px 不動。
@@ -10536,7 +10536,7 @@ input.mf-checkbox:focus-visible {
   }
 }
 
-/* ===== 更新餘額：國泰的驗證碼（CashSyncModal）===== */
+/* ===== 同步帳戶：國泰的驗證碼（CashSyncModal）===== */
 .csm-otp {
   display: flex;
   gap: 10px;

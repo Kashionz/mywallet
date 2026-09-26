@@ -10,7 +10,7 @@ import {
   dueView,
   liabilityProgress,
   liabilityShare,
-  perPeriodLabel,
+  dueAmountLabel,
   sortRepayments,
   yearRepaid,
 } from '../../selectors/liabilities';
@@ -21,7 +21,8 @@ import {
   ProgressBar,
   type LiabilityScreenProps,
 } from './LiabilitiesParts';
-import { PlusGlyph } from '../../navIcons';
+import { PlusGlyph, RefreshGlyph } from '../../navIcons';
+import { canCashSync } from '../pageActions';
 
 /**
  * 資金 › 負債（桌機）。一張卡：負債表（點一列展開明細與動作）、底部今年已還與
@@ -93,14 +94,22 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
             <>匯率為離線備援值，外幣負債的台幣換算僅供參考。</>
           ) : undefined
         }
-        // 登記還款在還款紀錄頁（和展開列的「記一筆還款」）；這頁的主動作是新增債務。
-        // 原本的 ⋯ 只有「新增債務」一項，直接露出來就不需要選單了
+        // 新增還款在還款紀錄頁（和展開列的「記一筆還款」）；這頁的主動作是新增債務。
+        // 「同步負債」只在本機：從銀行抓信用卡本期應繳
         actions={
           canEdit ? (
-            <button type="button" className="pill primary" onClick={() => open({ kind: 'liability', row: null })}>
-              <PlusGlyph strokeWidth={2.1} />
-              <span>新增債務</span>
-            </button>
+            <>
+              {canCashSync(props) && (
+                <button type="button" className="pill" onClick={() => open({ kind: 'cashSync', target: 'liabilities' })}>
+                  <RefreshGlyph />
+                  <span>同步負債</span>
+                </button>
+              )}
+              <button type="button" className="pill primary" onClick={() => open({ kind: 'liability', row: null })}>
+                <PlusGlyph strokeWidth={2.1} />
+                <span>新增債務</span>
+              </button>
+            </>
           ) : undefined
         }
       />
@@ -116,7 +125,7 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
               餘額
             </span>
             <span role="columnheader" className="r">
-              每期
+              應繳
             </span>
             <span role="columnheader">到期</span>
             <span role="columnheader">進度</span>
@@ -164,7 +173,7 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
                       {ccyAmount(l.balance, l.currency, { code: false })}
                     </span>
                     <span role="cell" className="per">
-                      {perPeriodLabel(l)}
+                      {dueAmountLabel(l, now)}
                     </span>
                     <span role="cell" className={`due${due.soon ? ' warn' : ''}`} title={due.title || undefined}>
                       {due.label}

@@ -423,7 +423,7 @@ export interface Snapshot {
   cardSyncResult?: CardSyncResult;
   /**
    * 現金帳戶 ↔ 外部來源的綁定。**只有本機後端會回**（是本機 sidecar，不上雲），
-   * 前端以它是否存在決定要不要顯示「更新餘額」入口。
+   * 前端以它是否存在決定要不要顯示「同步帳戶」入口。
    */
   cashLinks?: Record<string, CashLinkInfo>;
   /** 負債列 ↔ 信用卡帳單來源的綁定。同 cashLinks，只有本機後端會回 */

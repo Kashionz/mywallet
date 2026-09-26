@@ -119,9 +119,10 @@ test.describe('桌機 1440×900', () => {
     await expect(page.locator('.wb-kpi').nth(1)).toContainText('2.1%佔總資產');
 
     const card = liabRow(page, '信用卡');
-    await expect(card).toContainText('循環');
+    await expect(card.locator('.lb-kind')).toHaveText('信用卡');
     await expect(card.locator('.bal')).toHaveText('28,457');
-    await expect(card.locator('.per')).toHaveText('全額');
+    // 應繳：信用卡是餘額、學貸是月付
+    await expect(card.locator('.per')).toHaveText('28,457');
     await expect(card.locator('.due')).toHaveText('10/05 · 13 天');
     await expect(card.locator('.cap')).toHaveText('本期未繳');
     const loan = liabRow(page, '學貸');
@@ -262,9 +263,9 @@ test.describe('桌機 1440×900', () => {
     }
   });
 
-  test('登記還款（還款紀錄頁）：只有信用卡在提醒 → 還款視窗帶好信用卡與餘額', async ({ page }) => {
+  test('新增還款（還款紀錄頁）：只有信用卡在提醒 → 還款視窗帶好信用卡與餘額', async ({ page }) => {
     await openView(page, 'funds/repayments', DESKTOP);
-    await page.getByRole('button', { name: '登記還款' }).click();
+    await page.getByRole('button', { name: '新增還款' }).click();
     const dialog = page.getByRole('dialog', { name: '記一筆還款' });
     await expect(dialog).toBeVisible();
     await expect(pickedLiability(dialog)).toHaveAccessibleName('信用卡');
@@ -272,9 +273,9 @@ test.describe('桌機 1440×900', () => {
     await expect(dialog.getByText('還款後負債餘額')).toBeVisible();
   });
 
-  test('新增債務是 hero 的主鈕（沒有 ⋯、沒有登記還款）→ 開既有的負債視窗', async ({ page }) => {
+  test('新增債務是 hero 的主鈕（沒有 ⋯、沒有新增還款）→ 開既有的負債視窗', async ({ page }) => {
     await openView(page, 'funds/liabilities', DESKTOP);
-    await expect(page.getByRole('button', { name: '登記還款' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '新增還款' })).toHaveCount(0);
     await expect(page.locator('.wb-hero').getByRole('button', { name: '更多動作' })).toHaveCount(0);
     await page.getByRole('button', { name: '新增債務' }).click();
     await expect(page.getByRole('dialog', { name: '新增債務' })).toBeVisible();
@@ -299,7 +300,8 @@ test.describe('桌機 1440×900', () => {
     await expect(detail).toContainText('1.775%');
     await expect(detail).toContainText('7 期');
     await expect(detail).toContainText('就學貸款，共 29 期');
-    await expect(detail).toContainText('09/10 已繳 · 最近還款 09/10');
+    await expect(detail).toContainText('下期應繳 1,500');
+    await expect(detail).not.toContainText('最近還款');
     // 本期已繳：沒有東西可以忽略
     await expect(detail.getByRole('button', { name: '忽略本期' })).toHaveCount(0);
     await shoot(page, 'liabilities-desktop-expanded');
@@ -341,10 +343,11 @@ test.describe('桌機 1440×900', () => {
     const loan = liabRow(page, '學貸');
     await expect(loan.locator('.due')).toHaveText('09/10 · 逾期');
     await expect(loan.locator('.due')).toHaveClass(/warn/);
-    // 兩筆都在提醒：KPI 合計，登記還款不預設帶哪一筆
+    // 兩筆都在提醒：KPI 合計，新增還款不預設帶哪一筆
     await expect(page.locator('.wb-kpi .v.warn')).toHaveText('29,957');
     await loan.click();
-    await expect(page.locator('.lb-open')).toContainText('09/10 未繳 · 應繳 1,500');
+    await expect(page.locator('.lb-open')).toContainText('下期應繳 1,500');
+    await expect(page.locator('.lb-open')).not.toContainText('未繳');
     await shoot(page, 'liabilities-desktop-pending');
     await page.locator('.lb-open').getByRole('button', { name: '忽略本期' }).click();
 
@@ -440,7 +443,7 @@ test.describe('桌機 1440×900', () => {
     // 雲端唯讀的樣子：不能改資料、也不能直連券商
     data.snapshot.capabilities = { brokerActions: false, remoteSync: false, edit: false };
     await openView(page, 'funds/liabilities', DESKTOP, data);
-    await expect(page.getByRole('button', { name: '登記還款' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '新增還款' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '更多動作' })).toHaveCount(0);
     await expect(page.locator('.lb-rrow .row-tools')).toHaveCount(0);
     await liabRow(page, '學貸').click();
@@ -455,12 +458,12 @@ test.describe('手機 390×844', () => {
     const card = page.getByRole('region', { name: '信用卡' });
     await expect(card.locator('.bal')).toHaveText('−28,457');
     await expect(card.locator('.due')).toHaveText('10/05 · 13 天');
-    await expect(card.locator('.per')).toHaveText('每期 全額');
+    await expect(card.locator('.per')).toHaveText('應繳 28,457');
     await expect(card.locator('.cap')).toHaveText('本期未繳');
     const loan = page.getByRole('region', { name: '學貸' });
     await expect(loan.locator('.bal')).toHaveText('−10,500');
     await expect(loan.locator('.due')).toHaveText('每月 10 日');
-    await expect(loan.locator('.per')).toHaveText('每期 1,500');
+    await expect(loan.locator('.per')).toHaveText('應繳 1,500');
     await expect(loan.locator('.cap')).toHaveText('已還 3 期 · 剩 7 期');
     await expect(page.locator('.lb-mrow')).toHaveCount(5);
     await expect(page.locator('.lb-mfoot')).toHaveText('今年已還32,340');
@@ -496,11 +499,11 @@ test.describe('手機 390×844', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: '取消' }).click();
   });
 
-  test('hero ⋯：登記還款（帶信用卡）、新增債務', async ({ page }) => {
+  test('hero ⋯：新增還款（帶信用卡）、新增債務', async ({ page }) => {
     await openView(page, 'funds/liabilities', MOBILE);
     await page.getByRole('button', { name: '更多動作' }).click();
     await expect(page.getByRole('menuitem', { name: '新增債務' })).toBeVisible();
-    await page.getByRole('menuitem', { name: '登記還款' }).click();
+    await page.getByRole('menuitem', { name: '新增還款' }).click();
     const pay = page.getByRole('dialog', { name: '記一筆還款' });
     await expect(pickedLiability(pay)).toHaveAccessibleName('信用卡');
   });

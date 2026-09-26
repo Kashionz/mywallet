@@ -48,11 +48,12 @@ export default function FundsScreen(props: ScreenProps) {
 export function fundsMenu(props: ScreenProps): MoreItem[] {
   if (props.sub === 'accounts') {
     const account = props.snap?.cash.find((c) => c.id === props.cashId) ?? null;
-    return accountsMenu(props, account);
+    // 手機帳戶頁沒有「同步帳戶」鈕，放在選單
+    return accountsMenu(props, account, { withSync: true });
   }
   if (props.sub === 'liabilities') {
-    // 手機沒有主鈕，「登記還款」排第一
-    return liabilitiesMenu(props, new Date(), { withPay: true });
+    // 手機沒有主鈕，「新增還款」排第一，「同步負債」也放這裡
+    return liabilitiesMenu(props, new Date(), { withPay: true, withSync: true });
   }
   return [];
 }

@@ -213,18 +213,6 @@ describe('CashModal', () => {
     await u.click(screen.getByRole('button', { name: '儲存' }));
     expect(onSave).toHaveBeenCalledWith({ institution: '美元戶', currency: 'USD', amount: 1000, note: '' });
   });
-
-  it('從「編輯名稱與備註」開：名稱欄聚焦且全選，直接打字就是改名，餘額原樣送回', async () => {
-    const u = user();
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const row = { id: 'cash-x', institution: '永豐', currency: 'TWD', amount: 57495, note: '交割', twdValue: 57495 };
-    render(<CashModal row={row as never} focusName rates={{ TWD: 1 }} onClose={vi.fn()} onSave={onSave} />);
-    const name = screen.getByLabelText('帳戶名稱');
-    await waitFor(() => expect(name).toHaveFocus());
-    await u.keyboard('永豐交割戶');
-    await u.click(screen.getByRole('button', { name: '儲存' }));
-    expect(onSave).toHaveBeenCalledWith({ institution: '永豐交割戶', currency: 'TWD', amount: 57495, note: '交割' });
-  });
 });
 
 describe('TargetsModal', () => {

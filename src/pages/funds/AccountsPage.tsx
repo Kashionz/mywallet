@@ -25,7 +25,7 @@ import { mmdd } from '../../selectors/dates';
 import { accountsMenu, canCashSync, deleteTransfer } from '../pageActions';
 import { timeAgo } from '../../format';
 import type { PageProps } from '../types';
-import { PlusGlyph } from '../../navIcons';
+import { PencilGlyph, PlusGlyph, RefreshGlyph } from '../../navIcons';
 
 interface Props extends PageProps, AccountLedgerProps {
   /** 第二層側欄選中的帳戶（App 管，側欄與這頁共用） */
@@ -115,12 +115,14 @@ export default function AccountsPage(props: Props) {
             <MoreMenu items={accountsMenu(props, account)} />
             {canCashSync(props) && (
               <button type="button" className="pill" onClick={() => open({ kind: 'cashSync' })}>
-                更新餘額
+                <RefreshGlyph />
+                <span>同步帳戶</span>
               </button>
             )}
             {canEdit && (
               <button type="button" className="pill" onClick={() => open({ kind: 'cash', row: account })}>
-                調整餘額
+                <PencilGlyph />
+                <span>編輯帳戶</span>
               </button>
             )}
             {canEdit && (
