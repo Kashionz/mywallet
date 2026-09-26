@@ -148,6 +148,14 @@ export default function Modal({
                 // 沒有說明文字：照 Radix 的做法明講沒有描述（它也就不會警告少了 Description）
                 {...(description ? null : { 'aria-describedby': undefined })}
                 onCloseAutoFocus={returnFocus}
+                // 沒有欄位先拿到焦點（autoFocus）時，Radix 會把焦點給第一顆按鈕 —— 就是
+                // 右上角的 ×。從 ⋯ 選單打開時瀏覽器沿用選單的鍵盤焦點狀態，× 一打開就亮著
+                // 焦點框，看起來像被按住。改成焦點放在對話框本身（它不畫外框）：報讀照樣
+                // 唸出標題，Tab 第一下還是到 ×。
+                onOpenAutoFocus={(e) => {
+                  e.preventDefault();
+                  (e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
+                }}
                 onEscapeKeyDown={(e) => {
                   // 下拉清單（combobox）開著時，Esc 是關清單，不是關整個視窗
                   if (expandedCombobox()) e.preventDefault();

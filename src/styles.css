@@ -4760,8 +4760,10 @@ button.ov-trow:hover {
   font-weight: 700;
 }
 
+/* 跟著內容高度，不撐滿到底：這張卡沒有底部合計列，撐滿只會留下一塊空白卡片
+   （持股、交易、股息那些頁撐滿，是為了讓合計列貼在底部） */
 .m-card.ov-mh {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
 }
 
 .ov-mh .m-card-title {
@@ -4937,7 +4939,7 @@ button.ov-trow:hover {
 }
 
 .m-card.ov-maccts {
-  flex: 1 0 auto;
+  flex: 0 0 auto; /* 同 .ov-mh：沒有合計列，不撐滿 */
   gap: 11px;
   padding: 14px;
 }
@@ -5659,13 +5661,11 @@ button.ov-trow:hover {
 
 /* ---------- 再平衡試算：各類一個金額欄，現金補差額，結果表 ---------- */
 
+/* 放在第一格欄名那一行的右邊（Field 的 aside） */
 .iv-sim-actions {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 12px;
-  min-height: 24px;
-  margin-bottom: -4px;
 }
 
 .iv-sim-inputs {
@@ -7746,6 +7746,12 @@ button.lb-mrow[aria-expanded='true'] {
   padding: 0;
 }
 
+/* 帶建議清單（datalist）的輸入框：Chrome 會在右邊畫一個黑色 ▼，窄欄位（手機的負債名稱）
+   直接壓在提示字上。建議清單點進去或打字就會出來，這個箭頭只是裝飾 */
+.fm-input[list]::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+
 .fm-input[type='date']::-webkit-calendar-picker-indicator {
   width: 13px;
   height: 13px;
@@ -9820,6 +9826,22 @@ input.mf-checkbox:focus-visible {
 .modal--sheet .mf-period .fm-label-row {
   align-items: center;
   min-height: 40px;
+}
+
+/*
+ * 手機的輸入框是 16px 字（iOS 才不會一點就放大）。半欄寬的年＋月兩個下拉照桌機的
+ * 內距（左 11、右 28 給箭頭），「2026 年」「9 月」會被擠到箭頭底下。收窄內距與箭頭，
+ * 年份那格分多一點寬度。
+ */
+.modal--sheet .mf-month {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+}
+
+.modal--sheet .mf-month .fm-select {
+  padding-left: 9px;
+  padding-right: 20px;
+  background-position: right 5px center;
+  background-size: 12px;
 }
 
 .modal--sheet .mf-check.mf-check-sm input.mf-checkbox {

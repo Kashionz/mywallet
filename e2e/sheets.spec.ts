@@ -352,6 +352,19 @@ async function overflowX(dlg: Locator): Promise<{ where: string; over: number }[
 /* ========== 1. 外殼 ========== */
 
 test.describe('底部彈出：外殼', () => {
+  test('從 ⋯ 選單打開：焦點在對話框本身，× 不會一打開就亮著焦點框', async ({ page }) => {
+    const dlg = await openSheet(page, sheet('同步庫存'));
+    const focus = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      return { role: el?.getAttribute('role'), isClose: Boolean(el?.closest('.modal-close')) };
+    });
+    expect(focus).toEqual({ role: 'dialog', isClose: false });
+    await expect(dlg.locator('.modal-close')).not.toBeFocused();
+    // 鍵盤照樣從 × 開始
+    await page.keyboard.press('Tab');
+    await expect(dlg.locator('.modal-close')).toBeFocused();
+  });
+
   test('遮罩、面板、把手、安全區都照設計稿', async ({ page }) => {
     const dlg = await openSheet(page, sheet('個股明細')); // 個股明細
     const m = await dlg.evaluate((el) => {
