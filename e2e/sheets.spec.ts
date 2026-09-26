@@ -889,6 +889,55 @@ for (const size of [PHONE, SMALL, LARGE]) {
 /* ========== 4. 手機殼層 ========== */
 
 test.describe('手機殼層', () => {
+  test('子頁切換：選中片的白底滑過去（中途拉長），最後對齊新的那顆；減少動態效果時直接定位', async ({ page }) => {
+    // 這個檔案整份預設「減少動態效果」；這條要看動畫本身
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await start(page, 'overview/today');
+    const seg = page.locator('.m-seg');
+    await expect(seg).toHaveClass(/has-thumb/);
+    const edges = () =>
+      page.evaluate(() => {
+        const r = document.querySelector('.m-seg .seg-thumb')!.getBoundingClientRect();
+        return { l: r.left, r: r.right };
+      });
+    const target = async () => {
+      const r = (await seg.locator('button[aria-current="page"]').boundingBox())!;
+      return { l: r.x, r: r.x + r.width };
+    };
+    const width0 = (await edges()).r - (await edges()).l;
+
+    // 逐格記錄：看得到中途比按鈕還寬（前後緣不同步）
+    await page.evaluate(() => {
+      const out: number[] = [];
+      (window as unknown as { __w: number[] }).__w = out;
+      const t0 = performance.now();
+      const tick = () => {
+        const r = document.querySelector('.m-seg .seg-thumb')!.getBoundingClientRect();
+        out.push(r.width);
+        if (performance.now() - t0 < 500) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await seg.getByRole('button', { name: 'AI' }).click();
+    await expect.poll(async () => Math.round((await edges()).l)).toBe(Math.round((await target()).l));
+    expect(Math.round((await edges()).r)).toBe(Math.round((await target()).r));
+    const widths = await page.evaluate(() => (window as unknown as { __w: number[] }).__w);
+    expect(Math.max(...widths)).toBeGreaterThan(width0 + 8);
+    // 拉長但收斂：不超過按鈕寬度的 1.6 倍
+    expect(Math.max(...widths)).toBeLessThan(width0 * 1.6);
+
+    // 減少動態效果（下次打開 App 時生效）：一點下去就在終點
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(seg).toHaveClass(/has-thumb/);
+    await seg.getByRole('button', { name: '今天' }).click();
+    await page.waitForTimeout(32);
+    const now = await edges();
+    const want = await target();
+    expect(Math.round(now.l)).toBe(Math.round(want.l));
+    expect(Math.round(now.r)).toBe(Math.round(want.r));
+  });
+
   test('tab bar 與 FAB 避開底部安全區；內容的最後一列不會被它們蓋住', async ({ page }) => {
     await start(page, 'invest/holdings');
     const m = await page.evaluate(() => {

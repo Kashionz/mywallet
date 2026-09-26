@@ -2405,6 +2405,44 @@ button.wb-aside-item[aria-pressed='true'] {
   box-shadow: var(--shadow-seg);
 }
 
+/*
+ * 會滑動的選中片（`wb/SegThumb`）：藥丸、表單的兩／三段、手機子頁三種 segmented 共用。
+ * 容器要是定位元素，按鈕的 offsetLeft 才是相對它量的。量得到尺寸時容器加上 `.has-thumb`：
+ * 白底改由底下那片畫，選中那顆只留字色與字重；量不到（還沒排版、jsdom）時照原本的
+ * CSS 畫在按鈕上。
+ */
+.wb-seg,
+.fm-seg,
+.m-seg {
+  position: relative;
+}
+
+.seg-thumb {
+  position: absolute;
+  left: 0;
+  z-index: 0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: var(--shadow-seg);
+  pointer-events: none;
+}
+
+.fm-seg .seg-thumb {
+  border-radius: 7px;
+}
+
+.has-thumb > button {
+  position: relative;
+  z-index: 1;
+}
+
+.wb-seg.has-thumb button[aria-pressed='true'],
+.m-seg.has-thumb button[aria-current='page'],
+.fm-seg.has-thumb .fm-seg-opt.is-on {
+  background: transparent;
+  box-shadow: none;
+}
+
 /* ‹ 標籤 ›：月份（收支 › 流水、資金 › 帳戶）與年份（交易紀錄、股息）的前後切換 */
 .wb-stepper {
   display: inline-flex;
