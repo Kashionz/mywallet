@@ -151,7 +151,7 @@ test.describe('桌機 1440×900', () => {
     await expect(page.locator('.wb-kpi').nth(1)).toContainText('60今年利息');
     await expect(page.locator('.lb-rrow')).toHaveCount(5);
     await expect(page.locator('.lb-rrow').first()).toContainText('09/10學貸−1,5001,48218台新銀行');
-    await expect(page.locator('.lb .wb-card-foot')).toHaveText('共5 筆');
+    await expect(page.locator('.lb .wb-card-foot')).toHaveText('共 5 筆');
     expect(await page.locator('main .up, main .down').count()).toBe(0);
     await shoot(page, 'repayments-desktop');
   });
@@ -402,7 +402,7 @@ test.describe('桌機 1440×900', () => {
     await expect(page.locator('.lb-rrow')).toHaveCount(4);
     await expect(page.getByText('已刪除還款紀錄（現金與負債餘額未還原）。')).toBeVisible();
     await expect(page.locator('.wb-big')).toHaveText('27,340');
-    await expect(page.locator('.lb .wb-card-foot')).toHaveText('共4 筆');
+    await expect(page.locator('.lb .wb-card-foot')).toHaveText('共 4 筆');
     expect(deleted).toBe(designData.repayments!.repayments.find((r) => r.date === '2026-09-05')!.id);
     // 待繳狀態拿還款紀錄算：刪完要重拉 snapshot
     expect(api.requests.filter((r) => r.startsWith('GET /api/snapshot')).length).toBeGreaterThanOrEqual(2);

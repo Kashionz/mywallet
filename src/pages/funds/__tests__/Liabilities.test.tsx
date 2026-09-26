@@ -217,7 +217,7 @@ describe('資金 › 負債（桌機）', () => {
     // 沒拆利息：利息寫「—」，本金就是整筆；有備註的放在備註欄
     expect(cells(1).slice(3, 7)).toEqual(['5,000', '—', '台新銀行', '本期先繳部分']);
     expect(rows[0]?.querySelector('.lb-extras')).toBeNull();
-    expect(container.querySelector('.wb-card-foot')).toHaveTextContent('共5 筆');
+    expect(container.querySelector('.wb-card-foot')).toHaveTextContent('共 5 筆');
     // 9 月：09/10 的 1,500 ＋ 09/05 的 5,000；今年利息 18 ＋ 20 ＋ 22
     expect(screen.getByText('本月已還').previousElementSibling).toHaveTextContent('6,500');
     expect(screen.getByText('今年利息').previousElementSibling).toHaveTextContent('60');

@@ -142,8 +142,8 @@ export default function RepaymentsPage(props: LiabilityScreenProps) {
           </div>
         </div>
         <div className="wb-card-foot">
-          <span className="k">共</span>
-          <span className="v">{reps ? `${reps.length} 筆` : '—'}</span>
+          {/* 筆數跟「共」寫在一起（交易紀錄的「顯示 7 / 7 筆」也是一段）；分兩格會被推到兩端 */}
+          <span className="k">{reps ? `共 ${reps.length} 筆` : '—'}</span>
         </div>
       </section>
     </div>
