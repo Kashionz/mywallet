@@ -780,6 +780,11 @@ def login_fubon() -> tuple[bool, str]:
 
 
 def login_sinopac() -> tuple[bool, str]:
+    # 永豐 SDK 連線逾時（這次執行中、或 App 因此重啟了後端）：自動登入暫停，
+    # 手動登入端點不經過這裡、仍可用；手動登入成功後 client 會解除暫停。
+    status = HUB.sinopac.status()
+    if status.get("retryBlocked"):
+        return False, str(status.get("message") or "永豐自動登入已暫停，請手動登入")
     if not CFG.has_sinopac_credentials:
         return False, "尚未設定永豐 API Key"
     return HUB.sinopac.login(CFG.sinopac_api_key, CFG.sinopac_secret_key, CFG.sinopac_simulation)

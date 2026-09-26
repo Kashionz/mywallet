@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 from typing import Any
@@ -18,6 +19,27 @@ MIN_CACHE_SECONDS = 15
 # 永豐帳務 API 的兩種擋門，錯誤字串很長且像壞掉，這裡換成人看得懂的說明
 NOT_SIGNED_HINT = "永豐帳號未通過 API 測試，帳務查詢不開放"
 NO_PERMISSION_HINT = "這把 API Key 沒有帳務權限"
+
+
+# 呼叫端等登入的上限。正常登入＋商品檔約 1～5 秒；商品檔本身最多再等 30 秒
+LOGIN_TIMEOUT = 45.0
+LOGIN_TIMEOUT_MESSAGE = "永豐 SDK 連線逾時；若要更換 API Key 測試，請重啟本機服務"
+LOGIN_STUCK_MESSAGE = "前一次永豐 SDK 連線仍卡住；請重啟本機服務後再測試新的 API Key"
+# 「重啟本機服務」啟動的後端：自動登入暫停到下次正常開啟 App（不寫檔 —— 寫檔的話維護
+# 結束後也永遠不會自己恢復，除非使用者剛好記得去手動登入一次）
+PAUSED_MESSAGE = "上次連線逾時，已暫停自動登入；可在設定手動登入，下次開啟 App 會恢復"
+
+
+def _logout_quietly(api: Any) -> None:
+    """收掉一個沒被採用的連線。logout() 也可能卡住，放背景執行緒不等它。"""
+
+    def run() -> None:
+        try:
+            api.logout()
+        except Exception:
+            pass
+
+    threading.Thread(target=run, daemon=True, name="sinopac-logout").start()
 
 
 def _friendly_error(exc: Exception) -> str:
@@ -37,10 +59,15 @@ class SinopacClient:
 
     def __init__(self, cache_seconds: int = MIN_CACHE_SECONDS) -> None:
         self._lock = threading.RLock()
+        self._login_gate = threading.Lock()
+        self._login_timed_out = False
+        # 桌面殼層因 SDK 卡住而重啟後端時，不讓行情輪詢再次自動登入（只到這個後端結束）。
+        self._retry_blocked = os.environ.get("MYWALLET_SKIP_SINOPAC_AUTO_LOGIN") == "1"
+        self._generation = 0
         self._api: Any = None
         self._accounts: list[str] = []
         self._logged_in = False
-        self._message = "尚未登入"
+        self._message = PAUSED_MESSAGE if self._retry_blocked else "尚未登入"
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._contract_cache: dict[str, Any] = {}
         self._cache_seconds = max(MIN_CACHE_SECONDS, cache_seconds)
@@ -73,6 +100,8 @@ class SinopacClient:
             "logged_in": self._logged_in,
             "message": self._message,
             "accounts": list(self._accounts),
+            "restartRequired": self._login_timed_out and self._login_gate.locked(),
+            "retryBlocked": self._retry_blocked,
         }
 
     # ---------- 登入／登出 ----------
@@ -83,10 +112,51 @@ class SinopacClient:
         secret_key: str,
         simulation: bool = False,
     ) -> tuple[bool, str]:
+        # SDK 的 Solace 連線偶爾不返回（永豐夜間／週末維護時 login() 會無限重試，
+        # 每 10 秒印一行 solClient_session_connect timed out）。登入放在背景執行緒，
+        # 呼叫端最多等 LOGIN_TIMEOUT 秒；原生呼叫無法安全地從 Python 終止，
+        # 逾時後由桌面殼層結束持有 SDK 的後端行程。
+        # 閘門要等執行緒真的結束才放 —— 不在它還卡著時發起第二次登入（券商有限制
+        # 連線與登入次數）。
+        if not self._login_gate.acquire(blocking=False):
+            return False, LOGIN_STUCK_MESSAGE if self._login_timed_out else "永豐仍在連線中，請稍後查看狀態，勿重複登入"
+        self._login_timed_out = False
+        result: list[tuple[bool, str]] = []
+
+        def run() -> None:
+            try:
+                result.append(self._login_once(api_key, secret_key, simulation))
+            except Exception as exc:  # noqa: BLE001 — 背景執行緒不能無聲死掉
+                message = f"永豐登入失敗：{_friendly_error(exc)}"
+                with self._lock:
+                    self._message = message
+                result.append((False, message))
+            finally:
+                self._login_timed_out = False
+                self._login_gate.release()
+
+        worker = threading.Thread(target=run, daemon=True, name="sinopac-login")
+        worker.start()
+        worker.join(LOGIN_TIMEOUT)
+        if result:
+            return result[0]
+        with self._lock:
+            if result:  # 剛好在逾時那一刻登入完成
+                return result[0]
+            self._login_timed_out = True
+            self._retry_blocked = True
+            self._message = LOGIN_TIMEOUT_MESSAGE
+        return False, LOGIN_TIMEOUT_MESSAGE
+
+    def _login_once(
+        self, api_key: str, secret_key: str, simulation: bool
+    ) -> tuple[bool, str]:
         with self._lock:
             if not api_key or not secret_key:
                 self._message = "尚未設定 API Key 或 Secret Key"
                 return False, self._message
+
+            self._message = "連線中"
 
             try:
                 import shioaji as sj
@@ -95,31 +165,48 @@ class SinopacClient:
                 self._message = "未安裝 shioaji，請執行 pip install shioaji"
                 return False, self._message
 
-            try:
-                self._logout_locked()
-                api = sj.Shioaji(simulation=simulation)
-                accounts = api.login(api_key=api_key, secret_key=secret_key)
-            except Exception as exc:
-                self._logged_in = False
-                self._message = f"登入失敗：{exc}"
-                return False, self._message
+            self._logout_locked()
+            generation = self._generation
 
+        # 呼叫 SDK 時不握 _lock：login() 可能卡很久，握著鎖會讓報價、帳務、
+        # 登出（含關閉後端）全部排在後面。
+        try:
+            api = sj.Shioaji(simulation=simulation)
+            # 本 App 不接收委託／成交推播；避免建立不需要的交易事件訂閱。
+            accounts = api.login(
+                api_key=api_key, secret_key=secret_key, subscribe_trade=False
+            )
+        except Exception as exc:
+            with self._lock:
+                if generation == self._generation:
+                    self._logged_in = False
+                    self._message = f"登入失敗：{exc}"
+                return False, f"登入失敗：{exc}"
+
+        # 商品檔是背景下載的：就緒之前不發布 api，免得報價先把「查不到」快取起來
+        ok, note = self._wait_contracts(api)
+
+        with self._lock:
+            if generation != self._generation:
+                # 等待期間使用者登出或重新設定了：這個連線不要了
+                _logout_quietly(api)
+                return False, "已登出"
             self._api = api
             self._accounts = self._describe_accounts(accounts)
             self._logged_in = True
+            self._retry_blocked = False
             self._cache.clear()
             self._contract_cache.clear()
-
-            ok, note = self._wait_contracts_locked()
             self._message = "登入成功" if ok else f"已登入，商品檔異常：{note}"
             return True, self._message
 
-    def _wait_contracts_locked(self, timeout: float = 30.0) -> tuple[bool, str]:
+    @staticmethod
+    def _wait_contracts(api: Any, timeout: float = 30.0) -> tuple[bool, str]:
         """商品檔是背景下載的，等它就緒才能查報價。"""
         deadline = time.time() + timeout
         while time.time() < deadline:
             try:
-                stocks = self._api.Contracts.Stocks
+                stocks = api.Contracts.Stocks
                 if stocks is not None and stocks.get("2330") is not None:
                     return True, "ok"
             except Exception as exc:
@@ -151,6 +238,8 @@ class SinopacClient:
             self._message = "已登出"
 
     def _logout_locked(self) -> None:
+        # 還在路上的登入回來時看到 generation 變了，就自己收掉
+        self._generation += 1
         if self._api is not None:
             try:
                 self._api.logout()

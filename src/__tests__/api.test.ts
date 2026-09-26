@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, READ_TIMEOUT_MS, TDCC_CONNECT_TIMEOUT_MS, TIMEOUT_MESSAGE } from '../api';
+import { api, ApiError, LOGIN_TIMEOUT_MS, READ_TIMEOUT_MS, TDCC_CONNECT_TIMEOUT_MS, TIMEOUT_MESSAGE } from '../api';
 
 /** 永遠不回應、但會照 signal 中止的 fetch（後端卡住） */
 function hangingFetch() {
@@ -53,6 +53,18 @@ describe('讀取類請求的逾時', () => {
       vi.fn(async () => new Response(JSON.stringify({ trades: [], summary: {} }), { status: 200 })),
     );
     await expect(api.trades()).resolves.toMatchObject({ trades: [] });
+  });
+});
+
+describe('券商登入逾時', () => {
+  it('SDK 不返回時，登入請求會結束等待', async () => {
+    await warmUp();
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', hangingFetch());
+    const pending = api.loginSinopac({});
+    const settled = expect(pending).rejects.toThrow(TIMEOUT_MESSAGE);
+    await vi.advanceTimersByTimeAsync(LOGIN_TIMEOUT_MS + 1);
+    await settled;
   });
 });
 

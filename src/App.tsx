@@ -38,6 +38,7 @@ import { useHistory } from './hooks/useHistory';
 import { useFlowMonth } from './state/flowMonth';
 import { clearAuthToken, getAuthToken, parseAuthCallbackUrl, setAuthToken, takeOAuthState } from './authToken';
 import { isCloudShell } from './cloudShell';
+import { restartLocalBackend } from './backendRestart';
 import type { Ledgers, PageProps, Pending, ScreenProps } from './pages/types';
 
 /** 開機寬限期：這段時間內連不上後端只說「連線中」，不亮紅字 */
@@ -93,6 +94,7 @@ export default function App() {
   const writeSeq = useRef(0);
   // 正在等的 snapshot 請求（輪詢不疊上去：後端卡住時不會一直多開請求）
   const inFlight = useRef(0);
+  const [restarting, setRestarting] = useState(false);
   // 「立即更新」或樂觀鎖衝突正在重抓全部的流水帳
   const reloadingAll = useRef(false);
   // 後端回答了幾次（不管資料有沒有套用）—— 「後端回來了」的訊號，給讀取失敗的帳重抓用。
@@ -145,6 +147,23 @@ export default function App() {
   // 能力由後端宣告，不是前端偵測環境。舊版本機後端不回傳 capabilities，
   // 視為「什麼都能做」。
   const canBroker = snap?.capabilities?.brokerActions ?? true;
+  const brokerRestartRequired = snap?.connection.providers.sinopac?.restartRequired === true;
+
+  // Shioaji 的原生 login 逾時後仍在行程內重試，只有結束後端才停得掉。重啟會中斷
+  // 後端手上進行中的事（銀行查詢、等驗證碼），所以不自動做：橫幅講清楚，讓使用者按。
+  const restartBackend = useCallback(async () => {
+    if (restarting) return;
+    setRestarting(true);
+    try {
+      await restartLocalBackend();
+      notify('本機服務已重啟，永豐自動登入暫停到下次開啟 App');
+      void pull();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : '重啟本機服務失敗');
+    } finally {
+      setRestarting(false);
+    }
+  }, [restarting, notify, pull]);
   // 還沒有 snapshot（載入中、後端沒回應）時不知道能不能寫 —— 先當不能，不然唯讀的
   // 遠端會先閃一下「記一筆」再消失，後端掛掉時也不該邀人記帳
   const canEdit = snap ? (snap.capabilities?.edit ?? true) : false;
@@ -610,6 +629,17 @@ export default function App() {
               </div>
             )}
           </>
+        )}
+
+        {canBroker && brokerRestartRequired && (
+          <div className="banner">
+            <span className="grow">
+              永豐 SDK 連線卡住，背景仍在重試。重啟本機服務可以停止它，但會中斷正在進行的銀行查詢。
+            </span>
+            <button type="button" className="pill sm" disabled={restarting} onClick={() => void restartBackend()}>
+              {restarting ? '重啟中…' : '重啟本機服務'}
+            </button>
+          </div>
         )}
 
         {/* 桌面版：直連本機，沒有新鮮度的問題，但要講「還沒連上行情」 */}

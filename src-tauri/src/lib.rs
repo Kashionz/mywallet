@@ -462,7 +462,7 @@ fn read_token_file(app: &tauri::AppHandle) -> String {
 }
 
 /// 啟動後端，回傳行程與前端要帶的權杖（沒有權杖時是空字串）。
-fn spawn_backend(app: &tauri::AppHandle) -> (Option<Child>, String) {
+fn spawn_backend(app: &tauri::AppHandle, skip_sinopac_auto_login: bool) -> (Option<Child>, String) {
     if port_in_use(BACKEND_PORT) {
         eprintln!("[mywallet] port {BACKEND_PORT} 已在使用中，沿用現有後端");
         // 沿用上一次的殼寫下的權杖。讀不到（例如是 start-backend 手動起的）
@@ -500,7 +500,14 @@ fn spawn_backend(app: &tauri::AppHandle) -> (Option<Child>, String) {
         .env("PYTHONUNBUFFERED", "1")
         .env("PYTHONIOENCODING", "utf-8")
         // 開發模式讓後端自己監看 .py 變更並重啟，改 Python 不必重建整個 App
-        .env("MYWALLET_RELOAD", if cfg!(debug_assertions) { "1" } else { "0" })
+        .env(
+            "MYWALLET_RELOAD",
+            if cfg!(debug_assertions) { "1" } else { "0" },
+        )
+        .env(
+            "MYWALLET_SKIP_SINOPAC_AUTO_LOGIN",
+            if skip_sinopac_auto_login { "1" } else { "0" },
+        )
         .env(TOKEN_ENV, &token)
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
@@ -540,6 +547,55 @@ fn spawn_backend(app: &tauri::AppHandle) -> (Option<Child>, String) {
             (None, String::new())
         }
     }
+}
+
+/// SDK 原生連線卡住時只能結束持有它的 Python 行程；重啟受 App 管理的後端，
+/// 並跳過這次啟動的永豐自動登入，讓使用者能手動測試新的 API Key。
+///
+/// 要 async：同步的 Tauri 指令在主執行緒上跑，而結束舊行程、等連接埠釋放、啟動新後端
+/// 加起來要好幾秒，整個視窗會凍住。實際工作放 `spawn_blocking`。
+#[cfg(desktop)]
+#[tauri::command]
+async fn restart_broker_backend(app: AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || restart_backend_blocking(&app))
+        .await
+        .map_err(|e| format!("重新啟動後端失敗：{e}"))?
+}
+
+#[cfg(desktop)]
+fn restart_backend_blocking(app: &AppHandle) -> Result<String, String> {
+    let state = app.state::<BackendProcess>();
+    let mut child = state.0.lock().unwrap();
+    let Some(mut old) = child.take() else {
+        return Err("目前的後端不是由 MyWallet 啟動，請手動重新啟動服務".into());
+    };
+    kill_tree(old.id());
+    let _ = old.kill();
+    let _ = old.wait();
+
+    for _ in 0..50 {
+        if !port_in_use(BACKEND_PORT) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    if port_in_use(BACKEND_PORT) {
+        return Err("舊後端仍占用連接埠，請完全結束 MyWallet 後重新啟動".into());
+    }
+
+    let (next, token) = spawn_backend(app, true);
+    let Some(next) = next else {
+        return Err("後端重新啟動失敗，請完全結束 MyWallet 後重新啟動".into());
+    };
+    *child = Some(next);
+    *app.state::<BackendToken>().0.lock().unwrap() = token.clone();
+    Ok(token)
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+async fn restart_broker_backend(_app: AppHandle) -> Result<String, String> {
+    Err("此平台不支援重新啟動本機後端".into())
 }
 
 /// 建立系統匣圖示與選單（僅桌面）
@@ -624,7 +680,8 @@ pub fn run() {
             backend_token,
             app_mode,
             autostart_enabled,
-            set_autostart
+            set_autostart,
+            restart_broker_backend
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -634,7 +691,7 @@ pub fn run() {
             {
                 fit_main_window(&handle);
 
-                let (child, token) = spawn_backend(&handle);
+                let (child, token) = spawn_backend(&handle, false);
                 ensure_bank_browser_in_background(&handle);
                 *app.state::<BackendToken>().0.lock().unwrap() = token;
                 if let Some(c) = child {

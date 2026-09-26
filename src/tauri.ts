@@ -22,3 +22,9 @@ export const getAutostart = async (): Promise<boolean | null> =>
 
 export const setAutostart = async (enabled: boolean): Promise<boolean | null> =>
   invokeSafe<boolean>('set_autostart', { enabled });
+
+/** SDK 原生連線卡住時，重啟 App 自己管理的 Python 後端並取得新權杖。 */
+export async function restartBrokerBackend(): Promise<string> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<string>('restart_broker_backend');
+}

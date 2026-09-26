@@ -1,0 +1,152 @@
+"""永豐登入卡住時：不排隊重試、呼叫端不無限等待、不擋住其他操作。"""
+
+from __future__ import annotations
+
+import sys
+import os
+import threading
+import time
+import types
+import unittest
+from unittest.mock import patch
+
+import sinopac_client
+from sinopac_client import SinopacClient
+
+
+def _fake_sdk(release: threading.Event, entered: threading.Event, calls: list[bool], logouts: list[int]):
+    class FakeApi:
+        def __init__(self, *, simulation: bool) -> None:
+            pass
+
+        def login(self, *, api_key: str, secret_key: str, subscribe_trade: bool):
+            calls.append(subscribe_trade)
+            entered.set()
+            release.wait(3)
+            return []
+
+        def logout(self) -> None:
+            logouts.append(1)
+
+    return types.SimpleNamespace(Shioaji=FakeApi)
+
+
+class LoginConcurrencyTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.calls: list[bool] = []
+        self.logouts: list[int] = []
+        self.client = SinopacClient()
+        self.client._wait_contracts = lambda api: (True, "ok")
+        modules = patch.dict(sys.modules, {"shioaji": _fake_sdk(self.release, self.entered, self.calls, self.logouts)})
+        modules.start()
+        self.addCleanup(modules.stop)
+        self.addCleanup(self.release.set)
+
+    def _wait_gate_free(self) -> None:
+        deadline = time.time() + 2
+        while self.client._login_gate.locked() and time.time() < deadline:
+            time.sleep(0.01)
+
+    def test_second_login_returns_without_waiting_for_stuck_sdk(self) -> None:
+        first: list[tuple[bool, str]] = []
+        thread = threading.Thread(target=lambda: first.append(self.client.login("key", "secret")), daemon=True)
+        thread.start()
+        self.assertTrue(self.entered.wait(2))
+        self.assertEqual(self.client.login("key", "secret"), (False, "永豐仍在連線中，請稍後查看狀態，勿重複登入"))
+        self.assertEqual(self.calls, [False])
+
+        self.release.set()
+        thread.join(2)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(first, [(True, "登入成功")])
+
+    def test_stuck_login_times_out_and_is_adopted_when_it_connects(self) -> None:
+        with patch.object(sinopac_client, "LOGIN_TIMEOUT", 0.1):
+            ok, msg = self.client.login("key", "secret")
+        self.assertEqual((ok, msg), (False, sinopac_client.LOGIN_TIMEOUT_MESSAGE))
+        self.assertEqual(self.client.status()["message"], sinopac_client.LOGIN_TIMEOUT_MESSAGE)
+        self.assertTrue(self.client.status()["restartRequired"])
+        self.assertTrue(self.client.status()["retryBlocked"])
+        # 還卡著時不發起第二次登入
+        self.assertEqual(self.client.login("key", "secret"), (False, sinopac_client.LOGIN_STUCK_MESSAGE))
+        self.assertEqual(self.calls, [False])
+
+        self.release.set()
+        self._wait_gate_free()
+        self.assertTrue(self.client.status()["logged_in"])
+        self.assertEqual(self.client.status()["message"], "登入成功")
+        self.assertFalse(self.client.status()["restartRequired"])
+        self.assertFalse(self.client.status()["retryBlocked"])
+
+    def test_stuck_login_does_not_block_logout_and_is_discarded(self) -> None:
+        with patch.object(sinopac_client, "LOGIN_TIMEOUT", 0.1):
+            self.client.login("key", "secret")
+
+        done = threading.Event()
+        threading.Thread(target=lambda: (self.client.logout(), done.set()), daemon=True).start()
+        self.assertTrue(done.wait(1), "登入卡住時登出不能跟著卡住")
+
+        self.release.set()
+        self._wait_gate_free()
+        self.assertFalse(self.client.status()["logged_in"])
+        self.assertEqual(self.client.status()["message"], "已登出")
+        deadline = time.time() + 2
+        while not self.logouts and time.time() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(self.logouts, [1], "晚到的連線要收掉")
+
+
+class RecoveryTest(unittest.TestCase):
+    def test_restarted_backend_starts_paused_and_says_so(self) -> None:
+        with patch.dict(os.environ, {"MYWALLET_SKIP_SINOPAC_AUTO_LOGIN": "1"}):
+            status = SinopacClient().status()
+        self.assertTrue(status["retryBlocked"])
+        self.assertEqual(status["message"], sinopac_client.PAUSED_MESSAGE)
+
+    def test_pause_does_not_survive_a_normal_app_launch(self) -> None:
+        # 暫停不寫檔：正常開 App（旗標是 0）就恢復自動登入 —— 維護結束後不必記得去手動登入
+        with patch.dict(os.environ, {"MYWALLET_SKIP_SINOPAC_AUTO_LOGIN": "0"}):
+            status = SinopacClient().status()
+        self.assertFalse(status["retryBlocked"])
+        self.assertEqual(status["message"], "尚未登入")
+
+    def test_timeout_blocks_automatic_relogin_until_manual_success(self) -> None:
+        from market_data import MarketDataHub
+
+        client = SinopacClient()
+        client._retry_blocked = True
+        hub = MarketDataHub(types.SimpleNamespace(provider="sinopac", refresh_seconds=15), sinopac=client)
+        calls: list[int] = []
+        hub.set_login_handlers(sinopac=lambda: (calls.append(1) or True, "登入成功"))
+
+        self.assertFalse(hub.ensure_logged_in("sinopac"))
+        self.assertEqual(calls, [])
+
+        client._retry_blocked = False  # 手動登入成功後解除封鎖
+        self.assertTrue(hub.ensure_logged_in("sinopac"))
+        self.assertEqual(calls, [1])
+
+    def test_restart_pauses_only_automatic_sinopac_login(self) -> None:
+        import runtime
+        from routers import providers
+
+        cfg = types.SimpleNamespace(
+            has_sinopac_credentials=True,
+            sinopac_api_key="stored-key",
+            sinopac_secret_key="stored-secret",
+            sinopac_simulation=False,
+        )
+        with patch.object(runtime.HUB.sinopac, "_retry_blocked", True), patch.object(
+            runtime, "CFG", cfg
+        ), patch.object(runtime.HUB.sinopac, "login", return_value=(True, "登入成功")) as login:
+            self.assertFalse(runtime.login_sinopac()[0])
+            login.assert_not_called()
+            result = providers.login_sinopac({"apiKey": "new-key", "secretKey": "new-secret"})
+            self.assertTrue(result["ok"])
+            login.assert_called_once_with("new-key", "new-secret", False)
+
+
+if __name__ == "__main__":
+    unittest.main()

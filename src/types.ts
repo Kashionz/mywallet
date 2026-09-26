@@ -303,6 +303,7 @@ export interface ProviderStatus {
   logged_in: boolean;
   message: string;
   accounts: string[];
+  restartRequired?: boolean;
 }
 
 export interface Connection {

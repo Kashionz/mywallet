@@ -572,6 +572,36 @@ test.describe('桌機', () => {
     expect(calls.filter((c) => c.cmd === 'set_autostart')).toEqual([{ cmd: 'set_autostart', args: { enabled: true } }]);
   });
 
+  test('永豐 SDK 卡住：橫幅講清楚、不自動重啟；按了才重啟本機服務', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __TAURI_INTERNALS__: unknown; __invokes: string[] };
+      w.__invokes = [];
+      w.__TAURI_INTERNALS__ = {
+        invoke: async (cmd: string) => {
+          w.__invokes.push(cmd);
+          if (cmd === 'backend_base_url') return 'http://127.0.0.1:8756';
+          if (cmd === 'app_mode') return 'local';
+          if (cmd === 'backend_token') return 'old-token';
+          if (cmd === 'autostart_enabled') return false;
+          if (cmd === 'restart_broker_backend') return 'new-token';
+          throw new Error(`unknown command ${cmd}`);
+        },
+      };
+    });
+    const data = structuredClone(designData);
+    const sinopac = data.snapshot.connection.providers.sinopac!;
+    data.snapshot.connection.providers.sinopac = { ...sinopac, logged_in: false, restartRequired: true };
+    await start(page, DESKTOP, { data, overrides: { 'GET /api/health': (route) => fulfillJson(route, { ok: true }) } });
+    const banner = page.locator('.banner', { hasText: '永豐 SDK 連線卡住' });
+    await expect(banner).toContainText('會中斷正在進行的銀行查詢');
+    const invokes = () => page.evaluate(() => (window as unknown as { __invokes: string[] }).__invokes);
+    // 重啟會中斷進行中的事：不能自己做
+    await page.waitForTimeout(500);
+    expect(await invokes()).not.toContain('restart_broker_backend');
+    await banner.getByRole('button', { name: '重啟本機服務' }).click();
+    await expect.poll(async () => (await invokes()).filter((c) => c === 'restart_broker_backend').length).toBe(1);
+  });
+
   test('「尚未連上行情」橫幅的前往設定：直接開在券商連線，‹ 回到主畫面', async ({ page }) => {
     const data = structuredClone(designData);
     data.snapshot.connection = { ...data.snapshot.connection, activeProvider: null, logged_in: false, message: '尚未登入' };
