@@ -468,6 +468,42 @@ class TransactionsLogicTest(unittest.TestCase):
         odd = {"transList": [{"year": "2026", "month": "09", "transDetailList": once + once[:2]}]}
         self.assertEqual(len(el.card_transactions(None, None, "2026-09-25", odd)), 5)
 
+    def test_history_unposted_rows_are_not_counted_again_when_unbilled_is_there(self) -> None:
+        # 2026-09 實測：近一年明細也列出還沒入帳的 9 月消費（statusName 未入帳），未入帳刷卡明細
+        # 是同一批再加分期款。兩邊都算的話 9 月每筆算兩次（47,309 vs 玉山 App 的 35,193）
+        sep = [
+            {"merchantName": "A", "transMonthDay": "0920", "paymentAmount": 3200},
+            {"merchantName": "B", "transMonthDay": "0923", "paymentAmount": 350},
+            {"merchantName": "B", "transMonthDay": "0923", "paymentAmount": 350},  # 真的刷兩次
+        ]
+        history = [{"transList": [{"year": "2026", "month": "09", "transDetailList": [
+            *[{**r, "statusName": "未入帳", "positiveTrans": True} for r in sep],
+            {"merchantName": "C", "transMonthDay": "0905", "paymentAmount": 500, "postingMonthDay": "0908", "positiveTrans": True},
+        ]}]}]
+        unbilled = {"transList": [
+            {"year": "2026", "month": "09", "transDetailList": [dict(r) for r in sep]},
+            {"year": "2026", "month": "06", "transDetailList": [{"merchantName": "帳單消費分期", "transMonthDay": "0625", "paymentAmount": 7355}]},
+        ]}
+        items = el.card_transactions(history, None, "2026-09-25", unbilled)
+        unposted = sorted(i["amount"] for i in items if i["status"] == "unposted")
+        self.assertEqual(unposted, [350.0, 350.0, 3200.0, 7355.0])
+        # 已入帳的照舊
+        self.assertEqual([i["amount"] for i in items if i["status"] == "posted"], [500.0])
+
+    def test_unbilled_structure_has_codes_not_values(self) -> None:
+        a = {"merchantName": "某某超商", "transMonthDay": "0920", "paymentAmount": 3200, "cardNo": "4311-XXXX-XXXX-1271"}
+        b = {"merchantName": "帳單消費分期", "transMonthDay": "0625", "paymentAmount": 7355, "cardNo": "4311-XXXX-XXXX-1271"}
+        body = {"transList": [{"year": "2026", "month": "09", "transDetailList": [a, b, dict(a)]}, {"year": "2026", "month": "06", "transDetailList": [dict(b)]}]}
+        got = el.unbilled_structure(body)
+        self.assertEqual(got, [
+            {"year": "2026", "month": "09", "rows": ["k0", "k1", "k0"], "rowMonths": [9, 6, 9]},
+            {"year": "2026", "month": "06", "rows": ["k1"], "rowMonths": [6]},
+        ])
+        text = repr(got)
+        for secret in ("3200", "7355", "某某超商", "分期", "1271"):
+            self.assertNotIn(secret, text)
+        self.assertEqual(el.unbilled_structure(None), [])
+
     def test_identical_purchases_keep_both(self) -> None:
         row = {"merchantName": "販賣機", "transMonthDay": "0105", "paymentAmount": 20}
         page = {"transList": [{"year": "2026", "month": "1", "transDetailList": [row, dict(row)]}]}
