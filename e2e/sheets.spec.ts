@@ -1139,12 +1139,15 @@ test.describe('手機殼層：不同寬度', () => {
    * 「一進來就看得到」的東西，這三類全部漏掉 —— 其中包含 16px 外就是「刪除」的
    * 「編輯」。這一組把它們補進同一把尺裡。
    */
-  test('13 個子頁上看得見的控制項都點得到（≥ 40px）', async ({ page }) => {
+  // 每個子頁各一個 test：13 頁塞在同一個 test 裡會貼著 30 秒逾時，並行跑時常常超時
+  test.describe('13 個子頁上看得見的控制項都點得到（≥ 40px）', () => {
     for (const view of MOBILE_VIEWS) {
-      await start(page, view);
-      await page.waitForTimeout(150);
-      const small = tooSmall(await shellControls(page, '.m-app'));
-      expect(small, `${view}: ${JSON.stringify(small)}`).toEqual([]);
+      test(view, async ({ page }) => {
+        await start(page, view);
+        await page.waitForTimeout(150);
+        const small = tooSmall(await shellControls(page, '.m-app'));
+        expect(small, `${view}: ${JSON.stringify(small)}`).toEqual([]);
+      });
     }
   });
 
@@ -1286,17 +1289,19 @@ test.describe('手機殼層：不同寬度', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
-  test('13 個子頁裡沒有「會 focus 但沒有身分」的元素', async ({ page }) => {
+  test.describe('13 個子頁裡沒有「會 focus 但沒有身分」的元素', () => {
     for (const view of MOBILE_VIEWS) {
-      await start(page, view);
-      await page.waitForTimeout(120);
-      const orphans = await page.locator('.m-content').evaluate((el) =>
-        Array.from(el.querySelectorAll('[tabindex="0"]'))
-          .filter((n) => !['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA'].includes(n.tagName))
-          .filter((n) => !n.getAttribute('role') || !(n.getAttribute('aria-label') ?? '').trim())
-          .map((n) => `${n.tagName}.${n.className}`),
-      );
-      expect(orphans, `${view}: ${JSON.stringify(orphans)}`).toEqual([]);
+      test(view, async ({ page }) => {
+        await start(page, view);
+        await page.waitForTimeout(120);
+        const orphans = await page.locator('.m-content').evaluate((el) =>
+          Array.from(el.querySelectorAll('[tabindex="0"]'))
+            .filter((n) => !['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA'].includes(n.tagName))
+            .filter((n) => !n.getAttribute('role') || !(n.getAttribute('aria-label') ?? '').trim())
+            .map((n) => `${n.tagName}.${n.className}`),
+        );
+        expect(orphans, `${view}: ${JSON.stringify(orphans)}`).toEqual([]);
+      });
     }
   });
 });
