@@ -21,6 +21,7 @@ serde = { version = "1", features = ["derive"] }
 # 本機後端的啟動權杖（lib.rs 的 BackendToken）
 getrandom = "0.3"
 serde_json = "1"
+dunce = "1.0.5"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-autostart = "2.5.1"

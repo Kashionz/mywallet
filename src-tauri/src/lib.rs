@@ -121,9 +121,13 @@ fn fit_main_window(app: &AppHandle) {
     use tauri::{LogicalSize, PhysicalPosition, PhysicalSize};
     use tauri_plugin_window_state::{StateFlags, WindowExt};
 
-    let Some(w) = app.get_webview_window("main") else { return };
+    let Some(w) = app.get_webview_window("main") else {
+        return;
+    };
     let _ = w.restore_state(StateFlags::all());
-    let Ok(Some(monitor)) = w.current_monitor() else { return };
+    let Ok(Some(monitor)) = w.current_monitor() else {
+        return;
+    };
     let scale = monitor.scale_factor();
     let work = monitor.work_area();
     let work_w = work.size.width as f64 / scale;
@@ -160,18 +164,45 @@ fn port_in_use(port: u16) -> bool {
     TcpListener::bind(("127.0.0.1", port)).is_err()
 }
 
-/// 找出可用的 Python 直譯器，回傳「真正的 python 執行檔絕對路徑」。
+/// 找出後端要用的 Python，優先採用專案虛擬環境。
 ///
 /// 透過 shell 執行候選指令並印出 sys.executable，所以 pyenv / conda 這類
 /// 用 .bat 或 .cmd shim 的安裝方式也能正確解析（Rust 的 Command 只會補 .exe）。
-fn find_python() -> Option<String> {
+fn find_python(backend_script: &Path) -> Option<String> {
     if let Ok(p) = std::env::var("MYWALLET_PYTHON") {
-        if Path::new(&p).exists() {
-            return Some(p);
+        if let Ok(path) = dunce::canonicalize(&p) {
+            if path.is_file() {
+                return Some(path.to_string_lossy().into_owned());
+            }
         }
     }
 
-    let probes = ["python", "python3", "py -3", "py", "python3.12", "python3.11"];
+    // 開發環境的 .venv 不會被包進 App；打包版仍可用下方的系統 Python。
+    if let Some(backend_dir) = backend_script.parent() {
+        for root in [backend_dir.parent(), Some(backend_dir)]
+            .into_iter()
+            .flatten()
+        {
+            #[cfg(windows)]
+            let python = root.join(".venv").join("Scripts").join("python.exe");
+            #[cfg(not(windows))]
+            let python = root.join(".venv").join("bin").join("python");
+            if let Ok(path) = dunce::canonicalize(&python) {
+                return Some(path.to_string_lossy().into_owned());
+            }
+        }
+    }
+
+    let probes = [
+        "py -3.13",
+        "python3.13",
+        "python",
+        "python3",
+        "py -3",
+        "py",
+        "python3.12",
+        "python3.11",
+    ];
 
     for probe in probes {
         let script = format!("{probe} -c \"import sys;print(sys.executable)\"");
@@ -275,13 +306,17 @@ fn scan_common_python_paths() -> Option<String> {
 /// 才用得到 —— 玉山／國泰缺元件時的錯誤訊息本來就請使用者重新啟動。
 #[cfg(desktop)]
 fn ensure_bank_browser_in_background(app: &AppHandle) {
-    let Some(script) = locate_backend(app) else { return };
+    let Some(script) = locate_backend(app) else {
+        return;
+    };
     let requirements = script
         .parent()
         .map(|dir| dir.join("requirements-browser.txt"))
         .unwrap_or_default();
     std::thread::spawn(move || {
-        let Some(python) = find_python() else { return };
+        let Some(python) = find_python(&script) else {
+            return;
+        };
         match ensure_bank_browser(&python, &requirements) {
             Ok(true) => println!("[mywallet] 已安裝銀行網銀元件，下次開啟 App 後可連線玉山／國泰"),
             Ok(false) => {}
@@ -295,7 +330,10 @@ fn ensure_bank_browser_in_background(app: &AppHandle) {
 fn ensure_bank_browser(python: &str, requirements: &Path) -> Result<bool, String> {
     let mut probe = Command::new(python);
     probe
-        .args(["-c", "from playwright.sync_api import sync_playwright"])
+        .args([
+            "-c",
+            "import importlib.metadata as m; from playwright.sync_api import sync_playwright; assert int(m.version('pyee').split('.')[0]) == 13",
+        ])
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     no_window(&mut probe);
@@ -426,7 +464,9 @@ fn locate_backend(app: &tauri::AppHandle) -> Option<PathBuf> {
         }
     }
 
-    candidates.into_iter().find(|p| p.exists())
+    candidates
+        .into_iter()
+        .find_map(|p| dunce::canonicalize(p).ok().filter(|path| path.is_file()))
 }
 
 /// 32 bytes 的 OS 亂數，轉成 hex。
@@ -484,7 +524,7 @@ fn spawn_backend(app: &tauri::AppHandle, skip_sinopac_auto_login: bool) -> (Opti
         }
     };
 
-    let python = match find_python() {
+    let python = match find_python(&script) {
         Some(p) => p,
         None => {
             eprintln!("[mywallet] 系統找不到 Python，請先安裝 Python 3.10+");

@@ -18,19 +18,29 @@
 | 項目 | 版本 | 說明 |
 |---|---|---|
 | Node.js | 20.19+ / 22+ | 前端建置 |
-| Python | 3.10+ | 後端服務（macOS 建議 Homebrew / venv，系統 `/usr/bin/python3` 裝不了套件） |
+| Python | 建議 3.13 | 後端服務；富邦 SDK 目前不支援 3.14。macOS 建議 Homebrew / venv。 |
 | Rust | 最新穩定版 | **只有要跑桌面視窗版才需要**，見 [tauri.app/start/prerequisites](https://tauri.app/start/prerequisites/) |
 
 ### 2. 安裝套件
 
+Windows（在專案根目錄）：
+
 ```bat
-cd backend
-pip install -r requirements.txt
-cd ..
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -r backend\requirements.txt
+npm install
+```
+
+macOS／Linux：
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
 npm install
 ```
 
 `requirements.txt` 已含永豐的 `shioaji`（Windows / macOS arm64 皆有 wheel）。
+桌面版與 `start-backend.bat` 會優先使用專案根目錄的 `.venv`；如需指定其他直譯器，可設定 `MYWALLET_PYTHON`。
 桌面 App 啟動時會檢查玉山／國泰共用的 Playwright；若所選 Python 尚未安裝，會自動補裝。它使用本機 Edge，不另下載瀏覽器。
 
 ### 3. 券商 SDK（都是選用）
@@ -41,9 +51,12 @@ npm install
 
 ```bat
 REM Windows
-pip install fubon_neo-<ver>-cp37-abi3-win_amd64.whl
+.venv\Scripts\python -m pip install fubon_neo-<ver>-cp37-abi3-win_amd64.whl
+.venv\Scripts\python -m pip install --no-deps pyee==13.0.1
 REM macOS arm64 / x86_64 選對應檔名
 ```
+
+富邦 SDK 2.3.0 的行情相依套件宣告 `pyee<12`，但玉山／國泰使用的 Playwright 需要 `pyee>=13`。本 App 的富邦行情只使用 REST；安裝富邦 wheel 後將 `pyee` 恢復為 13.0.1，才能同時保留銀行瀏覽器功能。`pip check` 仍會報富邦行情套件的版本宣告衝突；目前已驗證 SDK 載入、富邦 SDK 無帳號建構、Playwright 啟動 Edge 與後端測試，線上登入仍須由使用者親自確認。
 
 > 沒裝任何 SDK 也能用，只是持股會以**成本價**估算市值，畫面上會顯示提示。元大／國泰／凱基等沒有 API 的券商可當 `lot.broker` 手動標記。
 
@@ -85,7 +98,7 @@ npm run app:build
 
 ## 三、設定
 
-登入資訊放 `backend/config.ini`（可從 `config.example.ini` 複製）。也可以完全不碰這個檔，直接在側邊欄下方的 **⚙ 設定**裡填、勾「寫回 config.ini」存檔。
+桌面版的登入資訊放在系統的 MyWallet App 資料目錄（`MYWALLET_DATA_DIR/config.ini`）；`start-backend.bat` 手動啟動時則讀 `backend/config.ini`（可從 `backend/config.example.ini` 複製）。在桌面版側邊欄下方的 **⚙ 設定**填寫並勾「寫回 config.ini」，可確保存進 App 實際使用的檔案。
 
 > ⚠️ `config.ini` 是純文字，內含登入密碼與 API 金鑰。`.gitignore` 已排除它，請勿分享這個檔案。
 
@@ -344,7 +357,7 @@ Shioaji 每 24 小時要重新登入，且同時連線數有限。出現 `Sign d
 系統若設了 `NODE_ENV=production`，npm 會自動略過 devDependencies，把 tauri CLI、vite、typescript 一併移除。根目錄的 `.npmrc` 已寫 `include=dev` 蓋掉這個行為；若刪掉該檔就會再遇到，臨時解法是 `npm install --include=dev`。
 
 **後端沒被自動啟動**
-Tauri 會依序用 `python` / `python3` / `py -3` 找直譯器，並解析出真正的 `python.exe`（支援 pyenv、conda 這類 `.bat` shim）。若還是找不到，設環境變數 `MYWALLET_PYTHON` 指向 python.exe 完整路徑。
+Tauri 找 Python 的順序：環境變數 `MYWALLET_PYTHON`（設了就直接用）→ 專案根目錄的 `.venv` → Python 3.13 → 其他系統 Python，並解析出真正的 `python.exe`（支援 pyenv、conda 這類 `.bat` shim）。若還是找不到或找錯版本，設 `MYWALLET_PYTHON` 指向 python.exe 完整路徑。
 
 **啟動時印「port 8756 已在使用中，沿用現有後端」**
 有另一個後端還活著，App 就不會再開一個。多半是上次沒關乾淨。找出佔用者關掉即可：

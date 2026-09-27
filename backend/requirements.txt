@@ -18,5 +18,6 @@ shioaji>=1.7.4,<1.8  # 修正 Solace session 耗盡與斷線後復原
 #   Windows:     pip install fubon_neo-<ver>-cp37-abi3-win_amd64.whl
 #   macOS arm64: pip install fubon_neo-<ver>-…-macosx_…_arm64.whl
 #   macOS x86_64: pip install fubon_neo-<ver>-…-macosx_…_x86_64.whl
+# 富邦 SDK 2.3.0 安裝後會降版 pyee，與 Playwright 衝突；安裝流程見 README。
 #
 # 不需要 pythonnet / .NET（元大 API 已移除）。
