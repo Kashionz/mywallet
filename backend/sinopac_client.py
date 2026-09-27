@@ -125,11 +125,17 @@ class SinopacClient:
 
         def run() -> None:
             try:
-                result.append(self._login_once(api_key, secret_key, simulation))
+                outcome = self._login_once(api_key, secret_key, simulation)
+                if not outcome[0]:
+                    # 登入遭拒後由使用者判讀錯誤；行情輪詢不得隔一分鐘再送一次。
+                    with self._lock:
+                        self._retry_blocked = True
+                result.append(outcome)
             except Exception as exc:  # noqa: BLE001 — 背景執行緒不能無聲死掉
                 message = f"永豐登入失敗：{_friendly_error(exc)}"
                 with self._lock:
                     self._message = message
+                    self._retry_blocked = True
                 result.append((False, message))
             finally:
                 self._login_timed_out = False
@@ -235,6 +241,7 @@ class SinopacClient:
     def logout(self) -> None:
         with self._lock:
             self._logout_locked()
+            self._retry_blocked = True
             self._message = "已登出"
 
     def _logout_locked(self) -> None:
