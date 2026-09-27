@@ -339,7 +339,9 @@ describe('總覽（桌機）', () => {
     expect(hero.querySelector('[data-kpi="day"]')).toHaveTextContent('+5,580今日 +0.40%');
     expect(hero.querySelector('[data-kpi="range"]')).toHaveTextContent('+144,64390 天 +8.45%');
     expect(within(hero).getByRole('img', { name: '資產結構：台股 73.6%、現金 26.4%' })).toBeInTheDocument();
-    expect(hero.querySelector('.ov-hero-nums')).toHaveTextContent('1,395,600500,000負債 −38,957總資產 1,895,600');
+    expect(hero.querySelector('.ov-hero-nums')).toHaveTextContent(
+      '台股73.6%1,395,600現金26.4%500,000負債 −38,957總資產 1,895,600',
+    );
     expect([...hero.querySelectorAll('.ov-kpi')].map((k) => k.textContent)).toEqual([
       '未實現損益+23,200',
       '含息報酬+28,200',

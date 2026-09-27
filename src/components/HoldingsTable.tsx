@@ -179,7 +179,9 @@ export default function HoldingsTable({
               >
                 <span role="cell" className="c-sym">
                   <span className="code">{r.symbol}</span>
-                  <span className="name">{r.name}</span>
+                  <span className="name" title={r.name}>
+                    {r.name}
+                  </span>
                 </span>
                 <span role="cell" className="c-qty">{holdingQty(r.shares, r)}</span>
                 {has('avg') && <span role="cell" className="c-avg">{holdingPrice(r.avgCost, r, true)}</span>}

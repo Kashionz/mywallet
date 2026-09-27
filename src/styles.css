@@ -2485,8 +2485,9 @@ button.wb-aside-item[aria-pressed='true'] {
    投資 › 持股（桌機）
    ========================================================================== */
 
+/* 股票欄跟 7 日欄按比例分剩下的寬度（不再固定 112px）：名稱長的 ETF 才寫得完 */
 .ht {
-  --ht-cols: 112px 60px 74px 74px minmax(0, 1fr) 100px 60px 108px 84px 76px;
+  --ht-cols: minmax(112px, 1.4fr) 60px 74px 74px minmax(72px, 1fr) 100px 60px 108px 84px 76px;
 }
 
 .ht-head,
@@ -2653,6 +2654,14 @@ button.wb-aside-item[aria-pressed='true'] {
   display: flex;
   align-items: center;
   gap: 12px;
+  container-type: inline-size;
+}
+
+/* 欄太窄（視窗窄、寬度讓給股票名稱）時熱度條只剩一小截，乾脆不畫 */
+@container (max-width: 130px) {
+  .c-spark .heat {
+    display: none;
+  }
 }
 
 /* 7 日走勢線：顏色看這 7 天的方向（跟著紅漲綠跌偏好） */
@@ -4137,16 +4146,48 @@ button.wb-aside-item[aria-pressed='true'] {
 
 .ov-hero-nums {
   display: flex;
-  align-items: center;
-  gap: 20px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 20px;
   font-size: 12px;
   color: var(--ink-2);
   white-space: nowrap;
 }
 
-/* 第三個（負債；沒有負債時是總資產）推到右邊 */
-.ov-hero-nums > :nth-child(3) {
+/* 左：各類資產圖例；右：負債與總資產 */
+.ov-hero-nums .leg,
+.ov-hero-nums .rest {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+}
+
+.ov-hero-nums .rest {
   margin-left: auto;
+}
+
+/* 名稱（中文字型）與數字（等寬字型）行框高度不同：對齊基線，不用置中 */
+.ov-hero-nums .li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.ov-hero-nums .sw {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.ov-hero-nums .k,
+.ov-hero-nums .p {
+  color: var(--ink-3);
+}
+
+.ov-hero-nums .p {
+  margin-right: 2px;
 }
 
 .ov-hero-nums .lia,
@@ -4548,11 +4589,11 @@ button.wb-aside-item[aria-pressed='true'] {
 /* ---------- 總覽持股表（HoldingsTable 的 overview / overviewFull） ---------- */
 
 .ht.ov-ht7 {
-  --ht-cols: 104px 56px 68px minmax(0, 1fr) 96px 56px 104px 78px;
+  --ht-cols: minmax(104px, 1.4fr) 56px 68px minmax(72px, 1fr) 96px 56px 104px 78px;
 }
 
 .ht.ov-ht8 {
-  --ht-cols: 112px 60px 74px 74px minmax(0, 1fr) 100px 60px 108px 84px;
+  --ht-cols: minmax(112px, 1.4fr) 60px 74px 74px minmax(72px, 1fr) 100px 60px 108px 84px;
 }
 
 .ov-ht7 .ht-head,
