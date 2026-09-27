@@ -6,6 +6,7 @@ import type { MonthFlow } from '../../selectors/cashflow';
 import type { RangeId, TrendSeries } from '../../selectors/history';
 import { toneClass } from '../../selectors/holdings';
 import { dayKpi, overviewKpis, rangeKpi, structureSplit, type HeroKpi } from '../../selectors/overview';
+import { TARGET_COLORS, TARGET_LABELS } from '../../selectors/rebalance';
 import type { Snapshot } from '../../types';
 import StructureBar from './parts/StructureBar';
 
@@ -45,6 +46,11 @@ export default function OverviewHero({ snap, month, series, seriesRange, menu }:
   const t = snap.totals;
   const split = structureSplit(t);
   const kpis = overviewKpis(snap, month);
+  // 總資產是 0 時沒有 split，圖例照舊列台股／現金（都是 0、不寫比例）
+  const legend = split?.segments ?? [
+    { key: 'stock' as const, label: TARGET_LABELS.stock, value: t.stockMarketValue, text: '' },
+    { key: 'cash' as const, label: TARGET_LABELS.cash, value: t.cashTwd, text: '' },
+  ];
 
   return (
     <header className="ov-hero">
@@ -68,19 +74,26 @@ export default function OverviewHero({ snap, month, series, seriesRange, menu }:
         <div className="ov-hero-struct">
           <StructureBar split={split} size="lg" />
           <div className="ov-hero-nums num">
-            <span title={split && split.segments.length > 2 ? '持股市值（台股＋美股＋加密貨幣）' : '台股市值'}>
-              <Masked>{money(t.stockMarketValue)}</Masked>
+            {/* 圖例：條內窄段寫不下名稱，靠這排（同色點）認出是哪一類 */}
+            <span className="leg">
+              {legend.map((s) => (
+                <span key={s.key} className="li" data-seg={s.key}>
+                  <i className="sw" style={{ background: TARGET_COLORS[s.key] }} aria-hidden="true" />
+                  <span className="k">{s.label}</span>
+                  {s.text && <span className="p">{s.text}</span>}
+                  <Masked>{money(s.value)}</Masked>
+                </span>
+              ))}
             </span>
-            <span title="現金（台幣計）">
-              <Masked>{money(t.cashTwd)}</Masked>
-            </span>
-            {t.liabilities > 0 && (
-              <span className="lia">
-                負債 <Masked>−{money(t.liabilities)}</Masked>
+            <span className="rest">
+              {t.liabilities > 0 && (
+                <span className="lia">
+                  負債 <Masked>−{money(t.liabilities)}</Masked>
+                </span>
+              )}
+              <span className="tot">
+                總資產 <Masked>{money(t.total)}</Masked>
               </span>
-            )}
-            <span className="tot">
-              總資產 <Masked>{money(t.total)}</Masked>
             </span>
           </div>
         </div>

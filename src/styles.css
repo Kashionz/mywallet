@@ -4137,16 +4137,48 @@ button.wb-aside-item[aria-pressed='true'] {
 
 .ov-hero-nums {
   display: flex;
-  align-items: center;
-  gap: 20px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 20px;
   font-size: 12px;
   color: var(--ink-2);
   white-space: nowrap;
 }
 
-/* 第三個（負債；沒有負債時是總資產）推到右邊 */
-.ov-hero-nums > :nth-child(3) {
+/* 左：各類資產圖例；右：負債與總資產 */
+.ov-hero-nums .leg,
+.ov-hero-nums .rest {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+}
+
+.ov-hero-nums .rest {
   margin-left: auto;
+}
+
+/* 名稱（中文字型）與數字（等寬字型）行框高度不同：對齊基線，不用置中 */
+.ov-hero-nums .li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.ov-hero-nums .sw {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.ov-hero-nums .k,
+.ov-hero-nums .p {
+  color: var(--ink-3);
+}
+
+.ov-hero-nums .p {
+  margin-right: 2px;
 }
 
 .ov-hero-nums .lia,
