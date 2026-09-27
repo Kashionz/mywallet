@@ -27,7 +27,7 @@ LOGIN_TIMEOUT_MESSAGE = "永豐 SDK 連線逾時；若要更換 API Key 測試�
 LOGIN_STUCK_MESSAGE = "前一次永豐 SDK 連線仍卡住；請重啟本機服務後再測試新的 API Key"
 # 「重啟本機服務」啟動的後端：自動登入暫停到下次正常開啟 App（不寫檔 —— 寫檔的話維護
 # 結束後也永遠不會自己恢復，除非使用者剛好記得去手動登入一次）
-PAUSED_MESSAGE = "上次連線逾時，已暫停自動登入；可在設定手動登入"
+PAUSED_MESSAGE = "上次連線逾時，已暫停自動登入；可在設定手動登入，下次開啟 App 會恢復"
 
 
 def _logout_quietly(api: Any) -> None:
