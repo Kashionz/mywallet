@@ -689,6 +689,8 @@ class FakeClient:
 def make_hub(provider: str, fubon: FakeClient, sinopac: FakeClient) -> MarketDataHub:
     cfg = settings.load()
     cfg.provider = provider
+    cfg.auto_login = True
+    cfg.sinopac_auto_login = True
     return MarketDataHub(cfg, fubon=fubon, sinopac=sinopac)
 
 
@@ -756,6 +758,42 @@ class TestAutoRelogin(unittest.TestCase):
     def _hub(self, provider: str, f: FakeClient, s: FakeClient) -> MarketDataHub:
         hub = make_hub(provider, f, s)
         return hub
+
+    def test_disabled_sinopac_auto_login_blocks_quote_and_account_login(self) -> None:
+        f = FakeClient("fubon", "富邦", False, {})
+        s = FakeClient("sinopac", "永豐金", False, {})
+        cfg = settings.load()
+        cfg.provider = "sinopac"
+        cfg.auto_login = True
+        cfg.sinopac_auto_login = False
+        hub = MarketDataHub(cfg, fubon=f, sinopac=s)
+        calls: list[int] = []
+
+        def login_sinopac() -> tuple[bool, str]:
+            calls.append(1)
+            return True, "ok"
+
+        hub.set_login_handlers(sinopac=login_sinopac)
+
+        self.assertIsNone(hub.quotes(["3231"])["3231"])
+        self.assertFalse(hub.ensure_logged_in("sinopac"))
+        self.assertEqual(calls, [])
+
+    def test_empty_sinopac_quote_does_not_trigger_relogin(self) -> None:
+        f = FakeClient("fubon", "富邦", False, {})
+        s = FakeClient("sinopac", "永豐金", True, {})
+        hub = self._hub("sinopac", f, s)
+        calls: list[int] = []
+
+        def login_sinopac() -> tuple[bool, str]:
+            calls.append(1)
+            return True, "ok"
+
+        hub.set_login_handlers(sinopac=login_sinopac)
+
+        self.assertIsNone(hub.quotes(["3231"])["3231"])
+        self.assertEqual(calls, [])
+        self.assertEqual(s.calls, 1)
 
     def test_relogins_when_not_logged_in(self) -> None:
         f = FakeClient("fubon", "富邦", False, {})

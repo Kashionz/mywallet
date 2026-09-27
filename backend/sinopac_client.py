@@ -27,7 +27,7 @@ LOGIN_TIMEOUT_MESSAGE = "永豐 SDK 連線逾時；若要更換 API Key 測試�
 LOGIN_STUCK_MESSAGE = "前一次永豐 SDK 連線仍卡住；請重啟本機服務後再測試新的 API Key"
 # 「重啟本機服務」啟動的後端：自動登入暫停到下次正常開啟 App（不寫檔 —— 寫檔的話維護
 # 結束後也永遠不會自己恢復，除非使用者剛好記得去手動登入一次）
-PAUSED_MESSAGE = "上次連線逾時，已暫停自動登入；可在設定手動登入，下次開啟 App 會恢復"
+PAUSED_MESSAGE = "上次連線逾時，已暫停自動登入；可在設定手動登入"
 
 
 def _logout_quietly(api: Any) -> None:
@@ -125,11 +125,17 @@ class SinopacClient:
 
         def run() -> None:
             try:
-                result.append(self._login_once(api_key, secret_key, simulation))
+                outcome = self._login_once(api_key, secret_key, simulation)
+                if not outcome[0]:
+                    # 登入遭拒後由使用者判讀錯誤；行情輪詢不得隔一分鐘再送一次。
+                    with self._lock:
+                        self._retry_blocked = True
+                result.append(outcome)
             except Exception as exc:  # noqa: BLE001 — 背景執行緒不能無聲死掉
                 message = f"永豐登入失敗：{_friendly_error(exc)}"
                 with self._lock:
                     self._message = message
+                    self._retry_blocked = True
                 result.append((False, message))
             finally:
                 self._login_timed_out = False
@@ -235,6 +241,7 @@ class SinopacClient:
     def logout(self) -> None:
         with self._lock:
             self._logout_locked()
+            self._retry_blocked = True
             self._message = "已登出"
 
     def _logout_locked(self) -> None:

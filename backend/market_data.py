@@ -34,6 +34,9 @@ class MarketDataHub:
         self.fubon = fubon or FubonClient(cache_seconds=cfg.refresh_seconds)
         self.sinopac = sinopac or SinopacClient(cache_seconds=cfg.refresh_seconds)
         self.provider = cfg.provider
+        self._sinopac_auto_login = bool(
+            getattr(cfg, "auto_login", True) and getattr(cfg, "sinopac_auto_login", True)
+        )
 
         # 由 main.py 注入的重新登入函式
         self._login: dict[str, LoginFn] = {}
@@ -52,6 +55,9 @@ class MarketDataHub:
 
     def _try_relogin(self, name: str) -> bool:
         """視情況重新登入。冷卻期內不重試，避免連續打券商。"""
+        # 設定關閉自動登入時，行情輪詢與帳務查詢也不可偷偷發起永豐登入。
+        if name == settings.PROVIDER_SINOPAC and not self._sinopac_auto_login:
+            return False
         # SDK 原生連線逾時後，不再由行情輪詢反覆啟動登入。
         # 使用者仍可從設定手動登入；成功後 client 會解除封鎖。
         if self.client(name).status().get("retryBlocked"):
@@ -88,6 +94,9 @@ class MarketDataHub:
             except AttributeError:
                 pass
             self.provider = cfg.provider
+            self._sinopac_auto_login = bool(
+                getattr(cfg, "auto_login", True) and getattr(cfg, "sinopac_auto_login", True)
+            )
 
     def set_provider(self, provider: str) -> str:
         with self._lock:
@@ -171,8 +180,11 @@ class MarketDataHub:
 
             got = self._fetch(client, remaining)
 
-            # 一檔都沒拿到，通常是連線已死（token 過期、被踢掉），重登後再試一次
-            if not any(v and v.get("price") is not None for v in got.values()):
+            # 永豐空報價也可能是休市或流量額度，不可據此自動重新登入。
+            # 富邦沿用既有的備援重連機制。
+            if client.name != settings.PROVIDER_SINOPAC and not any(
+                v and v.get("price") is not None for v in got.values()
+            ):
                 if self._try_relogin(client.name):
                     got = self._fetch(client, remaining)
 

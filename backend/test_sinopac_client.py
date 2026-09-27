@@ -99,6 +99,24 @@ class LoginConcurrencyTest(unittest.TestCase):
 
 
 class RecoveryTest(unittest.TestCase):
+    def test_rejected_login_blocks_automatic_retry(self) -> None:
+        class RejectedApi:
+            def __init__(self, *, simulation: bool) -> None:
+                pass
+
+            def login(self, *, api_key: str, secret_key: str, subscribe_trade: bool):
+                raise RuntimeError("登入遭拒")
+
+        client = SinopacClient()
+        with patch.dict(sys.modules, {"shioaji": types.SimpleNamespace(Shioaji=RejectedApi)}):
+            self.assertFalse(client.login("key", "secret")[0])
+        self.assertTrue(client.status()["retryBlocked"])
+
+    def test_manual_logout_blocks_automatic_login(self) -> None:
+        client = SinopacClient()
+        client.logout()
+        self.assertTrue(client.status()["retryBlocked"])
+
     def test_restarted_backend_starts_paused_and_says_so(self) -> None:
         with patch.dict(os.environ, {"MYWALLET_SKIP_SINOPAC_AUTO_LOGIN": "1"}):
             status = SinopacClient().status()
