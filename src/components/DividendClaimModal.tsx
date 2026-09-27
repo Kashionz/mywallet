@@ -79,7 +79,7 @@ export default function DividendClaimModal({ reward, cash, onClose, onClaim }: P
           detail={
             <>
               <span className="num">{reward.symbol}</span>
-              {reward.note ? ` · ${reward.note}` : ''}
+              {reward.note ? <> · {keepDatesWhole(reward.note)}</> : ''}
             </>
           }
         >
@@ -96,5 +96,21 @@ export default function DividendClaimModal({ reward, cash, onClose, onClaim }: P
         <FormError>{err}</FormError>
       </form>
     </Modal>
+  );
+}
+
+/**
+ * 備註裡的日期（「預計 2026-09-25 發放」）不要在連字號後斷行 —— 手機上會變成
+ * 「2026-09-」接下一行「25」。日期包成不斷行的等寬片段，其餘文字照常換行。
+ */
+function keepDatesWhole(note: string) {
+  return note.split(/(\d{4}-\d{2}-\d{2})/).map((part, i) =>
+    i % 2 === 1 ? (
+      <span key={i} className="num" style={{ whiteSpace: 'nowrap' }}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
   );
 }

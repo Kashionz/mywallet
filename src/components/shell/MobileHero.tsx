@@ -4,6 +4,7 @@ import { GearGlyph, RefreshGlyph } from '../../navIcons';
 import { toneClass } from '../../selectors/holdings';
 import { Masked, TotalsToggle } from '../TotalsPrivacy';
 import MoreMenu, { type MoreItem } from '../wb/MoreMenu';
+import SegThumb from '../wb/SegThumb';
 
 /**
  * 手機頂部：eyebrow ＋ 設定齒輪、主數字、兩個 KPI、子頁 segmented。
@@ -98,6 +99,7 @@ export default function MobileHero({
         </div>
       )}
       <nav className="m-seg" aria-label="子頁">
+        <SegThumb activeSelector='[aria-current="page"]' dep={sub} />
         {subs.map((s) => (
           <button
             key={s.id}

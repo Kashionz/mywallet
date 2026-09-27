@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import SegThumb from '../wb/SegThumb';
 import { cx } from './cx';
 import { onRadioKey, tabStop } from './roving';
 
@@ -59,6 +60,7 @@ export default function FormSegmented<T extends string = string>({
       onKeyDown={(e) => onRadioKey(e, values, value, enabled, onChange)}
       {...aria}
     >
+      <SegThumb activeSelector=".fm-seg-opt.is-on" dep={value} />
       {options.map((o) => {
         const on = o.value === value;
         return (

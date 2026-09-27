@@ -1,3 +1,5 @@
+import SegThumb from './SegThumb';
+
 interface Option<T extends string> {
   value: T;
   label: string;
@@ -16,6 +18,7 @@ interface Props<T extends string> {
 export default function Segmented<T extends string>({ options, value, onChange, size = 'sm', label }: Props<T>) {
   return (
     <div className={`wb-seg ${size}`} role="group" aria-label={label}>
+      <SegThumb activeSelector='[aria-pressed="true"]' dep={value} />
       {options.map((o) => (
         <button
           key={o.value}

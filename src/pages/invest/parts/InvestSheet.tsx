@@ -315,6 +315,26 @@ function RebalanceSimSheet({ snap, close }: Props) {
   const pct1 = (n: number) => ratioPct(n / 100);
   const cashRow = sim.rows.find((x) => x.key === 'cash');
 
+  const actions = (
+    <span className="iv-sim-actions">
+      {hasSuggestion && (
+        // 帶進去的字就是建議的整數金額（`parseAmount` 吃得下千分位與 U+2212）
+        <button
+          type="button"
+          className="fm-mini"
+          onClick={() => setRaw(Object.fromEntries(keys.map((k) => [k, suggested[k] ? signed(suggested[k]) : ''])))}
+        >
+          套用建議
+        </button>
+      )}
+      {sim.moved && (
+        <button type="button" className="fm-link" onClick={() => setRaw({})}>
+          清除
+        </button>
+      )}
+    </span>
+  );
+
   return (
     <Modal
       title="再平衡試算"
@@ -334,27 +354,15 @@ function RebalanceSimSheet({ snap, close }: Props) {
         <div className="wb-empty">設定目標比例後，這裡可以試算要搬多少錢。</div>
       ) : (
         <div className="sd">
-          <div className="iv-sim-actions">
-            {hasSuggestion && (
-              // 帶進去的字就是建議的整數金額（`parseAmount` 吃得下千分位與 U+2212）
-              <button
-                type="button"
-                className="fm-mini"
-                onClick={() => setRaw(Object.fromEntries(keys.map((k) => [k, suggested[k] ? signed(suggested[k]) : ''])))}
-              >
-                套用建議
-              </button>
-            )}
-            {sim.moved && (
-              <button type="button" className="fm-link" onClick={() => setRaw({})}>
-                清除
-              </button>
-            )}
-          </div>
-
           <div className="iv-sim-inputs">
-            {keys.map((k) => (
-              <Field key={k} label={`${TARGET_LABELS[k]}買賣金額`}>
+            {keys.map((k, i) => (
+              <Field
+                key={k}
+                label={`${TARGET_LABELS[k]}買賣金額`}
+                // 「套用建議／清除」作用在所有類別，放在第一格欄名那一行：自己佔一行時，
+                // 手機上它孤零零懸在輸入框上方，看不出是在操作這些格子
+                aside={i === 0 && (hasSuggestion || sim.moved) ? actions : undefined}
+              >
                 <UnitAmount
                   unit="TWD"
                   inputMode="numeric"
