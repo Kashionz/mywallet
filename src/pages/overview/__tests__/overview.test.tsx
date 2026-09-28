@@ -477,8 +477,8 @@ describe('總覽的 ⋯', () => {
     });
   });
 
-  it('持股：新增持股、同步庫存；目標偏離：調整目標、再平衡試算；其他沒有', () => {
-    expect(labels('holdings')).toEqual(['新增持股', '同步庫存']);
+  it('持股：新增持股、同步庫存與幣安現貨；目標偏離：調整目標、再平衡試算；其他沒有', () => {
+    expect(labels('holdings')).toEqual(['新增持股', '同步庫存', '同步幣安現貨']);
     expect(labels('drift')).toEqual(['調整目標配置', '再平衡試算 → 目標配置']);
     expect(labels('trend')).toEqual([]);
     expect(labels('cashflow')).toEqual([]);

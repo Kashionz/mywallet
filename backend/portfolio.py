@@ -520,6 +520,7 @@ def compute(
     for s in data.get("stocks", []):
         market = str(s.get("market") or "TSE").strip().upper() or "TSE"
         category = category_of(market)
+        price_decimals = 8 if category == "crypto" else 4
         currency = quote_currency(market)
         # 原幣 → 台幣。台股恆為 1；美股與加密貨幣用 USD 匯率
         fx_rate = float(rates.get(currency, 1.0)) if currency != "TWD" else 1.0
@@ -577,32 +578,32 @@ def compute(
                 "lots": lots,
                 "shares": shares,
                 "sheets": round(shares / 1000, 3),
-                "avgCost": round(avg_cost, 4),
+                "avgCost": round(avg_cost, price_decimals),
                 "costValue": round(cost_value, 2),
-                "price": round(effective, 4),
+                "price": round(effective, price_decimals),
                 "hasLivePrice": has_price,
                 "priceSource": (q.get("source") or "unknown") if has_price and q else "cost",
                 "priceSourceLabel": (q.get("sourceLabel") or "") if has_price and q else "成本價",
-                "change": round(float(q["change"]), 4) if q and q.get("change") is not None else None,
+                "change": round(float(q["change"]), price_decimals) if q and q.get("change") is not None else None,
                 "changePercent": (
                     round(float(q["changePercent"]), 2)
                     if q and q.get("changePercent") is not None
                     else None
                 ),
                 "previousClose": (
-                    round(float(q["previousClose"]), 4)
+                    round(float(q["previousClose"]), price_decimals)
                     if q and q.get("previousClose") is not None
                     else None
                 ),
                 # 日 K 用；缺值時前端用昨收／現價推估
                 "openPrice": (
-                    round(float(q["openPrice"]), 4) if q and q.get("openPrice") is not None else None
+                    round(float(q["openPrice"]), price_decimals) if q and q.get("openPrice") is not None else None
                 ),
                 "highPrice": (
-                    round(float(q["highPrice"]), 4) if q and q.get("highPrice") is not None else None
+                    round(float(q["highPrice"]), price_decimals) if q and q.get("highPrice") is not None else None
                 ),
                 "lowPrice": (
-                    round(float(q["lowPrice"]), 4) if q and q.get("lowPrice") is not None else None
+                    round(float(q["lowPrice"]), price_decimals) if q and q.get("lowPrice") is not None else None
                 ),
                 "isClose": q.get("isClose") if q else None,
                 "quoteDate": q.get("date") if q else None,

@@ -218,6 +218,34 @@ test.describe('桌機', () => {
     await expect(dlg).toHaveCount(0);
     expect(body).toMatchObject({ symbol: 'NVDA', market: 'US', lots: [{ shares: 2.5, cost: 120, broker: '' }] });
   });
+
+  test('幣安現貨：新幣種填入買入成本才會套用', async ({ page }) => {
+    let body: Record<string, unknown> | null = null;
+    const plan = {
+      ok: true,
+      items: [{ symbol: 'SOL', name: 'SOL', action: 'add', localShares: 0, remoteShares: 2.5,
+        otherShares: 0, untaggedShares: 0, avgCost: null, removesStock: false, stockDividends: 0 }],
+      actionable: ['SOL'], removable: [],
+    };
+    await openView(page, 'invest/holdings', DESKTOP, {
+      'GET /api/binance/status': (route: Parameters<typeof fulfillJson>[0]) => fulfillJson(route, { configured: true }),
+      'GET /api/binance/plan': (route: Parameters<typeof fulfillJson>[0]) => fulfillJson(route, plan),
+      'POST /api/binance/apply': async (route: Parameters<typeof fulfillJson>[0]) => {
+        body = route.request().postDataJSON();
+        await fulfillJson(route, globalSnapshot());
+      },
+    });
+    await page.getByRole('button', { name: '更多動作' }).click();
+    await page.getByRole('menuitem', { name: '同步幣安現貨' }).click();
+    const dlg = page.getByRole('dialog', { name: '同步幣安現貨' });
+    await expect(dlg.getByRole('checkbox', { name: '同步 SOL' })).toBeChecked();
+    await dlg.getByRole('button', { name: '套用 1 種' }).click();
+    await expect(dlg).toContainText('請填寫 SOL 的買入成本');
+    expect(body).toBeNull();
+    await dlg.getByRole('spinbutton', { name: 'SOL 買入成本' }).fill('75');
+    await dlg.getByRole('button', { name: '套用 1 種' }).click();
+    await expect.poll(() => body).toMatchObject({ symbols: ['SOL'], costs: { SOL: 75 }, removeSymbols: [] });
+  });
 });
 
 test.describe('再平衡試算', () => {

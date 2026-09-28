@@ -552,6 +552,24 @@ export interface SyncPlan {
   unmapped?: unknown[];
 }
 
+export interface BinanceSyncPlan {
+  ok: boolean;
+  items: {
+    symbol: string;
+    name: string;
+    action: SyncAction;
+    localShares: number;
+    remoteShares: number | null;
+    otherShares: number;
+    untaggedShares: number;
+    avgCost: number | null;
+    removesStock: boolean;
+    stockDividends: number;
+  }[];
+  actionable: string[];
+  removable: string[];
+}
+
 /** 套用同步後 `/api/sync/{p}/apply` 夾帶在 snapshot 上的結果。 */
 /**
  * 現金餘額的來源。**不是** `AccountProvider`：那份是券商庫存，這份是銀行／交割戶

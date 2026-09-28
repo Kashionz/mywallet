@@ -419,6 +419,7 @@ export function compute(
   const stocks = data.stocks.map((s) => {
     const market = (s.market || 'TSE').trim().toUpperCase() || 'TSE';
     const category = categoryOf(market);
+    const priceDecimals = category === 'crypto' ? 8 : 4;
     const currency = quoteCurrency(market);
     const fxRate = currency !== 'TWD' ? (rates[currency] ?? 1) : 1;
 
@@ -465,9 +466,9 @@ export function compute(
       lots,
       shares,
       sheets: pyRound(shares / 1000, 3),
-      avgCost: pyRound(avgCost, 4),
+      avgCost: pyRound(avgCost, priceDecimals),
       costValue: pyRound(costValue, 2),
-      price: pyRound(effective, 4),
+      price: pyRound(effective, priceDecimals),
       hasLivePrice: hasPrice,
       priceSource: (hasPrice && q ? q.source || 'unknown' : 'cost') as
         | 'fubon'
@@ -477,12 +478,12 @@ export function compute(
         | 'cost'
         | 'unknown',
       priceSourceLabel: hasPrice && q ? q.sourceLabel || '' : '成本價',
-      change: opt(q?.change, 4),
+      change: opt(q?.change, priceDecimals),
       changePercent: opt(q?.changePercent, 2),
-      previousClose: opt(q?.previousClose, 4),
-      openPrice: opt(q?.openPrice, 4),
-      highPrice: opt(q?.highPrice, 4),
-      lowPrice: opt(q?.lowPrice, 4),
+      previousClose: opt(q?.previousClose, priceDecimals),
+      openPrice: opt(q?.openPrice, priceDecimals),
+      highPrice: opt(q?.highPrice, priceDecimals),
+      lowPrice: opt(q?.lowPrice, priceDecimals),
       isClose: q ? q.isClose : null,
       quoteDate: q ? q.date : null,
       marketValue: pyRound(marketValue, 2),

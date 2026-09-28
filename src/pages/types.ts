@@ -73,6 +73,7 @@ export type Pending =
   | { kind: 'settings'; view?: SettingsView }
   | { kind: 'targets' }
   | { kind: 'sync' }
+  | { kind: 'binanceSync' }
   /**
    * 從券商／銀行更新現金帳戶餘額（資金 › 帳戶的「同步帳戶」）。只有本機後端有。
    * `target: 'liabilities'`：負債頁的「同步負債」—— 只列有信用卡的銀行、只套用卡片

@@ -16,6 +16,7 @@ import type {
   Snapshot,
   StatusResponse,
   SyncPlan,
+  BinanceSyncPlan,
   TargetKey,
   TradePreview,
   TradesResponse,
@@ -284,6 +285,12 @@ export const api = {
     request<Snapshot>('/api/targets', json(withVersion(targets, version), 'POST')),
 
   syncPlan: (provider: AccountProvider) => request<SyncPlan>(`/api/sync/${provider}/plan`),
+  binanceStatus: () => request<{ configured: boolean }>('/api/binance/status'),
+  binanceCredentials: (apiKey: string, secretKey: string) =>
+    request<{ configured: boolean }>('/api/binance/credentials', json({ apiKey, secretKey }, 'POST')),
+  binancePlan: () => request<BinanceSyncPlan>('/api/binance/plan'),
+  binanceApply: (symbols: string[], costs: Record<string, number>, removeSymbols: string[], version?: number) =>
+    request<Snapshot>('/api/binance/apply', json(withVersion({ symbols, costs, removeSymbols }, version), 'POST')),
   /**
    * removeSymbols 走獨立欄位而非併進 symbols —— 移除是唯一會讓持倉變少的路徑，
    * 後端也只認這個欄位，這樣就不可能因為前端傳錯而誤刪。
