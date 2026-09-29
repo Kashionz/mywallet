@@ -147,7 +147,9 @@ test.describe('桌機', () => {
     await expect(btc.locator('.c-mv')).toContainText('NT$');
     await expect(btc.locator('.c-pl')).toContainText('NT$');
     await expect(btc.locator('.spark path')).toHaveCount(1);
-    await expect(btc.getByRole('img', { name: /相對最大持股市值/ })).toBeVisible();
+    await expect(btc.locator('.c-spark-change')).toHaveText('+4.00%');
+    await expect(aapl.locator('.c-spark-change')).toHaveText('—');
+    await expect(page.locator('.ht-row .heat')).toHaveCount(0);
 
     // 各檔 ＋ 現金 = 100%（合計列是全部持股佔總資產）
     const total = snap.totals.stockMarketValue / snap.totals.total;

@@ -1,6 +1,6 @@
 import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Snapshot } from '../types';
-import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, money, pctParen, ratioPct, signed } from '../format';
+import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, money, pct, pctParen, ratioPct, signed } from '../format';
 import { dayPlKnown, sellTotals, trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
 import Sparkline from './wb/Sparkline';
 import { EmptyRow } from './wb/Table';
@@ -26,7 +26,7 @@ const COLUMNS: Column[] = [
   { key: 'qty', label: '股數', align: 'right', sort: 'qty' },
   { key: 'avg', label: '均價', align: 'right' },
   { key: 'price', label: '現價', align: 'right' },
-  { key: 'spark', label: '7 日' },
+  { key: 'spark', label: '7 日 · 漲跌幅' },
   { key: 'mv', label: '市值', align: 'right', sort: 'mv' },
   // 市值 ÷ 總資產（不含負債）。排序跟市值一樣，所以不另外給排序鈕
   { key: 'share', label: '佔總資產', align: 'right' },
@@ -194,9 +194,8 @@ export default function HoldingsTable({
                 </span>
                 <span role="cell" className="c-spark">
                   <Sparkline values={v.spark} width={72} height={20} pad={2.5} trend={v.sparkTrend} />
-                  {/* 長度 = 市值 ÷ 最大那一檔；數字在「佔總資產」那一欄 */}
-                  <span className="heat" role="img" aria-label={`相對最大持股市值 ${ratioPct(v.heat)}`} title={`相對最大持股市值 ${ratioPct(v.heat)}`}>
-                    <span className="fill" style={{ width: `${(v.heat * 100).toFixed(1)}%` }} />
+                  <span className={`c-spark-change ${v.sparkTrend}`} title="現有收盤價首尾的漲跌幅（最多七筆）">
+                    {pct(v.sparkChangePct)}
                   </span>
                 </span>
                 <span role="cell" className="c-mv">{holdingTwdMoney(r.marketValue)}</span>

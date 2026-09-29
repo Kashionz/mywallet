@@ -11,7 +11,7 @@ import {
   trendOf,
   type HoldSort,
 } from '../holdings';
-import { avgPrice, ratioPct, stockPrice } from '../../format';
+import { avgPrice, pct, ratioPct, stockPrice } from '../../format';
 import type { Snapshot, StockRow } from '../../types';
 
 // README 畫面 6 的七檔
@@ -118,19 +118,28 @@ describe('holdingViews', () => {
     sparklines: { '2330': [1040, 1062, 1055, 1090, 1120, 1148, 1180], '2603': [236, 205], '0050': [198] },
   } as unknown as Snapshot;
 
-  it('佔比 = 市值 ÷ 總資產；熱度 = 市值 ÷ 最大市值', () => {
-    const [tsmc, evergreen] = holdingViews(snap, rows);
+  it('佔比 = 市值 ÷ 總資產', () => {
+    const [tsmc] = holdingViews(snap, rows);
     expect(ratioPct(tsmc!.weight)).toBe('31.1%');
-    expect(tsmc!.heat).toBe(1);
-    expect(ratioPct(evergreen!.heat)).toBe('34.7%');
   });
 
-  it('走勢線顏色看 7 日方向；少於 2 點不畫', () => {
+  it('7 日漲跌幅看首尾收盤；少於 2 點不畫線也不顯示假 0%', () => {
     const [tsmc, evergreen, etf, cathay] = holdingViews(snap, rows);
+    expect(pct(tsmc!.sparkChangePct)).toBe('+13.46%');
+    expect(pct(evergreen!.sparkChangePct)).toBe('−13.14%');
     expect(tsmc!.sparkTrend).toBe('up');
     expect(evergreen!.sparkTrend).toBe('down');
     expect(etf!.spark).toBeNull();
+    expect(etf!.sparkChangePct).toBeNull();
     expect(cathay!.spark).toBeNull();
+    expect(cathay!.sparkChangePct).toBeNull();
+  });
+
+  it('起點為零時漲跌幅未知', () => {
+    const invalid = { ...snap, sparklines: { '2330': [0, 100] } } as Snapshot;
+    const [tsmc] = holdingViews(invalid, [rows[0]!]);
+    expect(tsmc!.sparkChangePct).toBeNull();
+    expect(tsmc!.sparkTrend).toBe('flat');
   });
 
   it('sparkPath 上下留白、水平線置中', () => {

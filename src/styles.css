@@ -2660,15 +2660,17 @@ button.wb-aside-item[aria-pressed='true'] {
 .c-spark {
   display: flex;
   align-items: center;
-  gap: 12px;
-  container-type: inline-size;
+  gap: 10px;
 }
 
-/* 欄太窄（視窗窄、寬度讓給股票名稱）時熱度條只剩一小截，乾脆不畫 */
-@container (max-width: 130px) {
-  .c-spark .heat {
-    display: none;
-  }
+.c-spark-change {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 
 /* 7 日走勢線：顏色看這 7 天的方向（跟著紅漲綠跌偏好） */
@@ -2688,24 +2690,6 @@ button.wb-aside-item[aria-pressed='true'] {
 .spark.down,
 .sd-spark.down {
   color: var(--down);
-}
-
-/* 佔比熱度條：長度 = 市值 ÷ 最大那一檔（佔總資產的數字在右邊自己一欄） */
-.heat {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  height: 14px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--fill-1);
-}
-
-.heat .fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .ht-detail {

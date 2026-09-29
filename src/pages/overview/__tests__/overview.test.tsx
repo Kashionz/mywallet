@@ -377,7 +377,7 @@ describe('總覽（桌機）', () => {
       '股票',
       '股數',
       '現價',
-      '7 日',
+      '7 日 · 漲跌幅',
       '市值',
       '佔總資產',
       '未實現',
@@ -614,7 +614,8 @@ describe('HoldingsTable variant', () => {
     expect(container.querySelector('.ht-row')!.children).toHaveLength(10);
     expect(container.querySelector('.ht-total')!.children).toHaveLength(10);
     expect(screen.getByRole('button', { name: '市值 ↓' })).toBeInTheDocument();
-    expect(screen.getAllByRole('img', { name: /相對最大持股市值/ })).toHaveLength(snap.stocks.length);
+    expect(container.querySelectorAll('.c-spark-change')).toHaveLength(snap.stocks.length);
+    expect(container.querySelector('.heat')).toBeNull();
     fireEvent.click(container.querySelector('.ht-total')!);
     expect(onToggleSell).toHaveBeenCalled();
     expect(container.firstElementChild).toHaveClass('wb-card ht', { exact: true });

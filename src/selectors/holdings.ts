@@ -2,7 +2,7 @@
  * 持股表：排序狀態機與每一列要顯示的值。純函式。
  *
  * 金額都是後端 `compute()` 算好的（市值、未實現、今日、已領息），這裡只做
- * 排序、比例（佔總資產、熱度條長度）與 7 日走勢的方向判斷。
+ * 排序、佔總資產比例與 7 日走勢的漲跌判斷。
  */
 
 import type { Snapshot, StockRow } from '../types';
@@ -91,28 +91,32 @@ export const toneClass = (tone: string | undefined): string => (tone && tone !==
 
 export interface HoldingView {
   row: StockRow;
-  /** 市值 ÷ 總資產（0..1），熱度條右邊那個百分比 */
+  /** 市值 ÷ 總資產（0..1） */
   weight: number;
-  /** 市值 ÷ 最大那一檔的市值（0..1），熱度條的長度 */
-  heat: number;
   /** 7 日收盤；少於 2 點就是 null（不畫線） */
   spark: number[] | null;
+  /** 首尾收盤價的漲跌幅（已乘 100）；資料不足或起點無效時為 null */
+  sparkChangePct: number | null;
   /** 走勢線的顏色看這 7 天的方向，不是看未實現損益 */
   sparkTrend: Trend;
 }
 
 export function holdingViews(snap: Snapshot, rows: readonly StockRow[]): HoldingView[] {
   const total = snap.totals.total || 1;
-  const maxMv = Math.max(1, ...snap.stocks.map((s) => s.marketValue));
   return rows.map((row) => {
     const series = snap.sparklines?.[row.symbol];
     const spark = series && series.length >= 2 ? series : null;
+    const start = spark?.[0];
+    const end = spark?.[spark.length - 1];
+    const sparkChangePct = start !== undefined && end !== undefined && Number.isFinite(start) && Number.isFinite(end) && start > 0
+      ? ((end - start) / start) * 100
+      : null;
     return {
       row,
       weight: row.marketValue / total,
-      heat: row.marketValue / maxMv,
       spark,
-      sparkTrend: spark ? trendOf(spark[spark.length - 1]! - spark[0]!) : 'flat',
+      sparkChangePct,
+      sparkTrend: trendOf(sparkChangePct),
     };
   });
 }
