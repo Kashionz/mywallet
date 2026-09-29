@@ -1103,6 +1103,23 @@ export interface TradesResponse {
   summary: TradeSummary;
 }
 
+/** 永豐 SDK 回報的已成交資料；費稅與已實現損益未提供，不混入手動記帳統計。 */
+export interface BrokerDeal {
+  id: string;
+  broker: 'sinopac';
+  date: string;
+  ts: number;
+  side: TradeSide;
+  symbol: string;
+  shares: number;
+  price: number;
+  orderLot: 'Common' | 'Odd' | 'IntradayOdd' | 'Fixing';
+}
+
+export interface BrokerDealsResponse {
+  deals: BrokerDeal[];
+}
+
 /** 表單即時試算的結果。不寫入任何東西。 */
 export interface TradePreview {
   side: TradeSide;

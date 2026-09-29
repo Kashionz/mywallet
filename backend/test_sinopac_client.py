@@ -8,8 +8,11 @@ import threading
 import time
 import types
 import unittest
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
+import broker_deals
 import sinopac_client
 from sinopac_client import SinopacClient
 
@@ -231,6 +234,49 @@ class ProductionAccountingTest(unittest.TestCase):
             self.assertTrue(client.positions()["ok"])
             self.assertTrue(client.bank_balance()["ok"])
             self.assertEqual(calls, ["simulation=False", "positions", "balance"])
+
+
+class BrokerDealsTest(unittest.TestCase):
+    def test_stock_fills_only_and_repeated_import_is_idempotent(self) -> None:
+        deal = {
+            "broker_id": "TEST", "account_id": "ACCOUNT", "ordno": "ORDER",
+            "exchange_seq": "FILL", "code": "2330", "action": "Buy",
+            "order_lot": "Common", "quantity": 2, "price": 100.5,
+            "ts": "2026-09-29T10:01:02", "event_id": "",
+        }
+        rows = broker_deals.parse_records([
+            ("StockOrder", {"code": "2330"}), ("StockDeal", deal),
+            ("FuturesDeal", deal),
+        ])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["shares"], 2000)
+        self.assertEqual(rows[0]["date"], "2026-09-29")
+        self.assertNotIn("account_id", rows[0])
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            broker_deals, "DATA_PATH", Path(directory) / "broker_deals.jsonl"
+        ):
+            self.assertEqual(broker_deals.merge(rows)["added"], 1)
+            self.assertEqual(broker_deals.merge(rows)["added"], 0)
+            self.assertEqual(len(broker_deals.load()["deals"]), 1)
+
+    def test_odd_lot_is_already_shares_and_invalid_fill_is_error(self) -> None:
+        event = {
+            "code": "2330", "action": "Sell", "order_lot": "IntradayOdd",
+            "quantity": 37, "price": 100, "ts": "2026-09-29T13:00:00",
+        }
+        self.assertEqual(broker_deals.parse_records([("StockDeal", event)])[0]["shares"], 37)
+        with self.assertRaises(broker_deals.BrokerDealError):
+            broker_deals.parse_records([("StockDeal", {**event, "price": 0})])
+
+    def test_client_uses_only_read_query_on_existing_session(self) -> None:
+        class FakeApi:
+            def order_deal_records(self):
+                return [("StockDeal", {"code": "2330"})]
+
+        client = SinopacClient()
+        self.assertFalse(client.deal_records()["ok"])
+        client._api = FakeApi()
+        self.assertTrue(client.deal_records()["ok"])
 
 
 if __name__ == "__main__":

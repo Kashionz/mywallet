@@ -15,7 +15,7 @@ import {
   type MockApiOptions,
   type RouteHandler,
 } from './fixtures/mock-api';
-import type { Trade } from '../src/types';
+import type { BrokerDeal, Trade } from '../src/types';
 
 const SHOTS_DIR = process.env.SHOTS_DIR ? path.resolve(process.env.SHOTS_DIR) : '';
 
@@ -72,6 +72,27 @@ const deleted = (key: string): Record<string, RouteHandler> => ({ [key]: (route)
 const readOnly = { ...designData, snapshot: { ...designData.snapshot, capabilities: { brokerActions: false, edit: false, remoteSync: false } } };
 
 test.describe('桌機 投資 › 交易紀錄', () => {
+  test('永豐當日成交獨立保存與顯示，不混入手動記帳統計', async ({ page }) => {
+    const deal: BrokerDeal = {
+      id: 'sinopac-example', broker: 'sinopac', date: '2026-09-22', ts: 1790042400,
+      side: 'buy', symbol: '2330', shares: 1000, price: 100, orderLot: 'Common',
+    };
+    let deals: BrokerDeal[] = [];
+    await openView(page, 'invest/trades', DESKTOP, {
+      overrides: {
+        'GET /api/broker-deals': (route) => fulfillJson(route, { deals }),
+        'POST /api/broker-deals/sinopac/sync': (route) => {
+          deals = [deal];
+          return fulfillJson(route, { added: 1, deals });
+        },
+      },
+    });
+    await page.getByRole('button', { name: '同步當日成交' }).click();
+    await expect(page.getByRole('table', { name: '永豐已成交紀錄' })).toContainText('2330');
+    await expect(page.getByRole('table', { name: '永豐已成交紀錄' })).toContainText('1,000');
+    await expect(page.locator('.wb-kpi').nth(1)).toContainText('7 筆');
+  });
+
   test('hero 是今年的筆數／手續費／已實現；買賣篩選，底部筆數跟著變', async ({ page }) => {
     await openView(page, 'invest/trades', DESKTOP);
     // 主數字是今年已實現損益；筆數（買幾賣幾）與費用在 KPI

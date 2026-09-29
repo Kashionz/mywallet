@@ -20,6 +20,7 @@ import type {
   TargetKey,
   TradePreview,
   TradesResponse,
+  BrokerDealsResponse,
   FxPreview,
   FxTransfersResponse,
   RepaymentPreview,
@@ -357,6 +358,12 @@ export const api = {
       `/api/trades?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`,
       signal ? { signal } : undefined,
       READ_TIMEOUT_MS,
+    ),
+  brokerDeals: (signal?: AbortSignal) =>
+    request<BrokerDealsResponse>('/api/broker-deals', signal ? { signal } : undefined, READ_TIMEOUT_MS),
+  syncSinopacDeals: () =>
+    request<BrokerDealsResponse & { added: number }>(
+      '/api/broker-deals/sinopac/sync', { method: 'POST' }, READ_TIMEOUT_MS,
     ),
   previewTrade: (t: Record<string, unknown>, signal?: AbortSignal) =>
     request<TradePreview>('/api/trades/preview', json(t, 'POST', signal)),

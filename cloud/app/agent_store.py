@@ -709,6 +709,9 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         .all()
     )
     trades_payload = await trade_store.load(session, user_id)
+    from . import broker_deal_store
+
+    broker_deals_payload = await broker_deal_store.load(session, user_id)
     from . import dividend_store as dividend_store_mod
     from . import expense_store as expense_store_mod
     from . import fx_store as fx_store_mod
@@ -792,6 +795,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         "targets": portfolio.normalize_targets((row.targets if row else None) or {}),
         "version": int(row.version) if row else 1,
         "trades": trades_payload["trades"],
+        "brokerDeals": broker_deals_payload["deals"],
         "fxTransfers": fx_payload["transfers"],
         "repayments": repay_payload["repayments"],
         "dividends": div_payload["dividends"],
@@ -831,6 +835,7 @@ async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str
         },
         "version": raw["version"],
         "trades": raw["trades"],
+        "brokerDeals": raw.get("brokerDeals") or [],
         "fxTransfers": raw.get("fxTransfers") or [],
         "repayments": raw.get("repayments") or [],
         "dividends": raw.get("dividends") or [],

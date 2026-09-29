@@ -432,6 +432,31 @@ async def delete_expense_occurrence(occurrence_id: str, user: User = Depends(age
 
 
 # ── 交易紀錄 ────────────────────────────────────────────────────────────
+
+
+@app.get("/api/broker-deals")
+async def list_broker_deals(
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    from . import broker_deal_store
+
+    return await broker_deal_store.load(session, user.id)
+
+
+@app.post("/api/broker-deals/import")
+async def import_broker_deals(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    from . import broker_deal_store
+
+    try:
+        return await broker_deal_store.import_deals(session, user.id, body.get("deals"))
+    except broker_deal_store.BrokerDealError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
 #
 # GET / preview：只認 session（瀏覽器）。
 # POST / PUT record：session **或** agent token（本機 proxy 用 agent）。

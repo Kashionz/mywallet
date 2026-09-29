@@ -30,6 +30,7 @@ import { YearStepper } from '../../components/wb/Stepper';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import type { PageProps } from '../types';
 import LedgerNotices from '../../components/wb/LedgerNotices';
+import BrokerDeals from '../../components/BrokerDeals';
 import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 
 interface Props extends PageProps {
@@ -221,6 +222,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
           </span>
         </div>
       </section>
+      <BrokerDeals canSync={snap?.capabilities?.brokerActions ?? false} />
     </div>
   );
 }

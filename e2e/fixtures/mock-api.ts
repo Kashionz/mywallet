@@ -23,6 +23,7 @@
 import type { Page, Request, Route } from '@playwright/test';
 import type {
   AiAnalysesResponse,
+  BrokerDealsResponse,
   BrokerOption,
   CloudStatus,
   TdccStatus,
@@ -59,6 +60,7 @@ export interface ApiData {
   history: History;
   status?: StatusResponse;
   trades?: TradesResponse;
+  brokerDeals?: BrokerDealsResponse;
   dividends?: DividendsResponse;
   dividendRewards?: DividendRewardsResponse;
   expenses?: ExpensesResponse;
@@ -206,6 +208,9 @@ function defaultGets(data: ApiData): Record<string, Handler> {
         summary: summarizeTrades(filtered, year),
       });
     },
+
+    'GET /api/broker-deals': (_, route) =>
+      json(route, { deals: data.brokerDeals?.deals ?? [] } satisfies BrokerDealsResponse),
 
     'GET /api/dividends': (url, route) => {
       const symbol = (url.searchParams.get('symbol') ?? '').trim();

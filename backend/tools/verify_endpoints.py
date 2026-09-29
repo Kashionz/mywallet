@@ -781,9 +781,9 @@ try:
     # 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 +4、消費 CRUD +4、
     # 分類 +2、固定收入規則／每月處理 +10、固定支出規則／每月處理 +8 → 75；
     # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84；庫存對帳 +2 → 86；直連銀行（query / card unlink / forget / status，當初為中信加的）+4 → 90；
-    # 資料匯出 +1 → 91；刷卡明細 +1 → 92；刷卡匯入收支 +1 → 93；幣安唯讀同步 +4 → 97。
+    # 資料匯出 +1 → 91；刷卡明細 +1 → 92；刷卡匯入收支 +1 → 93；幣安唯讀同步 +4 → 97；永豐成交 +2 → 99。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 97", _n_ops == 97, str(_n_ops))
+    check("端點總數 99", _n_ops == 99, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

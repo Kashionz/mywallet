@@ -258,6 +258,20 @@ class SinopacClient:
 
     # ---------- 帳務 ----------
 
+    def deal_records(self) -> dict[str, Any]:
+        """只讀查詢永豐當日委託成交回報；不訂閱事件，也不送任何委託。"""
+        with self._lock:
+            api = self._api
+        if api is None:
+            return {"ok": False, "records": [], "error": "尚未登入永豐"}
+        try:
+            records = api.order_deal_records()
+        except Exception as exc:
+            return {"ok": False, "records": [], "error": _friendly_error(exc)}
+        if records is None:
+            return {"ok": False, "records": [], "error": "永豐未回傳委託成交紀錄"}
+        return {"ok": True, "records": list(records), "error": ""}
+
     def positions(self) -> dict[str, Any]:
         """券商庫存。回傳 {'ok':bool, 'positions':[...], 'error':str}
 

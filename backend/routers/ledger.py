@@ -21,6 +21,7 @@ from fastapi import APIRouter, Body, HTTPException
 
 import dividend_rewards
 import dividends
+import broker_deals
 import expenses
 import fx_transfers
 import incomes
@@ -345,6 +346,29 @@ def remove_expense(expense_id: str) -> dict[str, Any]:
 # --------------------------------------------------------------------------
 # 交易紀錄
 # --------------------------------------------------------------------------
+
+
+@router.get("/api/broker-deals")
+def list_broker_deals() -> dict[str, Any]:
+    """已保存的券商成交；純查詢，不影響記帳交易。"""
+    return broker_deals.load()
+
+
+@router.post("/api/broker-deals/sinopac/sync")
+def sync_sinopac_deals() -> dict[str, Any]:
+    """人工觸發當日成交查詢；只有已登入的本機 SDK 會被呼叫。"""
+    result = runtime.HUB.sinopac.deal_records()
+    if not result.get("ok"):
+        raise HTTPException(status_code=502, detail=result.get("error") or "查詢永豐成交失敗")
+    try:
+        rows = broker_deals.parse_records(result["records"])
+    except broker_deals.BrokerDealError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if runtime.CFG.cloud_ready:
+        saved = runtime.cloud_write("/api/broker-deals/import", "POST", {"deals": rows})
+        broker_deals.replace_all(saved["deals"])
+        return saved
+    return broker_deals.merge(rows)
 
 
 @router.get("/api/trades")

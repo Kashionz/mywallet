@@ -43,8 +43,9 @@
 | 9 | 固定支出規則與每月處理結果（`recurring_expense`、`expense_occurrence`） |
 | 10 | 負債待繳的 `due.nextDueDate`（還款分配到期別之後的下一次繳款日）；前端缺它時退回舊的推算，不掉資料 |
 | 11 | 美股／加密貨幣：目標配置多 `usStock` / `crypto` 兩個鍵；持股 `market=US/CRYPTO` 以 USD 計價換成台幣（共用 `portfolio.py`） |
+| 12 | 永豐當日成交保存與讀取（`broker_deal`；與記帳交易分開） |
 """
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12

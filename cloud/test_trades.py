@@ -44,6 +44,26 @@ class TradesEndpointTest(unittest.TestCase):
         self.assertEqual(body["trades"], [])
         self.assertEqual(body["summary"]["count"], 0)
 
+    def test_broker_deals_import_is_separate_and_idempotent(self) -> None:
+        deal = {
+            "id": "sinopac-test-fill", "broker": "sinopac", "date": "2026-09-29",
+            "ts": 1790658000, "side": "buy", "symbol": "2330", "shares": 1000,
+            "price": 100.5, "orderLot": "Common",
+        }
+        self.assertEqual(self.client.get("/api/broker-deals").status_code, 401)
+        first = self.client.post("/api/broker-deals/import", headers=AGENT_HEADERS, json={"deals": [deal, deal]})
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.json()["added"], 1)
+        second = self.client.post("/api/broker-deals/import", headers=AGENT_HEADERS, json={"deals": [deal]})
+        self.assertEqual(second.json()["added"], 0)
+        self.login()
+        self.assertEqual(self.client.get("/api/broker-deals").json()["deals"], [deal])
+        self.assertEqual(
+            self.client.get("/api/agent/portfolio", headers=AGENT_HEADERS).json()["brokerDeals"],
+            [deal],
+        )
+        self.assertEqual(self.client.get("/api/trades").json()["trades"], [])
+
     def test_delete_missing_is_404(self) -> None:
         self.login()
         self.assertEqual(self.client.delete("/api/trades/trd-nope").status_code, 404)

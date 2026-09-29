@@ -279,6 +279,20 @@ class Trade(Base):
     )
 
 
+class BrokerDeal(Base):
+    """從本機永豐 SDK 匯入的成交；與會改持股的 Trade 記帳分開。"""
+
+    __tablename__ = "broker_deal"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    ts: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    date: Mapped[date] = mapped_column(sa.Date, nullable=False)
+    payload: Mapped[dict] = mapped_column(JSONType, nullable=False)
+
+
 class Expense(Base):
     """純消費流水帳；不連動 portfolio、現金或負債。"""
 

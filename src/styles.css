@@ -10829,3 +10829,54 @@ input.mf-checkbox:focus-visible {
   line-height: 1.5;
   color: var(--ink-3);
 }
+.broker-deals {
+  margin-top: 18px;
+  padding: 18px;
+}
+
+.broker-deals-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.broker-deals-head h2 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.broker-deals-head p {
+  margin: 0 0 12px;
+  color: var(--ink-3);
+  font-size: 0.82rem;
+}
+
+.broker-deals-head button {
+  flex: none;
+  min-height: 40px;
+  padding: 8px 12px;
+}
+
+.broker-deals-list {
+  overflow-x: auto;
+}
+
+.broker-deals-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) 50px minmax(80px, 1fr) minmax(70px, 1fr) minmax(80px, 1fr);
+  gap: 12px;
+  min-width: 450px;
+  padding: 9px 4px;
+  border-top: 1px solid var(--row-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.broker-deals-row span:nth-child(n+4) {
+  text-align: right;
+}
+
+.broker-deals-labels {
+  color: var(--ink-3);
+  font-size: 0.78rem;
+}

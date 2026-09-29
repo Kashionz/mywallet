@@ -105,7 +105,7 @@ META_PATH = portfolio.resolve_data_dir() / "cloud_meta.json"
 #
 # 為什麼是「提示」而不是「拒絕寫入」：拒絕的話部署空窗期整個 App 不能用，
 # 而實際的後果只是某幾個欄位存不進去。講清楚讓使用者自己決定要不要先用。
-REQUIRED_CLOUD_SCHEMA = 11
+REQUIRED_CLOUD_SCHEMA = 12
 
 
 class CloudAgent:
@@ -380,6 +380,7 @@ class CloudAgent:
         import liabilities
         import portfolio
         import trades
+        import broker_deals
 
         if not isinstance(body, dict):
             raise RuntimeError("雲端 portfolio 回應格式不對")
@@ -421,6 +422,13 @@ class CloudAgent:
         if not isinstance(trade_rows, list):
             raise RuntimeError("雲端 portfolio 的 trades 必須是陣列")
         trades.replace_all(trade_rows)
+
+        # 舊版雲端不含此欄位；避免升級空窗把本機已保存的成交快取清空。
+        if "brokerDeals" in body:
+            broker_rows = body["brokerDeals"]
+            if not isinstance(broker_rows, list):
+                raise RuntimeError("雲端 portfolio 的 brokerDeals 必須是陣列")
+            broker_deals.replace_all(broker_rows)
 
         fx_rows = body.get("fxTransfers")
         if fx_rows is None:

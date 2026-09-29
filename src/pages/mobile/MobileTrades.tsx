@@ -20,6 +20,7 @@ import {
 import type { TradesResponse } from '../../types';
 import { YearStepper } from '../../components/wb/Stepper';
 import type { PageProps } from '../types';
+import BrokerDeals from '../../components/BrokerDeals';
 
 interface Props extends PageProps {
   trades: Ledger<TradesResponse>;
@@ -30,7 +31,7 @@ interface Props extends PageProps {
  * （日期／別／代號＋名稱＋「股數 @ 價」／金額）。點一列開底部明細（實付、
  * 已實現、備註、刪除）。有往年的紀錄時標題旁多一組 ‹ 年份 ›。
  */
-export default function MobileTrades({ open, trades }: Props) {
+export default function MobileTrades({ open, trades, snap }: Props) {
   const [filter, setFilter] = useState<TradeFilter>('all');
   const all = trades.data?.trades ?? [];
   const { years, year, setYear } = useYearPicker((c) => tradeYears(all, c));
@@ -42,6 +43,7 @@ export default function MobileTrades({ open, trades }: Props) {
   const loading = !ready && !trades.error;
 
   return (
+    <>
     <section className="m-card iv-m" aria-label="交易">
       <div className="m-card-title">
         <span className="iv-m-title">
@@ -99,5 +101,7 @@ export default function MobileTrades({ open, trades }: Props) {
         </span>
       </div>
     </section>
+    <BrokerDeals canSync={snap?.capabilities?.brokerActions ?? false} />
+    </>
   );
 }

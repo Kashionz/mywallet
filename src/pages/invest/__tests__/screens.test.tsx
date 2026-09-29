@@ -29,6 +29,7 @@ const apiMock = vi.hoisted(() => ({
     ],
   }),
   deleteTrade: vi.fn().mockResolvedValue({ ok: true }),
+  brokerDeals: vi.fn().mockResolvedValue({ deals: [] }),
   deleteDividend: vi.fn().mockResolvedValue({ ok: true }),
   discardDividendReward: vi.fn().mockResolvedValue({ ok: true }),
 }));
