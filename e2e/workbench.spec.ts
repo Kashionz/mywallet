@@ -72,6 +72,10 @@ test.describe('投資 › 持股', () => {
     await row.click();
     const detail = page.getByRole('dialog', { name: '2330 台積電' });
     await expect(detail).toBeVisible();
+    const trend = detail.getByRole('region', { name: '近期價格走勢' });
+    await expect(trend).toContainText('近 7 筆每日報價');
+    await expect(trend).toContainText('較早 NT$1,040');
+    await expect(trend).toContainText('最近 NT$1,180');
     await expect(detail.getByRole('heading', { name: '批次明細' })).toBeVisible();
     await expect(detail.getByRole('heading', { name: '報價' })).toBeVisible();
     await expect(detail.getByText(/^(交易)?狀態$/)).toHaveCount(0);

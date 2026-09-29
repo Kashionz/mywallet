@@ -3501,6 +3501,42 @@ button.wb-aside-item[aria-pressed='true'] {
   font-weight: 600;
 }
 
+.sd-trend {
+  min-width: 0;
+  padding: 11px 14px 10px;
+  border: 1px solid var(--sep);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.sd-trend-head,
+.sd-trend-prices {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sd-trend-head h3 {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.sd-trend-head > span,
+.sd-trend-prices {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.sd-trend-prices b {
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 .sd-spark {
   display: block;
   width: 100%;
