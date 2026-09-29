@@ -110,7 +110,7 @@ test.describe('桌機 1440×900', () => {
     await expect(aside.locator('.wb-aside-item').first()).toContainText('10/05 · 13 天後');
 
     await expect(page.locator('.ht-row')).toHaveCount(7);
-    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現', '今日']);
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現', '今日損益 TWD']);
     await expect(page.locator('.ht-row', { hasText: '2330' }).locator('.c-avg')).toHaveText('NT$1,080');
     const marketHeaderOffset = await page.locator('.ht').evaluate((table) => {
       const header = table.querySelector('.ht-head .th:nth-child(6)')!;
@@ -124,6 +124,7 @@ test.describe('桌機 1440×900', () => {
     });
     expect(marketHeaderOffset).toBeLessThanOrEqual(1);
     await expect(page.locator('.ht-total')).toContainText('成本 NT$1,372,400');
+    await expect(page.locator('.ht-total .t-day')).toHaveText('+NT$5,580');
     expect(await page.locator('.ht').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expectNoPageScroll(page);
   });
@@ -201,11 +202,12 @@ test.describe('桌機 1440×900', () => {
 
   test('持股：9 欄、點一列開個股明細視窗（卡片太矮，不就地展開）、到投資分頁', async ({ page }) => {
     await openView(page, 'overview/holdings', DESKTOP);
-    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現', '今日']);
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現', '今日損益 TWD']);
     const row = page.locator('.ht-row', { hasText: '2330' });
     await expect(row.locator('.c-avg')).toHaveText('NT$1,080');
     await expect(row.locator('.day-candle svg rect')).toHaveCount(1);
     await expect(row.locator('.day-candle-pct')).toHaveText('+0.68%');
+    await expect(row.locator('.c-day')).toHaveText('+NT$4,000');
     const overflow = await page.locator('.ht').evaluate((table) => ({
       table: table.scrollWidth - table.clientWidth,
       rows: [...table.querySelectorAll('.ht-head, .ht-row, .ht-total')]

@@ -2487,7 +2487,7 @@ button.wb-aside-item[aria-pressed='true'] {
 
 /* 單日 K 棒與百分比固定一欄，剩下寬度分給股票名稱與未實現 */
 .ht {
-  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr) 78px 66px;
+  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr) 104px 66px;
 }
 
 .ht-head,
@@ -2495,7 +2495,7 @@ button.wb-aside-item[aria-pressed='true'] {
 .ht-total {
   display: grid;
   grid-template-columns: var(--ht-cols);
-  gap: 11px;
+  gap: 10px;
   align-items: center;
 }
 
@@ -3237,8 +3237,18 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .mh-row .day {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
   font-size: 11.5px;
   font-weight: 600;
+}
+
+.mh-row .day .unit {
+  color: var(--ink-3);
+  font-size: 9px;
+  font-weight: 500;
 }
 
 /* 帳戶卡：可點選切換，選中的左邊有主色指示條 */
@@ -4628,7 +4638,7 @@ button.wb-aside-item[aria-pressed='true'] {
 /* ---------- 總覽持股表（HoldingsTable 的 overview / overviewFull） ---------- */
 
 .ht.ov-ht8 {
-  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr) 78px;
+  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr) 104px;
 }
 
 .ov-ht .ht-head {

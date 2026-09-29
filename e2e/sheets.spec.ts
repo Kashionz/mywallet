@@ -1101,14 +1101,16 @@ test.describe('手機殼層：不同寬度', () => {
   });
 
   /**
-   * 「今日」欄被切掉時，數字是**從字形中間**切斷的：+960 會畫成「+96」，讀起來
+   * 「今日損益」欄被切掉時，數字是**從字形中間**切斷的：+960 會畫成「+96」，讀起來
    * 是一個合理但錯誤的數字。所以除了量寬度，也要確認字真的完整。
    */
-  test('窄手機（360）上「今日」欄的數字是完整的，不是被切了一位', async ({ page }) => {
+  test('窄手機（360）上「今日損益」欄的數字是完整的，不是被切了一位', async ({ page }) => {
     await start(page, 'invest/holdings', SMALL);
-    await expect(page.locator('.mh-head .mh-cols > *').nth(2)).toHaveText('今日');
+    await expect(page.locator('.mh-head .mh-cols > *').nth(2)).toHaveText('今日損益');
     const row = page.locator('.mh-row', { hasText: '2330' }).first();
-    await expect(row.locator('.mh-cols > *').nth(2)).toHaveText('+4,000');
+    await expect(row.locator('.mh-cols > *').nth(2)).toHaveText('NT$+4,000');
+    await expect(row.locator('.mh-cols > *').nth(2)).toHaveAttribute('aria-label', '+NT$4,000');
+    expect(await row.locator('.day').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 
   test('資金 › 帳戶：有工具的列與沒有工具的列一樣高，金額在同一條線上', async ({ page }) => {

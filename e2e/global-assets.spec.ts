@@ -148,10 +148,11 @@ test.describe('桌機', () => {
     await expect(btc.locator('.c-pl')).toContainText('NT$');
     await expect(btc.locator('.day-candle svg rect')).toHaveCount(1);
     await expect(btc.locator('.day-candle-pct')).toHaveText('−1.41%');
+    await expect(btc.locator('.c-day')).toHaveText('−NT$19,200');
     await expect(aapl.locator('.day-candle-pct')).toHaveText('+0.75%');
     await expect(page.locator('.ht-row .heat')).toHaveCount(0);
     const clipped = await page.locator('.ht').evaluate((table) =>
-      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .c-mv, .t-mv, .t-cost')]
+      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .c-mv, .t-mv, .c-day, .t-day, .ht-head .th:nth-child(9), .t-cost')]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
         .map((el) => el.textContent),
     );
@@ -159,7 +160,7 @@ test.describe('桌機', () => {
     await page.setViewportSize({ width: 1320, height: 900 });
     expect(await page.locator('.ht').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     const narrowClipped = await page.locator('.ht').evaluate((table) =>
-      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .c-mv, .t-mv, .t-cost')]
+      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .c-mv, .t-mv, .c-day, .t-day, .ht-head .th:nth-child(9), .t-cost')]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
         .map((el) => el.textContent),
     );
@@ -197,6 +198,9 @@ test.describe('桌機', () => {
     await expect(detail).toContainText('1 USD = 32.000 TWD');
     await expect(detail).toContainText('不估算');
     await shoot(page, 'global-holdings');
+    await page.getByRole('columnheader', { name: '今日損益 TWD' }).getByRole('button').click();
+    const sortedDayHeader = page.getByRole('columnheader', { name: '今日損益 TWD ↓' });
+    expect(await sortedDayHeader.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 
   test('目標配置：四條目標條、多類的建議句子、依類別分段的逐檔建議', async ({ page }) => {

@@ -21,7 +21,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
         <span className="mh-cols">
           <span>市值 TWD</span>
           <span>未實現 TWD</span>
-          <span>今日</span>
+          <span>今日損益</span>
         </span>
       </div>
       <div className="mh-body">
@@ -33,7 +33,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
             className="mh-row"
             data-focus-key={`stock:${r.id}`}
             onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
-            aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現 ${holdingTwdSigned(r.unrealized)}`}
+            aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現 ${holdingTwdSigned(r.unrealized)}，今日損益 ${holdingTwdSigned(r.dayPl)}`}
           >
             <span className="mh-freeze">
               <span className="code">{r.symbol}</span>
@@ -42,7 +42,9 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
             <span className="mh-cols">
               <span className="mv">{money(r.marketValue)}</span>
               <span className={`pl ${trendOf(r.unrealized)}`}>{signed(r.unrealized)}</span>
-              <span className={`day ${trendOf(r.dayPl)}`}>{r.dayPl === null ? '—' : signed(r.dayPl)}</span>
+              <span className={`day ${trendOf(r.dayPl)}`} aria-label={holdingTwdSigned(r.dayPl)}>
+                {r.dayPl === null ? '—' : <><span className="unit" aria-hidden="true">NT$</span><span aria-hidden="true">{signed(r.dayPl)}</span></>}
+              </span>
             </span>
           </button>
         ))}

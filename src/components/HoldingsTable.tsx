@@ -31,7 +31,7 @@ const COLUMNS: Column[] = [
   // 市值 ÷ 總資產（不含負債）。排序跟市值一樣，所以不另外給排序鈕
   { key: 'share', label: '佔總資產', align: 'right' },
   { key: 'pl', label: '未實現', align: 'right', sort: 'pl' },
-  { key: 'day', label: '今日', align: 'right', sort: 'day' },
+  { key: 'day', label: '今日損益 TWD', align: 'right', sort: 'day' },
   { key: 'div', label: '已領息', align: 'right', sort: 'div' },
 ];
 
@@ -103,7 +103,7 @@ export default function HoldingsTable({
   const sell = sellTotals(snap);
   // 沒有任何一檔有報價時，後端的 totals.dayPl 是加總出來的 0 —— 那是「不知道」
   const dayKnown = dayPlKnown(snap.stocks);
-  const totalDay = dayKnown ? signed(t.dayPl) : '—';
+  const totalDay = dayKnown ? holdingTwdSigned(t.dayPl) : '—';
   const totalDayTone = dayKnown ? trendOf(t.dayPl) : 'flat';
   // 全部持股合計佔總資產（剩下的是現金）
   const totalShare = t.total > 0 ? ratioPct(t.stockMarketValue / t.total) : '—';
@@ -200,7 +200,7 @@ export default function HoldingsTable({
                   <span className="pp">{pctParen(r.unrealizedPct)}</span>
                 </span>
                 <span role="cell" className={`c-day ${trendOf(r.dayPl)}`}>
-                  {r.dayPl === null ? '—' : signed(r.dayPl)}
+                  {holdingTwdSigned(r.dayPl)}
                 </span>
                 {has('div') && <span role="cell" className="c-div">{r.dividends ? money(r.dividends) : '—'}</span>}
               </div>
