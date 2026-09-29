@@ -112,6 +112,17 @@ test.describe('桌機 1440×900', () => {
     await expect(page.locator('.ht-row')).toHaveCount(7);
     await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現', '今日']);
     await expect(page.locator('.ht-row', { hasText: '2330' }).locator('.c-avg')).toHaveText('NT$1,080');
+    const marketHeaderOffset = await page.locator('.ht').evaluate((table) => {
+      const header = table.querySelector('.ht-head .th:nth-child(6)')!;
+      const value = table.querySelector('.ht-row .c-mv')!;
+      const rightEdge = (element: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().right;
+      };
+      return Math.abs(rightEdge(header) - rightEdge(value));
+    });
+    expect(marketHeaderOffset).toBeLessThanOrEqual(1);
     await expect(page.locator('.ht-total')).toContainText('成本 NT$1,372,400');
     expect(await page.locator('.ht').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expectNoPageScroll(page);

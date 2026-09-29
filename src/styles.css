@@ -2518,13 +2518,9 @@ button.wb-aside-item[aria-pressed='true'] {
   text-align: right;
 }
 
-/* 單日漲跌與市值的標題貼近各自數字，避免中間留下整欄空白。 */
+/* 單日漲跌標題對齊 K 棒與百分比；市值維持數值欄的右對齊。 */
 .ht-head .th:nth-child(5) {
   text-align: right;
-}
-
-.ht-head .th:nth-child(6) {
-  text-align: left;
 }
 
 .ht-head .th:hover,

@@ -172,16 +172,17 @@ test.describe('桌機', () => {
       return text.getBoundingClientRect().left - change.getBoundingClientRect().right;
     });
     expect(candleMarketGap).toBeLessThanOrEqual(36);
-    const headerGap = await page.locator('.ht-head').evaluate((head) => {
-      const cells = head.querySelectorAll('.th');
-      const textBox = (cell: Element) => {
+    const marketHeaderOffset = await page.locator('.ht').evaluate((table) => {
+      const header = table.querySelector('.ht-head .th:nth-child(6)')!;
+      const value = table.querySelector('.ht-row .c-mv')!;
+      const rightEdge = (element: Element) => {
         const range = document.createRange();
-        range.selectNodeContents(cell);
-        return range.getBoundingClientRect();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect().right;
       };
-      return textBox(cells[5]!).left - textBox(cells[4]!).right;
+      return Math.abs(rightEdge(header) - rightEdge(value));
     });
-    expect(headerGap).toBeLessThanOrEqual(40);
+    expect(marketHeaderOffset).toBeLessThanOrEqual(1);
     await shoot(page, 'global-holdings-1320');
     await page.setViewportSize(DESKTOP);
 
