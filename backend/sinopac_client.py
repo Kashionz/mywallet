@@ -16,9 +16,10 @@ from typing import Any
 # 永豐官方建議不要高頻輪詢 snapshots，這裡設一個保底的快取秒數
 MIN_CACHE_SECONDS = 15
 
-# 永豐帳務 API 的兩種擋門，錯誤字串很長且像壞掉，這裡換成人看得懂的說明
-NOT_SIGNED_HINT = "永豐帳號未通過 API 測試，帳務查詢不開放"
-NO_PERMISSION_HINT = "這把 API Key 沒有帳務權限"
+# SDK 例外可能含金鑰與帳號；僅依明確的錯誤細節分類，回傳不含機密的提示。
+NOT_SIGNED_HINT = "永豐帳號未通過 API 簽署或測試，相關查詢尚未開放"
+AUTH_EXPIRED_HINT = "永豐登入狀態已失效，請在設定中手動重新登入"
+DEAL_PERMISSION_HINT = "永豐拒絕委託成交查詢；請確認 API Key 的「交易」權限與證券帳戶綁定"
 
 
 # 呼叫端等登入的上限。正常登入＋商品檔約 1～5 秒；商品檔本身最多再等 30 秒
@@ -42,14 +43,31 @@ def _logout_quietly(api: Any) -> None:
     threading.Thread(target=run, daemon=True, name="sinopac-logout").start()
 
 
-def _friendly_error(exc: Exception) -> str:
+def _friendly_error(exc: Exception, *, deal_query: bool = False) -> str:
     text = str(exc)
-    if "key:" in text.lower() and "not exist" in text.lower():
+    lower = text.lower()
+    if "key:" in lower and "not exist" in lower:
         return "API Key 不存在或無效，請在設定確認永豐 API Key"
-    if "406" in text or "Account Not Acceptable" in text:
+    if "not match signature" in lower:
+        return "API Key 與 Secret Key 不相符，請在設定確認兩者配對"
+    if "ip:" in lower and "not allow" in lower:
+        return "目前 IP 不在 API Key 的允許清單，請檢查永豐 API 管理頁面"
+    if "token doesn't have production permission" in lower:
+        return "這把 API Key 未開通正式環境權限"
+    if "key:" in lower and "is expired" in lower:
+        return "這把 API Key 已過期，請檢查永豐 API 管理頁面"
+    if "account not acceptable" in lower:
         return NOT_SIGNED_HINT
-    if "401" in text or "permission" in text.lower():
-        return NO_PERMISSION_HINT
+    if any(marker in lower for marker in (
+        "token is expired", "not provided authenticated token", "could not validate credentials",
+    )):
+        return AUTH_EXPIRED_HINT
+    if "token doesn't have permission" in lower or "shioajipermissionerror" in lower:
+        return DEAL_PERMISSION_HINT if deal_query else "永豐拒絕這項 API 查詢，請確認金鑰的功能權限與帳戶綁定"
+    if "401" in lower:
+        return "永豐認證或查詢遭拒（401）；請檢查登入狀態、金鑰、IP 限制及功能權限"
+    if "406" in lower:
+        return "永豐拒絕這項請求（406）；請檢查金鑰效期與帳戶狀態"
     # SDK 的原始訊息可能包含完整 API Key；狀態會顯示在畫面與 API 回應中。
     return "券商連線或查詢失敗，請檢查永豐設定與服務狀態"
 
@@ -267,7 +285,7 @@ class SinopacClient:
         try:
             records = api.order_deal_records()
         except Exception as exc:
-            return {"ok": False, "records": [], "error": _friendly_error(exc)}
+            return {"ok": False, "records": [], "error": _friendly_error(exc, deal_query=True)}
         if records is None:
             return {"ok": False, "records": [], "error": "永豐未回傳委託成交紀錄"}
         return {"ok": True, "records": list(records), "error": ""}

@@ -102,6 +102,22 @@ class LoginConcurrencyTest(unittest.TestCase):
 
 
 class RecoveryTest(unittest.TestCase):
+    def test_expired_token_is_not_reported_as_missing_account_permission(self) -> None:
+        class RejectedApi:
+            def __init__(self, *, simulation: bool) -> None:
+                pass
+
+            def login(self, *, api_key: str, secret_key: str, subscribe_trade: bool):
+                raise RuntimeError("TokenError: StatusCode: 401, Detail: Token is expired")
+
+        client = SinopacClient()
+        with patch.dict(sys.modules, {"shioaji": types.SimpleNamespace(Shioaji=RejectedApi)}):
+            ok, message = client.login("placeholder-key", "placeholder-secret")
+
+        self.assertFalse(ok)
+        self.assertIn("登入狀態", message)
+        self.assertNotIn("沒有帳務權限", message)
+
     def test_rejected_key_has_actionable_message_without_exposing_key(self) -> None:
         fake_key = "FAKE_API_KEY_EXAMPLE_1234"
 
@@ -237,6 +253,42 @@ class ProductionAccountingTest(unittest.TestCase):
 
 
 class BrokerDealsTest(unittest.TestCase):
+    def test_explicit_deal_permission_error_names_trading_query(self) -> None:
+        class RejectedApi:
+            def order_deal_records(self):
+                raise RuntimeError("TokenError: StatusCode: 401, Detail: Token doesn't have permission")
+
+        client = SinopacClient()
+        client._api = RejectedApi()
+        result = client.deal_records()
+        self.assertFalse(result["ok"])
+        self.assertIn("交易", result["error"])
+        self.assertNotIn("沒有帳務權限", result["error"])
+
+    def test_expired_token_on_deal_query_is_not_reported_as_missing_account_permission(self) -> None:
+        class ExpiredApi:
+            def order_deal_records(self):
+                raise RuntimeError("TokenError: StatusCode: 401, Detail: Token is expired")
+
+        client = SinopacClient()
+        client._api = ExpiredApi()
+        result = client.deal_records()
+        self.assertFalse(result["ok"])
+        self.assertIn("登入狀態", result["error"])
+        self.assertNotIn("沒有帳務權限", result["error"])
+
+    def test_unknown_401_on_deal_query_does_not_claim_account_permission(self) -> None:
+        class RejectedApi:
+            def order_deal_records(self):
+                raise RuntimeError("TokenError: StatusCode: 401, Detail: unauthorized")
+
+        client = SinopacClient()
+        client._api = RejectedApi()
+        result = client.deal_records()
+        self.assertFalse(result["ok"])
+        self.assertIn("401", result["error"])
+        self.assertNotIn("沒有帳務權限", result["error"])
+
     def test_stock_fills_only_and_repeated_import_is_idempotent(self) -> None:
         deal = {
             "broker_id": "TEST", "account_id": "ACCOUNT", "ordno": "ORDER",
