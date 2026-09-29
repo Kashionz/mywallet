@@ -154,16 +154,63 @@ class RecoveryTest(unittest.TestCase):
             has_sinopac_credentials=True,
             sinopac_api_key="stored-key",
             sinopac_secret_key="stored-secret",
-            sinopac_simulation=False,
         )
         with patch.object(runtime.HUB.sinopac, "_retry_blocked", True), patch.object(
             runtime, "CFG", cfg
         ), patch.object(runtime.HUB.sinopac, "login", return_value=(True, "登入成功")) as login:
             self.assertFalse(runtime.login_sinopac()[0])
             login.assert_not_called()
-            result = providers.login_sinopac({"apiKey": "new-key", "secretKey": "new-secret"})
+            result = providers.login_sinopac({"apiKey": "new-key", "secretKey": "new-secret", "simulation": True})
             self.assertTrue(result["ok"])
-            login.assert_called_once_with("new-key", "new-secret", False)
+            login.assert_called_once_with("new-key", "new-secret")
+
+    def test_auto_login_ignores_legacy_simulation_setting(self) -> None:
+        import runtime
+
+        cfg = types.SimpleNamespace(
+            has_sinopac_credentials=True,
+            sinopac_api_key="stored-key",
+            sinopac_secret_key="stored-secret",
+            sinopac_simulation=True,
+        )
+        with patch.object(runtime, "CFG", cfg), patch.object(
+            runtime.HUB.sinopac, "status", return_value={"retryBlocked": False}
+        ), patch.object(runtime.HUB.sinopac, "login", return_value=(True, "登入成功")) as login:
+            self.assertTrue(runtime.login_sinopac()[0])
+            login.assert_called_once_with("stored-key", "stored-secret")
+
+
+class ProductionAccountingTest(unittest.TestCase):
+    def test_login_uses_production_for_positions_and_balance(self) -> None:
+        calls: list[str] = []
+
+        class FakeApi:
+            def __init__(self, *, simulation: bool) -> None:
+                calls.append(f"simulation={simulation}")
+                self.stock_account = object()
+
+            def login(self, *, api_key: str, secret_key: str, subscribe_trade: bool):
+                return []
+
+            def logout(self) -> None:
+                pass
+
+            def list_positions(self, account: object, *, unit: object):
+                calls.append("positions")
+                return []
+
+            def account_balance(self):
+                calls.append("balance")
+                return types.SimpleNamespace(acc_balance=123, errmsg="", status=None)
+
+        sdk = types.SimpleNamespace(Shioaji=FakeApi, Unit=types.SimpleNamespace(Share="share"))
+        client = SinopacClient()
+        client._wait_contracts = lambda api: (True, "ok")
+        with patch.dict(sys.modules, {"shioaji": sdk}):
+            self.assertTrue(client.login("key", "secret")[0])
+            self.assertTrue(client.positions()["ok"])
+            self.assertTrue(client.bank_balance()["ok"])
+            self.assertEqual(calls, ["simulation=False", "positions", "balance"])
 
 
 if __name__ == "__main__":

@@ -47,7 +47,6 @@ def status() -> dict[str, Any]:
         "sinopac": {
             "hasCredentials": cfg.has_sinopac_credentials,
             "apiKeyMasked": redact.mask_key(cfg.sinopac_api_key),
-            "simulation": cfg.sinopac_simulation,
             "autoLogin": cfg.sinopac_auto_login,
         },
     }

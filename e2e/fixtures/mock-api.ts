@@ -145,7 +145,7 @@ function defaultStatus(snapshot: Snapshot): StatusResponse {
     settings: {
       refreshSeconds: snapshot.refreshSeconds,
       fubon: { hasCredentials: false, accountIdMasked: '', certPathMasked: '', resolvedCertPathMasked: '', autoLogin: false },
-      sinopac: { hasCredentials: false, apiKeyMasked: '', simulation: false, autoLogin: false },
+      sinopac: { hasCredentials: false, apiKeyMasked: '', autoLogin: false },
     },
     cloud,
   };

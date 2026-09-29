@@ -51,7 +51,7 @@ const status = (over: Partial<StatusResponse['settings']> = {}): StatusResponse 
   settings: {
     refreshSeconds: 1800,
     fubon: { hasCredentials: false, accountIdMasked: 'A1******23', certPathMasked: 'C:/c**t', resolvedCertPathMasked: 'C:/c**t/a.pfx', autoLogin: false },
-    sinopac: { hasCredentials: true, apiKeyMasked: 'Fk3P…q9Zw', simulation: false, autoLogin: true },
+    sinopac: { hasCredentials: true, apiKeyMasked: 'Fk3P…q9Zw', autoLogin: true },
     ...over,
   },
   cloud: { enabled: false, baseUrl: '', lastPushAt: null, lastError: '', alert: false },
@@ -219,11 +219,11 @@ describe('設定：鑽入頁', () => {
     expect(screen.getByLabelText('身分證字號 / 登入 ID')).toHaveAttribute('placeholder', 'A1******23');
     await user.click(screen.getByRole('tab', { name: /永豐金 Shioaji/ }));
     expect(screen.getByLabelText('API Key')).toHaveValue('KEY-1');
-    await user.click(screen.getByRole('checkbox', { name: '使用模擬環境（simulation）' }));
+    expect(screen.queryByRole('checkbox', { name: /使用模擬環境/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '登入 / 重新連線' }));
     await waitFor(() =>
-      expect(login).toHaveBeenCalledWith({ apiKey: 'KEY-1', secretKey: 'SECRET-1', simulation: true, save: true }),
+      expect(login).toHaveBeenCalledWith({ apiKey: 'KEY-1', secretKey: 'SECRET-1', save: true }),
     );
     expect(await screen.findByRole('status')).toHaveTextContent('永豐登入成功');
     // 密碼類欄位送完就清掉

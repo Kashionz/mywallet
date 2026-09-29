@@ -47,15 +47,11 @@ def login_sinopac(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     cfg = runtime.CFG
     api_key = str(body.get("apiKey") or cfg.sinopac_api_key)
     secret_key = str(body.get("secretKey") or cfg.sinopac_secret_key)
-    simulation = bool(
-        body.get("simulation") if body.get("simulation") is not None else cfg.sinopac_simulation
-    )
-
     if body.get("save"):
-        settings.save_sinopac(api_key, secret_key, simulation)
+        settings.save_sinopac(api_key, secret_key)
         runtime.reload_config()
 
-    ok, msg = runtime.HUB.sinopac.login(api_key, secret_key, simulation)
+    ok, msg = runtime.HUB.sinopac.login(api_key, secret_key)
     return {**runtime.HUB.status(), "ok": ok, "message": msg}
 
 

@@ -11,7 +11,6 @@ export interface Credentials {
   certPassword: string;
   apiKey: string;
   secretKey: string;
-  simulation: boolean;
   /** 將這些設定寫回 config.ini */
   save: boolean;
 }
@@ -117,14 +116,6 @@ export default function ConnectionView({ status, mode, tab, onTab, onMode, creds
               />
             </Field>
           </div>
-          <label className="check st-check">
-            <input
-              type="checkbox"
-              checked={creds.simulation}
-              onChange={(e) => onCreds({ simulation: e.target.checked })}
-            />
-            使用模擬環境（simulation）
-          </label>
         </TabPanel>
 
         <TabPanel idBase={ID_BASE} value="fubon" active={tab === 'fubon'} className="st-conn-panel">

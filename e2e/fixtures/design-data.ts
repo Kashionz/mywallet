@@ -807,7 +807,6 @@ const status: StatusResponse = {
     sinopac: {
       hasCredentials: true,
       apiKeyMasked: 'Fk3P…q9Zw',
-      simulation: false,
       autoLogin: true,
     },
   },

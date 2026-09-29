@@ -106,12 +106,7 @@ class SinopacClient:
 
     # ---------- 登入／登出 ----------
 
-    def login(
-        self,
-        api_key: str,
-        secret_key: str,
-        simulation: bool = False,
-    ) -> tuple[bool, str]:
+    def login(self, api_key: str, secret_key: str) -> tuple[bool, str]:
         # SDK 的 Solace 連線偶爾不返回（永豐夜間／週末維護時 login() 會無限重試，
         # 每 10 秒印一行 solClient_session_connect timed out）。登入放在背景執行緒，
         # 呼叫端最多等 LOGIN_TIMEOUT 秒；原生呼叫無法安全地從 Python 終止，
@@ -125,7 +120,7 @@ class SinopacClient:
 
         def run() -> None:
             try:
-                outcome = self._login_once(api_key, secret_key, simulation)
+                outcome = self._login_once(api_key, secret_key)
                 if not outcome[0]:
                     # 登入遭拒後由使用者判讀錯誤；行情輪詢不得隔一分鐘再送一次。
                     with self._lock:
@@ -154,9 +149,7 @@ class SinopacClient:
             self._message = LOGIN_TIMEOUT_MESSAGE
         return False, LOGIN_TIMEOUT_MESSAGE
 
-    def _login_once(
-        self, api_key: str, secret_key: str, simulation: bool
-    ) -> tuple[bool, str]:
+    def _login_once(self, api_key: str, secret_key: str) -> tuple[bool, str]:
         with self._lock:
             if not api_key or not secret_key:
                 self._message = "尚未設定 API Key 或 Secret Key"
@@ -177,7 +170,8 @@ class SinopacClient:
         # 呼叫 SDK 時不握 _lock：login() 可能卡很久，握著鎖會讓報價、帳務、
         # 登出（含關閉後端）全部排在後面。
         try:
-            api = sj.Shioaji(simulation=simulation)
+            # 資產同步只查真實庫存；舊 config.ini 的 simulation 設定不再使用。
+            api = sj.Shioaji(simulation=False)
             # 本 App 不接收委託／成交推播；避免建立不需要的交易事件訂閱。
             accounts = api.login(
                 api_key=api_key, secret_key=secret_key, subscribe_trade=False

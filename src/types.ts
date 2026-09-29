@@ -825,7 +825,6 @@ export interface StatusResponse extends Connection {
     sinopac: {
       hasCredentials: boolean;
       apiKeyMasked: string;
-      simulation: boolean;
       autoLogin: boolean;
     };
   };

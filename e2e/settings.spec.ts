@@ -289,7 +289,7 @@ test.describe('桌機', () => {
       { key: 'POST /api/provider', body: { provider: 'sinopac' } },
       {
         key: 'POST /api/providers/sinopac/login',
-        body: { apiKey: 'KEY-123', secretKey: 'SECRET-456', simulation: false, save: false },
+        body: { apiKey: 'KEY-123', secretKey: 'SECRET-456', save: false },
       },
       {
         key: 'POST /api/providers/fubon/login',
@@ -486,7 +486,7 @@ test.describe('桌機', () => {
     await expect(conn.getByRole('alert')).toHaveText('憑證密碼錯誤');
     // 欄位留空 = 沿用 config.ini 裡已存的金鑰：那兩欄根本不送出去（不是送空字串）
     expect(writes).toEqual([
-      { key: 'POST /api/providers/sinopac/login', body: { simulation: false, save: true } },
+      { key: 'POST /api/providers/sinopac/login', body: { save: true } },
     ]);
     await conn.getByRole('button', { name: '返回設定' }).click();
 

@@ -175,7 +175,6 @@ export const statusFixture: StatusResponse = {
     sinopac: {
       hasCredentials: false,
       apiKeyMasked: '',
-      simulation: true,
       autoLogin: false,
     },
   },
