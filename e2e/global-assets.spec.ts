@@ -151,7 +151,7 @@ test.describe('桌機', () => {
     await expect(aapl.locator('.day-candle-pct')).toHaveText('+0.75%');
     await expect(page.locator('.ht-row .heat')).toHaveCount(0);
     const clipped = await page.locator('.ht').evaluate((table) =>
-      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .t-cost')]
+      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .c-mv, .t-mv, .t-cost')]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
         .map((el) => el.textContent),
     );
@@ -159,11 +159,29 @@ test.describe('桌機', () => {
     await page.setViewportSize({ width: 1320, height: 900 });
     expect(await page.locator('.ht').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     const narrowClipped = await page.locator('.ht').evaluate((table) =>
-      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .t-cost')]
+      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .c-mv, .t-mv, .t-cost')]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
         .map((el) => el.textContent),
     );
     expect(narrowClipped).toEqual([]);
+    const candleMarketGap = await btc.evaluate((row) => {
+      const change = row.querySelector('.day-candle-pct')!;
+      const marketValue = row.querySelector('.c-mv')!;
+      const text = document.createRange();
+      text.selectNodeContents(marketValue);
+      return text.getBoundingClientRect().left - change.getBoundingClientRect().right;
+    });
+    expect(candleMarketGap).toBeLessThanOrEqual(36);
+    const headerGap = await page.locator('.ht-head').evaluate((head) => {
+      const cells = head.querySelectorAll('.th');
+      const textBox = (cell: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return range.getBoundingClientRect();
+      };
+      return textBox(cells[5]!).left - textBox(cells[4]!).right;
+    });
+    expect(headerGap).toBeLessThanOrEqual(40);
     await shoot(page, 'global-holdings-1320');
     await page.setViewportSize(DESKTOP);
 
