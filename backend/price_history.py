@@ -5,13 +5,13 @@
 
 規則：
 
-- **只在有即時報價時記錄**，跟 `history.record()` 同一條規則：
-  `connection.activeProvider` 有值、而且那一檔 `hasLivePrice`。成本價估算寫進來
+- **只在有即時報價時記錄**：台股須有 `connection.activeProvider`，加密貨幣
+  使用公開行情、不依賴台股券商；每檔都須 `hasLivePrice`。成本價估算寫進來
   只會畫出一條假平線。
 - **每檔每天最多一筆。** 日期優先用報價自己的交易日（`quoteDate`），拿不到才
   用台北的今天 —— 週末開著 App 時報價回的是週五的收盤，記成週六會多出一段
   假平線。
-- **台北 09:00 開盤前、標著今天的報價不算數**：那只可能是昨收／參考價（富邦
+- **台股在台北 09:00 開盤前、標著今天的報價不算數**：那只可能是昨收／參考價（富邦
   盤前回今天的日期、價格退回昨收），記下來的話那天沒開 App 盤中就會永遠留著
   一個假的「今天收盤」。
 - 同一天每次 snapshot 都覆寫那一筆（最後一次為準），收盤後留下的就是收盤價。
@@ -85,7 +85,9 @@ def _price(value: Any) -> float | None:
     number = float(value)
     if not math.isfinite(number) or number <= 0:
         return None
-    return round(number, 4)
+    # 幣價可小於 0.0001 USD；四位小數會把合法收盤價寫成 0。
+    rounded = round(number, 8)
+    return rounded if rounded > 0 else None
 
 
 def _trading_day(raw: Any, today: date) -> date:
@@ -101,13 +103,10 @@ def live_prices(
 ) -> dict[str, tuple[date, float]]:
     """snapshot 裡真的有即時報價的檔：`{代碼: (交易日, 價格)}`。
 
-    判斷條件跟 `history.record()` 一樣（有 `activeProvider`、該檔
-    `hasLivePrice`），再加一條：台北開盤前標著今天的報價不算（見檔頭）。
+    台股需有 `activeProvider`；加密貨幣可用公開報價。每檔都要
+    `hasLivePrice`；台股在開盤前標著今天的報價不算（見檔頭）。
     """
     conn = snapshot.get("connection") or {}
-    if not conn.get("activeProvider"):
-        return {}
-
     now = (now or taipei_now()).astimezone(TAIPEI)
     today = now.date()
     pre_open = now.time() < MARKET_OPEN
@@ -115,12 +114,15 @@ def live_prices(
     for stock in snapshot.get("stocks") or []:
         if not isinstance(stock, Mapping) or not stock.get("hasLivePrice"):
             continue
+        crypto = stock.get("category") == "crypto"
+        if not crypto and not conn.get("activeProvider"):
+            continue
         symbol = str(stock.get("symbol") or "").strip()
         price = _price(stock.get("price"))
         if not symbol or price is None:
             continue
         day = _trading_day(stock.get("quoteDate"), today)
-        if pre_open and day == today:
+        if not crypto and pre_open and day == today:
             continue
         out[symbol] = (day, price)
     return out

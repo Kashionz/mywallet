@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from datetime import datetime, timezone
 from typing import Any
 from unittest import mock
 
@@ -50,6 +51,18 @@ def binance_row(pair: str = "BTCUSDT", price: str = "83718.0") -> dict[str, Any]
 
 
 class TestParse(unittest.TestCase):
+    def test_binance_daily_closes_uses_taipei_day_and_skips_bad_rows(self) -> None:
+        open_time = int(datetime(2026, 9, 20, 16, tzinfo=timezone.utc).timestamp() * 1000)
+        payload = [[open_time, "1", "2", "0.5", "82940.12345678"],
+                   [open_time + 86_400_000, "1", "2", "0.5", "bad"], ["bad", "1", "2", "0.5", "1"]]
+        self.assertEqual(global_quotes.parse_binance_daily_closes(payload), [("2026-09-21", 82940.12345678)])
+
+    def test_binance_daily_closes_requests_public_klines(self) -> None:
+        open_time = int(datetime(2026, 9, 20, 16, tzinfo=timezone.utc).timestamp() * 1000)
+        with mock.patch.object(global_quotes, "_get", return_value=[[open_time, "1", "2", "0.5", "82940"]]) as get:
+            self.assertEqual(global_quotes.crypto_daily_closes("BTC"), [("2026-09-21", 82940.0)])
+        get.assert_called_once_with(global_quotes.BINANCE_KLINES_URL, {"symbol": "BTCUSDT", "interval": "1d", "timeZone": "8", "limit": 8})
+
     def test_yahoo(self) -> None:
         q = global_quotes.parse_yahoo(yahoo_payload(), now=1790200000)
         assert q is not None

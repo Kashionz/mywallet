@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -31,6 +32,7 @@ import portfolio
 
 YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
 BINANCE_URL = "https://api.binance.com/api/v3/ticker/24hr"
+BINANCE_KLINES_URL = "https://api.binance.com/api/v3/klines"
 # Yahoo 沒帶瀏覽器的 User-Agent 會回 429
 HEADERS = {"User-Agent": "Mozilla/5.0 (mywallet)"}
 
@@ -223,6 +225,39 @@ def _fetch_crypto(symbols: list[str]) -> dict[str, dict[str, Any] | None]:
         for pair, sym in pairs.items():
             out[sym] = one(pair)
     return out
+
+
+def parse_binance_daily_closes(payload: Any) -> list[tuple[str, float]]:
+    """台北時區的日 K 開盤日、收盤價；無效資料略過，由回填層排除今天的未收 K。"""
+    if not isinstance(payload, list):
+        return []
+    closes: list[tuple[str, float]] = []
+    for row in payload:
+        if not isinstance(row, list) or len(row) < 5:
+            continue
+        opened = _num(row[0])
+        close = _num(row[4])
+        if opened is None or opened <= 0 or close is None or not math.isfinite(close) or close <= 0:
+            continue
+        try:
+            day = datetime.fromtimestamp(opened / 1000, tz=TAIPEI).date().isoformat()
+        except (OverflowError, OSError, ValueError):
+            continue
+        closes.append((day, close))
+    return closes
+
+
+def crypto_daily_closes(symbol: str) -> list[tuple[str, float]] | None:
+    """公開 Binance 日 K，供持有幣種的 7 日走勢回填；查詢失敗不捏造價格。"""
+    sym = symbol.strip().upper()
+    if sym in STABLECOINS:
+        return []
+    try:
+        payload = _get(BINANCE_KLINES_URL, {"symbol": f"{sym}USDT", "interval": "1d", "timeZone": "8", "limit": 8})
+        return parse_binance_daily_closes(payload)
+    except Exception as exc:
+        print(f"[mywallet] 加密貨幣 {sym} 日 K 取價失敗：{exc}")
+        return None
 
 
 def quotes(stocks: list[dict[str, Any]]) -> dict[str, dict[str, Any] | None]:

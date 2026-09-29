@@ -71,6 +71,16 @@ class PriceHistoryCase(unittest.TestCase):
 
 
 class OncePerDayTest(PriceHistoryCase):
+    def test_crypto_price_records_without_taiwan_broker(self) -> None:
+        btc = {**stock("BTC", 82940.0), "category": "crypto"}
+        self.assertEqual(price_history.record(snap(btc, provider=None)), 1)
+        self.assertEqual(self.stored(), {"BTC": {"2026-09-22": 82940.0}})
+
+    def test_small_crypto_price_keeps_eight_decimals(self) -> None:
+        coin = {**stock("SHIB", 0.00001234), "category": "crypto"}
+        self.assertEqual(price_history.record(snap(coin, provider=None)), 1)
+        self.assertEqual(self.stored(), {"SHIB": {"2026-09-22": 0.00001234}})
+
     def test_same_day_is_overwritten_in_place_last_write_wins(self) -> None:
         price_history.record(snap(stock("2330", 1080.0)))
         price_history.record(snap(stock("2330", 1085.5)))
@@ -498,15 +508,15 @@ class BackfillTest(PriceHistoryCase):
 
 
 class RuntimeBackfillTest(PriceHistoryCase):
-    """runtime 在背景向券商補（永豐優先、富邦備援）：只補台股、每檔只打一次、失敗一小時後才重試。"""
+    """runtime 在背景補台股與加密貨幣的收盤價，每檔失敗一小時後才重試。"""
 
     def setUp(self) -> None:
         super().setUp()
         import runtime
 
         self.runtime = runtime
-        self.calls: list[str] = []
-        self.fail: set[str] = set()
+        self.calls: list[Any] = []
+        self.failed_symbols: set[str] = set()
         test = self
 
         class FakeFubon:
@@ -517,7 +527,7 @@ class RuntimeBackfillTest(PriceHistoryCase):
 
             def daily_closes(self, symbol: str):
                 test.calls.append(symbol)
-                if symbol in test.fail:
+                if symbol in test.failed_symbols:
                     return None
                 return [("2026-09-18", 100.0), ("2026-09-21", 101.0)]
 
@@ -536,6 +546,7 @@ class RuntimeBackfillTest(PriceHistoryCase):
         patches = [
             mock.patch.object(runtime.HUB, "fubon", self.fubon),
             mock.patch.object(runtime.HUB, "sinopac", self.sinopac),
+            mock.patch.object(runtime.global_quotes, "crypto_daily_closes", side_effect=self.crypto_closes),
             mock.patch.dict(runtime._PRICE_BACKFILL_TRIED, clear=True),
         ]
         for p in patches:
@@ -552,6 +563,12 @@ class RuntimeBackfillTest(PriceHistoryCase):
             if thread is not None:
                 thread.join(5)
 
+    def crypto_closes(self, symbol: str):
+        self.calls.append(("binance", symbol))
+        if symbol in self.failed_symbols:
+            return None
+        return [("2026-09-18", 82000.0), ("2026-09-21", 82940.0)]
+
     def test_backfills_taiwan_holdings_once(self) -> None:
         stocks = [
             {"symbol": "2330", "category": "stock"},
@@ -559,18 +576,24 @@ class RuntimeBackfillTest(PriceHistoryCase):
             {"symbol": "BTC", "category": "crypto"},
         ]
         self.run_once(stocks)
-        self.assertEqual(self.calls, ["2330"])
-        self.assertEqual(self.stored(), {"2330": {"2026-09-18": 100.0, "2026-09-21": 101.0}})
+        self.assertEqual(self.calls, ["2330", ("binance", "BTC")])
+        self.assertEqual(self.stored(), {"2330": {"2026-09-18": 100.0, "2026-09-21": 101.0}, "BTC": {"2026-09-18": 82000.0, "2026-09-21": 82940.0}})
         # 補完仍不足 7 點（剛開始用）：這次執行期間不再重抓
         self.run_once(stocks)
-        self.assertEqual(self.calls, ["2330"])
+        self.assertEqual(self.calls, ["2330", ("binance", "BTC")])
+
+    def test_crypto_backfills_without_taiwan_broker(self) -> None:
+        self.fubon.logged_in = False
+        self.run_once([{"symbol": "BTC", "category": "crypto"}])
+        self.assertEqual(self.calls, [("binance", "BTC")])
+        self.assertEqual(price_history.series(["BTC"]), {"BTC": [82000.0, 82940.0]})
 
     def test_failed_fetch_retries_after_an_hour(self) -> None:
-        self.fail.add("2330")
+        self.failed_symbols.add("2330")
         self.run_once([{"symbol": "2330", "category": "stock"}])
         self.run_once([{"symbol": "2330", "category": "stock"}])
         self.assertEqual(self.calls, ["2330"])
-        self.fail.clear()
+        self.failed_symbols.clear()
         self.clock_s += self.runtime.PRICE_BACKFILL_RETRY_SECONDS
         self.run_once([{"symbol": "2330", "category": "stock"}])
         self.assertEqual(self.calls, ["2330", "2330"])
