@@ -132,7 +132,7 @@ describe('目標配置', () => {
   it('建議文字：台股超配', () => {
     const { container } = render(<TargetsSplit rebalance={rebalance()} title="目標偏離" />);
     expect(container.querySelector('.tg-hint')!.textContent).toBe(
-      '台股超配 3.6pp。賣出約 68,680 台股轉入現金即可回到 70 / 30。',
+      '台股超配 3.6pp。賣出約 NT$68,680 台股轉入現金即可回到 70 / 30。',
     );
   });
 
@@ -144,9 +144,9 @@ describe('目標配置', () => {
   it('目標條：比重、刻度、超配 / 低配；舊後端沒有每檔建議時退回類別金額', () => {
     render(<TargetsSplit rebalance={rebalance()} title="目標偏離" />);
     expect(screen.getByText('需調整')).toBeInTheDocument();
-    expect(screen.getByText('超配 +3.6pp · 賣出 68,680')).toBeInTheDocument();
+    expect(screen.getByText('超配 +3.6pp · 賣出 NT$68,680')).toBeInTheDocument();
     expect(screen.getByText('低配 −3.6pp')).toBeInTheDocument();
-    expect(screen.getByText(/建議賣出台股約 68,680/)).toBeInTheDocument();
+    expect(screen.getByText(/建議賣出台股約 NT\$68,680/)).toBeInTheDocument();
   });
 
   it('有每檔建議時列出股數與合計', () => {
@@ -161,7 +161,7 @@ describe('目標配置', () => {
     expect(screen.getByText('2330')).toBeInTheDocument();
     expect(screen.getAllByText('賣出')).toHaveLength(2);
     expect(screen.getByText('合計賣出')).toBeInTheDocument();
-    expect(screen.getByText('38,365')).toBeInTheDocument();
+    expect(screen.getByText('NT$38,365')).toBeInTheDocument();
   });
 
   it('沒設目標：給設定入口', () => {

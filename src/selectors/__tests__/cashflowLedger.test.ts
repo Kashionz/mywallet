@@ -121,17 +121,17 @@ describe('金額與月份文字', () => {
   });
 
   it('ccySigned：台幣整數帶 U+2212；外幣兩位小數加幣別', () => {
-    expect(ccySigned(-18_000, 'TWD')).toBe('−18,000');
-    expect(ccySigned(68_000, 'TWD')).toBe('+68,000');
+    expect(ccySigned(-18_000, 'TWD')).toBe('−NT$18,000');
+    expect(ccySigned(68_000, 'TWD')).toBe('+NT$68,000');
     expect(ccySigned(-12.5, 'usd')).toBe('USD −12.50');
     expect(ccySigned(3000, 'JPY')).toBe('JPY +3,000.00');
     expect(ccySigned(0, 'USD')).toBe('USD 0.00');
-    expect(ccySigned(-5, '')).toBe('−5');
+    expect(ccySigned(-5, '')).toBe('−NT$5');
   });
 
   it('flowAmountText：略過的那一期寫「略過」，不是 0', () => {
     expect(flowAmountText(row({ amount: null, twd: 0, status: 'skipped' }))).toBe('略過');
-    expect(flowAmountText(row({ amount: -1_240 }))).toBe('−1,240');
-    expect(flowAmountText(row({ kind: 'income', amount: 68_000, twd: 68_000 }))).toBe('+68,000');
+    expect(flowAmountText(row({ amount: -1_240 }))).toBe('−NT$1,240');
+    expect(flowAmountText(row({ kind: 'income', amount: 68_000, twd: 68_000 }))).toBe('+NT$68,000');
   });
 });

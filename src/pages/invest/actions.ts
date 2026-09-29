@@ -1,5 +1,5 @@
 import { api } from '../../api';
-import { money } from '../../format';
+import { twdMoney } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import type {
   Dividend,
@@ -46,7 +46,7 @@ export function deleteTrade(
 export function deleteDividend(ask: Ask, dividends: Ledger<DividendsResponse>, row: Dividend): void {
   ask(
     '刪除股息紀錄',
-    `確定刪除 ${row.date}「${row.name} ${money(row.amount)}」？\n\n現金餘額與該檔累計已領股利都不會還原。`,
+    `確定刪除 ${row.date}「${row.name} ${twdMoney(row.amount)}」？\n\n現金餘額與該檔累計已領股利都不會還原。`,
     async () => {
       await api.deleteDividend(row.id);
       dividends.setNotice('已刪除紀錄（現金與累計已領股利未還原）。');
@@ -58,7 +58,7 @@ export function deleteDividend(ask: Ask, dividends: Ledger<DividendsResponse>, r
 export function discardReward(ask: Ask, rewards: Ledger<DividendRewardsResponse>, row: DividendReward): void {
   ask(
     '丟棄待領',
-    `確定丟棄「${row.name || row.symbol} ${money(row.amount)}」？\n\n只從佇列移除，不會動到現金。`,
+    `確定丟棄「${row.name || row.symbol} ${twdMoney(row.amount)}」？\n\n只從佇列移除，不會動到現金。`,
     async () => {
       await api.discardDividendReward(row.id);
       rewards.setNotice('已丟棄待領。');

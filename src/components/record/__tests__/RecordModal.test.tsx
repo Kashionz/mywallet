@@ -200,7 +200,7 @@ describe('記一筆 › 交易', () => {
     await user.click(screen.getByRole('option', { name: /2330/ }));
     expect(combo).toHaveValue('2330');
     expect(dialog()).toHaveTextContent('台積電');
-    expect(dialog()).toHaveTextContent('現價 1,180');
+    expect(dialog()).toHaveTextContent('現價 NT$1,180');
     expect(within(dialog()).getByLabelText('成交價')).toHaveValue('1,180');
     await user.type(shares(), '100');
 
@@ -209,8 +209,8 @@ describe('記一筆 › 交易', () => {
       expect.objectContaining({ side: 'buy', symbol: '2330', shares: 100, price: 1180, fee: null, tax: null }),
       expect.any(AbortSignal),
     );
-    expect(dialog()).toHaveTextContent('−118,168');
-    expect(dialog()).toHaveTextContent('含費 168');
+    expect(dialog()).toHaveTextContent('−NT$118,168');
+    expect(dialog()).toHaveTextContent('含費 NT$168');
 
     await user.click(screen.getByRole('radio', { name: '永豐' }));
     await waitFor(() => expect(save()).toBeEnabled());
@@ -237,7 +237,7 @@ describe('記一筆 › 交易', () => {
     const combo = screen.getByRole('combobox', { name: '股票' });
     expect(combo).not.toHaveAttribute('aria-describedby');
     await user.type(combo, '2330');
-    expect(combo).toHaveAccessibleDescription('台積電 現價 1,180');
+    expect(combo).toHaveAccessibleDescription('台積電 現價 NT$1,180');
     await user.clear(combo);
     await user.type(combo, '2317');
     expect(combo).toHaveAccessibleDescription('新代碼');
@@ -266,11 +266,11 @@ describe('記一筆 › 交易', () => {
     await user.type(within(dialog()).getByLabelText('成交價'), '12');
     await user.type(shares(), '2');
     await waitFor(() => expect(within(dialog()).getByLabelText('手續費', { exact: true })).toHaveValue('20'));
-    expect(dialog()).toHaveTextContent('−44');
+    expect(dialog()).toHaveTextContent('−NT$44');
     fireEvent.click(screen.getByRole('radio', { name: '賣出' }));
     expect(within(dialog()).getByLabelText('手續費', { exact: true })).toHaveValue('');
     expect(dialog()).not.toHaveTextContent('+44');
-    expect(dialog()).not.toHaveTextContent('−44');
+    expect(dialog()).not.toHaveTextContent('−NT$44');
   });
 
   it('券商 chips：有 API 的 ＋ 持股裡標過的 ＋ 手動；「手動」打開自由輸入（其他券商／未指定）', async () => {
@@ -352,8 +352,8 @@ describe('記一筆 › 交易', () => {
     await pickHolding(user, '009816');
     await user.type(shares(), '7');
     await user.type(within(dialog()).getByLabelText('成交價'), '12');
-    await user.type(screen.getByLabelText('成本 10.00 的分配股數'), '5');
-    await user.type(screen.getByLabelText('成本 20.00 的分配股數'), '2');
+    await user.type(screen.getByLabelText('成本 NT$10.00 的分配股數'), '5');
+    await user.type(screen.getByLabelText('成本 NT$20.00 的分配股數'), '2');
 
     await waitFor(() => expect(save()).toBeEnabled());
     await user.click(save());
@@ -382,8 +382,8 @@ describe('記一筆 › 交易', () => {
     await user.click(screen.getByRole('button', { name: '全部賣出' }));
 
     expect(shares()).toHaveValue('15');
-    expect(screen.getByLabelText('成本 10.00 的分配股數')).toHaveValue('5');
-    expect(screen.getByLabelText('成本 20.00 的分配股數')).toHaveValue('10');
+    expect(screen.getByLabelText('成本 NT$10.00 的分配股數')).toHaveValue('5');
+    expect(screen.getByLabelText('成本 NT$20.00 的分配股數')).toHaveValue('10');
     // 數字包在等寬的 span 裡：比對整段文字
     expect(screen.getByRole('region', { name: '賣出批次分配' })).toHaveTextContent('已分配 15 股 ／ 總股數 15 股');
     await user.type(within(dialog()).getByLabelText('成交價'), '12');
@@ -658,8 +658,8 @@ describe('小工具', () => {
     expect(
       tradeNotice({ ...base, trades: [base.trade, base.trade], lotClosed: true, stockRemoved: true, lostDividends: 2400, cashDelta: 803_990 }),
     ).toBe(
-      '已記錄 2 筆賣出（各批一列）。有批次已全部賣出並移除。2330 已無任何持有批次，該檔一併從持股移除，累計已領股利 2,400 元也跟著消失。已將實收 803,990 撥入選定的現金帳戶。',
+      '已記錄 2 筆賣出（各批一列）。有批次已全部賣出並移除。2330 已無任何持有批次，該檔一併從持股移除，累計已領股利 NT$2,400 也跟著消失。已將實收 NT$803,990 撥入選定的現金帳戶。',
     );
-    expect(tradeNotice({ ...base, cashDelta: -118_168 })).toContain('已從選定的現金帳戶扣除實付 118,168。');
+    expect(tradeNotice({ ...base, cashDelta: -118_168 })).toContain('已從選定的現金帳戶扣除實付 NT$118,168。');
   });
 });

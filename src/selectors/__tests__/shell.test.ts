@@ -103,8 +103,8 @@ describe('groupShell', () => {
     });
     const shell = groupShell('invest', s, NO_LEDGERS, NOW, INFO);
     expect(shell.asides[0]!.items.map((a) => a.name.split(' ')[0])).toEqual(['2330', '2603', '2454', '2882']);
-    expect(shell.asides[0]!.items[0]).toMatchObject({ amount: '+4,000', tone: 'up', ratio: 1, sub: '+0.68%' });
-    expect(shell.asides[0]!.items[2]).toMatchObject({ amount: '−1,300', tone: 'down' });
+    expect(shell.asides[0]!.items[0]).toMatchObject({ amount: '+NT$4,000', tone: 'up', ratio: 1, sub: '+0.68%' });
+    expect(shell.asides[0]!.items[2]).toMatchObject({ amount: '−NT$1,300', tone: 'down' });
     expect(shell.total).toBe(1_395_600);
     // 交易紀錄還沒載入時 meta 只講檔數
     expect(shell.meta).toBe('7 檔');
@@ -133,11 +133,12 @@ describe('groupShell', () => {
   });
 
   it('投資：幣安批次顯示來源名稱，不標成手動', () => {
-    const crypto = { ...stock('btc', 'BTC', 0, 0), price: 100,
+    const crypto = { ...stock('btc', 'BTC', 0, 0), price: 100, shares: 0.5, marketValue: 1_600, currency: 'USD',
       lots: [{ id: 'lot-btc', shares: 0.5, cost: 50, broker: 'binance' }] } as StockRow;
     const info = (code?: string) => ({ label: code === 'binance' ? '幣安' : code || '未指定', hasApi: false });
     const items = groupShell('invest', snap({ stocks: [crypto] }), NO_LEDGERS, NOW, info).asides[1]!.items;
     expect(items[0]!.name).toBe('幣安');
+    expect(items[0]!.amount).toBe('NT$1,600');
   });
 
   it('投資：今日變動最大是空的時候說原因（沒有報價 ≠ 今天沒動）', () => {
@@ -179,8 +180,8 @@ describe('groupShell', () => {
     expect(shell.total).toBe(461_043);
     expect(shell.meta).toBe('2 帳戶 · 2 負債');
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.cashId])).toEqual([
-      ['台新銀行', '268,400', '活存 0021', 'c1'],
-      ['現金', '31,000', 'TWD', 'c2'],
+      ['台新銀行', 'NT$268,400', '活存 0021', 'c1'],
+      ['現金', 'NT$31,000', 'TWD', 'c2'],
     ]);
   });
 
@@ -203,8 +204,8 @@ describe('groupShell', () => {
     }, NOW, INFO);
     expect(shell.meta).toBe('2026-09-22');
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.tone])).toEqual([
-      ['信用卡', '28,457', '10/05 · 13 天後', 'warn'],
-      ['2330 股利', '3,500', '待領', 'default'],
+      ['信用卡', 'NT$28,457', '10/05 · 13 天後', 'warn'],
+      ['2330 股利', 'NT$3,500', '待領', 'default'],
       ['固定收入', '—', '讀取中…', 'default'],
     ]);
   });
@@ -253,10 +254,10 @@ describe('groupShell', () => {
   it('總覽（設計稿資料）：即將發生四筆（信用卡 → 2330／2412 股利 → 薪資）', () => {
     const shell = groupShell('overview', designData.snapshot, DESIGN_LEDGERS, NOW, INFO);
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.tone])).toEqual([
-      ['信用卡', '28,457', '10/05 · 13 天後', 'warn'],
-      ['2330 股利', '3,500', '09/25 · 3 天後', 'default'],
-      ['2412 股利', '4,000', '10/12 · 20 天後', 'default'],
-      ['薪資', '68,000', '10/05 · 固定收入', 'default'],
+      ['信用卡', 'NT$28,457', '10/05 · 13 天後', 'warn'],
+      ['2330 股利', 'NT$3,500', '09/25 · 3 天後', 'default'],
+      ['2412 股利', 'NT$4,000', '10/12 · 20 天後', 'default'],
+      ['薪資', 'NT$68,000', '10/05 · 固定收入', 'default'],
     ]);
   });
 
@@ -269,10 +270,10 @@ describe('groupShell', () => {
     expect(shell.counts).toEqual({ ledger: '24', recurring: '5' });
     expect(shell.asides[0]!.title).toBe('本月分類');
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.barColor, a.ratio.toFixed(2)])).toEqual([
-      ['居住', '18,000', '43.6%', 'var(--chart-1)', '1.00'],
-      ['生活', '9,400', '22.8%', 'var(--accent-2)', '0.52'],
-      ['餐飲', '6,100', '14.8%', 'var(--chart-3)', '0.34'],
-      ['交通', '3,280', '7.9%', 'var(--chart-4)', '0.18'],
+      ['居住', 'NT$18,000', '43.6%', 'var(--chart-1)', '1.00'],
+      ['生活', 'NT$9,400', '22.8%', 'var(--accent-2)', '0.52'],
+      ['餐飲', 'NT$6,100', '14.8%', 'var(--chart-3)', '0.34'],
+      ['交通', 'NT$3,280', '7.9%', 'var(--chart-4)', '0.18'],
     ]);
   });
 
@@ -295,8 +296,8 @@ describe('mobileHero', () => {
     const hero = mobileHero('funds', snap({}), NOW);
     expect(hero.big).toBe(461_043);
     expect(hero.kpis.map((k) => [k.value, k.caption, k.tone])).toEqual([
-      ['500,000', '現金', undefined],
-      ['−38,957', '負債', undefined],
+      ['NT$500,000', '現金', undefined],
+      ['−NT$38,957', '負債', undefined],
     ]);
   });
 
@@ -308,14 +309,14 @@ describe('mobileHero', () => {
     const trend90 = trendSeries(sliceHistory(designData.history.points, 90).points, '90D');
     const hero = mobileHero('overview', snap({}), NOW, { trend90 });
     expect(hero.kpis.map((k) => [k.value, k.caption, k.tone])).toEqual([
-      ['+5,580', '今日 +0.40%', 'up'],
-      ['+144,643', '90 天 +8.45%', 'up'],
+      ['+NT$5,580', '今日 +0.40%', 'up'],
+      ['+NT$144,643', '90 天 +8.45%', 'up'],
     ]);
   });
 
   it('總覽：90 天還抓不到 → 那一格留著、寫「—」（hero 不會在資料回來時長高）；以總資產算時講出來', () => {
     expect(mobileHero('overview', snap({}), NOW).kpis.map((k) => [k.value, k.caption])).toEqual([
-      ['+5,580', '今日 +0.40%'],
+      ['+NT$5,580', '今日 +0.40%'],
       ['—', '90 天'],
     ]);
     expect(mobileHero('overview', null, NOW).kpis.map((k) => [k.value, k.caption])).toEqual([
@@ -323,7 +324,7 @@ describe('mobileHero', () => {
       ['—', '90 天'],
     ]);
     const hero = mobileHero('overview', snap({}), NOW, { trend90: { delta: -2_000, pct: -1.5, basis: 'total' } });
-    expect(hero.kpis[1]).toMatchObject({ value: '−2,000', caption: '90 天 總資產 −1.50%', tone: 'down' });
+    expect(hero.kpis[1]).toMatchObject({ value: '−NT$2,000', caption: '90 天 總資產 −1.50%', tone: 'down' });
   });
 
   it('沒有任何一檔有報價：總覽與投資的「今日」都是「—」，不是後端加總的 0', () => {
@@ -334,7 +335,7 @@ describe('mobileHero', () => {
     expect(mobileHero('invest', noQuote, NOW).kpis[1]).toMatchObject({ value: '—', caption: '今日', tone: 'flat' });
     // 有報價時照舊
     const quoted = snap({ stocks: [stock('a', '2330', 4000, 0.68)] });
-    expect(mobileHero('invest', quoted, NOW).kpis[1]).toMatchObject({ value: '+5,580', tone: 'up' });
+    expect(mobileHero('invest', quoted, NOW).kpis[1]).toMatchObject({ value: '+NT$5,580', tone: 'up' });
   });
 
   it('收支：主數字是本月淨流入，KPI 收入／支出', () => {
@@ -342,8 +343,8 @@ describe('mobileHero', () => {
     expect(hero.big).toBe(20_220);
     expect(hero.bigSigned).toBe(true);
     expect(hero.kpis.map((k) => [k.value, k.caption])).toEqual([
-      ['68,000', '收入'],
-      ['41,280', '支出'],
+      ['NT$68,000', '收入'],
+      ['NT$41,280', '支出'],
     ]);
     // 帳還沒到齊：主數字「—」，兩個 KPI 的格子照樣在
     const pending = mobileHero('flow', snap({}), NOW, { flow: null });
@@ -359,7 +360,7 @@ describe('mobileHero', () => {
     const aug = monthFlow(DESIGN_FLOW, '2026-08');
     expect(hero.eyebrow).toBe('收支 · 2026 年 8 月');
     expect(hero.big).toBe(aug.net);
-    expect(hero.kpis.map((k) => k.value)).toEqual([aug.income, aug.expense].map((n) => n.toLocaleString('zh-TW')));
+    expect(hero.kpis.map((k) => k.value)).toEqual(['NT$68,000', 'NT$44,420']);
     expect(aug.net).not.toBe(20_220);
   });
 

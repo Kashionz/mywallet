@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Segmented from '../../components/wb/Segmented';
-import { signed } from '../../format';
+import { twdSigned } from '../../format';
 import { FLOW_FILTERS, type FlowFilter } from '../../selectors/accounts';
 import {
   filterFlow,
@@ -141,7 +141,7 @@ export default function MobileFlowLedger(props: FlowPageProps) {
         <span className="k">
           {m ? `顯示 ${rows.length} / ${m.count} 筆` : '—'}
         </span>
-        <span className="v">{m ? signed(-m.expense) : '—'}</span>
+        <span className="v">{m ? twdSigned(-m.expense) : '—'}</span>
       </div>
     </section>
   );

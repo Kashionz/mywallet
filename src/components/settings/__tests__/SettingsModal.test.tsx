@@ -152,7 +152,7 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     renderModal();
     const fees = screen.getByRole('group', { name: '費率' });
     const values = Array.from(fees.querySelectorAll('.st-fee-value')).map((v) => v.textContent);
-    expect(values).toEqual(['2.8 折', '20', '0.30%ETF 0.10%']);
+    expect(values).toEqual(['2.8 折', 'NT$20', '0.30%ETF 0.10%']);
     expect(within(fees).queryByRole('textbox')).toBeNull();
     expect(screen.queryByText(/config\.ini/)).not.toBeInTheDocument();
   });

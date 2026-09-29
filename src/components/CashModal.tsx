@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { CashRow } from '../types';
-import { formatFxRateToTwd, money } from '../format';
+import { formatFxRateToTwd, twdMoney } from '../format';
 import Modal from './Modal';
 import { Field, NumberInput, Select, SummaryBlock, TextInput } from './form';
 import { CURRENCIES } from './modals/constants';
@@ -116,7 +116,7 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
                 匯率 <span className="num">{formatFxRateToTwd(currency, rate)}</span>
               </>
             }
-            value={money(value * rate)}
+            value={twdMoney(value * rate)}
           />
         )}
 

@@ -147,14 +147,14 @@ describe('桌機 交易紀錄', () => {
     render(<TradesPage {...props} trades={tradesLedger()} />);
     expect(screen.getByText('投資 › 交易紀錄 · 今年已實現損益')).toBeInTheDocument();
     // 主數字是已實現損益（上漲跌色），筆數在 KPI 裡講買幾賣幾
-    expect(document.querySelector('.wb-big')).toHaveTextContent('+8,420');
+    expect(document.querySelector('.wb-big')).toHaveTextContent('+NT$8,420');
     expect(document.querySelector('.wb-big .up')).not.toBeNull();
     expect(screen.getByText('2 筆')).toBeInTheDocument();
     expect(screen.getByText('買 1 · 賣 1')).toBeInTheDocument();
     expect(screen.getAllByRole('row').filter((r) => r.classList.contains('iv-tt-row'))).toHaveLength(2);
     // 淨額與已實現直接成欄：賣出那列不用展開就看得到
     const sellRow = [...document.querySelectorAll('.iv-tt-row')].find((r) => r.textContent?.includes('2603'))!;
-    expect(sellRow.querySelector('.r')).toHaveTextContent('+8,420 (+9.34%)');
+    expect(sellRow.querySelector('.r')).toHaveTextContent('+NT$8,420 (+9.34%)');
     expect(sellRow.querySelector('.n')?.textContent).toMatch(/^\+/);
     expect(screen.getByText(/顯示 2 \/ 2 筆/)).toBeInTheDocument();
 
@@ -165,7 +165,7 @@ describe('桌機 交易紀錄', () => {
 
     fireEvent.click(rows[0]!);
     expect(rows[0]).toHaveAttribute('aria-expanded', 'true');
-    expect(document.querySelector('.iv-tt-detail')).toHaveTextContent('+8,420 (+9.34%)');
+    expect(document.querySelector('.iv-tt-detail')).toHaveTextContent('+NT$8,420 (+9.34%)');
     expect(document.querySelector('.iv-tt-detail')).toHaveTextContent('永豐證券');
     // 交易紀錄不可編輯（要修正就刪掉重記）：展開後也只有刪除
     expect(screen.queryByRole('button', { name: /編輯/ })).toBeNull();
@@ -240,7 +240,7 @@ describe('桌機 股息', () => {
     const rw = rewardLedger();
     const dv = divLedger();
     render(<DividendsPage {...props} dividends={dv} rewards={rw} />);
-    expect(document.querySelector('.wb-big')).toHaveTextContent('6,100');
+    expect(document.querySelector('.wb-big')).toHaveTextContent('NT$6,100');
     const rows = document.querySelectorAll('.iv-dt-row');
     expect(rows[0]).toHaveTextContent('2330');
     expect(rows[0]).toHaveTextContent('7.00');
@@ -270,7 +270,7 @@ describe('桌機 股息', () => {
     expect(screen.getByText('讀取待領股息失敗')).toBeInTheDocument();
     expect(document.querySelector('.wb-big')).toHaveTextContent('—');
     const kpis = document.querySelectorAll('.wb-kpi');
-    expect(kpis[0]).toHaveTextContent('2,600');
+    expect(kpis[0]).toHaveTextContent('NT$2,600');
     expect(kpis[1]).toHaveTextContent('—');
     expect(document.querySelectorAll('.iv-dt-row')).toHaveLength(1);
     expect(document.querySelector('.wb-card-foot .v')).toHaveTextContent('—');
@@ -283,13 +283,13 @@ describe('手機', () => {
     const props = base();
     render(<MobileTrades {...props} trades={tradesLedger()} />);
     expect(document.querySelectorAll('.iv-mt-row')).toHaveLength(2);
-    expect(document.querySelector('.iv-mt-row')).toHaveTextContent('100 股 @ 1,150');
+    expect(document.querySelector('.iv-mt-row')).toHaveTextContent('100 股 @ NT$1,150');
     fireEvent.click(screen.getByRole('button', { name: /2603 長榮 明細/ }));
     expect(props.open).toHaveBeenCalledWith({ kind: 'tradeDetail', tradeId: 'b' });
     fireEvent.click(screen.getByRole('button', { name: '買進' }));
     expect(document.querySelectorAll('.iv-mt-row')).toHaveLength(1);
     // 合計是這一年的（跟設計稿一樣不隨篩選變）：手續費 305 ＋ 交易稅 297
-    expect(screen.getByText('費用 602')).toBeInTheDocument();
+    expect(screen.getByText('費用 NT$602')).toBeInTheDocument();
     expect(screen.getByText(/顯示 1 \/ 2 筆/)).toBeInTheDocument();
   });
 
@@ -308,7 +308,7 @@ describe('手機', () => {
   it('股息：每股 × 股數、今年合計、點列開明細', () => {
     const props = base();
     render(<MobileDividends {...props} dividends={divLedger()} rewards={rewardLedger()} />);
-    expect(document.querySelector('.iv-md-row')).toHaveTextContent('每股 7.00 × 500');
+    expect(document.querySelector('.iv-md-row')).toHaveTextContent('每股 NT$7.00 × 500');
     expect(screen.getByText('今年合計')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /2882 國泰金 已領/ }));
     expect(props.open).toHaveBeenCalledWith({ kind: 'dividendDetail', status: 'received', id: 'd1' });
@@ -345,8 +345,8 @@ describe('彈出視窗', () => {
     const open = vi.fn();
     render(<InvestSheet {...sheetProps({ kind: 'tradeDetail', tradeId: 'b' }, open)} />);
     const dlg = screen.getByRole('dialog');
-    expect(dlg).toHaveTextContent('98,562');
-    expect(dlg).toHaveTextContent('+8,420 (+9.34%)');
+    expect(dlg).toHaveTextContent('NT$98,562');
+    expect(dlg).toHaveTextContent('+NT$8,420 (+9.34%)');
     // 交易紀錄不可編輯：明細只有刪除
     expect(within(dlg).queryByRole('button', { name: /編輯/ })).toBeNull();
     fireEvent.click(within(dlg).getByRole('button', { name: '刪除這筆紀錄' }));
@@ -373,12 +373,12 @@ describe('彈出視窗', () => {
     expect(dlg).toHaveTextContent('目前偏離最大的是台股 +3.6pp。');
     fireEvent.click(within(dlg).getByRole('button', { name: '套用建議' }));
     expect(within(dlg).getByLabelText('台股買賣金額')).toHaveValue('−68,680');
-    expect(dlg.querySelector('.iv-sim-cash')).toHaveTextContent('+68,680');
+    expect(dlg.querySelector('.iv-sim-cash')).toHaveTextContent('+NT$68,680');
     expect(dlg).toHaveTextContent('調整之後各類都落在目標 ±2pp 以內。');
     // 結果表：每一類一列，調整過的附原值
     const rows = within(within(dlg).getByRole('table', { name: '試算結果' })).getAllByRole('row');
     expect(rows).toHaveLength(3);
-    expect(rows[1]).toHaveTextContent('原 1,395,600');
+    expect(rows[1]).toHaveTextContent('原 NT$1,395,600');
     fireEvent.click(within(dlg).getByRole('button', { name: '清除' }));
     expect(dlg).toHaveTextContent('目前偏離最大的是台股 +3.6pp。');
   });

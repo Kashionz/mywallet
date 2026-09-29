@@ -46,7 +46,7 @@ export const kindTone = (kind: LiabilityKind): 'warn' | 'neutral' => (kind === '
  */
 export function dueAmountLabel(l: Liability, now: Date): string {
   const amount = liabilityDue(l, now)?.amount;
-  return amount != null ? ccyAmount(amount, l.currency, { code: false }) : '—';
+  return amount != null ? ccyAmount(amount, l.currency) : '—';
 }
 
 /* ---------- 到期 ---------- */

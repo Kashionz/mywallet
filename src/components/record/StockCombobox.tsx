@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { StockRow } from '../../types';
-import { sheetLabel, stockPrice } from '../../format';
+import { holdingCurrencyPrice, sheetLabel } from '../../format';
 import { cx } from '../form';
 import { textWidthCh } from './recordUtils';
 
@@ -140,7 +140,7 @@ export default function StockCombobox({
 
   let meta: string | null = null;
   if (hit) {
-    const px = `現價 ${stockPrice(hit.price, hit.isEtf)}${hit.hasLivePrice ? '' : '（估）'}`;
+    const px = `現價 ${holdingCurrencyPrice(hit.price, hit)}${hit.hasLivePrice ? '' : '（估）'}`;
     meta = mode === 'sell' ? `持有 ${sheetLabel(hit.shares)} · ${px}` : px;
   } else if (q && options.length === 0) {
     // 還有持股以它開頭時是「還在打」，不急著下結論
@@ -222,7 +222,7 @@ export default function StockCombobox({
               <span className="code">{s.symbol}</span>
               <span className="name">{s.name}</span>
               <span className="meta">
-                {mode === 'sell' ? sheetLabel(s.shares) : stockPrice(s.price, s.isEtf)}
+                {mode === 'sell' ? sheetLabel(s.shares) : holdingCurrencyPrice(s.price, s)}
               </span>
             </li>
           ))}

@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type ReactNode } from 'react';
 import type { Snapshot } from '../types';
-import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, money, pctParen, ratioPct, signed } from '../format';
+import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, twdMoney, pctParen, ratioPct, twdSigned } from '../format';
 import { dayPlKnown, sellTotals, trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
 import DayCandle from './wb/DayCandle';
 import { EmptyRow } from './wb/Table';
@@ -178,7 +178,7 @@ export default function HoldingsTable({
               <span role="cell" className={`c-day ${trendOf(r.dayPl)}`}>
                 {holdingTwdSigned(r.dayPl)}
               </span>
-              {has('div') && <span role="cell" className="c-div">{r.dividends ? money(r.dividends) : '—'}</span>}
+              {has('div') && <span role="cell" className="c-div">{r.dividends ? twdMoney(r.dividends) : '—'}</span>}
             </div>
           );
         })}
@@ -214,7 +214,7 @@ export default function HoldingsTable({
           <span role="cell" className="t-share">{totalShare}</span>
           <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{holdingTwdSigned(t.unrealized)}</span>
           <span role="cell" className={`t-day ${totalDayTone}`}>{totalDay}</span>
-          <span role="cell" className="t-div">{money(t.dividends)}</span>
+          <span role="cell" className="t-div">{twdMoney(t.dividends)}</span>
         </div>
       )}
 
@@ -238,18 +238,18 @@ export default function HoldingsTable({
           <span role="cell" aria-colspan={columns.length} className="ht-sell-cell">
             <span className="k">全部賣出試算</span>
             <span>
-              手續費 <b>−{money(sell.fee)}</b>
+              手續費 <b>−{twdMoney(sell.fee)}</b>
             </span>
             <span>
-              證交稅 <b>−{money(sell.tax)}</b>
+              證交稅 <b>−{twdMoney(sell.tax)}</b>
             </span>
             <span>
-              實收淨額 <b>{money(sell.netProceeds)}</b>
+              實收淨額 <b>{twdMoney(sell.netProceeds)}</b>
             </span>
             <span>
               實收損益{' '}
               <b className={trendOf(sell.netUnrealized)}>
-                {signed(sell.netUnrealized)} {pctParen(sell.netUnrealizedPct)}
+                {twdSigned(sell.netUnrealized)} {pctParen(sell.netUnrealizedPct)}
               </b>
             </span>
           </span>

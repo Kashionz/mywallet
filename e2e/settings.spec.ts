@@ -132,7 +132,7 @@ test.describe('桌機', () => {
     expect((await dlg.boundingBox())!.width).toBe(620);
     // 費率：snapshot.fees 講成人話，證交稅是法定稅率的字
     const fees = dlg.getByRole('group', { name: '費率' });
-    await expect(fees.locator('.st-fee-value')).toHaveText(['2.8 折', '20', '0.30%ETF 0.10%']);
+    await expect(fees.locator('.st-fee-value')).toHaveText(['2.8 折', 'NT$20', '0.30%ETF 0.10%']);
     await expect(fees.locator('.st-fee-value').first()).toHaveCSS('font-family', /SF Mono|ui-monospace|Cascadia|Consolas/);
     // 操作列只有一顆完成（設定一按就生效，沒有「儲存」）
     await expect(dlg.locator('.modal-actions').getByRole('button')).toHaveText(['完成']);

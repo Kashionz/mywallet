@@ -40,9 +40,7 @@ export interface DividendRow {
 
 export const CASH_DIVIDEND = '現金股利';
 
-/** 每股股利：兩位小數（7.00、1.30）；沒有資料「—」 */
-export const perShareText = (n: number | null): string =>
-  n === null ? '—' : n.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+export { twdPerShare as perShareText } from '../format';
 
 const num = (s: string): number => Number(s.replace(/,/g, ''));
 

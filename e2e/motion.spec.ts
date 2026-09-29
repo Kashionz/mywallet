@@ -141,39 +141,39 @@ test('子分頁切換：新頁立刻出現、只淡入加最多 4px 位移、不
 test('換群組：側欄總額直接換成新群組的數字，不從上一個群組的總額滾過去', async ({ page }) => {
   await openView(page, 'overview/all', DESKTOP);
   const total = page.locator('.wb-list-total');
-  await expect(total).toHaveText('1,856,643');
+  await expect(total).toHaveText('NT$1,856,643');
   await armSampler(page, '.wb-list-total', 900);
   await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '投資' }).click();
-  await expect(total).toHaveText('1,395,600');
+  await expect(total).toHaveText('NT$1,395,600');
   await page.waitForTimeout(900);
   // 每一格不是舊值就是新值（通常點下去那一格就已經換好了），沒有中間值
   const texts = new Set((await samples(page)).map((x) => x.text));
-  expect(texts.has('1,395,600')).toBe(true);
-  for (const t of texts) expect(['1,395,600', '1,856,643']).toContain(t);
+  expect(texts.has('NT$1,395,600')).toBe(true);
+  for (const t of texts) expect(['NT$1,395,600', 'NT$1,856,643']).toContain(t);
 });
 
 test('換帳戶：hero 餘額直接換，不從上一個帳戶的餘額滾過去', async ({ page }) => {
   await openView(page, 'funds/accounts', DESKTOP);
   const big = page.locator('.wb-big');
-  await expect(big).toHaveText('268,400');
+  await expect(big).toHaveText('NT$268,400');
   await armSampler(page, '.wb-big', 900);
   await page.getByRole('button', { name: /國泰世華/ }).click();
-  await expect(big).toHaveText('142,000');
+  await expect(big).toHaveText('NT$142,000');
   await page.waitForTimeout(900);
   const texts = new Set((await samples(page)).map((x) => x.text));
-  expect(texts.has('142,000')).toBe(true);
-  for (const t of texts) expect(['142,000', '268,400']).toContain(t);
+  expect(texts.has('NT$142,000')).toBe(true);
+  for (const t of texts) expect(['NT$142,000', 'NT$268,400']).toContain(t);
 });
 
 test('同一個數字被更新（立即更新）：淨資產從舊值滾到新值', async ({ page }) => {
   await openView(page, 'overview/all', DESKTOP);
   const big = page.locator('.ov-big');
-  await expect(big).toHaveText('1,856,643');
+  await expect(big).toHaveText('NT$1,856,643');
   await armSampler(page, '.ov-big', 1500);
   await page.getByRole('button', { name: '立即更新' }).click();
-  await expect(big).toHaveText('1,868,988');
+  await expect(big).toHaveText('NT$1,868,988');
   await page.waitForTimeout(1500);
-  const values = (await samples(page)).map((x) => Number(x.text.replace(/,/g, '')));
+  const values = (await samples(page)).map((x) => Number(x.text.replace(/[NT$,]/g, '')));
   const between = values.filter((v) => v > 1_856_643 && v < 1_868_988);
   expect(between.length, '中間有經過的值').toBeGreaterThan(0);
   // 單調往上，不會回頭重滾

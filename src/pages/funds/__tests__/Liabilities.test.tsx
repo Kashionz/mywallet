@@ -81,7 +81,7 @@ describe('資金 › 負債（桌機）', () => {
     const { container } = render(<LiabilitiesPage {...props()} />);
     expect(screen.getByText('資金 › 負債 · 總餘額')).toBeInTheDocument();
     const due = container.querySelector('.wb-kpi .v.warn')!;
-    expect(due).toHaveTextContent('28,457');
+    expect(due).toHaveTextContent('NT$28,457');
     expect(screen.getByText('13 天內到期')).toBeInTheDocument();
     expect(screen.getByText('2.1%')).toBeInTheDocument();
   });
@@ -91,10 +91,10 @@ describe('資金 › 負債（桌機）', () => {
     expect(screen.getByRole('columnheader', { name: '應繳' })).toBeInTheDocument();
     const c = row('信用卡');
     expect(c.querySelector('.lb-kind')).toHaveTextContent('信用卡');
-    expect(c).toHaveTextContent('28,457');
+    expect(c).toHaveTextContent('NT$28,457');
     // 信用卡本期應繳是餘額（不再寫「全額」）；學貸是月付
-    expect(c.querySelector('.per')).toHaveTextContent('28,457');
-    expect(row('學貸').querySelector('.per')).toHaveTextContent('1,500');
+    expect(c.querySelector('.per')).toHaveTextContent('NT$28,457');
+    expect(row('學貸').querySelector('.per')).toHaveTextContent('NT$1,500');
     expect(c.querySelector('.due')).toHaveClass('warn');
     expect(c.querySelector('.due')).toHaveTextContent('10/05 · 13 天');
     expect(c).toHaveTextContent('本期未繳');
@@ -131,7 +131,7 @@ describe('資金 › 負債（桌機）', () => {
     expect(detail.getByText('就學貸款，共 29 期')).toBeInTheDocument();
     // 「下期」只講應繳，不寫到期狀態與最近還款
     expect(detail.getByText('下期')).toBeInTheDocument();
-    expect(detail.getByText('應繳 1,500')).toBeInTheDocument();
+    expect(detail.getByText('應繳 NT$1,500')).toBeInTheDocument();
     expect(detail.queryByText(/最近還款|已繳/)).toBeNull();
     expect(screen.queryByRole('button', { name: '忽略本期' })).toBeNull();
 
@@ -170,7 +170,7 @@ describe('資金 › 負債（桌機）', () => {
     // 綁定的來源：「同步自」＋來源名稱與多久前同步
     expect(within(d2).getByText('同步自')).toBeInTheDocument();
     expect(within(d2).getByText(/^玉山銀行信用卡 · .+前$/)).toBeInTheDocument();
-    expect(within(d2).getByText('35,193（未入帳金額）')).toBeInTheDocument();
+    expect(within(d2).getByText('NT$35,193（未入帳金額）')).toBeInTheDocument();
     expect(within(d2).queryByText('下期')).toBeNull();
   });
 
@@ -182,7 +182,7 @@ describe('資金 › 負債（桌機）', () => {
     fireEvent.click(row('學貸'));
     // 逾期那一期：下期應繳是後端的建議金額；「09/10 未繳」只留在到期欄，明細不再重複
     const detail = document.querySelector<HTMLElement>('.lb-detail')!;
-    expect(within(detail).getByText('應繳 1,500')).toBeInTheDocument();
+    expect(within(detail).getByText('應繳 NT$1,500')).toBeInTheDocument();
     expect(detail).not.toHaveTextContent('未繳');
     fireEvent.click(screen.getByRole('button', { name: '忽略本期' }));
     await vi.waitFor(() => expect(p.apply).toHaveBeenCalled());
@@ -209,17 +209,17 @@ describe('資金 › 負債（桌機）', () => {
     const rows = container.querySelectorAll('.lb-rrow');
     expect(rows).toHaveLength(5);
     expect(rows[0]).toHaveTextContent('09/10');
-    expect(rows[0]).toHaveTextContent('−1,500');
+    expect(rows[0]).toHaveTextContent('−NT$1,500');
     expect(rows[0]).toHaveTextContent('台新銀行');
     const cells = (i: number) => [...(rows[i]?.querySelectorAll('[role="cell"]') ?? [])].map((c) => c.textContent);
     // 日期、負債、金額、本金、利息、扣款帳戶、備註：桌機不再把利息／備註塞成附註
-    expect(cells(0).slice(0, 7)).toEqual(['09/10', '學貸', '−1,500', '1,482', '18', '台新銀行', '']);
+    expect(cells(0).slice(0, 7)).toEqual(['09/10', '學貸', '−NT$1,500', 'NT$1,482', 'NT$18', '台新銀行', '']);
     // 沒拆利息：利息寫「—」，本金就是整筆；有備註的放在備註欄
-    expect(cells(1).slice(3, 7)).toEqual(['5,000', '—', '台新銀行', '本期先繳部分']);
+    expect(cells(1).slice(3, 7)).toEqual(['NT$5,000', '—', '台新銀行', '本期先繳部分']);
     expect(rows[0]?.querySelector('.lb-extras')).toBeNull();
     expect(container.querySelector('.wb-card-foot')).toHaveTextContent('共 5 筆');
     // 9 月：09/10 的 1,500 ＋ 09/05 的 5,000；今年利息 18 ＋ 20 ＋ 22
-    expect(screen.getByText('本月已還').previousElementSibling).toHaveTextContent('6,500');
+    expect(screen.getByText('本月已還').previousElementSibling).toHaveTextContent('NT$6,500');
     expect(screen.getByText('今年利息').previousElementSibling).toHaveTextContent('60');
   });
 
@@ -323,7 +323,7 @@ describe('資金 › 負債（桌機）', () => {
   it('負債頁底部：今年已還、「看還款紀錄 →」到還款紀錄頁', () => {
     const p = props();
     const { container } = render(<LiabilitiesPage {...p} />);
-    expect(container.querySelector('.wb-card-foot .v')).toHaveTextContent('32,340');
+    expect(container.querySelector('.wb-card-foot .v')).toHaveTextContent('NT$32,340');
     expect(container.querySelector('.lb-rrow')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '看還款紀錄 →' }));
     expect(p.goto).toHaveBeenCalledWith({ group: 'funds', sub: 'repayments' });
@@ -352,7 +352,7 @@ describe('資金 › 負債（桌機）', () => {
     expect(row('美元貸款').querySelector('.ccy')).toHaveTextContent('USD');
     fireEvent.click(row('美元貸款'));
     expect(screen.getByText('台幣約')).toBeInTheDocument();
-    expect(screen.getByText('320,000')).toBeInTheDocument();
+    expect(screen.getByText('NT$320,000')).toBeInTheDocument();
   });
 });
 
@@ -361,9 +361,9 @@ describe('資金 › 負債（手機）', () => {
     const p = props();
     render(<MobileLiabilities {...p} />);
     const c = screen.getByRole('region', { name: '信用卡' });
-    expect(c).toHaveTextContent('−28,457');
+    expect(c).toHaveTextContent('−NT$28,457');
     expect(c).toHaveTextContent('10/05 · 13 天');
-    expect(c).toHaveTextContent('應繳 28,457');
+    expect(c).toHaveTextContent('應繳 NT$28,457');
     expect(c).toHaveTextContent('本期未繳');
     expect(screen.getByRole('region', { name: '學貸' })).toHaveTextContent('已還 3 期 · 剩 7 期');
     fireEvent.click(within(c).getByRole('button', { expanded: false }));
@@ -378,7 +378,7 @@ describe('資金 › 負債（手機）', () => {
     expect(container.querySelectorAll('.lb-mrow')).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: '全部 10 筆' }));
     expect(container.querySelectorAll('.lb-mrow')).toHaveLength(10);
-    expect(container.querySelector('.lb-mfoot')).toHaveTextContent('今年已還32,340');
+    expect(container.querySelector('.lb-mfoot')).toHaveTextContent('今年已還NT$32,340');
 
     fireEvent.click(container.querySelector('.lb-mrow')!);
     expect(screen.getByText('刪除紀錄不還原現金與負債')).toBeInTheDocument();

@@ -56,9 +56,9 @@ describe('備註', () => {
   });
 
   it('每股兩位小數；沒有「—」', () => {
-    expect(perShareText(7)).toBe('7.00');
-    expect(perShareText(1.3)).toBe('1.30');
-    expect(perShareText(0.4523)).toBe('0.4523');
+    expect(perShareText(7)).toBe('NT$7.00');
+    expect(perShareText(1.3)).toBe('NT$1.30');
+    expect(perShareText(0.4523)).toBe('NT$0.4523');
     expect(perShareText(null)).toBe('—');
   });
 });

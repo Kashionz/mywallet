@@ -1,4 +1,4 @@
-import { money, ratioPct } from '../../format';
+import { twdMoney, ratioPct } from '../../format';
 import { categoryColor } from '../../selectors/cashflow';
 
 export interface CategoryItem {
@@ -45,7 +45,7 @@ export default function CategoryBars({
             <div className="row">
               <span className="n">{c.label}</span>
               <span className="v">
-                {money(c.amount)} <span className="p">{ratioPct(c.share)}</span>
+                {twdMoney(c.amount)} <span className="p">{ratioPct(c.share)}</span>
               </span>
             </div>
             <div className="track" style={{ height: barHeight }}>

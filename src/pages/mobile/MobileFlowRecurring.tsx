@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from 'react';
 import Badge from '../../components/wb/Badge';
-import { signed } from '../../format';
+import { twdSigned } from '../../format';
 import { ccySigned } from '../../selectors/cashflow';
 import { mmdd } from '../../selectors/dates';
 import { cycleLabel, dueStateLabel, type FixedRow } from '../../selectors/recurring';
@@ -125,7 +125,7 @@ export default function MobileFlowRecurring(props: FixedPageProps) {
 
       <div className="fl-m-foot">
         <span className="k">{ready ? `啟用 ${counts.on} · 停用 ${counts.off}` : '啟用 — · 停用 —'}</span>
-        <span className="v">{ready ? `${signed(fixed.net)} / 月` : '—'}</span>
+        <span className="v">{ready ? `${twdSigned(fixed.net)} / 月` : '—'}</span>
       </div>
     </section>
   );

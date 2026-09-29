@@ -6,7 +6,7 @@ import Modal from '../../../components/Modal';
 import { Field } from '../../../components/form';
 import { UnitAmount } from '../../../components/modals/parts';
 import Badge from '../../../components/wb/Badge';
-import { isEtfSymbol, money, pctParen, ratioPct, signed } from '../../../format';
+import { isEtfSymbol, twdMoney, pctParen, ratioPct, signed, twdSigned } from '../../../format';
 import type { Ledger } from '../../../hooks/useLedger';
 import {
   dividendFacts,
@@ -107,7 +107,7 @@ function TradeDetailSheet({ tradeId, snap, canEdit, open, close, handleConflict,
     >
       <div className="sd">
         <div className="sd-num iv-sheet-num">
-          <span className="mv">{signed(signedAmount(t))}</span>
+          <span className="mv">{twdSigned(signedAmount(t))}</span>
           <Badge tone={buy ? 'up' : 'down'}>{buy ? '買進' : '賣出'}</Badge>
         </div>
         <FactList facts={facts} />
@@ -194,7 +194,7 @@ function DividendDetailSheet({
     >
       <div className="sd">
         <div className="sd-num iv-sheet-num">
-          <span className="mv">{money(row.amount)}</span>
+          <span className="mv">{twdMoney(row.amount)}</span>
           <Badge tone={pending ? 'warn' : 'neutral'}>{pending ? '待領' : '已領'}</Badge>
         </div>
         <FactList facts={facts} />
@@ -240,13 +240,13 @@ function TradeStatsSheet({ close, trades }: Props) {
             <div>
               <dt>已實現損益（累計）</dt>
               <dd className={`num ${trendOf(s.realized)}`}>
-                {signed(s.realized)} {pctParen(s.realizedPct)}
+                {twdSigned(s.realized)} {pctParen(s.realizedPct)}
               </dd>
             </div>
             <div>
               <dt>{s.year} 年已實現</dt>
               <dd className={`num ${trendOf(s.realizedYtd)}`}>
-                {signed(s.realizedYtd)} {pctParen(s.realizedYtdPct)}
+                {twdSigned(s.realizedYtd)} {pctParen(s.realizedYtdPct)}
               </dd>
             </div>
             <div>
@@ -257,11 +257,11 @@ function TradeStatsSheet({ close, trades }: Props) {
             </div>
             <div>
               <dt>累計手續費</dt>
-              <dd className="num">{money(s.feeTotal)}</dd>
+              <dd className="num">{twdMoney(s.feeTotal)}</dd>
             </div>
             <div>
               <dt>累計交易稅</dt>
-              <dd className="num">{money(s.taxTotal)}</dd>
+              <dd className="num">{twdMoney(s.taxTotal)}</dd>
             </div>
           </dl>
 
@@ -279,10 +279,10 @@ function TradeStatsSheet({ close, trades }: Props) {
                 <div key={y} className="iv-years-row" role="row">
                   <span role="cell">{y}</span>
                   <span role="cell" className="r">{ys.count}</span>
-                  <span role="cell" className="r">{money(ys.netInvested)}</span>
-                  <span role="cell" className="r">{money(ys.costs)}</span>
+                  <span role="cell" className="r">{twdMoney(ys.netInvested)}</span>
+                  <span role="cell" className="r">{twdMoney(ys.costs)}</span>
                   <span role="cell" className={`r ${ys.realized === null ? '' : trendOf(ys.realized)}`}>
-                    {ys.realized === null ? '—' : signed(ys.realized)}
+                    {ys.realized === null ? '—' : twdSigned(ys.realized)}
                   </span>
                 </div>
               );
@@ -377,7 +377,7 @@ function RebalanceSimSheet({ snap, close }: Props) {
           {cashRow && (
             <div className="iv-sim-cash num">
               <span>現金（補差額）</span>
-              <b>{spent === 0 ? '0' : signed(-spent)}</b>
+              <b>{spent === 0 ? '0' : twdSigned(-spent)}</b>
             </div>
           )}
 
@@ -403,8 +403,8 @@ function RebalanceSimSheet({ snap, close }: Props) {
                     {row.label}
                   </span>
                   <span role="cell" className="r">
-                    {money(row.after)}
-                    {changed && <span className="was">原 {money(row.now)}</span>}
+                    {twdMoney(row.after)}
+                    {changed && <span className="was">原 {twdMoney(row.now)}</span>}
                   </span>
                   <span role="cell" className="r">
                     {pct1(row.pctAfter)}
@@ -450,24 +450,24 @@ function SellEstimateSheet({ snap, close }: Props) {
         <dl className="sd-list iv-factlist">
           <div>
             <dt>市值</dt>
-            <dd className="num">{money(snap.totals.stockMarketValue)}</dd>
+            <dd className="num">{twdMoney(snap.totals.stockMarketValue)}</dd>
           </div>
           <div>
             <dt>手續費</dt>
-            <dd className="num">−{money(s.fee)}</dd>
+            <dd className="num">−{twdMoney(s.fee)}</dd>
           </div>
           <div>
             <dt>證交稅</dt>
-            <dd className="num">−{money(s.tax)}</dd>
+            <dd className="num">−{twdMoney(s.tax)}</dd>
           </div>
           <div>
             <dt>實收淨額</dt>
-            <dd className="num">{money(s.netProceeds)}</dd>
+            <dd className="num">{twdMoney(s.netProceeds)}</dd>
           </div>
           <div>
             <dt>實收損益</dt>
             <dd className={`num ${trendOf(s.netUnrealized)}`}>
-              {signed(s.netUnrealized)} {pctParen(s.netUnrealizedPct)}
+              {twdSigned(s.netUnrealized)} {pctParen(s.netUnrealizedPct)}
             </dd>
           </div>
         </dl>

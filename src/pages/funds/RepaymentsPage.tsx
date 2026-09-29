@@ -4,7 +4,7 @@ import IconButton from '../../components/IconButton';
 import LedgerNotices from '../../components/wb/LedgerNotices';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import WbHero from '../../components/wb/WbHero';
-import { ccyAmount, money } from '../../format';
+import { ccyAmount, twdMoney } from '../../format';
 import { LEDGER_LABELS } from '../../hooks/ledgerStatus';
 import { isoMonth, isoYear } from '../../selectors/dates';
 import {
@@ -37,7 +37,7 @@ export default function RepaymentsPage(props: LiabilityScreenProps) {
   const liabilities = snap.liabilities ?? [];
   const reps = repayments.data ? sortRepayments(repayments.data.repayments) : null;
   const rates = snap.fx.rates;
-  const sum = (prefix: string, field?: 'amount' | 'interest') => (reps ? money(repaidIn(reps, rates, prefix, field)) : '—');
+  const sum = (prefix: string, field?: 'amount' | 'interest') => (reps ? twdMoney(repaidIn(reps, rates, prefix, field)) : '—');
 
   return (
     <div className="wb-page">
@@ -115,7 +115,7 @@ export default function RepaymentsPage(props: LiabilityScreenProps) {
                 </span>
                 {/* 本金／利息各一欄：桌機寬度夠，不必像手機塞成「· 含利息 18」的附註 */}
                 <span role="cell" className="amt sub">
-                  {ccyAmount(r.principal, r.currency, { code: false })}
+                  {ccyAmount(r.principal, r.currency)}
                 </span>
                 <span role="cell" className="amt sub">
                   {repaymentInterest(r) ?? '—'}

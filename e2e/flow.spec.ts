@@ -77,16 +77,16 @@ test.describe('桌機 收支 › 流水', () => {
   test('hero、24 筆、表尾、分類佔比與相較上月（設計稿數字）', async ({ page }) => {
     await start(page, 'flow/ledger', DESKTOP);
     await expect(page.locator('.wb-eyebrow')).toHaveText('收支 › 流水 · 2026 年 9 月');
-    await expect(page.locator('.wb-big')).toHaveText('+20,220');
-    await expect(page.locator('.wb-kpi .v')).toHaveText(['68,000', '41,280', '6,500']);
+    await expect(page.locator('.wb-big')).toHaveText('+NT$20,220');
+    await expect(page.locator('.wb-kpi .v')).toHaveText(['NT$68,000', 'NT$41,280', 'NT$6,500']);
     await expect(ledgerRows(page)).toHaveCount(24);
     await expect(ledgerFoot(page)).toContainText('顯示 24 / 24 筆');
-    await expect(ledgerFoot(page)).toContainText('−41,280');
+    await expect(ledgerFoot(page)).toContainText('−NT$41,280');
     await expect(page.locator('.fl-cats .wb-cat .n')).toHaveText(['居住', '生活', '餐飲', '交通', '其他', '訂閱']);
-    await expect(page.locator('.fl-cats-foot')).toHaveText(/相較 8 月\s*−3,140/);
+    await expect(page.locator('.fl-cats-foot')).toHaveText(/相較 8 月\s*−NT\$3,140/);
     // 薪資用次色，不是漲跌色
     const salary = ledgerRows(page).filter({ hasText: '薪資' }).locator('.amt');
-    await expect(salary).toHaveText('+68,000');
+    await expect(salary).toHaveText('+NT$68,000');
     await expect(salary).toHaveClass(/\bin\b/);
   });
 
@@ -201,15 +201,15 @@ test.describe('桌機 收支 › 固定收支', () => {
   test('hero、表格（設計稿順序與數字）、表尾', async ({ page }) => {
     await start(page, 'flow/recurring', DESKTOP);
     await expect(page.locator('.wb-eyebrow')).toHaveText('收支 › 固定收支 · 每月淨額');
-    await expect(page.locator('.wb-big')).toHaveText('+49,610');
-    await expect(page.locator('.wb-kpi .v')).toHaveText(['68,000', '18,390']);
+    await expect(page.locator('.wb-big')).toHaveText('+NT$49,610');
+    await expect(page.locator('.wb-kpi .v')).toHaveText(['NT$68,000', 'NT$18,390']);
     await expect(ruleRows(page).locator('.n')).toHaveText(['薪資', '房租', '學貸', 'Netflix', '健身房']);
-    await expect(ruleRows(page).locator('.a')).toHaveText(['+68,000', '−18,000', '−1,500', '−390', '−899']);
+    await expect(ruleRows(page).locator('.a')).toHaveText(['+NT$68,000', '−NT$18,000', '−NT$1,500', '−NT$390', '−NT$899']);
     await expect(ruleRows(page).locator('.x')).toHaveText(['10/05', '10/01', '10/10', '10/20', '—']);
     await expect(ruleRows(page).last()).toHaveCSS('opacity', '0.55');
     const foot = page.locator('.fl-fixed .wb-card-foot');
     await expect(foot).toContainText('啟用中 4 條 · 停用 1 條');
-    await expect(foot).toContainText('+49,610 / 月');
+    await expect(foot).toContainText('+NT$49,610 / 月');
     await expect(page.getByRole('rowgroup', { name: '待確認' })).toHaveCount(0);
   });
 
@@ -274,7 +274,7 @@ test.describe('手機 收支', () => {
     await expect(rows).toHaveCount(24);
     await expect(rows.first()).toContainText('餐飲 · 自助餐');
     await expect(page.locator('.fl-m-foot')).toContainText('顯示 24 / 24 筆');
-    await expect(page.locator('.fl-m-foot')).toContainText('−41,280');
+    await expect(page.locator('.fl-m-foot')).toContainText('−NT$41,280');
     await page.getByRole('group', { name: '篩選收支' }).getByRole('button', { name: '收入' }).click();
     await expect(rows).toHaveCount(1);
     await rows.first().click();
@@ -310,7 +310,7 @@ test.describe('手機 收支', () => {
     await expect(page.locator('.fl-m-rrow .t')).toHaveText(['薪資', '房租', '學貸', 'Netflix', '健身房']);
     await expect(page.locator('.fl-m-rrow').first()).toContainText('每月 5 日 · 下次 10/05');
     await expect(page.locator('.fl-m-foot')).toContainText('啟用 4 · 停用 1');
-    await expect(page.locator('.fl-m-foot')).toContainText('+49,610 / 月');
+    await expect(page.locator('.fl-m-foot')).toContainText('+NT$49,610 / 月');
     await page.getByRole('switch', { name: '房租 啟用狀態' }).click();
     await expect(page.getByRole('alertdialog', { name: '停用固定支出' })).toBeVisible();
   });
@@ -319,7 +319,7 @@ test.describe('手機 收支', () => {
     await start(page, 'flow/categories', MOBILE);
     await expect(page.getByText('分類佔比 · 9 月')).toBeVisible();
     await expect(page.locator('.fl-m-cats .wb-cat')).toHaveCount(6);
-    await expect(page.locator('.fl-m-cats-foot')).toHaveText(/相較 8 月\s*−3,140/);
+    await expect(page.locator('.fl-m-cats-foot')).toHaveText(/相較 8 月\s*−NT\$3,140/);
     await page.getByRole('button', { name: '管理分類' }).click();
     await expect(page.getByRole('dialog', { name: '管理分類' })).toBeVisible();
   });

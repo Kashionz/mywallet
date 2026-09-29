@@ -158,8 +158,8 @@ describe('TargetsSplit：四類', () => {
     render(<TargetsSplit rebalance={four()} title="類別配置" />);
     const card = screen.getByRole('region', { name: '類別配置' });
     for (const label of ['台股', '美股', '加密貨幣', '現金']) expect(card).toHaveTextContent(label);
-    expect(card).toHaveTextContent('加密貨幣超配 25.2pp（約 535,200）');
-    expect(card).toHaveTextContent('美股低配 27.0pp（約 573,200）');
+    expect(card).toHaveTextContent('加密貨幣超配 25.2pp（約 NT$535,200）');
+    expect(card).toHaveTextContent('美股低配 27.0pp（約 NT$573,200）');
     expect(card).toHaveTextContent('回到 40 / 30 / 20 / 10');
 
     const list = screen.getByRole('region', { name: '再平衡建議' });
@@ -169,14 +169,14 @@ describe('TargetsSplit：四類', () => {
       '加密貨幣',
     ]);
     expect(list).toHaveTextContent('0.278749');
-    expect(list).toHaveTextContent('合計賣出685,198');
-    expect(list).toHaveTextContent('合計買進569,600');
+    expect(list).toHaveTextContent('合計賣出NT$685,198');
+    expect(list).toHaveTextContent('合計買進NT$569,600');
   });
 
   it('設了目標、還沒有持股的類別：講要買多少', () => {
     const r = four();
     r.holdings = r.holdings!.filter((h) => h.category !== 'usStock');
     render(<TargetsSplit rebalance={r} title="類別配置" />);
-    expect(screen.getByRole('region', { name: '再平衡建議' })).toHaveTextContent('美股：還沒有持股，買進約 573,200');
+    expect(screen.getByRole('region', { name: '再平衡建議' })).toHaveTextContent('美股：還沒有持股，買進約 NT$573,200');
   });
 });

@@ -71,10 +71,10 @@ describe('設計稿資料集', () => {
 
   it('側欄：信用卡亮提醒色，股利的條相對最大那一筆，薪資用 accent-2', () => {
     expect(upcomingAside(items).map((a) => [a.name, a.amount, a.sub, a.tone, a.barColor, a.ratio])).toEqual([
-      ['信用卡', '28,457', '10/05 · 13 天後', 'warn', 'var(--warn)', 1],
-      ['2330 股利', '3,500', '09/25 · 3 天後', 'default', undefined, 0.875],
-      ['2412 股利', '4,000', '10/12 · 20 天後', 'default', undefined, 1],
-      ['薪資', '68,000', '10/05 · 固定收入', 'default', 'var(--accent-2)', 1],
+      ['信用卡', 'NT$28,457', '10/05 · 13 天後', 'warn', 'var(--warn)', 1],
+      ['2330 股利', 'NT$3,500', '09/25 · 3 天後', 'default', undefined, 0.875],
+      ['2412 股利', 'NT$4,000', '10/12 · 20 天後', 'default', undefined, 1],
+      ['薪資', 'NT$68,000', '10/05 · 固定收入', 'default', 'var(--accent-2)', 1],
     ]);
   });
 

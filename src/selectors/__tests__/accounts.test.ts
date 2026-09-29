@@ -67,7 +67,7 @@ describe('pickAccount / signedIn', () => {
   });
 
   it('外幣兩位小數', () => {
-    expect(signedIn(cash[0]!, -1_500)).toBe('−1,500');
-    expect(signedIn(cash[1]!, 12.5)).toBe('+12.50');
+    expect(signedIn(cash[0]!, -1_500)).toBe('−NT$1,500');
+    expect(signedIn(cash[1]!, 12.5)).toBe('USD +12.50');
   });
 });

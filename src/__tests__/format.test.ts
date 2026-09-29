@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ccyAmount, money, money2, pct, ratioPct, signed } from '../format';
+import { ccyAmount, money, money2, pct, ratioPct, signed, twdMoney, twdPerShare, twdPrice, twdSigned, twdTradePrice } from '../format';
 
 describe('ccyAmount：原幣金額，全 App 同一個規則', () => {
-  it('台幣整數、不寫幣別', () => {
-    expect(ccyAmount(18_000, 'TWD')).toBe('18,000');
-    expect(ccyAmount(-18_000, 'TWD', { signed: true })).toBe('−18,000');
-    expect(ccyAmount(1_500, '', { signed: true })).toBe('+1,500');
+  it('台幣整數、顯示幣別', () => {
+    expect(ccyAmount(18_000, 'TWD')).toBe('NT$18,000');
+    expect(ccyAmount(-18_000, 'TWD', { signed: true })).toBe('−NT$18,000');
+    expect(ccyAmount(1_500, '', { signed: true })).toBe('+NT$1,500');
   });
 
   it('外幣兩位小數、前面寫幣別', () => {
@@ -18,6 +18,7 @@ describe('ccyAmount：原幣金額，全 App 同一個規則', () => {
   it('code: false 不寫幣別（畫面上已經講了是哪個幣別）', () => {
     expect(ccyAmount(-12.5, 'USD', { signed: true, code: false })).toBe('−12.50');
     expect(ccyAmount(12.5, 'USD', { code: false })).toBe('12.50');
+    expect(ccyAmount(1500, 'TWD', { code: false })).toBe('1,500');
   });
 
   it('沒有數字 → —', () => {
@@ -43,6 +44,17 @@ describe('負零與非有限數：四捨五入後是 0 的不帶號，Infinity �
     expect(signed(-0.4)).toBe('0');
     expect(signed(-0)).toBe('0');
     expect(signed(-1300)).toBe('−1,300');
+    expect(twdSigned(-1300)).toBe('−NT$1,300');
+    expect(twdSigned(0)).toBe('NT$0');
+    expect(twdMoney(-1300)).toBe('−NT$1,300');
+  });
+
+  it('台幣單價與每股股利保留各自的精度', () => {
+    expect(twdPrice(188)).toBe('NT$188.00');
+    expect(twdTradePrice(188.05)).toBe('NT$188.05');
+    expect(twdTradePrice(188, true)).toBe('NT$188.00');
+    expect(twdPerShare(7)).toBe('NT$7.00');
+    expect(twdPerShare(null)).toBe('—');
   });
 
   it('pct / ratioPct：-0.004% 與 -0.0001 不會變成「−0.00%」「-0.0%」', () => {

@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import type { CashRow, DividendReward } from '../types';
-import { money } from '../format';
+import { twdMoney } from '../format';
 import Modal from './Modal';
 import { SummaryBlock } from './form';
 import { FormError, FormFooter, PickField } from './modals/parts';
@@ -65,7 +65,7 @@ export default function DividendClaimModal({ reward, cash, onClose, onClaim }: P
           options={twdCash.map((c) => ({
             value: c.id,
             label: c.institution,
-            title: `TWD ${money(c.amount)}`,
+            title: twdMoney(c.amount),
           }))}
           value={cashId}
           onChange={setCashId}
@@ -75,7 +75,7 @@ export default function DividendClaimModal({ reward, cash, onClose, onClaim }: P
 
         <SummaryBlock
           label="入帳金額"
-          value={money(reward.amount)}
+          value={twdMoney(reward.amount)}
           detail={
             <>
               <span className="num">{reward.symbol}</span>
@@ -87,7 +87,7 @@ export default function DividendClaimModal({ reward, cash, onClose, onClaim }: P
             <div className="fm-summary-row">
               <span>{selected.institution} 餘額</span>
               <span className="num fm-summary-num">
-                {money(selected.amount)} → {money(selected.amount + reward.amount)}
+                {twdMoney(selected.amount)} → {twdMoney(selected.amount + reward.amount)}
               </span>
             </div>
           )}

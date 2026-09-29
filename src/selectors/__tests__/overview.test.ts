@@ -76,19 +76,19 @@ describe('目標偏離', () => {
 describe('KPI 卡（設計稿畫面 1 右側）', () => {
   it('五列的名稱、值、顏色', () => {
     expect(overviewKpis(snap, SEPT).map((k) => [k.label, k.value, k.tone])).toEqual([
-      ['未實現損益', '+23,200', 'up'],
-      ['含息報酬', '+28,200', 'up'],
-      ['投入成本', '1,372,400', 'flat'],
-      ['本月淨流入', '+20,220', 'flat'],
+      ['未實現損益', '+NT$23,200', 'up'],
+      ['含息報酬', '+NT$28,200', 'up'],
+      ['投入成本', 'NT$1,372,400', 'flat'],
+      ['本月淨流入', '+NT$20,220', 'flat'],
       ['目標偏離', '+3.6pp', 'warn'],
     ]);
   });
 
   it('舊摘要卡的數字收進說明：扣費後未實現、已領股利', () => {
     const [unrealized, totalPl, , monthNet] = overviewKpis(snap, SEPT);
-    expect(unrealized!.title).toContain(`扣除賣出手續費與證交稅後 +${snap.totals.netUnrealized.toLocaleString('zh-TW', { maximumFractionDigits: 0 })}`);
-    expect(totalPl!.title).toContain('已領股利 5,000');
-    expect(monthNet!.title).toBe('收入 68,000 − 支出 41,280 − 還款 6,500');
+    expect(unrealized!.title).toContain(`扣除賣出手續費與證交稅後 +NT$${snap.totals.netUnrealized.toLocaleString('zh-TW', { maximumFractionDigits: 0 })}`);
+    expect(totalPl!.title).toContain('已領股利 NT$5,000');
+    expect(monthNet!.title).toBe('收入 NT$68,000 − 支出 NT$41,280 − 還款 NT$6,500');
   });
 
   it('收支帳還沒回來：本月淨流入「—」', () => {
@@ -99,8 +99,8 @@ describe('KPI 卡（設計稿畫面 1 右側）', () => {
 describe('hero 的兩個 KPI', () => {
   it('今日 +5,580（+0.40%），說明主要來自哪一檔', () => {
     const k = dayKpi(snap);
-    expect([k.value, heroCaption(k), k.tone]).toEqual(['+5,580', '今日 +0.40%', 'up']);
-    expect(k.title).toBe('主要來自 台積電 +4,000');
+    expect([k.value, heroCaption(k), k.tone]).toEqual(['+NT$5,580', '今日 +0.40%', 'up']);
+    expect(k.title).toBe('主要來自 台積電 +NT$4,000');
   });
 
   it('topMover 跳過沒有即時報價（null）與 0 的', () => {
@@ -116,7 +116,7 @@ describe('hero 的兩個 KPI', () => {
 
   it('都沒有漲跌（有報價、每檔今日都是 0）：說明改成昨收的總資產', () => {
     const still = { ...snap, stocks: snap.stocks.map((s) => ({ ...s, dayPl: 0 })) } as Snapshot;
-    expect(dayKpi(still).title).toBe(`昨收總資產 ${(snap.totals.total - snap.totals.dayPl).toLocaleString('zh-TW', { maximumFractionDigits: 0 })}`);
+    expect(dayKpi(still).title).toBe(`昨收總資產 NT$${(snap.totals.total - snap.totals.dayPl).toLocaleString('zh-TW', { maximumFractionDigits: 0 })}`);
   });
 
   it('沒有任何一檔有報價（dayPl 全是 null）：今日是「—」不是後端加總出來的 0（null ≠ 0）', () => {
@@ -130,13 +130,13 @@ describe('hero 的兩個 KPI', () => {
 
   it('區間變化跟著選的區間：90 天 +144,643（+8.45%）、1 年 +296,643（+19.02%）', () => {
     expect(heroCaption(rangeKpi(series('90D'), '90D'))).toBe('90 天 +8.45%');
-    expect(rangeKpi(series('90D'), '90D')).toMatchObject({ value: '+144,643', tone: 'up' });
-    expect(rangeKpi(series('1Y'), '1Y')).toMatchObject({ value: '+296,643', label: '1 年', pct: '+19.02%' });
+    expect(rangeKpi(series('90D'), '90D')).toMatchObject({ value: '+NT$144,643', tone: 'up' });
+    expect(rangeKpi(series('1Y'), '1Y')).toMatchObject({ value: '+NT$296,643', label: '1 年', pct: '+19.02%' });
   });
 
   it('全部：第一天還沒有淨資產 → 說明寫「總資產」', () => {
     const k = rangeKpi(series('ALL'), 'ALL');
-    expect(k.value).toBe('+676,643');
+    expect(k.value).toBe('+NT$676,643');
     expect(k.label).toBe('全部 總資產');
     expect(k.title).toContain('以總資產計算');
   });
@@ -168,9 +168,9 @@ describe('手機「今天」', () => {
 
   it('設計稿：待繳信用卡、待領 2 筆、本月淨流入、目標偏離', () => {
     expect(todayRows(snap, due, designData.dividendRewards, SEPT).map((r) => [r.kind, r.label, r.value, r.tone])).toEqual([
-      ['due', '待繳 · 信用卡 10/05', '28,457', 'flat'],
-      ['rewards', '待領股息 · 2 筆', '7,500', 'flat'],
-      ['monthNet', '本月淨流入', '+20,220', 'flat'],
+      ['due', '待繳 · 信用卡 10/05', 'NT$28,457', 'flat'],
+      ['rewards', '待領股息 · 2 筆', 'NT$7,500', 'flat'],
+      ['monthNet', '本月淨流入', '+NT$20,220', 'flat'],
       ['drift', '目標偏離', '+3.6pp', 'warn'],
     ]);
   });
@@ -194,17 +194,17 @@ describe('手機「今天」', () => {
 describe('手機「結構」：帳戶分佈', () => {
   it('設計稿：四個帳戶，條長相對最大的那一個', () => {
     expect(accountBars(snap).map((a) => [a.name, a.amount, a.ratio.toFixed(3)])).toEqual([
-      ['台新銀行', '268,400', '1.000'],
-      ['國泰世華', '142,000', '0.529'],
-      ['永豐證券', '58,600', '0.218'],
-      ['現金', '31,000', '0.115'],
+      ['台新銀行', 'NT$268,400', '1.000'],
+      ['國泰世華', 'NT$142,000', '0.529'],
+      ['永豐證券', 'NT$58,600', '0.218'],
+      ['現金', 'NT$31,000', '0.115'],
     ]);
   });
 
   it('外幣帳戶帶幣別與兩位小數，滑過去看台幣', () => {
     const usd = { id: 'u', institution: '美元戶', currency: 'USD', amount: 1000, rate: 30, twdValue: 30_000, note: '' } as CashRow;
     const s = { ...snap, cash: [usd] } as Snapshot;
-    expect(accountBars(s)[0]).toMatchObject({ amount: 'USD 1,000.00', ratio: 1, title: '約台幣 30,000' });
+    expect(accountBars(s)[0]).toMatchObject({ amount: 'USD 1,000.00', ratio: 1, title: '約台幣 NT$30,000' });
     expect(accountBars({ ...snap, cash: [] } as Snapshot)).toEqual([]);
   });
 });

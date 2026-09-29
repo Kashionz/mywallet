@@ -1,4 +1,4 @@
-import { holdingTwdMoney, holdingTwdSigned, money, signed } from '../../format';
+import { holdingTwdMoney, holdingTwdSigned, signed, twdMoney, twdSigned } from '../../format';
 import { sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
 import type { PageProps } from '../types';
 
@@ -19,8 +19,8 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
       <div className="mh-head" aria-hidden="true">
         <span className="mh-freeze">股票</span>
         <span className="mh-cols">
-          <span>市值 TWD</span>
-          <span>未實現 TWD</span>
+          <span>市值</span>
+          <span>未實現</span>
           <span>今日損益</span>
         </span>
       </div>
@@ -40,8 +40,8 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
               <span className="name">{r.name}</span>
             </span>
             <span className="mh-cols">
-              <span className="mv">{money(r.marketValue)}</span>
-              <span className={`pl ${trendOf(r.unrealized)}`}>{signed(r.unrealized)}</span>
+              <span className="mv">{twdMoney(r.marketValue)}</span>
+              <span className={`pl ${trendOf(r.unrealized)}`}>{twdSigned(r.unrealized)}</span>
               <span className={`day ${trendOf(r.dayPl)}`} aria-label={holdingTwdSigned(r.dayPl)}>
                 {r.dayPl === null ? '—' : <><span className="unit" aria-hidden="true">NT$</span><span aria-hidden="true">{signed(r.dayPl)}</span></>}
               </span>
@@ -51,7 +51,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
       </div>
       <div className="m-card-foot">
         <span className="hint">點一列看股數、均價、現價與 7 日走勢</span>
-        <span className="v">{money(snap.totals.stockMarketValue)}</span>
+        <span className="v">{twdMoney(snap.totals.stockMarketValue)}</span>
       </div>
     </section>
   );

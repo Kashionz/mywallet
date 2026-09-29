@@ -76,17 +76,17 @@ test.describe('桌機 投資 › 交易紀錄', () => {
     await openView(page, 'invest/trades', DESKTOP);
     // 主數字是今年已實現損益；筆數（買幾賣幾）與費用在 KPI
     await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 交易紀錄 · 今年已實現損益');
-    await expect(page.locator('.wb-big')).toHaveText('+8,420');
+    await expect(page.locator('.wb-big')).toHaveText('+NT$8,420');
     await expect(page.locator('.wb-kpi').nth(1)).toContainText('7 筆');
     await expect(page.locator('.wb-kpi').nth(1)).toContainText('買 6 · 賣 1');
     await expect(page.locator('.wb-kpi').nth(2)).toContainText('手續費＋交易稅');
     // 淨額與已實現直接成欄
-    await expect(page.locator('.iv-tt-row', { hasText: '2603' }).locator('.r')).toContainText('+8,420');
+    await expect(page.locator('.iv-tt-row', { hasText: '2603' }).locator('.r')).toContainText('+NT$8,420');
     await expect(page.locator('.iv-tt-row')).toHaveCount(7);
     await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('顯示 7 / 7 筆');
-    await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('淨投入 612,400');
+    await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('淨投入 NT$612,400');
     // 金額：買負賣正、中性墨色
-    await expect(page.locator('.iv-tt-row').nth(1).locator('.a')).toHaveText('+99,000');
+    await expect(page.locator('.iv-tt-row').nth(1).locator('.a')).toHaveText('+NT$99,000');
     const color = await page.locator('.iv-tt-row').nth(1).locator('.a').evaluate((el) => getComputedStyle(el).color);
     expect(color).toBe('rgb(28, 28, 30)');
     await shoot(page, 'desktop-trades');
@@ -108,8 +108,8 @@ test.describe('桌機 投資 › 交易紀錄', () => {
     await expect(sell).toHaveAttribute('aria-expanded', 'true');
     const detail = page.locator('.iv-tt-detail');
     await expect(detail).toContainText('實收');
-    await expect(detail).toContainText('98,562');
-    await expect(detail).toContainText('+8,420');
+    await expect(detail).toContainText('NT$98,562');
+    await expect(detail).toContainText('+NT$8,420');
     await expect(detail).toContainText('交易稅');
     await expect(detail).toContainText('永豐證券');
     await sell.hover();
@@ -230,7 +230,7 @@ test.describe('桌機 投資 › 股息', () => {
   test('hero 合計／已領／待領；待領在上；展開看入帳帳戶', async ({ page }) => {
     await openView(page, 'invest/dividends', DESKTOP);
     await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 股息 · 今年');
-    await expect(page.locator('.wb-big')).toHaveText('12,500');
+    await expect(page.locator('.wb-big')).toHaveText('NT$12,500');
     await expect(page.locator('.wb-kpi').nth(1)).toContainText('待領 · 2 筆');
     const rows = page.locator('.iv-dt-row');
     await expect(rows).toHaveCount(4);
@@ -281,7 +281,7 @@ test.describe('手機', () => {
   test('交易：篩選、點列開明細、⋯ 有累計統計', async ({ page }) => {
     await openView(page, 'invest/trades', MOBILE);
     await expect(page.locator('.iv-mt-row')).toHaveCount(7);
-    await expect(page.locator('.iv-mt-row').first()).toContainText('100 股 @ 1,150');
+    await expect(page.locator('.iv-mt-row').first()).toContainText('100 股 @ NT$1,150');
     await expect(page.locator('.iv-m .m-card-foot')).toContainText('顯示 7 / 7 筆');
     await shoot(page, 'mobile-trades');
     await page.getByRole('group', { name: '篩選買賣' }).getByRole('button', { name: '賣出' }).click();
@@ -291,7 +291,7 @@ test.describe('手機', () => {
     await page.getByRole('button', { name: /2603 長榮 明細/ }).click();
     const sheet = page.getByRole('dialog', { name: '2603 長榮 賣出' });
     await expect(sheet).toContainText('已實現');
-    await expect(sheet).toContainText('+8,420');
+    await expect(sheet).toContainText('+NT$8,420');
     await expect(sheet.getByRole('button', { name: '刪除這筆紀錄' })).toBeVisible();
     await shoot(page, 'mobile-trade-sheet');
     await sheet.getByRole('button', { name: '刪除這筆紀錄' }).click();
@@ -322,7 +322,7 @@ test.describe('手機', () => {
   test('股息：點待領開明細 → 領取；⋯ 登記股利', async ({ page }) => {
     await openView(page, 'invest/dividends', MOBILE);
     await expect(page.locator('.iv-md-row')).toHaveCount(4);
-    await expect(page.locator('.iv-md-row').first()).toContainText('每股 7.00 × 500');
+    await expect(page.locator('.iv-md-row').first()).toContainText('每股 NT$7.00 × 500');
     await expect(page.locator('.iv-m .m-card-foot')).toContainText('今年合計');
     await shoot(page, 'mobile-dividends');
 

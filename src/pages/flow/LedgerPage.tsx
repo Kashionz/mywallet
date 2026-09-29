@@ -5,7 +5,7 @@ import CategoryBars from '../../components/wb/CategoryBars';
 import MoreMenu from '../../components/wb/MoreMenu';
 import Segmented from '../../components/wb/Segmented';
 import WbHero from '../../components/wb/WbHero';
-import { money, signed } from '../../format';
+import { twdMoney, twdSigned } from '../../format';
 import { FLOW_FILTERS, type FlowFilter } from '../../selectors/accounts';
 import {
   filterCategory,
@@ -105,9 +105,9 @@ export default function LedgerPage(props: FlowPageProps) {
         value={m ? <AnimatedNumber key={month} value={m.net} signed /> : '—'}
         valueTitle="淨流入 = 收入 − 支出 − 還款（依實際收付日，外幣以目前匯率換成台幣）"
         kpis={[
-          { key: 'in', value: m ? money(m.income) : '—', caption: '收入' },
-          { key: 'out', value: m ? money(m.expense) : '—', caption: '支出', title: '單筆消費 ＋ 固定支出' },
-          { key: 'rep', value: m ? money(m.repayment) : '—', caption: '還款' },
+          { key: 'in', value: m ? twdMoney(m.income) : '—', caption: '收入' },
+          { key: 'out', value: m ? twdMoney(m.expense) : '—', caption: '支出', title: '單筆消費 ＋ 固定支出' },
+          { key: 'rep', value: m ? twdMoney(m.repayment) : '—', caption: '還款' },
         ]}
         actions={
           <>
@@ -225,7 +225,7 @@ export default function LedgerPage(props: FlowPageProps) {
               {m ? `顯示 ${rows.length} / ${m.count} 筆` : '—'}
             </span>
             <span className="v" title={`${monthLabel(month)}支出合計（單筆消費 ＋ 固定支出，不含還款）`}>
-              {m ? signed(-m.expense) : '—'}
+              {m ? twdSigned(-m.expense) : '—'}
             </span>
           </div>
         </section>
@@ -263,7 +263,7 @@ export default function LedgerPage(props: FlowPageProps) {
                   : '這個月的支出比上個月多（+）或少（−）多少'
               }
             >
-              {mom === null ? '—' : signed(mom)}
+              {mom === null ? '—' : twdSigned(mom)}
             </span>
           </div>
         </section>

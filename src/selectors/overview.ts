@@ -6,7 +6,7 @@
  * 不重算任何損益。
  */
 
-import { ccyAmount, money, money2, pct, signed } from '../format';
+import { ccyAmount, twdMoney, money2, pct, twdSigned } from '../format';
 import type { DividendRewardsResponse, Liability, Rebalance, Snapshot, StockRow, TargetKey, Totals } from '../types';
 import type { MonthFlow } from './cashflow';
 import { mmdd } from './dates';
@@ -120,31 +120,31 @@ export function overviewKpis(snap: Snapshot, month: MonthFlow | null): OverviewK
     {
       key: 'unrealized',
       label: '未實現損益',
-      value: signed(t.unrealized),
+      value: twdSigned(t.unrealized),
       tone: trendOf(t.unrealized),
-      title: `未實現 ${pct(t.unrealizedPct)} · 扣除賣出手續費與證交稅後 ${signed(t.netUnrealized)}`,
+      title: `未實現 ${pct(t.unrealizedPct)} · 扣除賣出手續費與證交稅後 ${twdSigned(t.netUnrealized)}`,
     },
     {
       key: 'totalPl',
       label: '含息報酬',
-      value: signed(t.totalPl),
+      value: twdSigned(t.totalPl),
       tone: trendOf(t.totalPl),
-      title: `未實現 ${signed(t.unrealized)} ＋ 已領股利 ${money(t.dividends)}（${pct(t.totalPlPct)}）`,
+      title: `未實現 ${twdSigned(t.unrealized)} ＋ 已領股利 ${twdMoney(t.dividends)}（${pct(t.totalPlPct)}）`,
     },
     {
       key: 'cost',
       label: '投入成本',
-      value: money(t.stockCostValue),
+      value: twdMoney(t.stockCostValue),
       tone: 'flat',
       title: '持股以成交價計的成本（手續費另計，不含現金）',
     },
     {
       key: 'monthNet',
       label: '本月淨流入',
-      value: month ? signed(month.net) : '—',
+      value: month ? twdSigned(month.net) : '—',
       tone: 'flat',
       title: month
-        ? `收入 ${money(month.income)} − 支出 ${money(month.expense)} − 還款 ${money(month.repayment)}`
+        ? `收入 ${twdMoney(month.income)} − 支出 ${twdMoney(month.expense)} − 還款 ${twdMoney(month.repayment)}`
         : '收支流水帳載入中',
     },
     { key: 'drift', label: '目標偏離', value: drift.value, tone: drift.tone, title: drift.title },
@@ -179,12 +179,12 @@ export function dayKpi(snap: Snapshot): HeroKpi {
   if (!dayPlKnown(snap.stocks)) return { value: '—', label: '今日', pct: '', tone: 'flat', title: '沒有即時報價' };
   const mover = topMover(snap.stocks);
   return {
-    value: signed(t.dayPl),
+    value: twdSigned(t.dayPl),
     label: '今日',
     pct: pct(t.dayPlPct),
     tone: trendOf(t.dayPl),
     // 舊摘要卡的副標：主要來自哪一檔；都沒動時講昨收的總資產
-    title: mover ? `主要來自 ${mover.name} ${signed(mover.dayPl)}` : `昨收總資產 ${money(t.total - t.dayPl)}`,
+    title: mover ? `主要來自 ${mover.name} ${twdSigned(mover.dayPl)}` : `昨收總資產 ${twdMoney(t.total - t.dayPl)}`,
   };
 }
 
@@ -196,7 +196,7 @@ export function rangeKpi(series: TrendSeries | null, range: RangeId): HeroKpi {
   const name = rangeDef(range).name;
   if (!series || series.delta === null) return { value: '—', label: name, pct: '', tone: 'flat' };
   return {
-    value: signed(series.delta),
+    value: twdSigned(series.delta),
     label: series.basis === 'total' ? `${name} 總資產` : name,
     pct: series.pct === null ? '' : pct(series.pct),
     tone: trendOf(series.delta),
@@ -271,11 +271,11 @@ export function todayRows(
       key: 'rewards',
       kind: 'rewards',
       label: `待領股息 · ${rewards.summary.count} 筆`,
-      value: money(rewards.summary.totalAmount),
+      value: twdMoney(rewards.summary.totalAmount),
       tone: 'flat',
     });
   }
-  rows.push({ key: 'monthNet', kind: 'monthNet', label: '本月淨流入', value: month ? signed(month.net) : '—', tone: 'flat' });
+  rows.push({ key: 'monthNet', kind: 'monthNet', label: '本月淨流入', value: month ? twdSigned(month.net) : '—', tone: 'flat' });
   const drift = driftKpi(snap.rebalance);
   rows.push({ key: 'drift', kind: 'drift', label: '目標偏離', value: drift.value, tone: drift.tone });
   return rows;
@@ -298,8 +298,8 @@ export function accountBars(snap: Snapshot): AccountBar[] {
   return snap.cash.map((c) => ({
     key: c.id,
     name: c.institution,
-    amount: c.currency === 'TWD' ? money(c.amount) : `${c.currency} ${money2(c.amount)}`,
+    amount: c.currency === 'TWD' ? twdMoney(c.amount) : `${c.currency} ${money2(c.amount)}`,
     ratio: max > 0 ? Math.max(0, c.twdValue) / max : 0,
-    title: c.currency === 'TWD' ? undefined : `約台幣 ${money(c.twdValue)}`,
+    title: c.currency === 'TWD' ? undefined : `約台幣 ${twdMoney(c.twdValue)}`,
   }));
 }

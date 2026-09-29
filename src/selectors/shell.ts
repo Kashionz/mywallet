@@ -5,7 +5,7 @@
  * 回來的值，這裡不重算任何損益。
  */
 
-import { money, money2, pct, ratioPct, signed } from '../format';
+import { twdMoney, money2, pct, ratioPct, twdSigned } from '../format';
 import type { Group, SubId } from '../nav';
 import type {
   DividendRewardsResponse,
@@ -103,7 +103,7 @@ export function topMovers(snap: Pick<Snapshot, 'stocks'>): AsideDatum[] {
   return movers.map((s) => ({
     key: s.id,
     name: `${s.symbol} ${s.name}`,
-    amount: signed(s.dayPl),
+    amount: twdSigned(s.dayPl),
     tone: tone(s.dayPl),
     ratio: Math.abs(s.dayPl) / max,
     sub: pct(s.changePercent),
@@ -125,7 +125,9 @@ function brokerSplit(snap: Snapshot, info: BrokerInfo): AsideDatum[] {
   for (const r of snap.stocks) {
     for (const l of r.lots) {
       const key = (l.broker ?? '').trim();
-      byBroker.set(key, (byBroker.get(key) ?? 0) + l.shares * r.price);
+      // marketValue 已換算成台幣；USD 持股不能直接拿原幣現價相加。
+      const twdValue = r.shares > 0 ? (r.marketValue * l.shares) / r.shares : 0;
+      byBroker.set(key, (byBroker.get(key) ?? 0) + twdValue);
     }
   }
   const slices = [...byBroker.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
@@ -136,7 +138,7 @@ function brokerSplit(snap: Snapshot, info: BrokerInfo): AsideDatum[] {
     return {
       key: `broker-${code || 'none'}`,
       name: code ? (b.hasApi || code === 'binance' ? b.label : `${b.label} · 手動`) : '未指定券商',
-      amount: money(value),
+      amount: twdMoney(value),
       tone: code ? 'default' : 'warn',
       barColor: code ? 'var(--accent)' : 'var(--warn)',
       ratio: value / max,
@@ -154,12 +156,12 @@ function accounts(snap: Snapshot): AsideDatum[] {
     cashId: c.id,
     name: c.institution,
     // 外幣帳戶顯示原幣（帶幣別），滑過去看台幣換算
-    amount: c.currency === 'TWD' ? money(c.amount) : `${c.currency} ${money2(c.amount)}`,
+    amount: c.currency === 'TWD' ? twdMoney(c.amount) : `${c.currency} ${money2(c.amount)}`,
     tone: 'default',
     barColor: 'var(--accent-2)',
     ratio: c.twdValue / max,
     sub: c.note || c.currency,
-    title: c.currency === 'TWD' ? undefined : `${c.currency} ${c.amount.toLocaleString('zh-TW')}（約台幣 ${money(c.twdValue)}）`,
+    title: c.currency === 'TWD' ? undefined : `${c.currency} ${c.amount.toLocaleString('zh-TW')}（約台幣 ${twdMoney(c.twdValue)}）`,
   }));
 }
 
@@ -170,7 +172,7 @@ function monthCategories(flow: readonly FlowRow[], month: string): AsideDatum[] 
   return shares.map((c, i) => ({
     key: `cat-${c.category}`,
     name: c.category,
-    amount: money(c.amount),
+    amount: twdMoney(c.amount),
     tone: 'default',
     barColor: categoryColor(i),
     ratio: c.amount / top,
@@ -308,7 +310,7 @@ function trendKpi(trend: HeroContext['trend90']): HeroDatum['kpis'][number] {
   const label = trend.basis === 'total' ? '90 天 總資產' : '90 天';
   return {
     key: 'trend',
-    value: signed(trend.delta),
+    value: twdSigned(trend.delta),
     caption: trend.pct === null ? label : `${label} ${pct(trend.pct)}`,
     tone: trendOf(trend.delta),
   };
@@ -330,7 +332,7 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
         bigSigned: false,
         kpis: [
           snap && t && dayPlKnown(snap.stocks)
-            ? { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendOf(t.dayPl) }
+            ? { key: 'day', value: twdSigned(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendOf(t.dayPl) }
             : { key: 'day', value: '—', caption: '今日', tone: 'flat' },
           trendKpi(t ? ctx.trend90 : null),
         ],
@@ -344,12 +346,12 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
           ? [
               {
                 key: 'pl',
-                value: signed(t.unrealized),
+                value: twdSigned(t.unrealized),
                 caption: `未實現 ${pct(t.unrealizedPct)}`,
                 tone: trendOf(t.unrealized),
               },
               snap && dayPlKnown(snap.stocks)
-                ? { key: 'day', value: signed(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendOf(t.dayPl) }
+                ? { key: 'day', value: twdSigned(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendOf(t.dayPl) }
                 : { key: 'day', value: '—', caption: '今日', tone: 'flat' },
             ]
           : [
@@ -363,8 +365,8 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
         big: t ? t.cashTwd - t.liabilities : null,
         bigSigned: false,
         kpis: [
-          { key: 'cash', value: t ? money(t.cashTwd) : '—', caption: '現金' },
-          { key: 'lia', value: t ? (t.liabilities ? `−${money(t.liabilities)}` : '0') : '—', caption: '負債' },
+          { key: 'cash', value: t ? twdMoney(t.cashTwd) : '—', caption: '現金' },
+          { key: 'lia', value: t ? (t.liabilities ? `−${twdMoney(t.liabilities)}` : twdMoney(0)) : '—', caption: '負債' },
         ],
       };
     case 'flow': {
@@ -375,8 +377,8 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
         big: m ? m.net : null,
         bigSigned: true,
         kpis: [
-          { key: 'income', value: m ? money(m.income) : '—', caption: '收入' },
-          { key: 'expense', value: m ? money(m.expense) : '—', caption: '支出' },
+          { key: 'income', value: m ? twdMoney(m.income) : '—', caption: '收入' },
+          { key: 'expense', value: m ? twdMoney(m.expense) : '—', caption: '支出' },
         ],
       };
     }

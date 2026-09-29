@@ -325,8 +325,8 @@ test.describe('手機', () => {
   test('加密貨幣持股：列表標台幣、明細標出美元單價與台幣市值', async ({ page }) => {
     await openView(page, 'invest/holdings', MOBILE);
     const holdings = page.getByRole('region', { name: '持股' });
-    await expect(holdings.locator('.mh-head')).toContainText('市值 TWD');
-    await expect(holdings.locator('.mh-head')).toContainText('未實現 TWD');
+    await expect(holdings.locator('.mh-head')).toContainText('市值');
+    await expect(holdings.locator('.mh-head')).toContainText('未實現');
     await holdings.locator('.mh-row', { hasText: 'BTC' }).click();
     const detail = page.getByRole('dialog', { name: /BTC/ });
     await expect(detail.locator('.sd-num .mv')).toContainText('NT$');

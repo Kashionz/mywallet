@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api } from '../api';
-import { ccyAmount, money, timeAgo } from '../format';
+import { ccyAmount, twdMoney, timeAgo } from '../format';
 import {
   canImport,
   filterCardTx,
@@ -223,7 +223,7 @@ export default function CardTransactionsModal({ liability, onClose, onOpenCashSy
             <div className="ctx-bar">
               {filter === 'unposted' ? (
                 <span>
-                  未入帳合計 <span className="num">{money(unposted.total)}</span>，入帳後才能匯入
+                  未入帳合計 <span className="num">{twdMoney(unposted.total)}</span>，入帳後才能匯入
                 </span>
               ) : (
                 <span>
@@ -258,7 +258,7 @@ export default function CardTransactionsModal({ liability, onClose, onOpenCashSy
                       <span className="ctx-month-n">{m.items.length} 筆</span>
                     </span>
                     <span className="num" title={m.hasForeign ? '台幣消費合計，不含外幣列' : '台幣消費合計（退款已抵）'}>
-                      {money(m.total)}
+                      {twdMoney(m.total)}
                     </span>
                   </header>
                   <ul className="ctx-list">
@@ -301,7 +301,7 @@ export default function CardTransactionsModal({ liability, onClose, onOpenCashSy
                               {t.amount < 0 && <span>退款</span>}
                             </span>
                           </span>
-                          <span className="ctx-amt num">{ccyAmount(t.amount, t.currency, { code: t.currency !== 'TWD' })}</span>
+                          <span className="ctx-amt num">{ccyAmount(t.amount, t.currency)}</span>
                         </li>
                       );
                     })}

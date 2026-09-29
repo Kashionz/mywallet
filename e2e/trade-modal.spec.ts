@@ -118,8 +118,8 @@ test('新增交易工作台可一次賣出全部批次並編輯費用', async ({
   await dialog.getByLabel('手續費', { exact: true }).fill('7');
   await dialog.getByRole('button', { name: '修改證交稅' }).click();
   await dialog.getByLabel('證交稅', { exact: true }).fill('3');
-  await expect(dialog.getByText('804,000', { exact: true })).toBeVisible();
-  await expect(dialog.getByText('+803,990', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('NT$804,000', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('+NT$803,990', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: '儲存' })).toBeEnabled();
   expect(api.requests).toContain('POST /api/trades/preview');
 

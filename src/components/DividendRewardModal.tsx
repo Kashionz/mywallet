@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import type { StockRow } from '../types';
-import { money } from '../format';
+import { twdMoney } from '../format';
 import Modal from './Modal';
 import { Disclosure, Field, NumberInput, Select, SummaryBlock, TextInput } from './form';
 import { FormError, FormFooter } from './modals/parts';
@@ -82,7 +82,7 @@ export default function DividendRewardModal({
           hint={
             selected ? (
               <>
-                這檔累計已領 <span className="num">{money(selected.dividends)}</span>
+                這檔累計已領 <span className="num">{twdMoney(selected.dividends)}</span>
               </>
             ) : undefined
           }
@@ -110,7 +110,7 @@ export default function DividendRewardModal({
         <SummaryBlock
           label="將加入待領"
           detail={selected ? `${selected.symbol} ${selected.name}` : '先選股票'}
-          value={selected && num(amount) > 0 ? money(num(amount)) : '—'}
+          value={selected && num(amount) > 0 ? twdMoney(num(amount)) : '—'}
         />
 
         <Disclosure summary={note.trim() ? '備註（已填）' : '備註'}>

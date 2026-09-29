@@ -4,7 +4,7 @@ import { api, TIMEOUT_MESSAGE } from '../../api';
 import { restartLocalBackend } from '../../backendRestart';
 import type { ProviderMode, ProviderName, Snapshot, StatusResponse, TdccStatus } from '../../types';
 import type { SettingsView } from '../../pages/types';
-import { intervalLabel, money } from '../../format';
+import { intervalLabel, twdMoney } from '../../format';
 import {
   THEMES,
   TREND_PALETTES,
@@ -496,7 +496,7 @@ export default function SettingsModal({
               </div>
               <div className="st-fee">
                 <span className="st-fee-label">最低手續費</span>
-                <span className="st-fee-value">{fees ? money(fees.minFee) : '—'}</span>
+                <span className="st-fee-value">{fees ? twdMoney(fees.minFee) : '—'}</span>
               </div>
               <div className="st-fee">
                 <span className="st-fee-label">證交稅</span>

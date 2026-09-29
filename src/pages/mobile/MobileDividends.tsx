@@ -1,7 +1,7 @@
 import Badge from '../../components/wb/Badge';
 import LedgerNotices from '../../components/wb/LedgerNotices';
 import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
-import { money } from '../../format';
+import { twdMoney } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import { useYearPicker } from '../../hooks/useYearPicker';
 import { hasOtherYears, shortDate } from '../../selectors/dates';
@@ -61,7 +61,7 @@ export default function MobileDividends({ open, dividends, rewards }: Props) {
               className="iv-md-row"
               data-focus-key={`dividend:${d.id}`}
               onClick={() => open({ kind: 'dividendDetail', status: d.status, id: d.id })}
-              aria-label={`${d.symbol} ${d.name} ${pending ? '待領' : '已領'} ${money(d.amount)} 明細`}
+              aria-label={`${d.symbol} ${d.name} ${pending ? '待領' : '已領'} ${twdMoney(d.amount)} 明細`}
             >
               <span className="who">
                 <span className="l1">
@@ -72,7 +72,7 @@ export default function MobileDividends({ open, dividends, rewards }: Props) {
               </span>
               <Badge tone={pending ? 'warn' : 'neutral'}>{pending ? '待領' : '已領'}</Badge>
               <span className="amt">
-                <span className="a">{money(d.amount)}</span>
+                <span className="a">{twdMoney(d.amount)}</span>
                 {d.date && <span className="dt">{shortDate(d.date, now)}</span>}
               </span>
             </button>
@@ -82,7 +82,7 @@ export default function MobileDividends({ open, dividends, rewards }: Props) {
 
       <div className="m-card-foot">
         <span className="k">{year === current ? '今年合計' : `${year} 合計`}</span>
-        <span className="v">{money(view.total)}</span>
+        <span className="v">{twdMoney(view.total)}</span>
       </div>
     </section>
   );

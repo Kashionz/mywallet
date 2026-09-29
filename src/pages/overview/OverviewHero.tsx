@@ -1,7 +1,7 @@
 import AnimatedNumber from '../../components/AnimatedNumber';
 import { Masked, TotalsToggle } from '../../components/TotalsPrivacy';
 import MoreMenu, { type MoreItem } from '../../components/wb/MoreMenu';
-import { money } from '../../format';
+import { twdMoney } from '../../format';
 import type { MonthFlow } from '../../selectors/cashflow';
 import type { RangeId, TrendSeries } from '../../selectors/history';
 import { toneClass } from '../../selectors/holdings';
@@ -81,18 +81,18 @@ export default function OverviewHero({ snap, month, series, seriesRange, menu }:
                   <i className="sw" style={{ background: TARGET_COLORS[s.key] }} aria-hidden="true" />
                   <span className="k">{s.label}</span>
                   {s.text && <span className="p">{s.text}</span>}
-                  <Masked>{money(s.value)}</Masked>
+                  <Masked>{twdMoney(s.value)}</Masked>
                 </span>
               ))}
             </span>
             <span className="rest">
               {t.liabilities > 0 && (
                 <span className="lia">
-                  負債 <Masked>−{money(t.liabilities)}</Masked>
+                  負債 <Masked>−{twdMoney(t.liabilities)}</Masked>
                 </span>
               )}
               <span className="tot">
-                總資產 <Masked>{money(t.total)}</Masked>
+                總資產 <Masked>{twdMoney(t.total)}</Masked>
               </span>
             </span>
           </div>

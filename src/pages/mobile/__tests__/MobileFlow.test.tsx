@@ -43,10 +43,10 @@ describe('手機 收支 › 流水', () => {
     expect(items()[0]).toHaveTextContent('09/21');
     expect(items()[0]).toHaveTextContent('餐飲 · 自助餐');
     const salary = items().find((r) => r.textContent?.includes('薪資'))!;
-    expect(within(salary).getByText('+68,000')).toHaveClass('in');
+    expect(within(salary).getByText('+NT$68,000')).toHaveClass('in');
     const foot = document.querySelector('.fl-m-foot')!;
     expect(foot).toHaveTextContent('顯示 24 / 24 筆');
-    expect(foot).toHaveTextContent('−41,280');
+    expect(foot).toHaveTextContent('−NT$41,280');
   });
 
   it('篩選收入', async () => {
@@ -127,7 +127,7 @@ describe('手機 收支 › 固定', () => {
     expect(rows[4]).toHaveClass('off');
     const foot = document.querySelector('.fl-m-foot')!;
     expect(foot).toHaveTextContent('啟用 4 · 停用 1');
-    expect(foot).toHaveTextContent('+49,610 / 月');
+    expect(foot).toHaveTextContent('+NT$49,610 / 月');
   });
 
   it('點一列開編輯；關開關先確認', async () => {
@@ -152,7 +152,7 @@ describe('手機 收支 › 分類', () => {
     expect(screen.getByText('分類佔比 · 9 月')).toBeInTheDocument();
     expect(document.querySelectorAll('.wb-cat')).toHaveLength(6);
     const v = document.querySelector('.fl-m-cats-foot .v')!;
-    expect(v).toHaveTextContent('−3,140');
+    expect(v).toHaveTextContent('−NT$3,140');
     expect(v.className).not.toMatch(/up|down/);
     await user.click(screen.getByRole('button', { name: '管理分類' }));
     expect(props.open).toHaveBeenCalledWith({ kind: 'expenseCategories' });

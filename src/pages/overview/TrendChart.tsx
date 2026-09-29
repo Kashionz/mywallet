@@ -1,5 +1,5 @@
 import { useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { money, pct, signed } from '../../format';
+import { twdMoney, pct, twdSigned } from '../../format';
 import {
   hoverIndex,
   trendGeometry,
@@ -127,7 +127,7 @@ export default function TrendChart({ variant, trend }: Props) {
               className={`ov-trend-delta num${toneClass(trendOf(series.delta))}`}
               title={series.basis === 'total' ? '區間第一天還沒有淨資產紀錄，以總資產計算變化' : undefined}
             >
-              {signed(series.delta)}
+              {twdSigned(series.delta)}
               {series.pct !== null && ` ${pct(series.pct)}`}
             </span>
           )}
@@ -192,31 +192,31 @@ export default function TrendChart({ variant, trend }: Props) {
             {point.net !== null ? (
               <div className="r">
                 <span>淨資產</span>
-                <b className="num">{money(point.net)}</b>
+                <b className="num">{twdMoney(point.net)}</b>
               </div>
             ) : (
               <div className="r">
                 <span>總資產</span>
-                <b className="num">{money(point.total)}</b>
+                <b className="num">{twdMoney(point.total)}</b>
               </div>
             )}
             {withCost && point.cost !== null && (
               <div className="r">
                 <span>成本基準</span>
-                <b className="num">{money(point.cost)}</b>
+                <b className="num">{twdMoney(point.cost)}</b>
               </div>
             )}
             {point.unrealized !== null && (
               <div className="r">
                 <span>未實現</span>
-                <b className={`num${toneClass(trendOf(point.unrealized))}`}>{signed(point.unrealized)}</b>
+                <b className={`num${toneClass(trendOf(point.unrealized))}`}>{twdSigned(point.unrealized)}</b>
               </div>
             )}
             {/* 負債是中性資訊，不套漲跌色；那天沒有負債欄位就整行不出現（不寫 0） */}
             {point.liabilities !== null && point.liabilities > 0.5 && (
               <div className="r">
                 <span>負債</span>
-                <b className="num">{money(point.liabilities)}</b>
+                <b className="num">{twdMoney(point.liabilities)}</b>
               </div>
             )}
           </div>
@@ -267,17 +267,17 @@ export default function TrendChart({ variant, trend }: Props) {
             <span className="ov-legend-last">
               {last.cost !== null && (
                 <>
-                  成本基準 <span className="num">{money(last.cost)}</span>
+                  成本基準 <span className="num">{twdMoney(last.cost)}</span>
                   {' · '}
                 </>
               )}
               {last.net !== null ? (
                 <>
-                  淨值 <span className="num">{money(last.net)}</span>
+                  淨值 <span className="num">{twdMoney(last.net)}</span>
                 </>
               ) : (
                 <>
-                  總資產 <span className="num">{money(last.total)}</span>
+                  總資產 <span className="num">{twdMoney(last.total)}</span>
                 </>
               )}
             </span>
@@ -293,8 +293,8 @@ function Stats({ series }: { series: TrendSeries }) {
   const s = series.stats!;
   return (
     <span className="ov-stats" title={`區間內 ${s.days} 筆紀錄；以${series.basis === 'net' ? '淨資產' : '總資產'}計`}>
-      最高 <span className="num">{money(s.max)}</span>
-      {' · '}最低 <span className="num">{money(s.min)}</span>
+      最高 <span className="num">{twdMoney(s.max)}</span>
+      {' · '}最低 <span className="num">{twdMoney(s.min)}</span>
       {' · '}最大回撤 <span className={`num${toneClass(trendOf(s.maxDrawdownPct))}`}>{pct(s.maxDrawdownPct)}</span>
     </span>
   );

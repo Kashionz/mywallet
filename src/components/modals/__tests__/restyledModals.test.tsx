@@ -209,7 +209,7 @@ describe('CashModal', () => {
     await u.type(screen.getByLabelText('餘額'), '1000');
     await u.tab();
     expect(screen.getByLabelText('餘額')).toHaveValue('1,000');
-    expect(screen.getByText('約合台幣').closest('.fm-summary')).toHaveTextContent('32,000');
+    expect(screen.getByText('約合台幣').closest('.fm-summary')).toHaveTextContent('NT$32,000');
     await u.click(screen.getByRole('button', { name: '儲存' }));
     expect(onSave).toHaveBeenCalledWith({ institution: '美元戶', currency: 'USD', amount: 1000, note: '' });
   });
@@ -462,7 +462,7 @@ describe('股息：新增待領 / 領取', () => {
     render(<DividendRewardModal stocks={snap.stocks} presetStockId={DESIGN_IDS.stock['2412']} onClose={vi.fn()} onSave={onSave} />);
     expect(screen.getByLabelText('股票')).toHaveValue(DESIGN_IDS.stock['2412']);
     await u.type(screen.getByLabelText('金額（TWD）'), '4000');
-    expect(screen.getByText('將加入待領').closest('.fm-summary')).toHaveTextContent('4,000');
+    expect(screen.getByText('將加入待領').closest('.fm-summary')).toHaveTextContent('NT$4,000');
     await u.click(screen.getByRole('button', { name: /更多/ }));
     await u.type(screen.getByLabelText('備註'), '每股 4 元');
     await u.click(screen.getByRole('button', { name: '加入待領' }));
@@ -482,7 +482,7 @@ describe('股息：新增待領 / 領取', () => {
     expect(checked('入帳現金帳戶')).toHaveAccessibleName(snap.cash[0]!.institution);
     await u.click(radios('入帳現金帳戶').getByRole('radio', { name: '國泰世華' }));
     expect(screen.getByText('入帳金額').closest('.fm-summary')).toHaveTextContent(
-      `142,000 → ${(142_000 + reward.amount).toLocaleString('en-US')}`,
+      `NT$142,000 → NT$${(142_000 + reward.amount).toLocaleString('en-US')}`,
     );
     await u.click(screen.getByRole('button', { name: '領取' }));
     expect(onClaim).toHaveBeenCalledWith(DESIGN_IDS.cash.cathay);

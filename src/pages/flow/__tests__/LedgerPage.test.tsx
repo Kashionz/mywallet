@@ -40,10 +40,10 @@ describe('收支 › 流水（桌機）', () => {
     setup();
     expect(screen.getByText('收支 › 流水 · 2026 年 9 月')).toBeInTheDocument();
     const big = document.querySelector('.wb-big') as HTMLElement;
-    expect(big).toHaveTextContent('+20,220');
+    expect(big).toHaveTextContent('+NT$20,220');
     expect(big.className).not.toMatch(/up|down/);
     const kpis = [...document.querySelectorAll('.wb-kpi')].map((k) => k.textContent);
-    expect(kpis).toEqual(['68,000收入', '41,280支出', '6,500還款']);
+    expect(kpis).toEqual(['NT$68,000收入', 'NT$41,280支出', 'NT$6,500還款']);
   });
 
   it('表格：9 月 24 筆，對象是商家／負債；收入用次色；表尾是本月支出合計', () => {
@@ -53,12 +53,12 @@ describe('收支 › 流水（桌機）', () => {
     expect(within(lunch).getByText('自助餐')).toBeInTheDocument();
     expect(within(lunch).getByText('餐飲')).toHaveClass('chip');
     const salary = rows().find((r) => r.textContent?.includes('薪資'))!;
-    expect(within(salary).getByText('+68,000')).toHaveClass('amt', 'in');
+    expect(within(salary).getByText('+NT$68,000')).toHaveClass('amt', 'in');
     const loan = rows().find((r) => r.textContent?.includes('學貸還款'))!;
     expect(within(loan).getByText('學貸')).toHaveClass('acc');
     expect(foot()).toHaveTextContent('顯示 24 / 24 筆');
-    expect(foot()).toHaveTextContent('−41,280');
-    expect(screen.getByText('相較 8 月').nextSibling).toHaveTextContent('−3,140');
+    expect(foot()).toHaveTextContent('−NT$41,280');
+    expect(screen.getByText('相較 8 月').nextSibling).toHaveTextContent('−NT$3,140');
   });
 
   it('全部／支出／收入 篩選，筆數跟著變', async () => {

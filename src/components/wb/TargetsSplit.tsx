@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { holdingPrice, money, qtyLabel } from '../../format';
+import { holdingPrice, twdMoney, qtyLabel } from '../../format';
 import {
   TARGET_COLORS,
   TARGET_LABELS,
@@ -46,7 +46,7 @@ export function TargetBar({ row, current, cashTo = '投入台股', size = 'lg' }
   // 股票類超配是「賣出」；現金超配是把現金「投入」低配的那幾類 —— 現金沒有賣出這回事
   const move = row.key === 'cash' ? cashTo : '賣出';
   const gap = over
-    ? `超配 ${ppText(row.driftPct)} · ${move} ${money(Math.abs(row.amount))}`
+    ? `超配 ${ppText(row.driftPct)} · ${move} ${twdMoney(Math.abs(row.amount))}`
     : under
       ? `低配 ${ppText(row.driftPct)}`
       : '已達標';
@@ -68,7 +68,7 @@ export function TargetBar({ row, current, cashTo = '投入台股', size = 'lg' }
       <div className="bot num">
         {size === 'lg' && (
           <span className="v">
-            現值 {money(row.current)} · 目標 {money(row.targetValue)}
+            現值 {twdMoney(row.current)} · 目標 {twdMoney(row.targetValue)}
           </span>
         )}
         <span className={`g${over ? ' warn' : ''}`}>{gap}</span>
@@ -92,7 +92,7 @@ function hintParts(r: Rebalance): HintPart[] {
   if (r.rows.length === 2 && reduce.length === 1) {
     const one = reduce[0]!;
     const pp = ppText(one.driftPct, false);
-    const amt = { b: money(Math.abs(one.amount)), num: true };
+    const amt = { b: twdMoney(Math.abs(one.amount)), num: true };
     return one.key === 'stock'
       ? ['台股超配 ', { b: pp }, '。賣出約 ', amt, ` 台股轉入現金即可回到 ${goal}。`]
       : ['現金超配 ', { b: pp }, '。以約 ', amt, ` 現金買進台股即可回到 ${goal}。`];
@@ -104,7 +104,7 @@ function hintParts(r: Rebalance): HintPart[] {
       `${i ? '、' : ''}${x.label}${word} `,
       { b: ppText(x.driftPct, false) },
       '（約 ',
-      { b: money(Math.abs(x.amount)), num: true },
+      { b: twdMoney(Math.abs(x.amount)), num: true },
       '）',
     ]);
   return [
@@ -158,7 +158,7 @@ export function RebalanceList({ rebalance, size = 'lg' }: ListProps) {
       <div className="wb-empty">
         建議
         {moves
-          .map((m) => `${m.action === 'reduce' ? '賣出' : '買進'}${m.label}約 ${money(Math.abs(m.amount))}`)
+          .map((m) => `${m.action === 'reduce' ? '賣出' : '買進'}${m.label}約 ${twdMoney(Math.abs(m.amount))}`)
           .join('、')}
         。更新本機後端後會列出每一檔的建議股數。
       </div>
@@ -204,7 +204,7 @@ export function RebalanceList({ rebalance, size = 'lg' }: ListProps) {
                         : undefined
                   }
                 >
-                  {money(h.amount)}
+                  {twdMoney(h.amount)}
                 </span>
               </div>
             </Fragment>
@@ -212,7 +212,7 @@ export function RebalanceList({ rebalance, size = 'lg' }: ListProps) {
         })}
         {empty.map((m) => (
           <div key={m.key} className="rb-note">
-            {m.label}：還沒有持股，{m.action === 'add' ? '買進' : '賣出'}約 {money(Math.abs(m.amount))}
+            {m.label}：還沒有持股，{m.action === 'add' ? '買進' : '賣出'}約 {twdMoney(Math.abs(m.amount))}
           </div>
         ))}
       </div>
@@ -221,17 +221,17 @@ export function RebalanceList({ rebalance, size = 'lg' }: ListProps) {
           <>
             <span className="rb-sum">
               <span className="k">合計賣出</span>
-              <span className="v">{money(sold)}</span>
+              <span className="v">{twdMoney(sold)}</span>
             </span>
             <span className="rb-sum">
               <span className="k">合計買進</span>
-              <span className="v">{money(bought)}</span>
+              <span className="v">{twdMoney(bought)}</span>
             </span>
           </>
         ) : (
           <>
             <span className="k">{bought > 0 ? '合計買進' : '合計賣出'}</span>
-            <span className="v">{money(bought > 0 ? bought : sold)}</span>
+            <span className="v">{twdMoney(bought > 0 ? bought : sold)}</span>
           </>
         )}
       </div>

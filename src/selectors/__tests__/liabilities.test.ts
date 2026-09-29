@@ -105,9 +105,9 @@ describe('設計稿資料集（畫面 11）', () => {
   });
 
   it('應繳：信用卡是餘額（跟即將發生同一個數字）；學貸是月付 1,500', () => {
-    expect(dueAmountLabel(card, NOW)).toBe('28,457');
+    expect(dueAmountLabel(card, NOW)).toBe('NT$28,457');
     expect(liabilityDue(card, NOW)?.amount).toBe(28_457);
-    expect(dueAmountLabel(loan, NOW)).toBe('1,500');
+    expect(dueAmountLabel(loan, NOW)).toBe('NT$1,500');
   });
 
   it('今年已還 = 五筆實付合計（設計稿的 58,500 對不上列出的五筆，見 fixture 註解）', () => {
@@ -117,12 +117,12 @@ describe('設計稿資料集（畫面 11）', () => {
   it('還款紀錄：新到舊、金額寫成負數、來源帳戶是紀錄當下的名稱', () => {
     const sorted = sortRepayments([...reps].reverse());
     expect(sorted.map((r) => r.date)).toEqual(['2026-09-10', '2026-09-05', '2026-08-10', '2026-08-05', '2026-07-10']);
-    expect(repaymentAmount(sorted[0]!)).toBe('−1,500');
+    expect(repaymentAmount(sorted[0]!)).toBe('−NT$1,500');
     expect(repaymentAccount(sorted[0]!, snap)).toBe('台新銀行');
   });
 
   it('明細的「下期」只講應繳金額，不寫到期狀態與最近還款', () => {
-    expect(nextDueText(card, NOW)).toBe('應繳 28,457');
+    expect(nextDueText(card, NOW)).toBe('應繳 NT$28,457');
   });
 });
 
@@ -203,7 +203,7 @@ describe('進度規則', () => {
       rep({ id: 'x2', date: '2026-09-12', principal: 5_000, amount: 5_000 }),
       rep({ id: 'x3', liabilityId: 'other', date: '2026-09-15', principal: 9_999, amount: 9_999 }),
     ];
-    expect(liabilityProgress(c, rows, NOW)).toEqual({ ratio: 0.25, label: '本期已繳 5,000' });
+    expect(liabilityProgress(c, rows, NOW)).toEqual({ ratio: 0.25, label: '本期已繳 NT$5,000' });
   });
 
   it('信用卡：本期未繳（後端 pending）→ 從前一期之後算，一定是 0', () => {
@@ -257,7 +257,7 @@ describe('進度規則', () => {
     const oct4 = new Date(2026, 9, 4, 12, 0, 0);
     expect(liabilityProgress(c, [rep({ date: '2026-10-03', amount: 5_000, principal: 5_000 })], oct4)).toEqual({
       ratio: 0.2,
-      label: '本期已繳 5,000',
+      label: '本期已繳 NT$5,000',
     });
   });
 });
@@ -319,8 +319,8 @@ describe('忽略本期', () => {
     const late = lia({
       due: { tracked: true, dueDate: '2026-09-10', paid: false, pending: true, suggested: 10_000, overduePeriods: 2, lastRepaidDate: '2025-06-10' },
     });
-    expect(nextDueText(late, NOW)).toBe('應繳 10,000');
-    expect(dueAmountLabel(late, NOW)).toBe('10,000');
+    expect(nextDueText(late, NOW)).toBe('應繳 NT$10,000');
+    expect(dueAmountLabel(late, NOW)).toBe('NT$10,000');
     const usd = lia({
       currency: 'USD',
       due: { tracked: true, dueDate: '2026-09-10', paid: false, pending: true, suggested: 250, overduePeriods: 0 },
@@ -345,7 +345,7 @@ describe('還款紀錄的小工具', () => {
   });
 
   it('外幣把幣別寫在前面，兩位小數 —— 跟收支流水裡同一筆還款的寫法一樣', () => {
-    expect(repaymentAmount({ amount: 18_000, currency: 'TWD' })).toBe('−18,000');
+    expect(repaymentAmount({ amount: 18_000, currency: 'TWD' })).toBe('−NT$18,000');
     expect(repaymentAmount({ amount: 1234.56, currency: 'USD' })).toBe('USD −1,234.56');
     expect(repaymentAmount({ amount: 12.5, currency: 'USD' })).toBe('USD −12.50');
     expect(repaymentAmount({ amount: 12.5, currency: 'USD' })).toBe(ccySigned(-12.5, 'USD'));
@@ -353,7 +353,7 @@ describe('還款紀錄的小工具', () => {
 
   it('利息附註：有拆利息才有；外幣帶幣別', () => {
     expect(repaymentInterest({ interest: 0, currency: 'TWD' })).toBeNull();
-    expect(repaymentInterest({ interest: 18, currency: 'TWD' })).toBe('18');
+    expect(repaymentInterest({ interest: 18, currency: 'TWD' })).toBe('NT$18');
     expect(repaymentInterest({ interest: 3, currency: 'JPY' })).toBe('JPY 3.00');
   });
 
@@ -392,9 +392,9 @@ describe('下期未入帳（銀行回報）', () => {
     const asOf = at(new Date(2026, 8, 24, 19, 23));
     const label = (unpostedSource: 'bank' | 'unbilled' | 'transactions') =>
       bankUnpostedLabel(card({ source: 'esun', paymentDueDate: null, unposted: 12437.5, unpostedSource, unpostedAsOf: asOf }));
-    expect(label('bank')).toBe('12,438（未入帳金額）');
-    expect(label('unbilled')).toBe('12,438（未入帳金額）');
-    expect(label('transactions')).toBe('12,438（估計未入帳金額）');
+    expect(label('bank')).toBe('NT$12,438（未入帳金額）');
+    expect(label('unbilled')).toBe('NT$12,438（未入帳金額）');
+    expect(label('transactions')).toBe('NT$12,438（估計未入帳金額）');
   });
 
   it('no number → no row (not 0)', () => {

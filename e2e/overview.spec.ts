@@ -98,11 +98,11 @@ const hero = (page: Page) => page.locator('.ov-hero');
 test.describe('桌機 1440×900', () => {
   test('全部：hero、KPI 卡、即將發生、一屏放得下', async ({ page }) => {
     await openView(page, 'overview/all', DESKTOP);
-    await expect(hero(page).locator('.ov-big')).toHaveText('1,856,643');
-    await expect(hero(page).locator('[data-kpi="day"]')).toContainText('+5,580');
+    await expect(hero(page).locator('.ov-big')).toHaveText('NT$1,856,643');
+    await expect(hero(page).locator('[data-kpi="day"]')).toContainText('+NT$5,580');
     await expect(hero(page).locator('[data-kpi="range"]')).toContainText('90 天 +8.45%');
-    await expect(hero(page).locator('.ov-hero-nums')).toContainText('負債 −38,957');
-    await expect(hero(page).locator('.ov-kpi dd')).toHaveText(['+23,200', '+28,200', '1,372,400', '+20,220', '+3.6pp']);
+    await expect(hero(page).locator('.ov-hero-nums')).toContainText('負債 −NT$38,957');
+    await expect(hero(page).locator('.ov-kpi dd')).toHaveText(['+NT$23,200', '+NT$28,200', 'NT$1,372,400', '+NT$20,220', '+3.6pp']);
 
     const aside = page.getByRole('region', { name: '即將發生' });
     await expect(aside.locator('.name')).toHaveText(['信用卡', '2330 股利', '2412 股利', '薪資']);
@@ -144,7 +144,7 @@ test.describe('桌機 1440×900', () => {
     const tip = page.getByRole('status');
     await expect(tip).toContainText('2026-09-22');
     await expect(tip).toContainText('淨資產');
-    await expect(tip).toContainText('1,856,643');
+    await expect(tip).toContainText('NT$1,856,643');
     await page.mouse.move(box.x + box.width / 2, box.y - 60);
     await expect(tip).toHaveCount(0);
   });
@@ -152,7 +152,7 @@ test.describe('桌機 1440×900', () => {
   test('區間：1Y 換資料與 hero；切到淨值走勢還是 1Y', async ({ page }) => {
     await openView(page, 'overview/all', DESKTOP);
     await page.getByRole('group', { name: '走勢區間' }).getByRole('button', { name: '1Y' }).click();
-    await expect(hero(page).locator('[data-kpi="range"]')).toContainText('+296,643');
+    await expect(hero(page).locator('[data-kpi="range"]')).toContainText('+NT$296,643');
     await expect(hero(page).locator('[data-kpi="range"]')).toContainText('1 年 +19.02%');
     expect(api.requests).toContain('GET /api/history?days=365');
     await expect(page.locator('.ov-ticks span').first()).toHaveText('2025-09');
@@ -162,11 +162,11 @@ test.describe('桌機 1440×900', () => {
       'aria-pressed',
       'true',
     );
-    await expect(page.locator('.ov-trend-delta')).toHaveText('+296,643 +19.02%');
+    await expect(page.locator('.ov-trend-delta')).toHaveText('+NT$296,643 +19.02%');
     await expect(page.locator('.ov-legend')).toContainText('成本基準');
     await expect(page.locator('.ov-legend')).toContainText('最大回撤');
     // 虛線跟淨資產比（成本基準 − 負債）：未實現是正的，虛線在淨資產線下面
-    await expect(page.locator('.ov-legend-last')).toHaveText('成本基準 1,833,443 · 淨值 1,856,643');
+    await expect(page.locator('.ov-legend-last')).toHaveText('成本基準 NT$1,833,443 · 淨值 NT$1,856,643');
     const lastY = (sel: string) =>
       page.locator(sel).evaluate((el) => Number(/,([\d.]+)$/.exec(el.getAttribute('d') ?? '')?.[1]));
     expect(await lastY('.ov-trend.full path.main')).toBeLessThan(await lastY('.ov-trend.full path.cost'));
@@ -231,7 +231,7 @@ test.describe('桌機 1440×900', () => {
   test('目標偏離：需調整、再平衡建議、合計賣出；⋯ 的再平衡試算去投資 › 目標配置', async ({ page }) => {
     await openView(page, 'overview/drift', DESKTOP);
     await expect(page.getByRole('region', { name: '目標偏離' })).toContainText('需調整');
-    await expect(page.getByRole('region', { name: '目標偏離' })).toContainText('超配 +3.6pp · 賣出 68,680');
+    await expect(page.getByRole('region', { name: '目標偏離' })).toContainText('超配 +3.6pp · 賣出 NT$68,680');
     await expect(page.getByRole('region', { name: '再平衡建議' })).toContainText('合計賣出');
     await expectNoPageScroll(page);
 
@@ -257,7 +257,7 @@ test.describe('桌機 1440×900', () => {
   test('唯讀（雲端不能改）：hero 沒有 ⋯；持股沒有編輯', async ({ page }) => {
     api = await mockApi(page, READ_ONLY);
     await openView(page, 'overview/all', DESKTOP);
-    await expect(hero(page).locator('.ov-big')).toHaveText('1,856,643');
+    await expect(hero(page).locator('.ov-big')).toHaveText('NT$1,856,643');
     await expect(hero(page).getByRole('button', { name: '更多動作' })).toHaveCount(0);
     await page.locator('.ht-row', { hasText: '2330' }).click();
     await expect(page.getByRole('heading', { name: '批次明細' })).toBeVisible();
@@ -267,12 +267,12 @@ test.describe('桌機 1440×900', () => {
   test('現金流：本月三條、淨流入、分類佔比、相較上月', async ({ page }) => {
     await openView(page, 'overview/cashflow', DESKTOP);
     const flow = page.getByRole('region', { name: '本月現金流' });
-    await expect(flow.locator('.ov-fbar .v')).toHaveText(['68,000', '41,280', '6,500']);
-    await expect(flow.locator('.ov-flow-foot .v')).toHaveText('+20,220');
+    await expect(flow.locator('.ov-fbar .v')).toHaveText(['NT$68,000', 'NT$41,280', 'NT$6,500']);
+    await expect(flow.locator('.ov-flow-foot .v')).toHaveText('+NT$20,220');
     const cats = page.getByRole('region', { name: '分類佔比' });
     await expect(cats.locator('.wb-cat .n')).toHaveText(['居住', '生活', '餐飲', '交通', '其他', '訂閱']);
     await expect(cats.locator('.ov-flow-foot')).toContainText('相較 8 月');
-    await expect(cats.locator('.ov-flow-foot .v')).toHaveText('−3,140');
+    await expect(cats.locator('.ov-flow-foot .v')).toHaveText('−NT$3,140');
     await expectNoPageScroll(page);
   });
 
@@ -295,7 +295,7 @@ test.describe('手機 390×844', () => {
     await openView(page, 'overview/today', MOBILE);
     const today = page.getByRole('region', { name: '今天' });
     await expect(today.locator('.ov-trow .k')).toHaveText(['待繳 · 信用卡 10/05', '待領股息 · 2 筆', '本月淨流入', '目標偏離']);
-    await expect(today.locator('.ov-trow .v')).toHaveText(['28,457', '7,500', '+20,220', '+3.6pp']);
+    await expect(today.locator('.ov-trow .v')).toHaveText(['NT$28,457', 'NT$7,500', '+NT$20,220', '+3.6pp']);
     await expectNoPageScroll(page);
 
     await today.getByRole('button', { name: /待繳/ }).click();
@@ -322,7 +322,7 @@ test.describe('手機 390×844', () => {
 
   test('結構：圖例四列、帳戶分佈；點帳戶去資金 › 帳戶', async ({ page }) => {
     await openView(page, 'overview/structure', MOBILE);
-    await expect(page.locator('.ov-lrows .lr .v')).toHaveText(['1,395,600', '500,000', '−38,957', '1,856,643']);
+    await expect(page.locator('.ov-lrows .lr .v')).toHaveText(['NT$1,395,600', 'NT$500,000', '−NT$38,957', 'NT$1,856,643']);
     await expectNoPageScroll(page);
     await page.getByRole('region', { name: '帳戶分佈' }).getByRole('button', { name: /國泰世華/ }).click();
     await expect(page.getByRole('button', { name: /國泰世華/ })).toHaveAttribute('aria-pressed', 'true');
@@ -338,10 +338,10 @@ test.describe('手機 390×844', () => {
       '報酬率',
       '投入成本以成交價計，不含現金與手續費',
     ]);
-    await expect(sum.locator('.ov-trow .v')).toHaveText(['+144,643', '+8.45%', '1,372,400']);
+    await expect(sum.locator('.ov-trow .v')).toHaveText(['+NT$144,643', '+8.45%', 'NT$1,372,400']);
     await page.getByRole('group', { name: '走勢區間' }).getByRole('button', { name: '1Y' }).click();
     await expect(sum.locator('.ov-trow').first()).toContainText('1 年變化');
-    await expect(sum.locator('.ov-trow .v').first()).toHaveText('+296,643');
+    await expect(sum.locator('.ov-trow .v').first()).toHaveText('+NT$296,643');
     await expectNoPageScroll(page);
   });
 

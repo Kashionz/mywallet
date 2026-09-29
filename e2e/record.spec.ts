@@ -157,20 +157,20 @@ test.describe('桌機', () => {
     await dlg.getByRole('combobox', { name: '股票' }).fill('23');
     await dlg.getByRole('option', { name: /2330/ }).click();
     await expect(dlg.getByRole('combobox', { name: '股票' })).toHaveValue('2330');
-    await expect(dlg.getByText('現價 1,180')).toBeVisible();
+    await expect(dlg.getByText('現價 NT$1,180')).toBeVisible();
     await expect(dlg.getByLabel('成交價')).toHaveValue('1,180');
     await dlg.getByLabel('股數', { exact: true }).fill('100');
 
     const fee = dlg.getByLabel('手續費', { exact: true });
     await expect(fee).toHaveValue('168');
     await expect(fee).toHaveAttribute('readonly', '');
-    await expect(dlg.getByText('−118,168')).toBeVisible();
+    await expect(dlg.getByText('−NT$118,168')).toBeVisible();
     expect(previews.at(-1)).toMatchObject({ side: 'buy', symbol: '2330', shares: 100, price: 1180, fee: null });
 
     await dlg.getByRole('button', { name: '修改手續費' }).click();
     await expect(fee).toBeFocused();
     await fee.fill('150');
-    await expect(dlg.getByText('−118,150')).toBeVisible();
+    await expect(dlg.getByText('−NT$118,150')).toBeVisible();
     expect(previews.at(-1)).toMatchObject({ fee: 150 });
 
     await dlg.getByRole('radio', { name: '永豐' }).click();
@@ -233,7 +233,7 @@ test.describe('桌機', () => {
         { lotId: DESIGN_IDS.lot.tsmcNew, shares: 100 },
       ],
     });
-    await expect(page.getByText(/累計已領股利 1,200 元也跟著消失/).first()).toBeVisible();
+    await expect(page.getByText(/累計已領股利 NT\$1,200 也跟著消失/).first()).toBeVisible();
   });
 
   test('分頁切換保留各自的草稿；消費送出分類／對象／幣別，並刷新流水', async ({ page }) => {
@@ -516,7 +516,7 @@ test.describe('舊功能都還在（桌機）', () => {
       broker: '',
     });
     expect(writes[0]!.body).not.toHaveProperty('lotAllocations');
-    await expect(page.getByText(/有批次已全部賣出並移除。已將實收 235,000 撥入選定的現金帳戶/).first()).toBeVisible();
+    await expect(page.getByText(/有批次已全部賣出並移除。已將實收 NT\$235,000 撥入選定的現金帳戶/).first()).toBeVisible();
   });
 
   test('買進新代碼：名稱／市場、常用張數、手動券商都送出去', async ({ page }) => {
@@ -543,7 +543,7 @@ test.describe('舊功能都還在（桌機）', () => {
     await expect(manual).toBeFocused();
     await manual.fill('元大');
     await expect.poll(() => previews.at(-1)).toMatchObject({ side: 'buy', symbol: '6488', shares: 2000, price: 480 });
-    await expect(dlg.getByText('−961,368')).toBeVisible();
+    await expect(dlg.getByText('−NT$961,368')).toBeVisible();
     await dlg.getByRole('button', { name: '儲存' }).click();
     await expect(dlg).toHaveCount(0);
     expect(writes[0]!.body).toMatchObject({
@@ -657,7 +657,7 @@ test.describe('舊功能都還在（桌機）', () => {
     // 最長的狀態：賣出多批 ＋ 更多展開；再看新代碼與消費分頁
     await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
     await dlg.getByRole('option', { name: /2330/ }).click();
-    await expect(dlg.getByRole('combobox', { name: '股票' })).toHaveAccessibleDescription(/台積電.*現價 1,180/);
+    await expect(dlg.getByRole('combobox', { name: '股票' })).toHaveAccessibleDescription(/台積電.*現價 NT\$1,180/);
     await dlg.getByRole('button', { name: /更多/ }).click();
     const unnamed = /^\s*- (textbox|combobox|radio|radiogroup|button|tab|tablist|group|region|listbox|option)(?=\s*(:|\[|$))/m;
     expect(await dlg.ariaSnapshot()).not.toMatch(unnamed);

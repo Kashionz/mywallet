@@ -4,7 +4,7 @@ import { LEDGER_LABELS } from '../../hooks/ledgerStatus';
 import AnimatedNumber from '../../components/AnimatedNumber';
 import { EmptyRow } from '../../components/wb/Table';
 import WbHero from '../../components/wb/WbHero';
-import { ccyAmount, money, ratioPct } from '../../format';
+import { ccyAmount, twdMoney, ratioPct } from '../../format';
 import {
   dueKpi,
   dueView,
@@ -72,11 +72,11 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
       <WbHero
         eyebrow="資金 › 負債 · 總餘額"
         value={<AnimatedNumber value={snap.totals.liabilities} />}
-        valueTitle={`所有負債的未償餘額（外幣換成台幣）。負債不計入總資產；淨資產 = 總資產 − 負債 = ${money(snap.totals.netWorth)}`}
+        valueTitle={`所有負債的未償餘額（外幣換成台幣）。負債不計入總資產；淨資產 = 總資產 − 負債 = ${twdMoney(snap.totals.netWorth)}`}
         kpis={[
           {
             key: 'due',
-            value: money(kpi.amount),
+            value: twdMoney(kpi.amount),
             // 有東西要繳時用提醒色（負債不套漲跌色）
             tone: kpi.count > 0 ? 'warn' : undefined,
             caption: kpi.caption,
@@ -167,10 +167,9 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
                     <span
                       role="cell"
                       className="bal"
-                      title={l.currency !== 'TWD' ? `約台幣 ${money(l.twdValue)}` : undefined}
+                      title={l.currency !== 'TWD' ? `約台幣 ${twdMoney(l.twdValue)}` : undefined}
                     >
-                      {/* 原幣：外幣兩位小數（跟即將發生、手機卡片同一個寫法）；幣別在名稱格 */}
-                      {ccyAmount(l.balance, l.currency, { code: false })}
+                      {ccyAmount(l.balance, l.currency)}
                     </span>
                     <span role="cell" className="per">
                       {dueAmountLabel(l, now)}
@@ -201,7 +200,7 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
           <button type="button" className="ov-link lb-foot-link" onClick={() => goto({ group: 'funds', sub: 'repayments' })}>
             看還款紀錄 →
           </button>
-          <span className="v">{reps ? money(yearRepaid(reps, snap.fx.rates, now)) : '—'}</span>
+          <span className="v">{reps ? twdMoney(yearRepaid(reps, snap.fx.rates, now)) : '—'}</span>
         </div>
       </section>
     </div>

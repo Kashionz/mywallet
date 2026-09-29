@@ -179,12 +179,12 @@ export const FLOW_FILTERS = [
   { value: 'in', label: '收入' },
 ] as const satisfies readonly { value: FlowFilter; label: string }[];
 
-/** 帳戶幣別的金額：台幣整數，外幣兩位小數（`format.ccyAmount`，不寫幣別） */
-export const inCurrency = (row: CashRow, n: number): string => ccyAmount(n, row.currency, { code: false });
+/** 帳戶原幣金額：台幣整數，外幣兩位小數，皆標示幣別。 */
+export const inCurrency = (row: CashRow, n: number): string => ccyAmount(n, row.currency);
 
 /** 帶正負號（U+2212）的帳戶幣別金額 */
 export const signedIn = (row: CashRow, n: number): string =>
-  ccyAmount(n, row.currency, { signed: true, code: false });
+  ccyAmount(n, row.currency, { signed: true });
 
 /** 「台新銀行 · 活存 0021」 */
 export const accountTitle = (row: CashRow): string =>

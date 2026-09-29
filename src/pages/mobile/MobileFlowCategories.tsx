@@ -1,5 +1,5 @@
 import CategoryBars from '../../components/wb/CategoryBars';
-import { signed } from '../../format';
+import { twdSigned } from '../../format';
 import { monthLabel, monthOverMonth, type FlowRow } from '../../selectors/cashflow';
 import { shiftMonth } from '../../selectors/dates';
 import type { Ledgers, PageProps } from '../types';
@@ -42,7 +42,7 @@ export default function MobileFlowCategories({ canEdit, open, flow, ledgers }: P
       )}
       <div className="fl-m-cats-foot">
         <span className="k">相較 {monthLabel(prev)}</span>
-        <span className="v">{mom === null ? '—' : signed(mom)}</span>
+        <span className="v">{mom === null ? '—' : twdSigned(mom)}</span>
       </div>
     </section>
   );

@@ -1041,7 +1041,7 @@ test.describe('手機殼層', () => {
     await page.addInitScript(() => localStorage.setItem('mywallet.view', 'overview/structure'));
     await page.goto('/', { waitUntil: 'networkidle' });
     const bar = page.locator('.ov-abar', { hasText: '外幣帳戶' }).locator('.v > .s');
-    await expect(bar).toHaveText('約台幣 96,000');
+    await expect(bar).toHaveText('約台幣 NT$96,000');
     await expect(bar).toHaveCSS('font-variant-numeric', 'tabular-nums');
   });
 
@@ -1387,14 +1387,14 @@ test.describe('最終檢查：手機彈出', () => {
     const sell = dlg.locator('.sd-sell');
     await expect(sell).toContainText('手續費');
     await expect(sell).toContainText('證交稅');
-    await expect(sell).toContainText(`實收淨額${int(tsmc.netProceeds)}`);
+    await expect(sell).toContainText(`實收淨額NT$${int(tsmc.netProceeds)}`);
     await page.keyboard.press('Escape');
     await expect(dlg).toHaveCount(0);
 
     await menu(page, '全部賣出試算');
     const totals = page.getByRole('dialog', { name: '全部賣出試算' });
-    await expect(totals).toContainText(int(snap.totals.netProceeds));
-    await expect(totals).toContainText(int(snap.stocks.reduce((a, r) => a + r.sellFee, 0)));
+    await expect(totals).toContainText(`NT$${int(snap.totals.netProceeds)}`);
+    await expect(totals).toContainText(`NT$${int(snap.stocks.reduce((a, r) => a + r.sellFee, 0))}`);
   });
 
   test('記一筆 › 消費：支出流水讀取失敗 → 分類欄講錯誤、有重試；存不出去時講原因、什麼都不送', async ({ page }) => {

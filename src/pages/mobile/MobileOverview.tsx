@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import DayCandle from '../../components/wb/DayCandle';
-import { holdingCurrencyPrice, holdingTwdMoney, holdingTwdSigned, money, pct, qtyLabel, ratioPct, signed } from '../../format';
+import { holdingCurrencyPrice, holdingTwdMoney, holdingTwdSigned, twdMoney, pct, qtyLabel, ratioPct, twdSigned } from '../../format';
 import { monthFlow } from '../../selectors/cashflow';
 import { isoMonth } from '../../selectors/dates';
 import { rangeDef } from '../../selectors/history';
@@ -101,7 +101,7 @@ function Today(props: ScreenProps) {
         <div className="ov-mh-head" aria-hidden="true">
           <span>股票</span>
           <span>單日漲跌</span>
-          <span className="r">市值 · 未實現（TWD）</span>
+          <span className="r">市值 · 未實現</span>
         </div>
         {views.length === 0 && <div className="wb-empty">還沒有持股。</div>}
         {views.map((v) => {
@@ -125,8 +125,8 @@ function Today(props: ScreenProps) {
               </span>
               <DayCandle row={r} />
               <span className="amt num">
-                <span className="mv">{money(r.marketValue)}</span>
-                <span className={`pl ${trendOf(r.unrealized)}`}>{signed(r.unrealized)}</span>
+                <span className="mv">{twdMoney(r.marketValue)}</span>
+                <span className={`pl ${trendOf(r.unrealized)}`}>{twdSigned(r.unrealized)}</span>
               </span>
             </button>
           );
@@ -158,7 +158,7 @@ function Structure({ snap, goto, onCashId }: ScreenProps) {
             <div key={s.key} className="lr">
               <i className={`sw ${s.key}`} style={{ background: TARGET_COLORS[s.key] }} aria-hidden="true" />
               <span className="k">{s.label}</span>
-              <span className="v num">{money(s.value)}</span>
+              <span className="v num">{twdMoney(s.value)}</span>
             </div>
           ))}
           <div className="sep" />
@@ -166,12 +166,12 @@ function Structure({ snap, goto, onCashId }: ScreenProps) {
             <div className="lr">
               <i className="sw lia" aria-hidden="true" />
               <span className="k">負債</span>
-              <span className="v num">−{money(t.liabilities)}</span>
+              <span className="v num">−{twdMoney(t.liabilities)}</span>
             </div>
           )}
           <div className="lr net">
             <span className="k">淨資產</span>
-            <span className="v num">{money(t.netWorth)}</span>
+            <span className="v num">{twdMoney(t.netWorth)}</span>
           </div>
         </div>
       </section>
@@ -230,7 +230,7 @@ function Trend(props: ScreenProps) {
           <span className="k">
             {name}變化{basisNote}
           </span>
-          <span className={`v num${toneClass(trendOf(s?.delta))}`}>{s ? signed(s.delta) : '—'}</span>
+          <span className={`v num${toneClass(trendOf(s?.delta))}`}>{s ? twdSigned(s.delta) : '—'}</span>
         </div>
         <div className="ov-trow static">
           <span className="k">報酬率</span>
@@ -241,7 +241,7 @@ function Trend(props: ScreenProps) {
           <span className="k">
             投入成本<span className="s">以成交價計，不含現金與手續費</span>
           </span>
-          <span className="v num">{money(cost)}</span>
+          <span className="v num">{twdMoney(cost)}</span>
         </div>
       </section>
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import type { Lot, StockRow } from '../types';
-import { ccyAmount, holdingPrice, holdingQty, money, price } from '../format';
+import { ccyAmount, holdingPrice, holdingQty, money, twdMoney, twdPrice } from '../format';
 import { useBrokerOptions } from '../brokers';
 import Modal from './Modal';
 import IconButton from './IconButton';
@@ -339,7 +339,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
         ) : (
           <SummaryBlock
             label="平均成本"
-            value={price(avg)}
+            value={twdPrice(avg)}
             detail={
               <>
                 合計 <span className="num">{money(totalShares)}</span> 股（
@@ -349,7 +349,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
           >
             <div className="fm-summary-row">
               <span>總成本</span>
-              <span className="num fm-summary-num">{money(totalCost)}</span>
+              <span className="num fm-summary-num">{twdMoney(totalCost)}</span>
             </div>
           </SummaryBlock>
         )}

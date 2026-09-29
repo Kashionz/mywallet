@@ -5,7 +5,7 @@ import Badge from '../../components/wb/Badge';
 import MoreMenu from '../../components/wb/MoreMenu';
 import Segmented from '../../components/wb/Segmented';
 import WbHero from '../../components/wb/WbHero';
-import { isEtfSymbol, money, pct, pctParen, signed } from '../../format';
+import { isEtfSymbol, twdMoney, pct, pctParen, twdSigned } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import { useYearPicker } from '../../hooks/useYearPicker';
 import { mmdd } from '../../selectors/dates';
@@ -83,7 +83,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
         eyebrow={`投資 › 交易紀錄 · ${year === current ? '今年' : `${year} 年`}已實現損益`}
         value={
           // 沒有帶已實現數字的賣出：「—」，不是 0（0 會被讀成「賣了但打平」）
-          ready && sum.realized !== null ? <span className={trendOf(sum.realized)}>{signed(sum.realized)}</span> : '—'
+          ready && sum.realized !== null ? <span className={trendOf(sum.realized)}>{twdSigned(sum.realized)}</span> : '—'
         }
         valueTitle="已扣賣出手續費與交易稅，不含當初買進的手續費，也不含股利"
         kpis={[
@@ -101,9 +101,9 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
           },
           {
             key: 'fee',
-            value: ready ? money(sum.costs) : '—',
+            value: ready ? twdMoney(sum.costs) : '—',
             caption: '手續費＋交易稅',
-            title: ready ? `手續費 ${money(sum.fees)} ＋ 交易稅 ${money(sum.taxes)}` : undefined,
+            title: ready ? `手續費 ${twdMoney(sum.fees)} ＋ 交易稅 ${twdMoney(sum.taxes)}` : undefined,
           },
         ]}
         actions={
@@ -170,19 +170,19 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
                     </span>
                     <span role="cell" className="q">{t.shares.toLocaleString('zh-TW')}</span>
                     <span role="cell" className="p">{tradePrice(t.price, isEtfSymbol(t.symbol))}</span>
-                    <span role="cell" className="a">{signed(signedAmount(t))}</span>
-                    <span role="cell" className="f" title={t.tax > 0 ? `手續費 ${money(t.fee)} ＋ 交易稅 ${money(t.tax)}` : undefined}>
-                      {money(t.fee + t.tax)}
+                    <span role="cell" className="a">{twdSigned(signedAmount(t))}</span>
+                    <span role="cell" className="f" title={t.tax > 0 ? `手續費 ${twdMoney(t.fee)} ＋ 交易稅 ${twdMoney(t.tax)}` : undefined}>
+                      {twdMoney(t.fee + t.tax)}
                     </span>
                     <span role="cell" className="n" title={buy ? '實付' : '實收'}>
-                      {signed(buy ? -t.net : t.net)}
+                      {twdSigned(buy ? -t.net : t.net)}
                     </span>
                     <span role="cell" className={`r ${buy ? 'flat' : trendOf(t.realized)}`}>
                       {buy || t.realized === null ? (
                         '—'
                       ) : (
                         <>
-                          {signed(t.realized)} <span className="pp">{pctParen(realizedPctOf(t))}</span>
+                          {twdSigned(t.realized)} <span className="pp">{pctParen(realizedPctOf(t))}</span>
                         </>
                       )}
                     </span>
@@ -215,9 +215,9 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
           <span className="k">{ready ? `顯示 ${rows.length} / ${inYear.length} 筆` : '—'}</span>
           <span
             className="iv-foot-v"
-            title={ready ? `手續費 ${money(sum.fees)} ＋ 交易稅 ${money(sum.taxes)}` : undefined}
+            title={ready ? `手續費 ${twdMoney(sum.fees)} ＋ 交易稅 ${twdMoney(sum.taxes)}` : undefined}
           >
-            淨投入 <b>{ready ? money(sum.netInvested) : '—'}</b> · 費用 <b>{ready ? money(sum.costs) : '—'}</b>
+            淨投入 <b>{ready ? twdMoney(sum.netInvested) : '—'}</b> · 費用 <b>{ready ? twdMoney(sum.costs) : '—'}</b>
           </span>
         </div>
       </section>

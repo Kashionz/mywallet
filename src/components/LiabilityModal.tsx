@@ -5,7 +5,7 @@ import {
   formatCalcNumber,
   monthlyPaymentFromRate,
 } from '../loanMath';
-import { ccyAmount, formatFxRateToTwd, money } from '../format';
+import { ccyAmount, formatFxRateToTwd, twdMoney } from '../format';
 import Modal from './Modal';
 import { Disclosure, Field, FormSegmented, NumberInput, Select, TextInput } from './form';
 import { CURRENCIES } from './modals/constants';
@@ -306,7 +306,7 @@ export default function LiabilityModal({
               currency !== 'TWD' ? (
                 <>
                   匯率 <span className="num">{formatFxRateToTwd(currency, fxRate)}</span>，約合台幣{' '}
-                  <span className="num">{money(balanceValue * fxRate)}</span>
+                  <span className="num">{twdMoney(balanceValue * fxRate)}</span>
                 </>
               ) : undefined
             }

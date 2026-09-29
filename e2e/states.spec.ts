@@ -113,7 +113,7 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     await start(page, 'funds/accounts', DESKTOP, { overrides: { 'GET /api/trades': fail() } });
     await page.getByRole('button', { name: /永豐證券/ }).click();
     await expect(page.locator('.wb-hero .wb-kpi').filter({ hasText: '本月變動' })).toContainText('—');
-    await expect(page.locator('.wb-hero')).not.toContainText('+50,000');
+    await expect(page.locator('.wb-hero')).not.toContainText('+NT$50,000');
     await expect(page.locator('.af .wb-card-foot .v')).toHaveText('—');
   });
 
@@ -136,7 +136,7 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     await start(page, 'funds/accounts', MOBILE);
     await expect(page.locator('.mf .m-card-title')).toContainText('9 月 · 3 筆');
     await expect(page.locator('.mf .mf-row .d')).toHaveText(['09/10', '09/05', '09/03']);
-    await expect(page.locator('.m-acct').first().locator('.amt .c')).toHaveText('−56,500');
+    await expect(page.locator('.m-acct').first().locator('.amt .c')).toHaveText('−NT$56,500');
   });
 
   test('手機：很長的帳戶名稱一行截斷；「編輯帳戶」不會斷成兩行', async ({ page }) => {
@@ -297,7 +297,7 @@ test.describe('收支', () => {
     await start(page, 'flow/ledger', MOBILE);
     const eyebrow = page.locator('.m-hero .m-eyebrow');
     await expect(eyebrow).toHaveText('收支 · 2026 年 9 月');
-    await expect(page.locator('.m-hero .m-big')).toHaveText('+20,220');
+    await expect(page.locator('.m-hero .m-big')).toHaveText('+NT$20,220');
     await page.getByRole('button', { name: '上個月' }).click();
     await expect(eyebrow).toHaveText('收支 · 2026 年 8 月');
     const aug = await page.locator('.m-hero .m-big').innerText();
@@ -317,7 +317,7 @@ test.describe('收支', () => {
     await page.locator('.m-seg').getByRole('button', { name: '流水' }).click();
     await page.getByRole('button', { name: '下個月' }).click();
     await expect(eyebrow).toHaveText('收支 · 2026 年 9 月');
-    await expect(page.locator('.m-hero .m-big')).toHaveText('+20,220');
+    await expect(page.locator('.m-hero .m-big')).toHaveText('+NT$20,220');
   });
 
   test('手機「今天」的本月淨流入：之前翻到 8 月也回到本月', async ({ page }) => {
@@ -345,7 +345,7 @@ test.describe('收支', () => {
     await page.getByRole('button', { name: '立即更新' }).click();
     await expect(page.locator('.wb-main')).not.toContainText('暫時性錯誤');
     expect(calls).toBe(2);
-    await expect(page.locator('.wb-big')).toHaveText('+20,220');
+    await expect(page.locator('.wb-big')).toHaveText('+NT$20,220');
   });
 
   test('手機列高固定，不跟表格密度；桌機表格跟', async ({ page }) => {
@@ -376,8 +376,8 @@ test.describe('收支', () => {
 test.describe('投資', () => {
   test('交易紀錄：0050 的成交價跟持股表的現價一樣兩位小數（ETF）', async ({ page }) => {
     await start(page, 'invest/trades', DESKTOP);
-    await expect(page.locator('.iv-tt-row', { hasText: '0050' }).locator('.p')).toHaveText('188.00');
-    await expect(page.locator('.iv-tt-row', { hasText: '2603' }).locator('.p')).toHaveText('198.0');
+    await expect(page.locator('.iv-tt-row', { hasText: '0050' }).locator('.p')).toHaveText('NT$188.00');
+    await expect(page.locator('.iv-tt-row', { hasText: '2603' }).locator('.p')).toHaveText('NT$198.0');
   });
 
   test('側欄筆數跟頁面同一群：去年的紀錄不算今年；股息那本讀不到就不數', async ({ page }) => {
@@ -701,7 +701,7 @@ test.describe('snapshot 還沒回來：不是 0、不是「未安裝 SDK」、�
       overrides: { 'GET /api/snapshot': later(800, () => data.snapshot) },
       pending: true,
     });
-    await expect(page.locator('.ov-hero')).toContainText('1,856,643');
+    await expect(page.locator('.ov-hero')).toContainText('NT$1,856,643');
     expect(seen).toBe(false);
   });
 
@@ -734,7 +734,7 @@ test.describe('開機與後端掛掉', () => {
     up = true;
     // 開機時是短間隔重試（0.5／1／2／4 秒…），不是等一整個輪詢間隔（15 秒）
     await page.clock.runFor(4_000);
-    await expect(page.locator('.ov-hero')).toContainText('1,856,643');
+    await expect(page.locator('.ov-hero')).toContainText('NT$1,856,643');
     await expect(page.locator('.banner')).toHaveCount(0);
   });
 
@@ -778,12 +778,12 @@ test.describe('開機與後端掛掉', () => {
     await dlg.getByLabel('餘額').fill('300000');
     await dlg.getByRole('button', { name: '儲存' }).click();
     await expect(dlg).toHaveCount(0);
-    await expect(page.locator('.wb-hero .wb-big')).toContainText('300,000');
+    await expect(page.locator('.wb-hero .wb-big')).toContainText('NT$300,000');
     // 寫入前的那份現在才回來
     await fulfillJson(held!, data.snapshot);
     await page.waitForTimeout(600);
-    await expect(page.locator('.wb-hero .wb-big')).toContainText('300,000');
-    await expect(page.locator('.wb-hero .wb-big')).not.toContainText('268,400');
+    await expect(page.locator('.wb-hero .wb-big')).toContainText('NT$300,000');
+    await expect(page.locator('.wb-hero .wb-big')).not.toContainText('NT$268,400');
   });
 });
 

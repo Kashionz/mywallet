@@ -1,6 +1,6 @@
 import { lazy, Suspense, useRef } from 'react';
 import { api } from '../api';
-import { money } from '../format';
+import { twdMoney } from '../format';
 import type { Ledger } from '../hooks/useLedger';
 import type { Pending } from '../pages/types';
 import { isInvestSheet } from '../pages/invest/parts/sheetKinds';
@@ -344,7 +344,7 @@ export default function ModalHost({
                 (next.cash ?? []).find((c) => c.id === cashId)?.institution || '';
               const amt = claimReward.amount;
               rewards.setNotice(
-                inst ? `已領取 ${money(amt)} → ${inst}` : `已領取 ${money(amt)}`,
+                inst ? `已領取 ${twdMoney(amt)} → ${inst}` : `已領取 ${twdMoney(amt)}`,
               );
               dividends.setNotice('');
               await rewards.reload();

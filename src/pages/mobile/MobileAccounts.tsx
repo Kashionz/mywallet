@@ -1,7 +1,7 @@
 import IconButton from '../../components/IconButton';
 import LedgerNotices from '../../components/wb/LedgerNotices';
 import { useBrokerLabel } from '../../brokers';
-import { money, ratioPct } from '../../format';
+import { twdMoney, ratioPct } from '../../format';
 import { pendingText } from '../../hooks/ledgerStatus';
 import { useAccountFlow, type AccountLedgerProps } from '../../hooks/useAccountFlow';
 import {
@@ -14,7 +14,6 @@ import {
 } from '../../selectors/accounts';
 import { monthLabel } from '../../selectors/cashflow';
 import { mmdd } from '../../selectors/dates';
-import type { CashRow } from '../../types';
 import { deleteTransfer } from '../pageActions';
 import type { PageProps } from '../types';
 import { PlusGlyph } from '../../navIcons';
@@ -23,9 +22,6 @@ interface Props extends PageProps, AccountLedgerProps {
   cashId: string | null;
   onSelect: (cashId: string) => void;
 }
-
-/** 外幣帳戶一律把幣別寫出來，不然 1,000.00 會被當成台幣 */
-const withCode = (c: CashRow, text: string) => (c.currency === 'TWD' ? text : `${c.currency} ${text}`);
 
 /**
  * 手機 資金 › 帳戶：帳戶卡（點選切換）＋ 選中帳戶**本月**的現金異動（跟卡片右下的
@@ -86,7 +82,7 @@ export default function MobileAccounts(props: Props) {
               </span>
             </span>
             <span className="amt">
-              <span className="v">{withCode(c, inCurrency(c, c.amount))}</span>
+              <span className="v">{inCurrency(c, c.amount)}</span>
               <span className="c">{flow.ready ? signedIn(c, net) : '—'}</span>
             </span>
           </button>
@@ -146,7 +142,7 @@ export default function MobileAccounts(props: Props) {
           {selected.currency !== 'TWD' && (
             <div className="m-card-foot">
               <span className="hint">金額單位 {selected.currency}</span>
-              <span className="v">約台幣 {money(selected.twdValue)}</span>
+              <span className="v">約台幣 {twdMoney(selected.twdValue)}</span>
             </div>
           )}
         </section>

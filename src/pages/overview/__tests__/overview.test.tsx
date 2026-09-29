@@ -229,15 +229,15 @@ describe('TrendChart', () => {
     const { container } = render(<TrendChart variant="full" trend={trendState()} />);
     expect(container.querySelector('svg')).toHaveAttribute('viewBox', '0 0 760 300');
     expect(container.querySelectorAll('line.grid')).toHaveLength(4);
-    expect(container.querySelector('.ov-trend-delta')).toHaveTextContent('+144,643 +8.45%');
+    expect(container.querySelector('.ov-trend-delta')).toHaveTextContent('+NT$144,643 +8.45%');
     expect(container.querySelector('.ov-trend-delta')).toHaveClass('up');
     const legend = container.querySelector('.ov-legend')!;
     expect(legend).toHaveTextContent('淨資產');
     expect(legend).toHaveTextContent('成本基準');
     expect(legend).toHaveTextContent('最高');
     expect(legend).toHaveTextContent('最大回撤');
-    expect(legend).toHaveTextContent('淨值 1,856,643');
-    expect(legend).toHaveTextContent('成本基準 1,833,443');
+    expect(legend).toHaveTextContent('淨值 NT$1,856,643');
+    expect(legend).toHaveTextContent('成本基準 NT$1,833,443');
     expect(legend).not.toHaveTextContent('投入成本');
     // 設計稿的全高圖：線寬是 viewBox 單位、跟著圖拉高（卡片版是固定像素）
     expect(container.querySelector('path.main')).not.toHaveAttribute('vector-effect');
@@ -268,11 +268,11 @@ describe('TrendChart', () => {
     fireEvent.pointerMove(plot, { clientX: 1100, pointerType: 'mouse' });
     const tip = screen.getByRole('status');
     expect(tip).toHaveTextContent('2026-09-22');
-    expect(tip).toHaveTextContent('淨資產1,856,643');
+    expect(tip).toHaveTextContent('淨資產NT$1,856,643');
     // 虛線跟淨資產比：成本基準 1,872,400 − 負債 38,957；兩線落差 = 未實現
-    expect(tip).toHaveTextContent('成本基準1,833,443');
-    expect(tip).toHaveTextContent('未實現+23,200');
-    expect(tip).toHaveTextContent('負債38,957');
+    expect(tip).toHaveTextContent('成本基準NT$1,833,443');
+    expect(tip).toHaveTextContent('未實現+NT$23,200');
+    expect(tip).toHaveTextContent('負債NT$38,957');
     expect(tip).toHaveClass('flip');
     expect(container.querySelector('line.cross')).not.toBeNull();
     expect(container.querySelector('.ov-dot')).not.toBeNull();
@@ -335,18 +335,18 @@ describe('總覽（桌機）', () => {
     const { container } = render(<OverviewScreen {...screenProps()} />);
     const hero = container.querySelector('.ov-hero') as HTMLElement;
     expect(within(hero).getByText('淨資產 · TWD')).toBeInTheDocument();
-    expect(hero.querySelector('.ov-big')).toHaveTextContent('1,856,643');
-    expect(hero.querySelector('[data-kpi="day"]')).toHaveTextContent('+5,580今日 +0.40%');
-    expect(hero.querySelector('[data-kpi="range"]')).toHaveTextContent('+144,64390 天 +8.45%');
+    expect(hero.querySelector('.ov-big')).toHaveTextContent('NT$1,856,643');
+    expect(hero.querySelector('[data-kpi="day"]')).toHaveTextContent('+NT$5,580今日 +0.40%');
+    expect(hero.querySelector('[data-kpi="range"]')).toHaveTextContent('+NT$144,64390 天 +8.45%');
     expect(within(hero).getByRole('img', { name: '資產結構：台股 73.6%、現金 26.4%' })).toBeInTheDocument();
     expect(hero.querySelector('.ov-hero-nums')).toHaveTextContent(
-      '台股73.6%1,395,600現金26.4%500,000負債 −38,957總資產 1,895,600',
+      '台股73.6%NT$1,395,600現金26.4%NT$500,000負債 −NT$38,957總資產 NT$1,895,600',
     );
     expect([...hero.querySelectorAll('.ov-kpi')].map((k) => k.textContent)).toEqual([
-      '未實現損益+23,200',
-      '含息報酬+28,200',
-      '投入成本1,372,400',
-      '本月淨流入+20,220',
+      '未實現損益+NT$23,200',
+      '含息報酬+NT$28,200',
+      '投入成本NT$1,372,400',
+      '本月淨流入+NT$20,220',
       '目標偏離+3.6pp',
     ]);
     expect(hero.querySelector('[data-kpi="drift"] dd')).toHaveClass('warn');
@@ -364,7 +364,7 @@ describe('總覽（桌機）', () => {
     const { container } = render(<OverviewScreen {...screenProps()} />);
     fireEvent.click(screen.getByRole('button', { name: '1Y' }));
     await waitFor(() =>
-      expect(container.querySelector('[data-kpi="range"]')).toHaveTextContent('+296,6431 年 +19.02%'),
+      expect(container.querySelector('[data-kpi="range"]')).toHaveTextContent('+NT$296,6431 年 +19.02%'),
     );
   });
 
@@ -432,16 +432,16 @@ describe('總覽（桌機）', () => {
     const { container } = render(<OverviewScreen {...screenProps({ sub: 'cashflow' })} />);
     const flow = screen.getByRole('region', { name: '本月現金流' });
     expect([...flow.querySelectorAll('.ov-fbar')].map((b) => b.textContent)).toEqual([
-      '收入68,000',
-      '支出41,280',
-      '還款6,500',
+      '收入NT$68,000',
+      '支出NT$41,280',
+      '還款NT$6,500',
     ]);
     expect((flow.querySelector('.ov-fbar.expense .fill') as HTMLElement).style.width).toBe('60.7%');
-    expect(flow).toHaveTextContent('淨流入+20,220');
+    expect(flow).toHaveTextContent('淨流入+NT$20,220');
     const cats = screen.getByRole('region', { name: '分類佔比' });
     expect(cats).toHaveTextContent('分類佔比 · 9 月');
-    expect(cats).toHaveTextContent('居住18,000 43.6%');
-    expect(cats.querySelector('.ov-flow-foot')).toHaveTextContent('相較 8 月−3,140');
+    expect(cats).toHaveTextContent('居住NT$18,000 43.6%');
+    expect(cats.querySelector('.ov-flow-foot')).toHaveTextContent('相較 8 月−NT$3,140');
     expect(container.querySelector('.ov-flow-foot .v.down')).toBeNull();
   });
 
@@ -525,9 +525,9 @@ describe('總覽（手機）', () => {
     const today = screen.getByRole('region', { name: '今天' });
     const rows = within(today).getAllByRole('button');
     expect(rows.map((r) => r.textContent)).toEqual([
-      '待繳 · 信用卡 10/0528,457',
-      '待領股息 · 2 筆7,500',
-      '本月淨流入+20,220',
+      '待繳 · 信用卡 10/05NT$28,457',
+      '待領股息 · 2 筆NT$7,500',
+      '本月淨流入+NT$20,220',
       '目標偏離+3.6pp',
     ]);
     fireEvent.click(rows[0]!);
@@ -558,7 +558,7 @@ describe('總覽（手機）', () => {
     expect(card).toHaveTextContent('持股 · 前 4 檔');
     const rows = card.querySelectorAll('.ov-mh-row');
     expect(rows).toHaveLength(4);
-    expect(rows[0]).toHaveTextContent('2330 台積電31.1% · 500 股均價 NT$1,080+0.68%590,000+50,000');
+    expect(rows[0]).toHaveTextContent('2330 台積電31.1% · 500 股均價 NT$1,080+0.68%NT$590,000+NT$50,000');
     expect(rows[0]!.querySelector('.day-candle svg rect')).not.toBeNull();
     expect(rows[0]).toHaveTextContent('均價');
     fireEvent.click(rows[1]!);
@@ -572,13 +572,13 @@ describe('總覽（手機）', () => {
     const { container } = render(<OverviewScreen {...props} />);
     expect(container.querySelector('.ov-struct.sm')).toHaveTextContent('台股 73.6%現金');
     expect([...container.querySelectorAll('.ov-lrows .lr')].map((r) => r.textContent)).toEqual([
-      '台股1,395,600',
-      '現金500,000',
-      '負債−38,957',
-      '淨資產1,856,643',
+      '台股NT$1,395,600',
+      '現金NT$500,000',
+      '負債−NT$38,957',
+      '淨資產NT$1,856,643',
     ]);
     const accts = within(screen.getByRole('region', { name: '帳戶分佈' })).getAllByRole('button');
-    expect(accts.map((a) => a.textContent)).toEqual(['台新銀行268,400', '國泰世華142,000', '永豐證券58,600', '現金31,000']);
+    expect(accts.map((a) => a.textContent)).toEqual(['台新銀行NT$268,400', '國泰世華NT$142,000', '永豐證券NT$58,600', '現金NT$31,000']);
     fireEvent.click(accts[1]!);
     expect(props.onCashId).toHaveBeenCalledWith(DESIGN_IDS.cash.cathay);
     expect(props.goto).toHaveBeenCalledWith({ group: 'funds', sub: 'accounts' });
@@ -588,13 +588,13 @@ describe('總覽（手機）', () => {
     render(<OverviewScreen {...screenProps({ sub: 'trend', isMobile: true })} />);
     const sum = screen.getByRole('region', { name: '區間摘要' });
     expect([...sum.querySelectorAll('.ov-trow')].map((r) => r.textContent)).toEqual([
-      '90 天變化+144,643',
+      '90 天變化+NT$144,643',
       '報酬率+8.45%',
       // 「怎麼算的」以前掛在 title 上，手機沒有 hover 所以改成畫出來的一行小字
-      '投入成本以成交價計，不含現金與手續費1,372,400',
+      '投入成本以成交價計，不含現金與手續費NT$1,372,400',
     ]);
     fireEvent.click(screen.getByRole('button', { name: '30D' }));
-    await waitFor(() => expect(sum.querySelector('.ov-trow')).toHaveTextContent('30 天變化+44,643'));
+    await waitFor(() => expect(sum.querySelector('.ov-trow')).toHaveTextContent('30 天變化+NT$44,643'));
   });
 });
 
@@ -676,7 +676,7 @@ describe('HoldingsTable variant', () => {
     expect(sell.querySelector('[role="cell"]')).toHaveAttribute('aria-colspan', '10');
     // 手續費、證交稅是後端逐檔算好的加總
     const fee = one.stocks.reduce((a, r) => a + r.sellFee, 0);
-    expect(sell).toHaveTextContent(`手續費 −${Math.round(fee).toLocaleString('zh-TW')}`);
+    expect(sell).toHaveTextContent(`手續費 −NT$${Math.round(fee).toLocaleString('zh-TW')}`);
   });
 
   it('點持股列或按 Enter 交由彈窗開啟，不在表格內展開', () => {

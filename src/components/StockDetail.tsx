@@ -1,5 +1,5 @@
 import type { StockRow } from '../types';
-import { ccyAmount, holdingCurrencyPrice, holdingTwdMoney, holdingTwdSigned, lotQty, money, pctParen, ratioPct } from '../format';
+import { ccyAmount, holdingCurrencyPrice, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pctParen, ratioPct } from '../format';
 import { trendOf } from '../selectors/holdings';
 
 /** 報價時間戳。券商回的格式不一，能當日期解析就格式化，不行就原樣顯示。 */
@@ -47,15 +47,15 @@ export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; cl
       </div>
       <div>
         <dt>手續費</dt>
-        <dd className="num">−{money(r.sellFee)}</dd>
+        <dd className="num">−{twdMoney(r.sellFee)}</dd>
       </div>
       <div>
         <dt>證交稅{r.isEtf && ' · ETF 0.1%'}</dt>
-        <dd className="num">−{money(r.sellTax)}</dd>
+        <dd className="num">−{twdMoney(r.sellTax)}</dd>
       </div>
       <div className="strong">
         <dt>實收淨額</dt>
-        <dd className="num">{money(r.netProceeds)}</dd>
+        <dd className="num">{twdMoney(r.netProceeds)}</dd>
       </div>
       <div>
         <dt>實收損益</dt>

@@ -56,26 +56,26 @@ describe('收支 › 固定收支（桌機）', () => {
   it('hero：每月固定淨額 +49,610，固定收入 68,000、固定支出 18,390（不含學貸月付）', () => {
     setup();
     expect(screen.getByText('收支 › 固定收支 · 每月淨額')).toBeInTheDocument();
-    expect(document.querySelector('.wb-big')).toHaveTextContent('+49,610');
+    expect(document.querySelector('.wb-big')).toHaveTextContent('+NT$49,610');
     const kpis = [...document.querySelectorAll('.wb-kpi')].map((k) => k.textContent);
-    expect(kpis).toEqual(['68,000固定收入', '18,390固定支出']);
+    expect(kpis).toEqual(['NT$68,000固定收入', 'NT$18,390固定支出']);
   });
 
   it('表格：名稱／類型／金額／週期／下次／狀態，順序與設計稿一致', () => {
     setup();
     expect(ruleRows().map((r) => [...r.children].map((c) => c.textContent))).toEqual([
-      ['薪資', '收入', '+68,000', '每月 5 日', '10/05', '啟用'],
-      ['房租', '支出', '−18,000', '每月 1 日', '10/01', '啟用'],
-      ['學貸', '還款', '−1,500', '每月 10 日', '10/10', '啟用'],
-      ['Netflix', '支出', '−390', '每月 20 日', '10/20', '啟用'],
-      ['健身房', '支出', '−899', '每月 15 日', '—', '停用'],
+      ['薪資', '收入', '+NT$68,000', '每月 5 日', '10/05', '啟用'],
+      ['房租', '支出', '−NT$18,000', '每月 1 日', '10/01', '啟用'],
+      ['學貸', '還款', '−NT$1,500', '每月 10 日', '10/10', '啟用'],
+      ['Netflix', '支出', '−NT$390', '每月 20 日', '10/20', '啟用'],
+      ['健身房', '支出', '−NT$899', '每月 15 日', '—', '停用'],
     ]);
     expect(rowOf('健身房')).toHaveClass('off');
     expect(within(rowOf('學貸')).getByText('還款')).toHaveClass('wb-badge', 'warn');
     expect(within(rowOf('薪資')).getByText('收入')).toHaveClass('accent2');
     const foot = document.querySelector('.fl-fixed .wb-card-foot')!;
     expect(foot).toHaveTextContent('啟用中 4 條 · 停用 1 條');
-    expect(foot).toHaveTextContent('+49,610 / 月');
+    expect(foot).toHaveTextContent('+NT$49,610 / 月');
   });
 
   it('開關 on → off：先確認，說清楚停用後不能再開；確定才打停用端點', async () => {
@@ -138,7 +138,7 @@ describe('收支 › 固定收支（桌機）', () => {
     const [rent, salary] = within(strip).getAllByRole('row');
     expect(rent).toHaveTextContent('房租');
     expect(rent).toHaveTextContent('逾期');
-    expect(salary).toHaveTextContent('+68,000');
+    expect(salary).toHaveTextContent('+NT$68,000');
 
     await user.click(within(salary!).getByRole('button', { name: '確認收到' }));
     expect(props.open).toHaveBeenCalledWith({

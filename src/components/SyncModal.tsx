@@ -9,7 +9,7 @@ import type {
   SyncPlan,
   SyncResult,
 } from '../types';
-import { money, price, sheetLabel } from '../format';
+import { ccyAmount, twdMoney, twdPrice, sheetLabel } from '../format';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
@@ -175,7 +175,7 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
         ...removalRows.map((r) => {
           const base = `${r.name}（${r.symbol}）${sheetLabel(r.local?.shares ?? 0)}`;
           if (!r.removesStock) return `${base} —— 只刪這家的批次，別家保留`;
-          const div = r.stockDividends ? `，累計股利 ${money(r.stockDividends)} 也會消失` : '';
+          const div = r.stockDividends ? `，累計股利 ${twdMoney(r.stockDividends)} 也會消失` : '';
           return `${base} —— 整檔移除${div}`;
         }),
         '',
@@ -277,7 +277,7 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
               <div>
                 <dt>該券商交割帳戶餘額</dt>
                 <dd>
-                  <span className="num">{money(plan.balance.amount)}</span> {plan.balance.currency}
+                  <span className="num">{ccyAmount(plan.balance.amount, plan.balance.currency)}</span>
                 </dd>
               </div>
             </dl>
@@ -362,18 +362,18 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
                             </span>
                             {(it.local || it.broker) && (
                               <div className="mf-table-sub">
-                                {it.local ? price(it.local.avgCost) : '—'}
+                                {it.local ? twdPrice(it.local.avgCost) : '—'}
                                 <span className="mf-cmp-to" aria-hidden="true">
                                   {' → '}
                                 </span>
-                                {it.broker ? price(it.broker.avgCost) : '—'}
+                                {it.broker ? twdPrice(it.broker.avgCost) : '—'}
                               </div>
                             )}
                           </>
                         ) : it.local ? (
                           <>
                             {sheetLabel(it.local.shares)}
-                            <div className="mf-table-sub">{price(it.local.avgCost)}</div>
+                            <div className="mf-table-sub">{twdPrice(it.local.avgCost)}</div>
                           </>
                         ) : (
                           '—'
@@ -384,7 +384,7 @@ export default function SyncModal({ connection, remote = false, onClose, onAppli
                           {it.broker ? (
                             <>
                               {sheetLabel(it.broker.shares)}
-                              <div className="mf-table-sub">{price(it.broker.avgCost)}</div>
+                              <div className="mf-table-sub">{twdPrice(it.broker.avgCost)}</div>
                             </>
                           ) : (
                             '—'

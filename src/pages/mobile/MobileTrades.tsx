@@ -3,7 +3,7 @@ import LedgerNotices from '../../components/wb/LedgerNotices';
 import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 import Badge from '../../components/wb/Badge';
 import Segmented from '../../components/wb/Segmented';
-import { isEtfSymbol, money, signed } from '../../format';
+import { isEtfSymbol, twdMoney, twdSigned } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import { useYearPicker } from '../../hooks/useYearPicker';
 import { mmdd } from '../../selectors/dates';
@@ -80,7 +80,7 @@ export default function MobileTrades({ open, trades }: Props) {
                   {t.shares.toLocaleString('zh-TW')} 股 @ {tradePrice(t.price, isEtfSymbol(t.symbol))}
                 </span>
               </span>
-              <span className="a">{signed(signedAmount(t))}</span>
+              <span className="a">{twdSigned(signedAmount(t))}</span>
             </button>
           );
         })}
@@ -90,10 +90,10 @@ export default function MobileTrades({ open, trades }: Props) {
         <span className="k">{ready ? `顯示 ${rows.length} / ${inYear.length} 筆` : '—'}</span>
         {/* 手續費／交易稅的拆帳在桌機掛 title，手機沒有 hover —— 畫在數字底下 */}
         <span className="v">
-          費用 {ready ? money(sum.costs) : '—'}
+          費用 {ready ? twdMoney(sum.costs) : '—'}
           {ready && (sum.fees > 0 || sum.taxes > 0) && (
             <span className="s">
-              手續費 {money(sum.fees)} ＋ 稅 {money(sum.taxes)}
+              手續費 {twdMoney(sum.fees)} ＋ 稅 {twdMoney(sum.taxes)}
             </span>
           )}
         </span>

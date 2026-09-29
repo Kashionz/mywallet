@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import LedgerNotices from '../../components/wb/LedgerNotices';
 import { LEDGER_LABELS } from '../../hooks/ledgerStatus';
-import { ccyAmount, money } from '../../format';
+import { ccyAmount, twdMoney } from '../../format';
 import {
   dueView,
   liabilityProgress,
@@ -77,7 +77,7 @@ export default function MobileLiabilities(props: LiabilityScreenProps) {
                 <KindBadge kind={l.kind} />
                 {l.currency !== 'TWD' && <span className="ccy">{l.currency}</span>}
                 {/* 帶號的原幣金額：繳清（0）不會變成「−0」，外幣留兩位小數；中性色，不套漲跌 */}
-                <span className="bal">{ccyAmount(-l.balance, l.currency, { signed: true, code: false })}</span>
+                <span className="bal">{ccyAmount(-l.balance, l.currency, { signed: true })}</span>
               </span>
               <ProgressBar ratio={prog.ratio} label={`${l.institution} 進度：${prog.label}`} />
               <span className="r3">
@@ -152,7 +152,7 @@ export default function MobileLiabilities(props: LiabilityScreenProps) {
         })}
         <div className="lb-mfoot">
           <span className="k">今年已還</span>
-          <span className="v">{reps ? money(yearRepaid(reps, snap.fx.rates, now)) : '—'}</span>
+          <span className="v">{reps ? twdMoney(yearRepaid(reps, snap.fx.rates, now)) : '—'}</span>
         </div>
       </section>
     </div>

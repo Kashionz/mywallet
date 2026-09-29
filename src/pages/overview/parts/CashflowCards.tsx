@@ -1,5 +1,5 @@
 import CategoryBars from '../../../components/wb/CategoryBars';
-import { money, signed } from '../../../format';
+import { twdMoney, twdSigned } from '../../../format';
 import { pendingText } from '../../../hooks/ledgerStatus';
 import type { Ledger } from '../../../hooks/useLedger';
 import { categoryColor, categoryShares, monthFlow, monthOverMonth, type FlowRow } from '../../../selectors/cashflow';
@@ -53,14 +53,14 @@ export default function CashflowCards({ flow, books, now }: Props) {
               <span className="track">
                 <span className="fill" style={{ width: `${(b.ratio * 100).toFixed(1)}%` }} />
               </span>
-              <span className="v num">{m ? money(b.amount) : '—'}</span>
+              <span className="v num">{m ? twdMoney(b.amount) : '—'}</span>
             </div>
           ))}
         </div>
         <div className="ov-flow-foot big">
           <span className="k">淨流入</span>
           <span className="v num" title={m ? `${m.count} 筆收支（含略過 ${m.skipped} 期）` : undefined}>
-            {m ? signed(m.net) : '—'}
+            {m ? twdSigned(m.net) : '—'}
           </span>
         </div>
       </section>
@@ -84,7 +84,7 @@ export default function CashflowCards({ flow, books, now }: Props) {
             className="v num"
             title={mom === null ? '上個月還沒有任何紀錄' : '本月支出 − 上月支出（含固定支出，不含還款）'}
           >
-            {mom === null ? '—' : signed(mom)}
+            {mom === null ? '—' : twdSigned(mom)}
           </span>
         </div>
       </section>

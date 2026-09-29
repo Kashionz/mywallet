@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { animate, useMotionValue, useMotionValueEvent, useReducedMotion } from 'motion/react';
-import { money, signed } from '../format';
+import { twdMoney, twdSigned } from '../format';
 import { springCount } from '../motion';
 
 interface Props {
@@ -38,6 +38,6 @@ export default function AnimatedNumber({ value, signed: asSigned = false, classN
     return () => controls.stop();
   }, [value, mv, reduce]);
 
-  const text = asSigned ? signed(display) : money(display);
+  const text = asSigned ? twdSigned(display) : twdMoney(display);
   return <span className={className}>{text}</span>;
 }

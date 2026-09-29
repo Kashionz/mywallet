@@ -383,7 +383,7 @@ for (const size of ['desktop', 'mobile'] as const) {
       await dlg.getByLabel(/轉入金額/).fill('20000');
       await dlg.getByLabel('備註').fill('補交割款');
       await expect(dlg.locator('.fm-summary')).toContainText('轉出後餘額');
-      await expect(dlg.locator('.fm-summary')).toContainText('248,400');
+      await expect(dlg.locator('.fm-summary')).toContainText('248,400 TWD');
       await expectNamedControls(dlg);
       await shoot(page, `${size}-fx`);
       await dlg.getByRole('button', { name: '記錄' }).click();
@@ -478,7 +478,7 @@ for (const size of ['desktop', 'mobile'] as const) {
       await expect(chip(dlg, '扣款帳戶', '台新銀行')).toHaveAttribute('aria-checked', 'true');
       await expect(dlg.getByLabel(/實付金額/)).toHaveValue('28,457');
       await chip(dlg, '扣款帳戶', '國泰世華').click();
-      await expect(dlg.locator('.fm-summary')).toContainText('113,543');
+      await expect(dlg.locator('.fm-summary')).toContainText('113,543 TWD');
       await dlg.getByRole('button', { name: /更多/ }).click();
       await dlg.getByLabel('備註').fill('九月卡費');
       await expectNamedControls(dlg);
@@ -503,7 +503,7 @@ for (const size of ['desktop', 'mobile'] as const) {
       await expectShell(page, dlg, size, 440);
       await dlg.getByLabel('股票').selectOption(DESIGN_IDS.stock['2412']);
       await dlg.getByLabel('金額（TWD）').fill('4000');
-      await expect(dlg.locator('.fm-summary')).toContainText('4,000');
+      await expect(dlg.locator('.fm-summary')).toContainText('NT$4,000');
       await expectNamedControls(dlg);
       await shoot(page, `${size}-dividend-reward`);
       await dlg.getByRole('button', { name: '加入待領' }).click();
@@ -531,7 +531,7 @@ for (const size of ['desktop', 'mobile'] as const) {
       await expect(chip(dlg, '入帳現金帳戶', '台新銀行')).toHaveAttribute('aria-checked', 'true');
       await chip(dlg, '入帳現金帳戶', '國泰世華').click();
       await expect(dlg.locator('.fm-summary')).toContainText(
-        `142,000 → ${(142_000 + reward.amount).toLocaleString('en-US')}`,
+        `NT$142,000 → NT$${(142_000 + reward.amount).toLocaleString('en-US')}`,
       );
       await expectNamedControls(dlg);
       await shoot(page, `${size}-dividend-claim`);

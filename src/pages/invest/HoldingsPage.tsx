@@ -2,7 +2,7 @@ import { useState } from 'react';
 import HoldingsTable from '../../components/HoldingsTable';
 import MoreMenu, { type MoreItem } from '../../components/wb/MoreMenu';
 import WbHero from '../../components/wb/WbHero';
-import { pct, signed } from '../../format';
+import { pct, twdSigned } from '../../format';
 import { dayPlKnown, holdingViews, sortHoldings, trendOf, type HoldSort, type HoldSortKey } from '../../selectors/holdings';
 import { holdingsMenu, syncState } from '../pageActions';
 import type { PageProps } from '../types';
@@ -77,7 +77,7 @@ export default function HoldingsPage({
         kpis={[
           {
             key: 'pl',
-            value: signed(t.unrealized),
+            value: twdSigned(t.unrealized),
             caption: (
               <>
                 未實現 <span className="num">{pct(t.unrealizedPct)}</span>
@@ -88,7 +88,7 @@ export default function HoldingsPage({
           dayKnown
             ? {
                 key: 'day',
-                value: signed(t.dayPl),
+                value: twdSigned(t.dayPl),
                 caption: (
                   <>
                     今日 <span className="num">{pct(t.dayPlPct)}</span>

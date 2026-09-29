@@ -3,7 +3,7 @@ import AnimatedNumber from '../../components/AnimatedNumber';
 import IconButton from '../../components/IconButton';
 import Badge from '../../components/wb/Badge';
 import WbHero from '../../components/wb/WbHero';
-import { money } from '../../format';
+import { twdMoney } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 import LedgerNotices from '../../components/wb/LedgerNotices';
@@ -62,12 +62,12 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
         value={view.total === null ? '—' : <AnimatedNumber key={year} value={view.total} />}
         valueTitle={isCurrent ? '今年已入帳 ＋ 目前待領' : `${year} 年入帳合計`}
         kpis={[
-          { key: 'received', value: money(view.received), caption: '已領' },
+          { key: 'received', value: twdMoney(view.received), caption: '已領' },
           ...(isCurrent
             ? [
                 {
                   key: 'pending',
-                  value: view.pending === null ? '—' : money(view.pending),
+                  value: view.pending === null ? '—' : twdMoney(view.pending),
                   // 待領不是漲跌，用提醒色
                   tone: view.pending === null ? undefined : ('warn' as const),
                   caption: (
@@ -145,7 +145,7 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
                     <span role="cell" className="k">{d.kind}</span>
                     <span role="cell" className="q">{perShareText(d.perShare)}</span>
                     <span role="cell" className="q">{d.shares === null ? '—' : d.shares.toLocaleString('zh-TW')}</span>
-                    <span role="cell" className="a">{money(d.amount)}</span>
+                    <span role="cell" className="a">{twdMoney(d.amount)}</span>
                     <span role="cell" className="st">
                       <Badge tone={pending ? 'warn' : 'neutral'}>{pending ? '待領' : '已領'}</Badge>
                       {/* 去年的待領在 1 月還掛著：寫出年份，不然 09/25 看起來像今年 */}
@@ -199,12 +199,12 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
           className="wb-card-foot"
           title={
             dividends.data
-              ? `全部年度累計已領 ${dividends.data.summary.count} 筆 · ${money(dividends.data.summary.totalAmount)}`
+              ? `全部年度累計已領 ${dividends.data.summary.count} 筆 · ${twdMoney(dividends.data.summary.totalAmount)}`
               : undefined
           }
         >
           <span className="k">{year} 合計</span>
-          <span className="v">{money(view.total)}</span>
+          <span className="v">{twdMoney(view.total)}</span>
         </div>
       </section>
     </div>

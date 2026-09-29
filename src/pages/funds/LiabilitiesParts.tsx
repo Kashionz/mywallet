@@ -1,6 +1,6 @@
 import { api } from '../../api';
 import type { MoreItem } from '../../components/wb/MoreMenu';
-import { ccyAmount, money, timeAgo } from '../../format';
+import { ccyAmount, twdMoney, timeAgo } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import {
   KIND_LABEL,
@@ -196,7 +196,7 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
         ]),
     { k: '繳款日', v: l.dueDay > 0 ? `每月 ${l.dueDay} 日` : '不追蹤', num: l.dueDay > 0 },
     { k: '扣款帳戶', v: l.cashId ? (cash?.institution ?? l.cashId) : '每次自己選' },
-    ...(foreign ? [{ k: '台幣約', v: money(l.twdValue), num: true }] : []),
+    ...(foreign ? [{ k: '台幣約', v: twdMoney(l.twdValue), num: true }] : []),
     // 信用卡的應繳在表格「應繳」欄；明細只留下期未入帳
     ...(l.kind === 'card' ? [] : [{ k: '下期', v: nextDueText(l, now), num: true, wide: true }]),
     { k: '備註', v: l.note || '—', wide: true },

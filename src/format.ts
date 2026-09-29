@@ -29,6 +29,15 @@ export const price = (n: number | null | undefined): string => {
   return n.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
+export const twdPrice = (n: number | null | undefined): string => {
+  const value = price(n);
+  return value === '—' ? value : `NT$${value}`;
+};
+
+/** 每股現金股利，以台幣計價並保留公告中的小數位。 */
+export const twdPerShare = (n: number | null | undefined): string =>
+  missing(n) ? '—' : `NT$${n.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+
 /**
  * 股價：小數位數跟著台股跳動單位走，而不是一律兩位 ——
  * 股票 ≥500 整數（1,180）、50–500 一位（205.0、68.5）、<50 兩位（32.15）；
@@ -41,13 +50,23 @@ export const stockPrice = (n: number | null | undefined, isEtf = false): string 
   return n.toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 };
 
+/** 台股成交價保留實際輸入精度，至少符合股價跳動單位，最多四位小數。 */
+export const twdTradePrice = (n: number | null | undefined, isEtf = false): string => {
+  if (missing(n)) return '—';
+  const tick = isEtf ? 2 : n >= 500 ? 0 : n >= 50 ? 1 : 2;
+  const exact = Number(n.toFixed(4));
+  const frac = String(exact).split('.')[1] ?? '';
+  const digits = Math.max(tick, frac.length);
+  return `NT$${n.toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+};
+
 /**
- * 原幣金額，全 App 同一個規則：台幣整數（`18,000`）；外幣兩位小數，前面加幣別
+ * 原幣金額，全 App 同一個規則：台幣整數（`NT$18,000`）；外幣兩位小數，前面加幣別
  * （`USD 12.50`）—— 不寫幣別的話 12.50 會被當成台幣，四捨五入成整數又會讓同一筆
  * 美元還款在流水寫 `USD −12.50`、在負債頁寫 `USD −13`。
  *
  * - `signed`：帶正負號（U+2212；外幣絕對值 < 0.005 視為 0，不帶號）。
- * - `code: false`：不寫幣別（畫面上已經講了是哪個幣別，例如帳戶頁）。
+ * - `code: false`：不寫幣別（純數字輸入或旁邊已標明幣別時使用）。
  */
 export function ccyAmount(
   n: number | null | undefined,
@@ -56,7 +75,7 @@ export function ccyAmount(
 ): string {
   if (missing(n)) return '—';
   const ccy = (currency || 'TWD').toUpperCase();
-  if (ccy === 'TWD') return withSign ? signed(n) : money(n);
+  if (ccy === 'TWD') return code ? (withSign ? twdSigned(n) : twdMoney(n)) : (withSign ? signed(n) : money(n));
   const zero = Math.abs(n) < 0.005;
   const body = withSign ? `${zero ? '' : n > 0 ? '+' : '−'}${money2(zero ? 0 : Math.abs(n))}` : money2(n);
   return code ? `${ccy} ${body}` : body;
@@ -90,6 +109,19 @@ export const signed = (n: number | null | undefined): string => {
   const r = Math.round(Math.abs(n));
   if (r === 0) return '0';
   return `${n > 0 ? '+' : '−'}${twd.format(r)}`;
+};
+
+/** 已換算為台幣的畫面金額；純數字輸入與股數仍使用 money / signed。 */
+export const twdMoney = (n: number | null | undefined): string => {
+  const value = money(n);
+  if (value === '—') return value;
+  return value.startsWith('−') ? `−NT$${value.slice(1)}` : `NT$${value}`;
+};
+
+export const twdSigned = (n: number | null | undefined): string => {
+  const value = signed(n);
+  if (value === '—') return value;
+  return /^[+−]/.test(value) ? `${value[0]}NT$${value.slice(1)}` : `NT$${value}`;
 };
 
 /** 百分比（已經 ×100 的值）→「+0.40%」。四捨五入後是 0 的不帶號 */
@@ -162,14 +194,11 @@ export const holdingCurrencyPrice = (n: number | null | undefined, r: Priced, av
 
 /** 後端的持股市值與損益均已換算為台幣。 */
 export const holdingTwdMoney = (n: number | null | undefined): string => {
-  const value = money(n);
-  return value === '—' ? value : `NT$${value}`;
+  return twdMoney(n);
 };
 
 export const holdingTwdSigned = (n: number | null | undefined): string => {
-  const value = signed(n);
-  if (value === '—') return value;
-  return /^[+−]/.test(value) ? `${value[0]}NT$${value.slice(1)}` : `NT$${value}`;
+  return twdSigned(n);
 };
 
 /** 持股數量：台股整數股；美股零股到四位、加密貨幣到八位小數 */

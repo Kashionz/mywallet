@@ -1,5 +1,5 @@
 import type { Snapshot, StockRow } from '../types';
-import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, lotQty, money, pctParen, ratioPct, signed } from '../format';
+import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pctParen, ratioPct, twdSigned } from '../format';
 import { useBrokerLabel } from '../brokers';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { holdingViews, investWeight, trendOf } from '../selectors/holdings';
@@ -74,7 +74,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
               {holdingTwdSigned(row.unrealized)} {pctParen(row.unrealizedPct)}
             </span>
             <span className="day">
-              今日 <b className={dayTone}>{row.dayPl === null ? '—' : signed(row.dayPl)}</b>
+              今日 <b className={dayTone}>{row.dayPl === null ? '—' : twdSigned(row.dayPl)}</b>
             </span>
           </span>
         </div>
@@ -119,7 +119,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
           </div>
           <div>
             <dt>已領股息</dt>
-            <dd>{row.dividends ? money(row.dividends) : '—'}</dd>
+            <dd>{row.dividends ? twdMoney(row.dividends) : '—'}</dd>
           </div>
         </dl>
 
@@ -130,7 +130,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
               label="全部賣出試算"
               summary={
                 <>
-                  實收 <span className="num">{money(row.netProceeds)}</span>
+                  實收 <span className="num">{twdMoney(row.netProceeds)}</span>
                 </>
               }
               className="sd-sell"

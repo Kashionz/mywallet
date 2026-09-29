@@ -4,7 +4,7 @@ import Badge from '../../components/wb/Badge';
 import MoreMenu from '../../components/wb/MoreMenu';
 import { EmptyRow } from '../../components/wb/Table';
 import WbHero from '../../components/wb/WbHero';
-import { money, signed } from '../../format';
+import { twdMoney, twdSigned } from '../../format';
 import { ccySigned } from '../../selectors/cashflow';
 import { mmdd } from '../../selectors/dates';
 import { cycleLabel, dueStateLabel, type DueRow, type FixedRow } from '../../selectors/recurring';
@@ -91,8 +91,8 @@ export default function FixedPage(props: FixedPageProps) {
         value={ready ? <AnimatedNumber value={fixed.net} signed /> : '—'}
         valueTitle="啟用中的固定收入 − 固定支出（這個月有效的規則，外幣以目前匯率換成台幣）。負債的月付金是還款，不算在內"
         kpis={[
-          { key: 'in', value: ready ? money(fixed.income) : '—', caption: '固定收入' },
-          { key: 'out', value: ready ? money(fixed.expense) : '—', caption: '固定支出' },
+          { key: 'in', value: ready ? twdMoney(fixed.income) : '—', caption: '固定收入' },
+          { key: 'out', value: ready ? twdMoney(fixed.expense) : '—', caption: '固定支出' },
         ]}
         // 設計稿是一顆「新增規則」，但規則有收入與支出兩種（兩個不同的視窗），
         // 所以按下去先選一種；選單就是 ⋯ 那一份的外觀
@@ -174,7 +174,7 @@ export default function FixedPage(props: FixedPageProps) {
         </div>
         <div className="wb-card-foot">
           <span className="k">{ready ? `啟用中 ${counts.on} 條 · 停用 ${counts.off} 條` : '啟用中 — 條 · 停用 — 條'}</span>
-          <span className="v">{ready ? `${signed(fixed.net)} / 月` : '—'}</span>
+          <span className="v">{ready ? `${twdSigned(fixed.net)} / 月` : '—'}</span>
         </div>
       </section>
     </div>

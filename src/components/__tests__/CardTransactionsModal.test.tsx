@@ -53,7 +53,7 @@ describe('CardTransactionsModal', () => {
 
     const jan = await screen.findByRole('region', { name: '2026 年 1 月' });
     expect(within(jan).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(jan).getByText('865')).toBeInTheDocument(); // 85 − 500 + 1,280
+    expect(within(jan).getByText('NT$865')).toBeInTheDocument(); // 85 − 500 + 1,280
     expect(within(jan).getByText('未入帳')).toBeInTheDocument();
     expect(screen.getByText('USD 99.50')).toBeInTheDocument();
 

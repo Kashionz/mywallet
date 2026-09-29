@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api } from '../../api';
 import type { CashRow, Lot, StockRow, TradePreview } from '../../types';
 import type { TradePreset } from '../../pages/types';
-import { money, pctParen, price, sheetLabel, signed } from '../../format';
+import { money, twdMoney, pctParen, sheetLabel, twdPrice, twdSigned } from '../../format';
 import { trendOf } from '../../selectors/holdings';
 import { useBrokerLabel, useBrokerOptions } from '../../brokers';
 import { Chips, Disclosure, Field, FormSegmented, NumberInput, Select, SummaryBlock, TextInput } from '../form';
@@ -306,11 +306,11 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
   const total = pv ? (sell ? pv.net : -pv.net) : null;
   const detail = pv ? (
     <>
-      成交 <span className="num">{money(pv.amount)}</span> · 含費 <span className="num">{money(pv.fee)}</span>
+      成交 <span className="num">{twdMoney(pv.amount)}</span> · 含費 <span className="num">{twdMoney(pv.fee)}</span>
       <span className="num"> ({pv.feeRate.toFixed(3)}%)</span>
       {sell && (
         <>
-          {' '}· 稅 <span className="num">{money(pv.tax)}</span>
+          {' '}· 稅 <span className="num">{twdMoney(pv.tax)}</span>
           {pv.isEtf && '（ETF 0.1%）'}
         </>
       )}
@@ -569,19 +569,19 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
               <div key={id} className={over ? 'rec-lot is-over' : 'rec-lot'}>
                 <span className="rec-lot-who">
                   <span className="b">{brokerLabel(l.broker)}</span>
-                  <span className="c">成本 {price(l.cost)}</span>
+                  <span className="c">成本 {twdPrice(l.cost)}</span>
                 </span>
                 <span className="rec-lot-hold">持有 {sheetLabel(l.shares)}</span>
                 <NumberInput
                   inputMode="numeric"
                   className="rec-lot-input"
-                  aria-label={`成本 ${price(l.cost)} 的分配股數`}
+                  aria-label={`成本 ${twdPrice(l.cost)} 的分配股數`}
                   value={raw}
                   onChange={(e) => setLotShares(id, e.target.value)}
                   onBlur={() => setLotShares(id, groupDigits(raw))}
                   placeholder="0"
                 />
-                <button type="button" className="fm-link" onClick={() => fillLot(l)} aria-label={`成本 ${price(l.cost)} 這批全賣`}>
+                <button type="button" className="fm-link" onClick={() => fillLot(l)} aria-label={`成本 ${twdPrice(l.cost)} 這批全賣`}>
                   全賣
                 </button>
                 <span className="rec-lot-status">
@@ -620,7 +620,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
             <option value="">請選擇</option>
             {lots.map((l) => (
               <option key={l.id} value={l.id ?? ''}>
-                {sheetLabel(l.shares)} · 成本 {price(l.cost)} · {brokerLabel(l.broker)}
+                {sheetLabel(l.shares)} · 成本 {twdPrice(l.cost)} · {brokerLabel(l.broker)}
               </option>
             ))}
           </Select>
@@ -631,7 +631,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
         <div className="rec-lot-one">
           <span>
             批次 · {brokerLabel(singleLot.broker)} · 持有 <span className="num">{sheetLabel(singleLot.shares)}</span> · 成本{' '}
-            <span className="num">{price(singleLot.cost)}</span>
+            <span className="num">{twdPrice(singleLot.cost)}</span>
           </span>
           <button type="button" className="fm-link" onClick={fillSingleLotAll}>
             這批全賣
@@ -678,7 +678,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
 
       <SummaryBlock
         label="預估總金額"
-        value={total === null ? '—' : signed(total)}
+        value={total === null ? '—' : twdSigned(total)}
         detail={detail}
       >
         {sell && pv?.realized !== null && pv?.realized !== undefined && (
@@ -687,12 +687,12 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
               已實現損益
               {pv.costBasis != null && (
                 <span className="fm-summary-sub">
-                  （均成本 <span className="num">{price(pv.costBasis)}</span>）
+                  （均成本 <span className="num">{twdPrice(pv.costBasis)}</span>）
                 </span>
               )}
             </span>
             <span className={`num fm-summary-num ${trendOf(pv.realized)}`}>
-              {signed(pv.realized)} {pctParen(pv.realizedPct)}
+              {twdSigned(pv.realized)} {pctParen(pv.realizedPct)}
             </span>
           </div>
         )}
@@ -722,7 +722,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
           options={twdCash.map((c) => ({
             value: c.id,
             label: c.institution,
-            title: `${c.institution} · TWD ${money(c.amount)}`,
+            title: `${c.institution} · ${twdMoney(c.amount)}`,
           }))}
           value={cashId}
           onChange={setCashId}
@@ -738,7 +738,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
                       選了才會從帳戶扣實付總額；餘額不足會拒絕記錄。
                       {cashRow && (
                         <>
-                          （{cashRow.institution} 目前 <span className="num">{money(cashRow.amount)}</span>）
+                          （{cashRow.institution} 目前 <span className="num">{twdMoney(cashRow.amount)}</span>）
                         </>
                       )}
                     </>

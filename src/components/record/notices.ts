@@ -1,4 +1,4 @@
-import { money } from '../../format';
+import { twdMoney } from '../../format';
 import type { TradeResult } from '../../types';
 
 /**
@@ -13,14 +13,14 @@ export function tradeNotice(r: TradeResult | undefined): string {
   if (r?.stockRemoved) {
     parts.push(
       `${r.trade.symbol} 已無任何持有批次，該檔一併從持股移除` +
-        (r.lostDividends > 0 ? `，累計已領股利 ${money(r.lostDividends)} 元也跟著消失。` : '。'),
+        (r.lostDividends > 0 ? `，累計已領股利 ${twdMoney(r.lostDividends)} 也跟著消失。` : '。'),
     );
   }
   if (r?.cashDelta && r.cashDelta !== 0) {
     parts.push(
       r.cashDelta > 0
-        ? `已將實收 ${money(r.cashDelta)} 撥入選定的現金帳戶。`
-        : `已從選定的現金帳戶扣除實付 ${money(-r.cashDelta)}。`,
+        ? `已將實收 ${twdMoney(r.cashDelta)} 撥入選定的現金帳戶。`
+        : `已從選定的現金帳戶扣除實付 ${twdMoney(-r.cashDelta)}。`,
     );
   }
   return parts.join('');

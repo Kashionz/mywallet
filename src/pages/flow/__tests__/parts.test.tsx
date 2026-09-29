@@ -211,9 +211,9 @@ describe('actions', () => {
     deleteFlowRow(c, ledgers, rent);
     const [title, body, run] = c.ask.mock.calls[0]!;
     expect(title).toBe('刪除固定支出紀錄');
-    expect(body).toContain('支付 −18,000');
+    expect(body).toContain('支付 −NT$18,000');
     // 金額跟後面的字之間有空格（「支付 −18,000 紀錄」，不是「−18,000紀錄」）
-    expect(body).toContain('的支付 −18,000 紀錄？');
+    expect(body).toContain('的支付 −NT$18,000 紀錄？');
     expect(body).toContain('會重新出現在待確認清單');
     expect(body).toContain('現金餘額不會變動');
     await run();
@@ -255,7 +255,7 @@ describe('actions', () => {
     const salary = flow.find((r) => r.incomeOccurrence && r.status !== 'skipped')!;
     deleteFlowRow(c, designLedgers(), salary);
     const body = c.ask.mock.calls[0]![1] as string;
-    expect(body).toMatch(/的收到 \+[\d,]+ 紀錄？/);
+    expect(body).toMatch(/的收到 \+NT\$[\d,]+ 紀錄？/);
   });
 
   it('ruleDetail：名稱格的說明帶分類、對象、期間、備註', () => {

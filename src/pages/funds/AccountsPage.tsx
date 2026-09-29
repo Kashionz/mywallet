@@ -7,7 +7,7 @@ import { MonthStepper } from '../../components/wb/Stepper';
 import WbHero from '../../components/wb/WbHero';
 import LedgerNotices from '../../components/wb/LedgerNotices';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
-import { money, money2, ratioPct } from '../../format';
+import { twdMoney, money2, ratioPct } from '../../format';
 import { pendingText } from '../../hooks/ledgerStatus';
 import { useAccountFlow, type AccountLedgerProps } from '../../hooks/useAccountFlow';
 import {
@@ -92,8 +92,8 @@ export default function AccountsPage(props: Props) {
             {link && ` · ${link.label}${link.lastSyncedAt ? `，${timeAgo(link.lastSyncedAt)}同步` : ''}`}
           </>
         }
-        value={isTwd ? <AnimatedNumber key={account.id} value={account.amount} /> : money2(account.amount)}
-        valueTitle={isTwd ? undefined : `約台幣 ${money(account.twdValue)}`}
+        value={isTwd ? <AnimatedNumber key={account.id} value={account.amount} /> : `${account.currency} ${money2(account.amount)}`}
+        valueTitle={isTwd ? undefined : `約台幣 ${twdMoney(account.twdValue)}`}
         kpis={[
           {
             key: 'chg',
@@ -106,7 +106,7 @@ export default function AccountsPage(props: Props) {
         note={
           fallbackRate ? (
             <>
-              匯率為離線備援值，台幣換算約 <span className="num">{money(account.twdValue)}</span> 僅供參考。
+              匯率為離線備援值，台幣換算約 <span className="num">{twdMoney(account.twdValue)}</span> 僅供參考。
             </>
           ) : undefined
         }

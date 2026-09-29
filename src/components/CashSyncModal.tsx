@@ -406,7 +406,7 @@ export default function CashSyncModal({ target = 'cash', cashLinks, liabilityLin
           <div className="mf-table-sub">
             {(it as CardSyncItem).billingPeriod} 帳單
             {(it as CardSyncItem).paymentDueDate ? `，${(it as CardSyncItem).paymentDueDate} 到期` : ''}
-            {(it as CardSyncItem).minimumPayment != null ? `，最低 ${ccyAmount((it as CardSyncItem).minimumPayment, it.currency, { code: false })}` : ''}
+            {(it as CardSyncItem).minimumPayment != null ? `，最低 ${ccyAmount((it as CardSyncItem).minimumPayment, it.currency)}` : ''}
           </div>
         )}
         {it.action === 'unbound' && (
@@ -453,7 +453,7 @@ export default function CashSyncModal({ target = 'cash', cashLinks, liabilityLin
     const remote = it.sourceAmount != null ? ccyAmount(it.sourceAmount, it.currency) : '—';
     const drift =
       kind === 'cash' && (it as CashSyncItem).localDrift != null && Math.abs((it as CashSyncItem).localDrift as number) >= 0.005 ? (
-        <div className="mf-table-sub">上次同步後 {ccyAmount((it as CashSyncItem).localDrift, it.currency, { signed: true, code: false })}</div>
+        <div className="mf-table-sub">上次同步後 {ccyAmount((it as CashSyncItem).localDrift, it.currency, { signed: true })}</div>
       ) : null;
     return (
       <tr key={`${kind}:${it.key}`}>

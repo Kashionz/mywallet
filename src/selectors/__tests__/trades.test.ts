@@ -128,23 +128,23 @@ describe('單筆', () => {
   });
 
   it('成交價照跳動單位，但不丟精度', () => {
-    expect(tradePrice(1150)).toBe('1,150');
-    expect(tradePrice(2500)).toBe('2,500');
-    expect(tradePrice(198)).toBe('198.0');
-    expect(tradePrice(188)).toBe('188.0');
-    expect(tradePrice(65)).toBe('65.0');
-    expect(tradePrice(32.15)).toBe('32.15');
-    expect(tradePrice(188.05)).toBe('188.05');
-    expect(tradePrice(1150.5)).toBe('1,150.5');
+    expect(tradePrice(1150)).toBe('NT$1,150');
+    expect(tradePrice(2500)).toBe('NT$2,500');
+    expect(tradePrice(198)).toBe('NT$198.0');
+    expect(tradePrice(188)).toBe('NT$188.0');
+    expect(tradePrice(65)).toBe('NT$65.0');
+    expect(tradePrice(32.15)).toBe('NT$32.15');
+    expect(tradePrice(188.05)).toBe('NT$188.05');
+    expect(tradePrice(1150.5)).toBe('NT$1,150.5');
     expect(tradePrice(null)).toBe('—');
   });
 
   it('ETF 一律兩位小數（跟持股表的現價 stockPrice 同一條），但一樣不丟精度', () => {
-    expect(tradePrice(188, true)).toBe('188.00');
-    expect(tradePrice(188.05, true)).toBe('188.05');
-    expect(tradePrice(18.123, true)).toBe('18.123');
-    expect(tradePrice(188, true)).toBe(stockPrice(188, true));
-    expect(tradePrice(1150)).toBe('1,150');
+    expect(tradePrice(188, true)).toBe('NT$188.00');
+    expect(tradePrice(188.05, true)).toBe('NT$188.05');
+    expect(tradePrice(18.123, true)).toBe('NT$18.123');
+    expect(tradePrice(188, true)).toBe(`NT$${stockPrice(188, true)}`);
+    expect(tradePrice(1150)).toBe('NT$1,150');
     expect([isEtfSymbol('0050'), isEtfSymbol('00878'), isEtfSymbol('2330'), isEtfSymbol('')]).toEqual([true, true, false, false]);
   });
 
@@ -152,10 +152,10 @@ describe('單筆', () => {
     const facts = tradeFacts(design[1]!, '永豐證券');
     const byKey = Object.fromEntries(facts.map((f) => [f.key, f]));
     expect(facts.map((f) => f.label)).toEqual(['成交金額', '手續費', '交易稅', '實收', '已實現', '成本價', '連動帳戶']);
-    expect(byKey.net!.value).toBe('98,562');
-    expect(byKey.realized!.value).toBe('+8,420 (+9.34%)');
+    expect(byKey.net!.value).toBe('NT$98,562');
+    expect(byKey.realized!.value).toBe('+NT$8,420 (+9.34%)');
     expect(byKey.realized!.tone).toBe('up');
-    expect(byKey.cost!.value).toBe('180.28');
+    expect(byKey.cost!.value).toBe('NT$180.28');
     expect(byKey.cash).toMatchObject({ value: '永豐證券', text: true });
   });
 

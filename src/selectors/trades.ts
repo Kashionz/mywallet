@@ -5,7 +5,7 @@
  * 這裡只做加總與篩選，不重算任何一個費率（費率只有 `/api/trades/preview` 那一份）。
  */
 
-import { money, pctParen, price, signed } from '../format';
+import { twdMoney, pctParen, twdPrice, twdSigned } from '../format';
 import type { Trade } from '../types';
 import { yearsWithData } from './dates';
 import { trendOf, type Trend } from './holdings';
@@ -139,11 +139,11 @@ export interface Fact {
 export function tradeFacts(t: Trade, cashLabel: string): Fact[] {
   const buy = t.side === 'buy';
   const facts: Fact[] = [
-    { key: 'amount', label: '成交金額', value: money(t.amount) },
-    { key: 'fee', label: '手續費', value: money(t.fee) },
+    { key: 'amount', label: '成交金額', value: twdMoney(t.amount) },
+    { key: 'fee', label: '手續費', value: twdMoney(t.fee) },
   ];
-  if (!buy || t.tax > 0) facts.push({ key: 'tax', label: '交易稅', value: money(t.tax) });
-  facts.push({ key: 'net', label: buy ? '實付' : '實收', value: money(t.net) });
+  if (!buy || t.tax > 0) facts.push({ key: 'tax', label: '交易稅', value: twdMoney(t.tax) });
+  facts.push({ key: 'net', label: buy ? '實付' : '實收', value: twdMoney(t.net) });
   if (!buy) {
     if (t.realized === null) {
       facts.push({ key: 'realized', label: '已實現', value: '—' });
@@ -152,28 +152,15 @@ export function tradeFacts(t: Trade, cashLabel: string): Fact[] {
       facts.push({
         key: 'realized',
         label: '已實現',
-        value: p ? `${signed(t.realized)} ${p}` : signed(t.realized),
+        value: p ? `${twdSigned(t.realized)} ${p}` : twdSigned(t.realized),
         tone: trendOf(t.realized),
       });
     }
-    if (t.costBasis !== null) facts.push({ key: 'cost', label: '成本價', value: price(t.costBasis) });
+    if (t.costBasis !== null) facts.push({ key: 'cost', label: '成本價', value: twdPrice(t.costBasis) });
   }
   facts.push({ key: 'cash', label: '連動帳戶', value: cashLabel || '未連動現金', text: true });
   if (t.note) facts.push({ key: 'note', label: '備註', value: t.note, text: true });
   return facts;
 }
 
-/**
- * 成交價：位數照台股跳動單位（≥500 整數、50–500 一位、<50 兩位；ETF 一律兩位 ——
- * 跟持股表的現價 `format.stockPrice` 同一套），但**不丟精度** —— 記帳時打的
- * 188.05 不能顯示成 188.1。所以取「跳動單位的位數」與「這個數字實際的小數位數」
- * 較大的那個（最多四位）。
- */
-export function tradePrice(n: number | null | undefined, isEtf = false): string {
-  if (n === null || n === undefined || Number.isNaN(n)) return '—';
-  const tick = isEtf ? 2 : n >= 500 ? 0 : n >= 50 ? 1 : 2;
-  const exact = Number(n.toFixed(4));
-  const frac = String(exact).split('.')[1] ?? '';
-  const digits = Math.max(tick, frac.length);
-  return n.toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-}
+export { twdTradePrice as tradePrice } from '../format';

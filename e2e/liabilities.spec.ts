@@ -112,21 +112,21 @@ test.describe('桌機 1440×900', () => {
   test('hero、負債表、今年已還；「看還款紀錄 →」到還款紀錄頁（設計稿數字）', async ({ page }) => {
     await openView(page, 'funds/liabilities', DESKTOP);
     await expect(page.locator('.wb-eyebrow')).toHaveText('資金 › 負債 · 總餘額');
-    await expect(page.locator('.wb-big')).toHaveText('38,957');
+    await expect(page.locator('.wb-big')).toHaveText('NT$38,957');
     const due = page.locator('.wb-kpi').nth(0);
-    await expect(due.locator('.v.warn')).toHaveText('28,457');
+    await expect(due.locator('.v.warn')).toHaveText('NT$28,457');
     await expect(due.locator('.c')).toHaveText('13 天內到期');
     await expect(page.locator('.wb-kpi').nth(1)).toContainText('2.1%佔總資產');
 
     const card = liabRow(page, '信用卡');
     await expect(card.locator('.lb-kind')).toHaveText('信用卡');
-    await expect(card.locator('.bal')).toHaveText('28,457');
+    await expect(card.locator('.bal')).toHaveText('NT$28,457');
     // 應繳：信用卡是餘額、學貸是月付
-    await expect(card.locator('.per')).toHaveText('28,457');
+    await expect(card.locator('.per')).toHaveText('NT$28,457');
     await expect(card.locator('.due')).toHaveText('10/05 · 13 天');
     await expect(card.locator('.cap')).toHaveText('本期未繳');
     const loan = liabRow(page, '學貸');
-    await expect(loan.locator('.per')).toHaveText('1,500');
+    await expect(loan.locator('.per')).toHaveText('NT$1,500');
     await expect(loan.locator('.due')).toHaveText('每月 10 日');
     await expect(loan.locator('.cap')).toHaveText('已還 3 期 · 剩 7 期');
 
@@ -140,17 +140,17 @@ test.describe('桌機 1440×900', () => {
 
     // 還款紀錄拆到自己一頁：這裡只剩負債表與底部的今年已還
     await expect(page.locator('.lb-rrow')).toHaveCount(0);
-    await expect(page.locator('.lb .wb-card-foot .v')).toHaveText('32,340');
+    await expect(page.locator('.lb .wb-card-foot .v')).toHaveText('NT$32,340');
     await shoot(page, 'liabilities-desktop');
 
     await page.getByRole('button', { name: '看還款紀錄 →' }).click();
     await expect(page.getByRole('navigation', { name: '資金分頁' }).locator('[aria-current="page"]')).toContainText('還款紀錄');
     await expect(page.locator('.wb-eyebrow')).toHaveText('資金 › 還款紀錄 · 今年已還');
-    await expect(page.locator('.wb-big')).toHaveText('32,340');
-    await expect(page.locator('.wb-kpi').nth(0)).toContainText('6,500本月已還');
-    await expect(page.locator('.wb-kpi').nth(1)).toContainText('60今年利息');
+    await expect(page.locator('.wb-big')).toHaveText('NT$32,340');
+    await expect(page.locator('.wb-kpi').nth(0)).toContainText('NT$6,500本月已還');
+    await expect(page.locator('.wb-kpi').nth(1)).toContainText('NT$60今年利息');
     await expect(page.locator('.lb-rrow')).toHaveCount(5);
-    await expect(page.locator('.lb-rrow').first()).toContainText('09/10學貸−1,5001,48218台新銀行');
+    await expect(page.locator('.lb-rrow').first()).toContainText('09/10學貸−NT$1,500NT$1,482NT$18台新銀行');
     await expect(page.locator('.lb .wb-card-foot')).toHaveText('共 5 筆');
     expect(await page.locator('main .up, main .down').count()).toBe(0);
     await shoot(page, 'repayments-desktop');
@@ -300,7 +300,7 @@ test.describe('桌機 1440×900', () => {
     await expect(detail).toContainText('1.775%');
     await expect(detail).toContainText('7 期');
     await expect(detail).toContainText('就學貸款，共 29 期');
-    await expect(detail).toContainText('下期應繳 1,500');
+    await expect(detail).toContainText('下期應繳 NT$1,500');
     await expect(detail).not.toContainText('最近還款');
     // 本期已繳：沒有東西可以忽略
     await expect(detail.getByRole('button', { name: '忽略本期' })).toHaveCount(0);
@@ -344,9 +344,9 @@ test.describe('桌機 1440×900', () => {
     await expect(loan.locator('.due')).toHaveText('09/10 · 逾期');
     await expect(loan.locator('.due')).toHaveClass(/warn/);
     // 兩筆都在提醒：KPI 合計，新增還款不預設帶哪一筆
-    await expect(page.locator('.wb-kpi .v.warn')).toHaveText('29,957');
+    await expect(page.locator('.wb-kpi .v.warn')).toHaveText('NT$29,957');
     await loan.click();
-    await expect(page.locator('.lb-open')).toContainText('下期應繳 1,500');
+    await expect(page.locator('.lb-open')).toContainText('下期應繳 NT$1,500');
     await expect(page.locator('.lb-open')).not.toContainText('未繳');
     await shoot(page, 'liabilities-desktop-pending');
     await page.locator('.lb-open').getByRole('button', { name: '忽略本期' }).click();
@@ -401,7 +401,7 @@ test.describe('桌機 1440×900', () => {
     await confirm.getByRole('button', { name: '確定刪除' }).click();
     await expect(page.locator('.lb-rrow')).toHaveCount(4);
     await expect(page.getByText('已刪除還款紀錄（現金與負債餘額未還原）。')).toBeVisible();
-    await expect(page.locator('.wb-big')).toHaveText('27,340');
+    await expect(page.locator('.wb-big')).toHaveText('NT$27,340');
     await expect(page.locator('.lb .wb-card-foot')).toHaveText('共 4 筆');
     expect(deleted).toBe(designData.repayments!.repayments.find((r) => r.date === '2026-09-05')!.id);
     // 待繳狀態拿還款紀錄算：刪完要重拉 snapshot
@@ -435,7 +435,7 @@ test.describe('桌機 1440×900', () => {
     release();
     await expect(liabRow(page, '信用卡').locator('.cap')).toHaveText('本期未繳');
     await expect(liabRow(page, '學貸').locator('.cap')).toHaveText('已還 3 期 · 剩 7 期');
-    await expect(page.locator('.lb .wb-card-foot .v')).toHaveText('32,340');
+    await expect(page.locator('.lb .wb-card-foot .v')).toHaveText('NT$32,340');
   });
 
   test('唯讀（雲端沒開寫入）：看得到明細，沒有任何寫入入口', async ({ page }) => {
@@ -456,17 +456,17 @@ test.describe('手機 390×844', () => {
   test('負債卡、還款紀錄 5 筆、今年已還；塞得進一個畫面', async ({ page }) => {
     await openView(page, 'funds/liabilities', MOBILE);
     const card = page.getByRole('region', { name: '信用卡' });
-    await expect(card.locator('.bal')).toHaveText('−28,457');
+    await expect(card.locator('.bal')).toHaveText('−NT$28,457');
     await expect(card.locator('.due')).toHaveText('10/05 · 13 天');
-    await expect(card.locator('.per')).toHaveText('應繳 28,457');
+    await expect(card.locator('.per')).toHaveText('應繳 NT$28,457');
     await expect(card.locator('.cap')).toHaveText('本期未繳');
     const loan = page.getByRole('region', { name: '學貸' });
-    await expect(loan.locator('.bal')).toHaveText('−10,500');
+    await expect(loan.locator('.bal')).toHaveText('−NT$10,500');
     await expect(loan.locator('.due')).toHaveText('每月 10 日');
-    await expect(loan.locator('.per')).toHaveText('應繳 1,500');
+    await expect(loan.locator('.per')).toHaveText('應繳 NT$1,500');
     await expect(loan.locator('.cap')).toHaveText('已還 3 期 · 剩 7 期');
     await expect(page.locator('.lb-mrow')).toHaveCount(5);
-    await expect(page.locator('.lb-mfoot')).toHaveText('今年已還32,340');
+    await expect(page.locator('.lb-mfoot')).toHaveText('今年已還NT$32,340');
     const overflow = await page.evaluate(() => {
       const el = document.querySelector('.m-content')!;
       return { content: el.scrollHeight - el.clientHeight, page: document.documentElement.scrollWidth - innerWidth };

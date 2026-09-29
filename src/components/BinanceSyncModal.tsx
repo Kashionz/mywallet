@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api } from '../api';
 import type { BinanceSyncPlan, Snapshot } from '../types';
-import { holdingQty, money } from '../format';
+import { holdingQty, twdMoney } from '../format';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
 import { Field, TextInput } from './form';
@@ -167,7 +167,7 @@ export default function BinanceSyncModal({ version, onClose, onApplied }: Props)
     </Modal>
     {confirm && <ConfirmDialog title={`移除 ${removing.size} 種幣安批次`} confirmLabel="確定移除"
       body={(plan?.items ?? []).filter((row) => removing.has(row.symbol))
-        .map((row) => `${row.symbol}：移除幣安 ${quantity(row.localShares)}${row.removesStock ? `，整筆持股會移除${row.stockDividends ? `，累計收益 ${money(row.stockDividends)} 會消失` : ''}` : '，其他來源保留'}`)
+        .map((row) => `${row.symbol}：移除幣安 ${quantity(row.localShares)}${row.removesStock ? `，整筆持股會移除${row.stockDividends ? `，累計收益 ${twdMoney(row.stockDividends)} 會消失` : ''}` : '，其他來源保留'}`)
         .join('\n')}
       onCancel={() => setConfirm(false)} onConfirm={run} />}
   </>;
