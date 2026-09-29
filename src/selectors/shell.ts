@@ -162,7 +162,7 @@ function accounts(snap: Snapshot): AsideDatum[] {
       tone: 'default',
       barColor: 'var(--accent-2)',
       ratio: share,
-      sub: `佔現金 ${ratioPct(share)}`,
+      sub: ratioPct(share),
       title: c.currency === 'TWD' ? undefined : `${c.currency} ${c.amount.toLocaleString('zh-TW')}（約台幣 ${twdMoney(c.twdValue)}）`,
     };
   });

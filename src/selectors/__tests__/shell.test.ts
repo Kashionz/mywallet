@@ -180,8 +180,8 @@ describe('groupShell', () => {
     expect(shell.total).toBe(461_043);
     expect(shell.meta).toBe('2 帳戶 · 2 負債');
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.cashId, a.ratio])).toEqual([
-      ['台新銀行', 'NT$268,400', '佔現金 53.7%', 'c1', 268_400 / 500_000],
-      ['現金', 'NT$31,000', '佔現金 6.2%', 'c2', 31_000 / 500_000],
+      ['台新銀行', 'NT$268,400', '53.7%', 'c1', 268_400 / 500_000],
+      ['現金', 'NT$31,000', '6.2%', 'c2', 31_000 / 500_000],
     ]);
   });
 
@@ -191,11 +191,11 @@ describe('groupShell', () => {
     const totals = { ...snap({}).totals, cashTwd: 100_000 };
     const s = snap({ cash: [usd, twd], totals });
     expect(groupShell('funds', s, NO_LEDGERS, NOW, INFO).asides[0]!.items[0]).toMatchObject({
-      amount: 'USD 1,000.00', sub: '佔現金 30.0%', ratio: 0.3,
+      amount: 'USD 1,000.00', sub: '30.0%', ratio: 0.3,
     });
     const zero = snap({ cash: [{ ...usd, twdValue: 0 }], totals: { ...totals, cashTwd: 0 } });
     expect(groupShell('funds', zero, NO_LEDGERS, NOW, INFO).asides[0]!.items[0]).toMatchObject({
-      sub: '佔現金 0.0%', ratio: 0,
+      sub: '0.0%', ratio: 0,
     });
   });
 
