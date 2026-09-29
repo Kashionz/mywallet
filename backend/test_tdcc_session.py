@@ -264,6 +264,32 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(t.calls.count("AU013"), 0)
         self.assertEqual(self.session.status()["status"], "needs_action")
 
+    def test_d9993_keeps_session_and_does_not_retry_queries(self) -> None:
+        t = self._script({
+            "CM001": [ok()],
+            "AU001": [ok({}, token="t1")],
+            "TR001": [ok(code="D9993"), ok({"accounts": []})],
+            "tsp/TSP006": [ok(code="D9993")],
+        })
+        self.session.connect("A123456789", "pw")
+        for query in (self.session.stock_holdings, lambda: self.session.settlement_accounts("salt")):
+            with self.assertRaises(tdcc.TdccUserError) as ctx:
+                query()
+            self.assertEqual(ctx.exception.code, "D9993")
+            self.assertIn("稍後再試", str(ctx.exception))
+            status = self.session.status()
+            self.assertEqual(status["status"], "healthy")
+            self.assertEqual(status["lastErrorCode"], "D9993")
+            self.assertIsNone(status["lastSyncAt"])
+            self.assertEqual(json.loads(self.store.items["tdcc.session"])["tokenId"], "t1")
+        self.assertEqual(t.calls, ["CM001", "AU001", "TR001", "tsp/TSP006"])
+        self.assertEqual(self.session.stock_holdings(), [])
+        self.assertEqual(t.calls.count("AU001"), 1)
+        self.assertEqual(t.calls.count("TR001"), 2)  # 第二次由使用者自行發起
+        self.assertEqual(self.session.status()["status"], "healthy")
+        self.assertIsNone(self.session.status()["lastErrorCode"])
+        self.assertIsNotNone(self.session.status()["lastSyncAt"])
+
     def test_protocol_shape_change_marks_broken_until_rev_bump(self) -> None:
         self._script({"CM001": [ok()], "AU001": [ok({}, token="t1")], "tsp/TSP006": [ok({"unexpected": 1})]})
         self.session.connect("A123456789", "pw")
