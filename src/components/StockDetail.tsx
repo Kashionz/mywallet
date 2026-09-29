@@ -121,12 +121,6 @@ export default function StockDetail({
             </dd>
           </div>
           <div>
-            <dt>狀態</dt>
-            <dd>
-              {!r.hasLivePrice ? '—' : r.isClose === null ? '未提供' : r.isClose ? '已收盤' : '盤中'}
-            </dd>
-          </div>
-          <div>
             <dt>{r.category === 'crypto' ? '24 小時前' : '昨收'}</dt>
             <dd className="num">{holdingCurrencyPrice(r.previousClose, r)}</dd>
           </div>

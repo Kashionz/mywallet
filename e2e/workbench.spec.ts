@@ -74,6 +74,8 @@ test.describe('投資 › 持股', () => {
     await expect(detail).toBeVisible();
     await expect(detail.getByRole('heading', { name: '批次明細' })).toBeVisible();
     await expect(detail.getByRole('heading', { name: '報價' })).toBeVisible();
+    await expect(detail.getByText(/^(交易)?狀態$/)).toHaveCount(0);
+    await expect(detail.getByText('報價時間')).toBeVisible();
     await expect(detail.getByRole('heading', { name: '全部賣出試算' })).toBeVisible();
     await expect(detail.getByRole('button', { name: '編輯持股' })).toBeVisible();
     await expect(page.locator('.ht-detail')).toHaveCount(0);
