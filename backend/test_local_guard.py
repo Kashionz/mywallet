@@ -132,7 +132,6 @@ class StatusTest(unittest.TestCase):
             fubon_auto_login=False,
             has_sinopac_credentials=True,
             sinopac_api_key="ABCDEFGHIJKL",
-            sinopac_simulation=False,
             sinopac_auto_login=False,
         )
         hub = SimpleNamespace(status=lambda: {})

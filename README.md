@@ -130,7 +130,6 @@ model = gpt-5.6-terra
 [sinopac]
 api_key    = 你的永豐 API Key
 secret_key = 你的永豐 Secret Key
-simulation = false
 auto_login = true
 
 [fubon]

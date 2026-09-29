@@ -9929,7 +9929,7 @@ input.mf-checkbox:focus-visible {
 }
 
 /*
- * 設定 › 券商連線的兩個勾選（「使用模擬環境」「將這些設定寫回 config.ini」）
+ * 設定 › 券商連線的勾選（「將這些設定寫回 config.ini」）
  * 與資料匯出的每一個選項，都是 `<label>` 包著一顆沒有 class 的 checkbox ——
  * 上面那些 `.mf-checkbox` 的規則碰不到它們，label 只有 17px 高。
  * 一樣的做法：label 是點擊目標，撐到 40px；勾選框本身放大到 22px。

@@ -315,7 +315,6 @@ export const api = {
   loginSinopac: (payload: {
     apiKey?: string;
     secretKey?: string;
-    simulation?: boolean;
     save?: boolean;
   }) =>
     request<{ ok: boolean; message: string }>(

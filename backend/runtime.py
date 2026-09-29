@@ -847,7 +847,7 @@ def login_sinopac() -> tuple[bool, str]:
         return False, str(status.get("message") or "永豐自動登入已暫停，請手動登入")
     if not CFG.has_sinopac_credentials:
         return False, "尚未設定永豐 API Key"
-    return HUB.sinopac.login(CFG.sinopac_api_key, CFG.sinopac_secret_key, CFG.sinopac_simulation)
+    return HUB.sinopac.login(CFG.sinopac_api_key, CFG.sinopac_secret_key)
 
 
 def ensure_account_login(provider: str) -> bool:

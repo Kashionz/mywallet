@@ -72,7 +72,6 @@ const EMPTY_CREDS: Credentials = {
   certPassword: '',
   apiKey: '',
   secretKey: '',
-  simulation: false,
   save: true,
 };
 
@@ -168,7 +167,6 @@ export default function SettingsModal({
       const s = await api.status();
       setStatus(s);
       // 富邦帳號與憑證路徑只拿得到遮罩值，不預填 —— 留空送出，後端就沿用已存的
-      setCreds((cur) => ({ ...cur, simulation: s.settings.sinopac.simulation }));
       setIntervalSeconds(s.settings.refreshSeconds);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '讀取狀態失敗' });
@@ -299,7 +297,6 @@ export default function SettingsModal({
           : await api.loginSinopac({
               apiKey: creds.apiKey || undefined,
               secretKey: creds.secretKey || undefined,
-              simulation: creds.simulation,
               save: creds.save,
             });
       setMsg({ kind: r.ok ? 'ok' : 'err', text: r.message });

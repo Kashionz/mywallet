@@ -105,7 +105,6 @@ DEFAULTS: dict[str, dict[str, str]] = {
     "sinopac": {
         "api_key": "",
         "secret_key": "",
-        "simulation": "false",
         "auto_login": "true",
     },
     "app": {
@@ -152,7 +151,6 @@ class Settings:
     # 永豐
     sinopac_api_key: str
     sinopac_secret_key: str
-    sinopac_simulation: bool
     sinopac_auto_login: bool
     # 一般
     host: str
@@ -235,7 +233,6 @@ def load() -> Settings:
         fubon_auto_login=_as_bool(f.get("auto_login", "true")),
         sinopac_api_key=s.get("api_key", "").strip(),
         sinopac_secret_key=s.get("secret_key", "").strip(),
-        sinopac_simulation=_as_bool(s.get("simulation", "false")),
         sinopac_auto_login=_as_bool(s.get("auto_login", "true")),
         host=a.get("host", "127.0.0.1").strip(),
         port=int(_as_num(a.get("port", "8756"), 8756)),
@@ -289,11 +286,8 @@ def save_credentials(
     )
 
 
-def save_sinopac(api_key: str, secret_key: str, simulation: bool | None = None) -> None:
-    values: dict[str, Any] = {"api_key": api_key, "secret_key": secret_key}
-    if simulation is not None:
-        values["simulation"] = simulation
-    save_section("sinopac", values)
+def save_sinopac(api_key: str, secret_key: str) -> None:
+    save_section("sinopac", {"api_key": api_key, "secret_key": secret_key})
 
 
 def save_provider(provider: str) -> str:
