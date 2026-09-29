@@ -146,10 +146,26 @@ test.describe('桌機', () => {
     await expect(btc.locator('.c-avg')).toHaveText('US$60,000');
     await expect(btc.locator('.c-mv')).toContainText('NT$');
     await expect(btc.locator('.c-pl')).toContainText('NT$');
-    await expect(btc.locator('.spark path')).toHaveCount(1);
-    await expect(btc.locator('.c-spark-change')).toHaveText('+4.00%');
-    await expect(aapl.locator('.c-spark-change')).toHaveText('—');
+    await expect(btc.locator('.day-candle svg rect')).toHaveCount(1);
+    await expect(btc.locator('.day-candle-pct')).toHaveText('−1.41%');
+    await expect(aapl.locator('.day-candle-pct')).toHaveText('+0.75%');
     await expect(page.locator('.ht-row .heat')).toHaveCount(0);
+    const clipped = await page.locator('.ht').evaluate((table) =>
+      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .t-cost')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .map((el) => el.textContent),
+    );
+    expect(clipped).toEqual([]);
+    await page.setViewportSize({ width: 1320, height: 900 });
+    expect(await page.locator('.ht').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const narrowClipped = await page.locator('.ht').evaluate((table) =>
+      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .t-cost')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .map((el) => el.textContent),
+    );
+    expect(narrowClipped).toEqual([]);
+    await shoot(page, 'global-holdings-1320');
+    await page.setViewportSize(DESKTOP);
 
     // 各檔 ＋ 現金 = 100%（合計列是全部持股佔總資產）
     const total = snap.totals.stockMarketValue / snap.totals.total;

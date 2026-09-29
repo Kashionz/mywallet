@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_HOLD_SORT,
   dayPlKnown,
+  dailyCandle,
   holdingViews,
   sellTotals,
   nextSort,
@@ -123,22 +124,17 @@ describe('holdingViews', () => {
     expect(ratioPct(tsmc!.weight)).toBe('31.1%');
   });
 
-  it('7 日漲跌幅看首尾收盤；少於 2 點不畫線也不顯示假 0%', () => {
+  it('7 日資料只決定明細走勢線顏色；少於 2 點不畫線', () => {
     const [tsmc, evergreen, etf, cathay] = holdingViews(snap, rows);
-    expect(pct(tsmc!.sparkChangePct)).toBe('+13.46%');
-    expect(pct(evergreen!.sparkChangePct)).toBe('−13.14%');
     expect(tsmc!.sparkTrend).toBe('up');
     expect(evergreen!.sparkTrend).toBe('down');
     expect(etf!.spark).toBeNull();
-    expect(etf!.sparkChangePct).toBeNull();
     expect(cathay!.spark).toBeNull();
-    expect(cathay!.sparkChangePct).toBeNull();
   });
 
-  it('起點為零時漲跌幅未知', () => {
+  it('起點為零時走勢方向未知', () => {
     const invalid = { ...snap, sparklines: { '2330': [0, 100] } } as Snapshot;
     const [tsmc] = holdingViews(invalid, [rows[0]!]);
-    expect(tsmc!.sparkChangePct).toBeNull();
     expect(tsmc!.sparkTrend).toBe('flat');
   });
 
@@ -146,6 +142,32 @@ describe('holdingViews', () => {
     expect(sparkPath([1, 2], 72, 20, 2.5)).toBe('M0.0,17.5 L72.0,2.5');
     expect(sparkPath([5, 5, 5], 10, 20, 2)).toBe('M0.0,10.0 L5.0,10.0 L10.0,10.0');
     expect(sparkPath([1], 10, 10, 1)).toBe('');
+  });
+});
+
+describe('dailyCandle', () => {
+  const row = {
+    hasLivePrice: true, price: 105, previousClose: 100, openPrice: 102,
+    highPrice: 108, lowPrice: 99, changePercent: 5,
+  } as StockRow;
+
+  it('用開高低現價畫日 K，百分比相對昨收', () => {
+    expect(dailyCandle(row)).toEqual({ open: 102, high: 108, low: 99, close: 105, changePct: 5, trend: 'up' });
+    expect(pct(dailyCandle(row)!.changePct)).toBe('+5.00%');
+  });
+
+  it('缺少開高低時用昨收與現價補足；沒有單日報價時不畫', () => {
+    expect(dailyCandle({ ...row, openPrice: null, highPrice: null, lowPrice: null, changePercent: null })).toEqual({
+      open: 100, high: 105, low: 100, close: 105, changePct: 5, trend: 'up',
+    });
+    expect(dailyCandle({ ...row, hasLivePrice: false })).toBeNull();
+    expect(dailyCandle({ ...row, openPrice: null, previousClose: null })).toBeNull();
+  });
+
+  it('K 棒顏色依開盤價、百分比依昨收，兩者可以不同方向', () => {
+    expect(dailyCandle({ ...row, openPrice: 110 })).toMatchObject({
+      high: 110, close: 105, changePct: 5, trend: 'down',
+    });
   });
 });
 

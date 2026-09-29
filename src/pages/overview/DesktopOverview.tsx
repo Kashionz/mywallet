@@ -17,7 +17,7 @@ const AiInsightsPanel = lazy(() => import('../../components/AiInsightsPanel'));
 
 /**
  * 總覽（桌機）：每個子分頁都是同一個 hero ＋ 下面換內容。
- * 全部＝走勢卡 ＋ 持股卡；淨值走勢＝全高走勢圖；持股＝全高 8 欄表；
+ * 全部＝走勢卡 ＋ 持股卡；淨值走勢＝全高走勢圖；持股＝全高 9 欄表；
  * 目標偏離＝目標條 ＋ 再平衡建議；現金流＝本月收支 ＋ 分類佔比；AI 健檢。
  */
 export default function DesktopOverview(props: ScreenProps) {

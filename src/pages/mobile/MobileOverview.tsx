@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
-import Sparkline from '../../components/wb/Sparkline';
-import { holdingTwdMoney, holdingTwdSigned, money, pct, qtyLabel, ratioPct, signed } from '../../format';
+import DayCandle from '../../components/wb/DayCandle';
+import { holdingCurrencyPrice, holdingTwdMoney, holdingTwdSigned, money, pct, qtyLabel, ratioPct, signed } from '../../format';
 import { monthFlow } from '../../selectors/cashflow';
 import { isoMonth } from '../../selectors/dates';
 import { rangeDef } from '../../selectors/history';
@@ -100,7 +100,7 @@ function Today(props: ScreenProps) {
         </div>
         <div className="ov-mh-head" aria-hidden="true">
           <span>股票</span>
-          <span>7 日</span>
+          <span>單日漲跌</span>
           <span className="r">市值 · 未實現（TWD）</span>
         </div>
         {views.length === 0 && <div className="wb-empty">還沒有持股。</div>}
@@ -121,8 +121,9 @@ function Today(props: ScreenProps) {
                 <span className="s num">
                   {ratioPct(v.weight)} · {qtyLabel(r.shares, r)}
                 </span>
+                <span className="avg num">均價 {holdingCurrencyPrice(r.avgCost, r, true)}</span>
               </span>
-              <Sparkline values={v.spark} width={40} height={16} pad={2} trend={v.sparkTrend} strokeWidth={1.5} className="ov-mspark" />
+              <DayCandle row={r} />
               <span className="amt num">
                 <span className="mv">{money(r.marketValue)}</span>
                 <span className={`pl ${trendOf(r.unrealized)}`}>{signed(r.unrealized)}</span>

@@ -110,7 +110,10 @@ test.describe('桌機 1440×900', () => {
     await expect(aside.locator('.wb-aside-item').first()).toContainText('10/05 · 13 天後');
 
     await expect(page.locator('.ht-row')).toHaveCount(7);
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現', '今日']);
+    await expect(page.locator('.ht-row', { hasText: '2330' }).locator('.c-avg')).toHaveText('NT$1,080');
     await expect(page.locator('.ht-total')).toContainText('成本 NT$1,372,400');
+    expect(await page.locator('.ht').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expectNoPageScroll(page);
   });
 
@@ -187,8 +190,18 @@ test.describe('桌機 1440×900', () => {
 
   test('持股：9 欄、點一列開個股明細視窗（卡片太矮，不就地展開）、到投資分頁', async ({ page }) => {
     await openView(page, 'overview/holdings', DESKTOP);
-    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '7 日 · 漲跌幅', '市值', '佔總資產', '未實現', '今日']);
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現', '今日']);
     const row = page.locator('.ht-row', { hasText: '2330' });
+    await expect(row.locator('.c-avg')).toHaveText('NT$1,080');
+    await expect(row.locator('.day-candle svg rect')).toHaveCount(1);
+    await expect(row.locator('.day-candle-pct')).toHaveText('+0.68%');
+    const overflow = await page.locator('.ht').evaluate((table) => ({
+      table: table.scrollWidth - table.clientWidth,
+      rows: [...table.querySelectorAll('.ht-head, .ht-row, .ht-total')]
+        .map((element) => element.scrollWidth - element.clientWidth),
+    }));
+    expect(overflow.table, JSON.stringify(overflow)).toBeLessThanOrEqual(1);
+    expect(Math.max(...overflow.rows), JSON.stringify(overflow)).toBeLessThanOrEqual(1);
     await row.click();
     const detail = page.getByRole('dialog', { name: '2330 台積電' });
     await expect(detail).toBeVisible();
@@ -279,6 +292,13 @@ test.describe('手機 390×844', () => {
 
     const holdings = page.getByRole('region', { name: '持股' });
     await expect(holdings.locator('.ov-mh-row')).toHaveCount(4);
+    await expect(holdings.locator('.ov-mh-row').first().locator('.avg')).toHaveText('均價 NT$1,080');
+    await expect(holdings.locator('.ov-mh-row').first().locator('.day-candle-pct')).toHaveText('+0.68%');
+    expect(await holdings.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await holdings.locator('.ov-mh-row').evaluateAll((rows) => Math.max(...rows.map((row) => row.scrollWidth - row.clientWidth)))).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 320, height: 844 });
+    expect(await holdings.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.setViewportSize(MOBILE);
     await holdings.getByRole('button', { name: /^2603 長榮 明細/ }).click();
     await expect(page.getByRole('dialog', { name: '2603 長榮' })).toBeVisible();
     await page.keyboard.press('Escape');

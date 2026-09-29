@@ -2,7 +2,7 @@
  * 持股表：排序狀態機與每一列要顯示的值。純函式。
  *
  * 金額都是後端 `compute()` 算好的（市值、未實現、今日、已領息），這裡只做
- * 排序、佔總資產比例與 7 日走勢的漲跌判斷。
+ * 排序、佔總資產比例與走勢的漲跌判斷。
  */
 
 import type { Snapshot, StockRow } from '../types';
@@ -95,10 +95,36 @@ export interface HoldingView {
   weight: number;
   /** 7 日收盤；少於 2 點就是 null（不畫線） */
   spark: number[] | null;
-  /** 首尾收盤價的漲跌幅（已乘 100）；資料不足或起點無效時為 null */
-  sparkChangePct: number | null;
   /** 走勢線的顏色看這 7 天的方向，不是看未實現損益 */
   sparkTrend: Trend;
+}
+
+export interface DailyCandle {
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  /** 相對昨收的單日漲跌幅，已乘 100 */
+  changePct: number | null;
+  /** K 棒實體依開盤與現價著色 */
+  trend: Trend;
+}
+
+/** 報價缺少開高低時用昨收和現價補足；沒有有效行情時不畫假 K 棒。 */
+export function dailyCandle(row: StockRow): DailyCandle | null {
+  if (!row.hasLivePrice || !Number.isFinite(row.price) || row.price <= 0) return null;
+  const close = row.price;
+  const previousClose = row.previousClose != null && Number.isFinite(row.previousClose) && row.previousClose > 0
+    ? row.previousClose : null;
+  const open = row.openPrice != null && Number.isFinite(row.openPrice) && row.openPrice > 0
+    ? row.openPrice : previousClose;
+  if (open === null) return null;
+  const high = Math.max(open, close, row.highPrice != null && Number.isFinite(row.highPrice) ? row.highPrice : -Infinity);
+  const low = Math.min(open, close, row.lowPrice != null && Number.isFinite(row.lowPrice) ? row.lowPrice : Infinity);
+  const changePct = row.changePercent != null && Number.isFinite(row.changePercent)
+    ? row.changePercent
+    : previousClose === null ? null : ((close - previousClose) / previousClose) * 100;
+  return { open, high, low, close, changePct, trend: trendOf(close - open) };
 }
 
 export function holdingViews(snap: Snapshot, rows: readonly StockRow[]): HoldingView[] {
@@ -115,7 +141,6 @@ export function holdingViews(snap: Snapshot, rows: readonly StockRow[]): Holding
       row,
       weight: row.marketValue / total,
       spark,
-      sparkChangePct,
       sparkTrend: trendOf(sparkChangePct),
     };
   });

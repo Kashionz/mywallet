@@ -368,7 +368,7 @@ describe('總覽（桌機）', () => {
     );
   });
 
-  it('全部：走勢卡 ＋ 8 欄持股卡（靜態表頭、TOTAL 列），「看明細 →」去投資 › 持股', () => {
+  it('全部：走勢卡 ＋ 9 欄持股卡（含均價、靜態表頭、TOTAL 列），「看明細 →」去投資 › 持股', () => {
     const props = screenProps();
     render(<OverviewScreen {...props} />);
     expect(screen.getByRole('region', { name: '淨值走勢' })).toBeInTheDocument();
@@ -376,14 +376,16 @@ describe('總覽（桌機）', () => {
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       '股票',
       '股數',
+      '均價',
       '現價',
-      '7 日 · 漲跌幅',
+      '單日漲跌',
       '市值',
       '佔總資產',
       '未實現',
       '今日',
     ]);
     expect(within(table).queryAllByRole('button', { name: /市值/ })).toHaveLength(0);
+    expect(table.querySelector('.ht-row .c-avg')).toBeInTheDocument();
     // 合計列的佔總資產 = 全部持股 ÷ 總資產（1,395,600 ÷ 1,895,600）
     expect(table.querySelector('.ht-total')).toHaveTextContent('合計成本 NT$1,372,400NT$1,395,60073.6%+NT$23,200+5,580');
     expect(table).toHaveTextContent('持股 · 7 檔');
@@ -548,15 +550,16 @@ describe('總覽（手機）', () => {
     expect(props.goto).toHaveBeenCalledWith({ group: 'funds', sub: 'liabilities' });
   });
 
-  it('今天：持股前 4 檔（佔比 · 股數、7 日線、市值 · 未實現），點列開個股明細、看全部去投資', () => {
+  it('今天：持股前 4 檔（佔比、股數、均價、單日 K 棒、市值與未實現），點列開個股明細', () => {
     const props = screenProps({ sub: 'today', isMobile: true });
     render(<OverviewScreen {...props} />);
     const card = screen.getByRole('region', { name: '持股' });
     expect(card).toHaveTextContent('持股 · 前 4 檔');
     const rows = card.querySelectorAll('.ov-mh-row');
     expect(rows).toHaveLength(4);
-    expect(rows[0]).toHaveTextContent('2330 台積電31.1% · 500 股590,000+50,000');
-    expect(rows[0]!.querySelector('svg.ov-mspark path')).not.toBeNull();
+    expect(rows[0]).toHaveTextContent('2330 台積電31.1% · 500 股均價 NT$1,080+0.68%590,000+50,000');
+    expect(rows[0]!.querySelector('.day-candle svg rect')).not.toBeNull();
+    expect(rows[0]).toHaveTextContent('均價');
     fireEvent.click(rows[1]!);
     expect(props.open).toHaveBeenCalledWith({ kind: 'stockDetail', stockId: DESIGN_IDS.stock['2603'] });
     fireEvent.click(within(card).getByRole('button', { name: '看全部' }));
@@ -610,22 +613,25 @@ describe('HoldingsTable variant', () => {
     const onToggleSell = vi.fn();
     const { container } = render(<HoldingsTable {...base} showSell={false} onToggleSell={onToggleSell} />);
     expect(screen.getAllByRole('columnheader')).toHaveLength(10);
-    // 每一列、合計列都跟表頭一樣多格
+    // 合計成本跨均價、現價、單日三欄，避免完整金額被截斷
     expect(container.querySelector('.ht-row')!.children).toHaveLength(10);
-    expect(container.querySelector('.ht-total')!.children).toHaveLength(10);
+    expect(container.querySelector('.ht-total')!.children).toHaveLength(8);
+    expect(container.querySelector('.ht-total .t-cost')).toHaveAttribute('aria-colspan', '3');
     expect(screen.getByRole('button', { name: '市值 ↓' })).toBeInTheDocument();
-    expect(container.querySelectorAll('.c-spark-change')).toHaveLength(snap.stocks.length);
+    expect(container.querySelectorAll('.day-candle')).toHaveLength(snap.stocks.length);
     expect(container.querySelector('.heat')).toBeNull();
     fireEvent.click(container.querySelector('.ht-total')!);
     expect(onToggleSell).toHaveBeenCalled();
     expect(container.firstElementChild).toHaveClass('wb-card ht', { exact: true });
   });
 
-  it('overview：8 欄，每列 8 格；overviewFull：9 欄，每列 9 格', () => {
+  it('兩種總覽持股表都是 9 欄，每列 9 格', () => {
     const { container, rerender } = render(<HoldingsTable {...base} variant="overview" />);
-    expect(container.querySelector('.ht-row')!.children).toHaveLength(8);
-    expect(container.querySelector('.ht-total')!.children).toHaveLength(8);
-    expect(container.firstElementChild).toHaveClass('ov-ht7');
+    expect(container.querySelector('.ht-row')!.children).toHaveLength(9);
+    expect(container.querySelector('.ht-total')!.children).toHaveLength(7);
+    expect(container.querySelector('.ht-total .t-cost')).toHaveAttribute('aria-colspan', '3');
+    expect(container.firstElementChild).toHaveClass('ov-ht8');
+    expect(container.querySelector('.ht-row .c-avg')).not.toBeNull();
     rerender(<HoldingsTable {...base} variant="overviewFull" />);
     expect(container.querySelector('.ht-row')!.children).toHaveLength(9);
     expect(container.querySelector('.c-div')).toBeNull();
