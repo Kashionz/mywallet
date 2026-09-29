@@ -2673,9 +2673,34 @@ button.wb-aside-item[aria-pressed='true'] {
   opacity: 0.8;
 }
 
-.c-day {
+.c-day,
+.ht-total .t-day {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
   font-size: 12px;
   font-weight: 600;
+}
+
+.c-day .value,
+.c-day .pp,
+.ht-total .t-day .value,
+.ht-total .t-day .pp {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-day .pp,
+.ht-total .t-day .pp {
+  font-size: 10.5px;
+  opacity: 0.8;
+}
+
+.c-day .pp:empty,
+.ht-total .t-day .pp:empty {
+  display: none;
 }
 
 .c-div {
@@ -3228,6 +3253,11 @@ button.wb-aside-item[aria-pressed='true'] {
   color: var(--ink-3);
   font-size: 9px;
   font-weight: 500;
+}
+
+.mh-row .day .pp {
+  font-size: 10px;
+  opacity: 0.8;
 }
 
 /* 帳戶卡：可點選切換，選中的左邊有主色指示條 */

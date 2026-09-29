@@ -1,5 +1,5 @@
-import { holdingTwdMoney, holdingTwdSigned, signed, twdMoney, twdSigned } from '../../format';
-import { sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
+import { holdingTwdMoney, holdingTwdSigned, pct, signed, twdMoney, twdSigned } from '../../format';
+import { holdingDayPlPct, sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
 import type { PageProps } from '../types';
 
 interface Props extends PageProps {
@@ -33,7 +33,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
             className="mh-row"
             data-focus-key={`stock:${r.id}`}
             onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
-            aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現 ${holdingTwdSigned(r.unrealized)}，今日損益 ${holdingTwdSigned(r.dayPl)}`}
+            aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現 ${holdingTwdSigned(r.unrealized)}，今日損益 ${holdingTwdSigned(r.dayPl)}${r.dayPl === null ? '' : `（${pct(holdingDayPlPct(r))}）`}`}
           >
             <span className="mh-freeze">
               <span className="code">{r.symbol}</span>
@@ -42,8 +42,8 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
             <span className="mh-cols">
               <span className="mv">{twdMoney(r.marketValue)}</span>
               <span className={`pl ${trendOf(r.unrealized)}`}>{twdSigned(r.unrealized)}</span>
-              <span className={`day ${trendOf(r.dayPl)}`} aria-label={holdingTwdSigned(r.dayPl)}>
-                {r.dayPl === null ? '—' : <><span className="unit" aria-hidden="true">NT$</span><span aria-hidden="true">{signed(r.dayPl)}</span></>}
+              <span className={`day ${trendOf(r.dayPl)}`}>
+                {r.dayPl === null ? '—' : <><span className="unit" aria-hidden="true">NT$</span><span aria-hidden="true">{signed(r.dayPl)}</span><span className="pp" aria-hidden="true">{pct(holdingDayPlPct(r))}</span></>}
               </span>
             </span>
           </button>

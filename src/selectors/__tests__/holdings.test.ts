@@ -3,6 +3,7 @@ import {
   DEFAULT_HOLD_SORT,
   dayPlKnown,
   dailyCandle,
+  holdingDayPlPct,
   holdingViews,
   sellTotals,
   nextSort,
@@ -57,6 +58,18 @@ describe('trendOf', () => {
       '',
       '',
     ]);
+  });
+});
+
+describe('holdingDayPlPct', () => {
+  it('以昨日市值為分母，與合計今日損益百分比一致', () => {
+    expect(pct(holdingDayPlPct(rows[0]!))).toBe('+0.68%');
+    expect(pct(holdingDayPlPct(rows[3]!))).toBe('−0.44%');
+  });
+
+  it('缺少報價顯示未知；分母為零依後端規則回傳零', () => {
+    expect(holdingDayPlPct({ dayPl: null, marketValue: 100 })).toBeNull();
+    expect(holdingDayPlPct({ dayPl: 100, marketValue: 100 })).toBe(0);
   });
 });
 

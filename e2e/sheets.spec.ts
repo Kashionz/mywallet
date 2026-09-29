@@ -1108,8 +1108,8 @@ test.describe('手機殼層：不同寬度', () => {
     await start(page, 'invest/holdings', SMALL);
     await expect(page.locator('.mh-head .mh-cols > *').nth(2)).toHaveText('今日損益');
     const row = page.locator('.mh-row', { hasText: '2330' }).first();
-    await expect(row.locator('.mh-cols > *').nth(2)).toHaveText('NT$+4,000');
-    await expect(row.locator('.mh-cols > *').nth(2)).toHaveAttribute('aria-label', '+NT$4,000');
+    await expect(row.locator('.mh-cols > *').nth(2)).toHaveText('NT$+4,000+0.68%');
+    await expect(row).toHaveAttribute('aria-label', /今日損益 \+NT\$4,000（\+0\.68%）/);
     expect(await row.locator('.day').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 

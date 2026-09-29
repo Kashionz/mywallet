@@ -148,7 +148,7 @@ test.describe('桌機', () => {
     await expect(btc.locator('.c-pl')).toContainText('NT$');
     await expect(btc.locator('.day-candle svg rect')).toHaveCount(1);
     await expect(btc.locator('.day-candle-pct')).toHaveText('−1.41%');
-    await expect(btc.locator('.c-day')).toHaveText('−NT$19,200');
+    await expect(btc.locator('.c-day')).toHaveText('−NT$19,200(−1.41%)');
     await expect(aapl.locator('.day-candle-pct')).toHaveText('+0.75%');
     await expect(page.locator('.ht-row .heat')).toHaveCount(0);
     const clipped = await page.locator('.ht').evaluate((table) =>

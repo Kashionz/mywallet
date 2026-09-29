@@ -124,7 +124,7 @@ test.describe('桌機 1440×900', () => {
     });
     expect(marketHeaderOffset).toBeLessThanOrEqual(1);
     await expect(page.locator('.ht-total')).toContainText('成本 NT$1,372,400');
-    await expect(page.locator('.ht-total .t-day')).toHaveText('+NT$5,580');
+    await expect(page.locator('.ht-total .t-day')).toHaveText('+NT$5,580(+0.40%)');
     expect(await page.locator('.ht').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expectNoPageScroll(page);
   });
@@ -207,7 +207,7 @@ test.describe('桌機 1440×900', () => {
     await expect(row.locator('.c-avg')).toHaveText('NT$1,080');
     await expect(row.locator('.day-candle svg rect')).toHaveCount(1);
     await expect(row.locator('.day-candle-pct')).toHaveText('+0.68%');
-    await expect(row.locator('.c-day')).toHaveText('+NT$4,000');
+    await expect(row.locator('.c-day')).toHaveText('+NT$4,000(+0.68%)');
     const overflow = await page.locator('.ht').evaluate((table) => ({
       table: table.scrollWidth - table.clientWidth,
       rows: [...table.querySelectorAll('.ht-head, .ht-row, .ht-total')]

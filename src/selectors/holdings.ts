@@ -74,6 +74,13 @@ export function sortHoldings(rows: readonly StockRow[], sort: HoldSort): StockRo
 export const dayPlKnown = (stocks: readonly Pick<StockRow, 'dayPl'>[]): boolean =>
   stocks.length === 0 || stocks.some((s) => typeof s.dayPl === 'number');
 
+/** 單檔今日損益 ÷ 昨日市值，與後端 totals.dayPlPct 使用相同分母。 */
+export function holdingDayPlPct(row: Pick<StockRow, 'dayPl' | 'marketValue'>): number | null {
+  if (row.dayPl === null || !Number.isFinite(row.dayPl)) return null;
+  const previousValue = row.marketValue - row.dayPl;
+  return Number.isFinite(previousValue) && previousValue !== 0 ? row.dayPl / previousValue * 100 : 0;
+}
+
 export type Trend = 'up' | 'down' | 'flat';
 
 /**
