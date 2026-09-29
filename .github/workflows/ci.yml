@@ -92,7 +92,7 @@ jobs:
             test_tdcc_session test_secret_store test_tdcc_reconcile \
             test_bank_routes \
             test_esun test_cathay test_export_route test_global_quotes test_binance test_dev_reload \
-            test_sinopac_client
+            test_sinopac_client test_fubon_client
       # 單元測試直接呼叫 handler 函式，繞過了路由註冊與序列化 ——「拆 router
       # 之後某個端點沒掛上」只有真的發 HTTP 才抓得到。沙盒設定，不連券商。
       - name: 端點冒煙測試

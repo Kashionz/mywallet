@@ -44,11 +44,14 @@ def _logout_quietly(api: Any) -> None:
 
 def _friendly_error(exc: Exception) -> str:
     text = str(exc)
+    if "key:" in text.lower() and "not exist" in text.lower():
+        return "API Key 不存在或無效，請在設定確認永豐 API Key"
     if "406" in text or "Account Not Acceptable" in text:
         return NOT_SIGNED_HINT
     if "401" in text or "permission" in text.lower():
         return NO_PERMISSION_HINT
-    return f"{type(exc).__name__}: {text}"
+    # SDK 的原始訊息可能包含完整 API Key；狀態會顯示在畫面與 API 回應中。
+    return "券商連線或查詢失敗，請檢查永豐設定與服務狀態"
 
 
 class SinopacClient:
@@ -177,11 +180,12 @@ class SinopacClient:
                 api_key=api_key, secret_key=secret_key, subscribe_trade=False
             )
         except Exception as exc:
+            message = f"登入失敗：{_friendly_error(exc)}"
             with self._lock:
                 if generation == self._generation:
                     self._logged_in = False
-                    self._message = f"登入失敗：{exc}"
-                return False, f"登入失敗：{exc}"
+                    self._message = message
+                return False, message
 
         # 商品檔是背景下載的：就緒之前不發布 api，免得報價先把「查不到」快取起來
         ok, note = self._wait_contracts(api)

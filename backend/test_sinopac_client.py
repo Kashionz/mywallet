@@ -99,6 +99,26 @@ class LoginConcurrencyTest(unittest.TestCase):
 
 
 class RecoveryTest(unittest.TestCase):
+    def test_rejected_key_has_actionable_message_without_exposing_key(self) -> None:
+        fake_key = "FAKE_API_KEY_EXAMPLE_1234"
+
+        class RejectedApi:
+            def __init__(self, *, simulation: bool) -> None:
+                pass
+
+            def login(self, *, api_key: str, secret_key: str, subscribe_trade: bool):
+                raise RuntimeError(f"StatusCode: 400, Detail: key: {fake_key} not exist.")
+
+        client = SinopacClient()
+        with patch.dict(sys.modules, {"shioaji": types.SimpleNamespace(Shioaji=RejectedApi)}):
+            ok, message = client.login(fake_key, "fake-secret")
+
+        self.assertFalse(ok)
+        self.assertIn("API Key 不存在或無效", message)
+        self.assertEqual(client.status()["message"], message)
+        self.assertNotIn(fake_key, message)
+        self.assertNotIn("StatusCode", message)
+
     def test_rejected_login_blocks_automatic_retry(self) -> None:
         class RejectedApi:
             def __init__(self, *, simulation: bool) -> None:

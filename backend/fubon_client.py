@@ -40,6 +40,16 @@ def resolve_cert_path(raw: str) -> str:
     return str(p)
 
 
+def _friendly_login_error(error: object) -> str:
+    """登入狀態會送到前端，不轉送可能夾帶帳號或憑證路徑的 SDK 原文。"""
+    text = str(error).lower()
+    if "憑證狀態無效" in text:
+        return "憑證狀態無效，請在設定確認憑證檔與密碼；若仍失敗，請洽富邦確認憑證狀態"
+    if "憑證" in text or "certificate" in text:
+        return "憑證驗證失敗，請在設定確認憑證檔與密碼"
+    return "登入失敗，請確認富邦帳號、密碼與券商服務狀態"
+
+
 class FubonClient:
     """Thread-safe 的 SDK 包裝，含報價快取。"""
 
@@ -110,12 +120,12 @@ class FubonClient:
                 res = sdk.login(account_id, password, resolved, cert_password or "")
             except Exception as exc:
                 self._logged_in = False
-                self._message = f"登入失敗：{exc}"
+                self._message = _friendly_login_error(exc)
                 return False, self._message
 
             if not getattr(res, "is_success", False):
                 self._logged_in = False
-                self._message = str(getattr(res, "message", None) or "登入失敗")
+                self._message = _friendly_login_error(getattr(res, "message", None) or "")
                 return False, self._message
 
             self._sdk = sdk
