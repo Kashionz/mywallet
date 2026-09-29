@@ -204,6 +204,7 @@ test('手機 sheet 拖曳：拖一小段放手會彈回原位；拖過門檻放�
   await page.getByRole('button', { name: '2330 台積電 明細' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toBeVisible();
+  const sheetHeight = await sheet.evaluate((el) => el.getBoundingClientRect().height);
   await page.waitForTimeout(700);
   const grip = (await page.locator('.modal-grip').boundingBox())!;
   const x = grip.x + grip.width / 2;
@@ -244,7 +245,8 @@ test('手機 sheet 拖曳：拖一小段放手會彈回原位；拖過門檻放�
   expect(ys[0]!, trace2).toBeGreaterThan(140);
   expect(Math.min(...ys), `往上彈了 ${Math.round(ys[0]! - Math.min(...ys))}px：${trace2}`).toBeGreaterThan(ys[0]! - 20);
   expect(Math.max(...ys), trace2).toBeGreaterThan(400);
-  expect(out.find((v) => !v.present)!.t, trace2).toBeLessThan(600);
+  // onExitComplete 還要等 React 卸載節點；用位移到達底部的時間量退場 tween。
+  expect(out.find((v) => v.present && parse(v.transform)[1] >= sheetHeight - 1)?.t ?? Infinity, trace2).toBeLessThan(600);
 });
 
 test.describe('系統「減少動態效果」', () => {
