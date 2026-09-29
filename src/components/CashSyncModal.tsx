@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api } from '../api';
 import { ccyAmount, timeAgo } from '../format';
@@ -121,7 +121,9 @@ export default function CashSyncModal({ target = 'cash', cashLinks, liabilityLin
   // 國泰的 OTP：選寄送方式（channel）→ 輸入驗證碼（code）。這兩步用同一個背景瀏覽器，不用再輸入密碼
   const [otpStage, setOtpStage] = useState<'channel' | 'code' | null>(null);
   const [otpChannel, setOtpChannel] = useState<'sms' | 'email' | null>(null);
+  const [otpPrefix, setOtpPrefix] = useState('');
   const [otp, setOtp] = useState('');
+  const otpDigitsRef = useRef<HTMLInputElement>(null);
   const [trustDevice, setTrustDevice] = useState(false);
   const narrow = useIsMobile();
 
@@ -137,7 +139,10 @@ export default function CashSyncModal({ target = 'cash', cashLinks, liabilityLin
       const stage = codeEnds(code, 'OTP_CHANNEL') ? 'channel' : codeEnds(code, 'OTP_REQUIRED', 'OTP_INVALID') ? 'code' : null;
       setOtpStage(stage);
       if (stage === 'code') setOtpChannel(result.errorExtra?.otpChannel ?? null);
-      if (stage) setOtp('');
+      if (stage) {
+        setOtpPrefix('');
+        setOtp('');
+      }
       const creds = codeEnds(code, 'NEEDS_QUERY', 'NEEDS_IDENTITY', 'CONFIRM_REQUIRED');
       // 等驗證碼的時候不顯示密碼表單（瀏覽器還開著，不必再輸入）
       setNeedCreds(!stage && (creds || Boolean(result.needsCredentials)));
@@ -149,6 +154,7 @@ export default function CashSyncModal({ target = 'cash', cashLinks, liabilityLin
       return;
     }
     setOtpStage(null);
+    setOtpPrefix('');
     setOtp('');
     setNeedCreds(false);
     setNeedIdentity(false);
@@ -229,12 +235,31 @@ export default function CashSyncModal({ target = 'cash', cashLinks, liabilityLin
     }
   };
 
+  const updateOtp = (raw: string, part: 'prefix' | 'digits') => {
+    // 簡訊／Email 的整組代碼可以直接貼在任一欄，畫面拆開顯示。
+    const complete = /^([A-Z]{4})[\s-]?(\d{6})$/.exec(raw.trim().toUpperCase());
+    if (complete) {
+      setOtpPrefix(complete[1]);
+      setOtp(complete[2]);
+      otpDigitsRef.current?.focus();
+      return;
+    }
+    if (part === 'prefix') {
+      const letters = raw.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+      setOtpPrefix(letters);
+      if (letters.length === 4) otpDigitsRef.current?.focus();
+    } else {
+      setOtp(raw.replace(/\D/g, '').slice(0, 6));
+    }
+  };
+
   useEffect(() => {
     setNeedCreds(false);
     setNeedIdentity(false);
     setConfirmKind(null);
     setPassword('');
     setOtpStage(null);
+    setOtpPrefix('');
     setOtp('');
     setTrustDevice(false);
     void load(source);
@@ -587,17 +612,46 @@ export default function CashSyncModal({ target = 'cash', cashLinks, liabilityLin
         )}
 
         {otpStage === 'code' && (
-          <form className="mf-stack" onSubmit={(e) => void otpStep({ otp: otp.trim(), trustDevice }, e)} noValidate aria-label="輸入驗證碼">
-            <Field label="驗證碼" hint={otpChannel === 'email' ? '寄到你在國泰登記的 Email' : otpChannel === 'sms' ? '寄到你在國泰登記的手機' : undefined}>
-              <TextInput
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.toUpperCase())}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                spellCheck={false}
-                mono
-                autoFocus
-              />
+          <form className="mf-stack" onSubmit={(e) => void otpStep({ otp: otpPrefix ? `${otpPrefix}-${otp}` : otp, trustDevice }, e)} noValidate aria-label="輸入驗證碼">
+            <Field
+              label="驗證碼"
+              kind="group"
+              hint={`前四碼英文供核對，右側輸入後六碼數字。${otpChannel === 'email' ? '驗證碼已寄到你在國泰登記的 Email。' : otpChannel === 'sms' ? '驗證碼已寄到你在國泰登記的手機。' : ''}`}
+            >
+              <div className="csm-code" role="group">
+                <TextInput
+                  className="csm-code-prefix"
+                  aria-label="驗證碼前四碼英文"
+                  value={otpPrefix}
+                  onChange={(e) => updateOtp(e.target.value, 'prefix')}
+                  placeholder="ABCD"
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  spellCheck={false}
+                  mono
+                  autoFocus
+                />
+                <span className="csm-code-separator" aria-hidden="true">–</span>
+                <div className="csm-code-digits">
+                  <TextInput
+                    ref={otpDigitsRef}
+                    className="csm-code-input"
+                    aria-label="驗證碼後六碼數字"
+                    value={otp}
+                    onChange={(e) => updateOtp(e.target.value, 'digits')}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    spellCheck={false}
+                  />
+                  <div className="csm-code-slots" aria-hidden="true">
+                    {Array.from({ length: 6 }, (_, index) => (
+                      <span key={index} className="csm-code-slot" data-testid="cathay-otp-digit" data-next={index === otp.length && otp.length < 6}>
+                        {otp[index] ?? ''}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </Field>
             <label className="csm-trust">
               <input type="checkbox" className="mf-checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)} />
@@ -616,7 +670,7 @@ export default function CashSyncModal({ target = 'cash', cashLinks, liabilityLin
                 {otpChannel === 'email' ? '改寄到手機簡訊' : '改寄到 Email'}
               </button>
               <span className="grow" />
-              <button type="submit" className="btn primary" disabled={busy || !otp.trim()}>
+              <button type="submit" className="btn primary" disabled={busy || otp.length !== 6 || (otpPrefix.length > 0 && otpPrefix.length !== 4)}>
                 {busy ? '驗證中…' : '送出驗證碼'}
               </button>
             </div>

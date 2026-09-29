@@ -337,19 +337,24 @@ describe('CashSyncModal · 國泰（驗證碼）', () => {
     // 輸入驗證碼：信任裝置預設不勾
     const trust = await screen.findByRole('checkbox', { name: /加入國泰的信任裝置/ });
     expect(trust).not.toBeChecked();
-    await user.type(screen.getByRole('textbox', { name: '驗證碼' }), '111111');
+    expect(screen.getByRole('textbox', { name: '驗證碼前四碼英文' })).toHaveAttribute('placeholder', 'ABCD');
+    expect(screen.getAllByTestId('cathay-otp-digit')).toHaveLength(6);
+    await user.type(screen.getByRole('textbox', { name: '驗證碼後六碼數字' }), '111111');
     await user.click(screen.getByRole('button', { name: '送出驗證碼' }));
     expect(query.mock.calls[2][1]).toEqual({ otp: '111111', trustDevice: false });
     expect(await screen.findByRole('alert')).toHaveTextContent('驗證碼錯誤');
 
     // 錯了還在同一步，可以再輸入；這次勾信任裝置
-    await user.clear(screen.getByRole('textbox', { name: '驗證碼' }));
-    await user.type(screen.getByRole('textbox', { name: '驗證碼' }), 'ab-222222');
+    const digits = screen.getByRole('textbox', { name: '驗證碼後六碼數字' });
+    await user.clear(digits);
+    await user.click(digits);
+    await user.paste('ABCD-222222');
+    expect(screen.getByRole('textbox', { name: '驗證碼前四碼英文' })).toHaveValue('ABCD');
     await user.click(screen.getByRole('checkbox', { name: /加入國泰的信任裝置/ }));
     await user.click(screen.getByRole('button', { name: '送出驗證碼' }));
-    expect(query.mock.calls[3][1]).toEqual({ otp: 'AB-222222', trustDevice: true });
+    expect(query.mock.calls[3][1]).toEqual({ otp: 'ABCD-222222', trustDevice: true });
     expect((await screen.findAllByText(/國泰世華 活期儲蓄存款/)).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('textbox', { name: '驗證碼' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: '驗證碼後六碼數字' })).toBeNull();
     expect(screen.getByRole('button', { name: /套用 \d+ 個項目/ })).toBeInTheDocument();
     // 只有第一次送了密碼
     expect(query.mock.calls.filter((c) => 'password' in c[1])).toHaveLength(1);

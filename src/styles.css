@@ -10647,6 +10647,68 @@ input.mf-checkbox:focus-visible {
   flex: 1;
 }
 
+.csm-code {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 440px;
+}
+
+.csm-code-prefix.fm-input {
+  flex: none;
+  width: 84px;
+  height: 44px;
+  background: color-mix(in srgb, var(--ink) 5%, white);
+  text-align: center;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+
+.csm-code-separator {
+  color: var(--ink-3);
+  font-weight: 700;
+}
+
+.csm-code-digits {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+}
+
+.csm-code-input.fm-input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: text;
+}
+
+.csm-code-slots {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  height: 100%;
+}
+
+.csm-code-slot {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  border: 1px solid var(--total-line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+  font: 600 17px var(--mono);
+}
+
+.csm-code-digits:focus-within .csm-code-slot[data-next='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
 .csm-trust {
   display: flex;
   align-items: flex-start;
