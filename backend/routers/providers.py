@@ -11,12 +11,81 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException
 
+import binance_account
+import binance_sync
 import portfolio
 import runtime
 import settings
 import sync
 
 router = APIRouter()
+
+
+@router.get("/api/binance/status")
+def binance_status() -> dict[str, bool]:
+    cfg = runtime.CFG
+    return {"configured": bool(cfg.binance_api_key and cfg.binance_secret_key)}
+
+
+@router.post("/api/binance/credentials")
+def binance_credentials(body: dict[str, Any] = Body(...)) -> dict[str, bool]:
+    api_key = str(body.get("apiKey") or "").strip()
+    secret_key = str(body.get("secretKey") or "").strip()
+    if not api_key or not secret_key:
+        raise HTTPException(status_code=400, detail="請填寫 API Key 與 Secret Key")
+    settings.save_binance(api_key, secret_key)
+    runtime.reload_config()
+    return {"configured": True}
+
+
+def _binance_positions() -> list[dict[str, Any]]:
+    try:
+        return binance_account.positions(runtime.CFG.binance_api_key, runtime.CFG.binance_secret_key)
+    except binance_account.BinanceAccountError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.get("/api/binance/plan")
+def binance_plan() -> dict[str, Any]:
+    positions = _binance_positions()
+    return {"ok": True, **binance_sync.build_plan(portfolio.load(), positions)}
+
+
+@router.post("/api/binance/apply")
+def binance_apply(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    symbols = body.get("symbols")
+    remove_symbols = body.get("removeSymbols")
+    costs = body.get("costs")
+    symbols = [str(s) for s in symbols] if isinstance(symbols, list) else []
+    remove_symbols = [str(s) for s in remove_symbols] if isinstance(remove_symbols, list) else []
+    costs = costs if isinstance(costs, dict) else {}
+    if not symbols and not remove_symbols:
+        raise HTTPException(status_code=400, detail="沒有選擇要同步的項目")
+    positions = _binance_positions()
+    if runtime.CFG.cloud_ready:
+        draft = copy.deepcopy(portfolio.load())
+        try:
+            outcome = binance_sync.apply_to_data(draft, positions, symbols, costs, remove_symbols)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        cloud_res = runtime.cloud_write("/api/portfolio/apply", "POST", {
+            "version": runtime.resolve_write_version(body), "stocks": draft.get("stocks") or [],
+        })
+        runtime.refresh_cache_after_cloud_write(cloud_res)
+    else:
+        box: list[dict[str, Any]] = []
+
+        def change(data: dict[str, Any]) -> None:
+            box.append(binance_sync.apply_to_data(data, positions, symbols, costs, remove_symbols))
+
+        try:
+            portfolio.mutate(change)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        outcome = box[0]
+    snap = runtime.snapshot()
+    snap["binanceSyncResult"] = outcome
+    return snap
 
 
 # --------------------------------------------------------------------------

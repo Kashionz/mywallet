@@ -59,6 +59,7 @@ export function holdingsMenu(ctx: Ctx, extra: MoreItem[] = []): MoreItem[] {
   return [
     ...(ctx.canEdit ? [{ key: 'add', label: '新增持股', onSelect: () => ctx.open({ kind: 'stock', row: null }) }] : []),
     ...extra,
+    ...(ctx.canBroker && ctx.canEdit ? [{ key: 'binanceSync', label: '同步幣安現貨', onSelect: () => ctx.open({ kind: 'binanceSync' }) }] : []),
     ...(reconcile ? [reconcile] : []),
   ];
 }

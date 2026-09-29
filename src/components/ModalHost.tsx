@@ -37,6 +37,7 @@ const SettingsModal = lazy(() => import('./settings/SettingsModal'));
 const StockDetailSheet = lazy(() => import('./StockDetailSheet'));
 const StockModal = lazy(() => import('./StockModal'));
 const SyncModal = lazy(() => import('./SyncModal'));
+const BinanceSyncModal = lazy(() => import('./BinanceSyncModal'));
 const TargetsModal = lazy(() => import('./TargetsModal'));
 const RecordModal = lazy(() => import('./record/RecordModal'));
 const InvestSheet = lazy(() => import('../pages/invest/parts/InvestSheet'));
@@ -495,6 +496,10 @@ export default function ModalHost({
           onClose={close}
           onApplied={(next) => apply(next)}
         />
+      )}
+
+      {modal.kind === 'binanceSync' && (
+        canBroker ? <BinanceSyncModal version={snap?.version} onClose={close} onApplied={apply} /> : <CloseNow close={close} />
       )}
 
       {modal.kind === 'cashSync' &&

@@ -41,6 +41,8 @@ ALIASES: dict[str, str] = {
     "kgi": "kgi",
     "凱基": "kgi",
     "凱基證券": "kgi",
+    "binance": "binance",
+    "幣安": "binance",
 }
 
 LABELS: dict[str, str] = {
@@ -49,10 +51,11 @@ LABELS: dict[str, str] = {
     "cathay": "國泰",
     "yuanta": "元大",
     "kgi": "凱基",
+    "binance": "幣安",
 }
 
 # 前端下拉建議用；使用者仍可自行輸入其他名稱
-SUGGESTIONS = ("sinopac", "yuanta", "cathay", "fubon", "kgi")
+SUGGESTIONS = ("sinopac", "yuanta", "cathay", "fubon", "kgi", "binance")
 
 
 def normalize(value: Any) -> str:
@@ -73,7 +76,7 @@ def label(code: str) -> str:
 
 
 def has_api(code: str) -> bool:
-    """能否自動同步庫存。"""
+    """能否走台股券商庫存同步；幣安現貨走獨立流程。"""
     return code in API_PROVIDERS
 
 

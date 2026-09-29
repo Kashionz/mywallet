@@ -135,7 +135,7 @@ function brokerSplit(snap: Snapshot, info: BrokerInfo): AsideDatum[] {
     const b = info(code);
     return {
       key: `broker-${code || 'none'}`,
-      name: code ? (b.hasApi ? b.label : `${b.label} · 手動`) : '未指定券商',
+      name: code ? (b.hasApi || code === 'binance' ? b.label : `${b.label} · 手動`) : '未指定券商',
       amount: money(value),
       tone: code ? 'default' : 'warn',
       barColor: code ? 'var(--accent)' : 'var(--warn)',

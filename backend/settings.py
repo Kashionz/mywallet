@@ -107,6 +107,7 @@ DEFAULTS: dict[str, dict[str, str]] = {
         "secret_key": "",
         "auto_login": "true",
     },
+    "binance": {"api_key": "", "secret_key": ""},
     "app": {
         "host": "127.0.0.1",
         "port": "8756",
@@ -152,6 +153,9 @@ class Settings:
     sinopac_api_key: str
     sinopac_secret_key: str
     sinopac_auto_login: bool
+    # 幣安現貨唯讀查詢
+    binance_api_key: str
+    binance_secret_key: str
     # 一般
     host: str
     port: int
@@ -219,6 +223,7 @@ def load() -> Settings:
     cp = _parser()
     f, s, a, x, c = cp["fubon"], cp["sinopac"], cp["app"], cp["fx"], cp["fees"]
     cl = cp["cloud"]
+    bn = cp["binance"]
     ai = cp["openai"]
 
     provider = a.get("provider", PROVIDER_AUTO).strip().lower()
@@ -234,6 +239,8 @@ def load() -> Settings:
         sinopac_api_key=s.get("api_key", "").strip(),
         sinopac_secret_key=s.get("secret_key", "").strip(),
         sinopac_auto_login=_as_bool(s.get("auto_login", "true")),
+        binance_api_key=bn.get("api_key", "").strip(),
+        binance_secret_key=bn.get("secret_key", "").strip(),
         host=a.get("host", "127.0.0.1").strip(),
         port=int(_as_num(a.get("port", "8756"), 8756)),
         refresh_seconds=max(3, int(_as_num(a.get("refresh_seconds", "10"), 10))),
@@ -288,6 +295,10 @@ def save_credentials(
 
 def save_sinopac(api_key: str, secret_key: str) -> None:
     save_section("sinopac", {"api_key": api_key, "secret_key": secret_key})
+
+
+def save_binance(api_key: str, secret_key: str) -> None:
+    save_section("binance", {"api_key": api_key, "secret_key": secret_key})
 
 
 def save_provider(provider: str) -> str:

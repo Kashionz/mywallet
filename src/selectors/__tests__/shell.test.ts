@@ -132,6 +132,14 @@ describe('groupShell', () => {
     ]);
   });
 
+  it('投資：幣安批次顯示來源名稱，不標成手動', () => {
+    const crypto = { ...stock('btc', 'BTC', 0, 0), price: 100,
+      lots: [{ id: 'lot-btc', shares: 0.5, cost: 50, broker: 'binance' }] } as StockRow;
+    const info = (code?: string) => ({ label: code === 'binance' ? '幣安' : code || '未指定', hasApi: false });
+    const items = groupShell('invest', snap({ stocks: [crypto] }), NO_LEDGERS, NOW, info).asides[1]!.items;
+    expect(items[0]!.name).toBe('幣安');
+  });
+
   it('投資：今日變動最大是空的時候說原因（沒有報價 ≠ 今天沒動）', () => {
     const noQuote = groupShell('invest', snap({ stocks: [stock('a', '2330', null, null)] }), NO_LEDGERS, NOW, INFO);
     expect(noQuote.asides[0]).toMatchObject({ items: [], empty: '沒有即時報價' });
