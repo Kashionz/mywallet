@@ -1,6 +1,4 @@
 import { useState } from 'react';
-import { api } from '../../api';
-import { useBrokerLabel } from '../../brokers';
 import HoldingsTable from '../../components/HoldingsTable';
 import MoreMenu, { type MoreItem } from '../../components/wb/MoreMenu';
 import WbHero from '../../components/wb/WbHero';
@@ -55,7 +53,6 @@ export default function HoldingsPage({
   sort,
   onSort,
 }: Props) {
-  const brokerLabel = useBrokerLabel();
   const [showSell, setShowSell] = useState(false);
   if (!snap) return null;
 
@@ -63,7 +60,6 @@ export default function HoldingsPage({
   // 沒有任何一檔有報價：後端加總出來的 0 是「不知道」（null ≠ 0）
   const dayKnown = dayPlKnown(snap.stocks);
   const views = holdingViews(snap, sortHoldings(snap.stocks, sort));
-  const byId = (id: string) => snap.stocks.find((s) => s.id === id);
 
   const more: MoreItem[] = holdingsMenu({ snap, canEdit, canBroker, canRemoteSync, open, ask, apply, handleConflict }, [
     {
@@ -72,19 +68,6 @@ export default function HoldingsPage({
       onSelect: () => setShowSell((v) => !v),
     },
   ]);
-
-  const remove = (id: string) => {
-    const row = byId(id);
-    if (!row) return;
-    ask('刪除持股', `確定要刪除「${row.name} ${row.symbol}」嗎？此動作無法復原。`, async () => {
-      try {
-        apply(await api.deleteStock(row.id, snap.version));
-      } catch (e) {
-        if (await handleConflict(e)) return;
-        throw e;
-      }
-    });
-  };
 
   return (
     <div className="wb-page">
@@ -136,9 +119,8 @@ export default function HoldingsPage({
         views={views}
         sort={sort}
         onSort={onSort}
-        brokerLabel={brokerLabel}
-        onEdit={canEdit ? (id) => open({ kind: 'stock', row: byId(id) ?? null }) : undefined}
-        onDelete={canEdit ? remove : undefined}
+        canEdit={canEdit}
+        onOpenRow={(id) => open({ kind: 'stockDetail', stockId: id })}
         showSell={showSell}
         onToggleSell={() => setShowSell((v) => !v)}
       />

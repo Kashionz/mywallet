@@ -1,5 +1,5 @@
 /**
- * 工作台畫面的互動：投資 › 持股（排序、展開批次、賣出試算）、資金 › 帳戶
+ * 工作台畫面的互動：投資 › 持股（排序、明細彈窗、賣出試算）、資金 › 帳戶
  * （側欄切換帳戶、篩選收支）、手機個股明細（點列 → 底部彈出 → 加碼帶入記一筆）。
  */
 import path from 'node:path';
@@ -66,16 +66,23 @@ test.describe('投資 › 持股', () => {
     await expect(page.getByRole('columnheader', { name: '均價' }).getByRole('button')).toHaveCount(0);
   });
 
-  test('點一列就地展開批次明細；TOTAL 列展開全部賣出試算', async ({ page }) => {
+  test('點一列開個股明細彈窗；TOTAL 列仍展開全部賣出試算', async ({ page }) => {
     await openView(page, 'invest/holdings', DESKTOP);
     const row = page.locator('.ht-row', { hasText: '2330' });
     await row.click();
-    await expect(row).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('heading', { name: '批次明細' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '編輯持股' })).toBeVisible();
+    const detail = page.getByRole('dialog', { name: '2330 台積電' });
+    await expect(detail).toBeVisible();
+    await expect(detail.getByRole('heading', { name: '批次明細' })).toBeVisible();
+    await expect(detail.getByRole('heading', { name: '報價' })).toBeVisible();
+    await expect(detail.getByRole('heading', { name: '全部賣出試算' })).toBeVisible();
+    await expect(detail.getByRole('button', { name: '編輯持股' })).toBeVisible();
+    await expect(page.locator('.ht-detail')).toHaveCount(0);
+    await shoot(page, 'invest-holdings-detail');
+    await detail.getByRole('button', { name: '關閉' }).click();
+    await expect(detail).toHaveCount(0);
+    await expect(row).toBeFocused();
     await page.locator('.ht-total').click();
     await expect(page.locator('.ht-sell')).toContainText('實收淨額');
-    await shoot(page, 'invest-holdings-expanded');
   });
 
   test('⋯ 選單：新增持股', async ({ page }) => {

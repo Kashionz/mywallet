@@ -81,7 +81,7 @@ export type Pending =
   | { kind: 'cashSync'; target?: 'liabilities' }
   /** 集保庫存 vs 本地持股的唯讀對帳（投資 › 持股的 ⋯）。只有本機後端有 */
   | { kind: 'tdccReconcile' }
-  /** 手機：點持股列開的個股明細（底部彈出）。桌機是就地展開，不用這個 */
+  /** 點持股列開的個股明細；桌機置中彈窗，手機底部彈出 */
   | { kind: 'stockDetail'; stockId: string }
   | { kind: 'dividendReward'; stockId?: string }
   | { kind: 'dividendClaim'; rewardId: string }

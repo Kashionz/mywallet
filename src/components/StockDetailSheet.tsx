@@ -1,11 +1,12 @@
 import type { Snapshot, StockRow } from '../types';
 import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, lotQty, money, pctParen, ratioPct, signed } from '../format';
 import { useBrokerLabel } from '../brokers';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import { holdingViews, investWeight, trendOf } from '../selectors/holdings';
 import Modal from './Modal';
 import Sparkline from './wb/Sparkline';
 import { Disclosure } from './form';
-import { SellEstimateList } from './StockDetail';
+import StockDetail, { SellEstimateList } from './StockDetail';
 
 interface Props {
   row: StockRow;
@@ -19,13 +20,13 @@ interface Props {
 }
 
 /**
- * 手機的個股明細（點持股列開的底部彈出）。
+ * 個股明細：桌機置中彈窗，手機底部彈出。
  *
- * 設計稿只有股數／均價／現價／已領息；批次明細是多券商設計的核心，
- * 桌機是展開列，手機收在這裡。
+ * 桌機保留原表格展開區的批次、報價與試算資訊；手機用較窄的清單呈現。
  */
 export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade, onEdit, onDelete }: Props) {
   const brokerLabel = useBrokerLabel();
+  const isMobile = useIsMobile();
   const view = holdingViews(snap, [row])[0]!;
   const plTone = trendOf(row.unrealized);
   // 價格紀錄還不夠、或這幾天都同一個價：畫出來只是一條平線，佔掉一大塊卻什麼也沒說
@@ -35,6 +36,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
   return (
     <Modal
       title={`${row.symbol} ${row.name}`}
+      maxWidth={760}
       head={
         <div className="sd-head">
           <div className="sd-title">
@@ -111,34 +113,39 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
           </div>
         </dl>
 
-        {/* 全部賣出試算（桌機在展開列）。唯讀也看得到 —— 它只是試算，不寫入；
-            費用是後端算好的逐檔數字 */}
-        <Disclosure
-          label="全部賣出試算"
-          summary={
-            <>
-              實收 <span className="num">{money(row.netProceeds)}</span>
-            </>
-          }
-          className="sd-sell"
-        >
-          <SellEstimateList r={row} className="sd-list" />
-        </Disclosure>
+        {isMobile ? (
+          <>
+            {/* 唯讀也能看試算；費用是後端算好的逐檔數字 */}
+            <Disclosure
+              label="全部賣出試算"
+              summary={
+                <>
+                  實收 <span className="num">{money(row.netProceeds)}</span>
+                </>
+              }
+              className="sd-sell"
+            >
+              <SellEstimateList r={row} className="sd-list" />
+            </Disclosure>
 
-        {row.lots.length > 0 && (
-          <section className="sd-lots" aria-label="批次明細">
-            <h4>批次明細</h4>
-            {row.lots.map((l, i) => (
-              <div key={l.id ?? i} className="sd-lot">
-                <span className="who">
-                  {brokerLabel(l.broker)}
-                  {!l.broker?.trim() && <span className="tag warn">不同步</span>}
-                </span>
-                <span className="num">{lotQty(l.shares, row)}</span>
-                <span className="num muted">@ {holdingCurrencyPrice(l.cost, row)}</span>
-              </div>
-            ))}
-          </section>
+            {row.lots.length > 0 && (
+              <section className="sd-lots" aria-label="批次明細">
+                <h4>批次明細</h4>
+                {row.lots.map((l, i) => (
+                  <div key={l.id ?? i} className="sd-lot">
+                    <span className="who">
+                      {brokerLabel(l.broker)}
+                      {!l.broker?.trim() && <span className="tag warn">不同步</span>}
+                    </span>
+                    <span className="num">{lotQty(l.shares, row)}</span>
+                    <span className="num muted">@ {holdingCurrencyPrice(l.cost, row)}</span>
+                  </div>
+                ))}
+              </section>
+            )}
+          </>
+        ) : (
+          <StockDetail r={row} brokerLabel={brokerLabel} />
         )}
 
         {canEdit && (

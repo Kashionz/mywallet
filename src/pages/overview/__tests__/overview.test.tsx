@@ -607,7 +607,7 @@ describe('HoldingsTable variant', () => {
     views,
     sort: { key: 'mv' as const, dir: -1 as const },
     onSort: vi.fn(),
-    brokerLabel: (c?: string) => c ?? '',
+    onOpenRow: vi.fn(),
   };
 
   it('預設（投資）：10 欄、可排序、TOTAL 列開賣出試算', () => {
@@ -644,11 +644,11 @@ describe('HoldingsTable variant', () => {
     expect(screen.getByText('還沒有持股。')).toBeInTheDocument();
   });
 
-  it('投資頁沒有持股：能寫入才叫人按「新增交易」；唯讀（沒有 onEdit）不提那顆看不到的鈕', () => {
+  it('投資頁沒有持股：能寫入才叫人按「新增交易」；唯讀不提那顆看不到的鈕', () => {
     const { rerender } = render(<HoldingsTable {...base} views={[]} />);
     expect(screen.getByText('還沒有持股。')).toBeInTheDocument();
     expect(screen.queryByText(/新增交易/)).toBeNull();
-    rerender(<HoldingsTable {...base} views={[]} onEdit={vi.fn()} />);
+    rerender(<HoldingsTable {...base} views={[]} canEdit />);
     expect(screen.getByText('還沒有持股。按右上「新增交易」記一筆買進。')).toBeInTheDocument();
   });
 
@@ -679,14 +679,15 @@ describe('HoldingsTable variant', () => {
     expect(sell).toHaveTextContent(`手續費 −${Math.round(fee).toLocaleString('zh-TW')}`);
   });
 
-  it('展開列的數字是等寬（.num）、成本跟均價同一個精度（不是一律兩位小數）', () => {
-    const { container } = render(<HoldingsTable {...base} />);
-    fireEvent.click(container.querySelector('.ht-row')!);
-    const detail = container.querySelector('.ht-detail')!;
-    const cells = Array.from(detail.querySelectorAll('.mini tbody td')).slice(1, 5);
-    for (const c of cells) expect(c).toHaveClass('num');
-    const cost = detail.querySelector('.mini tbody td:nth-child(3)')!;
-    expect(cost.textContent).not.toMatch(/\.\d\d$/);
-    expect(detail.querySelectorAll('.kv-list dd.num').length).toBeGreaterThanOrEqual(7);
+  it('點持股列或按 Enter 交由彈窗開啟，不在表格內展開', () => {
+    const onOpenRow = vi.fn();
+    const { container } = render(<HoldingsTable {...base} onOpenRow={onOpenRow} />);
+    const row = container.querySelector('.ht-row') as HTMLElement;
+    expect(row).toHaveAttribute('aria-haspopup', 'dialog');
+    fireEvent.click(row);
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(onOpenRow).toHaveBeenNthCalledWith(1, views[0]!.row.id);
+    expect(onOpenRow).toHaveBeenNthCalledWith(2, views[0]!.row.id);
+    expect(container.querySelector('.ht-detail')).toBeNull();
   });
 });

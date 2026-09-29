@@ -191,13 +191,16 @@ test.describe('桌機', () => {
     const total = snap.totals.stockMarketValue / snap.totals.total;
     await expect(page.locator('.ht-total .t-share')).toHaveText(`${(total * 100).toFixed(1)}%`);
 
-    // 展開：匯率、市場、手續費不估算
+    // 個股明細彈窗：匯率、市場、手續費不估算
     await btc.click();
-    const detail = page.locator('.ht-detail');
+    const detail = page.getByRole('dialog', { name: 'BTC 比特幣' });
+    await expect(page.locator('.ht-detail')).toHaveCount(0);
     await expect(detail).toContainText('加密貨幣');
     await expect(detail).toContainText('1 USD = 32.000 TWD');
     await expect(detail).toContainText('不估算');
     await shoot(page, 'global-holdings');
+    await detail.getByRole('button', { name: '關閉' }).click();
+    await expect(detail).toHaveCount(0);
     await page.getByRole('columnheader', { name: '今日損益' }).getByRole('button').click();
     const sortedDayHeader = page.getByRole('columnheader', { name: '今日損益 ↓' });
     expect(await sortedDayHeader.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);

@@ -1,17 +1,15 @@
-import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { type KeyboardEvent, type ReactNode } from 'react';
 import type { Snapshot } from '../types';
 import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, money, pctParen, ratioPct, signed } from '../format';
 import { dayPlKnown, sellTotals, trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
 import DayCandle from './wb/DayCandle';
 import { EmptyRow } from './wb/Table';
-import StockDetail from './StockDetail';
 
 /**
  * 持股表（投資 › 持股）。等寬數字、固定欄寬的 grid，不是 <table>：
  * 欄寬照設計稿固定 px，視窗窄時由殼層橫捲，不壓縮欄位。
  *
- * 表頭、合計列固定，只有中間的列捲動。點一列就地展開批次明細
- * （多券商設計的核心，設計稿沒畫但不能拿掉），編輯／刪除也在展開區。
+ * 表頭、合計列固定，只有中間的列捲動。點一列開個股明細彈窗。
  */
 
 interface Column {
@@ -41,7 +39,7 @@ const COLUMNS: Column[] = [
  * - `overviewFull`：總覽 › 持股的 9 欄，沒有合計列。
  *
  * 總覽的兩種表頭不能點（跟設計稿一樣是靜態的；排序跟著投資頁那一份），
- * 列一樣可以點開看批次明細。
+ * 列一樣可以點開個股明細。
  */
 export type HoldingsVariant = 'invest' | 'overview' | 'overviewFull';
 
@@ -62,21 +60,14 @@ interface Props {
   views: readonly HoldingView[];
   sort: HoldSort;
   onSort: (key: HoldSortKey) => void;
-  brokerLabel: (code?: string) => string;
-  /** 省略 = 唯讀，展開區不放編輯／刪除 */
-  onEdit?: (id: string) => void;
-  onDelete?: (id: string) => void;
+  canEdit?: boolean;
   /** 全部賣出試算那一條要不要展開（狀態在頁面，⋯ 選單也能切）。只有 `invest` 有 */
   showSell?: boolean;
   onToggleSell?: () => void;
   variant?: HoldingsVariant;
   /** 卡片最上面、表頭之前的一列（總覽的「持股 · 7 檔 ／ 看明細 →」） */
   head?: ReactNode;
-  /**
-   * 給了就不在表裡展開，改成點一列開個股明細視窗。總覽用：那張卡只剩一小截高度，
-   * 批次明細塞進去會被裁到看不見。
-   */
-  onOpenRow?: (id: string) => void;
+  onOpenRow: (id: string) => void;
 }
 
 export default function HoldingsTable({
@@ -84,16 +75,13 @@ export default function HoldingsTable({
   views,
   sort,
   onSort,
-  brokerLabel,
-  onEdit,
-  onDelete,
+  canEdit = false,
   showSell = false,
   onToggleSell = () => {},
   variant = 'invest',
   head,
   onOpenRow,
 }: Props) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const invest = variant === 'invest';
   const keys = VARIANT_COLUMNS[variant];
   const has = (key: string) => !keys || keys.includes(key);
@@ -108,20 +96,10 @@ export default function HoldingsTable({
   // 全部持股合計佔總資產（剩下的是現金）
   const totalShare = t.total > 0 ? ratioPct(t.stockMarketValue / t.total) : '—';
 
-  const activate = (id: string) => (onOpenRow ? onOpenRow(id) : toggle(id));
-
-  const toggle = (id: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
   const onRowKey = (e: KeyboardEvent, id: string) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      activate(id);
+      onOpenRow(id);
     }
   };
 
@@ -157,75 +135,51 @@ export default function HoldingsTable({
       <div className="ht-body" role="rowgroup">
         {views.length === 0 && (
           <EmptyRow cols={columns.length}>
-            {/* 唯讀時沒有「新增交易」鈕，就不要叫人去按它（onEdit 只在可寫入時給） */}
-            {invest && onEdit ? '還沒有持股。按右上「新增交易」記一筆買進。' : '還沒有持股。'}
+            {/* 唯讀時沒有「新增交易」鈕，就不要叫人去按它 */}
+            {invest && canEdit ? '還沒有持股。按右上「新增交易」記一筆買進。' : '還沒有持股。'}
           </EmptyRow>
         )}
         {views.map((v) => {
           const r = v.row;
-          const expanded = open.has(r.id);
           return (
-            <Fragment key={r.id}>
-              <div
-                className={`ht-row${expanded ? ' open' : ''}`}
-                role="row"
-                tabIndex={0}
-                data-focus-key={`stock:${r.id}`}
-                aria-expanded={onOpenRow ? undefined : expanded}
-                aria-haspopup={onOpenRow ? 'dialog' : undefined}
-                title="點一下看批次明細"
-                onClick={() => activate(r.id)}
-                onKeyDown={(e) => onRowKey(e, r.id)}
+            <div
+              key={r.id}
+              className="ht-row"
+              role="row"
+              tabIndex={0}
+              data-focus-key={`stock:${r.id}`}
+              aria-haspopup="dialog"
+              title="點一下看個股明細"
+              onClick={() => onOpenRow(r.id)}
+              onKeyDown={(e) => onRowKey(e, r.id)}
+            >
+              <span role="cell" className="c-sym">
+                <span className="code">{r.symbol}</span>
+                <span className="name" title={r.name}>
+                  {r.name}
+                </span>
+              </span>
+              <span role="cell" className="c-qty">{holdingQty(r.shares, r)}</span>
+              {has('avg') && <span role="cell" className="c-avg">{holdingCurrencyPrice(r.avgCost, r, true)}</span>}
+              <span
+                role="cell"
+                className="c-price"
+                title={r.hasLivePrice ? (r.currency === 'USD' ? '美元報價' : undefined) : '無即時報價，以成本價估算'}
               >
-                <span role="cell" className="c-sym">
-                  <span className="code">{r.symbol}</span>
-                  <span className="name" title={r.name}>
-                    {r.name}
-                  </span>
-                </span>
-                <span role="cell" className="c-qty">{holdingQty(r.shares, r)}</span>
-                {has('avg') && <span role="cell" className="c-avg">{holdingCurrencyPrice(r.avgCost, r, true)}</span>}
-                <span
-                  role="cell"
-                  className="c-price"
-                  title={r.hasLivePrice ? (r.currency === 'USD' ? '美元報價' : undefined) : '無即時報價，以成本價估算'}
-                >
-                  {holdingCurrencyPrice(r.price, r)}
-                </span>
-                <span role="cell" className="c-candle"><DayCandle row={r} /></span>
-                <span role="cell" className="c-mv">{holdingTwdMoney(r.marketValue)}</span>
-                <span role="cell" className="c-share">{ratioPct(v.weight)}</span>
-                <span role="cell" className={`c-pl ${trendOf(r.unrealized)}`}>
-                  <span className="value">{holdingTwdSigned(r.unrealized)}</span>
-                  <span className="pp">{pctParen(r.unrealizedPct)}</span>
-                </span>
-                <span role="cell" className={`c-day ${trendOf(r.dayPl)}`}>
-                  {holdingTwdSigned(r.dayPl)}
-                </span>
-                {has('div') && <span role="cell" className="c-div">{r.dividends ? money(r.dividends) : '—'}</span>}
-              </div>
-              {expanded && (
-                <div className="ht-detail" role="row">
-                  <div role="cell" aria-colspan={columns.length}>
-                    <StockDetail r={r} brokerLabel={brokerLabel} />
-                    {(onEdit || onDelete) && (
-                      <div className="ht-detail-actions">
-                        {onEdit && (
-                          <button type="button" className="pill sm" onClick={() => onEdit(r.id)}>
-                            編輯持股
-                          </button>
-                        )}
-                        {onDelete && (
-                          <button type="button" className="pill sm danger" onClick={() => onDelete(r.id)}>
-                            刪除
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </Fragment>
+                {holdingCurrencyPrice(r.price, r)}
+              </span>
+              <span role="cell" className="c-candle"><DayCandle row={r} /></span>
+              <span role="cell" className="c-mv">{holdingTwdMoney(r.marketValue)}</span>
+              <span role="cell" className="c-share">{ratioPct(v.weight)}</span>
+              <span role="cell" className={`c-pl ${trendOf(r.unrealized)}`}>
+                <span className="value">{holdingTwdSigned(r.unrealized)}</span>
+                <span className="pp">{pctParen(r.unrealizedPct)}</span>
+              </span>
+              <span role="cell" className={`c-day ${trendOf(r.dayPl)}`}>
+                {holdingTwdSigned(r.dayPl)}
+              </span>
+              {has('div') && <span role="cell" className="c-div">{r.dividends ? money(r.dividends) : '—'}</span>}
+            </div>
           );
         })}
       </div>

@@ -2564,10 +2564,6 @@ button.wb-aside-item[aria-pressed='true'] {
   background: rgba(255, 255, 255, 0.62);
 }
 
-.ht-row.open {
-  background: rgba(255, 255, 255, 0.55);
-}
-
 .ht-row:focus-visible,
 .ht-total:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -2737,23 +2733,6 @@ button.wb-aside-item[aria-pressed='true'] {
 .spark.down,
 .sd-spark.down {
   color: var(--down);
-}
-
-.ht-detail {
-  padding: 10px 16px 14px;
-  border-bottom: 1px solid var(--row-line);
-  background: rgba(255, 255, 255, 0.4);
-}
-
-.ht-detail .detail {
-  margin: 0;
-}
-
-.ht-detail-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 10px;
 }
 
 .ht-note {
@@ -3585,6 +3564,17 @@ button.wb-aside-item[aria-pressed='true'] {
 
 .modal:not(.modal--sheet) .sd-spark {
   height: 56px;
+}
+
+/* 桌機彈窗保留批次表、報價與試算；批次表獨佔首列，避免擠窄金額。 */
+.sd-modal:not(.modal--sheet) .detail {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+}
+
+.sd-modal:not(.modal--sheet) .detail-block:first-child {
+  grid-column: 1 / -1;
 }
 
 .sd-lots h4 {

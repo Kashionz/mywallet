@@ -1,5 +1,4 @@
 import { lazy, Suspense } from 'react';
-import { useBrokerLabel } from '../../brokers';
 import HoldingsTable from '../../components/HoldingsTable';
 import TargetsSplit from '../../components/wb/TargetsSplit';
 import { monthFlow } from '../../selectors/cashflow';
@@ -84,7 +83,6 @@ function OverviewHoldings({
   open,
   variant,
 }: ScreenProps & { snap: Snapshot; variant: 'overview' | 'overviewFull' }) {
-  const brokerLabel = useBrokerLabel();
   const views = holdingViews(snap, sortHoldings(snap.stocks, holdSort));
   return (
     <HoldingsTable
@@ -92,9 +90,7 @@ function OverviewHoldings({
       views={views}
       sort={holdSort}
       onSort={onHoldSort}
-      brokerLabel={brokerLabel}
       variant={variant}
-      // 卡片太矮，就地展開會被裁掉：改開個股明細視窗（跟手機同一個）
       onOpenRow={(id) => open({ kind: 'stockDetail', stockId: id })}
       head={
         <div className="ov-ht-head" role="caption">

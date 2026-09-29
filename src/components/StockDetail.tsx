@@ -21,7 +21,7 @@ export const marketLabel = (market: string | null | undefined): string =>
 
 /**
  * 一檔的全部賣出試算（市值、手續費、證交稅、實收淨額、實收損益）。費用都是後端
- * `compute()` 算好的 —— 前端不算費率。桌機展開列與手機個股明細共用這一份。
+ * `compute()` 算好的 —— 前端不算費率。桌機與手機個股明細共用這一份。
  */
 export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; className?: string }) {
   // 費率只有台股的；美股與加密貨幣各平台不同，後端當 0 —— 列出 0 會像是真的免費
