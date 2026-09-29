@@ -110,7 +110,7 @@ test.describe('桌機 1440×900', () => {
     await expect(aside.locator('.wb-aside-item').first()).toContainText('10/05 · 13 天後');
 
     await expect(page.locator('.ht-row')).toHaveCount(7);
-    await expect(page.locator('.ht-total')).toContainText('成本 1,372,400');
+    await expect(page.locator('.ht-total')).toContainText('成本 NT$1,372,400');
     await expectNoPageScroll(page);
   });
 

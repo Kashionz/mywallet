@@ -1,5 +1,5 @@
 import type { Snapshot, StockRow } from '../types';
-import { holdingPrice, holdingQty, lotQty, money, pctParen, ratioPct, signed } from '../format';
+import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, lotQty, money, pctParen, ratioPct, signed } from '../format';
 import { useBrokerLabel } from '../brokers';
 import { holdingViews, investWeight, trendOf } from '../selectors/holdings';
 import Modal from './Modal';
@@ -66,10 +66,10 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
     >
       <div className="sd">
         <div className="sd-num">
-          <span className="mv">{money(row.marketValue)}</span>
+          <span className="mv">{holdingTwdMoney(row.marketValue)}</span>
           <span className="side">
             <span className={`pl ${plTone}`}>
-              {signed(row.unrealized)} {pctParen(row.unrealizedPct)}
+              {holdingTwdSigned(row.unrealized)} {pctParen(row.unrealizedPct)}
             </span>
             <span className="day">
               今日 <b className={dayTone}>{row.dayPl === null ? '—' : signed(row.dayPl)}</b>
@@ -96,12 +96,12 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
           </div>
           <div>
             <dt>均價</dt>
-            <dd>{holdingPrice(row.avgCost, row, true)}</dd>
+            <dd>{holdingCurrencyPrice(row.avgCost, row, true)}</dd>
           </div>
           <div>
             <dt>現價</dt>
             <dd>
-              {holdingPrice(row.price, row)}
+              {holdingCurrencyPrice(row.price, row)}
               {!row.hasLivePrice && '（估）'}
             </dd>
           </div>
@@ -135,7 +135,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
                   {!l.broker?.trim() && <span className="tag warn">不同步</span>}
                 </span>
                 <span className="num">{lotQty(l.shares, row)}</span>
-                <span className="num muted">@ {holdingPrice(l.cost, row)}</span>
+                <span className="num muted">@ {holdingCurrencyPrice(l.cost, row)}</span>
               </div>
             ))}
           </section>

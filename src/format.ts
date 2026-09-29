@@ -153,6 +153,25 @@ export const holdingPrice = (n: number | null | undefined, r: Priced, avg = fals
   return avg ? avgPrice(n) : stockPrice(n, r.isEtf);
 };
 
+/** 持股畫面的金額直接標出計價幣別，避免把加密貨幣的美元單價看成台幣。 */
+export const holdingCurrencyPrice = (n: number | null | undefined, r: Priced, avg = false): string => {
+  const value = holdingPrice(n, r, avg);
+  if (value === '—') return value;
+  return r.currency === 'USD' ? `US${value}` : `NT$${value}`;
+};
+
+/** 後端的持股市值與損益均已換算為台幣。 */
+export const holdingTwdMoney = (n: number | null | undefined): string => {
+  const value = money(n);
+  return value === '—' ? value : `NT$${value}`;
+};
+
+export const holdingTwdSigned = (n: number | null | undefined): string => {
+  const value = signed(n);
+  if (value === '—') return value;
+  return /^[+−]/.test(value) ? `${value[0]}NT$${value.slice(1)}` : `NT$${value}`;
+};
+
 /** 持股數量：台股整數股；美股零股到四位、加密貨幣到八位小數 */
 export const holdingQty = (n: number | null | undefined, r: Priced): string => {
   if (missing(n)) return '—';

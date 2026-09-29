@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import Sparkline from '../../components/wb/Sparkline';
-import { money, pct, qtyLabel, ratioPct, signed } from '../../format';
+import { holdingTwdMoney, holdingTwdSigned, money, pct, qtyLabel, ratioPct, signed } from '../../format';
 import { monthFlow } from '../../selectors/cashflow';
 import { isoMonth } from '../../selectors/dates';
 import { rangeDef } from '../../selectors/history';
@@ -101,7 +101,7 @@ function Today(props: ScreenProps) {
         <div className="ov-mh-head" aria-hidden="true">
           <span>股票</span>
           <span>7 日</span>
-          <span className="r">市值 · 未實現</span>
+          <span className="r">市值 · 未實現（TWD）</span>
         </div>
         {views.length === 0 && <div className="wb-empty">還沒有持股。</div>}
         {views.map((v) => {
@@ -112,7 +112,7 @@ function Today(props: ScreenProps) {
               type="button"
               className="ov-mh-row"
               onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
-              aria-label={`${r.symbol} ${r.name} 明細：市值 ${money(r.marketValue)}，未實現 ${signed(r.unrealized)}`}
+              aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現 ${holdingTwdSigned(r.unrealized)}`}
             >
               <span className="who">
                 <span className="t">

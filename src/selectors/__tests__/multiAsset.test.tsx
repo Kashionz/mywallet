@@ -5,7 +5,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import TargetsSplit from '../../components/wb/TargetsSplit';
-import { holdingPrice, holdingQty, lotQty, qtyLabel } from '../../format';
+import { holdingCurrencyPrice, holdingPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, lotQty, qtyLabel } from '../../format';
 import { driftHead } from '../../pages/invest/menus';
 import { movableKeys, simMessage, simulate, suggestedMoves } from '../../pages/invest/parts/rebalanceSim';
 import type { Rebalance } from '../../types';
@@ -132,6 +132,16 @@ describe('USD 計價的格式', () => {
     expect(holdingPrice(1180, tw)).toBe('1,180');
     expect(holdingPrice(68.46, tw, true)).toBe('68.5');
     expect(holdingPrice(null, us)).toBe('—');
+  });
+
+  it('持股金額：原幣價格與台幣市值、損益都標明幣別', () => {
+    expect(holdingCurrencyPrice(1180, tw)).toBe('NT$1,180');
+    expect(holdingCurrencyPrice(83_718, crypto, true)).toBe('US$83,718');
+    expect(holdingCurrencyPrice(null, crypto)).toBe('—');
+    expect(holdingTwdMoney(3000)).toBe('NT$3,000');
+    expect(holdingTwdSigned(250)).toBe('+NT$250');
+    expect(holdingTwdSigned(-250)).toBe('−NT$250');
+    expect(holdingTwdSigned(null)).toBe('—');
   });
 
   it('數量：加密貨幣到小數八位、不帶單位；美股「股」；台股批次照張數', () => {

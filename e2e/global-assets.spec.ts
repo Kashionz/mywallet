@@ -90,6 +90,7 @@ function globalSnapshot(): Snapshot {
   return {
     ...base,
     ...core,
+    sparklines: { ...base.sparklines, BTC: [80_500, 81_200, 80_900, 82_100, 82_800, 82_400, 83_718] },
     liabilities: base.liabilities,
     fx: { ...base.fx, rates },
     // compute 的負債是空的（這裡只測資產），淨資產跟著總資產
@@ -133,15 +134,20 @@ test.describe('桌機', () => {
     expect(headers.map((h) => h.replace(/[ ↑↓]/g, ''))).toContain('佔總資產');
 
     const aapl = page.locator('.ht-row', { hasText: 'AAPL' });
-    await expect(aapl.locator('.c-price')).toHaveText('$337.02');
-    await expect(aapl.locator('.c-avg')).toHaveText('$250.00');
+    await expect(aapl.locator('.c-price')).toHaveText('US$337.02');
+    await expect(aapl.locator('.c-avg')).toHaveText('US$250.00');
     const aaplRow = snap.stocks.find((s) => s.symbol === 'AAPL')!;
     expect(aaplRow.marketValue).toBeCloseTo(60 * 337.02 * USD, 2);
     await expect(aapl.locator('.c-share')).toHaveText(`${aaplRow.assetPct!.toFixed(1)}%`);
 
     const btc = page.locator('.ht-row', { hasText: 'BTC' });
     await expect(btc.locator('.c-qty')).toHaveText('0.5');
-    await expect(btc.locator('.c-price')).toHaveText('$83,718');
+    await expect(btc.locator('.c-price')).toHaveText('US$83,718');
+    await expect(btc.locator('.c-avg')).toHaveText('US$60,000');
+    await expect(btc.locator('.c-mv')).toContainText('NT$');
+    await expect(btc.locator('.c-pl')).toContainText('NT$');
+    await expect(btc.locator('.spark path')).toHaveCount(1);
+    await expect(btc.getByRole('img', { name: /相對最大持股市值/ })).toBeVisible();
 
     // 各檔 ＋ 現金 = 100%（合計列是全部持股佔總資產）
     const total = snap.totals.stockMarketValue / snap.totals.total;
@@ -272,6 +278,20 @@ test.describe('再平衡試算', () => {
 });
 
 test.describe('手機', () => {
+  test('加密貨幣持股：列表標台幣、明細標出美元單價與台幣市值', async ({ page }) => {
+    await openView(page, 'invest/holdings', MOBILE);
+    const holdings = page.getByRole('region', { name: '持股' });
+    await expect(holdings.locator('.mh-head')).toContainText('市值 TWD');
+    await expect(holdings.locator('.mh-head')).toContainText('未實現 TWD');
+    await holdings.locator('.mh-row', { hasText: 'BTC' }).click();
+    const detail = page.getByRole('dialog', { name: /BTC/ });
+    await expect(detail.locator('.sd-num .mv')).toContainText('NT$');
+    await expect(detail.locator('.sd-facts')).toContainText('US$60,000');
+    await expect(detail.locator('.sd-facts')).toContainText('US$83,718');
+    await expect(detail.locator('.sd-spark path')).toHaveCount(1);
+    await shoot(page, 'global-crypto-detail-mobile');
+  });
+
   test('投資 › 目標：四條目標條', async ({ page }) => {
     await openView(page, 'invest/targets', MOBILE);
     await expect(page.locator('.iv-mg .tg-row .n')).toHaveText(['台股', '美股', '加密貨幣', '現金']);

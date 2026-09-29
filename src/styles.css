@@ -2487,7 +2487,7 @@ button.wb-aside-item[aria-pressed='true'] {
 
 /* 股票欄跟 7 日欄按比例分剩下的寬度（不再固定 112px）：名稱長的 ETF 才寫得完 */
 .ht {
-  --ht-cols: minmax(112px, 1.4fr) 60px 74px 74px minmax(72px, 1fr) 100px 60px 108px 84px 76px;
+  --ht-cols: minmax(112px, 1.4fr) 60px 88px 88px minmax(136px, 1fr) 116px 60px 136px 84px 76px;
 }
 
 .ht-head,
@@ -2602,6 +2602,13 @@ button.wb-aside-item[aria-pressed='true'] {
 .c-day,
 .c-div {
   text-align: right;
+}
+
+.c-avg,
+.c-price,
+.c-mv,
+.c-pl {
+  white-space: nowrap;
 }
 
 /* 佔總資產：市值旁邊的註解，比市值低一級 */
@@ -4589,11 +4596,11 @@ button.wb-aside-item[aria-pressed='true'] {
 /* ---------- 總覽持股表（HoldingsTable 的 overview / overviewFull） ---------- */
 
 .ht.ov-ht7 {
-  --ht-cols: minmax(104px, 1.4fr) 56px 68px minmax(72px, 1fr) 96px 56px 104px 78px;
+  --ht-cols: minmax(104px, 1.4fr) 56px 88px minmax(136px, 1fr) 116px 56px 136px 78px;
 }
 
 .ht.ov-ht8 {
-  --ht-cols: minmax(112px, 1.4fr) 60px 74px 74px minmax(72px, 1fr) 100px 60px 108px 84px;
+  --ht-cols: minmax(112px, 1.4fr) 60px 88px 88px minmax(136px, 1fr) 116px 60px 136px 84px;
 }
 
 .ov-ht7 .ht-head,

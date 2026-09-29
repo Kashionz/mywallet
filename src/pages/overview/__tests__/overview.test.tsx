@@ -385,7 +385,7 @@ describe('總覽（桌機）', () => {
     ]);
     expect(within(table).queryAllByRole('button', { name: /市值/ })).toHaveLength(0);
     // 合計列的佔總資產 = 全部持股 ÷ 總資產（1,395,600 ÷ 1,895,600）
-    expect(table.querySelector('.ht-total')).toHaveTextContent('合計成本 1,372,4001,395,60073.6%+23,200+5,580');
+    expect(table.querySelector('.ht-total')).toHaveTextContent('合計成本 NT$1,372,400NT$1,395,60073.6%+NT$23,200+5,580');
     expect(table).toHaveTextContent('持股 · 7 檔');
     fireEvent.click(within(table).getByRole('button', { name: '看明細 →' }));
     expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'holdings' });
@@ -614,6 +614,7 @@ describe('HoldingsTable variant', () => {
     expect(container.querySelector('.ht-row')!.children).toHaveLength(10);
     expect(container.querySelector('.ht-total')!.children).toHaveLength(10);
     expect(screen.getByRole('button', { name: '市值 ↓' })).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: /相對最大持股市值/ })).toHaveLength(snap.stocks.length);
     fireEvent.click(container.querySelector('.ht-total')!);
     expect(onToggleSell).toHaveBeenCalled();
     expect(container.firstElementChild).toHaveClass('wb-card ht', { exact: true });

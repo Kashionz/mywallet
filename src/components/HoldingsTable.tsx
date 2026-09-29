@@ -1,6 +1,6 @@
 import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Snapshot } from '../types';
-import { holdingPrice, holdingQty, money, pctParen, ratioPct, signed } from '../format';
+import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, money, pctParen, ratioPct, signed } from '../format';
 import { dayPlKnown, sellTotals, trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
 import Sparkline from './wb/Sparkline';
 import { EmptyRow } from './wb/Table';
@@ -184,25 +184,25 @@ export default function HoldingsTable({
                   </span>
                 </span>
                 <span role="cell" className="c-qty">{holdingQty(r.shares, r)}</span>
-                {has('avg') && <span role="cell" className="c-avg">{holdingPrice(r.avgCost, r, true)}</span>}
+                {has('avg') && <span role="cell" className="c-avg">{holdingCurrencyPrice(r.avgCost, r, true)}</span>}
                 <span
                   role="cell"
                   className="c-price"
                   title={r.hasLivePrice ? (r.currency === 'USD' ? '美元報價' : undefined) : '無即時報價，以成本價估算'}
                 >
-                  {holdingPrice(r.price, r)}
+                  {holdingCurrencyPrice(r.price, r)}
                 </span>
                 <span role="cell" className="c-spark">
                   <Sparkline values={v.spark} width={72} height={20} pad={2.5} trend={v.sparkTrend} />
                   {/* 長度 = 市值 ÷ 最大那一檔；數字在「佔總資產」那一欄 */}
-                  <span className="heat" aria-hidden="true">
+                  <span className="heat" role="img" aria-label={`相對最大持股市值 ${ratioPct(v.heat)}`} title={`相對最大持股市值 ${ratioPct(v.heat)}`}>
                     <span className="fill" style={{ width: `${(v.heat * 100).toFixed(1)}%` }} />
                   </span>
                 </span>
-                <span role="cell" className="c-mv">{money(r.marketValue)}</span>
+                <span role="cell" className="c-mv">{holdingTwdMoney(r.marketValue)}</span>
                 <span role="cell" className="c-share">{ratioPct(v.weight)}</span>
                 <span role="cell" className={`c-pl ${trendOf(r.unrealized)}`}>
-                  {signed(r.unrealized)} <span className="pp">{pctParen(r.unrealizedPct)}</span>
+                  {holdingTwdSigned(r.unrealized)} <span className="pp">{pctParen(r.unrealizedPct)}</span>
                 </span>
                 <span role="cell" className={`c-day ${trendOf(r.dayPl)}`}>
                   {r.dayPl === null ? '—' : signed(r.dayPl)}
@@ -262,10 +262,10 @@ export default function HoldingsTable({
           <span role="cell" />
           <span role="cell" />
           <span role="cell" />
-          <span role="cell" className="t-cost">投入成本 {money(t.stockCostValue)}</span>
-          <span role="cell" className="t-mv">{money(t.stockMarketValue)}</span>
+          <span role="cell" className="t-cost">投入成本 {holdingTwdMoney(t.stockCostValue)}</span>
+          <span role="cell" className="t-mv">{holdingTwdMoney(t.stockMarketValue)}</span>
           <span role="cell" className="t-share">{totalShare}</span>
-          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{signed(t.unrealized)}</span>
+          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{holdingTwdSigned(t.unrealized)}</span>
           <span role="cell" className={`t-day ${totalDayTone}`}>{totalDay}</span>
           <span role="cell" className="t-div">{money(t.dividends)}</span>
         </div>
@@ -277,10 +277,10 @@ export default function HoldingsTable({
           <span role="cell" className="t-label">合計</span>
           <span role="cell" />
           <span role="cell" />
-          <span role="cell" className="t-cost">成本 {money(t.stockCostValue)}</span>
-          <span role="cell" className="t-mv">{money(t.stockMarketValue)}</span>
+          <span role="cell" className="t-cost">成本 {holdingTwdMoney(t.stockCostValue)}</span>
+          <span role="cell" className="t-mv">{holdingTwdMoney(t.stockMarketValue)}</span>
           <span role="cell" className="t-share">{totalShare}</span>
-          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{signed(t.unrealized)}</span>
+          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{holdingTwdSigned(t.unrealized)}</span>
           <span role="cell" className={`t-day ${totalDayTone}`}>{totalDay}</span>
         </div>
       )}

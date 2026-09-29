@@ -1,4 +1,4 @@
-import { money, signed } from '../../format';
+import { holdingTwdMoney, holdingTwdSigned, money, signed } from '../../format';
 import { sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
 import type { PageProps } from '../types';
 
@@ -19,8 +19,8 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
       <div className="mh-head" aria-hidden="true">
         <span className="mh-freeze">股票</span>
         <span className="mh-cols">
-          <span>市值</span>
-          <span>未實現</span>
+          <span>市值 TWD</span>
+          <span>未實現 TWD</span>
           <span>今日</span>
         </span>
       </div>
@@ -33,7 +33,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
             className="mh-row"
             data-focus-key={`stock:${r.id}`}
             onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
-            aria-label={`${r.symbol} ${r.name} 明細：市值 ${money(r.marketValue)}，未實現 ${signed(r.unrealized)}`}
+            aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現 ${holdingTwdSigned(r.unrealized)}`}
           >
             <span className="mh-freeze">
               <span className="code">{r.symbol}</span>

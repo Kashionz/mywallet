@@ -1,5 +1,5 @@
 import type { StockRow } from '../types';
-import { ccyAmount, holdingPrice, lotQty, money, pctParen, ratioPct, signed } from '../format';
+import { ccyAmount, holdingCurrencyPrice, holdingTwdMoney, holdingTwdSigned, lotQty, money, pctParen, ratioPct } from '../format';
 import { trendOf } from '../selectors/holdings';
 
 /** 報價時間戳。券商回的格式不一，能當日期解析就格式化，不行就原樣顯示。 */
@@ -30,7 +30,7 @@ export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; cl
       <dl className={className}>
         <div>
           <dt>市值</dt>
-          <dd className="num">{money(r.marketValue)}</dd>
+          <dd className="num">{holdingTwdMoney(r.marketValue)}</dd>
         </div>
         <div>
           <dt>手續費、稅</dt>
@@ -43,7 +43,7 @@ export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; cl
     <dl className={className}>
       <div>
         <dt>市值</dt>
-        <dd className="num">{money(r.marketValue)}</dd>
+        <dd className="num">{holdingTwdMoney(r.marketValue)}</dd>
       </div>
       <div>
         <dt>手續費</dt>
@@ -60,7 +60,7 @@ export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; cl
       <div>
         <dt>實收損益</dt>
         <dd className={`num ${trendOf(r.netUnrealized)}`}>
-          {signed(r.netUnrealized)} <span className="pct-in">{pctParen(r.netUnrealizedPct)}</span>
+          {holdingTwdSigned(r.netUnrealized)} <span className="pct-in">{pctParen(r.netUnrealizedPct)}</span>
         </dd>
       </div>
     </dl>
@@ -100,7 +100,7 @@ export default function StockDetail({
                 </td>
                 <td className="num">{lotQty(l.shares, r)}</td>
                 {/* 跟持股表的均價／現價同一個精度（台股跳動單位），不是一律兩位 */}
-                <td className="num">{holdingPrice(l.cost, r)}</td>
+                <td className="num">{holdingCurrencyPrice(l.cost, r)}</td>
                 <td className="num">{ccyAmount(l.shares * l.cost, r.currency)}</td>
                 <td className="num">{r.shares > 0 ? ratioPct(l.shares / r.shares) : '—'}</td>
               </tr>
@@ -128,7 +128,7 @@ export default function StockDetail({
           </div>
           <div>
             <dt>{r.category === 'crypto' ? '24 小時前' : '昨收'}</dt>
-            <dd className="num">{holdingPrice(r.previousClose, r)}</dd>
+            <dd className="num">{holdingCurrencyPrice(r.previousClose, r)}</dd>
           </div>
           <div>
             <dt>報價時間</dt>
