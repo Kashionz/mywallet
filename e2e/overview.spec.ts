@@ -124,6 +124,7 @@ test.describe('桌機 1440×900', () => {
     });
     expect(marketHeaderOffset).toBeLessThanOrEqual(1);
     await expect(page.locator('.ht-total')).toContainText('成本 NT$1,372,400');
+    await expect(page.locator('.ht-total .t-pl')).toHaveText('+NT$23,200(+1.69%)');
     await expect(page.locator('.ht-total .t-day')).toHaveText('+NT$5,580(+0.40%)');
     expect(await page.locator('.ht').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expectNoPageScroll(page);

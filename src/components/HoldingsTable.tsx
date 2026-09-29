@@ -214,7 +214,10 @@ export default function HoldingsTable({
           <span role="cell" aria-colspan={3} className="t-cost">投入成本 {holdingTwdMoney(t.stockCostValue)}</span>
           <span role="cell" className="t-mv">{holdingTwdMoney(t.stockMarketValue)}</span>
           <span role="cell" className="t-share">{totalShare}</span>
-          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{holdingTwdSigned(t.unrealized)}</span>
+          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>
+            <span className="value">{holdingTwdSigned(t.unrealized)}</span>
+            <span className="pp">{pctParen(t.unrealizedPct)}</span>
+          </span>
           <span role="cell" className={`t-day ${totalDayTone}`}><span className="value">{totalDay}</span><span className="pp">{totalDayPct}</span></span>
           <span role="cell" className="t-div">{twdMoney(t.dividends)}</span>
         </div>
@@ -228,7 +231,10 @@ export default function HoldingsTable({
           <span role="cell" aria-colspan={3} className="t-cost">成本 {holdingTwdMoney(t.stockCostValue)}</span>
           <span role="cell" className="t-mv">{holdingTwdMoney(t.stockMarketValue)}</span>
           <span role="cell" className="t-share">{totalShare}</span>
-          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>{holdingTwdSigned(t.unrealized)}</span>
+          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>
+            <span className="value">{holdingTwdSigned(t.unrealized)}</span>
+            <span className="pp">{pctParen(t.unrealizedPct)}</span>
+          </span>
           <span role="cell" className={`t-day ${totalDayTone}`}><span className="value">{totalDay}</span><span className="pp">{totalDayPct}</span></span>
         </div>
       )}

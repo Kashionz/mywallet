@@ -2674,6 +2674,7 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .c-day,
+.ht-total .t-pl,
 .ht-total .t-day {
   display: flex;
   flex-direction: column;
@@ -2685,6 +2686,8 @@ button.wb-aside-item[aria-pressed='true'] {
 
 .c-day .value,
 .c-day .pp,
+.ht-total .t-pl .value,
+.ht-total .t-pl .pp,
 .ht-total .t-day .value,
 .ht-total .t-day .pp {
   max-width: 100%;
@@ -2693,12 +2696,14 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .c-day .pp,
+.ht-total .t-pl .pp,
 .ht-total .t-day .pp {
   font-size: 10.5px;
   opacity: 0.8;
 }
 
 .c-day .pp:empty,
+.ht-total .t-pl .pp:empty,
 .ht-total .t-day .pp:empty {
   display: none;
 }

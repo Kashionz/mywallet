@@ -387,7 +387,7 @@ describe('總覽（桌機）', () => {
     expect(within(table).queryAllByRole('button', { name: /市值/ })).toHaveLength(0);
     expect(table.querySelector('.ht-row .c-avg')).toBeInTheDocument();
     // 合計列的佔總資產 = 全部持股 ÷ 總資產（1,395,600 ÷ 1,895,600）
-    expect(table.querySelector('.ht-total')).toHaveTextContent('合計成本 NT$1,372,400NT$1,395,60073.6%+NT$23,200+NT$5,580(+0.40%)');
+    expect(table.querySelector('.ht-total')).toHaveTextContent('合計成本 NT$1,372,400NT$1,395,60073.6%+NT$23,200(+1.69%)+NT$5,580(+0.40%)');
     expect(table.querySelector('.ht-row .c-day')).toHaveTextContent('+NT$4,000(+0.68%)');
     expect(table).toHaveTextContent('持股 · 7 檔');
     fireEvent.click(within(table).getByRole('button', { name: '看明細 →' }));

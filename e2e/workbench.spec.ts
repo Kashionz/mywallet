@@ -89,6 +89,7 @@ test.describe('投資 › 持股', () => {
     await expect(detail).toHaveCount(0);
     await expect(row).toBeFocused();
     await page.locator('.ht-total').click();
+    await expect(page.locator('.ht-total .t-pl')).toHaveText('+NT$23,200(+1.69%)');
     await expect(page.locator('.ht-sell')).toContainText('實收淨額');
   });
 
