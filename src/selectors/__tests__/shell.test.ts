@@ -179,10 +179,24 @@ describe('groupShell', () => {
     ).toBe(String(designData.repayments!.repayments.length));
     expect(shell.total).toBe(461_043);
     expect(shell.meta).toBe('2 帳戶 · 2 負債');
-    expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.cashId])).toEqual([
-      ['台新銀行', 'NT$268,400', '活存 0021', 'c1'],
-      ['現金', 'NT$31,000', 'TWD', 'c2'],
+    expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.cashId, a.ratio])).toEqual([
+      ['台新銀行', 'NT$268,400', '佔現金 53.7%', 'c1', 268_400 / 500_000],
+      ['現金', 'NT$31,000', '佔現金 6.2%', 'c2', 31_000 / 500_000],
     ]);
+  });
+
+  it('資金：外幣帳戶按台幣價值計算占比，總現金為零時顯示 0%', () => {
+    const usd = { id: 'usd', institution: '美元戶', currency: 'USD', amount: 1_000, rate: 30, twdValue: 30_000, note: '儲蓄' };
+    const twd = { id: 'twd', institution: '台幣戶', currency: 'TWD', amount: 70_000, rate: 1, twdValue: 70_000, note: '' };
+    const totals = { ...snap({}).totals, cashTwd: 100_000 };
+    const s = snap({ cash: [usd, twd], totals });
+    expect(groupShell('funds', s, NO_LEDGERS, NOW, INFO).asides[0]!.items[0]).toMatchObject({
+      amount: 'USD 1,000.00', sub: '佔現金 30.0%', ratio: 0.3,
+    });
+    const zero = snap({ cash: [{ ...usd, twdValue: 0 }], totals: { ...totals, cashTwd: 0 } });
+    expect(groupShell('funds', zero, NO_LEDGERS, NOW, INFO).asides[0]!.items[0]).toMatchObject({
+      sub: '佔現金 0.0%', ratio: 0,
+    });
   });
 
   it('總覽：待繳排在沒有日期的待領股利前面；固定收入還沒讀到 → 佔位「—」', () => {

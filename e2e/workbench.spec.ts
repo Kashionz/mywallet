@@ -102,6 +102,10 @@ test.describe('投資 › 持股', () => {
 test.describe('資金 › 帳戶', () => {
   test('側欄切換帳戶，hero 與近期流水跟著換；篩選收入', async ({ page }) => {
     await openView(page, 'funds/accounts', DESKTOP);
+    const accounts = page.getByRole('region', { name: '帳戶' }).locator('.wb-aside-item');
+    await expect(accounts.first().locator('.sub')).toHaveText('佔現金 53.7%');
+    await expect(accounts.last().locator('.sub')).toHaveText('佔現金 6.2%');
+    await expect(accounts.first().locator('.fill')).toHaveAttribute('style', /width: 53\.68/);
     await expect(page.locator('.wb-eyebrow')).toHaveText('台新銀行 · 活存 0021');
     // 只列這個月（9/10、9/05 還款、9/03 轉出）；往前翻到 8 月
     await expect(page.locator('.af-row')).toHaveCount(3);

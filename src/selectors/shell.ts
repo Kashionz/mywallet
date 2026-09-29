@@ -16,6 +16,7 @@ import type {
   Snapshot,
   TradesResponse,
 } from '../types';
+import { cashShare } from './accounts';
 import { categoryColor, categoryShares, monthFlow, monthLabel, type FlowRow } from './cashflow';
 import { isoDate, isoMonth, isoYear } from './dates';
 import { dividendView } from './dividends';
@@ -148,21 +149,23 @@ function brokerSplit(snap: Snapshot, info: BrokerInfo): AsideDatum[] {
   });
 }
 
-/** 資金：每個現金帳戶，進度條 = 台幣價值 ÷ 最大那一個 */
+/** 資金：每個現金帳戶的台幣價值佔現金總額的比例 */
 function accounts(snap: Snapshot): AsideDatum[] {
-  const max = Math.max(1, ...snap.cash.map((c) => c.twdValue));
-  return snap.cash.map((c) => ({
-    key: c.id,
-    cashId: c.id,
-    name: c.institution,
-    // 外幣帳戶顯示原幣（帶幣別），滑過去看台幣換算
-    amount: c.currency === 'TWD' ? twdMoney(c.amount) : `${c.currency} ${money2(c.amount)}`,
-    tone: 'default',
-    barColor: 'var(--accent-2)',
-    ratio: c.twdValue / max,
-    sub: c.note || c.currency,
-    title: c.currency === 'TWD' ? undefined : `${c.currency} ${c.amount.toLocaleString('zh-TW')}（約台幣 ${twdMoney(c.twdValue)}）`,
-  }));
+  return snap.cash.map((c) => {
+    const share = cashShare(snap, c);
+    return {
+      key: c.id,
+      cashId: c.id,
+      name: c.institution,
+      // 外幣帳戶顯示原幣（帶幣別），滑過去看台幣換算
+      amount: c.currency === 'TWD' ? twdMoney(c.amount) : `${c.currency} ${money2(c.amount)}`,
+      tone: 'default',
+      barColor: 'var(--accent-2)',
+      ratio: share,
+      sub: `佔現金 ${ratioPct(share)}`,
+      title: c.currency === 'TWD' ? undefined : `${c.currency} ${c.amount.toLocaleString('zh-TW')}（約台幣 ${twdMoney(c.twdValue)}）`,
+    };
+  });
 }
 
 /** 收支：本月支出分類前四名，進度條 = 金額 ÷ 第一名 */
