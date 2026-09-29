@@ -382,7 +382,7 @@ describe('總覽（桌機）', () => {
       '市值',
       '佔總資產',
       '未實現',
-      '今日損益 TWD',
+      '今日損益',
     ]);
     expect(within(table).queryAllByRole('button', { name: /市值/ })).toHaveLength(0);
     expect(table.querySelector('.ht-row .c-avg')).toBeInTheDocument();

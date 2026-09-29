@@ -198,8 +198,8 @@ test.describe('桌機', () => {
     await expect(detail).toContainText('1 USD = 32.000 TWD');
     await expect(detail).toContainText('不估算');
     await shoot(page, 'global-holdings');
-    await page.getByRole('columnheader', { name: '今日損益 TWD' }).getByRole('button').click();
-    const sortedDayHeader = page.getByRole('columnheader', { name: '今日損益 TWD ↓' });
+    await page.getByRole('columnheader', { name: '今日損益' }).getByRole('button').click();
+    const sortedDayHeader = page.getByRole('columnheader', { name: '今日損益 ↓' });
     expect(await sortedDayHeader.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 

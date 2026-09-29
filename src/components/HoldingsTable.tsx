@@ -31,7 +31,7 @@ const COLUMNS: Column[] = [
   // 市值 ÷ 總資產（不含負債）。排序跟市值一樣，所以不另外給排序鈕
   { key: 'share', label: '佔總資產', align: 'right' },
   { key: 'pl', label: '未實現', align: 'right', sort: 'pl' },
-  { key: 'day', label: '今日損益 TWD', align: 'right', sort: 'day' },
+  { key: 'day', label: '今日損益', align: 'right', sort: 'day' },
   { key: 'div', label: '已領息', align: 'right', sort: 'div' },
 ];
 
