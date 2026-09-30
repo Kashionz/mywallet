@@ -290,7 +290,7 @@ describe('手機', () => {
     fireEvent.click(screen.getByRole('button', { name: '買進' }));
     expect(document.querySelectorAll('.iv-mt-row')).toHaveLength(1);
     // 合計是這一年的（跟設計稿一樣不隨篩選變）：手續費 305 ＋ 交易稅 297
-    expect(screen.getByText('費用 NT$602')).toBeInTheDocument();
+    expect(screen.getByText('記帳費用 NT$602')).toBeInTheDocument();
     expect(screen.getByText(/顯示 1 \/ 2 筆/)).toBeInTheDocument();
   });
 
@@ -318,7 +318,7 @@ describe('手機', () => {
   it('讀取失敗：合計「—」、不說「沒有」', () => {
     const failedTrades = { ...ledger<TradesResponse>(null), error: '讀取交易紀錄失敗' };
     const { unmount } = render(<MobileTrades {...base()} trades={failedTrades} />);
-    expect(screen.getByText('費用 —')).toBeInTheDocument();
+    expect(screen.getByText('記帳費用 —')).toBeInTheDocument();
     expect(screen.queryByText(/還沒有交易紀錄/)).not.toBeInTheDocument();
     unmount();
     const failedDiv = { ...ledger<DividendsResponse>(null), error: '讀取股息失敗' };

@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { hasOtherYears, shownYear, stepYear, yearsWithData } from '../dates';
 import {
+  brokerDealAmount,
+  brokerLotLabel,
   filterTrades,
   realizedPctOf,
   signedAmount,
   summarizeTrades,
   tradeFacts,
+  tradeDisplayRows,
   tradePrice,
   tradeYears,
+  tradeYearsWithDeals,
   tradesInYear,
 } from '../trades';
 import { isEtfSymbol, stockPrice } from '../../format';
-import type { Trade } from '../../types';
+import type { BrokerDeal, Trade } from '../../types';
 
 const t = (over: Partial<Trade>): Trade => ({
   id: 'x',
@@ -49,6 +53,28 @@ const design: Trade[] = [
   t({ id: 'f', date: '2026-08-11', symbol: '2454', shares: 100, price: 1420, amount: 142_000, fee: 202 }),
   t({ id: 'g', date: '2026-07-30', symbol: '3008', shares: 20, price: 2500, amount: 50_000, fee: 71 }),
 ];
+
+describe('記帳與永豐成交同表', () => {
+  const deal: BrokerDeal = {
+    id: 'broker-1', broker: 'sinopac', date: '2026-09-19', ts: 1790114400,
+    side: 'sell', symbol: '2603', shares: 37, price: 100.5, orderLot: 'IntradayOdd',
+  };
+
+  it('依日期合併、共用年份與買賣篩選，但保留兩種來源', () => {
+    const rows = tradeDisplayRows([design[0]!, design[1]!], [deal], '2026', 'all');
+    expect(rows.map((row) => row.kind)).toEqual(['broker', 'manual', 'manual']);
+    expect(tradeDisplayRows([design[0]!, design[1]!], [deal], '2026', 'sell').map((row) => row.kind))
+      .toEqual(['broker', 'manual']);
+    expect(tradeDisplayRows([], [deal], '2025', 'all')).toEqual([]);
+    expect(tradeYearsWithDeals([], [{ ...deal, date: '2025-12-31' }], '2026')).toEqual(['2026', '2025']);
+  });
+
+  it('券商金額只按成交價與股數顯示，費稅不在此補算', () => {
+    expect(brokerDealAmount(deal)).toBe(3718.5);
+    expect(brokerDealAmount({ ...deal, side: 'buy' })).toBe(-3718.5);
+    expect(brokerLotLabel(deal.orderLot)).toBe('盤中零股');
+  });
+});
 
 describe('年份', () => {
   it('有資料的年份新到舊，今年一定在', () => {

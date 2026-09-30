@@ -6,7 +6,7 @@
  */
 
 import { twdMoney, pctParen, twdPrice, twdSigned } from '../format';
-import type { Trade } from '../types';
+import type { BrokerDeal, Trade } from '../types';
 import { yearsWithData } from './dates';
 import { trendOf, type Trend } from './holdings';
 
@@ -33,6 +33,37 @@ export const tradeYears = (trades: readonly Trade[], currentYear: string): strin
 
 export const filterTrades = (trades: readonly Trade[], filter: TradeFilter): Trade[] =>
   filter === 'all' ? [...trades] : trades.filter((t) => t.side === filter);
+
+export type TradeDisplayRow =
+  | { kind: 'manual'; item: Trade }
+  | { kind: 'broker'; item: BrokerDeal };
+
+/** 兩種來源共用年份與買賣篩選；相同成交也保留各自來源，不猜測是否為重複紀錄。 */
+export const tradeYearsWithDeals = (
+  trades: readonly Trade[], deals: readonly BrokerDeal[], currentYear: string,
+): string[] => yearsWithData([...trades, ...deals].map((item) => item.date), currentYear);
+
+export function tradeDisplayRows(
+  trades: readonly Trade[], deals: readonly BrokerDeal[], year: string, filter: TradeFilter,
+): TradeDisplayRow[] {
+  const rows: TradeDisplayRow[] = [
+    ...trades.map((item): TradeDisplayRow => ({ kind: 'manual', item })),
+    ...deals.map((item): TradeDisplayRow => ({ kind: 'broker', item })),
+  ];
+  return rows
+    .filter(({ item }) => item.date.startsWith(year) && (filter === 'all' || item.side === filter))
+    .sort((a, b) => b.item.date.localeCompare(a.item.date) || b.item.ts - a.item.ts);
+}
+
+/** 券商成交金額只有股數 × 成交價，不含 SDK 未提供的手續費與交易稅。 */
+export const brokerDealAmount = (deal: Pick<BrokerDeal, 'side' | 'shares' | 'price'>): number =>
+  (deal.side === 'buy' ? -1 : 1) * deal.shares * deal.price;
+
+const brokerLotLabels: Record<BrokerDeal['orderLot'], string> = {
+  Common: '整股', Odd: '零股', IntradayOdd: '盤中零股', Fixing: '定盤',
+};
+
+export const brokerLotLabel = (lot: BrokerDeal['orderLot']): string => brokerLotLabels[lot] ?? '—';
 
 /** 金額欄：買進是錢出去（負）、賣出是錢進來（正）。成交金額，不含費稅 */
 export const signedAmount = (t: Pick<Trade, 'side' | 'amount'>): number =>

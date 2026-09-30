@@ -72,7 +72,7 @@ const deleted = (key: string): Record<string, RouteHandler> => ({ [key]: (route)
 const readOnly = { ...designData, snapshot: { ...designData.snapshot, capabilities: { brokerActions: false, edit: false, remoteSync: false } } };
 
 test.describe('桌機 投資 › 交易紀錄', () => {
-  test('永豐當日成交獨立保存與顯示，不混入手動記帳統計', async ({ page }) => {
+  test('永豐當日成交併入交易表，保留來源且不混入記帳統計', async ({ page }) => {
     const deal: BrokerDeal = {
       id: 'sinopac-example', broker: 'sinopac', date: '2026-09-22', ts: 1790042400,
       side: 'buy', symbol: '2330', shares: 1000, price: 100, orderLot: 'Common',
@@ -88,9 +88,81 @@ test.describe('桌機 投資 › 交易紀錄', () => {
       },
     });
     await page.getByRole('button', { name: '同步當日成交' }).click();
-    await expect(page.getByRole('table', { name: '永豐已成交紀錄' })).toContainText('2330');
-    await expect(page.getByRole('table', { name: '永豐已成交紀錄' })).toContainText('1,000');
+    const table = page.getByRole('table', { name: '交易紀錄' });
+    const brokerRow = table.locator('.iv-tt-row.broker-deal-row');
+    await expect(brokerRow).toHaveCount(1);
+    await expect(brokerRow).toContainText('2330');
+    await expect(brokerRow).toContainText('1,000');
+    await expect(brokerRow).toContainText('永豐成交');
+    await expect(brokerRow.locator('.f')).toHaveText('—');
+    await expect(brokerRow.getByRole('button', { name: /刪除/ })).toHaveCount(0);
+    await brokerRow.click();
+    await expect(page.locator('.iv-tt-detail')).toContainText('整股');
+    await expect(page.locator('.broker-deals-count')).toHaveText('已保存 1 筆');
+    await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('顯示 8 / 8 筆');
+    if (SHOTS_DIR) await page.locator('.iv-tt').screenshot({ path: path.join(SHOTS_DIR, 'broker-deals-list.png'), animations: 'disabled' });
     await expect(page.locator('.wb-kpi').nth(1)).toContainText('7 筆');
+    const filter = page.getByRole('group', { name: '篩選買賣' });
+    await filter.getByRole('button', { name: '賣出' }).click();
+    await expect(brokerRow).toHaveCount(0);
+    await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('顯示 1 / 8 筆');
+    await filter.getByRole('button', { name: '買進' }).click();
+    await expect(brokerRow).toHaveCount(1);
+  });
+
+  test('永豐查詢失敗保留記帳列，重新讀取後成交併入同表', async ({ page }) => {
+    const deal: BrokerDeal = {
+      id: 'sinopac-saved', broker: 'sinopac', date: '2026-09-22', ts: 1790042400,
+      side: 'sell', symbol: '2603', shares: 37, price: 100, orderLot: 'Odd',
+    };
+    let reads = 0;
+    let syncCalls = 0;
+    await openView(page, 'invest/trades', DESKTOP, {
+      overrides: {
+        'GET /api/broker-deals': (route) => {
+          reads += 1;
+          return fulfillJson(route, { deals: reads === 1 ? [] : [deal] });
+        },
+        'POST /api/broker-deals/sinopac/sync': (route) => {
+          syncCalls += 1;
+          return fulfillJson(route, { detail: '尚未登入永豐' }, 502);
+        },
+      },
+    });
+    const card = page.locator('.iv-tt');
+    await expect(card.locator('.iv-tt-row')).toHaveCount(7);
+    await expect(card.locator('.broker-deal-row')).toHaveCount(0);
+
+    await page.getByRole('button', { name: '同步當日成交' }).click();
+    await expect(card.getByRole('alert')).toContainText('尚未登入永豐');
+    if (SHOTS_DIR) await card.screenshot({ path: path.join(SHOTS_DIR, 'broker-deals-error.png'), animations: 'disabled' });
+    expect(syncCalls).toBe(1);
+    await card.getByRole('button', { name: '重新讀取紀錄' }).click();
+    await expect(card.locator('.broker-deal-row')).toContainText('2603');
+    await expect(card.locator('.iv-tt-row')).toHaveCount(8);
+    expect(syncCalls).toBe(1);
+    allowHttpStatus(502);
+  });
+
+  test('永豐成交讀取失敗能重試，仍顯示已讀到的記帳列', async ({ page }) => {
+    let reads = 0;
+    await openView(page, 'invest/trades', DESKTOP, {
+      overrides: {
+        'GET /api/broker-deals': (route) => {
+          reads += 1;
+          return reads === 1
+            ? fulfillJson(route, { detail: '暫時無法讀取成交紀錄' }, 503)
+            : fulfillJson(route, { deals: [] });
+        },
+      },
+    });
+    const card = page.locator('.iv-tt');
+    await expect(card.getByRole('alert')).toContainText('暫時無法讀取成交紀錄');
+    await expect(card.locator('.iv-tt-row')).toHaveCount(7);
+    await card.getByRole('button', { name: '重新讀取', exact: true }).click();
+    await expect(card.locator('.broker-deals-count')).toHaveText('已保存 0 筆');
+    await expect(card.locator('.iv-tt-row')).toHaveCount(7);
+    allowHttpStatus(503);
   });
 
   test('hero 是今年的筆數／手續費／已實現；買賣篩選，底部筆數跟著變', async ({ page }) => {
@@ -299,6 +371,27 @@ test.describe('桌機 投資 › 股息', () => {
 });
 
 test.describe('手機', () => {
+  test('永豐成交併入手機交易清單，唯讀時可展開但不能刪除', async ({ page }) => {
+    const deal: BrokerDeal = {
+      id: 'sinopac-mobile', broker: 'sinopac', date: '2026-09-22', ts: 1790042400,
+      side: 'buy', symbol: '2330', shares: 1000, price: 100, orderLot: 'Common',
+    };
+    await openView(page, 'invest/trades', MOBILE, {}, {
+      ...readOnly, brokerDeals: { deals: [deal] },
+    });
+    const card = page.locator('.iv-m');
+    const row = card.locator('.iv-mt-row.broker-deal-row');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('2330');
+    await row.click();
+    await expect(card.locator('.iv-mt-broker-detail')).toContainText('整股');
+    await expect(card.locator('.iv-mt-broker-detail')).toContainText('券商未提供');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(card.getByRole('button', { name: '同步當日成交' })).toHaveCount(0);
+    expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    if (SHOTS_DIR) await row.screenshot({ path: path.join(SHOTS_DIR, 'broker-deals-mobile.png'), animations: 'disabled' });
+  });
+
   test('交易：篩選、點列開明細、⋯ 有累計統計', async ({ page }) => {
     await openView(page, 'invest/trades', MOBILE);
     await expect(page.locator('.iv-mt-row')).toHaveCount(7);

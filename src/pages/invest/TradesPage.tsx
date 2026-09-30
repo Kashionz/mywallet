@@ -5,20 +5,22 @@ import Badge from '../../components/wb/Badge';
 import MoreMenu from '../../components/wb/MoreMenu';
 import Segmented from '../../components/wb/Segmented';
 import WbHero from '../../components/wb/WbHero';
-import { isEtfSymbol, twdMoney, pct, pctParen, twdSigned } from '../../format';
+import { brokerDealTime, isEtfSymbol, twdMoney, pct, pctParen, twdSigned } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import { useYearPicker } from '../../hooks/useYearPicker';
 import { mmdd } from '../../selectors/dates';
 import { trendOf } from '../../selectors/holdings';
 import {
   TRADE_FILTERS,
-  filterTrades,
+  brokerDealAmount,
+  brokerLotLabel,
   realizedPctOf,
   signedAmount,
   summarizeTrades,
+  tradeDisplayRows,
   tradeFacts,
   tradePrice,
-  tradeYears,
+  tradeYearsWithDeals,
   tradesInYear,
   type TradeFilter,
 } from '../../selectors/trades';
@@ -30,7 +32,7 @@ import { YearStepper } from '../../components/wb/Stepper';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import type { PageProps } from '../types';
 import LedgerNotices from '../../components/wb/LedgerNotices';
-import BrokerDeals from '../../components/BrokerDeals';
+import BrokerDeals, { useBrokerDeals } from '../../components/BrokerDeals';
 import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 
 interface Props extends PageProps {
@@ -48,16 +50,20 @@ interface Props extends PageProps {
  */
 export default function TradesPage({ canEdit, open, ask, handleConflict, snap, trades }: Props) {
   const brokerLabel = useBrokerLabel();
+  const broker = useBrokerDeals();
   const [filter, setFilter] = useState<TradeFilter>('all');
   const all = trades.data?.trades ?? [];
-  const { current, years, year, setYear } = useYearPicker((c) => tradeYears(all, c));
+  const deals = broker.ledger.data?.deals ?? [];
+  const { current, years, year, setYear } = useYearPicker((c) => tradeYearsWithDeals(all, deals, c));
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
 
   const inYear = tradesInYear(all, year);
   const sum = summarizeTrades(inYear);
-  const rows = filterTrades(inYear, filter);
+  const allInYear = tradeDisplayRows(all, deals, year, 'all');
+  const rows = tradeDisplayRows(all, deals, year, filter);
   // 還沒讀到（讀取中或讀取失敗）：數字一律「—」，不是 0；也不說「沒有紀錄」
   const ready = trades.data !== null;
+  const brokerReady = broker.ledger.data !== null;
   const loading = !ready && !trades.error;
   // 表格欄數：10 欄 ＋ 能改資料時列尾的操作欄（空白列的 colspan 用）
   const cols = canEdit ? 11 : 10;
@@ -118,6 +124,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
 
       <section className="wb-card iv-tt">
         <LedgerNotices className="iv-notice" books={[{ label: LEDGER_LABELS.trades, ledger: trades }]} />
+        <BrokerDeals state={broker} canSync={snap?.capabilities?.brokerActions ?? false} />
 
         <div className="iv-table" role="table" aria-label="交易紀錄">
           <div className="iv-tt-head" role="row">
@@ -139,14 +146,61 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
           <div className="iv-tt-body" role="rowgroup">
             {loading && <EmptyRow cols={cols}>讀取中…</EmptyRow>}
             {!ready && trades.error && <EmptyRow cols={cols}>{pendingText([trades])}</EmptyRow>}
-            {ready && rows.length === 0 && (
+            {ready && brokerReady && rows.length === 0 && (
               <EmptyRow cols={cols}>
-                {inYear.length === 0
+                {allInYear.length === 0
                   ? `${year === current ? '今年' : `${year} 年`}還沒有交易紀錄。${canEdit ? '按左側「＋」記一筆。' : ''}`
                   : '沒有符合的紀錄。'}
               </EmptyRow>
             )}
-            {rows.map((t) => {
+            {ready && !brokerReady && rows.length === 0 && (
+              <EmptyRow cols={cols}>{broker.ledger.error ? '永豐成交尚未讀取，請見上方錯誤。' : '正在讀取永豐成交紀錄…'}</EmptyRow>
+            )}
+            {rows.map((row) => {
+              if (row.kind === 'broker') {
+                const deal = row.item;
+                const key = `broker:${deal.id}`;
+                const expanded = openRows.has(key);
+                const buy = deal.side === 'buy';
+                return (
+                  <Fragment key={key}>
+                    <div
+                      className={`iv-tt-row broker-deal-row${expanded ? ' open' : ''}`}
+                      role="row"
+                      tabIndex={0}
+                      data-focus-key={key}
+                      aria-expanded={expanded}
+                      title="券商成交僅供查看；點一下看成交時間與交易單位"
+                      onClick={() => toggle(key)}
+                      onKeyDown={(e) => onRowKey(e, key)}
+                    >
+                      <span role="cell" className="d">{mmdd(deal.date)}</span>
+                      <span role="cell" className="s"><Badge tone={buy ? 'up' : 'down'}>{buy ? '買' : '賣'}</Badge></span>
+                      <span role="cell" className="stk"><span className="code">{deal.symbol}</span></span>
+                      <span role="cell" className="q">{deal.shares.toLocaleString('zh-TW')}</span>
+                      <span role="cell" className="p">{tradePrice(deal.price, isEtfSymbol(deal.symbol))}</span>
+                      <span role="cell" className="a" title="成交金額，不含費稅">{twdSigned(brokerDealAmount(deal))}</span>
+                      <span role="cell" className="f" title="券商未提供手續費與交易稅">—</span>
+                      <span role="cell" className="n" title="券商未提供費稅，無法計算淨額">—</span>
+                      <span role="cell" className="r flat" title="券商未提供成本與已實現損益">—</span>
+                      <span role="cell" className="b broker-deal-source">永豐成交</span>
+                      {canEdit && <span role="cell" className="row-tools" aria-label="券商成交僅供查看" />}
+                    </div>
+                    {expanded && (
+                      <div className="iv-tt-detail" role="row">
+                        <div role="cell" aria-colspan={cols}>
+                          <FactStrip facts={[
+                            { key: 'time', label: '成交時間', value: `${deal.date} ${brokerDealTime(deal.ts)}` },
+                            { key: 'lot', label: '交易單位', value: brokerLotLabel(deal.orderLot) },
+                            { key: 'source', label: '資料來源', value: '永豐券商成交回報；僅供查看，不調整持股或現金' },
+                          ]} />
+                        </div>
+                      </div>
+                    )}
+                  </Fragment>
+                );
+              }
+              const t = row.item;
               const expanded = openRows.has(t.id);
               const buy = t.side === 'buy';
               return (
@@ -213,16 +267,17 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
         </div>
 
         <div className="wb-card-foot">
-          <span className="k">{ready ? `顯示 ${rows.length} / ${inYear.length} 筆` : '—'}</span>
+          <span className="k">{ready
+            ? `顯示 ${rows.length} / ${allInYear.length} 筆${brokerReady ? '' : ' · 永豐未載入'}`
+            : '—'}</span>
           <span
             className="iv-foot-v"
             title={ready ? `手續費 ${twdMoney(sum.fees)} ＋ 交易稅 ${twdMoney(sum.taxes)}` : undefined}
           >
-            淨投入 <b>{ready ? twdMoney(sum.netInvested) : '—'}</b> · 費用 <b>{ready ? twdMoney(sum.costs) : '—'}</b>
+            記帳淨投入 <b>{ready ? twdMoney(sum.netInvested) : '—'}</b> · 記帳費用 <b>{ready ? twdMoney(sum.costs) : '—'}</b>
           </span>
         </div>
       </section>
-      <BrokerDeals canSync={snap?.capabilities?.brokerActions ?? false} />
     </div>
   );
 }

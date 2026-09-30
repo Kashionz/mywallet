@@ -60,6 +60,14 @@ export const twdTradePrice = (n: number | null | undefined, isEtf = false): stri
   return `NT$${n.toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 };
 
+/** 券商成交時間以台北時間顯示，避免雲端與桌面裝置時區不同。 */
+export const brokerDealTime = (timestamp: number | null | undefined): string =>
+  timestamp == null || !Number.isFinite(timestamp)
+    ? '—'
+    : new Intl.DateTimeFormat('zh-TW', {
+      timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(new Date(timestamp * 1000));
+
 /**
  * 原幣金額，全 App 同一個規則：台幣整數（`NT$18,000`）；外幣兩位小數，前面加幣別
  * （`USD 12.50`）—— 不寫幣別的話 12.50 會被當成台幣，四捨五入成整數又會讓同一筆

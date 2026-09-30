@@ -10829,54 +10829,124 @@ input.mf-checkbox:focus-visible {
   line-height: 1.5;
   color: var(--ink-3);
 }
-.broker-deals {
-  margin-top: 18px;
-  padding: 18px;
+.broker-deals-toolbar {
+  flex: none;
+  border-bottom: 1px solid var(--sep-soft);
+  background: color-mix(in srgb, var(--accent) 2%, transparent);
 }
 
 .broker-deals-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
+  padding: 11px 16px;
 }
 
-.broker-deals-head h2 {
-  margin: 0 0 6px;
-  font-size: 1rem;
+.broker-deals-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 9px;
+  min-width: 0;
 }
 
-.broker-deals-head p {
-  margin: 0 0 12px;
+.broker-deals-heading strong { font-size: 12px; }
+.broker-deals-heading small {
+  flex-basis: 100%;
   color: var(--ink-3);
-  font-size: 0.82rem;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
-.broker-deals-head button {
-  flex: none;
-  min-height: 40px;
-  padding: 8px 12px;
-}
-
-.broker-deals-list {
-  overflow-x: auto;
-}
-
-.broker-deals-row {
-  display: grid;
-  grid-template-columns: minmax(110px, 1fr) 50px minmax(80px, 1fr) minmax(70px, 1fr) minmax(80px, 1fr);
-  gap: 12px;
-  min-width: 450px;
-  padding: 9px 4px;
-  border-top: 1px solid var(--row-line);
+.broker-deals-count {
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: var(--fill-1);
+  color: var(--ink-2);
+  font-size: 10.5px;
   font-variant-numeric: tabular-nums;
 }
 
-.broker-deals-row span:nth-child(n+4) {
-  text-align: right;
+.broker-deals-sync {
+  flex: none;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--sep);
+  border-radius: var(--r-btn);
+  background: var(--glass-strong);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
 }
 
-.broker-deals-labels {
+.broker-deals-sync:hover:not(:disabled) { background: var(--fill-2); }
+.broker-deals-sync:disabled { opacity: 0.65; cursor: wait; }
+.broker-deals-sync:focus-visible,
+.broker-deals-message button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+.broker-deals-progress,
+.broker-deals-message {
+  margin: 0 16px 10px;
+  padding: 9px 11px;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.broker-deals-progress { background: var(--fill-1); color: var(--ink-2); }
+.broker-deals-message { display: grid; gap: 3px; }
+.broker-deals-message.error {
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  color: var(--danger);
+}
+.broker-deals-message.success {
+  background: color-mix(in srgb, var(--ok) 9%, transparent);
+  color: var(--ok-ink);
+}
+.broker-deals-message strong { display: block; font-weight: 700; }
+.broker-deals-message small { color: var(--ink-2); font-size: 11px; }
+.broker-deals-message-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.broker-deals-message-main > span { min-width: 0; }
+.broker-deals-message button {
+  flex: none;
+  padding: 5px 9px;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.broker-deals-message .broker-deals-check { justify-self: start; margin-top: 4px; }
+
+/* 同表顯示兩種資料來源；券商列只供查看，缺少的費稅與損益保留「—」。 */
+.iv-tt-row.broker-deal-row,
+.iv-mt-row.broker-deal-row { background: color-mix(in srgb, var(--accent) 3%, transparent); }
+.iv-tt-row.broker-deal-row:hover,
+.iv-mt-row.broker-deal-row:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.iv-tt-row .broker-deal-source { color: var(--accent-ink); font-weight: 650; }
+
+.iv-mt-broker-detail {
+  display: grid;
+  gap: 7px;
+  padding: 11px 14px 13px;
+  border-top: 1px solid var(--row-line-m);
+  background: var(--fill-1);
   color: var(--ink-3);
-  font-size: 0.78rem;
+  font-size: 11.5px;
+}
+.iv-mt-broker-detail > span { display: flex; justify-content: space-between; gap: 12px; }
+.iv-mt-broker-detail b { color: var(--ink-2); font-weight: 600; text-align: right; }
+.iv-mt-broker-detail small { font-size: 11px; line-height: 1.5; }
+
+@media (max-width: 720px) {
+  .broker-deals-head { align-items: stretch; flex-direction: column; gap: 9px; padding: 10px 14px; }
+  .broker-deals-sync { min-height: 40px; }
+  .broker-deals-progress, .broker-deals-message { margin: 0 14px 10px; }
+  .broker-deals-message-main { align-items: flex-start; }
+  .broker-deals-message button { min-height: 36px; }
 }
