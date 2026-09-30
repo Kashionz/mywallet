@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, ApiError } from '../api';
 import { useLedger } from '../hooks/useLedger';
+import { RefreshGlyph } from '../navIcons';
 import type { BrokerDealsResponse } from '../types';
 
 /** 成交查詢只由使用者按鈕觸發；清單重讀只讀取已保存的紀錄。 */
@@ -37,7 +38,8 @@ export type BrokerDealsState = ReturnType<typeof useBrokerDeals>;
 export function BrokerDealsSync({ state }: { state: BrokerDealsState }) {
   return (
     <button type="button" className="pill" onClick={() => void state.sync()} disabled={state.syncing}>
-      {state.syncing ? '查詢中…' : '同步永豐當日成交'}
+      <RefreshGlyph className={state.syncing ? 'ico spin' : 'ico'} />
+      <span>{state.syncing ? '查詢中…' : '同步紀錄'}</span>
     </button>
   );
 }

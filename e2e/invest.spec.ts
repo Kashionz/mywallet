@@ -87,7 +87,7 @@ test.describe('桌機 投資 › 交易紀錄', () => {
         },
       },
     });
-    await page.getByRole('button', { name: '同步永豐當日成交' }).click();
+    await page.getByRole('button', { name: '同步紀錄' }).click();
     const table = page.getByRole('table', { name: '交易紀錄' });
     const brokerRow = table.locator('.iv-tt-row.broker-deal-row');
     await expect(brokerRow).toHaveCount(1);
@@ -99,7 +99,7 @@ test.describe('桌機 投資 › 交易紀錄', () => {
     await brokerRow.click();
     await expect(page.locator('.iv-tt-detail')).toContainText('整股');
     await expect(page.getByText('永豐券商成交', { exact: true })).toHaveCount(0);
-    await expect(page.locator('.wb-hero-actions').getByRole('button', { name: '同步永豐當日成交' })).toBeVisible();
+    await expect(page.locator('.wb-hero-actions').getByRole('button', { name: '同步紀錄' })).toBeVisible();
     await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('顯示 8 / 8 筆');
     if (SHOTS_DIR) await page.locator('.iv-tt').screenshot({ path: path.join(SHOTS_DIR, 'broker-deals-list.png'), animations: 'disabled' });
     await expect(page.locator('.wb-kpi').nth(1)).toContainText('7 筆');
@@ -134,7 +134,7 @@ test.describe('桌機 投資 › 交易紀錄', () => {
     await expect(card.locator('.iv-tt-row')).toHaveCount(7);
     await expect(card.locator('.broker-deal-row')).toHaveCount(0);
 
-    await page.getByRole('button', { name: '同步永豐當日成交' }).click();
+    await page.getByRole('button', { name: '同步紀錄' }).click();
     await expect(card.getByRole('alert')).toContainText('尚未登入永豐');
     if (SHOTS_DIR) await card.screenshot({ path: path.join(SHOTS_DIR, 'broker-deals-error.png'), animations: 'disabled' });
     expect(syncCalls).toBe(1);
@@ -389,14 +389,14 @@ test.describe('手機', () => {
     await expect(card.locator('.iv-mt-broker-detail')).toContainText('整股');
     await expect(card.locator('.iv-mt-broker-detail')).toContainText('券商未提供');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(card.getByRole('button', { name: '同步永豐當日成交' })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: '同步紀錄' })).toHaveCount(0);
     expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     if (SHOTS_DIR) await row.screenshot({ path: path.join(SHOTS_DIR, 'broker-deals-mobile.png'), animations: 'disabled' });
   });
 
   test('交易：篩選、點列開明細、⋯ 有累計統計', async ({ page }) => {
     await openView(page, 'invest/trades', MOBILE);
-    await expect(page.locator('.iv-m .m-card-title').getByRole('button', { name: '同步永豐當日成交' })).toBeVisible();
+    await expect(page.locator('.iv-m .m-card-title').getByRole('button', { name: '同步紀錄' })).toBeVisible();
     await expect(page.getByText('永豐券商成交', { exact: true })).toHaveCount(0);
     expect(await page.locator('.iv-m').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await expect(page.locator('.iv-mt-row')).toHaveCount(7);
