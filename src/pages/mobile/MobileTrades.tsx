@@ -22,7 +22,7 @@ import {
 import type { TradesResponse } from '../../types';
 import { YearStepper } from '../../components/wb/Stepper';
 import type { PageProps } from '../types';
-import BrokerDeals, { useBrokerDeals } from '../../components/BrokerDeals';
+import BrokerDeals, { BrokerDealsSync, useBrokerDeals } from '../../components/BrokerDeals';
 
 interface Props extends PageProps {
   trades: Ledger<TradesResponse>;
@@ -51,16 +51,17 @@ export default function MobileTrades({ open, trades, snap }: Props) {
 
   return (
     <>
-    <section className="m-card iv-m" aria-label="交易">
+    <section className="m-card iv-m iv-m-trades" aria-label="交易">
       <div className="m-card-title">
         <span className="iv-m-title">
           交易
           <YearStepper years={years} year={year} onChange={setYear} />
         </span>
+        {snap?.capabilities?.brokerActions && <BrokerDealsSync state={broker} />}
         <Segmented options={TRADE_FILTERS} value={filter} onChange={setFilter} label="篩選買賣" />
       </div>
       <LedgerNotices books={[{ label: LEDGER_LABELS.trades, ledger: trades }]} />
-      <BrokerDeals state={broker} canSync={snap?.capabilities?.brokerActions ?? false} />
+      <BrokerDeals state={broker} />
 
       <div className="iv-m-body">
         {loading && <div className="wb-empty">讀取中…</div>}

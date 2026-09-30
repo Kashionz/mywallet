@@ -5547,6 +5547,9 @@ button.ov-trow:hover {
   flex: 1 0 auto;
 }
 
+.iv-m-trades .m-card-title { flex-wrap: wrap; }
+.iv-m-trades .m-card-title > .pill { min-height: 40px; }
+
 .iv-m-title {
   display: inline-flex;
   align-items: center;
@@ -10835,61 +10838,11 @@ input.mf-checkbox:focus-visible {
   background: color-mix(in srgb, var(--accent) 2%, transparent);
 }
 
-.broker-deals-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 11px 16px;
-}
-
-.broker-deals-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 3px 9px;
-  min-width: 0;
-}
-
-.broker-deals-heading strong { font-size: 12px; }
-.broker-deals-heading small {
-  flex-basis: 100%;
-  color: var(--ink-3);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.broker-deals-count {
-  padding: 2px 7px;
-  border-radius: var(--r-pill);
-  background: var(--fill-1);
-  color: var(--ink-2);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.broker-deals-sync {
-  flex: none;
-  min-height: 34px;
-  padding: 6px 12px;
-  border: 1px solid var(--sep);
-  border-radius: var(--r-btn);
-  background: var(--glass-strong);
-  color: var(--ink);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.broker-deals-sync:hover:not(:disabled) { background: var(--fill-2); }
-.broker-deals-sync:disabled { opacity: 0.65; cursor: wait; }
-.broker-deals-sync:focus-visible,
 .broker-deals-message button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 .broker-deals-progress,
 .broker-deals-message {
-  margin: 0 16px 10px;
+  margin: 10px 16px;
   padding: 9px 11px;
   border-radius: var(--r-sm);
   font-size: 12px;
@@ -10944,9 +10897,7 @@ input.mf-checkbox:focus-visible {
 .iv-mt-broker-detail small { font-size: 11px; line-height: 1.5; }
 
 @media (max-width: 720px) {
-  .broker-deals-head { align-items: stretch; flex-direction: column; gap: 9px; padding: 10px 14px; }
-  .broker-deals-sync { min-height: 40px; }
-  .broker-deals-progress, .broker-deals-message { margin: 0 14px 10px; }
+  .broker-deals-progress, .broker-deals-message { margin: 10px 14px; }
   .broker-deals-message-main { align-items: flex-start; }
   .broker-deals-message button { min-height: 36px; }
 }

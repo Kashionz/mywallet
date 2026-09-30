@@ -33,27 +33,24 @@ export function useBrokerDeals() {
 
 export type BrokerDealsState = ReturnType<typeof useBrokerDeals>;
 
-/** 放在交易紀錄卡內的券商查詢工具與狀態；成交列由交易表統一呈現。 */
-export default function BrokerDeals({ state, canSync }: { state: BrokerDealsState; canSync: boolean }) {
-  const { ledger, syncing, syncError, syncNote, sync } = state;
+/** 頁首操作列的同步入口。 */
+export function BrokerDealsSync({ state }: { state: BrokerDealsState }) {
+  return (
+    <button type="button" className="pill" onClick={() => void state.sync()} disabled={state.syncing}>
+      {state.syncing ? '查詢中…' : '同步永豐當日成交'}
+    </button>
+  );
+}
+
+/** 只在查詢中、有結果或發生錯誤時顯示狀態；成交列由交易表統一呈現。 */
+export default function BrokerDeals({ state }: { state: BrokerDealsState }) {
+  const { ledger, syncing, syncError, syncNote } = state;
   const deals = ledger.data?.deals;
+
+  if (!syncing && !syncError && !syncNote && !ledger.error) return null;
 
   return (
     <div className="broker-deals-toolbar">
-      <div className="broker-deals-head">
-        <div className="broker-deals-heading">
-          <strong>永豐券商成交</strong>
-          <span className="broker-deals-count">
-            {deals ? '已保存 ' + deals.length.toLocaleString('zh-TW') + ' 筆' : ledger.error ? '讀取失敗' : '讀取中…'}
-          </span>
-          <small>券商成交未提供費稅與淨額；上方統計只計手動記帳。</small>
-        </div>
-        {canSync && (
-          <button type="button" className="broker-deals-sync" onClick={() => void sync()} disabled={syncing}>
-            {syncing ? '查詢中…' : '同步當日成交'}
-          </button>
-        )}
-      </div>
       {syncing && <div className="broker-deals-progress" role="status">正在查詢永豐當日成交，請稍候…</div>}
       {syncError && (
         <div className="broker-deals-message error" role="alert">

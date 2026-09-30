@@ -32,7 +32,7 @@ import { YearStepper } from '../../components/wb/Stepper';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import type { PageProps } from '../types';
 import LedgerNotices from '../../components/wb/LedgerNotices';
-import BrokerDeals, { useBrokerDeals } from '../../components/BrokerDeals';
+import BrokerDeals, { BrokerDealsSync, useBrokerDeals } from '../../components/BrokerDeals';
 import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 
 interface Props extends PageProps {
@@ -116,6 +116,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
         actions={
           <>
             <MoreMenu items={tradesMenu(open, all.length > 0)} />
+            {snap?.capabilities?.brokerActions && <BrokerDealsSync state={broker} />}
             <YearStepper years={years} year={year} onChange={setYear} />
             <Segmented options={TRADE_FILTERS} value={filter} onChange={setFilter} size="lg" label="篩選買賣" />
           </>
@@ -124,7 +125,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
 
       <section className="wb-card iv-tt">
         <LedgerNotices className="iv-notice" books={[{ label: LEDGER_LABELS.trades, ledger: trades }]} />
-        <BrokerDeals state={broker} canSync={snap?.capabilities?.brokerActions ?? false} />
+        <BrokerDeals state={broker} />
 
         <div className="iv-table" role="table" aria-label="交易紀錄">
           <div className="iv-tt-head" role="row">
