@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import threading
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -42,6 +43,46 @@ def _timestamp(value: Any) -> datetime:
     return dt.astimezone(_TAIPEI)
 
 
+_DEAL_FIELDS = (
+    "broker_id", "account_id", "ordno", "seqno", "exchange_seq", "event_id",
+    "code", "action", "order_lot", "quantity", "price", "ts",
+)
+
+
+def _invalid_deal_event(event: Any) -> BrokerDealError:
+    # 只顯示 Python 型別，不把可能含帳號的 SDK 原始回報放進 API 錯誤。
+    return BrokerDealError(f"永豐股票成交回報格式不正確（資料型別：{type(event).__name__}）")
+
+
+def _deal_fields(event: Any) -> Mapping[str, Any]:
+    """接受 SDK 的字典、映射及模型回報；只擷取成交所需欄位。"""
+    if isinstance(event, str):
+        try:
+            event = json.loads(event)
+        except json.JSONDecodeError as exc:
+            raise _invalid_deal_event(event) from exc
+    if isinstance(event, Mapping):
+        return event
+    for method_name in ("model_dump", "dict"):
+        method = getattr(event, method_name, None)
+        if callable(method):
+            try:
+                fields = method()
+            except Exception as exc:
+                raise _invalid_deal_event(event) from exc
+            if isinstance(fields, Mapping):
+                return fields
+    getter = getattr(event, "get", None)
+    if callable(getter):
+        try:
+            return {key: getter(key) for key in _DEAL_FIELDS}
+        except Exception as exc:
+            raise _invalid_deal_event(event) from exc
+    if all(hasattr(event, key) for key in ("code", "action", "order_lot", "quantity", "price", "ts")):
+        return {key: getattr(event, key, None) for key in _DEAL_FIELDS}
+    raise _invalid_deal_event(event)
+
+
 def parse_records(records: list[Any]) -> list[dict[str, Any]]:
     """只收股票成交，不把委託或期權當台股交易；不保存帳號與原始回報。"""
     out: dict[str, dict[str, Any]] = {}
@@ -51,8 +92,7 @@ def parse_records(records: list[Any]) -> list[dict[str, Any]]:
         state, event = item
         if _text(state) not in ("StockDeal", "SDEAL"):
             continue
-        if not isinstance(event, dict):
-            raise BrokerDealError("永豐股票成交回報格式不正確")
+        event = _deal_fields(event)
         symbol = str(event.get("code") or "").strip()
         side = {"Buy": "buy", "Sell": "sell"}.get(_text(event.get("action")))
         lot = _text(event.get("order_lot"))

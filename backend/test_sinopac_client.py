@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import os
 import threading
@@ -319,6 +320,37 @@ class BrokerDealsTest(unittest.TestCase):
         self.assertEqual(broker_deals.parse_records([("StockDeal", event)])[0]["shares"], 37)
         with self.assertRaises(broker_deals.BrokerDealError):
             broker_deals.parse_records([("StockDeal", {**event, "price": 0})])
+
+    def test_stock_deal_accepts_sdk_model_and_json_payload(self) -> None:
+        event = {
+            "code": "2330", "action": "Buy", "order_lot": "Common",
+            "quantity": 1, "price": 100.5, "ts": "2026-09-29T10:01:02",
+        }
+
+        class SdkDeal:
+            def model_dump(self):
+                return event
+
+        class LegacyDeal:
+            def dict(self):
+                return event
+
+        class DictLikeDeal:
+            def get(self, key):
+                return event.get(key)
+
+        rows = broker_deals.parse_records([
+            ("StockDeal", SdkDeal()),
+            ("StockDeal", LegacyDeal()),
+            ("StockDeal", types.MappingProxyType(event)),
+            ("StockDeal", DictLikeDeal()),
+            ("StockDeal", types.SimpleNamespace(**event)),
+            ("StockDeal", json.dumps(event)),
+        ])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["shares"], 1000)
+        with self.assertRaisesRegex(broker_deals.BrokerDealError, "格式不正確（資料型別：list）"):
+            broker_deals.parse_records([("StockDeal", [event])])
 
     def test_client_uses_only_read_query_on_existing_session(self) -> None:
         class FakeApi:
