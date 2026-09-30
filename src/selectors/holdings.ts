@@ -113,7 +113,7 @@ export interface DailyCandle {
   close: number;
   /** 相對昨收的單日漲跌幅，已乘 100 */
   changePct: number | null;
-  /** K 棒實體依開盤與現價著色 */
+  /** 與單日百分比一致，依相對昨收的漲跌著色 */
   trend: Trend;
 }
 
@@ -131,7 +131,7 @@ export function dailyCandle(row: StockRow): DailyCandle | null {
   const changePct = row.changePercent != null && Number.isFinite(row.changePercent)
     ? row.changePercent
     : previousClose === null ? null : ((close - previousClose) / previousClose) * 100;
-  return { open, high, low, close, changePct, trend: trendOf(close - open) };
+  return { open, high, low, close, changePct, trend: trendOf(changePct) };
 }
 
 export function holdingViews(snap: Snapshot, rows: readonly StockRow[]): HoldingView[] {

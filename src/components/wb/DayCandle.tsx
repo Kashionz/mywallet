@@ -1,8 +1,8 @@
 import { holdingCurrencyPrice, pct } from '../../format';
-import { dailyCandle, trendOf } from '../../selectors/holdings';
+import { dailyCandle } from '../../selectors/holdings';
 import type { StockRow } from '../../types';
 
-/** 持股表的單日 K 棒：影線是當日高低，實體是開盤到現價。 */
+/** 持股表的單日 K 棒：影線是當日高低，實體是開盤到現價；顏色與單日漲幅都依昨收。 */
 export default function DayCandle({ row }: { row: StockRow }) {
   const candle = dailyCandle(row);
   if (!candle) return <span className="day-candle empty">—</span>;
@@ -18,7 +18,7 @@ export default function DayCandle({ row }: { row: StockRow }) {
         <line x1="9" x2="9" y1={y(candle.high)} y2={y(candle.low)} stroke="currentColor" strokeWidth="1.5" />
         <rect x="5" y={top} width="8" height={bodyHeight} rx="1" fill="currentColor" />
       </svg>
-      <span className={`day-candle-pct ${trendOf(candle.changePct)}`}>{pct(candle.changePct)}</span>
+      <span className={`day-candle-pct ${candle.trend}`}>{pct(candle.changePct)}</span>
     </span>
   );
 }

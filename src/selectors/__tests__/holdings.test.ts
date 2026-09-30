@@ -177,10 +177,26 @@ describe('dailyCandle', () => {
     expect(dailyCandle({ ...row, openPrice: null, previousClose: null })).toBeNull();
   });
 
-  it('K 棒顏色依開盤價、百分比依昨收，兩者可以不同方向', () => {
+  it('現價低於開盤但高於昨收時，K 棒與百分比都顯示上漲', () => {
     expect(dailyCandle({ ...row, openPrice: 110 })).toMatchObject({
-      high: 110, close: 105, changePct: 5, trend: 'down',
+      high: 110, close: 105, changePct: 5, trend: 'up',
     });
+  });
+});
+
+describe('單日 K 棒顏色依昨收', () => {
+  it.each([
+    [110, 100, 105, 5, 'up'],
+    [90, 110, 105, -4.55, 'down'],
+    [90, 105, 105, 0, 'flat'],
+  ])('開盤 %s、昨收 %s、現價 %s：顏色與單日漲幅一致', (openPrice, previousClose, price, changePercent, trend) => {
+    expect(dailyCandle({ hasLivePrice: true, openPrice, previousClose, price, changePercent } as StockRow))
+      .toMatchObject({ open: openPrice, close: price, changePct: changePercent, trend });
+  });
+
+  it('沒有昨收或單日漲幅時用中性色，不以開盤推測單日漲跌', () => {
+    expect(dailyCandle({ hasLivePrice: true, openPrice: 100, price: 105 } as StockRow))
+      .toMatchObject({ changePct: null, trend: 'flat' });
   });
 });
 
