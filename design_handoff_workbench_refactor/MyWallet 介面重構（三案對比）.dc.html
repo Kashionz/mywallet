@@ -1,0 +1,1519 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<style>
+  body { margin: 0; background: #e7e9ee; }
+  a { color: #5e81f4; text-decoration: none; }
+  a:hover { color: #4d72ee; text-decoration: underline; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</helmet>
+
+<section style="display:flex;flex-direction:column;gap:30px;padding:56px 64px 90px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI Variable Text','Segoe UI','PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif;color:#1c1c1e">
+
+  <div style="display:flex;flex-direction:column;gap:8px;max-width:820px">
+    <div style="font-size:11px;font-weight:700;letter-spacing:.14em;color:#8e8e93">TURN 1 · 2026-09-22</div>
+    <div style="font-size:30px;font-weight:680;letter-spacing:-.025em">介面重構 — 三個方向</div>
+    <div style="font-size:14px;line-height:1.65;color:#48484a;text-wrap:pretty">同一套磨砂玻璃語言、同一批功能，只改資訊架構與版面節奏。三案由保守到大膽：<a href="#1a">1a</a> 同骨架重排、<a href="#1b">1b</a> 四大群組＋子分頁、<a href="#1c">1c</a> 數字優先終端機。每案含桌機總覽、桌機持股表、手機版。</div>
+  </div>
+
+  <div style="display:flex;gap:64px;align-items:flex-start;flex-wrap:wrap">
+
+    <div id="1a" style="display:flex;flex-direction:column;gap:18px">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:25px;padding:0 10px;border-radius:999px;background:#1c1c1e;color:#fff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums">1a</div>
+        <div style="font-size:19px;font-weight:660;letter-spacing:-.015em">保守 · 同骨架，重排節奏</div>
+      </div>
+      <div style="font-size:13px;line-height:1.6;color:#48484a;max-width:900px;text-wrap:pretty">側邊欄與八個分頁完全不動。改的是總覽：五張重複卡片收成一條「今天」橫列（分隔線取代卡片邊框），空出的高度給淨資產結構與走勢。表格加上佔比條與 sparkline。手機保留原本的 tab，只把「更多」換成全屏導覽。</div>
+      <div style="display:flex;gap:26px;align-items:flex-start">
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:11px;font-weight:700;letter-spacing:.1em;color:#8e8e93">桌機 · 總覽</div>
+          <div style="--ac:{{ ac }};--ac2:{{ ac2 }};--canvas:{{ canvas }};--up:{{ up }};--down:{{ down }};--rpy:{{ rpy }};width:1280px;flex:none;display:flex;border-radius:16px;overflow:hidden;background:var(--canvas,#eceff5);border:1px solid rgba(255,255,255,.7);box-shadow:0 26px 70px rgba(35,45,90,.16),0 2px 6px rgba(35,45,90,.08)">
+
+            <aside style="width:215px;flex:none;display:flex;flex-direction:column;padding:18px 12px 14px;background:rgba(255,255,255,.34);backdrop-filter:saturate(180%) blur(30px);border-right:1px solid rgba(60,60,67,.1)">
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px 16px">
+                <div style="display:flex;align-items:center;gap:9px">
+                  <svg viewBox="0 0 32 32" style="width:26px;height:26px;flex:none"><rect width="32" height="32" rx="8.5" fill="var(--ac,#5e81f4)"></rect><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="25.5 3.2 21.5 3.2" transform="rotate(-90 16 16)"></circle></svg>
+                  <div style="font-size:16px;font-weight:660;letter-spacing:-.01em">MyWallet</div>
+                </div>
+                <svg viewBox="0 0 24 24" fill="none" stroke="#b8b8bd" stroke-width="1.8" stroke-linecap="round" style="width:15px;height:15px"><path d="M14.5 6.5 9 12l5.5 5.5"></path></svg>
+              </div>
+              <div style="padding:0 5px 16px">
+                <div style="font-size:11px;font-weight:600;letter-spacing:.03em;color:#8e8e93">總資產 TWD</div>
+                <div style="font-size:24px;font-weight:660;letter-spacing:-.025em;font-variant-numeric:tabular-nums;margin-top:2px">1,895,600</div>
+              </div>
+              <nav style="display:flex;flex-direction:column;gap:2px">
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:600;color:#1c1c1e;background:rgba(255,255,255,.82);box-shadow:0 1px 2px rgba(35,45,90,.07),inset 0 1px 0 rgba(255,255,255,.8)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"></rect></svg>
+                  <span>總覽</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><path d="M3 17.5 9 11l4 3.5L21 6"></path><path d="M15.5 6H21v5.5"></path></svg>
+                  <span>台股持股</span>
+                  <span style="margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:rgba(60,60,67,.08);color:#8e8e93;font-size:11px;font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums">7</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><rect x="2.5" y="5.5" width="19" height="13" rx="3"></rect><path d="M2.5 10h19"></path><circle cx="17" cy="14.5" r="1.2"></circle></svg>
+                  <span>現金帳戶</span>
+                  <span style="margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:rgba(60,60,67,.08);color:#8e8e93;font-size:11px;font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums">4</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><circle cx="12" cy="12" r="8.5"></circle><path d="M8.5 9.5c0-1.4 1.4-2.4 3.5-2.4s3.5.9 3.5 2.3c0 3.6-7 1.5-7 5.1 0 1.4 1.4 2.4 3.5 2.4s3.5-1 3.5-2.4"></path><path d="M12 5.5v13"></path></svg>
+                  <span>收支流水</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><path d="M6 3.5h12v17l-3-1.8-3 1.8-3-1.8-3 1.8z"></path><path d="M9.5 8.5h5"></path><path d="M9.5 12.5h5"></path></svg>
+                  <span>負債</span>
+                  <span style="margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:rgba(60,60,67,.08);color:#8e8e93;font-size:11px;font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums">2</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><circle cx="12" cy="12" r="8.5"></circle><circle cx="12" cy="12" r="4.5"></circle><circle cx="12" cy="12" r="0.9"></circle></svg>
+                  <span>目標配置</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><path d="M7.5 20.5V5"></path><path d="M3.5 9 7.5 5l4 4"></path><path d="M16.5 3.5V19"></path><path d="M20.5 15l-4 4-4-4"></path></svg>
+                  <span>交易紀錄</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><path d="M3.5 3.5v17h17"></path><path d="M7 15l3.5-4.5 3 2.5L20 6.5"></path></svg>
+                  <span>資產走勢</span>
+                </div>
+              </nav>
+              <div style="margin-top:auto;display:flex;flex-direction:column;gap:2px;padding-top:14px;border-top:1px solid rgba(60,60,67,.1)">
+                <div style="display:flex;align-items:center;gap:9px;padding:7px 11px;font-size:12.5px;color:#48484a">
+                  <span style="width:7px;height:7px;border-radius:999px;background:#0f9d58;box-shadow:0 0 0 3px rgba(15,157,88,.16)"></span>
+                  <span>永豐行情</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:8px 11px;border-radius:10px;font-size:13px;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path></svg>
+                  <span>更新</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:8px 11px;border-radius:10px;font-size:13px;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                  <span>設定</span>
+                </div>
+                <div style="padding:6px 11px 0;font-size:11px;color:#b8b8bd">更新於 12 秒前</div>
+              </div>
+            </aside>
+
+            <main style="flex:1;min-width:0;padding:20px 22px 24px;display:flex;flex-direction:column;gap:14px">
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+                <div>
+                  <div style="font-size:21px;font-weight:660;letter-spacing:-.02em">總覽</div>
+                  <div style="font-size:12px;color:#8e8e93;margin-top:2px">2026-09-22 · 台股收盤 13:30</div>
+                </div>
+                <div style="display:flex;gap:8px">
+                  <div style="display:flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;background:rgba(255,255,255,.72);border:1px solid rgba(60,60,67,.1);font-size:12.5px;font-weight:550;color:#48484a;box-shadow:inset 0 1px 0 rgba(255,255,255,.75)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path></svg>
+                    <span>更新</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px rgba(94,129,244,.3)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" style="width:14px;height:14px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+                    <span>記帳</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:flex;background:rgba(255,255,255,.62);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 6px 22px rgba(35,45,90,.07),inset 0 1px 0 rgba(255,255,255,.78);overflow:hidden">
+                <div style="flex:1;padding:14px 18px;display:flex;flex-direction:column;gap:3px">
+                  <div style="font-size:11px;font-weight:650;letter-spacing:.04em;color:#8e8e93">今日損益</div>
+                  <div style="font-size:25px;font-weight:660;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+5,580<span style="font-size:14px;font-weight:600;margin-left:5px">(+0.40%)</span></div>
+                  <div style="font-size:11.5px;color:#8e8e93">主要來自 台積電 <span style="color:var(--up,#d7263d);font-weight:600">+4,000</span></div>
+                </div>
+                <div style="width:1px;background:rgba(60,60,67,.1);margin:14px 0"></div>
+                <div style="flex:1;padding:14px 18px;display:flex;flex-direction:column;gap:3px">
+                  <div style="font-size:11px;font-weight:650;letter-spacing:.04em;color:#8e8e93">未實現損益</div>
+                  <div style="font-size:25px;font-weight:660;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+23,200<span style="font-size:14px;font-weight:600;margin-left:5px">(+1.69%)</span></div>
+                  <div style="font-size:11.5px;color:#8e8e93">扣費後 <span style="color:var(--up,#d7263d);font-weight:600">+21,847</span></div>
+                </div>
+                <div style="width:1px;background:rgba(60,60,67,.1);margin:14px 0"></div>
+                <div style="flex:1;padding:14px 18px;display:flex;flex-direction:column;gap:3px">
+                  <div style="font-size:11px;font-weight:650;letter-spacing:.04em;color:#8e8e93">待繳 · 待領</div>
+                  <div style="font-size:25px;font-weight:660;letter-spacing:-.02em;font-variant-numeric:tabular-nums">28,457</div>
+                  <div style="font-size:11.5px;color:#8e8e93">13 天後 · 待領股息 <span style="font-weight:600;color:#48484a">7,500</span></div>
+                </div>
+                <div style="width:1px;background:rgba(60,60,67,.1);margin:14px 0"></div>
+                <div style="flex:1;padding:14px 18px;display:flex;flex-direction:column;gap:3px">
+                  <div style="font-size:11px;font-weight:650;letter-spacing:.04em;color:#8e8e93">本月淨流入</div>
+                  <div style="font-size:25px;font-weight:660;letter-spacing:-.02em;font-variant-numeric:tabular-nums">+20,220</div>
+                  <div style="font-size:11.5px;color:#8e8e93">收 68,000 · 支 41,280 · 還 6,500</div>
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px">
+
+                <div style="background:rgba(255,255,255,.62);border:1px solid rgba(60,60,67,.1);border-radius:20px;padding:16px 18px;box-shadow:0 6px 22px rgba(35,45,90,.07),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:12px">
+                  <div style="display:flex;align-items:center;justify-content:space-between">
+                    <div style="font-size:14px;font-weight:650">淨資產結構</div>
+                    <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06)">
+                      <span style="padding:3px 10px;border-radius:999px;background:#fff;font-size:11.5px;font-weight:600;box-shadow:0 1px 2px rgba(35,45,90,.08)">類別</span>
+                      <span style="padding:3px 10px;border-radius:999px;font-size:11.5px;color:#8e8e93">個別</span>
+                      <span style="padding:3px 10px;border-radius:999px;font-size:11.5px;color:#8e8e93">券商</span>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:18px">
+                    <div style="position:relative;width:132px;height:132px;flex:none;border-radius:999px;background:conic-gradient(var(--ac,#5e81f4) 0 73.6%, var(--ac2,#8b60db) 73.6% 100%)">
+                      <div style="position:absolute;inset:17px;border-radius:999px;background:#f7f8fa;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:inset 0 1px 3px rgba(35,45,90,.07)">
+                        <div style="font-size:10.5px;color:#8e8e93">淨資產</div>
+                        <div style="font-size:17px;font-weight:680;letter-spacing:-.02em;font-variant-numeric:tabular-nums">1,856,643</div>
+                        <div style="font-size:10px;color:#b8b8bd">TWD</div>
+                      </div>
+                    </div>
+                    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:9px">
+                      <div style="display:flex;align-items:center;gap:8px">
+                        <span style="width:8px;height:8px;border-radius:2px;background:var(--ac,#5e81f4);flex:none"></span>
+                        <span style="font-size:12.5px;color:#48484a">台股</span>
+                        <span style="margin-left:auto;font-size:12.5px;font-variant-numeric:tabular-nums;color:#48484a">1,395,600</span>
+                        <span style="font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;width:44px;text-align:right">73.6%</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:8px">
+                        <span style="width:8px;height:8px;border-radius:2px;background:var(--ac2,#8b60db);flex:none"></span>
+                        <span style="font-size:12.5px;color:#48484a">現金</span>
+                        <span style="margin-left:auto;font-size:12.5px;font-variant-numeric:tabular-nums;color:#48484a">500,000</span>
+                        <span style="font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;width:44px;text-align:right">26.4%</span>
+                      </div>
+                      <div style="height:1px;background:rgba(60,60,67,.1);margin:1px 0"></div>
+                      <div style="display:flex;align-items:center;gap:8px">
+                        <span style="width:8px;height:8px;border-radius:2px;background:repeating-linear-gradient(135deg,#b8b8bd 0 2px,transparent 2px 4px);flex:none"></span>
+                        <span style="font-size:12.5px;color:#48484a">負債</span>
+                        <span style="margin-left:auto;font-size:12.5px;font-variant-numeric:tabular-nums;color:#48484a">−38,957</span>
+                        <span style="font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;width:44px;text-align:right">2.1%</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="background:rgba(255,255,255,.62);border:1px solid rgba(60,60,67,.1);border-radius:20px;padding:16px 18px 12px;box-shadow:0 6px 22px rgba(35,45,90,.07),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:10px">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+                    <div style="display:flex;align-items:baseline;gap:9px">
+                      <span style="font-size:14px;font-weight:650">淨值走勢</span>
+                      <span style="font-size:12px;font-variant-numeric:tabular-nums;color:var(--up,#d7263d);font-weight:600">+144,643 (+8.45%)</span>
+                    </div>
+                    <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06)">
+                      <span style="padding:3px 10px;border-radius:999px;font-size:11.5px;color:#8e8e93">30 天</span>
+                      <span style="padding:3px 10px;border-radius:999px;background:#fff;font-size:11.5px;font-weight:600;box-shadow:0 1px 2px rgba(35,45,90,.08)">90 天</span>
+                      <span style="padding:3px 10px;border-radius:999px;font-size:11.5px;color:#8e8e93">1 年</span>
+                      <span style="padding:3px 10px;border-radius:999px;font-size:11.5px;color:#8e8e93">全部</span>
+                    </div>
+                  </div>
+                  <div style="position:relative;flex:1;min-height:0">
+                    <svg viewBox="0 0 560 118" preserveAspectRatio="none" style="width:100%;height:118px;display:block;overflow:visible">
+                      <defs>
+                        <linearGradient id="a1fill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0" stop-color="var(--ac,#5e81f4)" stop-opacity=".22"></stop>
+                          <stop offset="1" stop-color="var(--ac,#5e81f4)" stop-opacity="0"></stop>
+                        </linearGradient>
+                      </defs>
+                      <line x1="0" y1="10" x2="560" y2="10" stroke="rgba(60,60,67,.08)" stroke-width="1"></line>
+                      <line x1="0" y1="59" x2="560" y2="59" stroke="rgba(60,60,67,.08)" stroke-width="1"></line>
+                      <line x1="0" y1="108" x2="560" y2="108" stroke="rgba(60,60,67,.1)" stroke-width="1"></line>
+                      <path d="{{ netArea }}" fill="url(#a1fill)"></path>
+                      <path d="{{ netPath }}" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
+                      <path d="{{ costPath }}" fill="none" stroke="#b8b8bd" stroke-width="1.6" stroke-dasharray="5 4" stroke-linecap="round"></path>
+                      <circle cx="560" cy="{{ netLastY }}" r="3.6" fill="var(--ac,#5e81f4)" stroke="#fff" stroke-width="2"></circle>
+                    </svg>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid rgba(60,60,67,.1)">
+                    <div style="display:flex;gap:14px">
+                      <span style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#8e8e93"><span style="width:13px;height:2px;border-radius:2px;background:var(--ac,#5e81f4)"></span>淨資產</span>
+                      <span style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#8e8e93"><span style="width:13px;height:0;border-top:2px dashed #b8b8bd"></span>成本基準</span>
+                    </div>
+                    <div style="font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums">2026-06-24 → 2026-09-22</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:14px;flex:1;min-height:0">
+
+                <div style="background:rgba(255,255,255,.62);border:1px solid rgba(60,60,67,.1);border-radius:20px;padding:16px 4px 8px 18px;box-shadow:0 6px 22px rgba(35,45,90,.07),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:9px;overflow:hidden">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding-right:14px">
+                    <div style="display:flex;align-items:baseline;gap:8px">
+                      <span style="font-size:14px;font-weight:650">持股概覽</span>
+                      <span style="font-size:11.5px;color:#8e8e93">7 檔 · 依市值</span>
+                    </div>
+                    <span style="padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.8);border:1px solid rgba(60,60,67,.1);font-size:11.5px;font-weight:600;color:#48484a">明細</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:104px 1fr 78px 86px 74px;gap:10px;padding:0 14px 6px 0;border-bottom:1px solid rgba(60,60,67,.1);font-size:10.5px;font-weight:650;letter-spacing:.04em;color:#8e8e93">
+                    <span>股票</span><span>佔比</span><span style="text-align:right">市值</span><span style="text-align:right">未實現</span><span style="text-align:right">今日</span>
+                  </div>
+                  <div style="display:flex;flex-direction:column;overflow:hidden">
+                    <sc-for list="{{ holdings }}" as="h" hint-placeholder-count="7">
+                      <div style="display:grid;grid-template-columns:104px 1fr 78px 86px 74px;gap:10px;align-items:center;padding:var(--rpy,11px) 14px var(--rpy,11px) 0;border-bottom:1px solid rgba(60,60,67,.06)">
+                        <div style="min-width:0">
+                          <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</div>
+                          <div style="font-size:10.5px;color:#8e8e93;font-variant-numeric:tabular-nums">{{ h.code }}</div>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:9px;min-width:0">
+                          <div style="flex:1;min-width:0;height:5px;border-radius:999px;background:rgba(60,60,67,.07);overflow:hidden">
+                            <div style="height:100%;border-radius:999px;background:var(--ac,#5e81f4);width:{{ h.barPct }}"></div>
+                          </div>
+                          <svg viewBox="0 0 46 16" preserveAspectRatio="none" style="width:46px;height:16px;flex:none;overflow:visible">
+                            <path d="{{ h.spark }}" fill="none" stroke="{{ h.c }}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+                          </svg>
+                          <span style="font-size:11px;color:#8e8e93;font-variant-numeric:tabular-nums;width:38px;text-align:right;flex:none">{{ h.wStr }}</span>
+                        </div>
+                        <div style="font-size:13px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums">{{ h.mvStr }}</div>
+                        <div style="text-align:right;font-variant-numeric:tabular-nums;color:{{ h.c }}">
+                          <div style="font-size:13px;font-weight:600">{{ h.plStr }}</div>
+                          <div style="font-size:10.5px;opacity:.85">{{ h.plPctStr }}</div>
+                        </div>
+                        <div style="text-align:right;font-variant-numeric:tabular-nums;color:{{ h.cd }}">
+                          <div style="font-size:12.5px;font-weight:600">{{ h.dayStr }}</div>
+                          <div style="font-size:10.5px;opacity:.85">{{ h.dayPctStr }}</div>
+                        </div>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+
+                <div style="background:rgba(255,255,255,.62);border:1px solid rgba(60,60,67,.1);border-radius:20px;padding:16px 18px;box-shadow:0 6px 22px rgba(35,45,90,.07),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:12px">
+                  <div style="display:flex;align-items:center;justify-content:space-between">
+                    <div style="display:flex;align-items:baseline;gap:8px">
+                      <span style="font-size:14px;font-weight:650">目標配置</span>
+                      <span style="font-size:11.5px;color:#8e8e93">70 / 30</span>
+                    </div>
+                    <span style="padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.8);border:1px solid rgba(60,60,67,.1);font-size:11.5px;font-weight:600;color:#48484a">調整目標</span>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:6px">
+                    <div style="display:flex;align-items:baseline;justify-content:space-between">
+                      <span style="font-size:12.5px;font-weight:600">台股</span>
+                      <span style="font-size:12.5px;font-variant-numeric:tabular-nums;color:#48484a">73.6% <span style="color:#b8b8bd">→ 70%</span></span>
+                    </div>
+                    <div style="position:relative;height:9px;border-radius:999px;background:rgba(60,60,67,.07);overflow:visible">
+                      <div style="height:100%;border-radius:999px;background:var(--ac,#5e81f4);width:73.6%"></div>
+                      <div style="position:absolute;top:-3px;bottom:-3px;left:70%;width:2px;border-radius:2px;background:#1c1c1e"></div>
+                    </div>
+                    <div style="font-size:11.5px;color:var(--warn,#a15c00);font-weight:550;font-variant-numeric:tabular-nums">超配 3.6pp · 賣出約 68,680 可回到目標</div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:6px">
+                    <div style="display:flex;align-items:baseline;justify-content:space-between">
+                      <span style="font-size:12.5px;font-weight:600">現金</span>
+                      <span style="font-size:12.5px;font-variant-numeric:tabular-nums;color:#48484a">26.4% <span style="color:#b8b8bd">→ 30%</span></span>
+                    </div>
+                    <div style="position:relative;height:9px;border-radius:999px;background:rgba(60,60,67,.07)">
+                      <div style="height:100%;border-radius:999px;background:var(--ac2,#8b60db);width:26.4%"></div>
+                      <div style="position:absolute;top:-3px;bottom:-3px;left:30%;width:2px;border-radius:2px;background:#1c1c1e"></div>
+                    </div>
+                    <div style="font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums">低配 3.6pp</div>
+                  </div>
+                  <div style="margin-top:auto;padding-top:12px;border-top:1px solid rgba(60,60,67,.1);display:flex;flex-direction:column;gap:8px">
+                    <div style="font-size:11px;font-weight:650;letter-spacing:.04em;color:#8e8e93">即將發生</div>
+                    <div style="display:flex;align-items:center;gap:9px">
+                      <span style="width:6px;height:6px;border-radius:999px;background:var(--warn,#a15c00);flex:none"></span>
+                      <span style="font-size:12.5px;color:#48484a">信用卡 10/05 到期</span>
+                      <span style="margin-left:auto;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums">28,457</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:9px">
+                      <span style="width:6px;height:6px;border-radius:999px;background:var(--ac,#5e81f4);flex:none"></span>
+                      <span style="font-size:12.5px;color:#48484a">2330 股利 09/25</span>
+                      <span style="margin-left:auto;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums">3,500</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:9px">
+                      <span style="width:6px;height:6px;border-radius:999px;background:var(--ac,#5e81f4);flex:none"></span>
+                      <span style="font-size:12.5px;color:#48484a">2412 股利 10/12</span>
+                      <span style="margin-left:auto;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums">4,000</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:11px;font-weight:700;letter-spacing:.1em;color:#8e8e93">手機 · 總覽</div>
+          <div style="--ac:{{ ac }};--ac2:{{ ac2 }};--canvas:{{ canvas }};--up:{{ up }};--down:{{ down }};width:390px;height:844px;flex:none;position:relative;display:flex;flex-direction:column;border-radius:40px;overflow:hidden;background:var(--canvas,#eceff5);border:1px solid rgba(255,255,255,.7);box-shadow:0 26px 70px rgba(35,45,90,.18),0 2px 6px rgba(35,45,90,.08)">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 26px 6px;font-size:13px;font-weight:600">
+              <span>9:41</span>
+              <span style="display:flex;align-items:center;gap:5px">
+                <svg viewBox="0 0 18 12" style="width:17px;height:11px"><rect x="0" y="7" width="3" height="5" rx="1" fill="#1c1c1e"></rect><rect x="4.7" y="5" width="3" height="7" rx="1" fill="#1c1c1e"></rect><rect x="9.4" y="2.5" width="3" height="9.5" rx="1" fill="#1c1c1e"></rect><rect x="14.1" y="0" width="3" height="12" rx="1" fill="#1c1c1e"></rect></svg>
+                <svg viewBox="0 0 26 12" style="width:24px;height:11px"><rect x="0.5" y="0.5" width="21" height="11" rx="3.2" fill="none" stroke="rgba(60,60,67,.4)"></rect><rect x="2.4" y="2.4" width="14" height="7.2" rx="1.8" fill="#1c1c1e"></rect><path d="M23.5 4.2v3.6a2.6 2.6 0 0 0 0-3.6z" fill="rgba(60,60,67,.4)"></path></svg>
+              </span>
+            </div>
+            <div style="padding:8px 18px 12px;display:flex;align-items:center;justify-content:space-between">
+              <div>
+                <div style="font-size:11px;font-weight:600;color:#8e8e93">淨資產 TWD</div>
+                <div style="font-size:30px;font-weight:680;letter-spacing:-.03em;font-variant-numeric:tabular-nums">1,856,643</div>
+              </div>
+              <div style="display:flex;gap:7px">
+                <div style="width:34px;height:34px;border-radius:999px;background:rgba(255,255,255,.78);border:1px solid rgba(60,60,67,.1);display:grid;place-items:center">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#48484a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path></svg>
+                </div>
+                <div style="width:34px;height:34px;border-radius:999px;background:rgba(255,255,255,.78);border:1px solid rgba(60,60,67,.1);display:grid;place-items:center">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#48484a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><circle cx="12" cy="12" r="3"></circle><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path></svg>
+                </div>
+              </div>
+            </div>
+
+            <div style="flex:1;min-height:0;overflow:hidden;padding:0 14px 12px;display:flex;flex-direction:column;gap:11px">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">
+                <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;padding:11px 13px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78)">
+                  <div style="font-size:10.5px;font-weight:650;color:#8e8e93">今日損益</div>
+                  <div style="font-size:19px;font-weight:660;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--up,#d7263d);margin-top:1px">+5,580</div>
+                  <div style="font-size:10.5px;color:#8e8e93;font-variant-numeric:tabular-nums">+0.40%</div>
+                </div>
+                <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;padding:11px 13px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78)">
+                  <div style="font-size:10.5px;font-weight:650;color:#8e8e93">未實現</div>
+                  <div style="font-size:19px;font-weight:660;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--up,#d7263d);margin-top:1px">+23,200</div>
+                  <div style="font-size:10.5px;color:#8e8e93;font-variant-numeric:tabular-nums">+1.69%</div>
+                </div>
+                <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;padding:11px 13px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78)">
+                  <div style="font-size:10.5px;font-weight:650;color:#8e8e93">待繳</div>
+                  <div style="font-size:19px;font-weight:660;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:1px">28,457</div>
+                  <div style="font-size:10.5px;color:var(--warn,#a15c00);font-weight:550">13 天後</div>
+                </div>
+                <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;padding:11px 13px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78)">
+                  <div style="font-size:10.5px;font-weight:650;color:#8e8e93">本月淨流入</div>
+                  <div style="font-size:19px;font-weight:660;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:1px">+20,220</div>
+                  <div style="font-size:10.5px;color:#8e8e93">收 68,000</div>
+                </div>
+              </div>
+
+              <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;padding:13px 15px 9px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78)">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+                  <span style="font-size:13px;font-weight:650">淨值走勢</span>
+                  <span style="font-size:11.5px;font-weight:600;color:var(--up,#d7263d);font-variant-numeric:tabular-nums">+8.45% · 90 天</span>
+                </div>
+                <svg viewBox="0 0 320 72" preserveAspectRatio="none" style="width:100%;height:72px;display:block;overflow:visible">
+                  <defs>
+                    <linearGradient id="a1mfill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stop-color="var(--ac,#5e81f4)" stop-opacity=".22"></stop>
+                      <stop offset="1" stop-color="var(--ac,#5e81f4)" stop-opacity="0"></stop>
+                    </linearGradient>
+                  </defs>
+                  <path d="{{ netAreaM }}" fill="url(#a1mfill)"></path>
+                  <path d="{{ netPathM }}" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
+              </div>
+
+              <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;padding:13px 15px 4px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:7px">
+                  <span style="font-size:13px;font-weight:650">持股</span>
+                  <span style="font-size:11.5px;color:#8e8e93">7 檔</span>
+                </div>
+                <div style="display:flex;flex-direction:column;overflow:hidden">
+                  <sc-for list="{{ holdingsTop }}" as="h" hint-placeholder-count="5">
+                    <div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid rgba(60,60,67,.06)">
+                      <div style="min-width:0;flex:1">
+                        <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</div>
+                        <div style="font-size:10.5px;color:#8e8e93;font-variant-numeric:tabular-nums">{{ h.code }} · {{ h.wStr }}</div>
+                      </div>
+                      <svg viewBox="0 0 40 16" preserveAspectRatio="none" style="width:40px;height:16px;flex:none;overflow:visible">
+                        <path d="{{ h.sparkM }}" fill="none" stroke="{{ h.c }}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+                      </svg>
+                      <div style="text-align:right;font-variant-numeric:tabular-nums;flex:none;width:84px">
+                        <div style="font-size:13px;font-weight:600">{{ h.mvStr }}</div>
+                        <div style="font-size:10.5px;font-weight:600;color:{{ h.c }}">{{ h.plStr }} {{ h.plPctStr }}</div>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+
+            <div style="position:absolute;left:0;right:0;bottom:0;padding:8px 10px 26px;background:rgba(255,255,255,.72);backdrop-filter:saturate(180%) blur(30px);border-top:1px solid rgba(60,60,67,.1);display:flex;align-items:flex-start;justify-content:space-around">
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ac,#5e81f4);min-width:56px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"></rect></svg>
+                <span style="font-size:10.5px;font-weight:600">總覽</span>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;min-width:56px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M3 17.5 9 11l4 3.5L21 6"></path><path d="M15.5 6H21v5.5"></path></svg>
+                <span style="font-size:10.5px;font-weight:500">持股</span>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;min-width:56px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><rect x="2.5" y="5.5" width="19" height="13" rx="3"></rect><path d="M2.5 10h19"></path></svg>
+                <span style="font-size:10.5px;font-weight:500">現金</span>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;min-width:56px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M5 3.5h14v17l-3-1.8-4 1.8-4-1.8-3 1.8z"></path><path d="M8.5 8h7"></path><path d="M8.5 12h4"></path></svg>
+                <span style="font-size:10.5px;font-weight:500">收支</span>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;min-width:56px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><circle cx="5" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="19" cy="12" r="1.6"></circle></svg>
+                <span style="font-size:10.5px;font-weight:500">更多</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="1b" style="display:flex;flex-direction:column;gap:18px">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:25px;padding:0 10px;border-radius:999px;background:#1c1c1e;color:#fff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums">1b</div>
+        <div style="font-size:19px;font-weight:660;letter-spacing:-.015em">重組架構 · 四大群組＋子分頁</div>
+      </div>
+      <div style="font-size:13px;line-height:1.6;color:#48484a;max-width:900px;text-wrap:pretty">八個平排分頁收成四組：<b style="font-weight:650">總覽 · 投資 · 資金 · 收支</b>。持股／交易／目標變成「投資」的子分頁，現金＋負債合成「資金」，資產走勢收進總覽。總覽的主角是一張「淨資產全貌」面板：大數字、結構條與 90 天走勢在同一張卡裡回答同一個問題。手機 4 個 tab＋中央記帳鈕，分頁內用 segmented 切子頁。</div>
+      <div style="display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap">
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:11px;font-weight:700;letter-spacing:.1em;color:#8e8e93">桌機 · 總覽</div>
+          <div style="--ac:{{ ac }};--ac2:{{ ac2 }};--canvas:{{ canvas }};--up:{{ up }};--down:{{ down }};--rpy:{{ rpy }};width:1280px;flex:none;display:flex;border-radius:16px;overflow:hidden;background:var(--canvas,#eceff5);border:1px solid rgba(255,255,255,.7);box-shadow:0 26px 70px rgba(35,45,90,.16),0 2px 6px rgba(35,45,90,.08)">
+
+            <aside style="width:228px;flex:none;display:flex;flex-direction:column;padding:18px 12px 14px;background:rgba(255,255,255,.34);backdrop-filter:saturate(180%) blur(30px);border-right:1px solid rgba(60,60,67,.1)">
+              <div style="display:flex;align-items:center;gap:9px;padding:0 4px 16px">
+                <svg viewBox="0 0 32 32" style="width:26px;height:26px;flex:none"><rect width="32" height="32" rx="8.5" fill="var(--ac,#5e81f4)"></rect><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="25.5 3.2 21.5 3.2" transform="rotate(-90 16 16)"></circle></svg>
+                <div style="font-size:16px;font-weight:660;letter-spacing:-.01em">MyWallet</div>
+              </div>
+              <div style="padding:0 5px 6px">
+                <div style="font-size:11px;font-weight:600;letter-spacing:.03em;color:#8e8e93">淨資產 TWD</div>
+                <div style="font-size:25px;font-weight:670;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-top:1px">1,856,643</div>
+                <div style="font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--up,#d7263d);margin-top:2px">今日 +5,580 (+0.40%)</div>
+              </div>
+              <div style="height:1px;background:rgba(60,60,67,.1);margin:12px 5px 12px"></div>
+
+              <nav style="display:flex;flex-direction:column;gap:3px">
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:600;color:#1c1c1e;background:rgba(255,255,255,.82);box-shadow:0 1px 2px rgba(35,45,90,.07),inset 0 1px 0 rgba(255,255,255,.8)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"></rect></svg>
+                  <span>總覽</span>
+                </div>
+
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><path d="M3 17.5 9 11l4 3.5L21 6"></path><path d="M15.5 6H21v5.5"></path></svg>
+                  <span>投資</span>
+                  <span style="margin-left:auto;font-size:11px;color:#b8b8bd;font-variant-numeric:tabular-nums">1,395,600</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><rect x="2.5" y="5.5" width="19" height="13" rx="3"></rect><path d="M2.5 10h19"></path><circle cx="17" cy="14.5" r="1.2"></circle></svg>
+                  <span>資金</span>
+                  <span style="margin-left:auto;font-size:11px;color:#b8b8bd;font-variant-numeric:tabular-nums">461,043</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><circle cx="12" cy="12" r="8.5"></circle><path d="M8.5 9.5c0-1.4 1.4-2.4 3.5-2.4s3.5.9 3.5 2.3c0 3.6-7 1.5-7 5.1 0 1.4 1.4 2.4 3.5 2.4s3.5-1 3.5-2.4"></path><path d="M12 5.5v13"></path></svg>
+                  <span>收支</span>
+                  <span style="margin-left:auto;font-size:11px;font-weight:600;color:var(--warn,#a15c00);font-variant-numeric:tabular-nums">+20,220</span>
+                </div>
+              </nav>
+
+              <div style="margin-top:auto;display:flex;flex-direction:column;gap:2px;padding-top:14px;border-top:1px solid rgba(60,60,67,.1)">
+                <div style="display:flex;align-items:center;gap:9px;padding:7px 11px;font-size:12.5px;color:#48484a">
+                  <span style="width:7px;height:7px;border-radius:999px;background:#0f9d58;box-shadow:0 0 0 3px rgba(15,157,88,.16)"></span>
+                  <span>永豐行情</span>
+                  <span style="margin-left:auto;font-size:11px;color:#b8b8bd">12 秒前</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:8px 11px;border-radius:10px;font-size:13px;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                  <span>設定</span>
+                </div>
+              </div>
+            </aside>
+
+            <main style="flex:1;min-width:0;display:flex;flex-direction:column">
+              <div style="display:flex;align-items:center;gap:18px;padding:13px 22px;background:rgba(255,255,255,.52);backdrop-filter:saturate(180%) blur(30px);border-bottom:1px solid rgba(60,60,67,.1)">
+                <div style="font-size:11px;font-weight:650;letter-spacing:.06em;color:#8e8e93;flex:none">今天</div>
+                <div style="display:flex;align-items:baseline;gap:7px;flex:none">
+                  <span style="font-size:12px;color:#8e8e93">損益</span>
+                  <span style="font-size:15px;font-weight:660;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+5,580</span>
+                  <span style="font-size:11.5px;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+0.40%</span>
+                </div>
+                <span style="width:1px;height:16px;background:rgba(60,60,67,.12);flex:none"></span>
+                <div style="display:flex;align-items:baseline;gap:7px;flex:none">
+                  <span style="font-size:12px;color:#8e8e93">待繳</span>
+                  <span style="font-size:15px;font-weight:660;font-variant-numeric:tabular-nums">28,457</span>
+                  <span style="font-size:11.5px;font-weight:550;color:var(--warn,#a15c00)">13 天後</span>
+                </div>
+                <span style="width:1px;height:16px;background:rgba(60,60,67,.12);flex:none"></span>
+                <div style="display:flex;align-items:baseline;gap:7px;flex:none">
+                  <span style="font-size:12px;color:#8e8e93">待領股息</span>
+                  <span style="font-size:15px;font-weight:660;font-variant-numeric:tabular-nums">7,500</span>
+                  <span style="font-size:11.5px;color:#b8b8bd">2 筆</span>
+                </div>
+                <span style="width:1px;height:16px;background:rgba(60,60,67,.12);flex:none"></span>
+                <div style="display:flex;align-items:baseline;gap:7px;flex:none">
+                  <span style="font-size:12px;color:#8e8e93">本月淨流入</span>
+                  <span style="font-size:15px;font-weight:660;font-variant-numeric:tabular-nums">+20,220</span>
+                </div>
+                <div style="margin-left:auto;display:flex;gap:8px;flex:none">
+                  <div style="display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.8);border:1px solid rgba(60,60,67,.1);font-size:12.5px;font-weight:550;color:#48484a">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path></svg>
+                    <span>更新</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:7px;padding:6px 14px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px rgba(94,129,244,.3)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" style="width:14px;height:14px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+                    <span>記帳</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style="flex:1;min-height:0;padding:16px 22px 20px;display:flex;flex-direction:column;gap:14px">
+
+                <div style="display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:14px">
+
+                  <div style="background:rgba(255,255,255,.62);border:1px solid rgba(60,60,67,.1);border-radius:20px;padding:18px 20px 14px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:14px">
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px">
+                      <div>
+                        <div style="font-size:11px;font-weight:650;letter-spacing:.05em;color:#8e8e93">淨資產全貌</div>
+                        <div style="display:flex;align-items:baseline;gap:10px;margin-top:3px">
+                          <span style="font-size:40px;font-weight:680;letter-spacing:-.035em;font-variant-numeric:tabular-nums;line-height:1.05">1,856,643</span>
+                          <span style="font-size:13px;color:#b8b8bd;font-weight:550">TWD</span>
+                        </div>
+                        <div style="display:flex;align-items:baseline;gap:12px;margin-top:5px">
+                          <span style="font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+144,643 (+8.45%)</span>
+                          <span style="font-size:12px;color:#8e8e93">近 90 天</span>
+                        </div>
+                      </div>
+                      <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06);flex:none">
+                        <span style="padding:3px 10px;border-radius:999px;font-size:11.5px;color:#8e8e93">30 天</span>
+                        <span style="padding:3px 10px;border-radius:999px;background:#fff;font-size:11.5px;font-weight:600;box-shadow:0 1px 2px rgba(35,45,90,.08)">90 天</span>
+                        <span style="padding:3px 10px;border-radius:999px;font-size:11.5px;color:#8e8e93">1 年</span>
+                        <span style="padding:3px 10px;border-radius:999px;font-size:11.5px;color:#8e8e93">全部</span>
+                      </div>
+                    </div>
+
+                    <div style="display:flex;flex-direction:column;gap:7px">
+                      <div style="display:flex;height:15px;border-radius:5px;overflow:hidden;box-shadow:inset 0 1px 2px rgba(35,45,90,.1)">
+                        <div style="width:73.6%;background:var(--ac,#5e81f4)"></div>
+                        <div style="width:26.4%;background:var(--ac2,#8b60db)"></div>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+                        <div style="display:flex;align-items:center;gap:7px">
+                          <span style="width:8px;height:8px;border-radius:2px;background:var(--ac,#5e81f4)"></span>
+                          <span style="font-size:12px;color:#48484a">台股</span>
+                          <span style="font-size:12px;font-weight:650;font-variant-numeric:tabular-nums">1,395,600</span>
+                          <span style="font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums">73.6%</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:7px">
+                          <span style="width:8px;height:8px;border-radius:2px;background:var(--ac2,#8b60db)"></span>
+                          <span style="font-size:12px;color:#48484a">現金</span>
+                          <span style="font-size:12px;font-weight:650;font-variant-numeric:tabular-nums">500,000</span>
+                          <span style="font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums">26.4%</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:7px;margin-left:auto">
+                          <span style="width:8px;height:8px;border-radius:2px;background:repeating-linear-gradient(135deg,#b8b8bd 0 2px,transparent 2px 4px)"></span>
+                          <span style="font-size:12px;color:#48484a">負債</span>
+                          <span style="font-size:12px;font-weight:650;font-variant-numeric:tabular-nums">−38,957</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style="flex:1;min-height:0">
+                      <svg viewBox="0 0 640 132" preserveAspectRatio="none" style="width:100%;height:132px;display:block;overflow:visible">
+                        <defs>
+                          <linearGradient id="b1fill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0" stop-color="var(--ac,#5e81f4)" stop-opacity=".24"></stop>
+                            <stop offset="1" stop-color="var(--ac,#5e81f4)" stop-opacity="0"></stop>
+                          </linearGradient>
+                        </defs>
+                        <line x1="0" y1="12" x2="640" y2="12" stroke="rgba(60,60,67,.08)"></line>
+                        <line x1="0" y1="66" x2="640" y2="66" stroke="rgba(60,60,67,.08)"></line>
+                        <line x1="0" y1="120" x2="640" y2="120" stroke="rgba(60,60,67,.1)"></line>
+                        <path d="{{ netAreaB }}" fill="url(#b1fill)"></path>
+                        <path d="{{ netPathB }}" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+                        <path d="{{ costPathB }}" fill="none" stroke="#b8b8bd" stroke-width="1.6" stroke-dasharray="5 4"></path>
+                      </svg>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding-top:9px;border-top:1px solid rgba(60,60,67,.1)">
+                      <div style="display:flex;gap:14px">
+                        <span style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#8e8e93"><span style="width:13px;height:2px;border-radius:2px;background:var(--ac,#5e81f4)"></span>淨資產</span>
+                        <span style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#8e8e93"><span style="width:13px;height:0;border-top:2px dashed #b8b8bd"></span>投入成本</span>
+                      </div>
+                      <div style="font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums">2026-06-24 → 2026-09-22</div>
+                    </div>
+                  </div>
+
+                  <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+                    <div style="background:rgba(255,255,255,.62);border:1px solid rgba(60,60,67,.1);border-radius:20px;padding:16px 18px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:12px">
+                      <div style="display:flex;align-items:center;justify-content:space-between">
+                        <div style="font-size:14px;font-weight:650">目標偏離</div>
+                        <span style="padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--warn,#a15c00) 12%,transparent);color:var(--warn,#a15c00);font-size:11px;font-weight:650">需調整</span>
+                      </div>
+                      <div style="display:flex;flex-direction:column;gap:5px">
+                        <div style="display:flex;align-items:baseline;justify-content:space-between">
+                          <span style="font-size:12.5px;font-weight:600">台股</span>
+                          <span style="font-size:12px;font-variant-numeric:tabular-nums;color:#48484a">73.6% <span style="color:#b8b8bd">→ 70%</span></span>
+                        </div>
+                        <div style="position:relative;height:9px;border-radius:999px;background:rgba(60,60,67,.07)">
+                          <div style="height:100%;border-radius:999px;background:var(--ac,#5e81f4);width:73.6%"></div>
+                          <div style="position:absolute;top:-3px;bottom:-3px;left:70%;width:2px;border-radius:2px;background:#1c1c1e"></div>
+                        </div>
+                      </div>
+                      <div style="display:flex;flex-direction:column;gap:5px">
+                        <div style="display:flex;align-items:baseline;justify-content:space-between">
+                          <span style="font-size:12.5px;font-weight:600">現金</span>
+                          <span style="font-size:12px;font-variant-numeric:tabular-nums;color:#48484a">26.4% <span style="color:#b8b8bd">→ 30%</span></span>
+                        </div>
+                        <div style="position:relative;height:9px;border-radius:999px;background:rgba(60,60,67,.07)">
+                          <div style="height:100%;border-radius:999px;background:var(--ac2,#8b60db);width:26.4%"></div>
+                          <div style="position:absolute;top:-3px;bottom:-3px;left:30%;width:2px;border-radius:2px;background:#1c1c1e"></div>
+                        </div>
+                      </div>
+                      <div style="padding:9px 11px;border-radius:12px;background:color-mix(in srgb,var(--warn,#a15c00) 8%,transparent);font-size:12px;line-height:1.5;color:#48484a;text-wrap:pretty">台股超配 <b style="font-weight:650">3.6pp</b>，賣出約 <b style="font-weight:650;font-variant-numeric:tabular-nums">68,680</b> 可回到 70 / 30。</div>
+                    </div>
+
+                    <div style="flex:1;min-height:0;background:rgba(255,255,255,.62);border:1px solid rgba(60,60,67,.1);border-radius:20px;padding:16px 18px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:11px">
+                      <div style="font-size:14px;font-weight:650">本月現金流</div>
+                      <div style="display:flex;flex-direction:column;gap:9px">
+                        <div style="display:flex;align-items:center;gap:10px">
+                          <span style="font-size:12px;color:#48484a;width:34px;flex:none">收入</span>
+                          <div style="flex:1;height:8px;border-radius:999px;background:rgba(60,60,67,.07)"><div style="height:100%;border-radius:999px;background:var(--ac2,#8b60db);width:100%"></div></div>
+                          <span style="font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;width:56px;text-align:right;flex:none">68,000</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:10px">
+                          <span style="font-size:12px;color:#48484a;width:34px;flex:none">支出</span>
+                          <div style="flex:1;height:8px;border-radius:999px;background:rgba(60,60,67,.07)"><div style="height:100%;border-radius:999px;background:#b8b8bd;width:60.7%"></div></div>
+                          <span style="font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;width:56px;text-align:right;flex:none">41,280</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:10px">
+                          <span style="font-size:12px;color:#48484a;width:34px;flex:none">還款</span>
+                          <div style="flex:1;height:8px;border-radius:999px;background:rgba(60,60,67,.07)"><div style="height:100%;border-radius:999px;background:#d2d2d7;width:9.6%"></div></div>
+                          <span style="font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;width:56px;text-align:right;flex:none">6,500</span>
+                        </div>
+                      </div>
+                      <div style="margin-top:auto;padding-top:11px;border-top:1px solid rgba(60,60,67,.1);display:flex;align-items:baseline;justify-content:space-between">
+                        <span style="font-size:12.5px;color:#8e8e93">淨流入</span>
+                        <span style="font-size:20px;font-weight:670;letter-spacing:-.02em;font-variant-numeric:tabular-nums">+20,220</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="flex:1;min-height:0;background:rgba(255,255,255,.62);border:1px solid rgba(60,60,67,.1);border-radius:20px;padding:15px 4px 6px 18px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:8px;overflow:hidden">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding-right:14px">
+                    <div style="display:flex;align-items:baseline;gap:8px">
+                      <span style="font-size:14px;font-weight:650">持股</span>
+                      <span style="font-size:11.5px;color:#8e8e93">前 5 檔 · 共 7 檔</span>
+                    </div>
+                    <span style="display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:var(--ac,#5e81f4)">看全部
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px"><path d="M9.5 6.5 15 12l-5.5 5.5"></path></svg>
+                    </span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:110px 60px 1fr 80px 88px 76px;gap:10px;padding:0 14px 6px 0;border-bottom:1px solid rgba(60,60,67,.1);font-size:10.5px;font-weight:650;letter-spacing:.04em;color:#8e8e93">
+                    <span>股票</span><span style="text-align:right">股數</span><span>7 日</span><span style="text-align:right">市值</span><span style="text-align:right">未實現</span><span style="text-align:right">今日</span>
+                  </div>
+                  <div style="display:flex;flex-direction:column;overflow:hidden">
+                    <sc-for list="{{ holdingsTop }}" as="h" hint-placeholder-count="5">
+                      <div style="display:grid;grid-template-columns:110px 60px 1fr 80px 88px 76px;gap:10px;align-items:center;padding:var(--rpy,11px) 14px var(--rpy,11px) 0;border-bottom:1px solid rgba(60,60,67,.06)">
+                        <div style="min-width:0">
+                          <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</div>
+                          <div style="font-size:10.5px;color:#8e8e93;font-variant-numeric:tabular-nums">{{ h.code }}</div>
+                        </div>
+                        <div style="font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums;color:#48484a">{{ h.qty }}</div>
+                        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                          <svg viewBox="0 0 72 20" preserveAspectRatio="none" style="width:72px;height:20px;flex:none;overflow:visible">
+                            <path d="{{ h.sparkL }}" fill="none" stroke="{{ h.c }}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                          </svg>
+                          <div style="flex:1;min-width:0;height:5px;border-radius:999px;background:rgba(60,60,67,.07)">
+                            <div style="height:100%;border-radius:999px;background:var(--ac,#5e81f4);width:{{ h.barPct }}"></div>
+                          </div>
+                          <span style="font-size:11px;color:#8e8e93;font-variant-numeric:tabular-nums;width:38px;text-align:right;flex:none">{{ h.wStr }}</span>
+                        </div>
+                        <div style="font-size:13px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums">{{ h.mvStr }}</div>
+                        <div style="text-align:right;font-variant-numeric:tabular-nums;color:{{ h.c }}">
+                          <div style="font-size:13px;font-weight:600">{{ h.plStr }}</div>
+                          <div style="font-size:10.5px;opacity:.85">{{ h.plPctStr }}</div>
+                        </div>
+                        <div style="text-align:right;font-variant-numeric:tabular-nums;color:{{ h.cd }}">
+                          <div style="font-size:12.5px;font-weight:600">{{ h.dayStr }}</div>
+                          <div style="font-size:10.5px;opacity:.85">{{ h.dayPctStr }}</div>
+                        </div>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:11px;font-weight:700;letter-spacing:.1em;color:#8e8e93">桌機 · 投資 › 持股（子分頁）</div>
+          <div style="--ac:{{ ac }};--ac2:{{ ac2 }};--canvas:{{ canvas }};--up:{{ up }};--down:{{ down }};--rpy:{{ rpy }};width:1280px;height:620px;flex:none;display:flex;border-radius:16px;overflow:hidden;background:var(--canvas,#eceff5);border:1px solid rgba(255,255,255,.7);box-shadow:0 26px 70px rgba(35,45,90,.16),0 2px 6px rgba(35,45,90,.08)">
+
+            <aside style="width:228px;flex:none;display:flex;flex-direction:column;padding:18px 12px 14px;background:rgba(255,255,255,.34);backdrop-filter:saturate(180%) blur(30px);border-right:1px solid rgba(60,60,67,.1)">
+              <div style="display:flex;align-items:center;gap:9px;padding:0 4px 14px">
+                <svg viewBox="0 0 32 32" style="width:26px;height:26px;flex:none"><rect width="32" height="32" rx="8.5" fill="var(--ac,#5e81f4)"></rect><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="25.5 3.2 21.5 3.2" transform="rotate(-90 16 16)"></circle></svg>
+                <div style="font-size:16px;font-weight:660;letter-spacing:-.01em">MyWallet</div>
+              </div>
+              <div style="padding:0 5px 12px">
+                <div style="font-size:11px;font-weight:600;color:#8e8e93">淨資產 TWD</div>
+                <div style="font-size:25px;font-weight:670;letter-spacing:-.03em;font-variant-numeric:tabular-nums">1,856,643</div>
+              </div>
+              <div style="height:1px;background:rgba(60,60,67,.1);margin:0 5px 12px"></div>
+              <nav style="display:flex;flex-direction:column;gap:3px">
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"></rect></svg>
+                  <span>總覽</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:600;color:#1c1c1e;background:rgba(255,255,255,.82);box-shadow:0 1px 2px rgba(35,45,90,.07),inset 0 1px 0 rgba(255,255,255,.8)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><path d="M3 17.5 9 11l4 3.5L21 6"></path><path d="M15.5 6H21v5.5"></path></svg>
+                  <span>投資</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:1px;padding:2px 0 4px 31px">
+                  <div style="display:flex;align-items:center;padding:6px 10px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--ac,#5e81f4);background:color-mix(in srgb,var(--ac,#5e81f4) 9%,transparent)">持股 <span style="margin-left:auto;font-size:11px;opacity:.7;font-variant-numeric:tabular-nums">7</span></div>
+                  <div style="display:flex;align-items:center;padding:6px 10px;border-radius:8px;font-size:12.5px;color:#8e8e93">交易紀錄 <span style="margin-left:auto;font-size:11px;font-variant-numeric:tabular-nums">24</span></div>
+                  <div style="display:flex;align-items:center;padding:6px 10px;border-radius:8px;font-size:12.5px;color:#8e8e93">目標配置</div>
+                  <div style="display:flex;align-items:center;padding:6px 10px;border-radius:8px;font-size:12.5px;color:#8e8e93">股息</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><rect x="2.5" y="5.5" width="19" height="13" rx="3"></rect><path d="M2.5 10h19"></path><circle cx="17" cy="14.5" r="1.2"></circle></svg>
+                  <span>資金</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:#48484a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px;flex:none"><circle cx="12" cy="12" r="8.5"></circle><path d="M8.5 9.5c0-1.4 1.4-2.4 3.5-2.4s3.5.9 3.5 2.3c0 3.6-7 1.5-7 5.1 0 1.4 1.4 2.4 3.5 2.4s3.5-1 3.5-2.4"></path><path d="M12 5.5v13"></path></svg>
+                  <span>收支</span>
+                </div>
+              </nav>
+              <div style="margin-top:auto;display:flex;align-items:center;gap:9px;padding:7px 11px;font-size:12.5px;color:#48484a;border-top:1px solid rgba(60,60,67,.1);padding-top:14px">
+                <span style="width:7px;height:7px;border-radius:999px;background:#0f9d58;box-shadow:0 0 0 3px rgba(15,157,88,.16)"></span>
+                <span>永豐行情</span>
+                <span style="margin-left:auto;font-size:11px;color:#b8b8bd">12 秒前</span>
+              </div>
+            </aside>
+
+            <main style="flex:1;min-width:0;display:flex;flex-direction:column">
+              <div style="display:flex;align-items:center;gap:16px;padding:12px 22px;background:rgba(255,255,255,.52);backdrop-filter:saturate(180%) blur(30px);border-bottom:1px solid rgba(60,60,67,.1)">
+                <div style="display:flex;align-items:baseline;gap:7px;flex:none">
+                  <span style="font-size:12.5px;color:#8e8e93">投資</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#b8b8bd" stroke-width="2" stroke-linecap="round" style="width:11px;height:11px"><path d="M9.5 6.5 15 12l-5.5 5.5"></path></svg>
+                  <span style="font-size:15px;font-weight:660;letter-spacing:-.015em">持股</span>
+                </div>
+                <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06);flex:none">
+                  <span style="padding:4px 13px;border-radius:999px;background:#fff;font-size:12px;font-weight:600;box-shadow:0 1px 2px rgba(35,45,90,.08)">持股</span>
+                  <span style="padding:4px 13px;border-radius:999px;font-size:12px;color:#8e8e93">交易紀錄</span>
+                  <span style="padding:4px 13px;border-radius:999px;font-size:12px;color:#8e8e93">目標配置</span>
+                  <span style="padding:4px 13px;border-radius:999px;font-size:12px;color:#8e8e93">股息</span>
+                </div>
+                <div style="margin-left:auto;display:flex;align-items:center;gap:16px;flex:none">
+                  <div style="display:flex;align-items:baseline;gap:6px">
+                    <span style="font-size:11.5px;color:#8e8e93">市值</span>
+                    <span style="font-size:14px;font-weight:660;font-variant-numeric:tabular-nums">1,395,600</span>
+                  </div>
+                  <div style="display:flex;align-items:baseline;gap:6px">
+                    <span style="font-size:11.5px;color:#8e8e93">未實現</span>
+                    <span style="font-size:14px;font-weight:660;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+23,200</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:7px;padding:6px 14px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px rgba(94,129,244,.3)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" style="width:14px;height:14px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+                    <span>新增交易</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style="flex:1;min-height:0;padding:16px 22px 18px;display:flex;flex-direction:column">
+                <div style="flex:1;min-height:0;background:rgba(255,255,255,.62);border:1px solid rgba(60,60,67,.1);border-radius:20px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+                  <div style="display:grid;grid-template-columns:118px 64px 76px 76px 1fr 92px 100px 84px;gap:12px;padding:13px 20px;border-bottom:1px solid rgba(60,60,67,.1);font-size:10.5px;font-weight:650;letter-spacing:.05em;color:#8e8e93">
+                    <span>股票</span><span style="text-align:right">股數</span><span style="text-align:right">均價</span><span style="text-align:right">現價</span><span>7 日 · 佔比</span><span style="text-align:right">市值</span><span style="text-align:right">未實現</span><span style="text-align:right">今日</span>
+                  </div>
+                  <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+                    <sc-for list="{{ holdings }}" as="h" hint-placeholder-count="7">
+                      <div style="display:grid;grid-template-columns:118px 64px 76px 76px 1fr 92px 100px 84px;gap:12px;align-items:center;padding:var(--rpy,11px) 20px;border-bottom:1px solid rgba(60,60,67,.055)">
+                        <div style="min-width:0">
+                          <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</div>
+                          <div style="font-size:10.5px;color:#8e8e93;font-variant-numeric:tabular-nums">{{ h.code }}</div>
+                        </div>
+                        <div style="font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums;color:#48484a">{{ h.qty }}</div>
+                        <div style="font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums;color:#8e8e93">{{ h.avgStr }}</div>
+                        <div style="font-size:12.5px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600">{{ h.price }}</div>
+                        <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                          <svg viewBox="0 0 72 20" preserveAspectRatio="none" style="width:72px;height:20px;flex:none;overflow:visible">
+                            <path d="{{ h.sparkL }}" fill="none" stroke="{{ h.c }}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                          </svg>
+                          <div style="flex:1;min-width:0;height:6px;border-radius:999px;background:rgba(60,60,67,.07)">
+                            <div style="height:100%;border-radius:999px;background:var(--ac,#5e81f4);width:{{ h.barPct }}"></div>
+                          </div>
+                          <span style="font-size:11px;color:#8e8e93;font-variant-numeric:tabular-nums;width:38px;text-align:right;flex:none">{{ h.wStr }}</span>
+                        </div>
+                        <div style="font-size:13.5px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums">{{ h.mvStr }}</div>
+                        <div style="text-align:right;font-variant-numeric:tabular-nums;color:{{ h.c }}">
+                          <div style="font-size:13px;font-weight:650">{{ h.plStr }}</div>
+                          <div style="font-size:10.5px;opacity:.85">{{ h.plPctStr }}</div>
+                        </div>
+                        <div style="text-align:right;font-variant-numeric:tabular-nums;color:{{ h.cd }}">
+                          <div style="font-size:12.5px;font-weight:600">{{ h.dayStr }}</div>
+                          <div style="font-size:10.5px;opacity:.85">{{ h.dayPctStr }}</div>
+                        </div>
+                      </div>
+                    </sc-for>
+                  </div>
+                  <div style="display:grid;grid-template-columns:118px 64px 76px 76px 1fr 92px 100px 84px;gap:12px;align-items:center;padding:12px 20px;border-top:1px solid rgba(60,60,67,.12);background:rgba(255,255,255,.5);font-size:12.5px;font-weight:650">
+                    <span>合計 7 檔</span><span></span><span></span><span></span><span style="font-size:11.5px;font-weight:500;color:#8e8e93">投入成本 1,372,400</span>
+                    <span style="text-align:right;font-variant-numeric:tabular-nums;font-size:13.5px">1,395,600</span>
+                    <span style="text-align:right;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+23,200</span>
+                    <span style="text-align:right;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+5,580</span>
+                  </div>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:11px;font-weight:700;letter-spacing:.1em;color:#8e8e93">手機 · 總覽（4 tab ＋ 記帳鈕）</div>
+          <div style="--ac:{{ ac }};--ac2:{{ ac2 }};--canvas:{{ canvas }};--up:{{ up }};--down:{{ down }};width:390px;height:844px;flex:none;position:relative;display:flex;flex-direction:column;border-radius:40px;overflow:hidden;background:var(--canvas,#eceff5);border:1px solid rgba(255,255,255,.7);box-shadow:0 26px 70px rgba(35,45,90,.18),0 2px 6px rgba(35,45,90,.08)">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 26px 4px;font-size:13px;font-weight:600">
+              <span>9:41</span>
+              <span style="display:flex;align-items:center;gap:5px">
+                <svg viewBox="0 0 18 12" style="width:17px;height:11px"><rect x="0" y="7" width="3" height="5" rx="1" fill="#1c1c1e"></rect><rect x="4.7" y="5" width="3" height="7" rx="1" fill="#1c1c1e"></rect><rect x="9.4" y="2.5" width="3" height="9.5" rx="1" fill="#1c1c1e"></rect><rect x="14.1" y="0" width="3" height="12" rx="1" fill="#1c1c1e"></rect></svg>
+                <svg viewBox="0 0 26 12" style="width:24px;height:11px"><rect x="0.5" y="0.5" width="21" height="11" rx="3.2" fill="none" stroke="rgba(60,60,67,.4)"></rect><rect x="2.4" y="2.4" width="14" height="7.2" rx="1.8" fill="#1c1c1e"></rect><path d="M23.5 4.2v3.6a2.6 2.6 0 0 0 0-3.6z" fill="rgba(60,60,67,.4)"></path></svg>
+              </span>
+            </div>
+
+            <div style="padding:10px 18px 12px">
+              <div style="font-size:11px;font-weight:600;color:#8e8e93">淨資產 TWD</div>
+              <div style="font-size:34px;font-weight:680;letter-spacing:-.035em;font-variant-numeric:tabular-nums;line-height:1.1">1,856,643</div>
+              <div style="display:flex;align-items:center;gap:10px;margin-top:3px">
+                <span style="font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">今日 +5,580 (+0.40%)</span>
+                <span style="font-size:11.5px;color:#8e8e93">90 天 +8.45%</span>
+              </div>
+              <div style="display:flex;height:11px;border-radius:4px;overflow:hidden;margin-top:11px;box-shadow:inset 0 1px 2px rgba(35,45,90,.1)">
+                <div style="width:73.6%;background:var(--ac,#5e81f4)"></div>
+                <div style="width:26.4%;background:var(--ac2,#8b60db)"></div>
+              </div>
+              <div style="display:flex;align-items:center;gap:14px;margin-top:7px">
+                <span style="display:flex;align-items:center;gap:5px;font-size:11px;color:#48484a"><span style="width:7px;height:7px;border-radius:2px;background:var(--ac,#5e81f4)"></span>台股 73.6%</span>
+                <span style="display:flex;align-items:center;gap:5px;font-size:11px;color:#48484a"><span style="width:7px;height:7px;border-radius:2px;background:var(--ac2,#8b60db)"></span>現金 26.4%</span>
+                <span style="margin-left:auto;font-size:11px;color:#8e8e93;font-variant-numeric:tabular-nums">負債 −38,957</span>
+              </div>
+            </div>
+
+            <div style="flex:1;min-height:0;overflow:hidden;padding:0 14px 14px;display:flex;flex-direction:column;gap:11px">
+
+              <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;padding:12px 14px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:9px">
+                <div style="font-size:11px;font-weight:650;letter-spacing:.05em;color:#8e8e93">今天</div>
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                  <span style="font-size:12.5px;color:#48484a">待繳 · 信用卡 10/05</span>
+                  <span style="font-size:13.5px;font-weight:650;font-variant-numeric:tabular-nums">28,457</span>
+                </div>
+                <div style="height:1px;background:rgba(60,60,67,.07)"></div>
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                  <span style="font-size:12.5px;color:#48484a">待領股息 · 2 筆</span>
+                  <span style="font-size:13.5px;font-weight:650;font-variant-numeric:tabular-nums">7,500</span>
+                </div>
+                <div style="height:1px;background:rgba(60,60,67,.07)"></div>
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                  <span style="font-size:12.5px;color:#48484a">本月淨流入</span>
+                  <span style="font-size:13.5px;font-weight:650;font-variant-numeric:tabular-nums">+20,220</span>
+                </div>
+              </div>
+
+              <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;padding:13px 14px 4px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+                  <span style="font-size:13px;font-weight:650">持股</span>
+                  <span style="font-size:11.5px;color:var(--ac,#5e81f4);font-weight:600">看全部 7 檔</span>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 40px 84px;gap:9px;padding:6px 0;border-bottom:1px solid rgba(60,60,67,.1);font-size:10px;font-weight:650;letter-spacing:.04em;color:#8e8e93">
+                  <span>股票</span><span>7 日</span><span style="text-align:right">市值 · 未實現</span>
+                </div>
+                <div style="display:flex;flex-direction:column;overflow:hidden">
+                  <sc-for list="{{ holdingsTop }}" as="h" hint-placeholder-count="5">
+                    <div style="display:grid;grid-template-columns:1fr 40px 84px;gap:9px;align-items:center;padding:9px 0;border-bottom:1px solid rgba(60,60,67,.06)">
+                      <div style="min-width:0">
+                        <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</div>
+                        <div style="font-size:10.5px;color:#8e8e93;font-variant-numeric:tabular-nums">{{ h.code }} · {{ h.wStr }}</div>
+                      </div>
+                      <svg viewBox="0 0 40 16" preserveAspectRatio="none" style="width:40px;height:16px;flex:none;overflow:visible">
+                        <path d="{{ h.sparkM }}" fill="none" stroke="{{ h.c }}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+                      </svg>
+                      <div style="text-align:right;font-variant-numeric:tabular-nums">
+                        <div style="font-size:13px;font-weight:600">{{ h.mvStr }}</div>
+                        <div style="font-size:10.5px;font-weight:600;color:{{ h.c }}">{{ h.plStr }} {{ h.plPctStr }}</div>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+
+            <div style="position:absolute;left:0;right:0;bottom:0;padding:8px 10px 26px;background:rgba(255,255,255,.72);backdrop-filter:saturate(180%) blur(30px);border-top:1px solid rgba(60,60,67,.1);display:flex;align-items:flex-start;justify-content:space-between">
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ac,#5e81f4);width:64px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"></rect></svg>
+                <span style="font-size:10.5px;font-weight:600">總覽</span>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;width:64px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M3 17.5 9 11l4 3.5L21 6"></path><path d="M15.5 6H21v5.5"></path></svg>
+                <span style="font-size:10.5px;font-weight:500">投資</span>
+              </div>
+              <div style="width:64px;display:flex;justify-content:center">
+                <div style="width:52px;height:52px;margin-top:-20px;border-radius:999px;background:var(--ac,#5e81f4);display:grid;place-items:center;box-shadow:0 8px 22px rgba(94,129,244,.4),inset 0 1px 0 rgba(255,255,255,.3)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" style="width:22px;height:22px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;width:64px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><rect x="2.5" y="5.5" width="19" height="13" rx="3"></rect><path d="M2.5 10h19"></path></svg>
+                <span style="font-size:10.5px;font-weight:500">資金</span>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;width:64px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><circle cx="12" cy="12" r="8.5"></circle><path d="M8.5 9.5c0-1.4 1.4-2.4 3.5-2.4s3.5.9 3.5 2.3c0 3.6-7 1.5-7 5.1 0 1.4 1.4 2.4 3.5 2.4s3.5-1 3.5-2.4"></path><path d="M12 5.5v13"></path></svg>
+                <span style="font-size:10.5px;font-weight:500">收支</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="1c" style="display:flex;flex-direction:column;gap:18px">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:25px;padding:0 10px;border-radius:999px;background:#1c1c1e;color:#fff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums">1c</div>
+        <div style="font-size:19px;font-weight:660;letter-spacing:-.015em">大膽 · 數字優先，三欄工作台</div>
+      </div>
+      <div style="font-size:13px;line-height:1.6;color:#48484a;max-width:900px;text-wrap:pretty">窄軌圖示（四組）＋第二層清單面板＋內容區的三欄工作台。所有金額改等寬字，關鍵數字放大到 56–64px；表格全出血、列高壓到 34px，市值欄後面直接鋪熱度條，7 日走勢進每一列。玻璃分三層：窄軌最透、清單面板中等、內容卡最實，靠層次而不是邊框分區。</div>
+      <div style="display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap">
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:11px;font-weight:700;letter-spacing:.1em;color:#8e8e93">桌機 · 總覽</div>
+          <div style="--ac:{{ ac }};--ac2:{{ ac2 }};--canvas:{{ canvas }};--up:{{ up }};--down:{{ down }};--rpy:{{ rpy }};width:1280px;flex:none;display:flex;border-radius:16px;overflow:hidden;background:var(--canvas,#eceff5);border:1px solid rgba(255,255,255,.7);box-shadow:0 26px 70px rgba(35,45,90,.16),0 2px 6px rgba(35,45,90,.08)">
+
+            <div style="width:58px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 0 14px;background:rgba(255,255,255,.26);backdrop-filter:saturate(180%) blur(30px);border-right:1px solid rgba(60,60,67,.08)">
+              <svg viewBox="0 0 32 32" style="width:28px;height:28px;flex:none;margin-bottom:10px"><rect width="32" height="32" rx="8.5" fill="var(--ac,#5e81f4)"></rect><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="25.5 3.2 21.5 3.2" transform="rotate(-90 16 16)"></circle></svg>
+              <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--ac,#5e81f4);box-shadow:0 5px 14px rgba(94,129,244,.34),inset 0 1px 0 rgba(255,255,255,.3)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"></rect></svg>
+              </div>
+              <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#8e8e93">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="M3 17.5 9 11l4 3.5L21 6"></path><path d="M15.5 6H21v5.5"></path></svg>
+              </div>
+              <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#8e8e93">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><rect x="2.5" y="5.5" width="19" height="13" rx="3"></rect><path d="M2.5 10h19"></path></svg>
+              </div>
+              <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#8e8e93">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><circle cx="12" cy="12" r="8.5"></circle><path d="M8.5 9.5c0-1.4 1.4-2.4 3.5-2.4s3.5.9 3.5 2.3c0 3.6-7 1.5-7 5.1 0 1.4 1.4 2.4 3.5 2.4s3.5-1 3.5-2.4"></path><path d="M12 5.5v13"></path></svg>
+              </div>
+              <div style="width:34px;height:1px;background:rgba(60,60,67,.12);margin:6px 0"></div>
+              <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:rgba(255,255,255,.72);border:1px solid rgba(60,60,67,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="2.2" stroke-linecap="round" style="width:18px;height:18px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+              </div>
+              <div style="margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:8px">
+                <span style="width:7px;height:7px;border-radius:999px;background:#0f9d58;box-shadow:0 0 0 3px rgba(15,157,88,.16)"></span>
+                <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#8e8e93">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px"><circle cx="12" cy="12" r="3"></circle><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path></svg>
+                </div>
+              </div>
+            </div>
+
+            <div style="width:236px;flex:none;display:flex;flex-direction:column;padding:16px 14px 14px;background:rgba(255,255,255,.44);backdrop-filter:saturate(160%) blur(20px);border-right:1px solid rgba(60,60,67,.09)">
+              <div style="font-size:15px;font-weight:660;letter-spacing:-.015em;margin-bottom:14px">總覽</div>
+              <div style="display:flex;flex-direction:column;gap:2px">
+                <div style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:9px;font-size:12.5px;font-weight:600;background:rgba(255,255,255,.8);box-shadow:0 1px 2px rgba(35,45,90,.06)">
+                  <span style="width:3px;height:14px;border-radius:2px;background:var(--ac,#5e81f4);flex:none"></span>
+                  <span>今天</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:9px;font-size:12.5px;color:#48484a">
+                  <span style="width:3px;height:14px;flex:none"></span><span>淨資產結構</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:9px;font-size:12.5px;color:#48484a">
+                  <span style="width:3px;height:14px;flex:none"></span><span>持股</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:9px;font-size:12.5px;color:#48484a">
+                  <span style="width:3px;height:14px;flex:none"></span><span>目標偏離</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:9px;font-size:12.5px;color:#48484a">
+                  <span style="width:3px;height:14px;flex:none"></span><span>現金流</span>
+                </div>
+              </div>
+
+              <div style="height:1px;background:rgba(60,60,67,.1);margin:14px 2px"></div>
+
+              <div style="font-size:10.5px;font-weight:650;letter-spacing:.06em;color:#8e8e93;padding:0 2px 9px">即將發生</div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <div style="display:flex;flex-direction:column;gap:2px;padding:9px 11px;border-radius:12px;background:color-mix(in srgb,var(--warn,#a15c00) 9%,transparent)">
+                  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+                    <span style="font-size:12px;font-weight:600;color:#48484a">信用卡</span>
+                    <span style="font-size:13px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">28,457</span>
+                  </div>
+                  <div style="font-size:10.5px;color:var(--warn,#a15c00);font-weight:550">10/05 · 13 天後</div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:2px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.6)">
+                  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+                    <span style="font-size:12px;font-weight:600;color:#48484a">2330 股利</span>
+                    <span style="font-size:13px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">3,500</span>
+                  </div>
+                  <div style="font-size:10.5px;color:#8e8e93">09/25 · 3 天後</div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:2px;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.6)">
+                  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+                    <span style="font-size:12px;font-weight:600;color:#48484a">2412 股利</span>
+                    <span style="font-size:13px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">4,000</span>
+                  </div>
+                  <div style="font-size:10.5px;color:#8e8e93">10/12 · 20 天後</div>
+                </div>
+              </div>
+
+              <div style="margin-top:auto;padding-top:14px;border-top:1px solid rgba(60,60,67,.1);display:flex;align-items:center;justify-content:space-between">
+                <span style="font-size:11px;color:#8e8e93">永豐行情</span>
+                <span style="font-size:11px;color:#b8b8bd;font-variant-numeric:tabular-nums">12 秒前</span>
+              </div>
+            </div>
+
+            <main style="flex:1;min-width:0;padding:22px 24px 20px;display:flex;flex-direction:column;gap:16px">
+
+              <div style="display:grid;grid-template-columns:minmax(0,8fr) minmax(0,4fr);gap:24px;align-items:start">
+                <div style="display:flex;flex-direction:column;gap:13px;min-width:0">
+                  <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#8e8e93">淨資產 · TWD</div>
+                  <div style="display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap">
+                    <div style="font-size:62px;line-height:.92;font-weight:600;letter-spacing:-.045em;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">1,856,643</div>
+                    <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:5px">
+                      <span style="font-size:17px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+5,580</span>
+                      <span style="font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums">今日 +0.40%</span>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:5px">
+                      <span style="font-size:17px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+144,643</span>
+                      <span style="font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums">90 天 +8.45%</span>
+                    </div>
+                  </div>
+
+                  <div style="display:flex;flex-direction:column;gap:8px;margin-top:2px">
+                    <div style="display:flex;height:17px;border-radius:4px;overflow:hidden;box-shadow:inset 0 1px 3px rgba(35,45,90,.12)">
+                      <div style="width:73.6%;background:var(--ac,#5e81f4);display:flex;align-items:center;padding-left:9px">
+                        <span style="font-size:10.5px;font-weight:650;color:#fff;letter-spacing:.04em">台股 73.6%</span>
+                      </div>
+                      <div style="width:26.4%;background:var(--ac2,#8b60db);display:flex;align-items:center;padding-left:9px">
+                        <span style="font-size:10.5px;font-weight:650;color:#fff;letter-spacing:.04em">現金 26.4%</span>
+                      </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:20px;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">
+                      <span style="font-size:12px;color:#48484a">1,395,600</span>
+                      <span style="font-size:12px;color:#48484a">500,000</span>
+                      <span style="margin-left:auto;font-size:12px;color:#8e8e93">負債 −38,957</span>
+                      <span style="font-size:12px;color:#8e8e93">總資產 1,895,600</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="display:flex;flex-direction:column;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);overflow:hidden;min-width:0">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-bottom:1px solid rgba(60,60,67,.08)">
+                    <span style="font-size:11.5px;color:#8e8e93">未實現損益</span>
+                    <span style="font-size:15px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+23,200</span>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-bottom:1px solid rgba(60,60,67,.08)">
+                    <span style="font-size:11.5px;color:#8e8e93">含息報酬</span>
+                    <span style="font-size:15px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+31,700</span>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-bottom:1px solid rgba(60,60,67,.08)">
+                    <span style="font-size:11.5px;color:#8e8e93">投入成本</span>
+                    <span style="font-size:15px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">1,372,400</span>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-bottom:1px solid rgba(60,60,67,.08)">
+                    <span style="font-size:11.5px;color:#8e8e93">本月淨流入</span>
+                    <span style="font-size:15px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">+20,220</span>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px">
+                    <span style="font-size:11.5px;color:#8e8e93">目標偏離</span>
+                    <span style="font-size:15px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--warn,#a15c00)">+3.6pp</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);padding:14px 16px 10px;display:flex;flex-direction:column;gap:8px">
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                  <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">淨值走勢</span>
+                  <div style="display:flex;gap:14px">
+                    <span style="font-size:11px;color:#8e8e93">30D</span>
+                    <span style="font-size:11px;font-weight:700;color:#1c1c1e;border-bottom:1.5px solid var(--ac,#5e81f4);padding-bottom:1px">90D</span>
+                    <span style="font-size:11px;color:#8e8e93">1Y</span>
+                    <span style="font-size:11px;color:#8e8e93">ALL</span>
+                  </div>
+                </div>
+                <svg viewBox="0 0 760 116" preserveAspectRatio="none" style="width:100%;height:116px;display:block;overflow:visible">
+                  <defs>
+                    <linearGradient id="c1fill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stop-color="var(--ac,#5e81f4)" stop-opacity=".26"></stop>
+                      <stop offset="1" stop-color="var(--ac,#5e81f4)" stop-opacity="0"></stop>
+                    </linearGradient>
+                  </defs>
+                  <line x1="0" y1="10" x2="760" y2="10" stroke="rgba(60,60,67,.07)"></line>
+                  <line x1="0" y1="58" x2="760" y2="58" stroke="rgba(60,60,67,.07)"></line>
+                  <line x1="0" y1="106" x2="760" y2="106" stroke="rgba(60,60,67,.1)"></line>
+                  <path d="{{ netAreaC }}" fill="url(#c1fill)"></path>
+                  <path d="{{ netPathC }}" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
+                <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#b8b8bd;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace">
+                  <span>06-24</span><span>07-15</span><span>08-05</span><span>08-26</span><span>09-22</span>
+                </div>
+              </div>
+
+              <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px 10px">
+                  <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">持股 · 7 檔</span>
+                  <span style="font-size:11px;color:#8e8e93;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace">依市值排序</span>
+                </div>
+                <div style="display:grid;grid-template-columns:104px 56px 68px 1fr 96px 96px 78px;gap:12px;padding:0 16px 7px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.08em;color:#8e8e93">
+                  <span>股票</span><span style="text-align:right">股數</span><span style="text-align:right">現價</span><span>7 日</span><span style="text-align:right">市值</span><span style="text-align:right">未實現</span><span style="text-align:right">今日</span>
+                </div>
+                <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+                  <sc-for list="{{ holdings }}" as="h" hint-placeholder-count="7">
+                    <div style="display:grid;grid-template-columns:104px 56px 68px 1fr 96px 96px 78px;gap:12px;align-items:center;padding:7px 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">
+                      <div style="display:flex;align-items:baseline;gap:6px;min-width:0">
+                        <span style="font-size:12.5px;font-weight:650;letter-spacing:-.01em">{{ h.code }}</span>
+                        <span style="font-size:11px;color:#8e8e93;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</span>
+                      </div>
+                      <div style="font-size:12px;text-align:right;color:#48484a">{{ h.qty }}</div>
+                      <div style="font-size:12px;text-align:right;font-weight:600">{{ h.price }}</div>
+                      <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                        <svg viewBox="0 0 72 20" preserveAspectRatio="none" style="width:72px;height:20px;flex:none;overflow:visible">
+                          <path d="{{ h.sparkL }}" fill="none" stroke="{{ h.c }}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                        </svg>
+                        <div style="flex:1;min-width:0;height:14px;border-radius:3px;background:rgba(60,60,67,.05);position:relative;overflow:hidden">
+                          <div style="position:absolute;inset:0 auto 0 0;border-radius:3px;background:color-mix(in srgb,var(--ac,#5e81f4) 30%,transparent);width:{{ h.heatPct }}"></div>
+                          <span style="position:absolute;right:5px;top:0;bottom:0;display:flex;align-items:center;font-size:10px;color:#48484a">{{ h.wStr }}</span>
+                        </div>
+                      </div>
+                      <div style="font-size:12.5px;font-weight:650;text-align:right">{{ h.mvStr }}</div>
+                      <div style="font-size:12.5px;font-weight:650;text-align:right;color:{{ h.c }}">{{ h.plStr }} <span style="font-size:10.5px;opacity:.8">{{ h.plPctStr }}</span></div>
+                      <div style="font-size:12px;font-weight:600;text-align:right;color:{{ h.cd }}">{{ h.dayStr }}</div>
+                    </div>
+                  </sc-for>
+                </div>
+                <div style="display:grid;grid-template-columns:104px 56px 68px 1fr 96px 96px 78px;gap:12px;align-items:center;padding:9px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">
+                  <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">TOTAL</span>
+                  <span></span><span></span>
+                  <span style="font-size:11px;color:#8e8e93">成本 1,372,400</span>
+                  <span style="font-size:12.5px;font-weight:700;text-align:right">1,395,600</span>
+                  <span style="font-size:12.5px;font-weight:700;text-align:right;color:var(--up,#d7263d)">+23,200</span>
+                  <span style="font-size:12px;font-weight:700;text-align:right;color:var(--up,#d7263d)">+5,580</span>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:11px;font-weight:700;letter-spacing:.1em;color:#8e8e93">桌機 · 資金 › 帳戶（第二層清單）</div>
+          <div style="--ac:{{ ac }};--ac2:{{ ac2 }};--canvas:{{ canvas }};--up:{{ up }};--down:{{ down }};--rpy:{{ rpy }};width:1280px;height:600px;flex:none;display:flex;border-radius:16px;overflow:hidden;background:var(--canvas,#eceff5);border:1px solid rgba(255,255,255,.7);box-shadow:0 26px 70px rgba(35,45,90,.16),0 2px 6px rgba(35,45,90,.08)">
+
+            <div style="width:58px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 0 14px;background:rgba(255,255,255,.26);backdrop-filter:saturate(180%) blur(30px);border-right:1px solid rgba(60,60,67,.08)">
+              <svg viewBox="0 0 32 32" style="width:28px;height:28px;flex:none;margin-bottom:10px"><rect width="32" height="32" rx="8.5" fill="var(--ac,#5e81f4)"></rect><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="25.5 3.2 21.5 3.2" transform="rotate(-90 16 16)"></circle></svg>
+              <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#8e8e93">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"></rect></svg>
+              </div>
+              <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#8e8e93">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="M3 17.5 9 11l4 3.5L21 6"></path><path d="M15.5 6H21v5.5"></path></svg>
+              </div>
+              <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--ac,#5e81f4);box-shadow:0 5px 14px rgba(94,129,244,.34),inset 0 1px 0 rgba(255,255,255,.3)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><rect x="2.5" y="5.5" width="19" height="13" rx="3"></rect><path d="M2.5 10h19"></path></svg>
+              </div>
+              <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#8e8e93">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><circle cx="12" cy="12" r="8.5"></circle><path d="M8.5 9.5c0-1.4 1.4-2.4 3.5-2.4s3.5.9 3.5 2.3c0 3.6-7 1.5-7 5.1 0 1.4 1.4 2.4 3.5 2.4s3.5-1 3.5-2.4"></path><path d="M12 5.5v13"></path></svg>
+              </div>
+              <div style="width:34px;height:1px;background:rgba(60,60,67,.12);margin:6px 0"></div>
+              <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:rgba(255,255,255,.72);border:1px solid rgba(60,60,67,.1)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="2.2" stroke-linecap="round" style="width:18px;height:18px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+              </div>
+            </div>
+
+            <div style="width:236px;flex:none;display:flex;flex-direction:column;padding:16px 14px 14px;background:rgba(255,255,255,.44);backdrop-filter:saturate(160%) blur(20px);border-right:1px solid rgba(60,60,67,.09)">
+              <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:3px">
+                <span style="font-size:15px;font-weight:660;letter-spacing:-.015em">資金</span>
+                <span style="font-size:11px;color:#8e8e93">4 帳戶 · 2 負債</span>
+              </div>
+              <div style="font-size:22px;font-weight:650;letter-spacing:-.03em;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums;margin-bottom:14px">461,043</div>
+
+              <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:#8e8e93;padding:0 2px 7px">帳戶</div>
+              <div style="display:flex;flex-direction:column;gap:2px">
+                <sc-for list="{{ accounts }}" as="a" hint-placeholder-count="4">
+                  <div style="display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.55)">
+                    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+                      <span style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ a.name }}</span>
+                      <span style="font-size:12.5px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums;flex:none">{{ a.amtStr }}</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:7px">
+                      <div style="flex:1;height:3px;border-radius:999px;background:rgba(60,60,67,.08)">
+                        <div style="height:100%;border-radius:999px;background:var(--ac2,#8b60db);width:{{ a.wStr }}"></div>
+                      </div>
+                      <span style="font-size:10px;color:#8e8e93">{{ a.sub }}</span>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+
+              <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:#8e8e93;padding:14px 2px 7px">負債</div>
+              <div style="display:flex;flex-direction:column;gap:2px">
+                <sc-for list="{{ liabs }}" as="l" hint-placeholder-count="2">
+                  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:9px">
+                    <div style="min-width:0">
+                      <div style="font-size:12.5px;font-weight:600">{{ l.name }}</div>
+                      <div style="font-size:10px;color:#8e8e93">{{ l.sub }}</div>
+                    </div>
+                    <span style="font-size:12.5px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums;flex:none">−{{ l.amtStr }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+
+            <main style="flex:1;min-width:0;padding:22px 24px 20px;display:flex;flex-direction:column;gap:16px">
+              <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+                <div style="display:flex;flex-direction:column;gap:9px">
+                  <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#8e8e93">台新銀行 · 活存 0021</div>
+                  <div style="display:flex;align-items:flex-end;gap:16px">
+                    <div style="font-size:54px;line-height:.92;font-weight:600;letter-spacing:-.045em;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">268,400</div>
+                    <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                      <span style="font-size:15px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">+12,400</span>
+                      <span style="font-size:11.5px;color:#8e8e93">本月變動</span>
+                    </div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px">
+                  <div style="display:flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;background:rgba(255,255,255,.75);border:1px solid rgba(60,60,67,.1);font-size:12.5px;font-weight:550;color:#48484a">調整餘額</div>
+                  <div style="display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px rgba(94,129,244,.3)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" style="width:14px;height:14px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+                    <span>記一筆</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+                <div style="display:flex;align-items:center;gap:14px;padding:12px 16px 10px">
+                  <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">近期流水</span>
+                  <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06)">
+                    <span style="padding:3px 10px;border-radius:999px;background:#fff;font-size:11px;font-weight:600;box-shadow:0 1px 2px rgba(35,45,90,.08)">全部</span>
+                    <span style="padding:3px 10px;border-radius:999px;font-size:11px;color:#8e8e93">支出</span>
+                    <span style="padding:3px 10px;border-radius:999px;font-size:11px;color:#8e8e93">收入</span>
+                  </div>
+                  <span style="margin-left:auto;font-size:11px;color:#8e8e93;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace">9 月 · 24 筆</span>
+                </div>
+                <div style="display:grid;grid-template-columns:62px 1fr 92px 84px 96px 1fr;gap:12px;padding:0 16px 7px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.08em;color:#8e8e93">
+                  <span>日期</span><span>項目</span><span>分類</span><span>帳戶</span><span style="text-align:right">金額</span><span>佔本月</span>
+                </div>
+                <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+                  <sc-for list="{{ expenses }}" as="e" hint-placeholder-count="6">
+                    <div style="display:grid;grid-template-columns:62px 1fr 92px 84px 96px 1fr;gap:12px;align-items:center;padding:8px 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">
+                      <span style="font-size:11.5px;color:#8e8e93">{{ e.d }}</span>
+                      <span style="font-size:12.5px;font-weight:550;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ e.t }}</span>
+                      <span style="font-size:11px;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif;color:#48484a;justify-self:start;padding:2px 8px;border-radius:999px;background:rgba(60,60,67,.06)">{{ e.c }}</span>
+                      <span style="font-size:11.5px;color:#8e8e93;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif">{{ e.acc }}</span>
+                      <span style="font-size:12.5px;font-weight:650;text-align:right">−{{ e.aStr }}</span>
+                      <div style="height:12px;border-radius:3px;background:rgba(60,60,67,.05);position:relative;overflow:hidden">
+                        <div style="position:absolute;inset:0 auto 0 0;border-radius:3px;background:color-mix(in srgb,var(--ac2,#8b60db) 32%,transparent);width:{{ e.wStr }}"></div>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">
+                  <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">9 月支出合計</span>
+                  <span style="font-size:13px;font-weight:700">−41,280</span>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:11px;font-weight:700;letter-spacing:.1em;color:#8e8e93">手機 · 持股（首欄凍結，橫向捲）</div>
+          <div style="--ac:{{ ac }};--ac2:{{ ac2 }};--canvas:{{ canvas }};--up:{{ up }};--down:{{ down }};width:390px;height:844px;flex:none;position:relative;display:flex;flex-direction:column;border-radius:40px;overflow:hidden;background:var(--canvas,#eceff5);border:1px solid rgba(255,255,255,.7);box-shadow:0 26px 70px rgba(35,45,90,.18),0 2px 6px rgba(35,45,90,.08)">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 26px 4px;font-size:13px;font-weight:600">
+              <span>9:41</span>
+              <span style="display:flex;align-items:center;gap:5px">
+                <svg viewBox="0 0 18 12" style="width:17px;height:11px"><rect x="0" y="7" width="3" height="5" rx="1" fill="#1c1c1e"></rect><rect x="4.7" y="5" width="3" height="7" rx="1" fill="#1c1c1e"></rect><rect x="9.4" y="2.5" width="3" height="9.5" rx="1" fill="#1c1c1e"></rect><rect x="14.1" y="0" width="3" height="12" rx="1" fill="#1c1c1e"></rect></svg>
+                <svg viewBox="0 0 26 12" style="width:24px;height:11px"><rect x="0.5" y="0.5" width="21" height="11" rx="3.2" fill="none" stroke="rgba(60,60,67,.4)"></rect><rect x="2.4" y="2.4" width="14" height="7.2" rx="1.8" fill="#1c1c1e"></rect><path d="M23.5 4.2v3.6a2.6 2.6 0 0 0 0-3.6z" fill="rgba(60,60,67,.4)"></path></svg>
+              </span>
+            </div>
+
+            <div style="padding:8px 18px 10px">
+              <div style="display:flex;align-items:center;justify-content:space-between">
+                <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">投資 · 市值</span>
+                <span style="font-size:11px;color:#8e8e93">7 檔</span>
+              </div>
+              <div style="font-size:38px;font-weight:600;letter-spacing:-.04em;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:2px">1,395,600</div>
+              <div style="display:flex;align-items:baseline;gap:14px;margin-top:2px;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">
+                <span style="font-size:13px;font-weight:650;color:var(--up,#d7263d)">+23,200 <span style="font-size:11px">+1.69%</span></span>
+                <span style="font-size:12px;color:#8e8e93">今日 <span style="color:var(--up,#d7263d);font-weight:600">+5,580</span></span>
+              </div>
+              <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06);margin-top:12px">
+                <span style="flex:1;text-align:center;padding:5px 0;border-radius:999px;background:#fff;font-size:12px;font-weight:600;box-shadow:0 1px 2px rgba(35,45,90,.08)">持股</span>
+                <span style="flex:1;text-align:center;padding:5px 0;border-radius:999px;font-size:12px;color:#8e8e93">交易</span>
+                <span style="flex:1;text-align:center;padding:5px 0;border-radius:999px;font-size:12px;color:#8e8e93">目標</span>
+                <span style="flex:1;text-align:center;padding:5px 0;border-radius:999px;font-size:12px;color:#8e8e93">股息</span>
+              </div>
+            </div>
+
+            <div style="flex:1;min-height:0;padding:0 14px 14px;display:flex;flex-direction:column">
+              <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden;position:relative">
+                <div style="display:flex;border-bottom:1px solid rgba(60,60,67,.12)">
+                  <div style="width:96px;flex:none;padding:9px 0 7px 13px;font-size:10px;font-weight:700;letter-spacing:.06em;color:#8e8e93;background:rgba(255,255,255,.85);border-right:1px solid rgba(60,60,67,.1);box-shadow:3px 0 8px rgba(35,45,90,.05);z-index:2">股票</div>
+                  <div style="flex:1;min-width:0;display:grid;grid-template-columns:86px 92px 76px;gap:10px;padding:9px 13px 7px;font-size:10px;font-weight:700;letter-spacing:.06em;color:#8e8e93">
+                    <span style="text-align:right">市值</span><span style="text-align:right">未實現</span><span style="text-align:right">今日</span>
+                  </div>
+                </div>
+                <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+                  <sc-for list="{{ holdings }}" as="h" hint-placeholder-count="7">
+                    <div style="display:flex;border-bottom:1px solid rgba(60,60,67,.055)">
+                      <div style="width:96px;flex:none;padding:8px 0 8px 13px;background:rgba(255,255,255,.85);border-right:1px solid rgba(60,60,67,.1);box-shadow:3px 0 8px rgba(35,45,90,.05);z-index:2">
+                        <div style="font-size:12px;font-weight:650;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">{{ h.code }}</div>
+                        <div style="font-size:10.5px;color:#8e8e93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</div>
+                      </div>
+                      <div style="flex:1;min-width:0;display:grid;grid-template-columns:86px 92px 76px;gap:10px;padding:8px 13px;align-items:center;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">
+                        <span style="font-size:12.5px;font-weight:650;text-align:right">{{ h.mvStr }}</span>
+                        <span style="font-size:12px;font-weight:650;text-align:right;color:{{ h.c }}">{{ h.plStr }}</span>
+                        <span style="font-size:12px;font-weight:600;text-align:right;color:{{ h.cd }}">{{ h.dayStr }}</span>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+                <div style="position:absolute;top:0;bottom:0;right:0;width:26px;background:linear-gradient(to right,rgba(236,239,245,0),rgba(236,239,245,.9));pointer-events:none"></div>
+                <div style="display:flex;align-items:center;gap:7px;padding:8px 13px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.55)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px"><path d="M9.5 6.5 15 12l-5.5 5.5"></path></svg>
+                  <span style="font-size:10.5px;color:#8e8e93">右滑看股數、均價、現價、7 日走勢</span>
+                  <span style="margin-left:auto;font-size:11px;font-weight:700;font-family:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;font-variant-numeric:tabular-nums">1,395,600</span>
+                </div>
+              </div>
+            </div>
+
+            <div style="position:absolute;left:0;right:0;bottom:0;padding:8px 10px 26px;background:rgba(255,255,255,.72);backdrop-filter:saturate(180%) blur(30px);border-top:1px solid rgba(60,60,67,.1);display:flex;align-items:flex-start;justify-content:space-between">
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;width:64px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"></rect></svg>
+                <span style="font-size:10.5px;font-weight:500">總覽</span>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ac,#5e81f4);width:64px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M3 17.5 9 11l4 3.5L21 6"></path><path d="M15.5 6H21v5.5"></path></svg>
+                <span style="font-size:10.5px;font-weight:600">投資</span>
+              </div>
+              <div style="width:64px;display:flex;justify-content:center">
+                <div style="width:52px;height:52px;margin-top:-20px;border-radius:999px;background:var(--ac,#5e81f4);display:grid;place-items:center;box-shadow:0 8px 22px rgba(94,129,244,.4),inset 0 1px 0 rgba(255,255,255,.3)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" style="width:22px;height:22px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;width:64px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><rect x="2.5" y="5.5" width="19" height="13" rx="3"></rect><path d="M2.5 10h19"></path></svg>
+                <span style="font-size:10.5px;font-weight:500">資金</span>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:center;gap:3px;color:#8e8e93;width:64px;padding:4px 0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><circle cx="12" cy="12" r="8.5"></circle><path d="M8.5 9.5c0-1.4 1.4-2.4 3.5-2.4s3.5.9 3.5 2.3c0 3.6-7 1.5-7 5.1 0 1.4 1.4 2.4 3.5 2.4s3.5-1 3.5-2.4"></path><path d="M12 5.5v13"></path></svg>
+                <span style="font-size:10.5px;font-weight:500">收支</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;靛藍&quot;,&quot;紫羅蘭&quot;,&quot;青碧&quot;,&quot;琥珀&quot;,&quot;玫瑰&quot;,&quot;石墨&quot;],&quot;default&quot;:&quot;靛藍&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;主題&quot;},&quot;trend&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;紅漲綠跌&quot;,&quot;綠漲紅跌&quot;],&quot;default&quot;:&quot;紅漲綠跌&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;主題&quot;},&quot;density&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;寬鬆&quot;,&quot;標準&quot;,&quot;緊密&quot;],&quot;default&quot;:&quot;標準&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;版面&quot;}}">
+class Component extends DCLogic {
+  f(n) { return Math.round(Math.abs(n)).toLocaleString('en-US'); }
+  s(n) { return (n < 0 ? '−' : '+') + this.f(n); }
+  p(n) { return (n < 0 ? '−' : '+') + Math.abs(n).toFixed(2) + '%'; }
+
+  line(vals, w, h, pad) {
+    const mn = Math.min(...vals), mx = Math.max(...vals), r = (mx - mn) || 1;
+    return vals.map((v, i) => {
+      const x = (i / (vals.length - 1)) * w;
+      const y = pad + (h - 2 * pad) * (1 - (v - mn) / r);
+      return (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+  }
+
+  area(vals, w, h, pad) {
+    return this.line(vals, w, h, pad) + ' L' + w + ',' + h + ' L0,' + h + ' Z';
+  }
+
+  lastY(vals, h, pad) {
+    const mn = Math.min(...vals), mx = Math.max(...vals), r = (mx - mn) || 1;
+    const v = vals[vals.length - 1];
+    return (pad + (h - 2 * pad) * (1 - (v - mn) / r)).toFixed(1);
+  }
+
+  renderVals() {
+    const T = {
+      '靛藍': ['#5e81f4', '#8b60db', '#eceff5'],
+      '紫羅蘭': ['#8b5cf6', '#c084fc', '#f0ecf6'],
+      '青碧': ['#0d9488', '#0ea5e9', '#e9f1f0'],
+      '琥珀': ['#d97706', '#f59e0b', '#f4efe6'],
+      '玫瑰': ['#e11d48', '#f472b6', '#f4ecee'],
+      '石墨': ['#475569', '#64748b', '#eceef0'],
+    };
+    const th = T[this.props.theme] || T['靛藍'];
+    const greenUp = this.props.trend === '綠漲紅跌';
+    const up = greenUp ? '#0f9d58' : '#d7263d';
+    const down = greenUp ? '#d7263d' : '#0f9d58';
+    const rpy = { '寬鬆': '15px', '標準': '11px', '緊密': '7px' }[this.props.density] || '11px';
+
+    const TOTAL = 1895600;
+    const raw = [
+      { code: '2330', name: '台積電', qty: 500, price: '1,180', mv: 590000, cost: 540000, day: 4000, dayPct: 0.68, ser: [1040, 1062, 1055, 1090, 1120, 1148, 1180] },
+      { code: '2603', name: '長榮', qty: 1000, price: '205.0', mv: 205000, cost: 236000, day: 2500, dayPct: 1.23, ser: [236, 228, 219, 210, 201, 200, 205] },
+      { code: '0050', name: '元大台灣50', qty: 800, price: '198.0', mv: 158400, cost: 150400, day: 960, dayPct: 0.61, ser: [188, 190, 189, 193, 195, 196, 198] },
+      { code: '2882', name: '國泰金', qty: 2000, price: '68.5', mv: 137000, cost: 130000, day: -600, dayPct: -0.44, ser: [65, 66, 67.5, 68, 69, 69.2, 68.5] },
+      { code: '2454', name: '聯發科', qty: 100, price: '1,310', mv: 131000, cost: 142000, day: -1300, dayPct: -0.98, ser: [1420, 1390, 1360, 1340, 1355, 1323, 1310] },
+      { code: '2412', name: '中華電', qty: 1000, price: '128.0', mv: 128000, cost: 124000, day: 200, dayPct: 0.16, ser: [124, 124.5, 125, 126, 127, 127.8, 128] },
+      { code: '3008', name: '大立光', qty: 20, price: '2,310', mv: 46200, cost: 50000, day: -180, dayPct: -0.08, ser: [2500, 2460, 2420, 2380, 2350, 2328, 2310] },
+    ];
+
+    const holdings = raw.map((h) => {
+      const pl = h.mv - h.cost;
+      return {
+        code: h.code, name: h.name, qty: h.qty.toLocaleString('en-US'), price: h.price,
+        mvStr: this.f(h.mv), costStr: this.f(h.cost),
+        avgStr: (h.cost / h.qty).toLocaleString('en-US', { maximumFractionDigits: 1 }),
+        plStr: this.s(pl), plPctStr: '(' + this.p((pl / h.cost) * 100) + ')',
+        dayStr: this.s(h.day), dayPctStr: '(' + this.p(h.dayPct) + ')',
+        wStr: ((h.mv / TOTAL) * 100).toFixed(1) + '%',
+        barPct: ((h.mv / 590000) * 100).toFixed(1) + '%',
+        heatPct: ((h.mv / 590000) * 100).toFixed(1) + '%',
+        c: pl >= 0 ? 'var(--up,#d7263d)' : 'var(--down,#0f9d58)',
+        cd: h.day >= 0 ? 'var(--up,#d7263d)' : 'var(--down,#0f9d58)',
+        spark: this.line(h.ser, 46, 16, 2),
+        sparkM: this.line(h.ser, 40, 16, 2),
+        sparkL: this.line(h.ser, 72, 20, 2.5),
+      };
+    });
+
+    const net = [1712, 1725, 1740, 1733, 1758, 1772, 1765, 1790, 1808, 1822, 1841, 1856.6];
+    const cost = [1690, 1694, 1700, 1704, 1712, 1718, 1722, 1730, 1738, 1744, 1752, 1760];
+    const all = net.concat(cost);
+    const mn = Math.min(...all), mx = Math.max(...all), r = mx - mn;
+    const sc = (vals, w, h, pad) => vals.map((v, i) => {
+      const x = (i / (vals.length - 1)) * w;
+      const y = pad + (h - 2 * pad) * (1 - (v - mn) / r);
+      return (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+
+    const accRaw = [
+      { name: '台新銀行', sub: '活存 · 0021', amt: 268400 },
+      { name: '國泰世華', sub: '活存 · 8814', amt: 142000 },
+      { name: '永豐證券', sub: '交割戶 · 3302', amt: 58600 },
+      { name: '現金', sub: '手邊現金', amt: 31000 },
+    ];
+    const accounts = accRaw.map((a) => ({
+      name: a.name, sub: a.sub, amtStr: this.f(a.amt),
+      wStr: ((a.amt / 268400) * 100).toFixed(1) + '%',
+    }));
+
+    const liabs = [
+      { name: '信用卡', sub: '本期應付 · 10/05', amtStr: '28,457' },
+      { name: '學貸', sub: '剩餘 7 期 · 每月 10 日', amtStr: '10,500' },
+    ];
+
+    const expRaw = [
+      { d: '09/21', t: '午餐 · 自助餐', c: '餐飲', acc: '台新', a: 180 },
+      { d: '09/21', t: '捷運', c: '交通', acc: '悠遊卡', a: 48 },
+      { d: '09/20', t: 'Netflix', c: '訂閱', acc: '信用卡', a: 390 },
+      { d: '09/20', t: '全聯', c: '生活', acc: '信用卡', a: 1240 },
+      { d: '09/19', t: '咖啡', c: '餐飲', acc: '現金', a: 120 },
+      { d: '09/18', t: '房租', c: '居住', acc: '台新', a: 18000 },
+    ];
+    const expenses = expRaw.map((e) => ({
+      d: e.d, t: e.t, c: e.c, acc: e.acc, aStr: this.f(e.a),
+      wStr: ((e.a / 18000) * 100).toFixed(1) + '%',
+    }));
+
+    return {
+      ac: th[0], ac2: th[1], canvas: th[2], up, down, rpy,
+      holdings, accounts, liabs, expenses,
+      holdingsTop: holdings.slice(0, 5),
+      netPath: sc(net, 560, 118, 10),
+      netArea: sc(net, 560, 118, 10) + ' L560,118 L0,118 Z',
+      costPath: sc(cost, 560, 118, 10),
+      netLastY: (10 + 98 * (1 - (net[net.length - 1] - mn) / r)).toFixed(1),
+      netPathM: sc(net, 320, 72, 6),
+      netAreaM: sc(net, 320, 72, 6) + ' L320,72 L0,72 Z',
+      netPathB: sc(net, 640, 132, 12),
+      netAreaB: sc(net, 640, 132, 12) + ' L640,132 L0,132 Z',
+      costPathB: sc(cost, 640, 132, 12),
+      netPathC: sc(net, 760, 116, 10),
+      netAreaC: sc(net, 760, 116, 10) + ' L760,116 L0,116 Z',
+    };
+  }
+}
+</script>
+</body>
+</html>

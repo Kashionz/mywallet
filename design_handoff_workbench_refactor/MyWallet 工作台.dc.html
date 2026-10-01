@@ -1,0 +1,2248 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+  body { margin: 0; background: #dfe2e8; }
+  a { color: #5e81f4; text-decoration: none; }
+  a:hover { color: #4d72ee; text-decoration: underline; }
+</style>
+</helmet>
+
+<div style="--ac:{{ ac }};--ac2:{{ ac2 }};--canvas:{{ canvas }};--up:{{ up }};--down:{{ down }};--rpy:{{ rpy }};--warn:#a15c00;--chart-1:#5e81f4;--chart-3:#38b6ff;--chart-4:#f2a33c;--chart-5:#3ecfaf;--chart-7:#7c8db5;--mono:'SF Mono',ui-monospace,'JetBrains Mono','Cascadia Mono',Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI Variable Text','Segoe UI','PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif;font-family:var(--sans);color:#1c1c1e;padding:26px;background:#dfe2e8;min-height:100%;box-sizing:border-box;overflow-x:auto">
+
+<div style="position:relative;display:grid;grid-template-columns:58px 236px minmax(0,1fr);height:864px;min-width:1320px;max-width:1560px;margin:0 auto;border-radius:16px;overflow:hidden;background:var(--canvas,#eceff5);border:1px solid rgba(255,255,255,.7);box-shadow:0 26px 70px rgba(35,45,90,.18),0 2px 6px rgba(35,45,90,.08)">
+
+  <div style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 0 14px;background:rgba(255,255,255,.26);backdrop-filter:saturate(180%) blur(30px);border-right:1px solid rgba(60,60,67,.08)">
+    <svg viewBox="0 0 32 32" style="width:28px;height:28px;flex:none;margin-bottom:10px"><rect width="32" height="32" rx="8.5" fill="var(--ac,#5e81f4)"></rect><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="25.5 3.2 21.5 3.2" transform="rotate(-90 16 16)"></circle></svg>
+
+    <div onClick="{{ r0.on }}" title="總覽" style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;cursor:pointer;background:{{ r0.bg }};color:{{ r0.fg }};box-shadow:{{ r0.sh }}" style-hover="background:{{ r0.hv }}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"></rect></svg>
+    </div>
+    <div onClick="{{ r1.on }}" title="投資" style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;cursor:pointer;background:{{ r1.bg }};color:{{ r1.fg }};box-shadow:{{ r1.sh }}" style-hover="background:{{ r1.hv }}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="M3 17.5 9 11l4 3.5L21 6"></path><path d="M15.5 6H21v5.5"></path></svg>
+    </div>
+    <div onClick="{{ r2.on }}" title="資金" style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;cursor:pointer;background:{{ r2.bg }};color:{{ r2.fg }};box-shadow:{{ r2.sh }}" style-hover="background:{{ r2.hv }}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><rect x="2.5" y="5.5" width="19" height="13" rx="3"></rect><path d="M2.5 10h19"></path><circle cx="17" cy="14.5" r="1.2"></circle></svg>
+    </div>
+    <div onClick="{{ r3.on }}" title="收支" style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;cursor:pointer;background:{{ r3.bg }};color:{{ r3.fg }};box-shadow:{{ r3.sh }}" style-hover="background:{{ r3.hv }}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><circle cx="12" cy="12" r="8.5"></circle><path d="M8.5 9.5c0-1.4 1.4-2.4 3.5-2.4s3.5.9 3.5 2.3c0 3.6-7 1.5-7 5.1 0 1.4 1.4 2.4 3.5 2.4s3.5-1 3.5-2.4"></path><path d="M12 5.5v13"></path></svg>
+    </div>
+
+    <div style="width:34px;height:1px;background:rgba(60,60,67,.12);margin:6px 0"></div>
+
+    <div onClick="{{ openRecord }}" title="記一筆" style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;cursor:pointer;background:rgba(255,255,255,.72);border:1px solid rgba(60,60,67,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="2.2" stroke-linecap="round" style="width:18px;height:18px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+    </div>
+
+    <div style="margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:9px">
+      <span title="永豐行情正常" style="width:7px;height:7px;border-radius:999px;background:#0f9d58;box-shadow:0 0 0 3px rgba(15,157,88,.16)"></span>
+      <div title="立即更新" style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#8e8e93;cursor:pointer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path></svg>
+      </div>
+      <div onClick="{{ openSettings }}" title="設定" style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:#8e8e93;cursor:pointer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:19px;height:19px"><circle cx="12" cy="12" r="3"></circle><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path></svg>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;padding:16px 14px 14px;background:rgba(255,255,255,.44);backdrop-filter:saturate(160%) blur(20px);border-right:1px solid rgba(60,60,67,.09);overflow:hidden">
+    <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:3px">
+      <span style="font-size:15px;font-weight:660;letter-spacing:-.015em">{{ groupLabel }}</span>
+      <span style="font-size:11px;color:#8e8e93">{{ groupMeta }}</span>
+    </div>
+    <div style="font-size:22px;font-weight:650;letter-spacing:-.03em;font-family:var(--mono);font-variant-numeric:tabular-nums;margin-bottom:14px">{{ groupTotal }}</div>
+
+    <div style="display:flex;flex-direction:column;gap:2px">
+      <sc-for list="{{ subs }}" as="s" hint-placeholder-count="4">
+        <div onClick="{{ s.on }}" style="display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:9px;cursor:pointer;font-size:12.5px;font-weight:{{ s.fw }};color:{{ s.fg }};background:{{ s.bg }};box-shadow:{{ s.sh }}" style-hover="background:{{ s.hv }}">
+          <span style="width:3px;height:14px;border-radius:2px;flex:none;background:{{ s.bar }}"></span>
+          <span>{{ s.label }}</span>
+          <span style="margin-left:auto;font-size:11px;color:#b8b8bd;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ s.count }}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="height:1px;background:rgba(60,60,67,.1);margin:14px 2px"></div>
+    <div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:#8e8e93;padding:0 2px 9px">{{ asideTitle }}</div>
+    <div style="display:flex;flex-direction:column;gap:7px;overflow:hidden">
+      <sc-for list="{{ asideItems }}" as="it" hint-placeholder-count="4">
+        <div onClick="{{ it.on }}" style="display:flex;flex-direction:column;gap:3px;padding:9px 11px;border-radius:12px;background:{{ it.bg }};box-shadow:{{ it.sh }};cursor:{{ it.cur }}">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+            <span style="font-size:12px;font-weight:600;color:#48484a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ it.name }}</span>
+            <span style="font-size:13px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;flex:none;color:{{ it.c }}">{{ it.amt }}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px">
+            <div style="flex:1;height:3px;border-radius:999px;background:rgba(60,60,67,.08)">
+              <div style="height:100%;border-radius:999px;background:{{ it.barC }};width:{{ it.w }}"></div>
+            </div>
+            <span style="font-size:10px;color:#8e8e93;flex:none">{{ it.sub }}</span>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="margin-top:auto;padding-top:14px;border-top:1px solid rgba(60,60,67,.1);display:flex;align-items:center;justify-content:space-between">
+      <span style="font-size:11px;color:#8e8e93">永豐行情</span>
+      <span style="font-size:11px;color:#b8b8bd;font-family:var(--mono);font-variant-numeric:tabular-nums">12 秒前</span>
+    </div>
+  </div>
+
+  <main style="min-width:0;padding:22px 24px 20px;display:flex;flex-direction:column;gap:16px;overflow:hidden">
+
+    <sc-if value="{{ isOverview }}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex;flex-direction:column;gap:16px;min-height:0;flex:1">
+        <div style="display:grid;grid-template-columns:minmax(0,8fr) minmax(0,4fr);gap:24px;align-items:start">
+          <div style="display:flex;flex-direction:column;gap:13px;min-width:0">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#8e8e93">淨資產 · TWD</div>
+            <div style="display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap">
+              <div style="font-size:62px;line-height:.92;font-weight:600;letter-spacing:-.045em;font-family:var(--mono);font-variant-numeric:tabular-nums">1,856,643</div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:5px">
+                <span style="font-size:17px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+5,580</span>
+                <span style="font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums">今日 +0.40%</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:5px">
+                <span style="font-size:17px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">{{ rangeDelta }}</span>
+                <span style="font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums">{{ rangeLabel }} {{ rangePct }}</span>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:2px">
+              <div style="display:flex;height:17px;border-radius:4px;overflow:hidden;box-shadow:inset 0 1px 3px rgba(35,45,90,.12)">
+                <div style="width:73.6%;background:var(--ac,#5e81f4);display:flex;align-items:center;padding-left:9px"><span style="font-size:10.5px;font-weight:650;color:#fff;letter-spacing:.04em">台股 73.6%</span></div>
+                <div style="width:26.4%;background:var(--ac2,#8b60db);display:flex;align-items:center;padding-left:9px"><span style="font-size:10.5px;font-weight:650;color:#fff;letter-spacing:.04em">現金 26.4%</span></div>
+              </div>
+              <div style="display:flex;align-items:center;gap:20px;font-family:var(--mono);font-variant-numeric:tabular-nums">
+                <span style="font-size:12px;color:#48484a">1,395,600</span>
+                <span style="font-size:12px;color:#48484a">500,000</span>
+                <span style="margin-left:auto;font-size:12px;color:#8e8e93">負債 −38,957</span>
+                <span style="font-size:12px;color:#8e8e93">總資產 1,895,600</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);overflow:hidden;min-width:0">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-bottom:1px solid rgba(60,60,67,.08)">
+              <span style="font-size:11.5px;color:#8e8e93">未實現損益</span>
+              <span style="font-size:15px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+23,200</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-bottom:1px solid rgba(60,60,67,.08)">
+              <span style="font-size:11.5px;color:#8e8e93">含息報酬</span>
+              <span style="font-size:15px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+28,200</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-bottom:1px solid rgba(60,60,67,.08)">
+              <span style="font-size:11.5px;color:#8e8e93">投入成本</span>
+              <span style="font-size:15px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">1,372,400</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-bottom:1px solid rgba(60,60,67,.08)">
+              <span style="font-size:11.5px;color:#8e8e93">本月淨流入</span>
+              <span style="font-size:15px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">+20,220</span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px">
+              <span style="font-size:11.5px;color:#8e8e93">目標偏離</span>
+              <span style="font-size:15px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--warn,#a15c00)">+3.6pp</span>
+            </div>
+          </div>
+        </div>
+
+        <sc-if value="{{ ovAll }}" hint-placeholder-val="{{ true }}">
+        <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);padding:14px 16px 10px;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">淨值走勢</span>
+            <div style="display:flex;gap:14px">
+              <sc-for list="{{ rangeBtns }}" as="rb" hint-placeholder-count="4">
+                <span onClick="{{ rb.on }}" style="font-size:11px;font-weight:{{ rb.fw }};color:{{ rb.fg }};border-bottom:{{ rb.bd }};padding-bottom:1px;cursor:pointer">{{ rb.label }}</span>
+              </sc-for>
+            </div>
+          </div>
+          <svg viewBox="0 0 760 116" preserveAspectRatio="none" style="width:100%;height:116px;display:block;overflow:visible">
+            <defs>
+              <linearGradient id="wkfill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="var(--ac,#5e81f4)" stop-opacity=".26"></stop>
+                <stop offset="1" stop-color="var(--ac,#5e81f4)" stop-opacity="0"></stop>
+              </linearGradient>
+            </defs>
+            <line x1="0" y1="10" x2="760" y2="10" stroke="rgba(60,60,67,.07)"></line>
+            <line x1="0" y1="58" x2="760" y2="58" stroke="rgba(60,60,67,.07)"></line>
+            <line x1="0" y1="106" x2="760" y2="106" stroke="rgba(60,60,67,.1)"></line>
+            <path d="{{ netAreaC }}" fill="url(#wkfill)"></path>
+            <path d="{{ netPathC }}" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+            <path d="{{ costPathC }}" fill="none" stroke="#b8b8bd" stroke-width="1.6" stroke-dasharray="5 4"></path>
+          </svg>
+          <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#b8b8bd;font-family:var(--mono)">
+            <sc-for list="{{ xLabels }}" as="x" hint-placeholder-count="5">
+              <span>{{ x }}</span>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px 10px">
+            <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">持股 · 7 檔</span>
+            <span onClick="{{ r1.on }}" style="font-size:11px;color:var(--ac,#5e81f4);font-weight:600;cursor:pointer">看明細 →</span>
+          </div>
+          <div style="display:grid;grid-template-columns:104px 56px 68px minmax(0,1fr) 96px 104px 78px;gap:12px;padding:0 16px 7px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.08em;color:#8e8e93">
+            <span>股票</span><span style="text-align:right">股數</span><span style="text-align:right">現價</span><span>7 日 · 佔比</span><span style="text-align:right">市值</span><span style="text-align:right">未實現</span><span style="text-align:right">今日</span>
+          </div>
+          <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+            <sc-for list="{{ holdings }}" as="h" hint-placeholder-count="7">
+              <div style="display:grid;grid-template-columns:104px 56px 68px minmax(0,1fr) 96px 104px 78px;gap:12px;align-items:center;padding:var(--rpy,7px) 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums" style-hover="background:rgba(255,255,255,.62)">
+                <div style="display:flex;align-items:baseline;gap:6px;min-width:0">
+                  <span style="font-size:12.5px;font-weight:650;letter-spacing:-.01em">{{ h.code }}</span>
+                  <span style="font-size:11px;color:#8e8e93;font-family:var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</span>
+                </div>
+                <div style="font-size:12px;text-align:right;color:#48484a">{{ h.qty }}</div>
+                <div style="font-size:12px;text-align:right;font-weight:600">{{ h.price }}</div>
+                <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                  <svg viewBox="0 0 72 20" preserveAspectRatio="none" style="width:72px;height:20px;flex:none;overflow:visible">
+                    <path d="{{ h.sparkL }}" fill="none" stroke="{{ h.c }}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                  </svg>
+                  <div style="flex:1;min-width:0;height:14px;border-radius:3px;background:rgba(60,60,67,.05);position:relative;overflow:hidden">
+                    <div style="position:absolute;inset:0 auto 0 0;border-radius:3px;background:color-mix(in srgb,var(--ac,#5e81f4) 30%,transparent);width:{{ h.heatPct }}"></div>
+                    <span style="position:absolute;right:5px;top:0;bottom:0;display:flex;align-items:center;font-size:10px;color:#48484a">{{ h.wStr }}</span>
+                  </div>
+                </div>
+                <div style="font-size:12.5px;font-weight:650;text-align:right">{{ h.mvStr }}</div>
+                <div style="font-size:12.5px;font-weight:650;text-align:right;color:{{ h.c }}">{{ h.plStr }} <span style="font-size:10.5px;opacity:.8">{{ h.plPctStr }}</span></div>
+                <div style="font-size:12px;font-weight:600;text-align:right;color:{{ h.cd }}">{{ h.dayStr }}</div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:grid;grid-template-columns:104px 56px 68px minmax(0,1fr) 96px 104px 78px;gap:12px;align-items:center;padding:9px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);font-family:var(--mono);font-variant-numeric:tabular-nums">
+            <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">TOTAL</span>
+            <span></span><span></span>
+            <span style="font-size:11px;color:#8e8e93">成本 1,372,400</span>
+            <span style="font-size:12.5px;font-weight:700;text-align:right">1,395,600</span>
+            <span style="font-size:12.5px;font-weight:700;text-align:right;color:var(--up,#d7263d)">+23,200</span>
+            <span style="font-size:12px;font-weight:700;text-align:right;color:var(--up,#d7263d)">+5,580</span>
+          </div>
+        </div>
+        </sc-if>
+
+        <sc-if value="{{ ovTrend }}" hint-placeholder-val="{{ false }}">
+          <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);padding:16px 18px 12px;display:flex;flex-direction:column;gap:10px">
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <div style="display:flex;align-items:baseline;gap:10px">
+                <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">淨值走勢</span>
+                <span style="font-size:13px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">{{ rangeDelta }} {{ rangePct }}</span>
+              </div>
+              <div style="display:flex;gap:14px">
+                <sc-for list="{{ rangeBtns }}" as="rb" hint-placeholder-count="4">
+                  <span onClick="{{ rb.on }}" style="font-size:11px;font-weight:{{ rb.fw }};color:{{ rb.fg }};border-bottom:{{ rb.bd }};padding-bottom:1px;cursor:pointer">{{ rb.label }}</span>
+                </sc-for>
+              </div>
+            </div>
+            <div style="flex:1;min-height:0">
+              <svg viewBox="0 0 760 300" preserveAspectRatio="none" style="width:100%;height:100%;display:block;overflow:visible">
+                <defs>
+                  <linearGradient id="ovbigfill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="var(--ac,#5e81f4)" stop-opacity=".26"></stop>
+                    <stop offset="1" stop-color="var(--ac,#5e81f4)" stop-opacity="0"></stop>
+                  </linearGradient>
+                </defs>
+                <line x1="0" y1="20" x2="760" y2="20" stroke="rgba(60,60,67,.07)"></line>
+                <line x1="0" y1="110" x2="760" y2="110" stroke="rgba(60,60,67,.07)"></line>
+                <line x1="0" y1="200" x2="760" y2="200" stroke="rgba(60,60,67,.07)"></line>
+                <line x1="0" y1="285" x2="760" y2="285" stroke="rgba(60,60,67,.1)"></line>
+                <path d="{{ netAreaBig }}" fill="url(#ovbigfill)"></path>
+                <path d="{{ netPathBig }}" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                <path d="{{ costPathBig }}" fill="none" stroke="#b8b8bd" stroke-width="1.8" stroke-dasharray="6 5"></path>
+              </svg>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:#b8b8bd;font-family:var(--mono)">
+              <sc-for list="{{ xLabels }}" as="x" hint-placeholder-count="5">
+                <span>{{ x }}</span>
+              </sc-for>
+            </div>
+            <div style="display:flex;align-items:center;gap:16px;padding-top:9px;border-top:1px solid rgba(60,60,67,.1)">
+              <span style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#8e8e93"><span style="width:13px;height:2px;border-radius:2px;background:var(--ac,#5e81f4)"></span>淨資產</span>
+              <span style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#8e8e93"><span style="width:13px;height:0;border-top:2px dashed #b8b8bd"></span>投入成本</span>
+              <span style="margin-left:auto;font-size:11.5px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">成本 1,372,400 · 淨值 1,856,643</span>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ ovHoldings }}" hint-placeholder-val="{{ false }}">
+          <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px">
+              <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">持股 · 7 檔</span>
+              <span onClick="{{ r1.on }}" style="font-size:11px;color:var(--ac,#5e81f4);font-weight:600;cursor:pointer">到投資分頁 →</span>
+            </div>
+            <div style="display:grid;grid-template-columns:112px 60px 74px 74px minmax(0,1fr) 100px 108px 84px;gap:11px;padding:0 16px 8px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.07em;color:#8e8e93">
+              <span>股票</span><span style="text-align:right">股數</span><span style="text-align:right">均價</span><span style="text-align:right">現價</span><span>7 日 · 佔比</span><span style="text-align:right">市值</span><span style="text-align:right">未實現</span><span style="text-align:right">今日</span>
+            </div>
+            <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+              <sc-for list="{{ holdings }}" as="h" hint-placeholder-count="7">
+                <div style="display:grid;grid-template-columns:112px 60px 74px 74px minmax(0,1fr) 100px 108px 84px;gap:11px;align-items:center;padding:var(--rpy,7px) 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums" style-hover="background:rgba(255,255,255,.62)">
+                  <div style="display:flex;align-items:baseline;gap:6px;min-width:0">
+                    <span style="font-size:12.5px;font-weight:650">{{ h.code }}</span>
+                    <span style="font-size:11px;color:#8e8e93;font-family:var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</span>
+                  </div>
+                  <div style="font-size:12px;text-align:right;color:#48484a">{{ h.qty }}</div>
+                  <div style="font-size:12px;text-align:right;color:#8e8e93">{{ h.avgStr }}</div>
+                  <div style="font-size:12px;text-align:right;font-weight:600">{{ h.price }}</div>
+                  <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                    <svg viewBox="0 0 72 20" preserveAspectRatio="none" style="width:72px;height:20px;flex:none;overflow:visible">
+                      <path d="{{ h.sparkL }}" fill="none" stroke="{{ h.c }}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                    </svg>
+                    <div style="flex:1;min-width:0;height:14px;border-radius:3px;background:rgba(60,60,67,.05);position:relative;overflow:hidden">
+                      <div style="position:absolute;inset:0 auto 0 0;border-radius:3px;background:color-mix(in srgb,var(--ac,#5e81f4) 30%,transparent);width:{{ h.heatPct }}"></div>
+                      <span style="position:absolute;right:5px;top:0;bottom:0;display:flex;align-items:center;font-size:10px;color:#48484a">{{ h.wStr }}</span>
+                    </div>
+                  </div>
+                  <div style="font-size:12.5px;font-weight:650;text-align:right">{{ h.mvStr }}</div>
+                  <div style="font-size:12.5px;font-weight:650;text-align:right;color:{{ h.c }}">{{ h.plStr }} <span style="font-size:10.5px;opacity:.8">{{ h.plPctStr }}</span></div>
+                  <div style="font-size:12px;font-weight:600;text-align:right;color:{{ h.cd }}">{{ h.dayStr }}</div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ ovTarget }}" hint-placeholder-val="{{ false }}">
+          <div style="flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px">
+            <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);padding:16px 18px;display:flex;flex-direction:column;gap:18px">
+              <div style="display:flex;align-items:center;justify-content:space-between">
+                <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">目標偏離</span>
+                <span style="padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--warn,#a15c00) 12%,transparent);color:var(--warn,#a15c00);font-size:11px;font-weight:650">需調整</span>
+              </div>
+              <sc-for list="{{ targets }}" as="t" hint-placeholder-count="2">
+                <div style="display:flex;flex-direction:column;gap:8px">
+                  <div style="display:flex;align-items:baseline;justify-content:space-between">
+                    <span style="font-size:14px;font-weight:650">{{ t.name }}</span>
+                    <span style="font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13px;color:#48484a">{{ t.nowPct }} <span style="color:#b8b8bd">→ {{ t.targetPct }}</span></span>
+                  </div>
+                  <div style="position:relative;height:13px;border-radius:4px;background:rgba(60,60,67,.07);box-shadow:inset 0 1px 2px rgba(35,45,90,.08)">
+                    <div style="height:100%;border-radius:4px;background:{{ t.color }};width:{{ t.nowPct }}"></div>
+                    <div style="position:absolute;top:-4px;bottom:-4px;left:{{ t.targetPct }};width:2px;border-radius:2px;background:#1c1c1e"></div>
+                  </div>
+                  <div style="display:flex;align-items:baseline;justify-content:space-between;font-family:var(--mono);font-variant-numeric:tabular-nums">
+                    <span style="font-size:12px;color:#8e8e93">現值 {{ t.now }} · 目標 {{ t.target }}</span>
+                    <span style="font-size:12px;font-weight:650;color:{{ t.gapC }}">{{ t.gapLabel }}</span>
+                  </div>
+                </div>
+              </sc-for>
+              <div style="margin-top:auto;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--warn,#a15c00) 8%,transparent);font-size:12.5px;line-height:1.6;color:#48484a;text-wrap:pretty">台股超配 <b style="font-weight:650">3.6pp</b>。賣出約 <b style="font-weight:650;font-family:var(--mono)">68,680</b> 台股轉入現金即可回到 70 / 30。</div>
+            </div>
+            <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+              <div style="padding:14px 16px 10px">
+                <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">再平衡建議</span>
+              </div>
+              <div style="display:grid;grid-template-columns:100px 1fr 76px 88px;gap:10px;padding:0 16px 7px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.07em;color:#8e8e93">
+                <span>標的</span><span>動作</span><span style="text-align:right">股數</span><span style="text-align:right">金額</span>
+              </div>
+              <sc-for list="{{ rebalance }}" as="rb" hint-placeholder-count="3">
+                <div style="display:grid;grid-template-columns:100px 1fr 76px 88px;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums">
+                  <div style="display:flex;align-items:baseline;gap:5px;min-width:0">
+                    <span style="font-size:12px;font-weight:650">{{ rb.code }}</span>
+                    <span style="font-size:10.5px;color:#8e8e93;font-family:var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ rb.name }}</span>
+                  </div>
+                  <span style="justify-self:start;padding:2px 8px;border-radius:5px;font-size:10.5px;font-weight:700;font-family:var(--sans);background:{{ rb.bg }};color:{{ rb.fg }}">{{ rb.action }}</span>
+                  <span style="font-size:12px;text-align:right;color:#48484a">{{ rb.qty }}</span>
+                  <span style="font-size:12px;font-weight:650;text-align:right">{{ rb.amt }}</span>
+                </div>
+              </sc-for>
+              <div style="margin-top:auto;padding:12px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);display:flex;align-items:center;justify-content:space-between;font-family:var(--mono);font-variant-numeric:tabular-nums">
+                <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">合計賣出</span>
+                <span style="font-size:13px;font-weight:700">68,680</span>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ ovFlow }}" hint-placeholder-val="{{ false }}">
+          <div style="flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px">
+            <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);padding:16px 18px;display:flex;flex-direction:column;gap:13px">
+              <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">本月現金流</span>
+              <div style="display:flex;flex-direction:column;gap:11px">
+                <div style="display:flex;align-items:center;gap:11px">
+                  <span style="font-size:12.5px;color:#48484a;width:36px;flex:none">收入</span>
+                  <div style="flex:1;height:10px;border-radius:999px;background:rgba(60,60,67,.07)"><div style="height:100%;border-radius:999px;background:var(--ac2,#8b60db);width:100%"></div></div>
+                  <span style="font-size:13px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;width:62px;text-align:right;flex:none">68,000</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px">
+                  <span style="font-size:12.5px;color:#48484a;width:36px;flex:none">支出</span>
+                  <div style="flex:1;height:10px;border-radius:999px;background:rgba(60,60,67,.07)"><div style="height:100%;border-radius:999px;background:#b8b8bd;width:60.7%"></div></div>
+                  <span style="font-size:13px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;width:62px;text-align:right;flex:none">41,280</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:11px">
+                  <span style="font-size:12.5px;color:#48484a;width:36px;flex:none">還款</span>
+                  <div style="flex:1;height:10px;border-radius:999px;background:rgba(60,60,67,.07)"><div style="height:100%;border-radius:999px;background:#d2d2d7;width:9.6%"></div></div>
+                  <span style="font-size:13px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;width:62px;text-align:right;flex:none">6,500</span>
+                </div>
+              </div>
+              <div style="margin-top:auto;padding-top:13px;border-top:1px solid rgba(60,60,67,.1);display:flex;align-items:baseline;justify-content:space-between">
+                <span style="font-size:12.5px;color:#8e8e93">淨流入</span>
+                <span style="font-size:26px;font-weight:670;letter-spacing:-.025em;font-family:var(--mono);font-variant-numeric:tabular-nums">+20,220</span>
+              </div>
+            </div>
+            <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);padding:16px 18px;display:flex;flex-direction:column;gap:13px;overflow:hidden">
+              <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">分類佔比 · 9 月</span>
+              <sc-for list="{{ categories }}" as="c" hint-placeholder-count="6">
+                <div style="display:flex;flex-direction:column;gap:5px">
+                  <div style="display:flex;align-items:baseline;justify-content:space-between">
+                    <span style="font-size:12.5px;color:#48484a">{{ c.name }}</span>
+                    <span style="font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12.5px;font-weight:650">{{ c.amt }} <span style="font-size:11px;font-weight:500;color:#8e8e93">{{ c.pct }}</span></span>
+                  </div>
+                  <div style="height:8px;border-radius:999px;background:rgba(60,60,67,.07)">
+                    <div style="height:100%;border-radius:999px;background:{{ c.color }};width:{{ c.pct }}"></div>
+                  </div>
+                </div>
+              </sc-for>
+              <div style="margin-top:auto;padding-top:11px;border-top:1px solid rgba(60,60,67,.1);display:flex;align-items:baseline;justify-content:space-between">
+                <span style="font-size:12px;color:#8e8e93">相較 8 月</span>
+                <span style="font-size:13px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--down,#0f9d58)">−3,140</span>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isHoldings }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:16px;min-height:0;flex:1">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#8e8e93">投資 › 持股 · 市值</div>
+            <div style="display:flex;align-items:flex-end;gap:18px">
+              <div style="font-size:54px;line-height:.92;font-weight:600;letter-spacing:-.045em;font-family:var(--mono);font-variant-numeric:tabular-nums">1,395,600</div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+23,200</span>
+                <span style="font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums">未實現 +1.69%</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+5,580</span>
+                <span style="font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums">今日 +0.40%</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <div style="display:flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;background:rgba(255,255,255,.75);border:1px solid rgba(60,60,67,.1);font-size:12.5px;font-weight:550;color:#48484a;cursor:pointer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path></svg>
+              <span>同步庫存</span>
+            </div>
+            <div onClick="{{ openRecord }}" style="display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" style="width:14px;height:14px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+              <span>新增交易</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+          <div style="display:grid;grid-template-columns:112px 60px 74px 74px minmax(0,1fr) 100px 108px 84px 76px;gap:11px;padding:13px 16px 8px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.07em;color:#8e8e93">
+            <sc-for list="{{ holdCols }}" as="c" hint-placeholder-count="9">
+              <span onClick="{{ c.on }}" style="text-align:{{ c.al }};color:{{ c.fg }};cursor:{{ c.cur }};white-space:nowrap" style-hover="color:#1c1c1e">{{ c.label }}</span>
+            </sc-for>
+          </div>
+          <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+            <sc-for list="{{ holdings }}" as="h" hint-placeholder-count="7">
+              <div style="display:grid;grid-template-columns:112px 60px 74px 74px minmax(0,1fr) 100px 108px 84px 76px;gap:11px;align-items:center;padding:var(--rpy,7px) 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums" style-hover="background:rgba(255,255,255,.62)">
+                <div style="display:flex;align-items:baseline;gap:6px;min-width:0">
+                  <span style="font-size:12.5px;font-weight:650">{{ h.code }}</span>
+                  <span style="font-size:11px;color:#8e8e93;font-family:var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</span>
+                </div>
+                <div style="font-size:12px;text-align:right;color:#48484a">{{ h.qty }}</div>
+                <div style="font-size:12px;text-align:right;color:#8e8e93">{{ h.avgStr }}</div>
+                <div style="font-size:12px;text-align:right;font-weight:600">{{ h.price }}</div>
+                <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                  <svg viewBox="0 0 72 20" preserveAspectRatio="none" style="width:72px;height:20px;flex:none;overflow:visible">
+                    <path d="{{ h.sparkL }}" fill="none" stroke="{{ h.c }}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                  </svg>
+                  <div style="flex:1;min-width:0;height:14px;border-radius:3px;background:rgba(60,60,67,.05);position:relative;overflow:hidden">
+                    <div style="position:absolute;inset:0 auto 0 0;border-radius:3px;background:color-mix(in srgb,var(--ac,#5e81f4) 30%,transparent);width:{{ h.heatPct }}"></div>
+                    <span style="position:absolute;right:5px;top:0;bottom:0;display:flex;align-items:center;font-size:10px;color:#48484a">{{ h.wStr }}</span>
+                  </div>
+                </div>
+                <div style="font-size:12.5px;font-weight:650;text-align:right">{{ h.mvStr }}</div>
+                <div style="font-size:12.5px;font-weight:650;text-align:right;color:{{ h.c }}">{{ h.plStr }} <span style="font-size:10.5px;opacity:.8">{{ h.plPctStr }}</span></div>
+                <div style="font-size:12px;font-weight:600;text-align:right;color:{{ h.cd }}">{{ h.dayStr }}</div>
+                <div style="font-size:12px;text-align:right;color:#8e8e93">{{ h.divStr }}</div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:grid;grid-template-columns:112px 60px 74px 74px minmax(0,1fr) 100px 108px 84px 76px;gap:11px;align-items:center;padding:9px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);font-family:var(--mono);font-variant-numeric:tabular-nums">
+            <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">TOTAL 7</span>
+            <span></span><span></span><span></span>
+            <span style="font-size:11px;color:#8e8e93">投入成本 1,372,400</span>
+            <span style="font-size:12.5px;font-weight:700;text-align:right">1,395,600</span>
+            <span style="font-size:12.5px;font-weight:700;text-align:right;color:var(--up,#d7263d)">+23,200</span>
+            <span style="font-size:12px;font-weight:700;text-align:right;color:var(--up,#d7263d)">+5,580</span>
+            <span style="font-size:12px;font-weight:700;text-align:right;color:#48484a">5,000</span>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isTrades }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:16px;min-height:0;flex:1">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#8e8e93">投資 › 交易紀錄 · 今年</div>
+            <div style="display:flex;align-items:flex-end;gap:18px">
+              <div style="font-size:54px;line-height:.92;font-weight:600;letter-spacing:-.045em;font-family:var(--mono);font-variant-numeric:tabular-nums">24</div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">1,154</span>
+                <span style="font-size:11.5px;color:#8e8e93">手續費合計</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">+8,420</span>
+                <span style="font-size:11.5px;color:#8e8e93">已實現損益</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06)">
+            <span onClick="{{ tfAll.on }}" style="padding:5px 13px;border-radius:999px;background:{{ tfAll.bg }};color:{{ tfAll.fg }};font-size:12px;font-weight:{{ tfAll.fw }};box-shadow:{{ tfAll.sh }};cursor:pointer">全部</span>
+            <span onClick="{{ tfBuy.on }}" style="padding:5px 13px;border-radius:999px;background:{{ tfBuy.bg }};color:{{ tfBuy.fg }};font-size:12px;font-weight:{{ tfBuy.fw }};box-shadow:{{ tfBuy.sh }};cursor:pointer">買進</span>
+            <span onClick="{{ tfSell.on }}" style="padding:5px 13px;border-radius:999px;background:{{ tfSell.bg }};color:{{ tfSell.fg }};font-size:12px;font-weight:{{ tfSell.fw }};box-shadow:{{ tfSell.sh }};cursor:pointer">賣出</span>
+          </div>
+        </div>
+
+        <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+          <div style="display:grid;grid-template-columns:70px 50px 118px 62px 78px 106px 74px minmax(0,1fr);gap:12px;padding:13px 16px 8px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.07em;color:#8e8e93">
+            <span>日期</span><span>別</span><span>股票</span><span style="text-align:right">股數</span><span style="text-align:right">成交價</span><span style="text-align:right">金額</span><span style="text-align:right">費用</span><span>券商</span>
+          </div>
+          <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+            <sc-for list="{{ trades }}" as="t" hint-placeholder-count="7">
+              <div style="display:grid;grid-template-columns:70px 50px 118px 62px 78px 106px 74px minmax(0,1fr);gap:12px;align-items:center;padding:var(--rpy,7px) 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums" style-hover="background:rgba(255,255,255,.62)">
+                <span style="font-size:11.5px;color:#8e8e93">{{ t.d }}</span>
+                <span style="justify-self:start;padding:2px 8px;border-radius:5px;font-size:10.5px;font-weight:700;font-family:var(--sans);background:{{ t.sideBg }};color:{{ t.sideFg }}">{{ t.side }}</span>
+                <div style="display:flex;align-items:baseline;gap:6px;min-width:0">
+                  <span style="font-size:12.5px;font-weight:650">{{ t.code }}</span>
+                  <span style="font-size:11px;color:#8e8e93;font-family:var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ t.name }}</span>
+                </div>
+                <span style="font-size:12px;text-align:right;color:#48484a">{{ t.qty }}</span>
+                <span style="font-size:12px;text-align:right;font-weight:600">{{ t.price }}</span>
+                <span style="font-size:12.5px;font-weight:650;text-align:right;color:{{ t.amtC }}">{{ t.amt }}</span>
+                <span style="font-size:11.5px;text-align:right;color:#8e8e93">{{ t.fee }}</span>
+                <span style="font-size:11.5px;color:#8e8e93;font-family:var(--sans)">{{ t.broker }}</span>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);font-family:var(--mono);font-variant-numeric:tabular-nums">
+            <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">顯示 {{ tradeCount }} / 24 筆</span>
+            <span style="font-size:12px;color:#48484a">淨投入 <b style="font-weight:700">612,400</b> · 費用 <b style="font-weight:700">1,154</b></span>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isTargets }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:16px;min-height:0;flex:1">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#8e8e93">投資 › 目標配置 · 偏離</div>
+            <div style="display:flex;align-items:flex-end;gap:18px">
+              <div style="font-size:54px;line-height:.92;font-weight:600;letter-spacing:-.045em;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--warn,#a15c00)">+3.6<span style="font-size:26px">pp</span></div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">70 / 30</span>
+                <span style="font-size:11.5px;color:#8e8e93">台股 / 現金 目標</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">調整目標</div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px;flex:1;min-height:0">
+          <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);padding:16px 18px;display:flex;flex-direction:column;gap:18px">
+            <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">類別配置</span>
+            <sc-for list="{{ targets }}" as="t" hint-placeholder-count="2">
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <div style="display:flex;align-items:baseline;justify-content:space-between">
+                  <span style="font-size:14px;font-weight:650">{{ t.name }}</span>
+                  <span style="font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13px;color:#48484a">{{ t.nowPct }} <span style="color:#b8b8bd">→ {{ t.targetPct }}</span></span>
+                </div>
+                <div style="position:relative;height:13px;border-radius:4px;background:rgba(60,60,67,.07);box-shadow:inset 0 1px 2px rgba(35,45,90,.08)">
+                  <div style="height:100%;border-radius:4px;background:{{ t.color }};width:{{ t.nowPct }}"></div>
+                  <div style="position:absolute;top:-4px;bottom:-4px;left:{{ t.targetPct }};width:2px;border-radius:2px;background:#1c1c1e"></div>
+                </div>
+                <div style="display:flex;align-items:baseline;justify-content:space-between;font-family:var(--mono);font-variant-numeric:tabular-nums">
+                  <span style="font-size:12px;color:#8e8e93">現值 {{ t.now }} · 目標 {{ t.target }}</span>
+                  <span style="font-size:12px;font-weight:650;color:{{ t.gapC }}">{{ t.gapLabel }}</span>
+                </div>
+              </div>
+            </sc-for>
+            <div style="margin-top:auto;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--warn,#a15c00) 8%,transparent);font-size:12.5px;line-height:1.6;color:#48484a;text-wrap:pretty">台股超配 <b style="font-weight:650">3.6pp</b>。賣出約 <b style="font-weight:650;font-family:var(--mono)">68,680</b> 台股轉入現金即可回到 70 / 30；以現價計約等於 <b style="font-weight:650">2330 × 58 股</b>。</div>
+          </div>
+
+          <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+            <div style="padding:14px 16px 10px">
+              <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">再平衡建議</span>
+            </div>
+            <div style="display:grid;grid-template-columns:100px 1fr 76px 88px;gap:10px;padding:0 16px 7px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.07em;color:#8e8e93">
+              <span>標的</span><span>動作</span><span style="text-align:right">股數</span><span style="text-align:right">金額</span>
+            </div>
+            <sc-for list="{{ rebalance }}" as="rb" hint-placeholder-count="3">
+              <div style="display:grid;grid-template-columns:100px 1fr 76px 88px;gap:10px;align-items:center;padding:9px 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums">
+                <div style="display:flex;align-items:baseline;gap:5px;min-width:0">
+                  <span style="font-size:12px;font-weight:650">{{ rb.code }}</span>
+                  <span style="font-size:10.5px;color:#8e8e93;font-family:var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ rb.name }}</span>
+                </div>
+                <span style="justify-self:start;padding:2px 8px;border-radius:5px;font-size:10.5px;font-weight:700;font-family:var(--sans);background:{{ rb.bg }};color:{{ rb.fg }}">{{ rb.action }}</span>
+                <span style="font-size:12px;text-align:right;color:#48484a">{{ rb.qty }}</span>
+                <span style="font-size:12px;font-weight:650;text-align:right">{{ rb.amt }}</span>
+              </div>
+            </sc-for>
+            <div style="margin-top:auto;padding:12px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);display:flex;align-items:center;justify-content:space-between;font-family:var(--mono);font-variant-numeric:tabular-nums">
+              <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">合計賣出</span>
+              <span style="font-size:13px;font-weight:700">68,680</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isDividends }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:16px;min-height:0;flex:1">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#8e8e93">投資 › 股息 · 今年</div>
+            <div style="display:flex;align-items:flex-end;gap:18px">
+              <div style="font-size:54px;line-height:.92;font-weight:600;letter-spacing:-.045em;font-family:var(--mono);font-variant-numeric:tabular-nums">12,500</div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">5,000</span>
+                <span style="font-size:11.5px;color:#8e8e93">已領</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--warn,#a15c00)">7,500</span>
+                <span style="font-size:11.5px;color:#8e8e93">待領 · 2 筆</span>
+              </div>
+            </div>
+          </div>
+          <div onClick="{{ openRecord }}" style="display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" style="width:14px;height:14px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+            <span>登記股利</span>
+          </div>
+        </div>
+
+        <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+          <div style="display:grid;grid-template-columns:118px 86px 82px 74px 96px minmax(0,1fr);gap:12px;padding:13px 16px 8px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.07em;color:#8e8e93">
+            <span>股票</span><span>種類</span><span style="text-align:right">每股</span><span style="text-align:right">股數</span><span style="text-align:right">金額</span><span>狀態</span>
+          </div>
+          <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+            <sc-for list="{{ dividends }}" as="d" hint-placeholder-count="4">
+              <div style="display:grid;grid-template-columns:118px 86px 82px 74px 96px minmax(0,1fr);gap:12px;align-items:center;padding:var(--rpy,9px) 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums" style-hover="background:rgba(255,255,255,.62)">
+                <div style="display:flex;align-items:baseline;gap:6px;min-width:0">
+                  <span style="font-size:12.5px;font-weight:650">{{ d.code }}</span>
+                  <span style="font-size:11px;color:#8e8e93;font-family:var(--sans)">{{ d.name }}</span>
+                </div>
+                <span style="font-size:11.5px;color:#48484a;font-family:var(--sans)">{{ d.kind }}</span>
+                <span style="font-size:12px;text-align:right;color:#48484a">{{ d.per }}</span>
+                <span style="font-size:12px;text-align:right;color:#48484a">{{ d.qty }}</span>
+                <span style="font-size:12.5px;font-weight:650;text-align:right">{{ d.amt }}</span>
+                <div style="display:flex;align-items:center;gap:9px">
+                  <span style="padding:2px 9px;border-radius:5px;font-size:10.5px;font-weight:700;font-family:var(--sans);background:{{ d.bg }};color:{{ d.fg }}">{{ d.status }}</span>
+                  <span style="font-size:11px;color:#8e8e93">{{ d.date }}</span>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);font-family:var(--mono);font-variant-numeric:tabular-nums">
+            <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">2026 合計</span>
+            <span style="font-size:13px;font-weight:700">12,500</span>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isAccounts }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:16px;min-height:0;flex:1">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#8e8e93">{{ acctName }}</div>
+            <div style="display:flex;align-items:flex-end;gap:18px">
+              <div style="font-size:54px;line-height:.92;font-weight:600;letter-spacing:-.045em;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ acctAmt }}</div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ acctChg }}</span>
+                <span style="font-size:11.5px;color:#8e8e93">本月變動</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ acctShare }}</span>
+                <span style="font-size:11.5px;color:#8e8e93">佔現金</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <div style="display:flex;align-items:center;padding:7px 13px;border-radius:999px;background:rgba(255,255,255,.75);border:1px solid rgba(60,60,67,.1);font-size:12.5px;font-weight:550;color:#48484a;cursor:pointer">調整餘額</div>
+            <div onClick="{{ openRecord }}" style="display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" style="width:14px;height:14px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+              <span>記一筆</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+          <div style="display:flex;align-items:center;gap:14px;padding:12px 16px 10px">
+            <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">近期流水</span>
+            <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06)">
+              <span onClick="{{ ffAll.on }}" style="padding:3px 10px;border-radius:999px;background:{{ ffAll.bg }};color:{{ ffAll.fg }};font-size:11px;font-weight:{{ ffAll.fw }};box-shadow:{{ ffAll.sh }};cursor:pointer">全部</span>
+              <span onClick="{{ ffOut.on }}" style="padding:3px 10px;border-radius:999px;background:{{ ffOut.bg }};color:{{ ffOut.fg }};font-size:11px;font-weight:{{ ffOut.fw }};box-shadow:{{ ffOut.sh }};cursor:pointer">支出</span>
+              <span onClick="{{ ffIn.on }}" style="padding:3px 10px;border-radius:999px;background:{{ ffIn.bg }};color:{{ ffIn.fg }};font-size:11px;font-weight:{{ ffIn.fw }};box-shadow:{{ ffIn.sh }};cursor:pointer">收入</span>
+            </div>
+            <span style="margin-left:auto;font-size:11px;color:#8e8e93;font-family:var(--mono)">9 月 · 24 筆</span>
+          </div>
+          <div style="display:grid;grid-template-columns:62px minmax(0,1fr) 92px 84px 100px minmax(0,1fr);gap:12px;padding:0 16px 7px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.07em;color:#8e8e93">
+            <span>日期</span><span>項目</span><span>分類</span><span>帳戶</span><span style="text-align:right">金額</span><span>佔本月</span>
+          </div>
+          <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+            <sc-for list="{{ expenses }}" as="e" hint-placeholder-count="10">
+              <div style="display:grid;grid-template-columns:62px minmax(0,1fr) 92px 84px 100px minmax(0,1fr);gap:12px;align-items:center;padding:var(--rpy,7px) 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums" style-hover="background:rgba(255,255,255,.62)">
+                <span style="font-size:11.5px;color:#8e8e93">{{ e.d }}</span>
+                <span style="font-size:12.5px;font-weight:550;font-family:var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ e.t }}</span>
+                <span style="font-size:11px;font-family:var(--sans);color:#48484a;justify-self:start;padding:2px 8px;border-radius:999px;background:rgba(60,60,67,.06)">{{ e.c }}</span>
+                <span style="font-size:11.5px;color:#8e8e93;font-family:var(--sans)">{{ e.acc }}</span>
+                <span style="font-size:12.5px;font-weight:650;text-align:right;color:{{ e.amtC }}">{{ e.amt }}</span>
+                <div style="height:12px;border-radius:3px;background:rgba(60,60,67,.05);position:relative;overflow:hidden">
+                  <div style="position:absolute;inset:0 auto 0 0;border-radius:3px;background:{{ e.barC }};width:{{ e.wStr }}"></div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);font-family:var(--mono);font-variant-numeric:tabular-nums">
+            <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">9 月支出合計</span>
+            <span style="font-size:13px;font-weight:700">−41,280</span>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isLiabilities }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:16px;min-height:0;flex:1">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#8e8e93">資金 › 負債 · 總餘額</div>
+            <div style="display:flex;align-items:flex-end;gap:18px">
+              <div style="font-size:54px;line-height:.92;font-weight:600;letter-spacing:-.045em;font-family:var(--mono);font-variant-numeric:tabular-nums">38,957</div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--warn,#a15c00)">28,457</span>
+                <span style="font-size:11.5px;color:#8e8e93">13 天內到期</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">2.1%</span>
+                <span style="font-size:11.5px;color:#8e8e93">佔總資產</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">登記還款</div>
+        </div>
+
+        <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+          <div style="display:grid;grid-template-columns:130px 92px 104px 96px 88px minmax(0,1fr);gap:12px;padding:13px 16px 8px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.07em;color:#8e8e93">
+            <span>負債</span><span>類型</span><span style="text-align:right">餘額</span><span style="text-align:right">每期</span><span>到期</span><span>進度</span>
+          </div>
+          <sc-for list="{{ liabRows }}" as="l" hint-placeholder-count="2">
+            <div style="display:grid;grid-template-columns:130px 92px 104px 96px 88px minmax(0,1fr);gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums">
+              <span style="font-size:13px;font-weight:600;font-family:var(--sans)">{{ l.name }}</span>
+              <span style="justify-self:start;padding:2px 9px;border-radius:5px;font-size:10.5px;font-weight:700;font-family:var(--sans);background:{{ l.bg }};color:{{ l.fg }}">{{ l.kind }}</span>
+              <span style="font-size:13px;font-weight:650;text-align:right">{{ l.balance }}</span>
+              <span style="font-size:12px;text-align:right;color:#48484a">{{ l.per }}</span>
+              <span style="font-size:11.5px;color:{{ l.dueC }};font-weight:550">{{ l.due }}</span>
+              <div style="display:flex;align-items:center;gap:10px">
+                <div style="flex:1;min-width:0;height:8px;border-radius:999px;background:rgba(60,60,67,.07)">
+                  <div style="height:100%;border-radius:999px;background:var(--ac2,#8b60db);width:{{ l.progress }}"></div>
+                </div>
+                <span style="font-size:11px;color:#8e8e93;flex:none">{{ l.note }}</span>
+              </div>
+            </div>
+          </sc-for>
+
+          <div style="padding:16px 16px 10px">
+            <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">還款紀錄</span>
+          </div>
+          <div style="display:grid;grid-template-columns:70px 130px 104px minmax(0,1fr);gap:12px;padding:0 16px 7px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.07em;color:#8e8e93">
+            <span>日期</span><span>負債</span><span style="text-align:right">金額</span><span>來源帳戶</span>
+          </div>
+          <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+            <sc-for list="{{ repayments }}" as="rp" hint-placeholder-count="5">
+              <div style="display:grid;grid-template-columns:70px 130px 104px minmax(0,1fr);gap:12px;align-items:center;padding:8px 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums">
+                <span style="font-size:11.5px;color:#8e8e93">{{ rp.d }}</span>
+                <span style="font-size:12.5px;font-family:var(--sans)">{{ rp.name }}</span>
+                <span style="font-size:12.5px;font-weight:650;text-align:right">−{{ rp.amt }}</span>
+                <span style="font-size:11.5px;color:#8e8e93;font-family:var(--sans)">{{ rp.acc }}</span>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);font-family:var(--mono);font-variant-numeric:tabular-nums">
+            <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">今年已還</span>
+            <span style="font-size:13px;font-weight:700">58,500</span>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isFlow }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:16px;min-height:0;flex:1">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#8e8e93">收支 › 流水 · 2026 年 9 月</div>
+            <div style="display:flex;align-items:flex-end;gap:18px">
+              <div style="font-size:54px;line-height:.92;font-weight:600;letter-spacing:-.045em;font-family:var(--mono);font-variant-numeric:tabular-nums">+20,220</div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">68,000</span>
+                <span style="font-size:11.5px;color:#8e8e93">收入</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">41,280</span>
+                <span style="font-size:11.5px;color:#8e8e93">支出</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">6,500</span>
+                <span style="font-size:11.5px;color:#8e8e93">還款</span>
+              </div>
+            </div>
+          </div>
+          <div onClick="{{ openRecord }}" style="display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" style="width:14px;height:14px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+            <span>記一筆</span>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;flex:1;min-height:0">
+          <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+            <div style="display:flex;align-items:center;gap:14px;padding:12px 16px 10px">
+              <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">流水</span>
+              <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06)">
+                <span onClick="{{ ffAll.on }}" style="padding:3px 10px;border-radius:999px;background:{{ ffAll.bg }};color:{{ ffAll.fg }};font-size:11px;font-weight:{{ ffAll.fw }};box-shadow:{{ ffAll.sh }};cursor:pointer">全部</span>
+                <span onClick="{{ ffOut.on }}" style="padding:3px 10px;border-radius:999px;background:{{ ffOut.bg }};color:{{ ffOut.fg }};font-size:11px;font-weight:{{ ffOut.fw }};box-shadow:{{ ffOut.sh }};cursor:pointer">支出</span>
+                <span onClick="{{ ffIn.on }}" style="padding:3px 10px;border-radius:999px;background:{{ ffIn.bg }};color:{{ ffIn.fg }};font-size:11px;font-weight:{{ ffIn.fw }};box-shadow:{{ ffIn.sh }};cursor:pointer">收入</span>
+              </div>
+              <span style="margin-left:auto;font-size:11px;color:#8e8e93;font-family:var(--mono)">9 月</span>
+            </div>
+            <div style="display:grid;grid-template-columns:62px minmax(0,1fr) 92px 84px 100px;gap:12px;padding:0 16px 8px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.07em;color:#8e8e93">
+              <span>日期</span><span>項目</span><span>分類</span><span>帳戶</span><span style="text-align:right">金額</span>
+            </div>
+            <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+              <sc-for list="{{ expenses }}" as="e" hint-placeholder-count="14">
+                <div style="display:grid;grid-template-columns:62px minmax(0,1fr) 92px 84px 100px;gap:12px;align-items:center;padding:var(--rpy,7px) 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums" style-hover="background:rgba(255,255,255,.62)">
+                  <span style="font-size:11.5px;color:#8e8e93">{{ e.d }}</span>
+                  <span style="font-size:12.5px;font-weight:550;font-family:var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ e.t }}</span>
+                  <span style="font-size:11px;font-family:var(--sans);color:#48484a;justify-self:start;padding:2px 8px;border-radius:999px;background:rgba(60,60,67,.06)">{{ e.c }}</span>
+                  <span style="font-size:11.5px;color:#8e8e93;font-family:var(--sans)">{{ e.acc }}</span>
+                  <span style="font-size:12.5px;font-weight:650;text-align:right;color:{{ e.amtC }}">{{ e.amt }}</span>
+                </div>
+              </sc-for>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);font-family:var(--mono);font-variant-numeric:tabular-nums">
+              <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">顯示 {{ flowCount }} / 24 筆</span>
+              <span style="font-size:13px;font-weight:700">−41,280</span>
+            </div>
+          </div>
+
+          <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);padding:16px 18px;display:flex;flex-direction:column;gap:14px;overflow:hidden">
+            <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">分類佔比</span>
+            <div style="display:flex;flex-direction:column;gap:11px">
+              <sc-for list="{{ categories }}" as="c" hint-placeholder-count="6">
+                <div style="display:flex;flex-direction:column;gap:5px">
+                  <div style="display:flex;align-items:baseline;justify-content:space-between">
+                    <span style="font-size:12.5px;color:#48484a">{{ c.name }}</span>
+                    <span style="font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12.5px;font-weight:650">{{ c.amt }} <span style="font-size:11px;font-weight:500;color:#8e8e93">{{ c.pct }}</span></span>
+                  </div>
+                  <div style="height:7px;border-radius:999px;background:rgba(60,60,67,.07)">
+                    <div style="height:100%;border-radius:999px;background:{{ c.color }};width:{{ c.pct }}"></div>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+            <div style="margin-top:auto;padding-top:13px;border-top:1px solid rgba(60,60,67,.1);display:flex;align-items:baseline;justify-content:space-between">
+              <span style="font-size:12px;color:#8e8e93">相較 8 月</span>
+              <span style="font-size:13px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--down,#0f9d58)">−3,140</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isRecurring }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:16px;min-height:0;flex:1">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:.14em;color:#8e8e93">收支 › 固定收支 · 每月淨額</div>
+            <div style="display:flex;align-items:flex-end;gap:18px">
+              <div style="font-size:54px;line-height:.92;font-weight:600;letter-spacing:-.045em;font-family:var(--mono);font-variant-numeric:tabular-nums">+49,610</div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">68,000</span>
+                <span style="font-size:11.5px;color:#8e8e93">固定收入</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:4px">
+                <span style="font-size:16px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">18,390</span>
+                <span style="font-size:11.5px;color:#8e8e93">固定支出</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">新增規則</div>
+        </div>
+
+        <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:16px;box-shadow:0 8px 26px rgba(35,45,90,.08),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+          <div style="display:grid;grid-template-columns:150px 82px 110px 110px 96px minmax(0,1fr);gap:12px;padding:13px 16px 8px;border-bottom:1px solid rgba(60,60,67,.12);font-size:10px;font-weight:700;letter-spacing:.07em;color:#8e8e93">
+            <span>名稱</span><span>類型</span><span style="text-align:right">金額</span><span>週期</span><span>下次</span><span>狀態</span>
+          </div>
+          <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+            <sc-for list="{{ recurring }}" as="r" hint-placeholder-count="5">
+              <div style="display:grid;grid-template-columns:150px 82px 110px 110px 96px minmax(0,1fr);gap:12px;align-items:center;padding:11px 16px;border-bottom:1px solid rgba(60,60,67,.05);font-family:var(--mono);font-variant-numeric:tabular-nums;opacity:{{ r.op }}" style-hover="background:rgba(255,255,255,.62)">
+                <span style="font-size:13px;font-weight:600;font-family:var(--sans)">{{ r.name }}</span>
+                <span style="justify-self:start;padding:2px 9px;border-radius:5px;font-size:10.5px;font-weight:700;font-family:var(--sans);background:{{ r.bg }};color:{{ r.fg }}">{{ r.kind }}</span>
+                <span style="font-size:13px;font-weight:650;text-align:right;color:{{ r.amtC }}">{{ r.amt }}</span>
+                <span style="font-size:11.5px;color:#48484a;font-family:var(--sans)">{{ r.cycle }}</span>
+                <span style="font-size:11.5px;color:#8e8e93">{{ r.next }}</span>
+                <div style="display:flex;align-items:center;gap:10px">
+                  <div style="width:34px;height:19px;border-radius:999px;background:{{ r.swBg }};position:relative;flex:none;box-shadow:inset 0 1px 2px rgba(35,45,90,.12)">
+                    <div style="position:absolute;top:2px;left:{{ r.swX }};width:15px;height:15px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(35,45,90,.2)"></div>
+                  </div>
+                  <span style="font-size:11.5px;color:#8e8e93;font-family:var(--sans)">{{ r.status }}</span>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.5);font-family:var(--mono);font-variant-numeric:tabular-nums">
+            <span style="font-size:11px;font-weight:650;color:#8e8e93;letter-spacing:.04em">啟用中 4 條 · 停用 1 條</span>
+            <span style="font-size:13px;font-weight:700">+49,610 / 月</span>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+  </main>
+
+  <sc-if value="{{ showRecord }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeModal }}" style="position:fixed;inset:0;background:rgba(28,28,30,.22);backdrop-filter:blur(8px);display:grid;place-items:center;padding:24px;box-sizing:border-box;z-index:20">
+      <div onClick="{{ stop }}" style="width:560px;max-width:100%;max-height:calc(100vh - 48px);background:rgba(255,255,255,.88);backdrop-filter:saturate(180%) blur(30px);border:1px solid rgba(255,255,255,.8);border-radius:20px;box-shadow:0 30px 80px rgba(35,45,90,.28),inset 0 1px 0 rgba(255,255,255,.9);overflow-x:hidden;overflow-y:auto">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px 0">
+          <div style="font-size:17px;font-weight:660;letter-spacing:-.015em">記一筆</div>
+          <div onClick="{{ closeModal }}" style="width:28px;height:28px;border-radius:999px;display:grid;place-items:center;color:#8e8e93;cursor:pointer;background:rgba(60,60,67,.06)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </div>
+        </div>
+        <div style="display:flex;gap:2px;padding:14px 20px 0">
+          <div onClick="{{ tabTrade }}" style="flex:1;text-align:center;padding:8px 0;border-radius:10px 10px 0 0;font-size:13px;font-weight:{{ tradeFw }};color:{{ tradeFg }};background:{{ tradeBg }};cursor:pointer;border-bottom:2px solid {{ tradeBar }}">交易</div>
+          <div onClick="{{ tabExpense }}" style="flex:1;text-align:center;padding:8px 0;border-radius:10px 10px 0 0;font-size:13px;font-weight:{{ expFw }};color:{{ expFg }};background:{{ expBg }};cursor:pointer;border-bottom:2px solid {{ expBar }}">消費</div>
+        </div>
+
+        <sc-if value="{{ isTradeTab }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:18px 20px 20px;display:flex;flex-direction:column;gap:13px">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <div style="display:flex;flex-direction:column;gap:5px">
+                <span style="font-size:11px;font-weight:650;color:#8e8e93">買賣別</span>
+                <div style="display:flex;gap:2px;padding:2px;border-radius:9px;background:rgba(60,60,67,.07)">
+                  <span style="flex:1;text-align:center;padding:6px 0;border-radius:7px;background:#fff;font-size:12.5px;font-weight:650;color:var(--up,#d7263d);box-shadow:0 1px 2px rgba(35,45,90,.1)">買進</span>
+                  <span style="flex:1;text-align:center;padding:6px 0;border-radius:7px;font-size:12.5px;color:#8e8e93">賣出</span>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:5px">
+                <span style="font-size:11px;font-weight:650;color:#8e8e93">日期</span>
+                <div style="padding:8px 11px;border-radius:9px;background:rgba(255,255,255,.9);border:1px solid rgba(60,60,67,.14);font-size:13px;font-family:var(--mono);font-variant-numeric:tabular-nums">2026-09-22</div>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px">
+              <span style="font-size:11px;font-weight:650;color:#8e8e93">股票</span>
+              <div style="display:flex;align-items:center;gap:10px;padding:8px 11px;border-radius:9px;background:rgba(255,255,255,.9);border:1px solid rgba(60,60,67,.14)">
+                <span style="font-size:13px;font-weight:650;font-family:var(--mono)">2330</span>
+                <span style="font-size:13px;color:#48484a">台積電</span>
+                <span style="margin-left:auto;font-size:12px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">現價 1,180</span>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+              <div style="display:flex;flex-direction:column;gap:5px">
+                <span style="font-size:11px;font-weight:650;color:#8e8e93">股數</span>
+                <div style="padding:8px 11px;border-radius:9px;background:rgba(255,255,255,.9);border:1px solid rgba(60,60,67,.14);font-size:13px;font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right">100</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:5px">
+                <span style="font-size:11px;font-weight:650;color:#8e8e93">成交價</span>
+                <div style="padding:8px 11px;border-radius:9px;background:rgba(255,255,255,.9);border:1px solid rgba(60,60,67,.14);font-size:13px;font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right">1,180</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:5px">
+                <span style="font-size:11px;font-weight:650;color:#8e8e93">手續費</span>
+                <div style="padding:8px 11px;border-radius:9px;background:rgba(60,60,67,.05);border:1px solid rgba(60,60,67,.1);font-size:13px;font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;color:#48484a">168</div>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px">
+              <span style="font-size:11px;font-weight:650;color:#8e8e93">券商</span>
+              <div style="display:flex;gap:7px">
+                <span style="padding:6px 13px;border-radius:999px;background:color-mix(in srgb,var(--ac,#5e81f4) 12%,transparent);color:var(--ac,#5e81f4);font-size:12.5px;font-weight:600">永豐金</span>
+                <span style="padding:6px 13px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">國泰</span>
+                <span style="padding:6px 13px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">手動</span>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;background:rgba(60,60,67,.05)">
+              <span style="font-size:12.5px;color:#48484a">預估總金額</span>
+              <span style="font-size:19px;font-weight:670;font-family:var(--mono);font-variant-numeric:tabular-nums">−118,168</span>
+            </div>
+            <div style="display:flex;gap:9px;justify-content:flex-end;padding-top:2px">
+              <div onClick="{{ closeModal }}" style="padding:9px 18px;border-radius:999px;background:rgba(255,255,255,.9);border:1px solid rgba(60,60,67,.14);font-size:13px;font-weight:550;color:#48484a;cursor:pointer">取消</div>
+              <div onClick="{{ closeModal }}" style="padding:9px 22px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:13px;font-weight:650;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">儲存</div>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ isExpenseTab }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:18px 20px 20px;display:flex;flex-direction:column;gap:13px">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <div style="display:flex;flex-direction:column;gap:5px">
+                <span style="font-size:11px;font-weight:650;color:#8e8e93">日期</span>
+                <div style="padding:8px 11px;border-radius:9px;background:rgba(255,255,255,.9);border:1px solid rgba(60,60,67,.14);font-size:13px;font-family:var(--mono);font-variant-numeric:tabular-nums">2026-09-22</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:5px">
+                <span style="font-size:11px;font-weight:650;color:#8e8e93">金額</span>
+                <div style="padding:8px 11px;border-radius:9px;background:rgba(255,255,255,.9);border:1px solid rgba(60,60,67,.14);font-size:13px;font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;font-weight:650">320</div>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px">
+              <span style="font-size:11px;font-weight:650;color:#8e8e93">項目</span>
+              <div style="padding:8px 11px;border-radius:9px;background:rgba(255,255,255,.9);border:1px solid rgba(60,60,67,.14);font-size:13px">晚餐 · 拉麵</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <span style="font-size:11px;font-weight:650;color:#8e8e93">分類</span>
+              <div style="display:flex;gap:7px;flex-wrap:wrap">
+                <span style="padding:6px 13px;border-radius:999px;background:color-mix(in srgb,var(--ac,#5e81f4) 12%,transparent);color:var(--ac,#5e81f4);font-size:12.5px;font-weight:600">餐飲</span>
+                <span style="padding:6px 13px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">交通</span>
+                <span style="padding:6px 13px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">生活</span>
+                <span style="padding:6px 13px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">居住</span>
+                <span style="padding:6px 13px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">訂閱</span>
+                <span style="padding:6px 13px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">其他</span>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <span style="font-size:11px;font-weight:650;color:#8e8e93">付款帳戶</span>
+              <div style="display:flex;gap:7px;flex-wrap:wrap">
+                <span style="padding:6px 13px;border-radius:999px;background:color-mix(in srgb,var(--ac2,#8b60db) 12%,transparent);color:var(--ac2,#8b60db);font-size:12.5px;font-weight:600">台新 0021</span>
+                <span style="padding:6px 13px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">國泰 8814</span>
+                <span style="padding:6px 13px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">信用卡</span>
+                <span style="padding:6px 13px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">現金</span>
+              </div>
+            </div>
+            <div style="display:flex;gap:9px;justify-content:flex-end;padding-top:4px">
+              <div onClick="{{ closeModal }}" style="padding:9px 18px;border-radius:999px;background:rgba(255,255,255,.9);border:1px solid rgba(60,60,67,.14);font-size:13px;font-weight:550;color:#48484a;cursor:pointer">取消</div>
+              <div onClick="{{ closeModal }}" style="padding:9px 22px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:13px;font-weight:650;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">儲存</div>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ showSettings }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeModal }}" style="position:fixed;inset:0;background:rgba(28,28,30,.22);backdrop-filter:blur(8px);display:grid;place-items:center;padding:24px;box-sizing:border-box;z-index:20">
+      <div onClick="{{ stop }}" style="width:620px;max-width:100%;max-height:calc(100vh - 48px);background:rgba(255,255,255,.88);backdrop-filter:saturate(180%) blur(30px);border:1px solid rgba(255,255,255,.8);border-radius:20px;box-shadow:0 30px 80px rgba(35,45,90,.28),inset 0 1px 0 rgba(255,255,255,.9);overflow-x:hidden;overflow-y:auto">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px 14px;border-bottom:1px solid rgba(60,60,67,.1)">
+          <div style="font-size:17px;font-weight:660;letter-spacing:-.015em">設定</div>
+          <div onClick="{{ closeModal }}" style="width:28px;height:28px;border-radius:999px;display:grid;place-items:center;color:#8e8e93;cursor:pointer;background:rgba(60,60,67,.06)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </div>
+        </div>
+        <div style="padding:18px 20px 20px;display:flex;flex-direction:column;gap:18px">
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <span style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#8e8e93">主題色系</span>
+            <div style="display:flex;gap:9px">
+              <span style="width:30px;height:30px;border-radius:999px;background:#5e81f4;box-shadow:0 0 0 2px #fff,0 0 0 4px #5e81f4;cursor:pointer"></span>
+              <span style="width:30px;height:30px;border-radius:999px;background:#8b5cf6;cursor:pointer"></span>
+              <span style="width:30px;height:30px;border-radius:999px;background:#0d9488;cursor:pointer"></span>
+              <span style="width:30px;height:30px;border-radius:999px;background:#d97706;cursor:pointer"></span>
+              <span style="width:30px;height:30px;border-radius:999px;background:#e11d48;cursor:pointer"></span>
+              <span style="width:30px;height:30px;border-radius:999px;background:#475569;cursor:pointer"></span>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <span style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#8e8e93">漲跌色</span>
+            <div style="display:flex;gap:2px;padding:2px;border-radius:10px;background:rgba(60,60,67,.07);max-width:320px">
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(35,45,90,.1)">
+                <span style="font-size:12.5px;font-weight:650">紅漲綠跌</span>
+                <span style="font-size:10.5px;color:#8e8e93">台股慣例</span>
+              </div>
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0;border-radius:8px">
+                <span style="font-size:12.5px;color:#48484a">綠漲紅跌</span>
+                <span style="font-size:10.5px;color:#8e8e93">國際慣例</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <span style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#8e8e93">行情與帳務</span>
+            <div style="display:flex;flex-direction:column;border-radius:12px;border:1px solid rgba(60,60,67,.12);overflow:hidden;background:rgba(255,255,255,.7)">
+              <div style="display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid rgba(60,60,67,.08)">
+                <span style="width:7px;height:7px;border-radius:999px;background:#0f9d58;box-shadow:0 0 0 3px rgba(15,157,88,.16);flex:none"></span>
+                <span style="font-size:13px;font-weight:550">永豐金 Shioaji</span>
+                <span style="margin-left:auto;font-size:11.5px;color:#8e8e93">已登入 · 帳務＋行情</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid rgba(60,60,67,.08)">
+                <span style="width:7px;height:7px;border-radius:999px;background:#b8b8bd;flex:none"></span>
+                <span style="font-size:13px;font-weight:550">富邦新一代</span>
+                <span style="margin-left:auto;font-size:11.5px;color:#8e8e93">行情備援 · 未啟用</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px;padding:11px 14px">
+                <span style="font-size:13px;font-weight:550;color:#48484a">更新間隔</span>
+                <span style="margin-left:auto;font-size:12.5px;font-family:var(--mono);font-variant-numeric:tabular-nums">30 秒</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <span style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#8e8e93">費率</span>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+              <div style="padding:11px 13px;border-radius:12px;background:rgba(255,255,255,.7);border:1px solid rgba(60,60,67,.12)">
+                <div style="font-size:11px;color:#8e8e93">手續費折扣</div>
+                <div style="font-size:15px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;margin-top:2px">2.8 折</div>
+              </div>
+              <div style="padding:11px 13px;border-radius:12px;background:rgba(255,255,255,.7);border:1px solid rgba(60,60,67,.12)">
+                <div style="font-size:11px;color:#8e8e93">最低手續費</div>
+                <div style="font-size:15px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;margin-top:2px">20</div>
+              </div>
+              <div style="padding:11px 13px;border-radius:12px;background:rgba(255,255,255,.7);border:1px solid rgba(60,60,67,.12)">
+                <div style="font-size:11px;color:#8e8e93">證交稅</div>
+                <div style="font-size:15px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;margin-top:2px">0.30%</div>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:9px;justify-content:flex-end">
+            <div onClick="{{ closeModal }}" style="padding:9px 18px;border-radius:999px;background:rgba(255,255,255,.9);border:1px solid rgba(60,60,67,.14);font-size:13px;font-weight:550;color:#48484a;cursor:pointer">關閉</div>
+            <div onClick="{{ closeModal }}" style="padding:9px 22px;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:13px;font-weight:650;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">儲存</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+
+<div style="max-width:1560px;margin:34px auto 0;display:flex;flex-direction:column;gap:18px">
+  <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+    <span style="font-size:15px;font-weight:660;letter-spacing:-.015em">手機版</span>
+    <span style="font-size:12.5px;color:#48484a">同四組導覽：底部 4 tab ＋ 中央記帳鈕，分頁內用 segmented 切子頁。十二個畫面都可點，記帳與持股明細是底部彈出。</span>
+  </div>
+
+  <div style="display:flex;gap:24px;flex-wrap:wrap">
+
+    <div style="display:flex;flex-direction:column;gap:11px">
+      <span style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">可互動 · 點底部 tab 與子頁切換</span>
+      <div style="width:390px;height:844px;flex:none;position:relative;display:flex;flex-direction:column;border-radius:40px;overflow:hidden;background:var(--canvas,#eceff5);border:1px solid rgba(255,255,255,.7);box-shadow:0 26px 70px rgba(35,45,90,.18),0 2px 6px rgba(35,45,90,.08)">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 26px 4px;font-size:13px;font-weight:600">
+          <span>9:41</span>
+          <span style="display:flex;align-items:center;gap:5px">
+            <svg viewBox="0 0 18 12" style="width:17px;height:11px"><rect x="0" y="7" width="3" height="5" rx="1" fill="#1c1c1e"></rect><rect x="4.7" y="5" width="3" height="7" rx="1" fill="#1c1c1e"></rect><rect x="9.4" y="2.5" width="3" height="9.5" rx="1" fill="#1c1c1e"></rect><rect x="14.1" y="0" width="3" height="12" rx="1" fill="#1c1c1e"></rect></svg>
+            <svg viewBox="0 0 26 12" style="width:24px;height:11px"><rect x="0.5" y="0.5" width="21" height="11" rx="3.2" fill="none" stroke="rgba(60,60,67,.4)"></rect><rect x="2.4" y="2.4" width="14" height="7.2" rx="1.8" fill="#1c1c1e"></rect><path d="M23.5 4.2v3.6a2.6 2.6 0 0 0 0-3.6z" fill="rgba(60,60,67,.4)"></path></svg>
+          </span>
+        </div>
+
+        <div style="padding:8px 18px 10px">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <span style="font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8e8e93">{{ mEyebrow }}</span>
+            <div onClick="{{ mOpenSettings }}" style="width:30px;height:30px;border-radius:999px;display:grid;place-items:center;background:rgba(255,255,255,.78);border:1px solid rgba(60,60,67,.1);cursor:pointer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#48484a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px"><circle cx="12" cy="12" r="3"></circle><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path></svg>
+            </div>
+          </div>
+          <div style="font-size:34px;font-weight:600;letter-spacing:-.04em;font-family:var(--mono);font-variant-numeric:tabular-nums;line-height:1.1;margin-top:2px">{{ mBig }}</div>
+          <div style="display:flex;align-items:baseline;gap:18px;margin-top:3px;font-family:var(--mono);font-variant-numeric:tabular-nums">
+            <sc-for list="{{ mKpis }}" as="k" hint-placeholder-count="2">
+              <span style="display:flex;flex-direction:column;gap:1px">
+                <span style="font-size:13.5px;font-weight:650;color:{{ k.c }}">{{ k.v }}</span>
+                <span style="font-size:10.5px;color:#8e8e93">{{ k.s }}</span>
+              </span>
+            </sc-for>
+          </div>
+          <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06);margin-top:12px">
+            <sc-for list="{{ mSubs }}" as="t" hint-placeholder-count="3">
+              <span onClick="{{ t.on }}" style="flex:1;text-align:center;padding:6px 0;border-radius:999px;background:{{ t.bg }};color:{{ t.fg }};font-size:12px;font-weight:{{ t.fw }};box-shadow:{{ t.sh }};cursor:pointer">{{ t.label }}</span>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="flex:1;min-height:0;padding:0 14px 90px;display:flex;flex-direction:column;gap:10px">
+
+          <sc-if value="{{ mIsOverview }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;flex-direction:column;gap:10px;min-height:0;flex:1">
+              <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);overflow:hidden">
+                <div style="padding:11px 14px 8px;font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">今天</div>
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 14px;border-top:1px solid rgba(60,60,67,.07)">
+                  <span style="font-size:12.5px;color:#48484a">待繳 · 信用卡 10/05</span>
+                  <span style="font-size:13.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">28,457</span>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 14px;border-top:1px solid rgba(60,60,67,.07)">
+                  <span style="font-size:12.5px;color:#48484a">待領股息 · 2 筆</span>
+                  <span style="font-size:13.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">7,500</span>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 14px;border-top:1px solid rgba(60,60,67,.07)">
+                  <span style="font-size:12.5px;color:#48484a">本月淨流入</span>
+                  <span style="font-size:13.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">+20,220</span>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 14px;border-top:1px solid rgba(60,60,67,.07)">
+                  <span style="font-size:12.5px;color:#48484a">目標偏離</span>
+                  <span style="font-size:13.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--warn,#a15c00)">+3.6pp</span>
+                </div>
+              </div>
+              <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px 7px">
+                  <span style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">持股 · 前 4 檔</span>
+                  <span onClick="{{ mTab1.on }}" style="font-size:11px;font-weight:600;color:var(--ac,#5e81f4);cursor:pointer">看全部</span>
+                </div>
+                <div style="display:grid;grid-template-columns:minmax(0,1fr) 40px 92px;gap:9px;padding:0 14px 6px;border-bottom:1px solid rgba(60,60,67,.12);font-size:9.5px;font-weight:700;letter-spacing:.06em;color:#8e8e93">
+                  <span>股票</span><span>7 日</span><span style="text-align:right">市值 · 未實現</span>
+                </div>
+                <sc-for list="{{ mHoldingsTop }}" as="h" hint-placeholder-count="4">
+                  <div style="display:grid;grid-template-columns:minmax(0,1fr) 40px 92px;gap:9px;align-items:center;padding:9px 14px;border-bottom:1px solid rgba(60,60,67,.055)">
+                    <div style="min-width:0">
+                      <div style="font-size:12.5px;font-weight:600;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ h.code }} <span style="font-size:11px;font-weight:500;color:#8e8e93;font-family:var(--sans)">{{ h.name }}</span></div>
+                      <div style="font-size:10.5px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ h.wStr }} · {{ h.qty }} 股</div>
+                    </div>
+                    <svg viewBox="0 0 40 16" preserveAspectRatio="none" style="width:40px;height:16px;flex:none;overflow:visible">
+                      <path d="{{ h.sparkM }}" fill="none" stroke="{{ h.c }}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+                    </svg>
+                    <div style="text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums">
+                      <div style="font-size:12.5px;font-weight:650">{{ h.mvStr }}</div>
+                      <div style="font-size:10.5px;font-weight:600;color:{{ h.c }}">{{ h.plStr }}</div>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ mIsStruct }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;flex-direction:column;gap:10px;min-height:0;flex:1">
+              <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;padding:14px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78)">
+                <span style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">資產結構</span>
+                <div style="display:flex;height:16px;border-radius:4px;overflow:hidden;margin-top:11px;box-shadow:inset 0 1px 3px rgba(35,45,90,.12)">
+                  <div style="width:73.6%;background:var(--ac,#5e81f4);display:flex;align-items:center;padding-left:8px"><span style="font-size:9.5px;font-weight:650;color:#fff">台股 73.6%</span></div>
+                  <div style="width:26.4%;background:var(--ac2,#8b60db);display:flex;align-items:center;padding-left:8px"><span style="font-size:9.5px;font-weight:650;color:#fff">現金</span></div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:9px;margin-top:13px">
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span style="width:8px;height:8px;border-radius:2px;background:var(--ac,#5e81f4)"></span>
+                    <span style="font-size:12.5px;color:#48484a">台股</span>
+                    <span style="margin-left:auto;font-size:12.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">1,395,600</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span style="width:8px;height:8px;border-radius:2px;background:var(--ac2,#8b60db)"></span>
+                    <span style="font-size:12.5px;color:#48484a">現金</span>
+                    <span style="margin-left:auto;font-size:12.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">500,000</span>
+                  </div>
+                  <div style="height:1px;background:rgba(60,60,67,.1)"></div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span style="width:8px;height:8px;border-radius:2px;background:repeating-linear-gradient(135deg,#b8b8bd 0 2px,transparent 2px 4px)"></span>
+                    <span style="font-size:12.5px;color:#48484a">負債</span>
+                    <span style="margin-left:auto;font-size:12.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">−38,957</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span style="font-size:12.5px;font-weight:600">淨資產</span>
+                    <span style="margin-left:auto;font-size:14px;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums">1,856,643</span>
+                  </div>
+                </div>
+              </div>
+              <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;padding:14px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:11px;overflow:hidden">
+                <span style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">帳戶分佈</span>
+                <sc-for list="{{ mAccounts }}" as="a" hint-placeholder-count="4">
+                  <div style="display:flex;flex-direction:column;gap:5px">
+                    <div style="display:flex;align-items:baseline;justify-content:space-between">
+                      <span style="font-size:12.5px;color:#48484a">{{ a.name }}</span>
+                      <span style="font-size:12.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ a.amt }}</span>
+                    </div>
+                    <div style="height:6px;border-radius:999px;background:rgba(60,60,67,.07)">
+                      <div style="height:100%;border-radius:999px;background:var(--ac2,#8b60db);width:{{ a.w }}"></div>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ mIsTrend }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;flex-direction:column;gap:10px;min-height:0;flex:1">
+              <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;padding:12px 14px 8px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78)">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">
+                  <span style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">淨值走勢</span>
+                  <div style="display:flex;gap:12px">
+                    <sc-for list="{{ rangeBtns }}" as="rb" hint-placeholder-count="4">
+                      <span onClick="{{ rb.on }}" style="font-size:11px;font-weight:{{ rb.fw }};color:{{ rb.fg }};border-bottom:{{ rb.bd }};padding-bottom:1px;cursor:pointer">{{ rb.label }}</span>
+                    </sc-for>
+                  </div>
+                </div>
+                <svg viewBox="0 0 320 96" preserveAspectRatio="none" style="width:100%;height:96px;display:block;overflow:visible">
+                  <defs>
+                    <linearGradient id="mwmfill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stop-color="var(--ac,#5e81f4)" stop-opacity=".24"></stop>
+                      <stop offset="1" stop-color="var(--ac,#5e81f4)" stop-opacity="0"></stop>
+                    </linearGradient>
+                  </defs>
+                  <path d="{{ netAreaM }}" fill="url(#mwmfill)"></path>
+                  <path d="{{ netPathM }}" fill="none" stroke="var(--ac,#5e81f4)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
+                <div style="display:flex;justify-content:space-between;font-size:10px;color:#b8b8bd;font-family:var(--mono);margin-top:4px">
+                  <sc-for list="{{ xLabels }}" as="x" hint-placeholder-count="5">
+                    <span>{{ x }}</span>
+                  </sc-for>
+                </div>
+              </div>
+              <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);overflow:hidden">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px">
+                  <span style="font-size:12.5px;color:#48484a">{{ mRangeLabelRow }}變化</span>
+                  <span style="font-size:14px;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">{{ rangeDelta }}</span>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-top:1px solid rgba(60,60,67,.07)">
+                  <span style="font-size:12.5px;color:#48484a">報酬率</span>
+                  <span style="font-size:14px;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--up,#d7263d)">{{ rangePct }}</span>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-top:1px solid rgba(60,60,67,.07)">
+                  <span style="font-size:12.5px;color:#48484a">投入成本</span>
+                  <span style="font-size:14px;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums">1,372,400</span>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ mIsHoldings }}" hint-placeholder-val="{{ false }}">
+            <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+              <div style="display:flex;border-bottom:1px solid rgba(60,60,67,.12)">
+                <div style="width:92px;flex:none;padding:10px 0 7px 10px;font-size:9.5px;font-weight:700;letter-spacing:.06em;color:#8e8e93;background:rgba(255,255,255,.9);border-right:1px solid rgba(60,60,67,.1);box-shadow:3px 0 8px rgba(35,45,90,.05);z-index:2">股票</div>
+                <div style="flex:1;min-width:0;display:grid;grid-template-columns:78px 80px 64px;gap:8px;padding:10px 10px 7px;font-size:9.5px;font-weight:700;letter-spacing:.06em;color:#8e8e93">
+                  <span style="text-align:right">市值</span><span style="text-align:right">未實現</span><span style="text-align:right">今日</span>
+                </div>
+              </div>
+              <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+                <sc-for list="{{ mHoldings }}" as="h" hint-placeholder-count="7">
+                  <div onClick="{{ h.on }}" style="display:flex;border-bottom:1px solid rgba(60,60,67,.055);cursor:pointer" style-hover="background:rgba(255,255,255,.5)">
+                    <div style="width:92px;flex:none;padding:9px 0 9px 10px;background:rgba(255,255,255,.9);border-right:1px solid rgba(60,60,67,.1);box-shadow:3px 0 8px rgba(35,45,90,.05);z-index:2">
+                      <div style="font-size:12px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ h.code }}</div>
+                      <div style="font-size:10px;color:#8e8e93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ h.name }}</div>
+                    </div>
+                    <div style="flex:1;min-width:0;display:grid;grid-template-columns:78px 80px 64px;gap:8px;padding:9px 10px;align-items:center;font-family:var(--mono);font-variant-numeric:tabular-nums">
+                      <span style="font-size:12px;font-weight:650;text-align:right">{{ h.mvStr }}</span>
+                      <span style="font-size:11.5px;font-weight:650;text-align:right;color:{{ h.c }}">{{ h.plStr }}</span>
+                      <span style="font-size:11.5px;font-weight:600;text-align:right;color:{{ h.cd }}">{{ h.dayStr }}</span>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="display:flex;align-items:center;gap:7px;padding:9px 13px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.55)">
+                <span style="font-size:10.5px;color:#8e8e93">點一列看股數、均價、現價與 7 日走勢</span>
+                <span style="margin-left:auto;font-size:11.5px;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums">1,395,600</span>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ mIsTrades }}" hint-placeholder-val="{{ false }}">
+            <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+              <div style="display:flex;align-items:center;gap:10px;padding:11px 14px 8px">
+                <span style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">交易</span>
+                <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06);margin-left:auto">
+                  <span onClick="{{ tfAll.on }}" style="padding:3px 10px;border-radius:999px;background:{{ tfAll.bg }};color:{{ tfAll.fg }};font-size:10.5px;font-weight:{{ tfAll.fw }};box-shadow:{{ tfAll.sh }};cursor:pointer">全部</span>
+                  <span onClick="{{ tfBuy.on }}" style="padding:3px 10px;border-radius:999px;background:{{ tfBuy.bg }};color:{{ tfBuy.fg }};font-size:10.5px;font-weight:{{ tfBuy.fw }};box-shadow:{{ tfBuy.sh }};cursor:pointer">買進</span>
+                  <span onClick="{{ tfSell.on }}" style="padding:3px 10px;border-radius:999px;background:{{ tfSell.bg }};color:{{ tfSell.fg }};font-size:10.5px;font-weight:{{ tfSell.fw }};box-shadow:{{ tfSell.sh }};cursor:pointer">賣出</span>
+                </div>
+              </div>
+              <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+                <sc-for list="{{ mTrades }}" as="t" hint-placeholder-count="7">
+                  <div style="display:grid;grid-template-columns:44px 34px minmax(0,1fr) 96px;gap:9px;align-items:center;padding:9px 14px;border-top:1px solid rgba(60,60,67,.055)">
+                    <span style="font-size:11px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ t.d }}</span>
+                    <span style="justify-self:start;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:700;background:{{ t.sideBg }};color:{{ t.sideFg }}">{{ t.side }}</span>
+                    <div style="min-width:0">
+                      <div style="font-size:12px;font-weight:600;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ t.code }} <span style="font-size:10.5px;font-weight:500;color:#8e8e93;font-family:var(--sans)">{{ t.name }}</span></div>
+                      <div style="font-size:10px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ t.qty }} 股 @ {{ t.price }}</div>
+                    </div>
+                    <span style="font-size:12.5px;font-weight:650;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;color:{{ t.amtC }}">{{ t.amt }}</span>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.55);font-family:var(--mono);font-variant-numeric:tabular-nums">
+                <span style="font-size:10.5px;font-weight:650;color:#8e8e93;letter-spacing:.04em">顯示 {{ tradeCount }} / 24 筆</span>
+                <span style="font-size:12.5px;font-weight:700">費用 1,154</span>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ mIsTargets }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;flex-direction:column;gap:10px;min-height:0;flex:1">
+              <div style="background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;padding:14px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:15px">
+                <span style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">目標配置 70 / 30</span>
+                <sc-for list="{{ mTargets }}" as="t" hint-placeholder-count="2">
+                  <div style="display:flex;flex-direction:column;gap:7px">
+                    <div style="display:flex;align-items:baseline;justify-content:space-between">
+                      <span style="font-size:13px;font-weight:650">{{ t.name }}</span>
+                      <span style="font-size:12px;font-family:var(--mono);font-variant-numeric:tabular-nums;color:#48484a">{{ t.nowPct }} <span style="color:#b8b8bd">→ {{ t.targetPct }}</span></span>
+                    </div>
+                    <div style="position:relative;height:12px;border-radius:4px;background:rgba(60,60,67,.07);box-shadow:inset 0 1px 2px rgba(35,45,90,.08)">
+                      <div style="height:100%;border-radius:4px;background:{{ t.color }};width:{{ t.nowPct }}"></div>
+                      <div style="position:absolute;top:-4px;bottom:-4px;left:{{ t.targetPct }};width:2px;border-radius:2px;background:#1c1c1e"></div>
+                    </div>
+                    <span style="font-size:11px;font-weight:600;font-family:var(--mono);font-variant-numeric:tabular-nums;color:{{ t.gapC }}">{{ t.gapLabel }}</span>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+                <div style="padding:11px 14px 8px;font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">再平衡建議</div>
+                <sc-for list="{{ mRebalance }}" as="rb" hint-placeholder-count="3">
+                  <div style="display:grid;grid-template-columns:minmax(0,1fr) 52px 56px 84px;gap:9px;align-items:center;padding:10px 14px;border-top:1px solid rgba(60,60,67,.055)">
+                    <div style="min-width:0">
+                      <div style="font-size:12px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ rb.code }}</div>
+                      <div style="font-size:10.5px;color:#8e8e93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ rb.name }}</div>
+                    </div>
+                    <span style="justify-self:start;padding:2px 8px;border-radius:5px;font-size:10.5px;font-weight:700;background:{{ rb.bg }};color:{{ rb.fg }}">{{ rb.action }}</span>
+                    <span style="font-size:11.5px;text-align:right;color:#48484a;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ rb.qty }} 股</span>
+                    <span style="font-size:12.5px;font-weight:650;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ rb.amt }}</span>
+                  </div>
+                </sc-for>
+                <div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.55);font-family:var(--mono);font-variant-numeric:tabular-nums">
+                  <span style="font-size:10.5px;font-weight:650;color:#8e8e93;letter-spacing:.04em">合計賣出</span>
+                  <span style="font-size:12.5px;font-weight:700">68,680</span>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ mIsDividends }}" hint-placeholder-val="{{ false }}">
+            <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+              <div style="padding:11px 14px 8px;font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">股息 · 2026</div>
+              <sc-for list="{{ mDividends }}" as="d" hint-placeholder-count="4">
+                <div style="display:grid;grid-template-columns:minmax(0,1fr) 62px 84px;gap:9px;align-items:center;padding:11px 14px;border-top:1px solid rgba(60,60,67,.055)">
+                  <div style="min-width:0">
+                    <div style="font-size:12.5px;font-weight:600;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ d.code }} <span style="font-size:11px;font-weight:500;color:#8e8e93;font-family:var(--sans)">{{ d.name }}</span></div>
+                    <div style="font-size:10.5px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">每股 {{ d.per }} × {{ d.qty }}</div>
+                  </div>
+                  <span style="justify-self:start;padding:2px 8px;border-radius:5px;font-size:10.5px;font-weight:700;background:{{ d.bg }};color:{{ d.fg }}">{{ d.status }}</span>
+                  <div style="text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums">
+                    <div style="font-size:12.5px;font-weight:650">{{ d.amt }}</div>
+                    <div style="font-size:10.5px;color:#8e8e93">{{ d.date }}</div>
+                  </div>
+                </div>
+              </sc-for>
+              <div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.55);font-family:var(--mono);font-variant-numeric:tabular-nums">
+                <span style="font-size:10.5px;font-weight:650;color:#8e8e93;letter-spacing:.04em">今年合計</span>
+                <span style="font-size:12.5px;font-weight:700">12,500</span>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ mIsAccounts }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;flex-direction:column;gap:10px;min-height:0;flex:1">
+              <sc-for list="{{ mAccounts }}" as="a" hint-placeholder-count="4">
+                <div onClick="{{ a.on }}" style="display:flex;align-items:center;gap:11px;padding:12px 14px;border-radius:16px;background:{{ a.bg }};border:1px solid rgba(60,60,67,.1);box-shadow:{{ a.sh }};cursor:pointer">
+                  <span style="width:3px;height:26px;border-radius:2px;background:{{ a.bd }};flex:none"></span>
+                  <div style="min-width:0">
+                    <div style="font-size:13px;font-weight:600">{{ a.name }}</div>
+                    <div style="font-size:10.5px;color:#8e8e93">{{ a.sub }} · 佔現金 {{ a.share }}</div>
+                  </div>
+                  <div style="margin-left:auto;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums">
+                    <div style="font-size:14px;font-weight:650">{{ a.amt }}</div>
+                    <div style="font-size:10.5px;color:#8e8e93">{{ a.chg }}</div>
+                  </div>
+                </div>
+              </sc-for>
+              <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+                <div style="padding:11px 14px 8px;font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">{{ mAcctName }}</div>
+                <sc-for list="{{ mAcctFlow }}" as="e" hint-placeholder-count="4">
+                  <div style="display:grid;grid-template-columns:44px minmax(0,1fr) 92px;gap:9px;align-items:center;padding:9px 14px;border-top:1px solid rgba(60,60,67,.055)">
+                    <span style="font-size:11px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ e.d }}</span>
+                    <div style="min-width:0">
+                      <div style="font-size:12.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ e.t }}</div>
+                      <div style="font-size:10.5px;color:#8e8e93">{{ e.c }} · {{ e.acc }}</div>
+                    </div>
+                    <span style="font-size:12.5px;font-weight:650;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;color:{{ e.amtC }}">{{ e.amt }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ mIsLiabs }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;flex-direction:column;gap:10px;min-height:0;flex:1">
+              <sc-for list="{{ mLiabs }}" as="l" hint-placeholder-count="2">
+                <div style="padding:13px 14px;border-radius:16px;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);box-shadow:0 4px 16px rgba(35,45,90,.06);display:flex;flex-direction:column;gap:9px">
+                  <div style="display:flex;align-items:center;gap:9px">
+                    <span style="font-size:13px;font-weight:600">{{ l.name }}</span>
+                    <span style="padding:2px 8px;border-radius:5px;font-size:10.5px;font-weight:700;background:{{ l.bg }};color:{{ l.fg }}">{{ l.kind }}</span>
+                    <span style="margin-left:auto;font-size:16px;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums">−{{ l.balance }}</span>
+                  </div>
+                  <div style="height:8px;border-radius:999px;background:rgba(60,60,67,.07)">
+                    <div style="height:100%;border-radius:999px;background:var(--ac2,#8b60db);width:{{ l.progress }}"></div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:10px">
+                    <span style="font-size:11px;color:{{ l.dueC }};font-weight:550">{{ l.due }}</span>
+                    <span style="font-size:11px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">每期 {{ l.per }}</span>
+                    <span style="margin-left:auto;font-size:11px;color:#8e8e93">{{ l.note }}</span>
+                  </div>
+                </div>
+              </sc-for>
+              <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+                <div style="padding:11px 14px 8px;font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">還款紀錄</div>
+                <sc-for list="{{ mRepayments }}" as="rp" hint-placeholder-count="5">
+                  <div style="display:grid;grid-template-columns:48px minmax(0,1fr) 90px;gap:9px;align-items:center;padding:10px 14px;border-top:1px solid rgba(60,60,67,.055)">
+                    <span style="font-size:11px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ rp.d }}</span>
+                    <div style="min-width:0">
+                      <div style="font-size:12.5px;font-weight:550">{{ rp.name }}</div>
+                      <div style="font-size:10.5px;color:#8e8e93">{{ rp.acc }}</div>
+                    </div>
+                    <span style="font-size:12.5px;font-weight:650;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums">−{{ rp.amt }}</span>
+                  </div>
+                </sc-for>
+                <div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.55);font-family:var(--mono);font-variant-numeric:tabular-nums">
+                  <span style="font-size:10.5px;font-weight:650;color:#8e8e93;letter-spacing:.04em">今年已還</span>
+                  <span style="font-size:12.5px;font-weight:700">58,500</span>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ mIsFlow }}" hint-placeholder-val="{{ false }}">
+            <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+              <div style="display:flex;align-items:center;gap:10px;padding:11px 14px 8px">
+                <span style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">流水</span>
+                <div style="display:flex;gap:2px;padding:2px;border-radius:999px;background:rgba(60,60,67,.06);margin-left:auto">
+                  <span onClick="{{ ffAll.on }}" style="padding:3px 10px;border-radius:999px;background:{{ ffAll.bg }};color:{{ ffAll.fg }};font-size:10.5px;font-weight:{{ ffAll.fw }};box-shadow:{{ ffAll.sh }};cursor:pointer">全部</span>
+                  <span onClick="{{ ffOut.on }}" style="padding:3px 10px;border-radius:999px;background:{{ ffOut.bg }};color:{{ ffOut.fg }};font-size:10.5px;font-weight:{{ ffOut.fw }};box-shadow:{{ ffOut.sh }};cursor:pointer">支出</span>
+                  <span onClick="{{ ffIn.on }}" style="padding:3px 10px;border-radius:999px;background:{{ ffIn.bg }};color:{{ ffIn.fg }};font-size:10.5px;font-weight:{{ ffIn.fw }};box-shadow:{{ ffIn.sh }};cursor:pointer">收入</span>
+                </div>
+              </div>
+              <div style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+                <sc-for list="{{ mFlow }}" as="e" hint-placeholder-count="9">
+                  <div style="display:grid;grid-template-columns:44px minmax(0,1fr) 92px;gap:9px;align-items:center;padding:9px 14px;border-top:1px solid rgba(60,60,67,.055)">
+                    <span style="font-size:11px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ e.d }}</span>
+                    <div style="min-width:0">
+                      <div style="font-size:12.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ e.t }}</div>
+                      <div style="font-size:10.5px;color:#8e8e93">{{ e.c }} · {{ e.acc }}</div>
+                    </div>
+                    <span style="font-size:12.5px;font-weight:650;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;color:{{ e.amtC }}">{{ e.amt }}</span>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.55);font-family:var(--mono);font-variant-numeric:tabular-nums">
+                <span style="font-size:10.5px;font-weight:650;color:#8e8e93;letter-spacing:.04em">顯示 {{ flowCount }} / 24 筆</span>
+                <span style="font-size:12.5px;font-weight:700">−41,280</span>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ mIsRecurring }}" hint-placeholder-val="{{ false }}">
+            <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;overflow:hidden">
+              <div style="padding:11px 14px 8px;font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">固定收支</div>
+              <sc-for list="{{ mRecurring }}" as="r" hint-placeholder-count="5">
+                <div style="display:grid;grid-template-columns:minmax(0,1fr) 88px 44px;gap:9px;align-items:center;padding:11px 14px;border-top:1px solid rgba(60,60,67,.055);opacity:{{ r.op }}">
+                  <div style="min-width:0">
+                    <div style="display:flex;align-items:center;gap:7px">
+                      <span style="font-size:12.5px;font-weight:600">{{ r.name }}</span>
+                      <span style="padding:1px 7px;border-radius:5px;font-size:10px;font-weight:700;background:{{ r.bg }};color:{{ r.fg }}">{{ r.kind }}</span>
+                    </div>
+                    <div style="font-size:10.5px;color:#8e8e93">{{ r.cycle }} · 下次 {{ r.next }}</div>
+                  </div>
+                  <span style="font-size:13px;font-weight:650;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ r.amt }}</span>
+                  <div style="width:34px;height:19px;border-radius:999px;background:{{ r.swBg }};position:relative;justify-self:end;box-shadow:inset 0 1px 2px rgba(35,45,90,.12)">
+                    <div style="position:absolute;top:2px;left:{{ r.swX }};width:15px;height:15px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(35,45,90,.2)"></div>
+                  </div>
+                </div>
+              </sc-for>
+              <div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid rgba(60,60,67,.14);background:rgba(255,255,255,.55);font-family:var(--mono);font-variant-numeric:tabular-nums">
+                <span style="font-size:10.5px;font-weight:650;color:#8e8e93;letter-spacing:.04em">啟用 4 · 停用 1</span>
+                <span style="font-size:12.5px;font-weight:700">+49,610 / 月</span>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ mIsCats }}" hint-placeholder-val="{{ false }}">
+            <div style="flex:1;min-height:0;background:rgba(255,255,255,.66);border:1px solid rgba(60,60,67,.1);border-radius:18px;padding:14px;box-shadow:0 4px 16px rgba(35,45,90,.06),inset 0 1px 0 rgba(255,255,255,.78);display:flex;flex-direction:column;gap:13px;overflow:hidden">
+              <span style="font-size:10.5px;font-weight:700;letter-spacing:.1em;color:#8e8e93">分類佔比 · 9 月</span>
+              <sc-for list="{{ mCats }}" as="c" hint-placeholder-count="6">
+                <div style="display:flex;flex-direction:column;gap:5px">
+                  <div style="display:flex;align-items:baseline;justify-content:space-between">
+                    <span style="font-size:12.5px;color:#48484a">{{ c.name }}</span>
+                    <span style="font-size:12.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ c.amt }} <span style="font-size:11px;font-weight:500;color:#8e8e93">{{ c.pct }}</span></span>
+                  </div>
+                  <div style="height:7px;border-radius:999px;background:rgba(60,60,67,.07)">
+                    <div style="height:100%;border-radius:999px;background:{{ c.color }};width:{{ c.pct }}"></div>
+                  </div>
+                </div>
+              </sc-for>
+              <div style="margin-top:auto;padding-top:11px;border-top:1px solid rgba(60,60,67,.1);display:flex;align-items:baseline;justify-content:space-between">
+                <span style="font-size:12px;color:#8e8e93">相較 8 月</span>
+                <span style="font-size:13px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--down,#0f9d58)">−3,140</span>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+
+        <sc-if value="{{ mSheetOpen }}" hint-placeholder-val="{{ false }}">
+          <div onClick="{{ mClose }}" style="position:absolute;inset:0;background:rgba(28,28,30,.26);backdrop-filter:blur(6px);display:flex;flex-direction:column;justify-content:flex-end;z-index:30">
+            <div onClick="{{ mStop }}" style="background:rgba(255,255,255,.94);backdrop-filter:saturate(180%) blur(30px);border-radius:26px 26px 40px 40px;border-top:1px solid rgba(255,255,255,.9);box-shadow:0 -14px 50px rgba(35,45,90,.24);max-height:82%;display:flex;flex-direction:column;overflow:hidden">
+              <div style="display:flex;justify-content:center;padding:9px 0 4px;flex:none">
+                <span style="width:38px;height:4px;border-radius:999px;background:rgba(60,60,67,.22)"></span>
+              </div>
+
+              <sc-if value="{{ mIsRecordSheet }}" hint-placeholder-val="{{ false }}">
+                <div style="padding:4px 18px 30px;display:flex;flex-direction:column;gap:12px;overflow-y:auto">
+                  <div style="display:flex;align-items:center;justify-content:space-between">
+                    <span style="font-size:16px;font-weight:660;letter-spacing:-.01em">記一筆</span>
+                    <div onClick="{{ mClose }}" style="width:27px;height:27px;border-radius:999px;display:grid;place-items:center;background:rgba(60,60,67,.07);cursor:pointer">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" style="width:13px;height:13px"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:2px;padding:2px;border-radius:10px;background:rgba(60,60,67,.07)">
+                    <span onClick="{{ mRecTrade }}" style="flex:1;text-align:center;padding:7px 0;border-radius:8px;background:{{ mTradeTabBg }};color:{{ mTradeTabFg }};font-size:13px;font-weight:600;cursor:pointer">交易</span>
+                    <span onClick="{{ mRecExpense }}" style="flex:1;text-align:center;padding:7px 0;border-radius:8px;background:{{ mExpTabBg }};color:{{ mExpTabFg }};font-size:13px;font-weight:600;cursor:pointer">消費</span>
+                  </div>
+
+                  <sc-if value="{{ mIsRecTrade }}" hint-placeholder-val="{{ true }}">
+                    <div style="display:flex;flex-direction:column;gap:11px">
+                      <div style="display:flex;gap:2px;padding:2px;border-radius:9px;background:rgba(60,60,67,.07)">
+                        <span style="flex:1;text-align:center;padding:7px 0;border-radius:7px;background:#fff;font-size:12.5px;font-weight:650;color:var(--up,#d7263d);box-shadow:0 1px 2px rgba(35,45,90,.1)">買進</span>
+                        <span style="flex:1;text-align:center;padding:7px 0;border-radius:7px;font-size:12.5px;color:#8e8e93">賣出</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:12px;background:#fff;border:1px solid rgba(60,60,67,.14)">
+                        <span style="font-size:14px;font-weight:650;font-family:var(--mono)">2330</span>
+                        <span style="font-size:13px;color:#48484a">台積電</span>
+                        <span style="margin-left:auto;font-size:12px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">1,180</span>
+                      </div>
+                      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                        <div style="display:flex;flex-direction:column;gap:5px">
+                          <span style="font-size:11px;font-weight:650;color:#8e8e93">股數</span>
+                          <div style="padding:11px 13px;border-radius:12px;background:#fff;border:1px solid rgba(60,60,67,.14);font-size:15px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right">100</div>
+                        </div>
+                        <div style="display:flex;flex-direction:column;gap:5px">
+                          <span style="font-size:11px;font-weight:650;color:#8e8e93">成交價</span>
+                          <div style="padding:11px 13px;border-radius:12px;background:#fff;border:1px solid rgba(60,60,67,.14);font-size:15px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right">1,180</div>
+                        </div>
+                      </div>
+                      <div style="display:flex;gap:7px;flex-wrap:wrap">
+                        <span style="padding:7px 14px;border-radius:999px;background:color-mix(in srgb,var(--ac,#5e81f4) 12%,transparent);color:var(--ac,#5e81f4);font-size:12.5px;font-weight:600">永豐金</span>
+                        <span style="padding:7px 14px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">國泰</span>
+                        <span style="padding:7px 14px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">手動</span>
+                      </div>
+                      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;background:rgba(60,60,67,.05)">
+                        <span style="font-size:12.5px;color:#48484a">預估總金額（含費 168）</span>
+                        <span style="font-size:18px;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums">−118,168</span>
+                      </div>
+                    </div>
+                  </sc-if>
+
+                  <sc-if value="{{ mIsRecExpense }}" hint-placeholder-val="{{ false }}">
+                    <div style="display:flex;flex-direction:column;gap:11px">
+                      <div style="display:flex;flex-direction:column;gap:5px">
+                        <span style="font-size:11px;font-weight:650;color:#8e8e93">金額</span>
+                        <div style="padding:13px 14px;border-radius:12px;background:#fff;border:1px solid rgba(60,60,67,.14);font-size:26px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right">320</div>
+                      </div>
+                      <div style="display:flex;flex-direction:column;gap:5px">
+                        <span style="font-size:11px;font-weight:650;color:#8e8e93">項目</span>
+                        <div style="padding:11px 13px;border-radius:12px;background:#fff;border:1px solid rgba(60,60,67,.14);font-size:13px">晚餐 · 拉麵</div>
+                      </div>
+                      <div style="display:flex;flex-direction:column;gap:6px">
+                        <span style="font-size:11px;font-weight:650;color:#8e8e93">分類</span>
+                        <div style="display:flex;gap:7px;flex-wrap:wrap">
+                          <span style="padding:7px 14px;border-radius:999px;background:color-mix(in srgb,var(--ac,#5e81f4) 12%,transparent);color:var(--ac,#5e81f4);font-size:12.5px;font-weight:600">餐飲</span>
+                          <span style="padding:7px 14px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">交通</span>
+                          <span style="padding:7px 14px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">生活</span>
+                          <span style="padding:7px 14px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">居住</span>
+                          <span style="padding:7px 14px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">訂閱</span>
+                        </div>
+                      </div>
+                      <div style="display:flex;flex-direction:column;gap:6px">
+                        <span style="font-size:11px;font-weight:650;color:#8e8e93">付款帳戶</span>
+                        <div style="display:flex;gap:7px;flex-wrap:wrap">
+                          <span style="padding:7px 14px;border-radius:999px;background:color-mix(in srgb,var(--ac2,#8b60db) 12%,transparent);color:var(--ac2,#8b60db);font-size:12.5px;font-weight:600">台新 0021</span>
+                          <span style="padding:7px 14px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">信用卡</span>
+                          <span style="padding:7px 14px;border-radius:999px;background:rgba(60,60,67,.06);color:#8e8e93;font-size:12.5px">現金</span>
+                        </div>
+                      </div>
+                    </div>
+                  </sc-if>
+
+                  <div style="display:flex;gap:9px">
+                    <div onClick="{{ mClose }}" style="flex:none;padding:12px 20px;border-radius:999px;background:#fff;border:1px solid rgba(60,60,67,.14);font-size:13.5px;font-weight:550;color:#48484a;cursor:pointer">取消</div>
+                    <div onClick="{{ mClose }}" style="flex:1;text-align:center;padding:12px 0;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:13.5px;font-weight:650;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">儲存</div>
+                  </div>
+                </div>
+              </sc-if>
+
+              <sc-if value="{{ mIsDetailSheet }}" hint-placeholder-val="{{ false }}">
+                <div style="padding:4px 18px 30px;display:flex;flex-direction:column;gap:13px;overflow-y:auto">
+                  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+                    <div>
+                      <div style="font-size:19px;font-weight:660;letter-spacing:-.015em;font-family:var(--mono)">{{ pickCode }} <span style="font-size:14px;font-weight:550;color:#48484a;font-family:var(--sans)">{{ pickName }}</span></div>
+                      <div style="font-size:11px;color:#8e8e93;margin-top:1px">佔投資 {{ pickW }}</div>
+                    </div>
+                    <div onClick="{{ mClose }}" style="width:27px;height:27px;border-radius:999px;display:grid;place-items:center;background:rgba(60,60,67,.07);cursor:pointer;flex:none">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" style="width:13px;height:13px"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:flex-end;gap:16px">
+                    <span style="font-size:32px;font-weight:600;letter-spacing:-.035em;font-family:var(--mono);font-variant-numeric:tabular-nums;line-height:1">{{ pickMv }}</span>
+                    <span style="display:flex;flex-direction:column;gap:1px;padding-bottom:2px">
+                      <span style="font-size:14px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums;color:{{ pickC }}">{{ pickPl }} {{ pickPlPct }}</span>
+                      <span style="font-size:11px;color:#8e8e93;font-family:var(--mono);font-variant-numeric:tabular-nums">今日 <span style="color:{{ pickCd }};font-weight:600">{{ pickDay }}</span></span>
+                    </span>
+                  </div>
+                  <svg viewBox="0 0 300 72" preserveAspectRatio="none" style="width:100%;height:72px;display:block;overflow:visible">
+                    <path d="{{ pickSpark }}" fill="none" stroke="{{ pickC }}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+                  </svg>
+                  <div style="display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:#fff;border:1px solid rgba(60,60,67,.12)">
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px">
+                      <span style="font-size:12px;color:#8e8e93">股數</span>
+                      <span style="font-size:13.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ pickQty }}</span>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-top:1px solid rgba(60,60,67,.08)">
+                      <span style="font-size:12px;color:#8e8e93">均價</span>
+                      <span style="font-size:13.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ pickAvg }}</span>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-top:1px solid rgba(60,60,67,.08)">
+                      <span style="font-size:12px;color:#8e8e93">現價</span>
+                      <span style="font-size:13.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ pickPrice }}</span>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-top:1px solid rgba(60,60,67,.08)">
+                      <span style="font-size:12px;color:#8e8e93">已領股息</span>
+                      <span style="font-size:13.5px;font-weight:650;font-family:var(--mono);font-variant-numeric:tabular-nums">{{ pickDiv }}</span>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:9px">
+                    <div onClick="{{ mOpenRecord }}" style="flex:1;text-align:center;padding:12px 0;border-radius:999px;background:#fff;border:1px solid rgba(60,60,67,.14);font-size:13.5px;font-weight:600;color:#48484a;cursor:pointer">加碼</div>
+                    <div onClick="{{ mOpenRecord }}" style="flex:1;text-align:center;padding:12px 0;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:13.5px;font-weight:650;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">賣出</div>
+                  </div>
+                </div>
+              </sc-if>
+
+              <sc-if value="{{ mIsSettingsSheet }}" hint-placeholder-val="{{ false }}">
+                <div style="padding:4px 18px 30px;display:flex;flex-direction:column;gap:16px;overflow-y:auto">
+                  <div style="display:flex;align-items:center;justify-content:space-between">
+                    <span style="font-size:16px;font-weight:660;letter-spacing:-.01em">設定</span>
+                    <div onClick="{{ mClose }}" style="width:27px;height:27px;border-radius:999px;display:grid;place-items:center;background:rgba(60,60,67,.07);cursor:pointer">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="#8e8e93" stroke-width="2" stroke-linecap="round" style="width:13px;height:13px"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+                    </div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:8px">
+                    <span style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#8e8e93">主題色系</span>
+                    <div style="display:flex;gap:10px">
+                      <span style="width:32px;height:32px;border-radius:999px;background:#5e81f4;box-shadow:0 0 0 2px #fff,0 0 0 4px #5e81f4"></span>
+                      <span style="width:32px;height:32px;border-radius:999px;background:#8b5cf6"></span>
+                      <span style="width:32px;height:32px;border-radius:999px;background:#0d9488"></span>
+                      <span style="width:32px;height:32px;border-radius:999px;background:#d97706"></span>
+                      <span style="width:32px;height:32px;border-radius:999px;background:#e11d48"></span>
+                      <span style="width:32px;height:32px;border-radius:999px;background:#475569"></span>
+                    </div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:8px">
+                    <span style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#8e8e93">漲跌色</span>
+                    <div style="display:flex;gap:2px;padding:2px;border-radius:10px;background:rgba(60,60,67,.07)">
+                      <div style="flex:1;text-align:center;padding:8px 0;border-radius:8px;background:#fff;font-size:12.5px;font-weight:650;box-shadow:0 1px 2px rgba(35,45,90,.1)">紅漲綠跌</div>
+                      <div style="flex:1;text-align:center;padding:8px 0;border-radius:8px;font-size:12.5px;color:#48484a">綠漲紅跌</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:#fff;border:1px solid rgba(60,60,67,.12)">
+                    <div style="display:flex;align-items:center;gap:11px;padding:12px 14px">
+                      <span style="width:7px;height:7px;border-radius:999px;background:#0f9d58;box-shadow:0 0 0 3px rgba(15,157,88,.16)"></span>
+                      <span style="font-size:13px;font-weight:550">永豐金 Shioaji</span>
+                      <span style="margin-left:auto;font-size:11px;color:#8e8e93">已登入</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:11px;padding:12px 14px;border-top:1px solid rgba(60,60,67,.08)">
+                      <span style="width:7px;height:7px;border-radius:999px;background:#b8b8bd"></span>
+                      <span style="font-size:13px;font-weight:550">富邦新一代</span>
+                      <span style="margin-left:auto;font-size:11px;color:#8e8e93">行情備援</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:11px;padding:12px 14px;border-top:1px solid rgba(60,60,67,.08)">
+                      <span style="font-size:13px;font-weight:550;color:#48484a">更新間隔</span>
+                      <span style="margin-left:auto;font-size:12.5px;font-family:var(--mono);font-variant-numeric:tabular-nums">30 秒</span>
+                    </div>
+                  </div>
+                  <div onClick="{{ mClose }}" style="text-align:center;padding:12px 0;border-radius:999px;background:var(--ac,#5e81f4);color:#fff;font-size:13.5px;font-weight:650;box-shadow:0 4px 14px rgba(94,129,244,.3);cursor:pointer">完成</div>
+                </div>
+              </sc-if>
+            </div>
+          </div>
+        </sc-if>
+
+        <div style="position:absolute;left:0;right:0;bottom:0;padding:8px 10px 26px;background:rgba(255,255,255,.72);backdrop-filter:saturate(180%) blur(30px);border-top:1px solid rgba(60,60,67,.1);display:flex;align-items:flex-start;justify-content:space-between;z-index:10">
+          <div onClick="{{ mTab0.on }}" style="display:flex;flex-direction:column;align-items:center;gap:3px;color:{{ mTab0.fg }};width:64px;padding:4px 0;cursor:pointer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"></rect></svg>
+            <span style="font-size:10.5px;font-weight:{{ mTab0.fw }}">總覽</span>
+          </div>
+          <div onClick="{{ mTab1.on }}" style="display:flex;flex-direction:column;align-items:center;gap:3px;color:{{ mTab1.fg }};width:64px;padding:4px 0;cursor:pointer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M3 17.5 9 11l4 3.5L21 6"></path><path d="M15.5 6H21v5.5"></path></svg>
+            <span style="font-size:10.5px;font-weight:{{ mTab1.fw }}">投資</span>
+          </div>
+          <div style="width:64px;display:flex;justify-content:center">
+            <div onClick="{{ mOpenRecord }}" style="width:52px;height:52px;margin-top:-20px;border-radius:999px;background:var(--ac,#5e81f4);display:grid;place-items:center;box-shadow:0 8px 22px rgba(94,129,244,.4),inset 0 1px 0 rgba(255,255,255,.3);cursor:pointer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" style="width:22px;height:22px"><path d="M12 5.5v13M5.5 12h13"></path></svg>
+            </div>
+          </div>
+          <div onClick="{{ mTab2.on }}" style="display:flex;flex-direction:column;align-items:center;gap:3px;color:{{ mTab2.fg }};width:64px;padding:4px 0;cursor:pointer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><rect x="2.5" y="5.5" width="19" height="13" rx="3"></rect><path d="M2.5 10h19"></path></svg>
+            <span style="font-size:10.5px;font-weight:{{ mTab2.fw }}">資金</span>
+          </div>
+          <div onClick="{{ mTab3.on }}" style="display:flex;flex-direction:column;align-items:center;gap:3px;color:{{ mTab3.fg }};width:64px;padding:4px 0;cursor:pointer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><circle cx="12" cy="12" r="8.5"></circle><path d="M8.5 9.5c0-1.4 1.4-2.4 3.5-2.4s3.5.9 3.5 2.3c0 3.6-7 1.5-7 5.1 0 1.4 1.4 2.4 3.5 2.4s3.5-1 3.5-2.4"></path><path d="M12 5.5v13"></path></svg>
+            <span style="font-size:10.5px;font-weight:{{ mTab3.fw }}">收支</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;靛藍&quot;,&quot;紫羅蘭&quot;,&quot;青碧&quot;,&quot;琥珀&quot;,&quot;玫瑰&quot;,&quot;石墨&quot;],&quot;default&quot;:&quot;靛藍&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;主題&quot;},&quot;trend&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;紅漲綠跌&quot;,&quot;綠漲紅跌&quot;],&quot;default&quot;:&quot;紅漲綠跌&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;主題&quot;},&quot;density&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;寬鬆&quot;,&quot;標準&quot;,&quot;緊密&quot;],&quot;default&quot;:&quot;標準&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;版面&quot;}}">
+class Component extends DCLogic {
+  state = {
+    group: 'overview', sub: 0, modal: null, recTab: 'trade',
+    acct: 0, tradeSide: '全部', flowKind: '全部', range: '90D',
+    sortKey: 'mv', sortDir: -1,
+    mGroup: 'overview', mSub: 0, mSheet: null, mRecTab: 'trade', mPick: null, mAcct: 0,
+  };
+
+  seg(current, value, patch) {
+    const on = current === value;
+    return {
+      on: () => this.setState(patch),
+      bg: on ? '#fff' : 'transparent',
+      fg: on ? '#1c1c1e' : '#8e8e93',
+      fw: on ? '600' : '500',
+      sh: on ? '0 1px 2px rgba(35,45,90,.08)' : 'none',
+    };
+  }
+
+  f(n) { return Math.round(Math.abs(n)).toLocaleString('en-US'); }
+  s(n) { return (n < 0 ? '−' : '+') + this.f(n); }
+  p(n) { return (n < 0 ? '−' : '+') + Math.abs(n).toFixed(2) + '%'; }
+
+  go(group) { this.setState({ group, sub: 0 }); }
+
+  mobile(d) {
+    const { mGroup, mSub, mSheet, mRecTab } = this.state;
+    const AC = d.AC, UPC = d.UPC, DNC = d.DNC;
+
+    const tab = (id) => ({
+      on: () => this.setState({ mGroup: id, mSub: 0 }),
+      fg: mGroup === id ? AC : '#8e8e93',
+      fw: mGroup === id ? '600' : '500',
+    });
+
+    const SUBS = {
+      overview: ['今天', '結構', '走勢'],
+      invest: ['持股', '交易', '目標', '股息'],
+      funds: ['帳戶', '負債'],
+      flow: ['流水', '固定', '分類'],
+    };
+    const mSubs = SUBS[mGroup].map((label, i) => ({
+      label, on: () => this.setState({ mSub: i }),
+      bg: mSub === i ? '#fff' : 'transparent',
+      fg: mSub === i ? '#1c1c1e' : '#8e8e93',
+      fw: mSub === i ? '600' : '500',
+      sh: mSub === i ? '0 1px 2px rgba(35,45,90,.08)' : 'none',
+    }));
+
+    const acct = d.accounts[this.state.mAcct] || d.accounts[0];
+    const HERO = {
+      overview: { eyebrow: '淨資產 · TWD', big: '1,856,643', k: [
+        { v: '+5,580', s: '今日 +0.40%', c: UPC }, { v: '+144,643', s: '90 天 +8.45%', c: UPC } ] },
+      invest: { eyebrow: '投資 · 市值', big: '1,395,600', k: [
+        { v: '+23,200', s: '未實現 +1.69%', c: UPC }, { v: '+5,580', s: '今日 +0.40%', c: UPC } ] },
+      funds: { eyebrow: '資金 · 可動用', big: '461,043', k: [
+        { v: '500,000', s: '現金', c: '#1c1c1e' }, { v: '−38,957', s: '負債', c: '#1c1c1e' } ] },
+      flow: { eyebrow: '收支 · 2026 年 9 月', big: '+20,220', k: [
+        { v: '68,000', s: '收入', c: '#1c1c1e' }, { v: '41,280', s: '支出', c: '#1c1c1e' } ] },
+    }[mGroup];
+
+    const pick = this.state.mPick != null ? d.holdings[this.state.mPick] : null;
+
+    return {
+      mTab0: tab('overview'), mTab1: tab('invest'), mTab2: tab('funds'), mTab3: tab('flow'),
+      mSubs,
+      mEyebrow: HERO.eyebrow, mBig: HERO.big, mKpis: HERO.k,
+      mIsOverview: mGroup === 'overview' && mSub === 0,
+      mIsStruct: mGroup === 'overview' && mSub === 1,
+      mIsTrend: mGroup === 'overview' && mSub === 2,
+      mIsHoldings: mGroup === 'invest' && mSub === 0,
+      mIsTrades: mGroup === 'invest' && mSub === 1,
+      mIsTargets: mGroup === 'invest' && mSub === 2,
+      mIsDividends: mGroup === 'invest' && mSub === 3,
+      mIsAccounts: mGroup === 'funds' && mSub === 0,
+      mIsLiabs: mGroup === 'funds' && mSub === 1,
+      mIsFlow: mGroup === 'flow' && mSub === 0,
+      mIsRecurring: mGroup === 'flow' && mSub === 1,
+      mIsCats: mGroup === 'flow' && mSub === 2,
+
+      mHoldings: d.holdings.map((h, i) => ({ ...h, on: () => this.setState({ mSheet: 'detail', mPick: i }) })),
+      mHoldingsTop: d.holdings.slice(0, 4),
+      mTrades: d.trades.slice(0, 8),
+      mDividends: d.dividends,
+      mTargets: d.targets,
+      mRebalance: d.rebalance,
+      mAccounts: d.accounts.map((a, i) => ({
+        name: a.name, sub: a.sub, amt: this.f(a.amt), chg: a.chg, share: a.share, w: a.w,
+        on: () => this.setState({ mAcct: i }),
+        bg: this.state.mAcct === i ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.62)',
+        sh: this.state.mAcct === i ? '0 3px 12px rgba(35,45,90,.1)' : 'none',
+        bd: this.state.mAcct === i ? AC : 'transparent',
+      })),
+      mAcctName: acct.full, mAcctAmt: this.f(acct.amt),
+      mLiabs: d.liabRows, mRepayments: d.repayments.slice(0, 5),
+      mFlow: d.expenses.slice(0, 9), mAcctFlow: d.expenses.slice(0, 4),
+      mCats: d.categories, mRecurring: d.recurring,
+
+      mOpenRecord: () => this.setState({ mSheet: 'record', mRecTab: 'trade' }),
+      mOpenSettings: () => this.setState({ mSheet: 'settings' }),
+      mClose: () => this.setState({ mSheet: null, mPick: null }),
+      mStop: (e) => e.stopPropagation(),
+      mSheetOpen: !!mSheet,
+      mIsRecordSheet: mSheet === 'record',
+      mIsDetailSheet: mSheet === 'detail' && !!pick,
+      mIsSettingsSheet: mSheet === 'settings',
+      mRecTrade: () => this.setState({ mRecTab: 'trade' }),
+      mRecExpense: () => this.setState({ mRecTab: 'expense' }),
+      mIsRecTrade: mRecTab === 'trade',
+      mIsRecExpense: mRecTab === 'expense',
+      mTradeTabBg: mRecTab === 'trade' ? '#fff' : 'transparent',
+      mTradeTabFg: mRecTab === 'trade' ? '#1c1c1e' : '#8e8e93',
+      mExpTabBg: mRecTab === 'expense' ? '#fff' : 'transparent',
+      mExpTabFg: mRecTab === 'expense' ? '#1c1c1e' : '#8e8e93',
+      pickCode: pick ? pick.code : '', pickName: pick ? pick.name : '',
+      pickMv: pick ? pick.mvStr : '', pickQty: pick ? pick.qty : '',
+      pickAvg: pick ? pick.avgStr : '', pickPrice: pick ? pick.price : '',
+      pickPl: pick ? pick.plStr : '', pickPlPct: pick ? pick.plPctStr : '',
+      pickDay: pick ? pick.dayStr : '', pickW: pick ? pick.wStr : '',
+      pickDiv: pick ? pick.divStr : '', pickSpark: pick ? pick.sparkD : '',
+      pickC: pick ? pick.c : '#1c1c1e', pickCd: pick ? pick.cd : '#1c1c1e',
+    };
+  }
+
+  renderVals() {
+    const T = {
+      '靛藍': ['#5e81f4', '#8b60db', '#eceff5'],
+      '紫羅蘭': ['#8b5cf6', '#c084fc', '#f0ecf6'],
+      '青碧': ['#0d9488', '#0ea5e9', '#e9f1f0'],
+      '琥珀': ['#d97706', '#f59e0b', '#f4efe6'],
+      '玫瑰': ['#e11d48', '#f472b6', '#f4ecee'],
+      '石墨': ['#475569', '#64748b', '#eceef0'],
+    };
+    const th = T[this.props.theme] || T['靛藍'];
+    const greenUp = this.props.trend === '綠漲紅跌';
+    const up = greenUp ? '#0f9d58' : '#d7263d';
+    const down = greenUp ? '#d7263d' : '#0f9d58';
+    const rpy = { '寬鬆': '12px', '標準': '7px', '緊密': '4px' }[this.props.density] || '7px';
+    const AC = 'var(--ac,#5e81f4)';
+    const UPC = 'var(--up,#d7263d)';
+    const DNC = 'var(--down,#0f9d58)';
+
+    const { group, sub, modal } = this.state;
+
+    const rail = (id) => ({
+      on: () => this.go(id),
+      bg: group === id ? AC : 'transparent',
+      fg: group === id ? '#fff' : '#8e8e93',
+      sh: group === id ? '0 5px 14px rgba(94,129,244,.34),inset 0 1px 0 rgba(255,255,255,.3)' : 'none',
+      hv: group === id ? AC : 'rgba(255,255,255,.62)',
+    });
+
+    const SUBS = {
+      overview: [
+        { label: '全部', count: '' }, { label: '淨值走勢', count: '' },
+        { label: '持股', count: '7' }, { label: '目標偏離', count: '' }, { label: '現金流', count: '' },
+      ],
+      invest: [
+        { label: '持股', count: '7' }, { label: '交易紀錄', count: '24' },
+        { label: '目標配置', count: '' }, { label: '股息', count: '4' },
+      ],
+      funds: [{ label: '帳戶', count: '4' }, { label: '負債', count: '2' }],
+      flow: [{ label: '流水', count: '24' }, { label: '固定收支', count: '5' }],
+    };
+
+    const subs = SUBS[group].map((s, i) => ({
+      label: s.label, count: s.count,
+      on: () => this.setState({ sub: i }),
+      bg: sub === i ? 'rgba(255,255,255,.8)' : 'transparent',
+      fg: sub === i ? '#1c1c1e' : '#48484a',
+      fw: sub === i ? '600' : '500',
+      sh: sub === i ? '0 1px 2px rgba(35,45,90,.06)' : 'none',
+      bar: sub === i ? AC : 'transparent',
+      hv: sub === i ? 'rgba(255,255,255,.8)' : 'rgba(255,255,255,.5)',
+    }));
+
+    const META = {
+      overview: { label: '總覽', meta: '2026-09-22', total: '1,856,643', asideTitle: '即將發生' },
+      invest: { label: '投資', meta: '7 檔 · 24 筆', total: '1,395,600', asideTitle: '今日變動最大' },
+      funds: { label: '資金', meta: '4 帳戶 · 2 負債', total: '461,043', asideTitle: '帳戶' },
+      flow: { label: '收支', meta: '9 月 · 24 筆', total: '+20,220', asideTitle: '本月分類' },
+    }[group];
+
+    const raw = [
+      { code: '2330', name: '台積電', qty: 500, price: '1,180', mv: 590000, cost: 540000, day: 4000, dayPct: 0.68, div: 0, ser: [1040, 1062, 1055, 1090, 1120, 1148, 1180] },
+      { code: '2603', name: '長榮', qty: 1000, price: '205.0', mv: 205000, cost: 236000, day: 2500, dayPct: 1.23, div: 0, ser: [236, 228, 219, 210, 201, 200, 205] },
+      { code: '0050', name: '元大台灣50', qty: 800, price: '198.0', mv: 158400, cost: 150400, day: 960, dayPct: 0.61, div: 2400, ser: [188, 190, 189, 193, 195, 196, 198] },
+      { code: '2882', name: '國泰金', qty: 2000, price: '68.5', mv: 137000, cost: 130000, day: -600, dayPct: -0.44, div: 2600, ser: [65, 66, 67.5, 68, 69, 69.2, 68.5] },
+      { code: '2454', name: '聯發科', qty: 100, price: '1,310', mv: 131000, cost: 142000, day: -1300, dayPct: -0.98, div: 0, ser: [1420, 1390, 1360, 1340, 1355, 1323, 1310] },
+      { code: '2412', name: '中華電', qty: 1000, price: '128.0', mv: 128000, cost: 124000, day: 200, dayPct: 0.16, div: 0, ser: [124, 124.5, 125, 126, 127, 127.8, 128] },
+      { code: '3008', name: '大立光', qty: 20, price: '2,310', mv: 46200, cost: 50000, day: -180, dayPct: -0.08, div: 0, ser: [2500, 2460, 2420, 2380, 2350, 2328, 2310] },
+    ];
+
+    const line = (vals, w, h, pad) => {
+      const mn = Math.min(...vals), mx = Math.max(...vals), r = (mx - mn) || 1;
+      return vals.map((v, i) => (i ? 'L' : 'M') + ((i / (vals.length - 1)) * w).toFixed(1) + ',' + (pad + (h - 2 * pad) * (1 - (v - mn) / r)).toFixed(1)).join(' ');
+    };
+
+    const { sortKey, sortDir } = this.state;
+    const holdings = raw.map((h) => {
+      const pl = h.mv - h.cost;
+      return {
+        code: h.code, name: h.name, qty: h.qty.toLocaleString('en-US'), price: h.price,
+        avgStr: (h.cost / h.qty).toLocaleString('en-US', { maximumFractionDigits: 1 }),
+        mvStr: this.f(h.mv), plStr: this.s(pl), plPctStr: '(' + this.p((pl / h.cost) * 100) + ')',
+        dayStr: this.s(h.day), divStr: h.div ? this.f(h.div) : '—',
+        wStr: ((h.mv / 1895600) * 100).toFixed(1) + '%',
+        heatPct: ((h.mv / 590000) * 100).toFixed(1) + '%',
+        c: pl >= 0 ? UPC : DNC, cd: h.day >= 0 ? UPC : DNC,
+        sparkL: line(h.ser, 72, 20, 2.5),
+        sparkM: line(h.ser, 40, 16, 2),
+        sparkD: line(h.ser, 300, 72, 6),
+        _code: h.code, _qty: h.qty, _mv: h.mv, _pl: pl, _day: h.day, _div: h.div,
+      };
+    }).sort((a, b) => sortKey === 'code'
+      ? a._code.localeCompare(b._code) * -sortDir
+      : (a['_' + sortKey] - b['_' + sortKey]) * sortDir);
+
+    const hcol = (label, key, al) => ({
+      label: label + (sortKey === key ? (sortDir === -1 ? ' ↓' : ' ↑') : ''),
+      al: al || 'left',
+      fg: sortKey === key ? '#1c1c1e' : '#8e8e93',
+      cur: key ? 'pointer' : 'default',
+      on: key ? () => this.setState((s) => ({ sortKey: key, sortDir: s.sortKey === key ? -s.sortDir : -1 })) : null,
+    });
+    const holdCols = [
+      hcol('股票', 'code'), hcol('股數', 'qty', 'right'), hcol('均價', null, 'right'),
+      hcol('現價', null, 'right'), hcol('7 日 · 佔比', null), hcol('市值', 'mv', 'right'),
+      hcol('未實現', 'pl', 'right'), hcol('今日', 'day', 'right'), hcol('已領息', 'div', 'right'),
+    ];
+
+    const ACCT_LIST = [
+      { name: '台新銀行', full: '台新銀行 · 活存 0021', amt: 268400, chg: '+12,400', share: '53.7%', sub: '活存 0021', w: '100%' },
+      { name: '國泰世華', full: '國泰世華 · 活存 8814', amt: 142000, chg: '−3,200', share: '28.4%', sub: '活存 8814', w: '52.9%' },
+      { name: '永豐證券', full: '永豐證券 · 交割戶 3302', amt: 58600, chg: '+58,600', share: '11.7%', sub: '交割戶 3302', w: '21.8%' },
+      { name: '現金', full: '現金 · 手邊現金', amt: 31000, chg: '−1,850', share: '6.2%', sub: '手邊現金', w: '11.5%' },
+    ];
+    const acctSel = ACCT_LIST[this.state.acct] || ACCT_LIST[0];
+
+    const ASIDE = {
+      overview: [
+        { name: '信用卡', amt: '28,457', sub: '10/05 · 13 天後', w: '100%', bg: 'color-mix(in srgb,var(--warn,#a15c00) 9%,transparent)', c: '#1c1c1e', barC: 'var(--warn,#a15c00)' },
+        { name: '2330 股利', amt: '3,500', sub: '09/25 · 3 天後', w: '35%', bg: 'rgba(255,255,255,.6)', c: '#1c1c1e', barC: AC },
+        { name: '2412 股利', amt: '4,000', sub: '10/12 · 20 天後', w: '45%', bg: 'rgba(255,255,255,.6)', c: '#1c1c1e', barC: AC },
+        { name: '薪資', amt: '68,000', sub: '10/05 · 固定收入', w: '100%', bg: 'rgba(255,255,255,.6)', c: '#1c1c1e', barC: 'var(--ac2,#8b60db)' },
+      ],
+      invest: [
+        { name: '2330 台積電', amt: '+4,000', sub: '+0.68%', w: '100%', bg: 'rgba(255,255,255,.6)', c: UPC, barC: UPC },
+        { name: '2603 長榮', amt: '+2,500', sub: '+1.23%', w: '63%', bg: 'rgba(255,255,255,.6)', c: UPC, barC: UPC },
+        { name: '2454 聯發科', amt: '−1,300', sub: '−0.98%', w: '33%', bg: 'rgba(255,255,255,.6)', c: DNC, barC: DNC },
+        { name: '2882 國泰金', amt: '−600', sub: '−0.44%', w: '15%', bg: 'rgba(255,255,255,.6)', c: DNC, barC: DNC },
+      ],
+      funds: ACCT_LIST.map((a, i) => ({
+        name: a.name, amt: this.f(a.amt), sub: a.sub, w: a.w,
+        c: '#1c1c1e', barC: 'var(--ac2,#8b60db)', cur: 'pointer',
+        on: () => this.setState({ acct: i }),
+        bg: this.state.acct === i ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.5)',
+        sh: this.state.acct === i ? '0 2px 9px rgba(35,45,90,.11)' : 'none',
+      })),
+      flow: [
+        { name: '居住', amt: '18,000', sub: '43.6%', w: '100%', bg: 'rgba(255,255,255,.6)', c: '#1c1c1e', barC: 'var(--chart-1,#5e81f4)' },
+        { name: '生活', amt: '9,400', sub: '22.8%', w: '52%', bg: 'rgba(255,255,255,.6)', c: '#1c1c1e', barC: 'var(--ac2,#8b60db)' },
+        { name: '餐飲', amt: '6,100', sub: '14.8%', w: '34%', bg: 'rgba(255,255,255,.6)', c: '#1c1c1e', barC: '#38b6ff' },
+        { name: '交通', amt: '3,280', sub: '7.9%', w: '18%', bg: 'rgba(255,255,255,.6)', c: '#1c1c1e', barC: '#f2a33c' },
+      ],
+    }[group];
+
+    const tRaw = [
+      { d: '09/18', side: '買', code: '2330', name: '台積電', qty: 100, price: '1,150', amt: -115000, fee: '164', broker: '永豐金' },
+      { d: '09/12', side: '賣', code: '2603', name: '長榮', qty: 500, price: '198.0', amt: 99000, fee: '438', broker: '永豐金' },
+      { d: '09/05', side: '買', code: '0050', name: '元大台灣50', qty: 800, price: '188.0', amt: -150400, fee: '214', broker: '永豐金' },
+      { d: '08/28', side: '買', code: '2412', name: '中華電', qty: 1000, price: '124.0', amt: -124000, fee: '177', broker: '永豐金' },
+      { d: '08/20', side: '買', code: '2882', name: '國泰金', qty: 2000, price: '65.0', amt: -130000, fee: '185', broker: '國泰' },
+      { d: '08/11', side: '買', code: '2454', name: '聯發科', qty: 100, price: '1,420', amt: -142000, fee: '202', broker: '永豐金' },
+      { d: '07/30', side: '買', code: '3008', name: '大立光', qty: 20, price: '2,500', amt: -50000, fee: '71', broker: '永豐金' },
+    ];
+    const trades = tRaw.filter((t) => this.state.tradeSide === '全部' || t.side === this.state.tradeSide.charAt(0)).map((t) => ({
+      d: t.d, side: t.side, code: t.code, name: t.name, qty: t.qty.toLocaleString('en-US'),
+      price: t.price, fee: t.fee, broker: t.broker,
+      amt: (t.amt < 0 ? '−' : '+') + this.f(t.amt),
+      amtC: t.amt < 0 ? '#1c1c1e' : UPC,
+      sideBg: t.side === '買' ? 'color-mix(in srgb,var(--up,#d7263d) 12%,transparent)' : 'color-mix(in srgb,var(--down,#0f9d58) 12%,transparent)',
+      sideFg: t.side === '買' ? UPC : DNC,
+    }));
+
+    const targets = [
+      { name: '台股', nowPct: '73.6%', targetPct: '70%', now: '1,395,600', target: '1,326,920', color: AC, gapLabel: '超配 +3.6pp · 賣出 68,680', gapC: 'var(--warn,#a15c00)' },
+      { name: '現金', nowPct: '26.4%', targetPct: '30%', now: '500,000', target: '568,680', color: 'var(--ac2,#8b60db)', gapLabel: '低配 −3.6pp', gapC: '#8e8e93' },
+    ];
+
+    const rebalance = [
+      { code: '2330', name: '台積電', action: '賣出', qty: '30', amt: '35,400', bg: 'color-mix(in srgb,var(--down,#0f9d58) 12%,transparent)', fg: DNC },
+      { code: '2603', name: '長榮', action: '賣出', qty: '100', amt: '20,500', bg: 'color-mix(in srgb,var(--down,#0f9d58) 12%,transparent)', fg: DNC },
+      { code: '3008', name: '大立光', action: '賣出', qty: '5', amt: '11,550', bg: 'color-mix(in srgb,var(--down,#0f9d58) 12%,transparent)', fg: DNC },
+    ];
+
+    const dividends = [
+      { code: '2330', name: '台積電', kind: '現金股利', per: '7.00', qty: '500', amt: '3,500', status: '待領', date: '09/25', bg: 'color-mix(in srgb,var(--warn,#a15c00) 12%,transparent)', fg: 'var(--warn,#a15c00)' },
+      { code: '2412', name: '中華電', kind: '現金股利', per: '4.00', qty: '1,000', amt: '4,000', status: '待領', date: '10/12', bg: 'color-mix(in srgb,var(--warn,#a15c00) 12%,transparent)', fg: 'var(--warn,#a15c00)' },
+      { code: '2882', name: '國泰金', kind: '現金股利', per: '1.30', qty: '2,000', amt: '2,600', status: '已領', date: '08/05', bg: 'rgba(60,60,67,.07)', fg: '#48484a' },
+      { code: '0050', name: '元大台灣50', kind: '現金股利', per: '3.00', qty: '800', amt: '2,400', status: '已領', date: '07/18', bg: 'rgba(60,60,67,.07)', fg: '#48484a' },
+    ];
+
+    const liabRows = [
+      { name: '信用卡', kind: '循環', balance: '28,457', per: '全額', due: '10/05 · 13 天', dueC: 'var(--warn,#a15c00)', progress: '0%', note: '本期未繳', bg: 'color-mix(in srgb,var(--warn,#a15c00) 12%,transparent)', fg: 'var(--warn,#a15c00)' },
+      { name: '學貸', kind: '分期', balance: '10,500', per: '1,500', due: '每月 10 日', dueC: '#8e8e93', progress: '76%', note: '7 / 29 期', bg: 'rgba(60,60,67,.07)', fg: '#48484a' },
+    ];
+
+    const repayments = [
+      { d: '09/10', name: '學貸', amt: '1,500', acc: '台新 0021' },
+      { d: '09/05', name: '信用卡', amt: '5,000', acc: '台新 0021' },
+      { d: '08/10', name: '學貸', amt: '1,500', acc: '台新 0021' },
+      { d: '08/05', name: '信用卡', amt: '22,840', acc: '台新 0021' },
+      { d: '07/10', name: '學貸', amt: '1,500', acc: '台新 0021' },
+    ];
+
+    const expRaw = [
+      ['09/21', '午餐 · 自助餐', '餐飲', '台新', -180], ['09/21', '捷運', '交通', '悠遊卡', -48],
+      ['09/20', 'Netflix', '訂閱', '信用卡', -390], ['09/20', '全聯', '生活', '信用卡', -1240],
+      ['09/19', '咖啡', '餐飲', '現金', -120], ['09/18', '房租', '居住', '台新', -18000],
+      ['09/17', '中油', '交通', '信用卡', -1100], ['09/16', '晚餐 · 火鍋', '餐飲', '信用卡', -820],
+      ['09/15', '健身房', '生活', '信用卡', -899], ['09/14', 'Uber', '交通', '信用卡', -232],
+      ['09/13', '藥局', '其他', '現金', -460], ['09/12', '家樂福', '生活', '信用卡', -2180],
+      ['09/11', '早餐', '餐飲', '現金', -75], ['09/10', '電費', '居住', '台新', -1450],
+      ['09/05', '薪資', '薪轉', '台新', 68000], ['09/05', '學貸還款', '還款', '台新', -1500],
+    ];
+    const expenses = expRaw
+      .filter((e) => this.state.flowKind === '全部' || (this.state.flowKind === '支出' ? e[4] < 0 : e[4] > 0))
+      .map((e) => ({
+        d: e[0], t: e[1], c: e[2], acc: e[3],
+        amt: (e[4] < 0 ? '−' : '+') + this.f(e[4]),
+        amtC: e[4] < 0 ? '#1c1c1e' : 'var(--ac2,#8b60db)',
+        wStr: Math.min(100, (Math.abs(e[4]) / 18000) * 100).toFixed(1) + '%',
+        barC: e[4] < 0 ? 'color-mix(in srgb,var(--ac2,#8b60db) 32%,transparent)' : 'color-mix(in srgb,var(--ac,#5e81f4) 34%,transparent)',
+      }));
+
+    const categories = [
+      { name: '居住', amt: '18,000', pct: '43.6%', color: AC },
+      { name: '生活', amt: '9,400', pct: '22.8%', color: 'var(--ac2,#8b60db)' },
+      { name: '餐飲', amt: '6,100', pct: '14.8%', color: '#38b6ff' },
+      { name: '交通', amt: '3,280', pct: '7.9%', color: '#f2a33c' },
+      { name: '其他', amt: '2,600', pct: '6.3%', color: '#7c8db5' },
+      { name: '訂閱', amt: '1,900', pct: '4.6%', color: '#3ecfaf' },
+    ];
+
+    const recRaw = [
+      { name: '薪資', kind: '收入', amt: '+68,000', cycle: '每月 5 日', next: '10/05', on: true },
+      { name: '房租', kind: '支出', amt: '−18,000', cycle: '每月 1 日', next: '10/01', on: true },
+      { name: '學貸', kind: '還款', amt: '−1,500', cycle: '每月 10 日', next: '10/10', on: true },
+      { name: 'Netflix', kind: '支出', amt: '−390', cycle: '每月 20 日', next: '10/20', on: true },
+      { name: '健身房', kind: '支出', amt: '−899', cycle: '每月 15 日', next: '—', on: false },
+    ];
+    const KB = { '收入': ['color-mix(in srgb,var(--ac2,#8b60db) 13%,transparent)', 'var(--ac2,#8b60db)'], '支出': ['rgba(60,60,67,.07)', '#48484a'], '還款': ['color-mix(in srgb,var(--warn,#a15c00) 12%,transparent)', 'var(--warn,#a15c00)'] };
+    const recurring = recRaw.map((r) => ({
+      name: r.name, kind: r.kind, amt: r.amt, cycle: r.cycle, next: r.next,
+      bg: KB[r.kind][0], fg: KB[r.kind][1],
+      amtC: r.kind === '收入' ? '#1c1c1e' : '#1c1c1e',
+      op: r.on ? '1' : '.55',
+      status: r.on ? '啟用' : '停用',
+      swBg: r.on ? AC : 'rgba(60,60,67,.18)',
+      swX: r.on ? '17px' : '2px',
+    }));
+
+    const SERIES = {
+      '30D': {
+        net: [1812, 1819, 1826, 1822, 1834, 1841, 1849, 1856.6],
+        cost: [1748, 1750, 1752, 1754, 1756, 1757, 1759, 1760],
+        x: ['08-23', '08-30', '09-06', '09-13', '09-22'],
+        delta: '+44,643', pct: '+2.46%', label: '30 天',
+      },
+      '90D': {
+        net: [1712, 1725, 1740, 1733, 1758, 1772, 1765, 1790, 1808, 1822, 1841, 1856.6],
+        cost: [1690, 1694, 1700, 1704, 1712, 1718, 1722, 1730, 1738, 1744, 1752, 1760],
+        x: ['06-24', '07-15', '08-05', '08-26', '09-22'],
+        delta: '+144,643', pct: '+8.45%', label: '90 天',
+      },
+      '1Y': {
+        net: [1560, 1578, 1602, 1595, 1628, 1654, 1641, 1676, 1702, 1698, 1731, 1756, 1772, 1801, 1828, 1856.6],
+        cost: [1520, 1534, 1548, 1560, 1575, 1590, 1602, 1618, 1634, 1648, 1664, 1682, 1700, 1720, 1742, 1760],
+        x: ['2025-09', '2025-12', '2026-03', '2026-06', '2026-09'],
+        delta: '+296,643', pct: '+19.02%', label: '1 年',
+      },
+      'ALL': {
+        net: [1180, 1224, 1268, 1246, 1302, 1358, 1332, 1401, 1462, 1438, 1512, 1576, 1602, 1668, 1731, 1772, 1801, 1856.6],
+        cost: [1160, 1192, 1224, 1252, 1288, 1320, 1348, 1386, 1424, 1452, 1496, 1540, 1578, 1618, 1668, 1706, 1734, 1760],
+        x: ['2023', '2024', '2025', '2026'],
+        delta: '+676,643', pct: '+57.34%', label: '全部',
+      },
+    };
+    const SR = SERIES[this.state.range] || SERIES['90D'];
+    const net = SR.net, cost = SR.cost;
+    const rangeBtns = ['30D', '90D', '1Y', 'ALL'].map((id) => ({
+      label: id, on: () => this.setState({ range: id }),
+      fw: this.state.range === id ? '700' : '500',
+      fg: this.state.range === id ? '#1c1c1e' : '#8e8e93',
+      bd: this.state.range === id ? '1.5px solid var(--ac,#5e81f4)' : '1.5px solid transparent',
+    }));
+    const all = net.concat(cost);
+    const mn = Math.min(...all), mx = Math.max(...all), r = mx - mn;
+    const sc = (vals, w, h, pad) => vals.map((v, i) => (i ? 'L' : 'M') + ((i / (vals.length - 1)) * w).toFixed(1) + ',' + (pad + (h - 2 * pad) * (1 - (v - mn) / r)).toFixed(1)).join(' ');
+
+    const isRec = modal === 'record';
+    const tab = this.state.recTab;
+
+    return {
+      ac: th[0], ac2: th[1], canvas: th[2], up, down, rpy,
+      r0: rail('overview'), r1: rail('invest'), r2: rail('funds'), r3: rail('flow'),
+      subs,
+      groupLabel: META.label, groupMeta: META.meta, groupTotal: META.total,
+      asideTitle: META.asideTitle, asideItems: ASIDE,
+      holdings, trades, targets, rebalance, dividends, liabRows, repayments, expenses, categories, recurring,
+      holdCols, rangeBtns, xLabels: SR.x,
+      rangeDelta: SR.delta, rangePct: SR.pct, rangeLabel: SR.label,
+      mRangeLabelRow: SR.label,
+      acctName: acctSel.full, acctAmt: this.f(acctSel.amt),
+      acctChg: acctSel.chg, acctShare: acctSel.share,
+      tfAll: this.seg(this.state.tradeSide, '全部', { tradeSide: '全部' }),
+      tfBuy: this.seg(this.state.tradeSide, '買進', { tradeSide: '買進' }),
+      tfSell: this.seg(this.state.tradeSide, '賣出', { tradeSide: '賣出' }),
+      ffAll: this.seg(this.state.flowKind, '全部', { flowKind: '全部' }),
+      ffOut: this.seg(this.state.flowKind, '支出', { flowKind: '支出' }),
+      ffIn: this.seg(this.state.flowKind, '收入', { flowKind: '收入' }),
+      flowCount: expenses.length, tradeCount: trades.length,
+
+      isOverview: group === 'overview',
+      ovAll: group === 'overview' && sub === 0,
+      ovTrend: group === 'overview' && sub === 1,
+      ovHoldings: group === 'overview' && sub === 2,
+      ovTarget: group === 'overview' && sub === 3,
+      ovFlow: group === 'overview' && sub === 4,
+      netPathBig: sc(net, 760, 300, 20),
+      netAreaBig: sc(net, 760, 300, 20) + ' L760,300 L0,300 Z',
+      costPathBig: sc(cost, 760, 300, 20),
+      isHoldings: group === 'invest' && sub === 0,
+      isTrades: group === 'invest' && sub === 1,
+      isTargets: group === 'invest' && sub === 2,
+      isDividends: group === 'invest' && sub === 3,
+      isAccounts: group === 'funds' && sub === 0,
+      isLiabilities: group === 'funds' && sub === 1,
+      isFlow: group === 'flow' && sub === 0,
+      isRecurring: group === 'flow' && sub === 1,
+
+      openRecord: () => this.setState({ modal: 'record', recTab: 'trade' }),
+      openSettings: () => this.setState({ modal: 'settings' }),
+      closeModal: () => this.setState({ modal: null }),
+      stop: (e) => e.stopPropagation(),
+      showRecord: isRec, showSettings: modal === 'settings',
+      tabTrade: () => this.setState({ recTab: 'trade' }),
+      tabExpense: () => this.setState({ recTab: 'expense' }),
+      isTradeTab: isRec && tab === 'trade',
+      isExpenseTab: isRec && tab === 'expense',
+      tradeFw: tab === 'trade' ? '650' : '500',
+      tradeFg: tab === 'trade' ? '#1c1c1e' : '#8e8e93',
+      tradeBg: tab === 'trade' ? 'rgba(255,255,255,.8)' : 'transparent',
+      tradeBar: tab === 'trade' ? AC : 'transparent',
+      expFw: tab === 'expense' ? '650' : '500',
+      expFg: tab === 'expense' ? '#1c1c1e' : '#8e8e93',
+      expBg: tab === 'expense' ? 'rgba(255,255,255,.8)' : 'transparent',
+      expBar: tab === 'expense' ? AC : 'transparent',
+
+      holdingsTop: holdings.slice(0, 5),
+      holdingsTop4: holdings.slice(0, 4),
+      expensesMobile: expenses.slice(0, 9),
+      netPathM: sc(net, 320, 96, 8),
+      netAreaM: sc(net, 320, 96, 8) + ' L320,96 L0,96 Z',
+      ...this.mobile({ holdings, trades, targets, rebalance, dividends, liabRows, repayments, expenses, categories, recurring, accounts: ACCT_LIST, AC, UPC, DNC, net, sc }),
+      netPathC: sc(net, 760, 116, 10),
+      netAreaC: sc(net, 760, 116, 10) + ' L760,116 L0,116 Z',
+      costPathC: sc(cost, 760, 116, 10),
+    };
+  }
+}
+</script>
+</body>
+</html>
