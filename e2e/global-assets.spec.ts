@@ -300,13 +300,20 @@ test.describe('桌機', () => {
       expect(api.requests.some((request) => request.includes('/api/binance/'))).toBe(false);
       await dlg.getByRole('radio', { name: '幣安現貨' }).click();
       await expect(dlg.getByRole('radio', { name: '幣安現貨' })).toHaveAttribute('aria-checked', 'true');
-      await expect(dlg.getByRole('checkbox', { name: '同步 SOL' })).toBeChecked();
+      await expect(dlg.getByRole('checkbox', { name: '同步 SOL' })).not.toBeChecked();
+      await expect(dlg.getByRole('button', { name: '套用 0 種' })).toBeDisabled();
+      await expect(dlg.getByRole('button', { name: '重新比對' })).toHaveCount(0);
+      await expect(dlg.getByRole('button', { name: '更換 API Key' })).toHaveCount(0);
+      await dlg.getByRole('checkbox', { name: '同步 SOL' }).check();
       await dlg.getByRole('button', { name: '套用 1 種' }).click();
       await expect(dlg).toContainText('請填寫 SOL 的買入成本');
       expect(body).toBeNull();
       await dlg.getByRole('spinbutton', { name: 'SOL 買入成本' }).fill('75');
       await dlg.getByRole('button', { name: '套用 1 種' }).click();
       await expect.poll(() => body).toMatchObject({ symbols: ['SOL'], costs: { SOL: 75 }, removeSymbols: [] });
+      await expect(dlg.getByRole('status')).toHaveText('已同步 1 種，移除 0 種幣安批次。');
+      await expect(dlg.getByRole('button', { name: '套用 0 種' })).toBeDisabled();
+      await expect(dlg.getByRole('checkbox', { name: '同步 SOL' })).not.toBeChecked();
       await dlg.getByRole('radio', { name: '永豐', exact: true }).click();
       await expect(dlg).toContainText('本地持倉與券商庫存一致');
       await expect(dlg.getByRole('radio', { name: '永豐', exact: true })).toHaveAttribute('aria-checked', 'true');
@@ -331,6 +338,26 @@ test.describe('桌機', () => {
     await expect(dlg.getByRole('radio', { name: '永豐', exact: true })).toBeVisible();
     await expect(dlg.getByRole('radio', { name: '幣安現貨' })).toHaveCount(0);
     expect(api.requests.some((request) => request.includes('/api/binance/'))).toBe(false);
+  });
+
+  test('幣安未設定：同步庫存可直接前往設定，金鑰不在同步視窗輸入', async ({ page }) => {
+    await openView(page, 'invest/holdings', DESKTOP, {
+      'GET /api/sync/sinopac/plan': (route: Parameters<typeof fulfillJson>[0]) => fulfillJson(route, {
+        ok: true, provider: 'sinopac', providerLabel: '永豐', items: [], counts: {}, actionable: [], removable: [], needsTagging: [],
+      }),
+      'GET /api/binance/status': (route: Parameters<typeof fulfillJson>[0]) => fulfillJson(route, { configured: false }),
+    });
+    await page.getByRole('button', { name: '同步庫存', exact: true }).click();
+    const sync = page.getByRole('dialog', { name: '同步庫存', exact: true });
+    await sync.getByRole('radio', { name: '幣安現貨' }).click();
+    await expect(sync.getByLabel('API Key', { exact: true })).toHaveCount(0);
+    await sync.getByRole('button', { name: '前往幣安設定' }).click();
+    const settings = page.getByRole('dialog', { name: '幣安現貨', exact: true });
+    await expect(settings.getByLabel('API Key', { exact: true })).toBeVisible();
+    await expect(settings).toContainText('尚未設定');
+    expect(api.requests.some((request) => request.includes('/api/binance/plan'))).toBe(false);
+    await settings.getByRole('button', { name: '返回設定' }).click();
+    await expect(page.getByRole('dialog', { name: '設定', exact: true }).getByRole('button', { name: /^幣安現貨/ })).toBeFocused();
   });
 });
 

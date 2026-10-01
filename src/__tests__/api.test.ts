@@ -24,6 +24,20 @@ async function warmUp() {
 }
 
 describe('讀取類請求的逾時', () => {
+  for (const method of ['binanceStatus', 'binancePlan'] as const) {
+    it(`${method}：幣安讀取卡住時結束等待，不自動重試`, async () => {
+      await warmUp();
+      vi.useFakeTimers();
+      const fetch = hangingFetch();
+      vi.stubGlobal('fetch', fetch);
+      const pending = api[method]();
+      const settled = expect(pending).rejects.toThrow(TIMEOUT_MESSAGE);
+      await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS + 1);
+      await settled;
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+  }
+
   it('後端卡住：過了逾時變成「後端沒有回應」的 ApiError，不會一直等下去', async () => {
     await warmUp();
     vi.useFakeTimers();

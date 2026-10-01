@@ -345,10 +345,13 @@ for (const size of ['desktop', 'mobile'] as const) {
       if (mobile) await menu(page, '同步庫存');
       else await page.getByRole('button', { name: '同步庫存' }).click();
       const dlg = page.getByRole('dialog', { name: '同步庫存', exact: true });
-      await expect(dlg.getByRole('checkbox', { name: '同步 台積電' })).toBeChecked();
+      await expect(dlg.getByRole('checkbox', { name: '同步 台積電' })).not.toBeChecked();
       await expectShell(page, dlg, size, 620);
       await expectNamedControls(dlg);
-      await expect(dlg.getByRole('checkbox', { name: '同步 鴻海' })).toBeChecked();
+      await expect(dlg.getByRole('checkbox', { name: '同步 鴻海' })).not.toBeChecked();
+      await expect(dlg.getByRole('button', { name: '套用 0 檔' })).toBeDisabled();
+      await dlg.getByRole('checkbox', { name: '同步 台積電' }).check();
+      await dlg.getByRole('checkbox', { name: '同步 鴻海' }).check();
       await expect(dlg.getByRole('checkbox', { name: /國泰金/ })).toHaveCount(0);
       const remove = dlg.getByRole('checkbox', { name: '移除 大立光' });
       await expect(remove).not.toBeChecked();
@@ -366,9 +369,10 @@ for (const size of ['desktop', 'mobile'] as const) {
         body: { symbols: ['2330', '2317'], importDividends: false, removeSymbols: ['3008'] },
       });
       await expect(dlg).toContainText('已同步 2 檔、移除 1 檔的部位');
-      // 確認框收掉之後焦點要回到開它的那顆鈕，不是掉回對話框本體
+      // 重讀後清空勾選、套用鈕停用，確認框關閉後焦點回到可操作的取消鈕。
       await expect(confirm).toHaveCount(0);
-      await expect(dlg.getByRole('button', { name: /^套用/ })).toBeFocused();
+      await expect(dlg.getByRole('button', { name: '套用 0 檔' })).toBeDisabled();
+      await expect(dlg.getByRole('button', { name: '取消' })).toBeFocused();
     });
 
     test('換匯／轉帳：⋯ → 帳戶 chips、後端試算 → POST /api/fx-transfers', async ({ page }) => {

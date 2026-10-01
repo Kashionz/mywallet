@@ -26,6 +26,7 @@ import ConnectionView, { type Credentials } from './ConnectionView';
 import UpdatesView from './UpdatesView';
 import CloudView from './CloudView';
 import TdccView from './TdccView';
+import BinanceView from './BinanceView';
 import { DrillRow, List, Notice, Section, type Msg } from './parts';
 import { PROVIDERS, TAX_TEXT, cloudSummary, discountLabel, providerStatusText } from './settingsText';
 
@@ -49,17 +50,19 @@ type DrillView = Exclude<SettingsView, 'main'>;
 const VIEWS: Record<DrillView, { title: string; local: boolean }> = {
   connection: { title: '券商連線', local: true },
   tdcc: { title: '集保 e 存摺', local: true },
+  binance: { title: '幣安現貨', local: true },
   updates: { title: '更新與背景', local: true },
   cloud: { title: '雲端同步', local: true },
   export: { title: '資料匯出', local: false },
 };
 
 /** 主畫面上可以按的列 → 它鑽進哪一頁。返回時焦點回到按下去的那一列 */
-type RowKey = ProviderName | 'tdcc' | 'interval' | 'cloud' | 'export';
+type RowKey = ProviderName | 'tdcc' | 'binance' | 'interval' | 'cloud' | 'export';
 const ROW_VIEW: Record<RowKey, DrillView> = {
   sinopac: 'connection',
   fubon: 'connection',
   tdcc: 'tdcc',
+  binance: 'binance',
   interval: 'updates',
   cloud: 'cloud',
   export: 'export',
@@ -120,8 +123,8 @@ const FOOT_NOTE: Partial<Record<SettingsView, string>> = {
  * 更新間隔）→ 費率（三張唯讀小卡）→ 資料（雲端同步、資料匯出）。設計稿沒畫的舊設定
  * 從列鑽進去（標題左邊 ‹ 返回）：券商連線、更新與背景、雲端同步、資料匯出。
  *
- * **所有設定一按就生效**（主題、漲跌色、密度寫 localStorage；間隔、行情來源打後端），
- * 所以操作列只有一顆「完成」—— 設計稿的「關閉＋儲存」會讓人以為還有東西沒存。
+ * 主畫面的設定一按就生效（主題、漲跌色、密度寫 localStorage；間隔、行情來源打後端），
+ * 所以操作列只有一顆「完成」。幣安金鑰在鑽入頁填寫、明確按儲存後才生效。
  *
  * 瀏覽器版（`showBrokerSettings = false`）沒有本機後端的 /api/status，行情與帳務、
  * 雲端同步、更新與背景都不出現，也不去問。
@@ -140,7 +143,7 @@ export default function SettingsModal({
   const [origin, setOrigin] = useState<RowKey>(() =>
     initialView === 'updates'
       ? 'interval'
-      : initialView === 'cloud' || initialView === 'export' || initialView === 'tdcc'
+      : initialView === 'cloud' || initialView === 'export' || initialView === 'tdcc' || initialView === 'binance'
         ? initialView
         : 'sinopac',
   );
@@ -149,6 +152,7 @@ export default function SettingsModal({
 
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [tdcc, setTdcc] = useState<TdccStatus | null>(null);
+  const [binanceConfigured, setBinanceConfigured] = useState<boolean | null>(null);
   const [tab, setTab] = useState<ProviderName>('sinopac');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
@@ -369,8 +373,8 @@ export default function SettingsModal({
       {done}
     </>
   );
-  if (view === 'export' || view === 'tdcc') {
-    // 匯出面板自己有「複製／下載 JSON」、集保頁自己有連線按鈕，底下再一顆「完成」是多的；
+  if (view === 'export' || view === 'tdcc' || view === 'binance') {
+    // 匯出、集保、幣安頁各自有操作按鈕，底下不重複放「完成」；
     // 關閉用標題的 ×、返回用 ‹
     footer = undefined;
   } else if (view === 'connection') {
@@ -467,6 +471,12 @@ export default function SettingsModal({
                 );
               })}
               <DrillRow
+                rowKey="binance"
+                name="幣安現貨"
+                status={binanceConfigured === null ? 'API Key 設定' : binanceConfigured ? '已設定' : '尚未設定'}
+                onClick={() => drill('binance')}
+              />
+              <DrillRow
                 rowKey="tdcc"
                 name="集保 e 存摺"
                 dot={tdcc?.status === 'healthy' ? 'live' : 'off'}
@@ -535,6 +545,8 @@ export default function SettingsModal({
     body = (
       <ConnectionView status={status} mode={mode} tab={tab} onTab={setTab} onMode={(m) => void changeMode(m)} creds={creds} onCreds={onCreds} />
     );
+  } else if (view === 'binance') {
+    body = <BinanceView onChanged={setBinanceConfigured} />;
   } else if (view === 'tdcc') {
     body = (
       <TdccView

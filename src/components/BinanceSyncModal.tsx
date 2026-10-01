@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api } from '../api';
 import type { BinanceSyncPlan, Connection, Snapshot } from '../types';
 import { holdingQty, twdMoney } from '../format';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
-import { Field, TextInput } from './form';
+import { TextInput } from './form';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import InventorySyncSources, { type InventorySyncSource } from './InventorySyncSources';
 
@@ -13,37 +13,39 @@ interface Props {
   version?: number;
   connection?: Connection;
   onSourceChange?: (source: InventorySyncSource) => void;
+  onOpenSettings?: () => void;
   onClose: () => void;
   onApplied: (snapshot: Snapshot) => void;
 }
 
 const quantity = (value: number | null) => value == null ? '—' : holdingQty(value, { category: 'crypto', currency: 'USD' });
 
-export default function BinanceSyncModal({ version, connection, onSourceChange, onClose, onApplied }: Props) {
+export default function BinanceSyncModal({ version, connection, onSourceChange, onOpenSettings, onClose, onApplied }: Props) {
   const narrow = useIsMobile();
   const [configured, setConfigured] = useState<boolean | null>(null);
-  const [apiKey, setApiKey] = useState('');
-  const [secretKey, setSecretKey] = useState('');
   const [plan, setPlan] = useState<BinanceSyncPlan | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [removing, setRemoving] = useState<Set<string>>(new Set());
   const [costs, setCosts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<{ title: string; body: string } | null>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
-  const loadPlan = async (keepMessage = false) => {
+  const loadPlan = async (completedMessage?: string) => {
     setBusy(true);
-    setMessage('正在讀取幣安現貨餘額…');
+    setSelected(new Set());
+    setRemoving(new Set());
+    setCosts({});
+    setMessage(completedMessage ?? '正在讀取幣安現貨餘額…');
     try {
       const next = await api.binancePlan();
       setPlan(next);
-      setSelected(new Set(next.actionable));
-      setRemoving(new Set());
-      if (!keepMessage) setMessage(next.actionable.length || next.removable.length ? '請確認差異並填入新增幣種的買入成本。' : '幣安現貨與本地紀錄一致。');
+      if (!completedMessage) setMessage(next.actionable.length || next.removable.length ? '請勾選要同步的項目，並填入新增幣種的買入成本。' : '幣安現貨與本地紀錄一致。');
     } catch (error) {
       setPlan(null);
-      setMessage(error instanceof Error ? error.message : '查詢失敗，持倉未變更');
+      const detail = error instanceof Error ? error.message : '查詢失敗';
+      setMessage(completedMessage ? `${completedMessage} 重新讀取差異失敗：${detail}` : detail);
     } finally {
       setBusy(false);
     }
@@ -62,21 +64,6 @@ export default function BinanceSyncModal({ version, connection, onSourceChange, 
     // 只在視窗打開時查一次；帳戶拒絕時不自動重試。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const saveCredentials = async () => {
-    setBusy(true);
-    try {
-      await api.binanceCredentials(apiKey, secretKey);
-      setApiKey('');
-      setSecretKey('');
-      setConfigured(true);
-      await loadPlan();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : '設定失敗');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const toggle = (symbol: string, current: Set<string>, setter: (next: Set<string>) => void) => {
     const next = new Set(current);
@@ -98,14 +85,29 @@ export default function BinanceSyncModal({ version, connection, onSourceChange, 
       }
       const next = await api.binanceApply([...selected], newCosts, [...removing], version);
       onApplied(next);
-      setMessage(`已同步 ${selected.size} 種，移除 ${removing.size} 種幣安批次。`);
-      await loadPlan(true);
+      const completedMessage = `已同步 ${selected.size} 種，移除 ${removing.size} 種幣安批次。`;
+      setMessage(completedMessage);
+      await loadPlan(completedMessage);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '同步失敗，持倉未變更');
       throw error;
     } finally {
       setBusy(false);
     }
+  };
+
+  const apply = () => {
+    if (!removing.size) {
+      void run().catch(() => {});
+      return;
+    }
+    // 套用後重讀會清空選取；確認內容要保留到確認框退場完成。
+    setConfirm({
+      title: `移除 ${removing.size} 種幣安批次`,
+      body: (plan?.items ?? []).filter((row) => removing.has(row.symbol))
+        .map((row) => `${row.symbol}：移除幣安 ${quantity(row.localShares)}${row.removesStock ? `，整筆持股會移除${row.stockDividends ? `，累計收益 ${twdMoney(row.stockDividends)} 會消失` : ''}` : '，其他來源保留'}`)
+        .join('\n'),
+    });
   };
 
   return <>
@@ -117,25 +119,19 @@ export default function BinanceSyncModal({ version, connection, onSourceChange, 
       onClose={onClose}
       footer={<>
         <span className="footer-note">買入成本不會由幣安餘額提供</span>
-        <Dialog.Close asChild><button type="button" className="btn" disabled={busy}>取消</button></Dialog.Close>
+        <Dialog.Close asChild><button ref={cancelRef} type="button" className="btn" disabled={busy}>取消</button></Dialog.Close>
         {configured && <button type="button" className="btn primary" disabled={busy || selected.size + removing.size === 0}
-          onClick={() => { if (removing.size) setConfirm(true); else void run().catch(() => {}); }}>
+          onClick={apply}>
           {busy ? '處理中…' : `套用 ${selected.size + removing.size} 種`}
         </button>}
       </>}
     >
       <div className="mf-stack">
         <InventorySyncSources source="binance" connection={connection} disabled={busy} onChange={onSourceChange} />
-        <div className="notice info">API Key 請只開啟讀取權限，不啟用交易、提領或合約權限。金鑰只存於本機設定檔。</div>
         {configured === false && <>
-          <Field label="API Key"><TextInput value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} /></Field>
-          <Field label="Secret Key"><TextInput type="password" value={secretKey} onChange={(e) => setSecretKey(e.target.value)} autoComplete="off" /></Field>
-          <button type="button" className="btn primary" disabled={busy || !apiKey.trim() || !secretKey.trim()} onClick={() => void saveCredentials()}>儲存並讀取現貨</button>
+          <div className="notice info">尚未設定幣安 API Key，請到「設定 › 幣安現貨」設定後再同步。</div>
+          {onOpenSettings && <button type="button" className="btn primary" onClick={onOpenSettings}>前往幣安設定</button>}
         </>}
-        {configured && <div>
-          <button type="button" className="btn" disabled={busy} onClick={() => void loadPlan()}>重新比對</button>
-          <button type="button" className="btn" disabled={busy} onClick={() => { setConfigured(false); setPlan(null); }}>更換 API Key</button>
-        </div>}
         {message && <div className="notice info" role="status">{message}</div>}
         {plan?.items.some((item) => item.action === 'untagged') &&
           <div className="notice err">有幣種含未標記來源的批次；請先編輯持股，指定該批次屬於幣安或其他來源。</div>}
@@ -169,10 +165,8 @@ export default function BinanceSyncModal({ version, connection, onSourceChange, 
         {plan?.removable.length ? <div className="notice info">已無部位的幣種預設不移除；勾選後會再請你確認。其他平台與未標記的批次不受影響。</div> : null}
       </div>
     </Modal>
-    {confirm && <ConfirmDialog title={`移除 ${removing.size} 種幣安批次`} confirmLabel="確定移除"
-      body={(plan?.items ?? []).filter((row) => removing.has(row.symbol))
-        .map((row) => `${row.symbol}：移除幣安 ${quantity(row.localShares)}${row.removesStock ? `，整筆持股會移除${row.stockDividends ? `，累計收益 ${twdMoney(row.stockDividends)} 會消失` : ''}` : '，其他來源保留'}`)
-        .join('\n')}
-      onCancel={() => setConfirm(false)} onConfirm={run} />}
+    {confirm && <ConfirmDialog title={confirm.title} confirmLabel="確定移除" body={confirm.body}
+      onCancel={() => setConfirm(null)} onConfirm={run}
+      onAfterConfirm={() => { setConfirm(null); cancelRef.current?.focus(); }} />}
   </>;
 }

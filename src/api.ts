@@ -286,10 +286,10 @@ export const api = {
     request<Snapshot>('/api/targets', json(withVersion(targets, version), 'POST')),
 
   syncPlan: (provider: AccountProvider) => request<SyncPlan>(`/api/sync/${provider}/plan`),
-  binanceStatus: () => request<{ configured: boolean }>('/api/binance/status'),
+  binanceStatus: () => request<{ configured: boolean }>('/api/binance/status', undefined, READ_TIMEOUT_MS),
   binanceCredentials: (apiKey: string, secretKey: string) =>
     request<{ configured: boolean }>('/api/binance/credentials', json({ apiKey, secretKey }, 'POST')),
-  binancePlan: () => request<BinanceSyncPlan>('/api/binance/plan'),
+  binancePlan: () => request<BinanceSyncPlan>('/api/binance/plan', undefined, READ_TIMEOUT_MS),
   binanceApply: (symbols: string[], costs: Record<string, number>, removeSymbols: string[], version?: number) =>
     request<Snapshot>('/api/binance/apply', json(withVersion({ symbols, costs, removeSymbols }, version), 'POST')),
   /**

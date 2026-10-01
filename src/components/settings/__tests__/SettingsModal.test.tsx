@@ -161,6 +161,7 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     renderModal({ showBrokerSettings: false });
     expect(screen.queryByRole('group', { name: '行情與帳務' })).toBeNull();
     expect(screen.queryByRole('button', { name: /雲端同步/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /幣安現貨/ })).toBeNull();
     expect(screen.getByRole('radiogroup', { name: '表格密度' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: '費率' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /資料匯出/ })).toBeInTheDocument();

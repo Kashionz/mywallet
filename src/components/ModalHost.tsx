@@ -496,6 +496,7 @@ export default function ModalHost({
               version={snap?.version}
               connection={snap?.connection}
               onSourceChange={(source) => open({ kind: 'sync', source })}
+              onOpenSettings={() => open({ kind: 'settings', view: 'binance' })}
               onClose={close}
               onApplied={apply}
             />

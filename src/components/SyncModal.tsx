@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { remoteSyncApply, remoteSyncPlan } from '../remoteSync';
 import type {
@@ -55,6 +55,7 @@ export default function SyncModal({ connection, remote = false, onSourceChange, 
    */
   const [confirm, setConfirm] = useState<{ title: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
 
   /**
@@ -70,8 +71,8 @@ export default function SyncModal({ connection, remote = false, onSourceChange, 
         ? await remoteSyncPlan(p, (text) => setMsg({ kind: 'info', text }))
         : await api.syncPlan(p);
       setPlan(result);
-      // 預設只勾安全的項目；會讓股數變少的（local-only）一律不勾，由使用者自己決定
-      setSelected(new Set(result.recommended ?? result.actionable));
+      // 同步與移除都由使用者明確勾選，重新讀取後也不自動選取。
+      setSelected(new Set());
       setToRemove(new Set());
       if (keepMsg && result.ok) return;
       setMsg(
@@ -120,7 +121,7 @@ export default function SyncModal({ connection, remote = false, onSourceChange, 
 
   /**
    * 套用。**不自己關確認框** —— 從確認框進來時，同步關掉它會讓那個 AlertDialog
-   * 整個被卸掉：退場動畫不播，`onCloseAutoFocus` 也不跑，焦點回不到「套用」。
+   * 整個被卸掉：退場動畫不播，`onCloseAutoFocus` 也不跑。
    * 關閉交給呼叫端在 await 之後做（失敗則整個往上丟，確認框自己會把錯誤講出來、留著）。
    */
   const run = async () => {
@@ -207,7 +208,7 @@ export default function SyncModal({ connection, remote = false, onSourceChange, 
             {/* 重新比對時 plan 是 null：還是講得出是哪一家（選單上選的那一家） */}
             <span className="footer-note">只替換 {plan?.providerLabel ?? providerLabel} 的批次</span>
             <Dialog.Close asChild>
-              <button type="button" className="btn" disabled={busy}>
+              <button ref={cancelRef} type="button" className="btn" disabled={busy}>
                 取消
               </button>
             </Dialog.Close>
@@ -400,6 +401,11 @@ export default function SyncModal({ connection, remote = false, onSourceChange, 
           body={confirm.body}
           onCancel={() => setConfirm(null)}
           onConfirm={run}
+          onAfterConfirm={() => {
+            setConfirm(null);
+            // 套用後已清空選取，套用鈕停用；焦點回到仍可操作的取消鈕。
+            cancelRef.current?.focus();
+          }}
         />
       )}
     </>

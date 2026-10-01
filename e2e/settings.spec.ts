@@ -122,6 +122,45 @@ async function settled(read: () => number): Promise<number> {
   }
 }
 
+for (const size of [DESKTOP, MOBILE]) {
+  test(`幣安設定：${size.width} 寬首次儲存與更換金鑰，不查詢現貨`, async ({ page }) => {
+    let configured = false;
+    await start(page, size, {
+      overrides: {
+        'GET /api/binance/status': (route: Route) => fulfillJson(route, { configured }),
+        'POST /api/binance/credentials': async (route: Route) => {
+          writes.push({ key: keyOf(route), body: bodyOf(route) });
+          configured = true;
+          await fulfillJson(route, { configured });
+        },
+      },
+    });
+    await (size === DESKTOP ? gear(page) : page.getByRole('button', { name: '設定', exact: true })).click();
+    await settingsDialog(page).getByRole('button', { name: /^幣安現貨/ }).click();
+    const dlg = settingsDialog(page, '幣安現貨');
+    await expect(dlg).toContainText('尚未設定');
+    await expect(dlg.getByLabel('API Key', { exact: true })).toHaveAttribute('type', 'password');
+    await dlg.getByLabel('API Key', { exact: true }).fill('EXAMPLE_KEY');
+    await dlg.getByLabel('Secret Key', { exact: true }).fill('EXAMPLE_SECRET');
+    await dlg.getByRole('button', { name: '儲存 API Key', exact: true }).click();
+    await expect(dlg.getByRole('status')).toContainText('已儲存幣安 API Key');
+    expect(writes).toEqual([{ key: 'POST /api/binance/credentials', body: { apiKey: 'EXAMPLE_KEY', secretKey: 'EXAMPLE_SECRET' } }]);
+    await expect(dlg.getByLabel('API Key', { exact: true })).toHaveValue('');
+    await expect(dlg.getByLabel('Secret Key', { exact: true })).toHaveValue('');
+    await dlg.getByRole('button', { name: '返回設定' }).click();
+    await expect(settingsDialog(page).getByRole('button', { name: '幣安現貨，已設定', exact: true })).toBeFocused();
+    await settingsDialog(page).getByRole('button', { name: /^幣安現貨/ }).click();
+    await expect(dlg).toContainText('已設定');
+    await dlg.getByLabel('API Key', { exact: true }).fill('EXAMPLE_NEW_KEY');
+    await dlg.getByLabel('Secret Key', { exact: true }).fill('EXAMPLE_NEW_SECRET');
+    await dlg.getByRole('button', { name: '儲存 API Key', exact: true }).click();
+    await expect.poll(() => writes.length).toBe(2);
+    expect(writes[1]!.body).toEqual({ apiKey: 'EXAMPLE_NEW_KEY', secretKey: 'EXAMPLE_NEW_SECRET' });
+    expect(api.requests.some((request) => /\/api\/binance\/(plan|apply)/.test(request))).toBe(false);
+    expect(await dlg.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  });
+}
+
 test.describe('桌機', () => {
   test('窄軌齒輪：主畫面照設計稿的段落；「完成」關閉、焦點回到齒輪', async ({ page }) => {
     await start(page, DESKTOP);

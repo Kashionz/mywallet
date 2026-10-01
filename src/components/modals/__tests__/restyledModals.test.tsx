@@ -548,11 +548,12 @@ describe('SyncModal（安全語意不變）', () => {
     const apply = vi.spyOn(api, 'syncApply').mockResolvedValue({ ...snap, syncResult: undefined });
     render(<SyncModal connection={snap.connection} onClose={vi.fn()} onApplied={vi.fn()} />);
 
-    expect(await screen.findByRole('checkbox', { name: '同步 台積電' })).toBeChecked();
+    expect(await screen.findByRole('checkbox', { name: '同步 台積電' })).not.toBeChecked();
     expect(screen.queryByRole('checkbox', { name: /國泰金/ })).toBeNull();
     const remove = screen.getByRole('checkbox', { name: '移除 大立光' });
     expect(remove).not.toBeChecked();
     expect(checked('同步來源')).toHaveAccessibleName('永豐');
+    await u.click(screen.getByRole('checkbox', { name: '同步 台積電' }));
 
     await u.click(remove);
     await u.click(screen.getByRole('checkbox', { name: /一併匯入券商的除息金額/ }));
@@ -569,6 +570,7 @@ describe('SyncModal（安全語意不變）', () => {
     const planCall = vi.spyOn(api, 'syncPlan').mockResolvedValueOnce(plan).mockImplementation(() => new Promise(() => {}));
     vi.spyOn(api, 'syncApply').mockResolvedValue({ ...snap, syncResult: undefined });
     render(<SyncModal connection={snap.connection} onClose={vi.fn()} onApplied={vi.fn()} />);
+    await u.click(await screen.findByRole('checkbox', { name: '同步 台積電' }));
     await u.click(await screen.findByRole('checkbox', { name: '移除 大立光' }));
     await u.click(screen.getByRole('button', { name: '套用 2 檔' }));
     const confirm = await screen.findByRole('alertdialog', { name: '移除 1 檔的 永豐部位' });
@@ -583,7 +585,7 @@ describe('SyncModal（安全語意不變）', () => {
   it('遠端：已無部位的那一列沒有勾選框（遠端不能移除）', async () => {
     vi.mocked(remoteSyncPlan).mockResolvedValue(plan);
     render(<SyncModal connection={snap.connection} remote onSourceChange={vi.fn()} onClose={vi.fn()} onApplied={vi.fn()} />);
-    expect(await screen.findByRole('checkbox', { name: '同步 台積電' })).toBeInTheDocument();
+    expect(await screen.findByRole('checkbox', { name: '同步 台積電' })).not.toBeChecked();
     expect(screen.queryByRole('checkbox', { name: /大立光/ })).toBeNull();
     expect(screen.getByText(/遠端不能移除持倉/)).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: '幣安現貨' })).toBeNull();
