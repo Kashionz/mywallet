@@ -3,7 +3,7 @@ import HoldingsTable from '../../components/HoldingsTable';
 import MoreMenu, { type MoreItem } from '../../components/wb/MoreMenu';
 import WbHero from '../../components/wb/WbHero';
 import { pct, twdSigned } from '../../format';
-import { holdingCostTotals, holdingViews, sortHoldings, trendOf, type HoldSort, type HoldSortKey } from '../../selectors/holdings';
+import { dayPlKnown, holdingCostTotals, holdingViews, sortHoldings, trendOf, type HoldSort, type HoldSortKey } from '../../selectors/holdings';
 import { holdingsMenu, syncState } from '../pageActions';
 import type { PageProps } from '../types';
 import AnimatedNumber from '../../components/AnimatedNumber';
@@ -83,6 +83,12 @@ export default function HoldingsPage({
               </>
             ),
             tone: trendOf(pl.amount),
+          },
+          {
+            key: 'day',
+            value: twdSigned(dayPlKnown(snap.stocks) ? t.dayPl : null),
+            caption: <>今日損益 <span className="num">{pct(dayPlKnown(snap.stocks) ? t.dayPlPct : null)}</span></>,
+            tone: trendOf(dayPlKnown(snap.stocks) ? t.dayPl : null),
           },
         ]}
         actions={

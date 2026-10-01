@@ -1097,7 +1097,7 @@ test.describe('手機殼層：不同寬度', () => {
       .locator('.mh-row .mh-cols')
       .first()
       .evaluate((row) => Array.from(row.children).map((c) => Math.round(c.getBoundingClientRect().width)));
-    expect(cols).toEqual([80, 149]);
+    expect(cols).toEqual([80, 149, 237]);
   });
 
   /**

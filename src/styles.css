@@ -2487,7 +2487,7 @@ button.wb-aside-item[aria-pressed='true'] {
 
 /* 單日 K 棒與百分比固定一欄，剩下寬度分給股票名稱與未實現 */
 .ht {
-  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr) 66px;
+  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr) 104px 66px;
 }
 
 .ht-head,
@@ -3252,6 +3252,20 @@ button.wb-aside-item[aria-pressed='true'] {
 .mh-row .pl .pp {
   font-size: 10px;
   opacity: 0.8;
+}
+
+/* 今日損益另起一行，窄手機不用擠出第四欄或截斷金額。 */
+.mh-row .mh-day {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mh-row .mh-day .label {
+  color: var(--ink-3);
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 500;
 }
 
 /* 帳戶卡：可點選切換，選中的左邊有主色指示條 */
@@ -4687,15 +4701,15 @@ button.wb-aside-item[aria-pressed='true'] {
 
 /* ---------- 總覽持股表（HoldingsTable 的 overview / overviewFull） ---------- */
 
-.ht.ov-ht8 {
-  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr);
+.ht.ov-ht9 {
+  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr) 104px;
 }
 
 .ov-ht .ht-head {
   padding: 0 16px 7px;
 }
 
-.ov-ht8 .ht-head {
+.ov-ht9 .ht-head {
   padding-bottom: 8px;
 }
 
@@ -4712,7 +4726,7 @@ button.wb-aside-item[aria-pressed='true'] {
   padding: 12px 16px 10px;
 }
 
-.ov-ht8 .ov-ht-head {
+.ov-ht9 .ov-ht-head {
   padding-top: 14px;
 }
 

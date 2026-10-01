@@ -1,5 +1,5 @@
 import { holdingTwdMoney, holdingTwdSigned, pct, signed, twdMoney } from '../../format';
-import { holdingCostPl, sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
+import { holdingCostPl, holdingDayPlPct, sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
 import type { PageProps } from '../types';
 
 interface Props extends PageProps {
@@ -34,7 +34,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
               className="mh-row"
               data-focus-key={`stock:${r.id}`}
               onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
-              aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現損益 ${holdingTwdSigned(pl.amount)}${pl.amount === null ? '' : `（${pct(pl.pct)}）`}`}
+              aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現損益 ${holdingTwdSigned(pl.amount)}${pl.amount === null ? '' : `（${pct(pl.pct)}）`}，今日損益 ${holdingTwdSigned(r.dayPl)}`}
             >
               <span className="mh-freeze">
                 <span className="code">{r.symbol}</span>
@@ -44,6 +44,10 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
                 <span className="mv">{twdMoney(r.marketValue)}</span>
                 <span className={`pl ${trendOf(pl.amount)}`}>
                   {pl.amount === null ? '—' : <><span className="unit" aria-hidden="true">NT$</span><span aria-hidden="true">{signed(pl.amount)}</span><span className="pp" aria-hidden="true">{pct(pl.pct)}</span></>}
+                </span>
+                <span className={`mh-day ${trendOf(r.dayPl)}`}>
+                  <span className="label">今日損益 </span>
+                  {holdingTwdSigned(r.dayPl)} {r.dayPl === null ? '' : pct(holdingDayPlPct(r))}
                 </span>
               </span>
             </button>

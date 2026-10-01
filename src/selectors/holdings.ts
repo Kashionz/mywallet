@@ -7,7 +7,7 @@
 
 import type { Snapshot, StockRow } from '../types';
 
-export type HoldSortKey = 'code' | 'qty' | 'mv' | 'pl' | 'div';
+export type HoldSortKey = 'code' | 'qty' | 'mv' | 'pl' | 'day' | 'div';
 
 export interface HoldSort {
   key: HoldSortKey;
@@ -33,6 +33,7 @@ const numeric: Record<Exclude<HoldSortKey, 'code'>, (r: StockRow) => number | nu
   qty: (r) => r.shares,
   mv: (r) => r.marketValue,
   pl: (r) => holdingCostPl(r).amount,
+  day: (r) => r.dayPl,
   div: (r) => r.dividends,
 };
 
@@ -89,7 +90,7 @@ export function holdingCostTotals(snap: Pick<Snapshot, 'stocks' | 'totals'>): { 
   });
 }
 
-/** 單檔今日損益 ÷ 昨日市值，與後端 totals.dayPlPct 使用相同分母。 */
+/** 今日損益 ÷ 起算基準（原有部位昨收市值 ＋ 今日買進成本），與後端合計同分母。 */
 export function holdingDayPlPct(row: Pick<StockRow, 'dayPl' | 'marketValue'>): number | null {
   if (row.dayPl === null || !Number.isFinite(row.dayPl)) return null;
   const previousValue = row.marketValue - row.dayPl;

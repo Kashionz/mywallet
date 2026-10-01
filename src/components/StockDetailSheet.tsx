@@ -2,7 +2,7 @@ import type { Snapshot, StockRow } from '../types';
 import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pctParen, ratioPct } from '../format';
 import { useBrokerLabel } from '../brokers';
 import { useIsMobile } from '../hooks/useMediaQuery';
-import { holdingCostPl, holdingViews, investWeight, trendOf } from '../selectors/holdings';
+import { holdingCostPl, holdingDayPlPct, holdingViews, investWeight, trendOf } from '../selectors/holdings';
 import Modal from './Modal';
 import Sparkline from './wb/Sparkline';
 import { Disclosure } from './form';
@@ -72,6 +72,9 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
           <span className="side">
             <span className={`pl ${plTone}`}>
               未實現損益 {holdingTwdSigned(pl.amount)} {pctParen(pl.pct)}
+            </span>
+            <span className="day">
+              今日損益 <b className={trendOf(row.dayPl)}>{holdingTwdSigned(row.dayPl)} {pctParen(holdingDayPlPct(row))}</b>
             </span>
           </span>
         </div>
