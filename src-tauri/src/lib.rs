@@ -193,18 +193,7 @@ fn find_python(backend_script: &Path) -> Option<String> {
         }
     }
 
-    let probes = [
-        "py -3.13",
-        "python3.13",
-        "python",
-        "python3",
-        "py -3",
-        "py",
-        "python3.12",
-        "python3.11",
-    ];
-
-    for probe in probes {
+    for probe in python_probes() {
         let script = format!("{probe} -c \"import sys;print(sys.executable)\"");
 
         let mut cmd = shell_command(&script);
@@ -222,6 +211,65 @@ fn find_python(backend_script: &Path) -> Option<String> {
     }
 
     scan_common_python_paths()
+}
+
+/// Windows 必須指定可執行副檔名；pyenv 同時放 Unix shim 與 .bat，
+/// 裸用 python3.13 會讓 cmd 嘗試以檔案關聯開啟 .13 檔。
+#[cfg(windows)]
+fn python_probes() -> &'static [&'static str] {
+    &[
+        "py.exe -3.13",
+        "python3.13.exe",
+        "python3.13.bat",
+        "python.exe",
+        "python.bat",
+        "python.cmd",
+        "python3.exe",
+        "python3.bat",
+        "python3.cmd",
+        "py.exe -3",
+        "py.exe",
+        "python3.12.exe",
+        "python3.12.bat",
+        "python3.11.exe",
+        "python3.11.bat",
+    ]
+}
+
+#[cfg(not(windows))]
+fn python_probes() -> &'static [&'static str] {
+    &[
+        "py -3.13",
+        "python3.13",
+        "python",
+        "python3",
+        "py -3",
+        "py",
+        "python3.12",
+        "python3.11",
+    ]
+}
+
+#[cfg(all(test, windows))]
+mod python_probe_tests {
+    #[test]
+    fn python_probes_do_not_open_extensionless_pyenv_shims() {
+        for probe in super::python_probes() {
+            let program = probe.split_whitespace().next().unwrap();
+            assert!(
+                program.ends_with(".exe") || program.ends_with(".bat") || program.ends_with(".cmd"),
+                "Windows 探測不可透過檔案關聯開啟 {program}"
+            );
+        }
+    }
+
+    #[test]
+    fn python_probes_keep_windows_pyenv_shims() {
+        let probes = super::python_probes();
+        assert!(probes.contains(&"python3.13.bat"));
+        assert!(probes.contains(&"python.bat"));
+        assert!(probes.contains(&"python.cmd"));
+    }
 }
 
 /// 最後手段：直接掃常見的安裝位置。
