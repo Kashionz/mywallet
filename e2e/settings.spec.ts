@@ -142,10 +142,21 @@ for (const size of [DESKTOP, MOBILE]) {
     await row.click();
     const dlg = settingsDialog(page, '幣安');
     await expect(dlg).toContainText('尚未設定');
+    const save = dlg.locator('.modal-actions').getByRole('button', { name: '儲存', exact: true });
+    await expect(save).toBeVisible();
+    await expect(save).toBeDisabled();
+    await expect(dlg.locator('.modal-body').getByRole('button', { name: /^儲存/ })).toHaveCount(0);
+    const bounds = await save.evaluate((element) => {
+      const button = element.getBoundingClientRect();
+      const footer = element.closest('.modal-actions')!.getBoundingClientRect();
+      return { rightGap: footer.right - button.right, leftGap: button.left - footer.left };
+    });
+    expect(bounds.rightGap).toBeLessThanOrEqual(24);
+    expect(bounds.leftGap).toBeGreaterThan(bounds.rightGap);
     await expect(dlg.getByLabel('API Key', { exact: true })).toHaveAttribute('type', 'password');
     await dlg.getByLabel('API Key', { exact: true }).fill('EXAMPLE_KEY');
     await dlg.getByLabel('Secret Key', { exact: true }).fill('EXAMPLE_SECRET');
-    await dlg.getByRole('button', { name: '儲存 API Key', exact: true }).click();
+    await save.click();
     await expect(dlg.getByRole('status')).toContainText('已儲存幣安 API Key');
     expect(writes).toEqual([{ key: 'POST /api/binance/credentials', body: { apiKey: 'EXAMPLE_KEY', secretKey: 'EXAMPLE_SECRET' } }]);
     await expect(dlg.getByLabel('API Key', { exact: true })).toHaveValue('');
@@ -158,7 +169,7 @@ for (const size of [DESKTOP, MOBILE]) {
     await expect(dlg).toContainText('已設定');
     await dlg.getByLabel('API Key', { exact: true }).fill('EXAMPLE_NEW_KEY');
     await dlg.getByLabel('Secret Key', { exact: true }).fill('EXAMPLE_NEW_SECRET');
-    await dlg.getByRole('button', { name: '儲存 API Key', exact: true }).click();
+    await dlg.getByRole('button', { name: '儲存', exact: true }).click();
     await expect.poll(() => writes.length).toBe(2);
     expect(writes[1]!.body).toEqual({ apiKey: 'EXAMPLE_NEW_KEY', secretKey: 'EXAMPLE_NEW_SECRET' });
     expect(api.requests.some((request) => /\/api\/binance\/(plan|apply)/.test(request))).toBe(false);

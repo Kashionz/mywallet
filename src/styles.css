@@ -9033,6 +9033,11 @@ button.lb-mrow[aria-expanded='true'] {
   font-weight: 650;
 }
 
+/* 幣安的儲存鈕在桌機與手機都靠操作列右側。 */
+.modal.modal--sheet.st-modal--binance .modal-actions .btn.primary {
+  flex: none;
+}
+
 .modal--sheet .st-body,
 .modal--sheet .st-main,
 .modal--sheet .st-view {

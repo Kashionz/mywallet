@@ -3,18 +3,30 @@ import { api } from '../../api';
 import { Field, TextInput } from '../form';
 import { KvRow, List, Notice, type Msg } from './parts';
 
+export interface BinanceFormState {
+  busy: boolean;
+  canSubmit: boolean;
+}
+
 interface Props {
+  formId: string;
+  onState: (state: BinanceFormState) => void;
   onChanged: (configured: boolean) => void;
 }
 
 /** 金鑰只儲存於本機；這裡不查詢現貨帳戶，也不回填已存的金鑰。 */
-export default function BinanceView({ onChanged }: Props) {
+export default function BinanceView({ formId, onState, onChanged }: Props) {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [apiKey, setApiKey] = useState('');
   const [secretKey, setSecretKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
+  const canSubmit = !loading && !busy && Boolean(apiKey.trim() && secretKey.trim());
+
+  useEffect(() => {
+    onState({ busy, canSubmit });
+  }, [busy, canSubmit, onState]);
 
   useEffect(() => {
     let active = true;
@@ -54,12 +66,9 @@ export default function BinanceView({ onChanged }: Props) {
         <KvRow name="API Key 狀態">{loading ? '讀取中…' : configured === null ? '—' : configured ? '已設定' : '尚未設定'}</KvRow>
       </List>
       <p className="notice info">請使用只有讀取權限的 API Key，不啟用交易、提領或合約權限。金鑰只儲存在本機；更換時請重新填入兩組金鑰。</p>
-      <form className="mf-stack" onSubmit={save}>
+      <form id={formId} className="mf-stack" onSubmit={save}>
         <Field label="API Key"><TextInput type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} autoComplete="off" spellCheck={false} disabled={busy} /></Field>
         <Field label="Secret Key"><TextInput type="password" value={secretKey} onChange={(event) => setSecretKey(event.target.value)} autoComplete="off" disabled={busy} /></Field>
-        <div>
-          <button type="submit" className="btn primary" disabled={loading || busy || !apiKey.trim() || !secretKey.trim()}>{busy ? '儲存中…' : '儲存 API Key'}</button>
-        </div>
       </form>
     </div>
   );

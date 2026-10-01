@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api, TIMEOUT_MESSAGE } from '../../api';
 import { restartLocalBackend } from '../../backendRestart';
@@ -26,7 +26,7 @@ import ConnectionView, { type Credentials } from './ConnectionView';
 import UpdatesView from './UpdatesView';
 import CloudView from './CloudView';
 import TdccView from './TdccView';
-import BinanceView from './BinanceView';
+import BinanceView, { type BinanceFormState } from './BinanceView';
 import { DrillRow, List, Notice, Section, type Msg } from './parts';
 import { PROVIDERS, TAX_TEXT, cloudSummary, discountLabel, providerStatusText } from './settingsText';
 
@@ -154,6 +154,8 @@ export default function SettingsModal({
   const [tdcc, setTdcc] = useState<TdccStatus | null>(null);
   const [binanceConfigured, setBinanceConfigured] = useState<boolean | null>(null);
   const [binanceLoading, setBinanceLoading] = useState(true);
+  const binanceFormId = `st-binance-${useId().replace(/:/g, '')}`;
+  const [binanceFormState, setBinanceFormState] = useState<BinanceFormState>({ busy: false, canSubmit: false });
   const [tab, setTab] = useState<ProviderName>('sinopac');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
@@ -384,10 +386,16 @@ export default function SettingsModal({
       {done}
     </>
   );
-  if (view === 'export' || view === 'tdcc' || view === 'binance') {
-    // 匯出、集保、幣安頁各自有操作按鈕，底下不重複放「完成」；
+  if (view === 'export' || view === 'tdcc') {
+    // 匯出、集保頁各自有操作按鈕，底下不重複放「完成」；
     // 關閉用標題的 ×、返回用 ‹
     footer = undefined;
+  } else if (view === 'binance') {
+    footer = (
+      <button type="submit" form={binanceFormId} className="btn primary" disabled={!binanceFormState.canSubmit}>
+        {binanceFormState.busy ? '儲存中…' : '儲存'}
+      </button>
+    );
   } else if (view === 'connection') {
     const current = status?.providers[tab];
     footer = (
@@ -558,7 +566,7 @@ export default function SettingsModal({
       <ConnectionView status={status} mode={mode} tab={tab} onTab={setTab} onMode={(m) => void changeMode(m)} creds={creds} onCreds={onCreds} />
     );
   } else if (view === 'binance') {
-    body = <BinanceView onChanged={setBinanceConfigured} />;
+    body = <BinanceView formId={binanceFormId} onState={setBinanceFormState} onChanged={setBinanceConfigured} />;
   } else if (view === 'tdcc') {
     body = (
       <TdccView
