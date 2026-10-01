@@ -35,6 +35,7 @@ import sys
 import tempfile
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -476,6 +477,35 @@ try:
     )
     check("DELETE /api/trades/{id}", delete(f"/api/trades/{trade_id}").json()["ok"])
     check("DELETE 不存在的交易 → 404", delete("/api/trades/trd-nope").status_code == 404)
+
+    # 真正走 HTTP 的今日買進損益，行情固定在沙盒，不碰券商。
+    saved_quotes = runtime.HUB.quotes
+    try:
+        runtime.HUB.quotes = lambda symbols: {
+            TEST_SYMBOL: {"price": 505, "previousClose": 500, "change": 5}
+        }
+        baseline = next(s for s in get("/api/snapshot").json()["stocks"] if s["symbol"] == TEST_SYMBOL)
+        today = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
+        bought = post("/api/trades", {
+            "side": "buy", "symbol": TEST_SYMBOL, "shares": 10, "price": 510, "date": today,
+        }).json()
+        trade = bought["tradeResult"]["trade"]
+        row = next(s for s in bought["stocks"] if s["symbol"] == TEST_SYMBOL)
+        check("今日買進以成交成本計算損益", row["dayPl"] == baseline["shares"] * 5 - 50)
+        sold = post("/api/trades", {
+            "side": "sell", "symbol": TEST_SYMBOL, "lotId": trade["lotId"],
+            "shares": 5, "price": 505, "date": today,
+        }).json()
+        row = next(s for s in sold["stocks"] if s["symbol"] == TEST_SYMBOL)
+        check("今日部分減碼只計剩餘股數", row["dayPl"] == baseline["shares"] * 5 - 25)
+        closed = post("/api/trades", {
+            "side": "sell", "symbol": TEST_SYMBOL, "lotId": trade["lotId"],
+            "shares": 5, "price": 505, "date": today,
+        }).json()
+        for result in (bought, sold, closed):
+            delete(f"/api/trades/{result['tradeResult']['trade']['id']}")
+    finally:
+        runtime.HUB.quotes = saved_quotes
 
     # ── 已領股息 ────────────────────────────────────────────────────────────
     check("GET /api/dividends", get("/api/dividends").json()["summary"]["count"] == 0)

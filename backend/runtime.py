@@ -32,7 +32,7 @@ import json
 import threading
 import time
 from collections.abc import Callable
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException
@@ -53,6 +53,7 @@ import price_history
 import settings
 import source_links
 import tdcc
+import trades
 from cloud_agent import AGENT, META_PATH
 from market_data import MarketDataHub
 
@@ -771,12 +772,14 @@ def snapshot() -> dict[str, Any]:
     if conn["activeProvider"] == settings.PROVIDER_SINOPAC:
         effective = max(effective, HUB.sinopac.cache_seconds)
 
+    today = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
     result = portfolio.compute(
         data,
         quotes,
         rate_info["rates"],
         fee_discount=CFG.fee_discount,
         min_fee=CFG.min_fee,
+        day_trades=[t for t in trades.load()["trades"] if t.get("date") == today],
     )
     # 待繳判定掛在這一層而不是 compute() 裡 —— portfolio.py 不 import
     # liability_logic（依賴單向），而且 compute() 拿不到還款流水帳。

@@ -28,7 +28,7 @@ import liability_logic  # /srv/shared/liability_logic.py，與本機同一份
 import portfolio  # /srv/shared/portfolio.py，與本機同一份
 
 from .agent_store import HISTORY_FIELDS
-from .models import CashAccount, HistoryPoint, Liability, MarketState, Portfolio, Stock
+from .models import CashAccount, HistoryPoint, Liability, MarketState, Portfolio, Stock, Trade
 from .schema import SCHEMA_VERSION
 
 TAIPEI = timezone(timedelta(hours=8))
@@ -241,6 +241,10 @@ async def build(session, user_id: int, now: datetime | None = None) -> dict[str,
 
     fx = env.get("fx") or ENVELOPE_DEFAULTS["fx"]
     fees = env.get("fees") or ENVELOPE_DEFAULTS["fees"]
+    today = (now or datetime.now(timezone.utc)).astimezone(TAIPEI).date()
+    today_buys = (await session.execute(
+        select(Trade).where(Trade.user_id == user_id, Trade.date == today, Trade.side == "buy")
+    )).scalars().all()
 
     result = portfolio.compute(
         data,
@@ -248,6 +252,11 @@ async def build(session, user_id: int, now: datetime | None = None) -> dict[str,
         fx.get("rates") or {"TWD": 1.0},
         fee_discount=float(fees.get("discount") or 1.0),
         min_fee=float(fees.get("minFee") or 20.0),
+        day_trades=[
+            {"stockId": t.stock_id, "lotId": t.lot_id, "side": t.side,
+             "shares": float(t.shares), "price": float(t.price)}
+            for t in today_buys
+        ],
     )
 
     # envelope 原樣疊回去。**逐欄挑會漏** —— 下次本機在 _snapshot() 多疊一個

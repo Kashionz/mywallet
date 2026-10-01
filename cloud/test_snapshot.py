@@ -113,6 +113,31 @@ class SharedModuleTest(unittest.TestCase):
 
 
 class SnapshotShapeTest(unittest.TestCase):
+    def test_today_profit_uses_taipei_trade_date_and_remaining_lot(self) -> None:
+        self.login()
+        before = self.client.get("/api/snapshot").json()
+        old = next(s for s in before["stocks"] if s["symbol"] == "2330")
+        response = self.client.post("/api/trades", json={
+            "version": before["version"], "side": "buy", "symbol": "2330",
+            "shares": 10, "price": 1090, "date": "2026-08-03",
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+
+        async def at(instant):
+            from sqlalchemy import select
+            from app.models import User
+            async with db.session_factory()() as session:
+                uid = (await session.execute(select(User.id))).scalars().first()
+                return await snapshot_api.build(session, uid, now=instant)
+
+        # UTC 仍是 8/2，但台北已到 8/3，今日買進用成本而非昨收。
+        today = run(at(datetime(2026, 8, 2, 16, 30, tzinfo=timezone.utc)))
+        stock = next(s for s in today["stocks"] if s["symbol"] == "2330")
+        self.assertEqual(stock["dayPl"], old["shares"] * 5 - 50)
+        tomorrow = run(at(datetime(2026, 8, 3, 16, 30, tzinfo=timezone.utc)))
+        stock = next(s for s in tomorrow["stocks"] if s["symbol"] == "2330")
+        self.assertEqual(stock["dayPl"], (old["shares"] + 10) * 5)
+
     def setUp(self) -> None:
         self.client = TestClient(app)
         self.client.__enter__()

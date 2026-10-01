@@ -401,6 +401,25 @@ export function rebalanceHoldings(
   return holdingsFor(tw, row.action, row.amount, sum(tw.map((s) => s.marketValue)));
 }
 
+/** `portfolio._day_profit()`：今日買進的批次只計剩餘股數，其餘用昨收。 */
+function dayProfit(stockId: string, lots: readonly Lot[], price: number | null, quote: Quote | null | undefined,
+  fxRate: number, trades: readonly { stockId: string; lotId: string; side: string; shares: number; price: number }[]): number | null {
+  if (price === null) return null;
+  const previous = quote?.previousClose ?? (quote?.change != null ? price - quote.change : null);
+  let profit = 0;
+  for (const lot of lots) {
+    const buys = trades.filter((t) => t.side === 'buy' && t.stockId === stockId && t.lotId && t.lotId === lot.id && t.shares > 0);
+    const quantity = sum(buys.map((t) => t.shares));
+    const bought = Math.min(lot.shares, quantity);
+    if (bought) profit += bought * (price - sum(buys.map((t) => t.shares * t.price)) / quantity);
+    if (lot.shares > bought) {
+      if (previous === null) return null;
+      profit += (lot.shares - bought) * (price - previous);
+    }
+  }
+  return pyRound(profit * fxRate, 2);
+}
+
 /** `portfolio.compute()` 的逐行移植。回傳形狀與後端相同（不含 snapshot 層補的欄位）。 */
 export function compute(
   data: RawPortfolio,
@@ -408,6 +427,7 @@ export function compute(
   rates: Record<string, number>,
   feeDiscount = 1,
   minFee = 20,
+  dayTrades: readonly { stockId: string; lotId: string; side: string; shares: number; price: number }[] = [],
 ) {
   let stockMarketValue = 0;
   let stockCostValue = 0;
@@ -498,7 +518,7 @@ export function compute(
       dividends: pyRound(dividends, 2),
       totalPl: pyRound(unrealized + dividends, 2),
       totalPlPct: pct(unrealized + dividends, costValue),
-      dayPl: q && q.change !== null && q.change !== undefined ? pyRound(shares * q.change * fxRate, 2) : null,
+      dayPl: dayProfit(s.id, lots, hasPrice ? effective : null, q, fxRate, dayTrades),
       // compute() 算完總資產才補（下面）
       assetPct: 0,
     };

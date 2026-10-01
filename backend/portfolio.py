@@ -499,14 +499,42 @@ def _rebalance(
     }
 
 
+def _day_profit(
+    lots: list[dict[str, Any]],
+    price: float | None,
+    quote: dict[str, Any] | None,
+    fx_rate: float,
+    day_buys: dict[str, tuple[float, float]],
+) -> float | None:
+    """仍持有批次的今日損益：今日買進以成交均價，其餘以昨收為基準。"""
+    if price is None:
+        return None
+    previous = quote.get("previousClose") if quote else None
+    if previous is None and quote and quote.get("change") is not None:
+        previous = price - float(quote["change"])
+    profit = 0.0
+    for lot in lots:
+        held = float(lot.get("shares") or 0)
+        buy = day_buys.get(str(lot.get("id") or ""))
+        bought = min(held, buy[0]) if buy else 0.0
+        if bought:
+            profit += bought * (price - buy[1] / buy[0])
+        if held > bought:
+            if previous is None:
+                return None
+            profit += (held - bought) * (price - float(previous))
+    return round(profit * fx_rate, 2)
+
+
 def compute(
     data: dict[str, Any],
     quotes: dict[str, dict[str, Any] | None],
     rates: dict[str, float],
     fee_discount: float = 1.0,
     min_fee: float = 20.0,
+    day_trades: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """把原始持倉 + 報價 + 匯率算成前端要顯示的完整快照。"""
+    """把持倉、報價、匯率算成快照；day_trades 由呼叫端篩出今日交易。"""
 
     stocks: list[dict[str, Any]] = []
     stock_market_value = 0.0
@@ -516,6 +544,17 @@ def compute(
     by_broker: dict[str, float] = {}
     # 各類別的台幣市值（台股／美股／加密貨幣），給 allocation 與 rebalance
     by_category: dict[str, float] = {"stock": 0.0, "usStock": 0.0, "crypto": 0.0}
+    # 日期由 snapshot 層依台北時區篩選；共用計算不讀流水帳、不猜時區。
+    day_buys: dict[str, dict[str, tuple[float, float]]] = {}
+    for trade in day_trades or []:
+        quantity = float(trade.get("shares") or 0)
+        lot_id = str(trade.get("lotId") or "")
+        stock_id = str(trade.get("stockId") or "")
+        if trade.get("side") != "buy" or not lot_id or not stock_id or quantity <= 0:
+            continue
+        stock_buys = day_buys.setdefault(stock_id, {})
+        old_quantity, old_cost = stock_buys.get(lot_id, (0.0, 0.0))
+        stock_buys[lot_id] = (old_quantity + quantity, old_cost + quantity * float(trade["price"]))
 
     for s in data.get("stocks", []):
         market = str(s.get("market") or "TSE").strip().upper() or "TSE"
@@ -619,11 +658,7 @@ def compute(
                 "dividends": round(dividends, 2),
                 "totalPl": round(unrealized + dividends, 2),
                 "totalPlPct": _pct(unrealized + dividends, cost_value),
-                "dayPl": (
-                    round(shares * float(q["change"]) * fx_rate, 2)
-                    if q and q.get("change") is not None
-                    else None
-                ),
+                "dayPl": _day_profit(lots, price, q, fx_rate, day_buys.get(str(s.get("id") or ""), {})),
             }
         )
 

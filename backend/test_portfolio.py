@@ -35,6 +35,39 @@ SAMPLE = {
 
 
 class TestCompute(unittest.TestCase):
+    def test_day_profit_uses_cost_only_for_today_buys_still_held(self) -> None:
+        data = {"stocks": [{"id": "s", "symbol": "X", "lots": [
+            {"id": "old", "shares": 100, "cost": 80},
+            {"id": "today", "shares": 20, "cost": 112},
+        ]}]}
+        buys = [{"stockId": "s", "lotId": "today", "side": "buy", "shares": 50, "price": 112}]
+        out = portfolio.compute(data, {"X": {"price": 110, "previousClose": 100}}, {"TWD": 1}, day_trades=buys)
+        self.assertEqual(out["stocks"][0]["dayPl"], 100 * 10 + 20 * -2)
+        self.assertEqual(out["stocks"][0]["unrealized"], 100 * 30 + 20 * -2)
+        self.assertEqual(out["totals"]["dayPl"], 960)
+        self.assertAlmostEqual(out["totals"]["dayPlPct"], round(960 / 12240 * 100, 2))
+        # 隔日不再提供今日買進紀錄，全部按昨收。
+        tomorrow = portfolio.compute(data, {"X": {"price": 110, "previousClose": 100}}, {"TWD": 1})
+        self.assertEqual(tomorrow["stocks"][0]["dayPl"], 1200)
+
+    def test_today_buys_weighted_cost_fx_and_missing_quote(self) -> None:
+        data = {"stocks": [{"id": "s", "symbol": "X", "market": "US", "lots": [
+            {"id": "l", "shares": 3, "cost": 100},
+        ]}]}
+        buys = [
+            {"stockId": "s", "lotId": "l", "side": "buy", "shares": 1, "price": 90},
+            {"stockId": "s", "lotId": "l", "side": "buy", "shares": 2, "price": 105},
+            {"stockId": "other", "lotId": "l", "side": "buy", "shares": 3, "price": 1},
+        ]
+        out = portfolio.compute(data, {"US:X": {"price": 110}}, {"USD": 32}, day_trades=buys)
+        self.assertEqual(out["stocks"][0]["dayPl"], 960)
+        out = portfolio.compute(data, {}, {"USD": 32}, day_trades=buys)
+        self.assertIsNone(out["stocks"][0]["dayPl"])
+        # 有原有部位卻沒有昨收／漲跌價，不能回看似完整的部分損益。
+        data["stocks"][0]["lots"].append({"id": "old", "shares": 1, "cost": 100})
+        out = portfolio.compute(data, {"US:X": {"price": 110}}, {"USD": 32}, day_trades=buys)
+        self.assertIsNone(out["stocks"][0]["dayPl"])
+
     def test_cost_and_pl(self) -> None:
         quotes = {
             "3231": {
