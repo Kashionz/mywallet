@@ -71,6 +71,7 @@ export default function HoldingsPage({
   return (
     <div className="wb-page">
       <WbHero
+        maskValue
         eyebrow="投資 › 持股 · 市值"
         value={<AnimatedNumber value={t.stockMarketValue} />}
         kpis={[

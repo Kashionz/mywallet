@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { toneClass, type Trend } from '../../selectors/holdings';
+import { useTotalsHidden } from '../../privacy';
+import { Masked } from '../TotalsPrivacy';
 
 export interface WbKpi {
   key: string;
@@ -15,6 +17,8 @@ export interface WbKpi {
 interface Props {
   eyebrow: ReactNode;
   value: ReactNode;
+  /** 主數字跟著共用的「隱藏總資產」設定遮罩；隱藏時一併移除金額提示 */
+  maskValue?: boolean;
   kpis?: readonly WbKpi[];
   /** 右上的按鈕列 */
   actions?: ReactNode;
@@ -28,15 +32,16 @@ interface Props {
  * 子分頁的 hero：eyebrow ＋ 54px 主數字 ＋ KPI，右上是動作鈕。
  * （總覽的 62px hero 是另一個元件，版面不同。）
  */
-export default function WbHero({ eyebrow, value, kpis = [], actions, valueTitle, note }: Props) {
+export default function WbHero({ eyebrow, value, maskValue = false, kpis = [], actions, valueTitle, note }: Props) {
+  const hidden = useTotalsHidden();
   return (
     <header className="wb-hero">
       <div className="wb-hero-main">
         {/* 這一頁的頁首（螢幕報讀器用標題跳轉時從這裡開始），外觀照舊是 eyebrow */}
         <h1 className="wb-eyebrow">{eyebrow}</h1>
         <div className="wb-hero-row">
-          <div className="wb-big" title={valueTitle}>
-            {value}
+          <div className="wb-big" title={maskValue && hidden ? undefined : valueTitle}>
+            {maskValue ? <Masked>{value}</Masked> : value}
           </div>
           {kpis.map((k) => (
             <div key={k.key} className="wb-kpi" title={k.title}>

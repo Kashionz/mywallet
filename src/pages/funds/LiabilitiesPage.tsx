@@ -70,6 +70,7 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
   return (
     <div className="wb-page">
       <WbHero
+        maskValue
         eyebrow="資金 › 負債 · 總餘額"
         value={<AnimatedNumber value={snap.totals.liabilities} />}
         valueTitle={`所有負債的未償餘額（外幣換成台幣）。負債不計入總資產；淨資產 = 總資產 − 負債 = ${twdMoney(snap.totals.netWorth)}`}

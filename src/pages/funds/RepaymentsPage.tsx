@@ -42,6 +42,7 @@ export default function RepaymentsPage(props: LiabilityScreenProps) {
   return (
     <div className="wb-page">
       <WbHero
+        maskValue
         eyebrow="資金 › 還款紀錄 · 今年已還"
         value={reps ? <AnimatedNumber value={repaidIn(reps, rates, isoYear(now))} /> : '—'}
         valueTitle="今年所有還款的實付總額（含利息；外幣換成台幣）"

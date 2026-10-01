@@ -47,6 +47,45 @@ const MOBILE = { width: 390, height: 844 };
 const codesInTable = (page: Page) =>
   page.locator('.ht-row .c-sym .code').allInnerTexts();
 
+test.describe('頁首金額隱私', () => {
+  for (const view of ['invest/holdings', 'funds/accounts', 'funds/liabilities', 'funds/repayments']) {
+    test(`${view}：右側主數字跟著眼睛隱藏，重載後維持設定，再按恢復`, async ({ page }) => {
+      await openView(page, view, DESKTOP);
+      const big = page.locator('.wb-big');
+      await expect(big).toContainText('NT$');
+      const amount = await big.innerText();
+      const title = await big.getAttribute('title');
+      const eye = page.getByRole('button', { name: '隱藏總資產' });
+
+      await eye.click();
+      await expect(eye).toHaveAttribute('aria-pressed', 'true');
+      await expect(big).toHaveText('••••••已隱藏');
+      await expect(big).not.toHaveAttribute('title');
+      await expect(page.locator('.wb-list-total .v')).toHaveText('••••••已隱藏');
+
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(big).toHaveText('••••••已隱藏');
+      await expect(big).not.toHaveAttribute('title');
+      await eye.click();
+      await expect(big).toHaveText(amount);
+      if (title !== null) await expect(big).toHaveAttribute('title', title);
+    });
+  }
+
+  test('切換投資與資金、切換帳戶與子頁時，主數字維持隱藏', async ({ page }) => {
+    await openView(page, 'invest/holdings', DESKTOP);
+    await page.getByRole('button', { name: '隱藏總資產' }).click();
+    await page.getByRole('button', { name: '資金', exact: true }).click();
+    await expect(page.locator('.wb-big')).toHaveText('••••••已隱藏');
+    await page.getByRole('button', { name: /永豐證券/ }).click();
+    await expect(page.locator('.wb-eyebrow')).toContainText('永豐證券');
+    await expect(page.locator('.wb-big')).toHaveText('••••••已隱藏');
+    await page.getByRole('navigation', { name: '資金分頁' }).getByRole('button', { name: /^負債(?: \d+)?$/ }).click();
+    await expect(page.locator('.wb-big')).toHaveText('••••••已隱藏');
+    await expect(page.locator('.wb-big')).not.toHaveAttribute('title');
+  });
+});
+
 test.describe('投資 › 持股', () => {
   for (const width of [1320, 1440, 1920]) {
     for (const view of ['invest/holdings', 'overview/all', 'overview/holdings']) {

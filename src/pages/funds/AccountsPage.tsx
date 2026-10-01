@@ -85,6 +85,7 @@ export default function AccountsPage(props: Props) {
   return (
     <div className="wb-page">
       <WbHero
+        maskValue
         eyebrow={
           <>
             {accountTitle(account)}
