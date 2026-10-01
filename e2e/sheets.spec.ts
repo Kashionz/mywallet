@@ -765,7 +765,7 @@ test.describe('設計稿的三張彈出', () => {
     await expect(dlg.locator('.sd-sub')).toContainText('佔投資');
     await expect(dlg.locator('.sd-num .mv')).toHaveCSS('font-size', '32px');
     await expect(dlg.locator('.sd-num .mv')).toHaveCSS('font-weight', '600');
-    await expect(dlg.locator('.sd-num')).toContainText('今日');
+    await expect(dlg.locator('.sd-num')).toContainText('持倉損益');
 
     const spark = dlg.locator('.sd-spark');
     await expect(spark).toHaveAttribute('viewBox', '0 0 300 72');
@@ -1059,14 +1059,14 @@ test.describe('手機殼層', () => {
 
 test.describe('手機殼層：不同寬度', () => {
   /**
-   * 持股表的四欄是**比例**不是固定 px。
+   * 持股表的三欄是**比例**不是固定 px。
    *
    * 寫死 78/80/64 的話總寬跟卡片無關：360／375 上「今日」被切掉（而 `.m-card`
    * 是 `overflow: clip`，捲也捲不出來，畫面上會出現「+96」這種讀得通但是錯的
    * 數字），412／430 上又在右邊留 32–50px 死空白。兩端都要量。
    */
   for (const width of [320, 360, 375, 390, 412, 430]) {
-    test(`持股表在 ${width} 寬不橫捲，「今日」欄貼著卡片邊`, async ({ page }) => {
+    test(`持股表在 ${width} 寬不橫捲，「持倉損益」欄貼著卡片邊`, async ({ page }) => {
       await start(page, 'invest/holdings', { width, height: 800 });
       const m = await page.locator('.m-card.mh').evaluate((el) => {
         const card = el.getBoundingClientRect();
@@ -1086,31 +1086,31 @@ test.describe('手機殼層：不同寬度', () => {
       // 最後一欄的右緣貼著卡片內緣（列的左右 padding 是 10px）
       expect(m.cardRight - m.lastRight).toBeLessThanOrEqual(12);
       expect(m.cardRight - m.lastRight).toBeGreaterThanOrEqual(0);
-      // 三欄都還有寬度（收縮不能收成 0）
+      // 兩個數字欄都還有寬度（收縮不能收成 0）
       for (const w of m.cols) expect(w).toBeGreaterThan(24);
     });
   }
 
-  test('390 上三欄仍是設計稿的 78 / 80 / 64', async ({ page }) => {
+  test('390 上市值與持倉損益按比例分配寬度', async ({ page }) => {
     await start(page, 'invest/holdings');
     const cols = await page
       .locator('.mh-row .mh-cols')
       .first()
       .evaluate((row) => Array.from(row.children).map((c) => Math.round(c.getBoundingClientRect().width)));
-    expect(cols).toEqual([78, 80, 64]);
+    expect(cols).toEqual([80, 149]);
   });
 
   /**
-   * 「今日損益」欄被切掉時，數字是**從字形中間**切斷的：+960 會畫成「+96」，讀起來
+   * 「持倉損益」欄被切掉時，數字是**從字形中間**切斷的：+960 會畫成「+96」，讀起來
    * 是一個合理但錯誤的數字。所以除了量寬度，也要確認字真的完整。
    */
-  test('窄手機（360）上「今日損益」欄的數字是完整的，不是被切了一位', async ({ page }) => {
+  test('窄手機（360）上「持倉損益」欄的數字是完整的，不是被切了一位', async ({ page }) => {
     await start(page, 'invest/holdings', SMALL);
-    await expect(page.locator('.mh-head .mh-cols > *').nth(2)).toHaveText('今日損益');
+    await expect(page.locator('.mh-head .mh-cols > *').nth(1)).toHaveText('持倉損益');
     const row = page.locator('.mh-row', { hasText: '2330' }).first();
-    await expect(row.locator('.mh-cols > *').nth(2)).toHaveText('NT$+4,000+0.68%');
-    await expect(row).toHaveAttribute('aria-label', /今日損益 \+NT\$4,000（\+0\.68%）/);
-    expect(await row.locator('.day').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(row.locator('.mh-cols > *').nth(1)).toHaveText('NT$+50,000+9.26%');
+    await expect(row).toHaveAttribute('aria-label', /持倉損益 \+NT\$50,000（\+9\.26%）/);
+    expect(await row.locator('.pl').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 
   test('資金 › 帳戶：有工具的列與沒有工具的列一樣高，金額在同一條線上', async ({ page }) => {

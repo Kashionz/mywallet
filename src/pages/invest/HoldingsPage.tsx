@@ -3,7 +3,7 @@ import HoldingsTable from '../../components/HoldingsTable';
 import MoreMenu, { type MoreItem } from '../../components/wb/MoreMenu';
 import WbHero from '../../components/wb/WbHero';
 import { pct, twdSigned } from '../../format';
-import { dayPlKnown, holdingViews, sortHoldings, trendOf, type HoldSort, type HoldSortKey } from '../../selectors/holdings';
+import { holdingCostTotals, holdingViews, sortHoldings, trendOf, type HoldSort, type HoldSortKey } from '../../selectors/holdings';
 import { holdingsMenu, syncState } from '../pageActions';
 import type { PageProps } from '../types';
 import AnimatedNumber from '../../components/AnimatedNumber';
@@ -57,8 +57,7 @@ export default function HoldingsPage({
   if (!snap) return null;
 
   const t = snap.totals;
-  // 沒有任何一檔有報價：後端加總出來的 0 是「不知道」（null ≠ 0）
-  const dayKnown = dayPlKnown(snap.stocks);
+  const pl = holdingCostTotals(snap);
   const views = holdingViews(snap, sortHoldings(snap.stocks, sort));
 
   const more: MoreItem[] = holdingsMenu({ snap, canEdit, canBroker, canRemoteSync, open, ask, apply, handleConflict }, [
@@ -77,26 +76,14 @@ export default function HoldingsPage({
         kpis={[
           {
             key: 'pl',
-            value: twdSigned(t.unrealized),
+            value: twdSigned(pl.amount),
             caption: (
               <>
-                未實現 <span className="num">{pct(t.unrealizedPct)}</span>
+                持倉損益 <span className="num">{pct(pl.pct)}</span>
               </>
             ),
-            tone: trendOf(t.unrealized),
+            tone: trendOf(pl.amount),
           },
-          dayKnown
-            ? {
-                key: 'day',
-                value: twdSigned(t.dayPl),
-                caption: (
-                  <>
-                    今日 <span className="num">{pct(t.dayPlPct)}</span>
-                  </>
-                ),
-                tone: trendOf(t.dayPl),
-              }
-            : { key: 'day', value: '—', caption: '今日', tone: 'flat' },
         ]}
         actions={
           <>

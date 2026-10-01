@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type ReactNode } from 'react';
 import type { Snapshot } from '../types';
 import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, twdMoney, pctParen, ratioPct, twdSigned } from '../format';
-import { dayPlKnown, holdingDayPlPct, sellTotals, trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
+import { holdingCostPl, holdingCostTotals, sellTotals, trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
 import DayCandle from './wb/DayCandle';
 import { EmptyRow } from './wb/Table';
 
@@ -28,15 +28,14 @@ const COLUMNS: Column[] = [
   { key: 'mv', label: '市值', align: 'right', sort: 'mv' },
   // 市值 ÷ 總資產（不含負債）。排序跟市值一樣，所以不另外給排序鈕
   { key: 'share', label: '佔總資產', align: 'right' },
-  { key: 'pl', label: '未實現', align: 'right', sort: 'pl' },
-  { key: 'day', label: '今日損益', align: 'right', sort: 'day' },
+  { key: 'pl', label: '持倉損益', align: 'right', sort: 'pl' },
   { key: 'div', label: '已領息', align: 'right', sort: 'div' },
 ];
 
 /**
- * - `invest`（預設）：投資 › 持股的 10 欄，表頭可排序、合計列可展開全部賣出試算；
- * - `overview`：總覽 › 全部的 9 欄（沒有已領息）＋ 合計列；
- * - `overviewFull`：總覽 › 持股的 9 欄，沒有合計列。
+ * - `invest`（預設）：投資 › 持股的 9 欄，表頭可排序、合計列可展開全部賣出試算；
+ * - `overview`：總覽 › 全部的 8 欄（沒有已領息）＋ 合計列；
+ * - `overviewFull`：總覽 › 持股的 8 欄，沒有合計列。
  *
  * 總覽的兩種表頭不能點（跟設計稿一樣是靜態的；排序跟著投資頁那一份），
  * 列一樣可以點開個股明細。
@@ -45,8 +44,8 @@ export type HoldingsVariant = 'invest' | 'overview' | 'overviewFull';
 
 const VARIANT_COLUMNS: Record<HoldingsVariant, readonly string[] | null> = {
   invest: null,
-  overview: ['code', 'qty', 'avg', 'price', 'candle', 'mv', 'share', 'pl', 'day'],
-  overviewFull: ['code', 'qty', 'avg', 'price', 'candle', 'mv', 'share', 'pl', 'day'],
+  overview: ['code', 'qty', 'avg', 'price', 'candle', 'mv', 'share', 'pl'],
+  overviewFull: ['code', 'qty', 'avg', 'price', 'candle', 'mv', 'share', 'pl'],
 };
 
 const VARIANT_CLASS: Record<HoldingsVariant, string> = {
@@ -89,11 +88,7 @@ export default function HoldingsTable({
   const t = snap.totals;
   const estimated = views.filter((v) => !v.row.hasLivePrice).map((v) => v.row.symbol);
   const sell = sellTotals(snap);
-  // 沒有任何一檔有報價時，後端的 totals.dayPl 是加總出來的 0 —— 那是「不知道」
-  const dayKnown = dayPlKnown(snap.stocks);
-  const totalDay = dayKnown ? holdingTwdSigned(t.dayPl) : '—';
-  const totalDayPct = dayKnown ? pctParen(t.dayPlPct) : '';
-  const totalDayTone = dayKnown ? trendOf(t.dayPl) : 'flat';
+  const totalPl = holdingCostTotals(snap);
   // 全部持股合計佔總資產（剩下的是現金）
   const totalShare = t.total > 0 ? ratioPct(t.stockMarketValue / t.total) : '—';
 
@@ -118,6 +113,7 @@ export default function HoldingsTable({
               key={c.key}
               role="columnheader"
               className={`th${c.align ? ' r' : ''}${active ? ' on' : ''}`}
+              title={c.key === 'pl' ? '（今日現價 − 買進成本）× 股數；報酬率以投入成本為分母，不含股息與費稅' : undefined}
               aria-sort={active ? (sort.dir === -1 ? 'descending' : 'ascending') : undefined}
             >
               {sortKey ? (
@@ -142,6 +138,7 @@ export default function HoldingsTable({
         )}
         {views.map((v) => {
           const r = v.row;
+          const pl = holdingCostPl(r);
           return (
             <div
               key={r.id}
@@ -172,13 +169,9 @@ export default function HoldingsTable({
               <span role="cell" className="c-candle"><DayCandle row={r} /></span>
               <span role="cell" className="c-mv">{holdingTwdMoney(r.marketValue)}</span>
               <span role="cell" className="c-share">{ratioPct(v.weight)}</span>
-              <span role="cell" className={`c-pl ${trendOf(r.unrealized)}`}>
-                <span className="value">{holdingTwdSigned(r.unrealized)}</span>
-                <span className="pp">{pctParen(r.unrealizedPct)}</span>
-              </span>
-              <span role="cell" className={`c-day ${trendOf(r.dayPl)}`}>
-                <span className="value">{holdingTwdSigned(r.dayPl)}</span>
-                <span className="pp">{pctParen(holdingDayPlPct(r))}</span>
+              <span role="cell" className={`c-pl ${trendOf(pl.amount)}`}>
+                <span className="value">{holdingTwdSigned(pl.amount)}</span>
+                <span className="pp">{pctParen(pl.pct)}</span>
               </span>
               {has('div') && <span role="cell" className="c-div">{r.dividends ? twdMoney(r.dividends) : '—'}</span>}
             </div>
@@ -189,7 +182,7 @@ export default function HoldingsTable({
       {estimated.length > 0 && (
         <div className="ht-note" role="row">
           <span role="cell" aria-colspan={columns.length}>
-            {estimated.join('、')} 取不到即時報價，市值以平均成本估算，未實現損益會顯示為 0。
+            {estimated.join('、')} 取不到即時報價，市值以平均成本估算，持倉損益顯示為「—」。
           </span>
         </div>
       )}
@@ -214,11 +207,10 @@ export default function HoldingsTable({
           <span role="cell" aria-colspan={3} className="t-cost">投入成本 {holdingTwdMoney(t.stockCostValue)}</span>
           <span role="cell" className="t-mv">{holdingTwdMoney(t.stockMarketValue)}</span>
           <span role="cell" className="t-share">{totalShare}</span>
-          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>
-            <span className="value">{holdingTwdSigned(t.unrealized)}</span>
-            <span className="pp">{pctParen(t.unrealizedPct)}</span>
+          <span role="cell" className={`t-pl ${trendOf(totalPl.amount)}`}>
+            <span className="value">{holdingTwdSigned(totalPl.amount)}</span>
+            <span className="pp">{pctParen(totalPl.pct)}</span>
           </span>
-          <span role="cell" className={`t-day ${totalDayTone}`}><span className="value">{totalDay}</span><span className="pp">{totalDayPct}</span></span>
           <span role="cell" className="t-div">{twdMoney(t.dividends)}</span>
         </div>
       )}
@@ -231,11 +223,10 @@ export default function HoldingsTable({
           <span role="cell" aria-colspan={3} className="t-cost">成本 {holdingTwdMoney(t.stockCostValue)}</span>
           <span role="cell" className="t-mv">{holdingTwdMoney(t.stockMarketValue)}</span>
           <span role="cell" className="t-share">{totalShare}</span>
-          <span role="cell" className={`t-pl ${trendOf(t.unrealized)}`}>
-            <span className="value">{holdingTwdSigned(t.unrealized)}</span>
-            <span className="pp">{pctParen(t.unrealizedPct)}</span>
+          <span role="cell" className={`t-pl ${trendOf(totalPl.amount)}`}>
+            <span className="value">{holdingTwdSigned(totalPl.amount)}</span>
+            <span className="pp">{pctParen(totalPl.pct)}</span>
           </span>
-          <span role="cell" className={`t-day ${totalDayTone}`}><span className="value">{totalDay}</span><span className="pp">{totalDayPct}</span></span>
         </div>
       )}
 

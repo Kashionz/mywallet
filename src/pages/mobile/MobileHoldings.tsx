@@ -1,5 +1,5 @@
-import { holdingTwdMoney, holdingTwdSigned, pct, signed, twdMoney, twdSigned } from '../../format';
-import { holdingDayPlPct, sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
+import { holdingTwdMoney, holdingTwdSigned, pct, signed, twdMoney } from '../../format';
+import { holdingCostPl, sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
 import type { PageProps } from '../types';
 
 interface Props extends PageProps {
@@ -7,7 +7,7 @@ interface Props extends PageProps {
 }
 
 /**
- * 手機 投資 › 持股：首欄凍結的四欄表，不橫捲（92 + 78/80/64 剛好塞進卡片）。
+ * 手機 投資 › 持股：首欄凍結的三欄表，不橫捲，市值與損益按比例分配寬度。
  * 其餘欄位（股數、均價、現價、7 日、批次）點一列開底部的個股明細。
  */
 export default function MobileHoldings({ snap, open, sort }: Props) {
@@ -20,34 +20,35 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
         <span className="mh-freeze">股票</span>
         <span className="mh-cols">
           <span>市值</span>
-          <span>未實現</span>
-          <span>今日損益</span>
+          <span>持倉損益</span>
         </span>
       </div>
       <div className="mh-body">
         {rows.length === 0 && <div className="wb-empty">還沒有持股。</div>}
-        {rows.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            className="mh-row"
-            data-focus-key={`stock:${r.id}`}
-            onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
-            aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現 ${holdingTwdSigned(r.unrealized)}，今日損益 ${holdingTwdSigned(r.dayPl)}${r.dayPl === null ? '' : `（${pct(holdingDayPlPct(r))}）`}`}
-          >
-            <span className="mh-freeze">
-              <span className="code">{r.symbol}</span>
-              <span className="name">{r.name}</span>
-            </span>
-            <span className="mh-cols">
-              <span className="mv">{twdMoney(r.marketValue)}</span>
-              <span className={`pl ${trendOf(r.unrealized)}`}>{twdSigned(r.unrealized)}</span>
-              <span className={`day ${trendOf(r.dayPl)}`}>
-                {r.dayPl === null ? '—' : <><span className="unit" aria-hidden="true">NT$</span><span aria-hidden="true">{signed(r.dayPl)}</span><span className="pp" aria-hidden="true">{pct(holdingDayPlPct(r))}</span></>}
+        {rows.map((r) => {
+          const pl = holdingCostPl(r);
+          return (
+            <button
+              key={r.id}
+              type="button"
+              className="mh-row"
+              data-focus-key={`stock:${r.id}`}
+              onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
+              aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，持倉損益 ${holdingTwdSigned(pl.amount)}${pl.amount === null ? '' : `（${pct(pl.pct)}）`}`}
+            >
+              <span className="mh-freeze">
+                <span className="code">{r.symbol}</span>
+                <span className="name">{r.name}</span>
               </span>
-            </span>
-          </button>
-        ))}
+              <span className="mh-cols">
+                <span className="mv">{twdMoney(r.marketValue)}</span>
+                <span className={`pl ${trendOf(pl.amount)}`}>
+                  {pl.amount === null ? '—' : <><span className="unit" aria-hidden="true">NT$</span><span aria-hidden="true">{signed(pl.amount)}</span><span className="pp" aria-hidden="true">{pct(pl.pct)}</span></>}
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
       <div className="m-card-foot">
         <span className="hint">點一列看股數、均價、現價與 7 日走勢</span>

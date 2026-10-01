@@ -148,11 +148,10 @@ test.describe('桌機', () => {
     await expect(btc.locator('.c-pl')).toContainText('NT$');
     await expect(btc.locator('.day-candle svg rect')).toHaveCount(1);
     await expect(btc.locator('.day-candle-pct')).toHaveText('−1.41%');
-    await expect(btc.locator('.c-day')).toHaveText('−NT$19,200(−1.41%)');
     await expect(aapl.locator('.day-candle-pct')).toHaveText('+0.75%');
     await expect(page.locator('.ht-row .heat')).toHaveCount(0);
     const clipped = await page.locator('.ht').evaluate((table) =>
-      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .c-mv, .t-mv, .c-day, .t-day, .ht-head .th:nth-child(9), .t-cost')]
+      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .c-mv, .t-mv, .ht-head .th:nth-child(8), .t-cost')]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
         .map((el) => el.textContent),
     );
@@ -160,7 +159,7 @@ test.describe('桌機', () => {
     await page.setViewportSize({ width: 1320, height: 900 });
     expect(await page.locator('.ht').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     const narrowClipped = await page.locator('.ht').evaluate((table) =>
-      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .c-mv, .t-mv, .c-day, .t-day, .ht-head .th:nth-child(9), .t-cost')]
+      [...table.querySelectorAll('.c-pl .value, .c-pl .pp, .c-mv, .t-mv, .ht-head .th:nth-child(8), .t-cost')]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
         .map((el) => el.textContent),
     );
@@ -201,9 +200,9 @@ test.describe('桌機', () => {
     await shoot(page, 'global-holdings');
     await detail.getByRole('button', { name: '關閉' }).click();
     await expect(detail).toHaveCount(0);
-    await page.getByRole('columnheader', { name: '今日損益' }).getByRole('button').click();
-    const sortedDayHeader = page.getByRole('columnheader', { name: '今日損益 ↓' });
-    expect(await sortedDayHeader.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.getByRole('columnheader', { name: '持倉損益' }).getByRole('button').click();
+    const sortedPlHeader = page.getByRole('columnheader', { name: '持倉損益 ↓' });
+    expect(await sortedPlHeader.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 
   test('目標配置：四條目標條、多類的建議句子、依類別分段的逐檔建議', async ({ page }) => {
@@ -326,7 +325,7 @@ test.describe('手機', () => {
     await openView(page, 'invest/holdings', MOBILE);
     const holdings = page.getByRole('region', { name: '持股' });
     await expect(holdings.locator('.mh-head')).toContainText('市值');
-    await expect(holdings.locator('.mh-head')).toContainText('未實現');
+    await expect(holdings.locator('.mh-head')).toContainText('持倉損益');
     await holdings.locator('.mh-row', { hasText: 'BTC' }).click();
     const detail = page.getByRole('dialog', { name: /BTC/ });
     await expect(detail.locator('.sd-num .mv')).toContainText('NT$');

@@ -21,7 +21,7 @@ import { categoryColor, categoryShares, monthFlow, monthLabel, type FlowRow } fr
 import { isoDate, isoMonth, isoYear } from './dates';
 import { dividendView } from './dividends';
 import type { TrendSeries } from './history';
-import { dayPlKnown, trendOf } from './holdings';
+import { holdingCostTotals, dayPlKnown, trendOf } from './holdings';
 import { liabilityRows } from './recurring';
 import { tradesInYear } from './trades';
 import { upcomingAside, upcomingItems } from './upcoming';
@@ -327,6 +327,7 @@ function trendKpi(trend: HeroContext['trend90']): HeroDatum['kpis'][number] {
  */
 export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: HeroContext = {}): HeroDatum {
   const t = snap?.totals;
+  const costPl = snap ? holdingCostTotals(snap) : { amount: null, pct: null };
   switch (group) {
     case 'overview':
       return {
@@ -349,17 +350,13 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
           ? [
               {
                 key: 'pl',
-                value: twdSigned(t.unrealized),
-                caption: `未實現 ${pct(t.unrealizedPct)}`,
-                tone: trendOf(t.unrealized),
+                value: twdSigned(costPl.amount),
+                caption: costPl.pct === null ? '持倉損益' : `持倉損益 ${pct(costPl.pct)}`,
+                tone: trendOf(costPl.amount),
               },
-              snap && dayPlKnown(snap.stocks)
-                ? { key: 'day', value: twdSigned(t.dayPl), caption: `今日 ${pct(t.dayPlPct)}`, tone: trendOf(t.dayPl) }
-                : { key: 'day', value: '—', caption: '今日', tone: 'flat' },
             ]
           : [
-              { key: 'pl', value: '—', caption: '未實現' },
-              { key: 'day', value: '—', caption: '今日' },
+              { key: 'pl', value: '—', caption: '持倉損益' },
             ],
       };
     case 'funds':

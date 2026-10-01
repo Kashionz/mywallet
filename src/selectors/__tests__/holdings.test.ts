@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_HOLD_SORT,
+  holdingCostPl,
+  holdingCostTotals,
   dayPlKnown,
   dailyCandle,
   holdingDayPlPct,
@@ -34,6 +36,8 @@ const rows: StockRow[] = RAW.map(([symbol, shares, marketValue, unrealized, dayP
   shares,
   marketValue,
   unrealized,
+  unrealizedPct: unrealized / (marketValue - unrealized) * 100,
+  hasLivePrice: true,
   dayPl,
   dividends,
 }) as unknown as StockRow);
@@ -111,17 +115,16 @@ describe('持股排序狀態機', () => {
     expect(codes(nextSort(code, 'code'))).toEqual(['3008', '2882', '2603', '2454', '2412', '2330', '0050']);
   });
 
-  it('未實現、今日、已領息', () => {
+  it('持倉損益與已領息', () => {
     expect(codes({ key: 'pl', dir: -1 })[0]).toBe('2330');
     expect(codes({ key: 'pl', dir: 1 })[0]).toBe('2603');
-    expect(codes({ key: 'day', dir: -1 }).slice(0, 2)).toEqual(['2330', '2603']);
     expect(codes({ key: 'div', dir: -1 }).slice(0, 2)).toEqual(['2882', '0050']);
   });
 
-  it('沒有報價（今日 null）不管升降冪都排最後', () => {
+  it('沒有報價（成本損益未知）不管升降冪都排最後', () => {
     const withNull = [...rows, { id: 'x', symbol: '9999', dayPl: null } as unknown as StockRow];
-    expect(sortHoldings(withNull, { key: 'day', dir: -1 }).at(-1)!.symbol).toBe('9999');
-    expect(sortHoldings(withNull, { key: 'day', dir: 1 }).at(-1)!.symbol).toBe('9999');
+    expect(sortHoldings(withNull, { key: 'pl', dir: -1 }).at(-1)!.symbol).toBe('9999');
+    expect(sortHoldings(withNull, { key: 'pl', dir: 1 }).at(-1)!.symbol).toBe('9999');
   });
 });
 
@@ -249,5 +252,18 @@ describe('sellTotals：全部賣出試算只加總後端的逐檔費用，不在
       netUnrealized: 46_482,
       netUnrealizedPct: 6.25,
     });
+  });
+});
+
+describe('依買進成本計算持倉損益', () => {
+  it('今日行情大漲仍可能低於買進成本；不加入已領股息', () => {
+    const row = { hasLivePrice: true, unrealized: -27, unrealizedPct: -0.14, dayPl: 1200, dividends: 300, totalPl: 273 };
+    expect(holdingCostPl(row)).toEqual({ amount: -27, pct: -0.14 });
+  });
+  it('沒有行情時不是零；缺少任一檔行情時合計也是未知', () => {
+    const row = { hasLivePrice: false, unrealized: 0, unrealizedPct: 0 };
+    expect(holdingCostPl(row)).toEqual({ amount: null, pct: null });
+    expect(holdingCostTotals({ stocks: [row], totals: { unrealized: 0, unrealizedPct: 0 } } as Snapshot)).toEqual({ amount: null, pct: null });
+    expect(holdingCostTotals({ stocks: [], totals: { unrealized: 0, unrealizedPct: 0 } } as unknown as Snapshot)).toEqual({ amount: 0, pct: 0 });
   });
 });

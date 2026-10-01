@@ -2487,7 +2487,7 @@ button.wb-aside-item[aria-pressed='true'] {
 
 /* 單日 K 棒與百分比固定一欄，剩下寬度分給股票名稱與未實現 */
 .ht {
-  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr) 104px 66px;
+  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr) 66px;
 }
 
 .ht-head,
@@ -3139,21 +3139,10 @@ button.wb-aside-item[aria-pressed='true'] {
   box-shadow: 1px 0 0 var(--sep-soft);
 }
 
-/*
- * **軌道是比例不是固定 px。** 寫死 78/80/64 的話，那三欄的總寬跟卡片沒有關係：
- * 凍結欄 103 ＋ 78 ＋ 80 ＋ 64 ＋ gap 16 ＋ padding 20 ＝ 361px，剛好只夠 390
- * 寬的手機。360（大量 Android）與 375（iPhone SE／mini）上「今日」那一欄被切掉
- * ——而 `.m-card` 是 `overflow: clip`（吸頂的欄名需要它），切掉的部分連捲都捲不
- * 出來，畫面上會出現「+96」這種讀得通但是錯的數字（真值 +960）。
- * 另一端也一樣壞：412／430 的大螢幕多出來的 32–50px 全留在右邊，數字不貼卡片邊，
- * 跟同一張卡片底部靠右對齊的總計對不上。
- *
- * 用 `fr` 之後三欄跟著卡片伸縮，390 上算出來還是 78/80/64（設計稿的比例保住），
- * 320–430 之間都不溢出、也不留死空白。
- */
+/* 市值與成本損益按比例分配；窄手機也需完整顯示金額與報酬率。 */
 .mh .mh-cols {
   display: grid;
-  grid-template-columns: minmax(0, 78fr) minmax(0, 80fr) minmax(0, 64fr);
+  grid-template-columns: minmax(0, 78fr) minmax(0, 144fr);
   gap: 8px;
   flex: 1;
   min-width: 0;
@@ -3245,7 +3234,7 @@ button.wb-aside-item[aria-pressed='true'] {
   font-weight: 650;
 }
 
-.mh-row .day {
+.mh-row .pl {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -3254,13 +3243,13 @@ button.wb-aside-item[aria-pressed='true'] {
   font-weight: 600;
 }
 
-.mh-row .day .unit {
+.mh-row .pl .unit {
   color: var(--ink-3);
   font-size: 9px;
   font-weight: 500;
 }
 
-.mh-row .day .pp {
+.mh-row .pl .pp {
   font-size: 10px;
   opacity: 0.8;
 }
@@ -4699,7 +4688,7 @@ button.wb-aside-item[aria-pressed='true'] {
 /* ---------- 總覽持股表（HoldingsTable 的 overview / overviewFull） ---------- */
 
 .ht.ov-ht8 {
-  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr) 104px;
+  --ht-cols: minmax(90px, 1fr) 56px 82px 82px 86px 104px 56px minmax(126px, 0.6fr);
 }
 
 .ov-ht .ht-head {

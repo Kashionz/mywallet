@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DESIGN_NOW, DESIGN_TIMEZONE, designData } from './fixtures/design-data';
 import { collectPageErrors, fulfillJson, mockApi, type MockApi } from './fixtures/mock-api';
 import type { RepaymentPreview } from '../src/types';
+import { compute } from './fixtures/backend-logic';
 
 test.use({
   locale: 'zh-TW',
@@ -60,6 +61,35 @@ test.afterEach(() => {
 const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
 
+for (const [label, size] of [['桌機', DESKTOP], ['手機', MOBILE]] as const) {
+  test(`${label}：現價低於買進成本，即使今日上漲仍顯示持倉虧損`, async ({ page }) => {
+    const core = compute({
+      version: 1, cash: [], liabilities: [], targets: { stock: 100, cash: 0 },
+      stocks: [{ id: 'cost-case', symbol: '2345', name: '智邦', market: 'TSE', dividends: 300,
+        lots: [{ id: 'cost-lot', shares: 10, cost: 1897.7, broker: 'sinopac', note: '' }] }],
+    }, { '2345': {
+      symbol: '2345', name: '智邦', price: 1895, previousClose: 1775, change: 120,
+      changePercent: 6.76, openPrice: 1800, highPrice: 1895, lowPrice: 1800,
+      isClose: false, date: '2026-09-22', source: 'sinopac', sourceLabel: '永豐金',
+    } }, { TWD: 1 });
+    api = await mockApi(page, { ...designData, snapshot: { ...designData.snapshot, ...core, liabilities: [] } });
+    await openView(page, 'invest/holdings', size);
+    if (label === '桌機') {
+      const row = page.locator('.ht-row', { hasText: '2345' });
+      await expect(row.locator('.c-pl')).toHaveText('−NT$27(−0.14%)');
+      await expect(row.locator('.c-pl')).toHaveClass(/down/);
+      await expect(row.locator('.day-candle-pct')).toHaveText('+6.76%');
+      await expect(page.getByRole('columnheader', { name: '今日損益' })).toHaveCount(0);
+      await row.click();
+    } else {
+      const row = page.locator('.mh-row', { hasText: '2345' });
+      await expect(row).toHaveAttribute('aria-label', /持倉損益 −NT\$27（−0\.14%）/);
+      await row.click();
+    }
+    await expect(page.getByRole('dialog').locator('.sd-num')).toContainText('持倉損益 −NT$27 (−0.14%)');
+  });
+}
+
 /** 雲端唯讀（`capabilities.edit = false`）。後註冊的 mock 優先，蓋掉 beforeEach 那份 */
 const READ_ONLY = {
   ...designData,
@@ -110,7 +140,7 @@ test.describe('桌機 1440×900', () => {
     await expect(aside.locator('.wb-aside-item').first()).toContainText('10/05 · 13 天後');
 
     await expect(page.locator('.ht-row')).toHaveCount(7);
-    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現', '今日損益']);
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '持倉損益']);
     await expect(page.locator('.ht-row', { hasText: '2330' }).locator('.c-avg')).toHaveText('NT$1,080');
     const marketHeaderOffset = await page.locator('.ht').evaluate((table) => {
       const header = table.querySelector('.ht-head .th:nth-child(6)')!;
@@ -125,7 +155,6 @@ test.describe('桌機 1440×900', () => {
     expect(marketHeaderOffset).toBeLessThanOrEqual(1);
     await expect(page.locator('.ht-total')).toContainText('成本 NT$1,372,400');
     await expect(page.locator('.ht-total .t-pl')).toHaveText('+NT$23,200(+1.69%)');
-    await expect(page.locator('.ht-total .t-day')).toHaveText('+NT$5,580(+0.40%)');
     expect(await page.locator('.ht').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expectNoPageScroll(page);
   });
@@ -201,14 +230,13 @@ test.describe('桌機 1440×900', () => {
     await expect(page.getByRole('dialog', { name: '目標配置' })).toBeVisible();
   });
 
-  test('持股：9 欄、點一列開個股明細視窗（卡片太矮，不就地展開）、到投資分頁', async ({ page }) => {
+  test('持股：8 欄、點一列開個股明細視窗（卡片太矮，不就地展開）、到投資分頁', async ({ page }) => {
     await openView(page, 'overview/holdings', DESKTOP);
-    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現', '今日損益']);
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '持倉損益']);
     const row = page.locator('.ht-row', { hasText: '2330' });
     await expect(row.locator('.c-avg')).toHaveText('NT$1,080');
     await expect(row.locator('.day-candle svg rect')).toHaveCount(1);
     await expect(row.locator('.day-candle-pct')).toHaveText('+0.68%');
-    await expect(row.locator('.c-day')).toHaveText('+NT$4,000(+0.68%)');
     const overflow = await page.locator('.ht').evaluate((table) => ({
       table: table.scrollWidth - table.clientWidth,
       rows: [...table.querySelectorAll('.ht-head, .ht-row, .ht-total')]

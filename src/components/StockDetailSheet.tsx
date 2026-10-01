@@ -1,8 +1,8 @@
 import type { Snapshot, StockRow } from '../types';
-import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pctParen, ratioPct, twdSigned } from '../format';
+import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pctParen, ratioPct } from '../format';
 import { useBrokerLabel } from '../brokers';
 import { useIsMobile } from '../hooks/useMediaQuery';
-import { holdingDayPlPct, holdingViews, investWeight, trendOf } from '../selectors/holdings';
+import { holdingCostPl, holdingViews, investWeight, trendOf } from '../selectors/holdings';
 import Modal from './Modal';
 import Sparkline from './wb/Sparkline';
 import { Disclosure } from './form';
@@ -28,10 +28,10 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
   const brokerLabel = useBrokerLabel();
   const isMobile = useIsMobile();
   const view = holdingViews(snap, [row])[0]!;
-  const plTone = trendOf(row.unrealized);
+  const pl = holdingCostPl(row);
+  const plTone = trendOf(pl.amount);
   // 價格紀錄還不夠、或這幾天都同一個價：畫出來只是一條平線，佔掉一大塊卻什麼也沒說
   const spark = view.spark && new Set(view.spark).size > 1 ? view.spark : null;
-  const dayTone = trendOf(row.dayPl);
 
   return (
     <Modal
@@ -71,10 +71,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
           <span className="mv">{holdingTwdMoney(row.marketValue)}</span>
           <span className="side">
             <span className={`pl ${plTone}`}>
-              {holdingTwdSigned(row.unrealized)} {pctParen(row.unrealizedPct)}
-            </span>
-            <span className="day">
-              今日 <b className={dayTone}>{row.dayPl === null ? '—' : <>{twdSigned(row.dayPl)} {pctParen(holdingDayPlPct(row))}</>}</b>
+              持倉損益 {holdingTwdSigned(pl.amount)} {pctParen(pl.pct)}
             </span>
           </span>
         </div>
