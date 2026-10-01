@@ -83,10 +83,10 @@ for (const [label, size] of [['桌機', DESKTOP], ['手機', MOBILE]] as const) 
       await row.click();
     } else {
       const row = page.locator('.mh-row', { hasText: '2345' });
-      await expect(row).toHaveAttribute('aria-label', /持倉損益 −NT\$27（−0\.14%）/);
+      await expect(row).toHaveAttribute('aria-label', /未實現損益 −NT\$27（−0\.14%）/);
       await row.click();
     }
-    await expect(page.getByRole('dialog').locator('.sd-num')).toContainText('持倉損益 −NT$27 (−0.14%)');
+    await expect(page.getByRole('dialog').locator('.sd-num')).toContainText('未實現損益 −NT$27 (−0.14%)');
   });
 }
 
@@ -140,7 +140,7 @@ test.describe('桌機 1440×900', () => {
     await expect(aside.locator('.wb-aside-item').first()).toContainText('10/05 · 13 天後');
 
     await expect(page.locator('.ht-row')).toHaveCount(7);
-    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '持倉損益']);
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現損益']);
     await expect(page.locator('.ht-row', { hasText: '2330' }).locator('.c-avg')).toHaveText('NT$1,080');
     const marketHeaderOffset = await page.locator('.ht').evaluate((table) => {
       const header = table.querySelector('.ht-head .th:nth-child(6)')!;
@@ -232,7 +232,7 @@ test.describe('桌機 1440×900', () => {
 
   test('持股：8 欄、點一列開個股明細視窗（卡片太矮，不就地展開）、到投資分頁', async ({ page }) => {
     await openView(page, 'overview/holdings', DESKTOP);
-    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '持倉損益']);
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現損益']);
     const row = page.locator('.ht-row', { hasText: '2330' });
     await expect(row.locator('.c-avg')).toHaveText('NT$1,080');
     await expect(row.locator('.day-candle svg rect')).toHaveCount(1);

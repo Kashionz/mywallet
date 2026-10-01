@@ -351,12 +351,12 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
               {
                 key: 'pl',
                 value: twdSigned(costPl.amount),
-                caption: costPl.pct === null ? '持倉損益' : `持倉損益 ${pct(costPl.pct)}`,
+                caption: costPl.pct === null ? '未實現損益' : `未實現損益 ${pct(costPl.pct)}`,
                 tone: trendOf(costPl.amount),
               },
             ]
           : [
-              { key: 'pl', value: '—', caption: '持倉損益' },
+              { key: 'pl', value: '—', caption: '未實現損益' },
             ],
       };
     case 'funds':

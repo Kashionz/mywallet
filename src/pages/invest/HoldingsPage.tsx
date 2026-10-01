@@ -79,7 +79,7 @@ export default function HoldingsPage({
             value: twdSigned(pl.amount),
             caption: (
               <>
-                持倉損益 <span className="num">{pct(pl.pct)}</span>
+                未實現損益 <span className="num">{pct(pl.pct)}</span>
               </>
             ),
             tone: trendOf(pl.amount),

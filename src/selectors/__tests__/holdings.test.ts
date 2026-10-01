@@ -115,7 +115,7 @@ describe('持股排序狀態機', () => {
     expect(codes(nextSort(code, 'code'))).toEqual(['3008', '2882', '2603', '2454', '2412', '2330', '0050']);
   });
 
-  it('持倉損益與已領息', () => {
+  it('未實現損益與已領息', () => {
     expect(codes({ key: 'pl', dir: -1 })[0]).toBe('2330');
     expect(codes({ key: 'pl', dir: 1 })[0]).toBe('2603');
     expect(codes({ key: 'div', dir: -1 }).slice(0, 2)).toEqual(['2882', '0050']);
@@ -255,7 +255,7 @@ describe('sellTotals：全部賣出試算只加總後端的逐檔費用，不在
   });
 });
 
-describe('依買進成本計算持倉損益', () => {
+describe('依買進成本計算未實現損益', () => {
   it('今日行情大漲仍可能低於買進成本；不加入已領股息', () => {
     const row = { hasLivePrice: true, unrealized: -27, unrealizedPct: -0.14, dayPl: 1200, dividends: 300, totalPl: 273 };
     expect(holdingCostPl(row)).toEqual({ amount: -27, pct: -0.14 });

@@ -381,7 +381,7 @@ describe('總覽（桌機）', () => {
       '單日漲跌',
       '市值',
       '佔總資產',
-      '持倉損益',
+      '未實現損益',
     ]);
     expect(within(table).queryAllByRole('button', { name: /市值/ })).toHaveLength(0);
     expect(table.querySelector('.ht-row .c-avg')).toBeInTheDocument();
@@ -608,14 +608,14 @@ describe('HoldingsTable variant', () => {
     onOpenRow: vi.fn(),
   };
 
-  it('截圖案例：今日上漲不代表依買進成本有獲利，持倉損益顯示負值', () => {
+  it('截圖案例：今日上漲不代表依買進成本有獲利，未實現損益顯示負值', () => {
     const row = { ...snap.stocks[0]!, symbol: '2345', name: '智邦', shares: 10,
       avgCost: 1897.7, price: 1895, marketValue: 18950,
       unrealized: -27, unrealizedPct: -0.14, dayPl: 1200, changePercent: 6.76,
       dividends: 300, totalPl: 273, hasLivePrice: true };
     const fixture = { ...snap, stocks: [row], totals: { ...snap.totals, unrealized: -27, unrealizedPct: -0.14 } };
     const { container } = render(<HoldingsTable {...base} snap={fixture} views={holdingViews(fixture, [row])} />);
-    expect(screen.getByRole('columnheader', { name: '持倉損益' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '未實現損益' })).toBeInTheDocument();
     expect(container.querySelector('.c-pl')).toHaveTextContent('−NT$27(−0.14%)');
     expect(container.querySelector('.c-pl')).toHaveClass('down');
     expect(container.querySelector('.t-pl')).toHaveTextContent('−NT$27(−0.14%)');
@@ -665,7 +665,7 @@ describe('HoldingsTable variant', () => {
     expect(screen.getByText('還沒有持股。按右上「新增交易」記一筆買進。')).toBeInTheDocument();
   });
 
-  it('沒有任何一檔有報價：TOTAL 的持倉損益是「—」，不是後端加總出來的 0', () => {
+  it('沒有任何一檔有報價：TOTAL 的未實現損益是「—」，不是後端加總出來的 0', () => {
     const noQuote = {
       ...snap,
       stocks: snap.stocks.map((r) => ({ ...r, dayPl: null, changePercent: null, hasLivePrice: false })),

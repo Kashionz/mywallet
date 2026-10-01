@@ -20,7 +20,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
         <span className="mh-freeze">股票</span>
         <span className="mh-cols">
           <span>市值</span>
-          <span>持倉損益</span>
+          <span>未實現損益</span>
         </span>
       </div>
       <div className="mh-body">
@@ -34,7 +34,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
               className="mh-row"
               data-focus-key={`stock:${r.id}`}
               onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
-              aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，持倉損益 ${holdingTwdSigned(pl.amount)}${pl.amount === null ? '' : `（${pct(pl.pct)}）`}`}
+              aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現損益 ${holdingTwdSigned(pl.amount)}${pl.amount === null ? '' : `（${pct(pl.pct)}）`}`}
             >
               <span className="mh-freeze">
                 <span className="code">{r.symbol}</span>

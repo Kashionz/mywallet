@@ -200,8 +200,8 @@ test.describe('桌機', () => {
     await shoot(page, 'global-holdings');
     await detail.getByRole('button', { name: '關閉' }).click();
     await expect(detail).toHaveCount(0);
-    await page.getByRole('columnheader', { name: '持倉損益' }).getByRole('button').click();
-    const sortedPlHeader = page.getByRole('columnheader', { name: '持倉損益 ↓' });
+    await page.getByRole('columnheader', { name: '未實現損益' }).getByRole('button').click();
+    const sortedPlHeader = page.getByRole('columnheader', { name: '未實現損益 ↓' });
     expect(await sortedPlHeader.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 
@@ -325,7 +325,7 @@ test.describe('手機', () => {
     await openView(page, 'invest/holdings', MOBILE);
     const holdings = page.getByRole('region', { name: '持股' });
     await expect(holdings.locator('.mh-head')).toContainText('市值');
-    await expect(holdings.locator('.mh-head')).toContainText('持倉損益');
+    await expect(holdings.locator('.mh-head')).toContainText('未實現損益');
     await holdings.locator('.mh-row', { hasText: 'BTC' }).click();
     const detail = page.getByRole('dialog', { name: /BTC/ });
     await expect(detail.locator('.sd-num .mv')).toContainText('NT$');

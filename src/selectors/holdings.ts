@@ -37,7 +37,7 @@ const numeric: Record<Exclude<HoldSortKey, 'code'>, (r: StockRow) => number | nu
 };
 
 /**
- * 穩定排序。沒有即時報價的持倉損益是 null —— 不管升降冪都排最後，
+ * 穩定排序。沒有即時報價的未實現損益是 null —— 不管升降冪都排最後，
  * 不當成 0（那會讓它們夾在漲跌中間，看起來像「今天沒動」）。
  */
 export function sortHoldings(rows: readonly StockRow[], sort: HoldSort): StockRow[] {
@@ -73,14 +73,14 @@ export function sortHoldings(rows: readonly StockRow[], sort: HoldSort): StockRo
 export const dayPlKnown = (stocks: readonly Pick<StockRow, 'dayPl'>[]): boolean =>
   stocks.length === 0 || stocks.some((s) => typeof s.dayPl === 'number');
 
-/** 今日現價相對買進成本的持倉損益；直接取後端，不含股息、費稅。 */
+/** 今日現價相對買進成本的未實現損益；直接取後端，不含股息、費稅。 */
 export function holdingCostPl(row: Pick<StockRow, 'hasLivePrice' | 'unrealized' | 'unrealizedPct'>): { amount: number | null; pct: number | null } {
   return row.hasLivePrice && Number.isFinite(row.unrealized) && Number.isFinite(row.unrealizedPct)
     ? { amount: row.unrealized, pct: row.unrealizedPct }
     : { amount: null, pct: null };
 }
 
-/** 任一檔缺少行情時，不能把成本價估算的零當成完整持倉損益。 */
+/** 任一檔缺少行情時，不能把成本價估算的零當成完整未實現損益。 */
 export function holdingCostTotals(snap: Pick<Snapshot, 'stocks' | 'totals'>): { amount: number | null; pct: number | null } {
   return holdingCostPl({
     hasLivePrice: snap.stocks.every((row) => holdingCostPl(row).amount !== null),

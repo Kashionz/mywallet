@@ -71,7 +71,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
           <span className="mv">{holdingTwdMoney(row.marketValue)}</span>
           <span className="side">
             <span className={`pl ${plTone}`}>
-              持倉損益 {holdingTwdSigned(pl.amount)} {pctParen(pl.pct)}
+              未實現損益 {holdingTwdSigned(pl.amount)} {pctParen(pl.pct)}
             </span>
           </span>
         </div>

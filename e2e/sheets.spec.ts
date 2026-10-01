@@ -765,7 +765,7 @@ test.describe('設計稿的三張彈出', () => {
     await expect(dlg.locator('.sd-sub')).toContainText('佔投資');
     await expect(dlg.locator('.sd-num .mv')).toHaveCSS('font-size', '32px');
     await expect(dlg.locator('.sd-num .mv')).toHaveCSS('font-weight', '600');
-    await expect(dlg.locator('.sd-num')).toContainText('持倉損益');
+    await expect(dlg.locator('.sd-num')).toContainText('未實現損益');
 
     const spark = dlg.locator('.sd-spark');
     await expect(spark).toHaveAttribute('viewBox', '0 0 300 72');
@@ -1066,7 +1066,7 @@ test.describe('手機殼層：不同寬度', () => {
    * 數字），412／430 上又在右邊留 32–50px 死空白。兩端都要量。
    */
   for (const width of [320, 360, 375, 390, 412, 430]) {
-    test(`持股表在 ${width} 寬不橫捲，「持倉損益」欄貼著卡片邊`, async ({ page }) => {
+    test(`持股表在 ${width} 寬不橫捲，「未實現損益」欄貼著卡片邊`, async ({ page }) => {
       await start(page, 'invest/holdings', { width, height: 800 });
       const m = await page.locator('.m-card.mh').evaluate((el) => {
         const card = el.getBoundingClientRect();
@@ -1091,7 +1091,7 @@ test.describe('手機殼層：不同寬度', () => {
     });
   }
 
-  test('390 上市值與持倉損益按比例分配寬度', async ({ page }) => {
+  test('390 上市值與未實現損益按比例分配寬度', async ({ page }) => {
     await start(page, 'invest/holdings');
     const cols = await page
       .locator('.mh-row .mh-cols')
@@ -1101,15 +1101,15 @@ test.describe('手機殼層：不同寬度', () => {
   });
 
   /**
-   * 「持倉損益」欄被切掉時，數字是**從字形中間**切斷的：+960 會畫成「+96」，讀起來
+   * 「未實現損益」欄被切掉時，數字是**從字形中間**切斷的：+960 會畫成「+96」，讀起來
    * 是一個合理但錯誤的數字。所以除了量寬度，也要確認字真的完整。
    */
-  test('窄手機（360）上「持倉損益」欄的數字是完整的，不是被切了一位', async ({ page }) => {
+  test('窄手機（360）上「未實現損益」欄的數字是完整的，不是被切了一位', async ({ page }) => {
     await start(page, 'invest/holdings', SMALL);
-    await expect(page.locator('.mh-head .mh-cols > *').nth(1)).toHaveText('持倉損益');
+    await expect(page.locator('.mh-head .mh-cols > *').nth(1)).toHaveText('未實現損益');
     const row = page.locator('.mh-row', { hasText: '2330' }).first();
     await expect(row.locator('.mh-cols > *').nth(1)).toHaveText('NT$+50,000+9.26%');
-    await expect(row).toHaveAttribute('aria-label', /持倉損益 \+NT\$50,000（\+9\.26%）/);
+    await expect(row).toHaveAttribute('aria-label', /未實現損益 \+NT\$50,000（\+9\.26%）/);
     expect(await row.locator('.pl').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 

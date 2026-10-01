@@ -72,7 +72,7 @@ test.describe('投資 › 持股', () => {
     await row.click();
     const detail = page.getByRole('dialog', { name: '2330 台積電' });
     await expect(detail).toBeVisible();
-    await expect(detail.locator('.sd-num .pl')).toHaveText('持倉損益 +NT$50,000 (+9.26%)');
+    await expect(detail.locator('.sd-num .pl')).toHaveText('未實現損益 +NT$50,000 (+9.26%)');
     const trend = detail.getByRole('region', { name: '近期價格走勢' });
     await expect(trend).toContainText('近 7 筆每日報價');
     await expect(trend).toContainText('較早 NT$1,040');
@@ -135,7 +135,7 @@ test.describe('手機', () => {
     await page.getByRole('button', { name: '2603 長榮 明細' }).click();
     const sheet = page.getByRole('dialog', { name: '2603 長榮' });
     await expect(sheet).toBeVisible();
-    await expect(sheet.locator('.sd-num .pl')).toHaveText('持倉損益 −NT$31,000 (−13.14%)');
+    await expect(sheet.locator('.sd-num .pl')).toHaveText('未實現損益 −NT$31,000 (−13.14%)');
     await expect(sheet.getByText('佔投資')).toBeVisible();
     await expect(sheet.getByRole('heading', { name: '批次明細' })).toBeVisible();
     await shoot(page, 'mobile-stock-detail');

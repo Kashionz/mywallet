@@ -346,7 +346,7 @@ describe('mobileHero', () => {
     noQuote.totals.dayPl = 0;
     noQuote.totals.dayPlPct = 0;
     expect(mobileHero('overview', noQuote, NOW).kpis[0]).toMatchObject({ value: '—', caption: '今日', tone: 'flat' });
-    expect(mobileHero('invest', noQuote, NOW).kpis[0]).toMatchObject({ value: '—', caption: '持倉損益', tone: 'flat' });
+    expect(mobileHero('invest', noQuote, NOW).kpis[0]).toMatchObject({ value: '—', caption: '未實現損益', tone: 'flat' });
     // 有報價時照舊
     const quoted = snap({ stocks: [{ ...stock('a', '2330', 4000, 0.68), hasLivePrice: true, unrealized: 23_200, unrealizedPct: 1.69 }] });
     expect(mobileHero('invest', quoted, NOW).kpis[0]).toMatchObject({ value: '+NT$23,200', tone: 'up' });
@@ -380,7 +380,7 @@ describe('mobileHero', () => {
 
   it('投資、資金：還沒有 snapshot 時 KPI 的格子照樣在', () => {
     expect(mobileHero('invest', null, NOW).kpis.map((k) => [k.value, k.caption])).toEqual([
-      ['—', '持倉損益'],
+      ['—', '未實現損益'],
     ]);
     expect(mobileHero('funds', null, NOW).kpis.map((k) => [k.value, k.caption])).toEqual([
       ['—', '現金'],

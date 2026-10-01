@@ -28,7 +28,7 @@ const COLUMNS: Column[] = [
   { key: 'mv', label: '市值', align: 'right', sort: 'mv' },
   // 市值 ÷ 總資產（不含負債）。排序跟市值一樣，所以不另外給排序鈕
   { key: 'share', label: '佔總資產', align: 'right' },
-  { key: 'pl', label: '持倉損益', align: 'right', sort: 'pl' },
+  { key: 'pl', label: '未實現損益', align: 'right', sort: 'pl' },
   { key: 'div', label: '已領息', align: 'right', sort: 'div' },
 ];
 
@@ -182,7 +182,7 @@ export default function HoldingsTable({
       {estimated.length > 0 && (
         <div className="ht-note" role="row">
           <span role="cell" aria-colspan={columns.length}>
-            {estimated.join('、')} 取不到即時報價，市值以平均成本估算，持倉損益顯示為「—」。
+            {estimated.join('、')} 取不到即時報價，市值以平均成本估算，未實現損益顯示為「—」。
           </span>
         </div>
       )}
