@@ -129,7 +129,7 @@ export default function BinanceSyncModal({ version, connection, onSourceChange, 
       <div className="mf-stack">
         <InventorySyncSources source="binance" connection={connection} disabled={busy} onChange={onSourceChange} />
         {configured === false && <>
-          <div className="notice info">尚未設定幣安 API Key，請到「設定 › 幣安現貨」設定後再同步。</div>
+          <div className="notice info">尚未設定幣安 API Key，請到「設定 › 幣安」設定後再同步。</div>
           {onOpenSettings && <button type="button" className="btn primary" onClick={onOpenSettings}>前往幣安設定</button>}
         </>}
         {message && <div className="notice info" role="status">{message}</div>}

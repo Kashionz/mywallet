@@ -136,8 +136,11 @@ for (const size of [DESKTOP, MOBILE]) {
       },
     });
     await (size === DESKTOP ? gear(page) : page.getByRole('button', { name: '設定', exact: true })).click();
-    await settingsDialog(page).getByRole('button', { name: /^幣安現貨/ }).click();
-    const dlg = settingsDialog(page, '幣安現貨');
+    const row = settingsDialog(page).getByRole('button', { name: '幣安，尚未設定', exact: true });
+    await expect(row.locator('.st-dot')).not.toHaveClass(/is-live/);
+    await expect(row.locator('.st-row-name')).toHaveText('幣安');
+    await row.click();
+    const dlg = settingsDialog(page, '幣安');
     await expect(dlg).toContainText('尚未設定');
     await expect(dlg.getByLabel('API Key', { exact: true })).toHaveAttribute('type', 'password');
     await dlg.getByLabel('API Key', { exact: true }).fill('EXAMPLE_KEY');
@@ -148,8 +151,10 @@ for (const size of [DESKTOP, MOBILE]) {
     await expect(dlg.getByLabel('API Key', { exact: true })).toHaveValue('');
     await expect(dlg.getByLabel('Secret Key', { exact: true })).toHaveValue('');
     await dlg.getByRole('button', { name: '返回設定' }).click();
-    await expect(settingsDialog(page).getByRole('button', { name: '幣安現貨，已設定', exact: true })).toBeFocused();
-    await settingsDialog(page).getByRole('button', { name: /^幣安現貨/ }).click();
+    const configuredRow = settingsDialog(page).getByRole('button', { name: '幣安，已設定', exact: true });
+    await expect(configuredRow).toBeFocused();
+    await expect(configuredRow.locator('.st-dot')).toHaveClass(/is-live/);
+    await configuredRow.click();
     await expect(dlg).toContainText('已設定');
     await dlg.getByLabel('API Key', { exact: true }).fill('EXAMPLE_NEW_KEY');
     await dlg.getByLabel('Secret Key', { exact: true }).fill('EXAMPLE_NEW_SECRET');
@@ -158,6 +163,10 @@ for (const size of [DESKTOP, MOBILE]) {
     expect(writes[1]!.body).toEqual({ apiKey: 'EXAMPLE_NEW_KEY', secretKey: 'EXAMPLE_NEW_SECRET' });
     expect(api.requests.some((request) => /\/api\/binance\/(plan|apply)/.test(request))).toBe(false);
     expect(await dlg.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await dlg.getByRole('button', { name: '關閉', exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+    await (size === DESKTOP ? gear(page) : page.getByRole('button', { name: '設定', exact: true })).click();
+    await expect(settingsDialog(page).getByRole('button', { name: '幣安，已設定', exact: true }).locator('.st-dot')).toHaveClass(/is-live/);
   });
 }
 

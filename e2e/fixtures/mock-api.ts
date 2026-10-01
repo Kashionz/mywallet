@@ -162,6 +162,7 @@ function defaultGets(data: ApiData): Record<string, Handler> {
     'GET /api/health': (_, route) => json(route, { ok: true, service: 'mywallet', version: '1.1.0' }),
 
     'GET /api/status': (_, route) => json(route, data.status ?? defaultStatus(data.snapshot)),
+    'GET /api/binance/status': (_, route) => json(route, { configured: false }),
 
     'GET /api/snapshot': (_, route) => json(route, data.snapshot),
 

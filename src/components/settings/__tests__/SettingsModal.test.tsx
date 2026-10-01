@@ -73,6 +73,7 @@ beforeEach(() => {
   delete document.documentElement.dataset.trend;
   delete document.documentElement.dataset.density;
   vi.spyOn(api, 'status').mockResolvedValue(status());
+  vi.spyOn(api, 'binanceStatus').mockResolvedValue({ configured: true });
   vi.spyOn(api, 'expenses').mockResolvedValue({ expenses: [], categories: [], summary: {} } as never);
   vi.spyOn(api, 'incomes').mockResolvedValue({ rules: [], occurrences: [] } as never);
   vi.spyOn(api, 'recurringExpenses').mockResolvedValue({ rules: [], occurrences: [] } as never);
@@ -143,6 +144,9 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     expect(fubon).toHaveTextContent('行情備援 · 未啟用');
     expect(sinopac.querySelector('.st-dot')).toHaveClass('is-live');
     expect(fubon.querySelector('.st-dot')).not.toHaveClass('is-live');
+    const binance = await within(list).findByRole('button', { name: '幣安，已設定' });
+    expect(binance.querySelector('.st-dot')).toHaveClass('is-live');
+    expect(binance).not.toHaveTextContent('現貨');
     const interval = within(list).getByRole('button', { name: /^更新間隔/ });
     expect(interval.querySelector('.st-row-value')).toHaveTextContent('30 分鐘');
     await waitFor(() => expect(api.status).toHaveBeenCalled());
@@ -161,11 +165,12 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     renderModal({ showBrokerSettings: false });
     expect(screen.queryByRole('group', { name: '行情與帳務' })).toBeNull();
     expect(screen.queryByRole('button', { name: /雲端同步/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /幣安現貨/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^幣安/ })).toBeNull();
     expect(screen.getByRole('radiogroup', { name: '表格密度' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: '費率' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /資料匯出/ })).toBeInTheDocument();
     expect(api.status).not.toHaveBeenCalled();
+    expect(api.binanceStatus).not.toHaveBeenCalled();
   });
 
   it('手機：沒有表格密度（手機列高固定），券商狀態只剩一個詞', async () => {

@@ -50,7 +50,7 @@ type DrillView = Exclude<SettingsView, 'main'>;
 const VIEWS: Record<DrillView, { title: string; local: boolean }> = {
   connection: { title: '券商連線', local: true },
   tdcc: { title: '集保 e 存摺', local: true },
-  binance: { title: '幣安現貨', local: true },
+  binance: { title: '幣安', local: true },
   updates: { title: '更新與背景', local: true },
   cloud: { title: '雲端同步', local: true },
   export: { title: '資料匯出', local: false },
@@ -153,6 +153,7 @@ export default function SettingsModal({
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [tdcc, setTdcc] = useState<TdccStatus | null>(null);
   const [binanceConfigured, setBinanceConfigured] = useState<boolean | null>(null);
+  const [binanceLoading, setBinanceLoading] = useState(true);
   const [tab, setTab] = useState<ProviderName>('sinopac');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
@@ -186,8 +187,18 @@ export default function SettingsModal({
   useEffect(() => {
     // 瀏覽器版沒有本機的 status／autostart，不必問
     if (!showBrokerSettings) return;
+    let active = true;
     void reload();
     void getAutostart().then(setAutostartState);
+    // 只讀本機金鑰設定狀態，不查詢帳戶或嘗試連線。
+    void api.binanceStatus().then((result) => {
+      if (active) setBinanceConfigured(result.configured);
+    }).catch(() => {
+      if (active) setBinanceConfigured(null);
+    }).finally(() => {
+      if (active) setBinanceLoading(false);
+    });
+    return () => { active = false; };
     // reload 只讀 setter，掛載時跑一次就好
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showBrokerSettings]);
@@ -472,8 +483,9 @@ export default function SettingsModal({
               })}
               <DrillRow
                 rowKey="binance"
-                name="幣安現貨"
-                status={binanceConfigured === null ? 'API Key 設定' : binanceConfigured ? '已設定' : '尚未設定'}
+                name="幣安"
+                dot={binanceConfigured ? 'live' : 'off'}
+                status={binanceLoading ? null : binanceConfigured === null ? '—' : binanceConfigured ? '已設定' : '尚未設定'}
                 onClick={() => drill('binance')}
               />
               <DrillRow

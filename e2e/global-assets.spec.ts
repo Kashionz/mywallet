@@ -352,12 +352,12 @@ test.describe('桌機', () => {
     await sync.getByRole('radio', { name: '幣安現貨' }).click();
     await expect(sync.getByLabel('API Key', { exact: true })).toHaveCount(0);
     await sync.getByRole('button', { name: '前往幣安設定' }).click();
-    const settings = page.getByRole('dialog', { name: '幣安現貨', exact: true });
+    const settings = page.getByRole('dialog', { name: '幣安', exact: true });
     await expect(settings.getByLabel('API Key', { exact: true })).toBeVisible();
     await expect(settings).toContainText('尚未設定');
     expect(api.requests.some((request) => request.includes('/api/binance/plan'))).toBe(false);
     await settings.getByRole('button', { name: '返回設定' }).click();
-    await expect(page.getByRole('dialog', { name: '設定', exact: true }).getByRole('button', { name: /^幣安現貨/ })).toBeFocused();
+    await expect(page.getByRole('dialog', { name: '設定', exact: true }).getByRole('button', { name: /^幣安/ })).toBeFocused();
   });
 });
 
