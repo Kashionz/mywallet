@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type ReactNode } from 'react';
 import type { Snapshot } from '../types';
 import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, twdMoney, pctParen, ratioPct, twdSigned } from '../format';
-import { dayPlKnown, holdingDayPlPct, holdingCostPl, holdingCostTotals, sellTotals, trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
+import { holdingCostPl, holdingCostTotals, sellTotals, trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
 import DayCandle from './wb/DayCandle';
 import { EmptyRow } from './wb/Table';
 
@@ -29,14 +29,13 @@ const COLUMNS: Column[] = [
   // 市值 ÷ 總資產（不含負債）。排序跟市值一樣，所以不另外給排序鈕
   { key: 'share', label: '佔總資產', align: 'right' },
   { key: 'pl', label: '未實現損益', align: 'right', sort: 'pl' },
-  { key: 'day', label: '今日損益', align: 'right', sort: 'day' },
   { key: 'div', label: '已領息', align: 'right', sort: 'div' },
 ];
 
 /**
- * - `invest`（預設）：投資 › 持股的 10 欄，表頭可排序、合計列可展開全部賣出試算；
- * - `overview`：總覽 › 全部的 9 欄（沒有已領息）＋ 合計列；
- * - `overviewFull`：總覽 › 持股的 9 欄，沒有合計列。
+ * - `invest`（預設）：投資 › 持股的 9 欄，表頭可排序、合計列可展開全部賣出試算；
+ * - `overview`：總覽 › 全部的 8 欄（沒有已領息）＋ 合計列；
+ * - `overviewFull`：總覽 › 持股的 8 欄，沒有合計列。
  *
  * 總覽的兩種表頭不能點（跟設計稿一樣是靜態的；排序跟著投資頁那一份），
  * 列一樣可以點開個股明細。
@@ -45,14 +44,14 @@ export type HoldingsVariant = 'invest' | 'overview' | 'overviewFull';
 
 const VARIANT_COLUMNS: Record<HoldingsVariant, readonly string[] | null> = {
   invest: null,
-  overview: ['code', 'qty', 'avg', 'price', 'candle', 'mv', 'share', 'pl', 'day'],
-  overviewFull: ['code', 'qty', 'avg', 'price', 'candle', 'mv', 'share', 'pl', 'day'],
+  overview: ['code', 'qty', 'avg', 'price', 'candle', 'mv', 'share', 'pl'],
+  overviewFull: ['code', 'qty', 'avg', 'price', 'candle', 'mv', 'share', 'pl'],
 };
 
 const VARIANT_CLASS: Record<HoldingsVariant, string> = {
   invest: 'wb-card ht',
-  overview: 'wb-card ht ov-ht ov-ht9',
-  overviewFull: 'wb-card ht ov-ht ov-ht9',
+  overview: 'wb-card ht ov-ht ov-ht8',
+  overviewFull: 'wb-card ht ov-ht ov-ht8',
 };
 
 interface Props {
@@ -90,7 +89,6 @@ export default function HoldingsTable({
   const estimated = views.filter((v) => !v.row.hasLivePrice).map((v) => v.row.symbol);
   const sell = sellTotals(snap);
   const totalPl = holdingCostTotals(snap);
-  const dayKnown = dayPlKnown(snap.stocks);
   // 全部持股合計佔總資產（剩下的是現金）
   const totalShare = t.total > 0 ? ratioPct(t.stockMarketValue / t.total) : '—';
 
@@ -115,7 +113,7 @@ export default function HoldingsTable({
               key={c.key}
               role="columnheader"
               className={`th${c.align ? ' r' : ''}${active ? ' on' : ''}`}
-              title={c.key === 'pl' ? '（今日現價 − 買進成本）× 股數；報酬率以投入成本為分母，不含股息與費稅' : c.key === 'day' ? '原有部位以昨收、今日記錄買進的部位以成交均價計算；只計仍持有股數，不含已實現損益與費稅' : undefined}
+              title={c.key === 'pl' ? '（今日現價 − 買進成本）× 股數；報酬率以投入成本為分母，不含股息與費稅' : undefined}
               aria-sort={active ? (sort.dir === -1 ? 'descending' : 'ascending') : undefined}
             >
               {sortKey ? (
@@ -175,10 +173,6 @@ export default function HoldingsTable({
                 <span className="value">{holdingTwdSigned(pl.amount)}</span>
                 <span className="pp">{pctParen(pl.pct)}</span>
               </span>
-              <span role="cell" className={`c-day ${trendOf(r.dayPl)}`}>
-                <span className="value">{holdingTwdSigned(r.dayPl)}</span>
-                <span className="pp">{pctParen(holdingDayPlPct(r))}</span>
-              </span>
               {has('div') && <span role="cell" className="c-div">{r.dividends ? twdMoney(r.dividends) : '—'}</span>}
             </div>
           );
@@ -188,7 +182,7 @@ export default function HoldingsTable({
       {estimated.length > 0 && (
         <div className="ht-note" role="row">
           <span role="cell" aria-colspan={columns.length}>
-            {estimated.join('、')} 取不到即時報價，市值以平均成本估算，未實現損益與今日損益顯示為「—」。
+            {estimated.join('、')} 取不到即時報價，市值以平均成本估算，未實現損益顯示為「—」。
           </span>
         </div>
       )}
@@ -217,10 +211,6 @@ export default function HoldingsTable({
             <span className="value">{holdingTwdSigned(totalPl.amount)}</span>
             <span className="pp">{pctParen(totalPl.pct)}</span>
           </span>
-          <span role="cell" className={`t-day ${trendOf(dayKnown ? t.dayPl : null)}`}>
-            <span className="value">{holdingTwdSigned(dayKnown ? t.dayPl : null)}</span>
-            <span className="pp">{pctParen(dayKnown ? t.dayPlPct : null)}</span>
-          </span>
           <span role="cell" className="t-div">{twdMoney(t.dividends)}</span>
         </div>
       )}
@@ -237,14 +227,10 @@ export default function HoldingsTable({
             <span className="value">{holdingTwdSigned(totalPl.amount)}</span>
             <span className="pp">{pctParen(totalPl.pct)}</span>
           </span>
-          <span role="cell" className={`t-day ${trendOf(dayKnown ? t.dayPl : null)}`}>
-            <span className="value">{holdingTwdSigned(dayKnown ? t.dayPl : null)}</span>
-            <span className="pp">{pctParen(dayKnown ? t.dayPlPct : null)}</span>
-          </span>
         </div>
       )}
 
-      {/* 一整格（aria-colspan）：五段文字不對應上面十欄的表頭，拆成五格的話
+      {/* 一整格（aria-colspan）：五段文字不對應上面九欄的表頭，拆成五格的話
           螢幕報讀器會把「手續費」唸成「股數」欄 */}
       {invest && showSell && (
         <div className="ht-sell" role="row" aria-label="全部賣出試算">

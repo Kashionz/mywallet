@@ -62,34 +62,6 @@ const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
 
 for (const [label, size] of [['桌機', DESKTOP], ['手機', MOBILE]] as const) {
-  test(`${label}：今日損益分別計算原有與今日買進的剩餘部位`, async ({ page }) => {
-    const core = compute({
-      version: 1, cash: [], liabilities: [], targets: { stock: 100, cash: 0 },
-      stocks: [{ id: 'mixed', symbol: '2345', name: '智邦', market: 'TSE', dividends: 0,
-        lots: [{ id: 'old', shares: 100, cost: 80, broker: '', note: '' },
-          { id: 'today', shares: 20, cost: 112, broker: '', note: '' }] }],
-    }, { '2345': {
-      symbol: '2345', name: '智邦', price: 110, previousClose: 100, change: 10,
-      changePercent: 10, openPrice: 100, highPrice: 110, lowPrice: 100,
-      isClose: false, date: '2026-09-22', source: 'sinopac', sourceLabel: '永豐金',
-    } }, { TWD: 1 }, 1, 20,
-    [{ stockId: 'mixed', lotId: 'today', side: 'buy', shares: 50, price: 112 }]);
-    api = await mockApi(page, { ...designData, snapshot: { ...designData.snapshot, ...core, liabilities: [] } });
-    await openView(page, 'invest/holdings', size);
-    if (label === '桌機') {
-      const row = page.locator('.ht-row', { hasText: '2345' });
-      await expect(row.locator('.c-day')).toHaveText('+NT$960(+7.84%)');
-      await expect(row.locator('.c-pl')).toContainText('+NT$2,960');
-      await expect(page.locator('.t-day')).toHaveText('+NT$960(+7.84%)');
-      await page.getByRole('columnheader', { name: '今日損益' }).getByRole('button').click();
-      await expect(page.getByRole('columnheader', { name: '今日損益 ↓' })).toHaveAttribute('aria-sort', 'descending');
-    } else {
-      const row = page.locator('.mh-row', { hasText: '2345' });
-      await expect(row.locator('.mh-day')).toHaveText('今日損益 +NT$960 +7.84%');
-      await expect(row.locator('.pl')).toContainText('+2,960');
-    }
-  });
-
   test(`${label}：現價低於買進成本，即使今日上漲仍顯示持倉虧損`, async ({ page }) => {
     const core = compute({
       version: 1, cash: [], liabilities: [], targets: { stock: 100, cash: 0 },
@@ -107,15 +79,15 @@ for (const [label, size] of [['桌機', DESKTOP], ['手機', MOBILE]] as const) 
       await expect(row.locator('.c-pl')).toHaveText('−NT$27(−0.14%)');
       await expect(row.locator('.c-pl')).toHaveClass(/down/);
       await expect(row.locator('.day-candle-pct')).toHaveText('+6.76%');
-      await expect(row.locator('.c-day')).toHaveText('+NT$1,200(+6.76%)');
+      await expect(page.getByRole('columnheader', { name: '今日損益' })).toHaveCount(0);
       await row.click();
     } else {
       const row = page.locator('.mh-row', { hasText: '2345' });
       await expect(row).toHaveAttribute('aria-label', /未實現損益 −NT\$27（−0\.14%）/);
-      await expect(row.locator('.mh-day')).toContainText('今日損益 +NT$1,200');
       await row.click();
     }
     await expect(page.getByRole('dialog').locator('.sd-num')).toContainText('未實現損益 −NT$27 (−0.14%)');
+    await expect(page.getByRole('dialog').locator('.sd-num .day')).toHaveCount(0);
   });
 }
 
@@ -169,7 +141,7 @@ test.describe('桌機 1440×900', () => {
     await expect(aside.locator('.wb-aside-item').first()).toContainText('10/05 · 13 天後');
 
     await expect(page.locator('.ht-row')).toHaveCount(7);
-    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現損益', '今日損益']);
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現損益']);
     await expect(page.locator('.ht-row', { hasText: '2330' }).locator('.c-avg')).toHaveText('NT$1,080');
     const marketHeaderOffset = await page.locator('.ht').evaluate((table) => {
       const header = table.querySelector('.ht-head .th:nth-child(6)')!;
@@ -261,7 +233,7 @@ test.describe('桌機 1440×900', () => {
 
   test('持股：8 欄、點一列開個股明細視窗（卡片太矮，不就地展開）、到投資分頁', async ({ page }) => {
     await openView(page, 'overview/holdings', DESKTOP);
-    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現損益', '今日損益']);
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現損益']);
     const row = page.locator('.ht-row', { hasText: '2330' });
     await expect(row.locator('.c-avg')).toHaveText('NT$1,080');
     await expect(row.locator('.day-candle svg rect')).toHaveCount(1);

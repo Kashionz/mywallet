@@ -7,7 +7,7 @@
 
 import type { Snapshot, StockRow } from '../types';
 
-export type HoldSortKey = 'code' | 'qty' | 'mv' | 'pl' | 'day' | 'div';
+export type HoldSortKey = 'code' | 'qty' | 'mv' | 'pl' | 'div';
 
 export interface HoldSort {
   key: HoldSortKey;
@@ -33,7 +33,6 @@ const numeric: Record<Exclude<HoldSortKey, 'code'>, (r: StockRow) => number | nu
   qty: (r) => r.shares,
   mv: (r) => r.marketValue,
   pl: (r) => holdingCostPl(r).amount,
-  day: (r) => r.dayPl,
   div: (r) => r.dividends,
 };
 
@@ -42,6 +41,8 @@ const numeric: Record<Exclude<HoldSortKey, 'code'>, (r: StockRow) => number | nu
  * 不當成 0（那會讓它們夾在漲跌中間，看起來像「今天沒動」）。
  */
 export function sortHoldings(rows: readonly StockRow[], sort: HoldSort): StockRow[] {
+  // 熱更新可能保留已移除欄位的排序狀態，退回市值排序以免查到不存在的欄位。
+  if (sort.key !== 'code' && !(sort.key in numeric)) sort = DEFAULT_HOLD_SORT;
   const indexed = rows.map((row, index) => ({ row, index }));
   indexed.sort((a, b) => {
     let diff: number;

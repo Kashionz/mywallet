@@ -382,7 +382,6 @@ describe('總覽（桌機）', () => {
       '市值',
       '佔總資產',
       '未實現損益',
-      '今日損益',
     ]);
     expect(within(table).queryAllByRole('button', { name: /市值/ })).toHaveLength(0);
     expect(table.querySelector('.ht-row .c-avg')).toBeInTheDocument();
@@ -397,7 +396,7 @@ describe('總覽（桌機）', () => {
     const props = screenProps({ sub: 'holdings' });
     render(<OverviewScreen {...props} />);
     const table = screen.getByRole('table', { name: '持股明細' });
-    expect(within(table).getAllByRole('columnheader')).toHaveLength(9);
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(8);
     expect(within(table).getByRole('columnheader', { name: '均價' })).toBeInTheDocument();
     expect(table.querySelector('.ht-total')).toBeNull();
     const row = table.querySelector('.ht-row') as HTMLElement;
@@ -621,16 +620,16 @@ describe('HoldingsTable variant', () => {
     expect(container.querySelector('.c-pl')).toHaveClass('down');
     expect(container.querySelector('.t-pl')).toHaveTextContent('−NT$27(−0.14%)');
     expect(container.querySelector('.day-candle-pct')).toHaveTextContent('+6.76%');
-    expect(container.querySelector('.c-day')).toHaveTextContent('+NT$1,200(+6.76%)');
+    expect(container.querySelector('.c-day')).toBeNull();
   });
 
-  it('預設（投資）：10 欄、可排序、TOTAL 列開賣出試算', () => {
+  it('預設（投資）：9 欄、可排序、TOTAL 列開賣出試算', () => {
     const onToggleSell = vi.fn();
     const { container } = render(<HoldingsTable {...base} showSell={false} onToggleSell={onToggleSell} />);
-    expect(screen.getAllByRole('columnheader')).toHaveLength(10);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(9);
     // 合計成本跨均價、現價、單日三欄，避免完整金額被截斷
-    expect(container.querySelector('.ht-row')!.children).toHaveLength(10);
-    expect(container.querySelector('.ht-total')!.children).toHaveLength(8);
+    expect(container.querySelector('.ht-row')!.children).toHaveLength(9);
+    expect(container.querySelector('.ht-total')!.children).toHaveLength(7);
     expect(container.querySelector('.ht-total .t-cost')).toHaveAttribute('aria-colspan', '3');
     expect(screen.getByRole('button', { name: '市值 ↓' })).toBeInTheDocument();
     expect(container.querySelectorAll('.day-candle')).toHaveLength(snap.stocks.length);
@@ -640,17 +639,17 @@ describe('HoldingsTable variant', () => {
     expect(container.firstElementChild).toHaveClass('wb-card ht', { exact: true });
   });
 
-  it('兩種總覽持股表都是 9 欄，每列 9 格', () => {
+  it('兩種總覽持股表都是 8 欄，每列 8 格', () => {
     const { container, rerender } = render(<HoldingsTable {...base} variant="overview" />);
-    expect(container.querySelector('.ht-row')!.children).toHaveLength(9);
-    expect(container.querySelector('.ht-total')!.children).toHaveLength(7);
+    expect(container.querySelector('.ht-row')!.children).toHaveLength(8);
+    expect(container.querySelector('.ht-total')!.children).toHaveLength(6);
     expect(container.querySelector('.ht-total .t-cost')).toHaveAttribute('aria-colspan', '3');
-    expect(container.firstElementChild).toHaveClass('ov-ht9');
+    expect(container.firstElementChild).toHaveClass('ov-ht8');
     expect(container.querySelector('.ht-row .c-avg')).not.toBeNull();
     rerender(<HoldingsTable {...base} variant="overviewFull" />);
-    expect(container.querySelector('.ht-row')!.children).toHaveLength(9);
+    expect(container.querySelector('.ht-row')!.children).toHaveLength(8);
     expect(container.querySelector('.c-div')).toBeNull();
-    expect(container.firstElementChild).toHaveClass('ov-ht9');
+    expect(container.firstElementChild).toHaveClass('ov-ht8');
   });
 
   it('沒有持股時不叫人按「新增交易」（總覽沒有那顆鈕）', () => {
@@ -675,7 +674,6 @@ describe('HoldingsTable variant', () => {
     const v = holdingViews(noQuote, noQuote.stocks);
     const { container } = render(<HoldingsTable {...base} snap={noQuote} views={v} />);
     expect(container.querySelector('.ht-total .t-pl')).toHaveTextContent('—');
-    expect(container.querySelector('.ht-total .t-day')).toHaveTextContent('—');
     expect(container.querySelector('.ht-total .t-pl')).not.toHaveClass('up');
   });
 
@@ -685,10 +683,10 @@ describe('HoldingsTable variant', () => {
     const { container } = render(<HoldingsTable {...base} snap={one} views={v} showSell />);
     const note = container.querySelector('.ht-note')!;
     expect(note.querySelectorAll('[role="cell"]')).toHaveLength(1);
-    expect(note.querySelector('[role="cell"]')).toHaveAttribute('aria-colspan', '10');
+    expect(note.querySelector('[role="cell"]')).toHaveAttribute('aria-colspan', '9');
     const sell = container.querySelector('.ht-sell')!;
     expect(sell.querySelectorAll('[role="cell"]')).toHaveLength(1);
-    expect(sell.querySelector('[role="cell"]')).toHaveAttribute('aria-colspan', '10');
+    expect(sell.querySelector('[role="cell"]')).toHaveAttribute('aria-colspan', '9');
     // 手續費、證交稅是後端逐檔算好的加總
     const fee = one.stocks.reduce((a, r) => a + r.sellFee, 0);
     expect(sell).toHaveTextContent(`手續費 −NT$${Math.round(fee).toLocaleString('zh-TW')}`);

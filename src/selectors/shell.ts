@@ -354,13 +354,9 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
                 caption: costPl.pct === null ? '未實現損益' : `未實現損益 ${pct(costPl.pct)}`,
                 tone: trendOf(costPl.amount),
               },
-              snap && dayPlKnown(snap.stocks)
-                ? { key: 'day', value: twdSigned(t.dayPl), caption: `今日損益 ${pct(t.dayPlPct)}`, tone: trendOf(t.dayPl) }
-                : { key: 'day', value: '—', caption: '今日損益', tone: 'flat' },
             ]
           : [
               { key: 'pl', value: '—', caption: '未實現損益' },
-              { key: 'day', value: '—', caption: '今日損益' },
             ],
       };
     case 'funds':

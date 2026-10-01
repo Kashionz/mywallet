@@ -94,6 +94,10 @@ describe('持股排序狀態機', () => {
     expect(nextSort(qtyUp, 'mv')).toEqual({ key: 'mv', dir: -1 });
   });
 
+  it('已移除的今日損益排序狀態退回市值排序，不讓熱更新後的表格出錯', () => {
+    expect(codes({ key: 'day', dir: -1 } as unknown as HoldSort)).toEqual(codes(DEFAULT_HOLD_SORT));
+  });
+
   it('代號用字串比：0 開頭的 ETF 代號排在前面', () => {
     const etfs = ['2330', '009816', '0050', '006208', '3008', '00878'].map(
       (symbol) => ({ id: symbol, symbol }) as unknown as StockRow,

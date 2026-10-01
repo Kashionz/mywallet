@@ -48,6 +48,36 @@ const codesInTable = (page: Page) =>
   page.locator('.ht-row .c-sym .code').allInnerTexts();
 
 test.describe('投資 › 持股', () => {
+  for (const width of [1320, 1440, 1920]) {
+    for (const view of ['invest/holdings', 'overview/all', 'overview/holdings']) {
+      test(`${view}：${width} 寬移除今日損益後，欄寬均衡、沒有空欄且表頭對齊`, async ({ page }) => {
+        await openView(page, view, { width, height: 900 });
+        const table = page.getByRole('table', { name: '持股明細' });
+        await expect(table.getByRole('columnheader', { name: '今日損益' })).toHaveCount(0);
+        const metrics = await table.evaluate((el) => {
+          const head = Array.from(el.querySelectorAll('.ht-head > [role="columnheader"]')).map((c) => c.getBoundingClientRect());
+          const row = Array.from(el.querySelectorAll('.ht-row:first-child > [role="cell"]')).map((c) => c.getBoundingClientRect());
+          return {
+            headCount: head.length,
+            rowCount: row.length,
+            ratio: Math.max(...head.map((c) => c.width)) / Math.min(...head.map((c) => c.width)),
+            gaps: head.slice(1).map((c, i) => c.left - head[i]!.right),
+            alignment: row.map((c, i) => Math.abs(c.right - head[i]!.right)),
+            overflow: el.scrollWidth - el.clientWidth,
+          };
+        });
+        expect(metrics.headCount).toBe(view === 'invest/holdings' ? 9 : 8);
+        expect(metrics.rowCount).toBe(metrics.headCount);
+        // 舊版只讓首尾兩欄吃剩餘寬度，最寬欄會超過最窄欄的三倍。
+        expect(metrics.ratio, JSON.stringify(metrics)).toBeLessThanOrEqual(2.2);
+        for (const gap of metrics.gaps) expect(gap).toBeCloseTo(10, 0);
+        for (const offset of metrics.alignment) expect(offset).toBeLessThanOrEqual(1);
+        expect(metrics.overflow).toBeLessThanOrEqual(1);
+        await shoot(page, `holdings-spacing-${view.replace('/', '-')}-${width}`);
+      });
+    }
+  }
+
   test('表頭排序：預設市值降冪、同欄反轉、換欄降冪、均價不能點', async ({ page }) => {
     await openView(page, 'invest/holdings', DESKTOP);
     await expect(page.getByRole('columnheader', { name: '市值 ↓' })).toHaveAttribute('aria-sort', 'descending');
