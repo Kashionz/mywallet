@@ -760,6 +760,7 @@ export default function App() {
         onSettings={openSettings}
         alert={cloudAlert}
         more={mobileMore}
+        showTotalsToggle={shown.group !== 'overview'}
       />
       <main
         id="main"

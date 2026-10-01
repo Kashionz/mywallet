@@ -129,6 +129,8 @@ const hero = (page: Page) => page.locator('.ov-hero');
 test.describe('桌機 1440×900', () => {
   test('全部：hero、KPI 卡、即將發生、一屏放得下', async ({ page }) => {
     await openView(page, 'overview/all', DESKTOP);
+    await expect(hero(page).getByRole('button', { name: '隱藏總資產' })).toHaveCount(0);
+    await expect(page.locator('.wb-list-total').getByRole('button', { name: '隱藏總資產' })).toHaveCount(1);
     await expect(hero(page).locator('.ov-big')).toHaveText('NT$1,856,643');
     await expect(hero(page).locator('[data-kpi="day"]')).toContainText('+NT$5,580');
     await expect(hero(page).locator('[data-kpi="range"]')).toContainText('90 天 +8.45%');
@@ -323,6 +325,7 @@ test.describe('桌機 1440×900', () => {
 test.describe('手機 390×844', () => {
   test('今天：四列；點待繳開記一筆還款；點持股開個股明細；看全部去投資', async ({ page }) => {
     await openView(page, 'overview/today', MOBILE);
+    await expect(page.locator('.m-hero').getByRole('button', { name: '隱藏總資產' })).toHaveCount(0);
     const today = page.getByRole('region', { name: '今天' });
     await expect(today.locator('.ov-trow .k')).toHaveText(['待繳 · 信用卡 10/05', '待領股息 · 2 筆', '本月淨流入', '目標偏離']);
     await expect(today.locator('.ov-trow .v')).toHaveText(['NT$28,457', 'NT$7,500', '+NT$20,220', '+3.6pp']);
@@ -348,6 +351,7 @@ test.describe('手機 390×844', () => {
 
     await holdings.getByRole('button', { name: '看全部' }).click();
     await expect(page.getByRole('navigation', { name: '主選單' }).locator('[aria-current="page"]')).toContainText('投資');
+    await expect(page.locator('.m-hero').getByRole('button', { name: '隱藏總資產' })).toHaveCount(1);
   });
 
   test('結構：圖例四列、帳戶分佈；點帳戶去資金 › 帳戶', async ({ page }) => {

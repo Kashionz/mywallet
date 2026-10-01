@@ -1,5 +1,5 @@
 import AnimatedNumber from '../../components/AnimatedNumber';
-import { Masked, TotalsToggle } from '../../components/TotalsPrivacy';
+import { Masked } from '../../components/TotalsPrivacy';
 import MoreMenu, { type MoreItem } from '../../components/wb/MoreMenu';
 import { twdMoney } from '../../format';
 import type { MonthFlow } from '../../selectors/cashflow';
@@ -58,7 +58,6 @@ export default function OverviewHero({ snap, month, series, seriesRange, menu }:
         <div className="ov-hero-top">
           <h1 className="wb-eyebrow">淨資產 · TWD</h1>
           <span className="ov-hero-tools">
-            <TotalsToggle />
             <MoreMenu items={menu} />
           </span>
         </div>
