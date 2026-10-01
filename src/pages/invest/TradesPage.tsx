@@ -193,7 +193,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
                           <FactStrip facts={[
                             { key: 'time', label: '成交時間', value: `${deal.date} ${brokerDealTime(deal.ts)}` },
                             { key: 'lot', label: '交易單位', value: brokerLotLabel(deal.orderLot) },
-                            { key: 'source', label: '資料來源', value: '永豐券商成交回報；僅供查看，不調整持股或現金' },
+                            { key: 'source', label: '資料來源', value: '永豐券商' },
                           ]} />
                         </div>
                       </div>
