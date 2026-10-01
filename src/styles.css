@@ -2756,13 +2756,11 @@ button.wb-aside-item[aria-pressed='true'] {
   color: var(--ink-4);
 }
 
-.spark.up,
-.sd-spark.up {
+.spark.up {
   color: var(--up);
 }
 
-.spark.down,
-.sd-spark.down {
+.spark.down {
   color: var(--down);
 }
 
@@ -3526,50 +3524,6 @@ button.wb-aside-item[aria-pressed='true'] {
   font-weight: 600;
 }
 
-.sd-trend {
-  min-width: 0;
-  padding: 11px 14px 10px;
-  border: 1px solid var(--sep);
-  border-radius: 14px;
-  background: #fff;
-}
-
-.sd-trend-head,
-.sd-trend-prices {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.sd-trend-head h3 {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.sd-trend-head > span,
-.sd-trend-prices {
-  color: var(--ink-3);
-  font-size: 11px;
-}
-
-.sd-trend-prices b {
-  color: var(--ink-2);
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.sd-spark {
-  display: block;
-  width: 100%;
-  height: 72px;
-  overflow: visible;
-  color: var(--ink-4);
-}
-
 .sd-list {
   display: flex;
   flex-direction: column;
@@ -3621,10 +3575,6 @@ button.wb-aside-item[aria-pressed='true'] {
 .modal:not(.modal--sheet) .sd-facts > div + div {
   border-top: 0;
   border-left: 1px solid var(--sep-soft);
-}
-
-.modal:not(.modal--sheet) .sd-spark {
-  height: 56px;
 }
 
 /* 桌機彈窗保留批次表、報價與試算；批次表獨佔首列，避免擠窄金額。 */

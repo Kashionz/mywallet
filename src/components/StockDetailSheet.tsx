@@ -4,7 +4,6 @@ import { useBrokerLabel } from '../brokers';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { holdingCostPl, holdingViews, investWeight, trendOf } from '../selectors/holdings';
 import Modal from './Modal';
-import Sparkline from './wb/Sparkline';
 import { Disclosure } from './form';
 import StockDetail, { SellEstimateList } from './StockDetail';
 
@@ -30,8 +29,6 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
   const view = holdingViews(snap, [row])[0]!;
   const pl = holdingCostPl(row);
   const plTone = trendOf(pl.amount);
-  // 價格紀錄還不夠、或這幾天都同一個價：畫出來只是一條平線，佔掉一大塊卻什麼也沒說
-  const spark = view.spark && new Set(view.spark).size > 1 ? view.spark : null;
 
   return (
     <Modal
@@ -75,28 +72,6 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
             </span>
           </span>
         </div>
-
-        {spark && (
-          <section className="sd-trend" aria-label="近期價格走勢">
-            <div className="sd-trend-head">
-              <h3>近期價格走勢</h3>
-              <span>近 {spark.length} 筆每日報價</span>
-            </div>
-            <Sparkline
-              values={spark}
-              width={300}
-              height={72}
-              pad={6}
-              strokeWidth={2}
-              trend={view.sparkTrend}
-              className="sd-spark"
-            />
-            <div className="sd-trend-prices">
-              <span>較早 <b>{holdingCurrencyPrice(spark[0], row)}</b></span>
-              <span>最近 <b>{holdingCurrencyPrice(spark[spark.length - 1], row)}</b></span>
-            </div>
-          </section>
-        )}
 
         <dl className="sd-list sd-facts">
           <div>

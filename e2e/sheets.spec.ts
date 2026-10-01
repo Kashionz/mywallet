@@ -758,7 +758,7 @@ test.describe('設計稿的三張彈出', () => {
     await expect(dlg.getByRole('radiogroup', { name: '對象' })).toBeVisible();
   });
 
-  test('個股明細：代號＋佔比、市值 32px、300×72 走勢線、四列明細，加碼／賣出在操作列', async ({ page }) => {
+  test('個股明細：代號＋佔比、市值 32px、四列明細，加碼／賣出在操作列', async ({ page }) => {
     const dlg = await openSheet(page, sheet('個股明細'));
     await expect(dlg.locator('.sd-title')).toHaveCSS('font-size', '19px');
     await expect(dlg.locator('.sd-title')).toHaveCSS('font-weight', '660');
@@ -767,10 +767,7 @@ test.describe('設計稿的三張彈出', () => {
     await expect(dlg.locator('.sd-num .mv')).toHaveCSS('font-weight', '600');
     await expect(dlg.locator('.sd-num')).toContainText('未實現損益');
 
-    const spark = dlg.locator('.sd-spark');
-    await expect(spark).toHaveAttribute('viewBox', '0 0 300 72');
-    expect((await spark.boundingBox())!.height).toBe(72);
-    await expect(spark.locator('path')).toHaveAttribute('stroke-width', '2');
+    await expect(dlg.getByRole('region', { name: '近期價格走勢' })).toHaveCount(0);
 
     await expect(dlg.locator('.sd > .sd-list dt')).toHaveText(['股數', '均價', '現價', '已領股息']);
     // 批次明細（設計稿沒畫，但多券商是這個 App 的核心）照舊在

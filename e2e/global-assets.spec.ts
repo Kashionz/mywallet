@@ -331,8 +331,7 @@ test.describe('手機', () => {
     await expect(detail.locator('.sd-num .mv')).toContainText('NT$');
     await expect(detail.locator('.sd-facts')).toContainText('US$60,000');
     await expect(detail.locator('.sd-facts')).toContainText('US$83,718');
-    await expect(detail.getByRole('region', { name: '近期價格走勢' })).toContainText('最近 US$83,718');
-    await expect(detail.locator('.sd-spark path')).toHaveCount(1);
+    await expect(detail.getByRole('region', { name: '近期價格走勢' })).toHaveCount(0);
     await shoot(page, 'global-crypto-detail-mobile');
   });
 
