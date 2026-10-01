@@ -344,7 +344,7 @@ for (const size of ['desktop', 'mobile'] as const) {
       await start(page, 'invest/holdings', size);
       if (mobile) await menu(page, '同步庫存');
       else await page.getByRole('button', { name: '同步庫存' }).click();
-      const dlg = page.getByRole('dialog', { name: '從券商同步庫存' });
+      const dlg = page.getByRole('dialog', { name: '同步庫存', exact: true });
       await expect(dlg.getByRole('checkbox', { name: '同步 台積電' })).toBeChecked();
       await expectShell(page, dlg, size, 620);
       await expectNamedControls(dlg);

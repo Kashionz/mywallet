@@ -552,7 +552,7 @@ describe('SyncModal（安全語意不變）', () => {
     expect(screen.queryByRole('checkbox', { name: /國泰金/ })).toBeNull();
     const remove = screen.getByRole('checkbox', { name: '移除 大立光' });
     expect(remove).not.toBeChecked();
-    expect(checked('來源券商')).toHaveAccessibleName('永豐');
+    expect(checked('同步來源')).toHaveAccessibleName('永豐');
 
     await u.click(remove);
     await u.click(screen.getByRole('checkbox', { name: /一併匯入券商的除息金額/ }));
@@ -582,9 +582,10 @@ describe('SyncModal（安全語意不變）', () => {
 
   it('遠端：已無部位的那一列沒有勾選框（遠端不能移除）', async () => {
     vi.mocked(remoteSyncPlan).mockResolvedValue(plan);
-    render(<SyncModal connection={snap.connection} remote onClose={vi.fn()} onApplied={vi.fn()} />);
+    render(<SyncModal connection={snap.connection} remote onSourceChange={vi.fn()} onClose={vi.fn()} onApplied={vi.fn()} />);
     expect(await screen.findByRole('checkbox', { name: '同步 台積電' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /大立光/ })).toBeNull();
     expect(screen.getByText(/遠端不能移除持倉/)).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: '幣安現貨' })).toBeNull();
   });
 });

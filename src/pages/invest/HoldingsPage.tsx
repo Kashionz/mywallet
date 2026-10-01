@@ -28,7 +28,7 @@ function SyncButton({ state, onClick }: { state: ReturnType<typeof syncState>; o
           ? disabled
             ? '那台電腦目前沒有開機，指令送出去也沒人領'
             : '下指令請那台電腦去跟券商查庫存'
-          : '跟券商比對庫存，只會動該券商的批次'
+          : '比對永豐股票或幣安現貨庫存，只會動選取來源的批次'
       }
       onClick={onClick}
     >

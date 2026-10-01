@@ -490,16 +490,25 @@ export default function ModalHost({
       )}
 
       {modal.kind === 'sync' && (
-        <SyncModal
-          connection={snap?.connection}
-          remote={!canBroker}
-          onClose={close}
-          onApplied={(next) => apply(next)}
-        />
-      )}
-
-      {modal.kind === 'binanceSync' && (
-        canBroker ? <BinanceSyncModal version={snap?.version} onClose={close} onApplied={apply} /> : <CloseNow close={close} />
+        modal.source === 'binance' ? (
+          canBroker && canEdit ? (
+            <BinanceSyncModal
+              version={snap?.version}
+              connection={snap?.connection}
+              onSourceChange={(source) => open({ kind: 'sync', source })}
+              onClose={close}
+              onApplied={apply}
+            />
+          ) : <CloseNow close={close} />
+        ) : (
+          <SyncModal
+            connection={snap?.connection}
+            remote={!canBroker}
+            onSourceChange={canBroker && canEdit ? (source) => open({ kind: 'sync', source }) : undefined}
+            onClose={close}
+            onApplied={(next) => apply(next)}
+          />
+        )
       )}
 
       {modal.kind === 'cashSync' &&

@@ -268,32 +268,69 @@ test.describe('桌機', () => {
     expect(body).toMatchObject({ symbol: 'NVDA', market: 'US', lots: [{ shares: 2.5, cost: 120, broker: '' }] });
   });
 
-  test('幣安現貨：新幣種填入買入成本才會套用', async ({ page }) => {
-    let body: Record<string, unknown> | null = null;
-    const plan = {
-      ok: true,
-      items: [{ symbol: 'SOL', name: 'SOL', action: 'add', localShares: 0, remoteShares: 2.5,
-        otherShares: 0, untaggedShares: 0, avgCost: null, removesStock: false, stockDividends: 0 }],
-      actionable: ['SOL'], removable: [],
-    };
-    await openView(page, 'invest/holdings', DESKTOP, {
-      'GET /api/binance/status': (route: Parameters<typeof fulfillJson>[0]) => fulfillJson(route, { configured: true }),
-      'GET /api/binance/plan': (route: Parameters<typeof fulfillJson>[0]) => fulfillJson(route, plan),
-      'POST /api/binance/apply': async (route: Parameters<typeof fulfillJson>[0]) => {
-        body = route.request().postDataJSON();
-        await fulfillJson(route, globalSnapshot());
-      },
+  for (const size of [DESKTOP, MOBILE]) {
+    test(`同步庫存整合幣安現貨：${size.width} 寬新幣種填入買入成本才會套用，切換來源後可正常關閉`, async ({ page }) => {
+      let body: Record<string, unknown> | null = null;
+      const plan = {
+        ok: true,
+        items: [{ symbol: 'SOL', name: 'SOL', action: 'add', localShares: 0, remoteShares: 2.5,
+          otherShares: 0, untaggedShares: 0, avgCost: null, removesStock: false, stockDividends: 0 }],
+        actionable: ['SOL'], removable: [],
+      };
+      await openView(page, 'invest/holdings', size, {
+        'GET /api/sync/sinopac/plan': (route: Parameters<typeof fulfillJson>[0]) => fulfillJson(route, {
+          ok: true, provider: 'sinopac', providerLabel: '永豐', items: [], counts: {}, actionable: [], removable: [], needsTagging: [],
+        }),
+        'GET /api/binance/status': (route: Parameters<typeof fulfillJson>[0]) => fulfillJson(route, { configured: true }),
+        'GET /api/binance/plan': (route: Parameters<typeof fulfillJson>[0]) => fulfillJson(route, plan),
+        'POST /api/binance/apply': async (route: Parameters<typeof fulfillJson>[0]) => {
+          body = route.request().postDataJSON();
+          await fulfillJson(route, globalSnapshot());
+        },
+      });
+      await page.getByRole('button', { name: '更多動作' }).click();
+      await expect(page.getByRole('menuitem', { name: '同步幣安現貨' })).toHaveCount(0);
+      if (size === MOBILE) await page.getByRole('menuitem', { name: '同步庫存', exact: true }).click();
+      else {
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: '同步庫存', exact: true }).click();
+      }
+      const dlg = page.getByRole('dialog', { name: '同步庫存', exact: true });
+      await expect(dlg.getByRole('radio', { name: '永豐', exact: true })).toHaveAttribute('aria-checked', 'true');
+      expect(api.requests.some((request) => request.includes('/api/binance/'))).toBe(false);
+      await dlg.getByRole('radio', { name: '幣安現貨' }).click();
+      await expect(dlg.getByRole('radio', { name: '幣安現貨' })).toHaveAttribute('aria-checked', 'true');
+      await expect(dlg.getByRole('checkbox', { name: '同步 SOL' })).toBeChecked();
+      await dlg.getByRole('button', { name: '套用 1 種' }).click();
+      await expect(dlg).toContainText('請填寫 SOL 的買入成本');
+      expect(body).toBeNull();
+      await dlg.getByRole('spinbutton', { name: 'SOL 買入成本' }).fill('75');
+      await dlg.getByRole('button', { name: '套用 1 種' }).click();
+      await expect.poll(() => body).toMatchObject({ symbols: ['SOL'], costs: { SOL: 75 }, removeSymbols: [] });
+      await dlg.getByRole('radio', { name: '永豐', exact: true }).click();
+      await expect(dlg).toContainText('本地持倉與券商庫存一致');
+      await expect(dlg.getByRole('radio', { name: '永豐', exact: true })).toHaveAttribute('aria-checked', 'true');
+      expect(await dlg.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(dlg).toHaveCount(0);
+      await expect(size === MOBILE ? page.getByRole('button', { name: '更多動作' }) : page.getByRole('button', { name: '同步庫存', exact: true })).toBeFocused();
     });
-    await page.getByRole('button', { name: '更多動作' }).click();
-    await page.getByRole('menuitem', { name: '同步幣安現貨' }).click();
-    const dlg = page.getByRole('dialog', { name: '同步幣安現貨' });
-    await expect(dlg.getByRole('checkbox', { name: '同步 SOL' })).toBeChecked();
-    await dlg.getByRole('button', { name: '套用 1 種' }).click();
-    await expect(dlg).toContainText('請填寫 SOL 的買入成本');
-    expect(body).toBeNull();
-    await dlg.getByRole('spinbutton', { name: 'SOL 買入成本' }).fill('75');
-    await dlg.getByRole('button', { name: '套用 1 種' }).click();
-    await expect.poll(() => body).toMatchObject({ symbols: ['SOL'], costs: { SOL: 75 }, removeSymbols: [] });
+  }
+
+  test('同步庫存：唯讀環境不提供幣安來源，也不查詢幣安', async ({ page }) => {
+    await openView(page, 'invest/holdings', DESKTOP, {
+      'GET /api/snapshot': (route: Parameters<typeof fulfillJson>[0]) => fulfillJson(route, {
+        ...globalSnapshot(), capabilities: { brokerActions: true, edit: false, remoteSync: false },
+      }),
+      'GET /api/sync/sinopac/plan': (route: Parameters<typeof fulfillJson>[0]) => fulfillJson(route, {
+        ok: true, provider: 'sinopac', providerLabel: '永豐', items: [], counts: {}, actionable: [], removable: [], needsTagging: [],
+      }),
+    });
+    await page.getByRole('button', { name: '同步庫存', exact: true }).click();
+    const dlg = page.getByRole('dialog', { name: '同步庫存', exact: true });
+    await expect(dlg.getByRole('radio', { name: '永豐', exact: true })).toBeVisible();
+    await expect(dlg.getByRole('radio', { name: '幣安現貨' })).toHaveCount(0);
+    expect(api.requests.some((request) => request.includes('/api/binance/'))).toBe(false);
   });
 });
 

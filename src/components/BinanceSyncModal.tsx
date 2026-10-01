@@ -1,22 +1,25 @@
 import { useEffect, useState } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api } from '../api';
-import type { BinanceSyncPlan, Snapshot } from '../types';
+import type { BinanceSyncPlan, Connection, Snapshot } from '../types';
 import { holdingQty, twdMoney } from '../format';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
 import { Field, TextInput } from './form';
 import { useIsMobile } from '../hooks/useMediaQuery';
+import InventorySyncSources, { type InventorySyncSource } from './InventorySyncSources';
 
 interface Props {
   version?: number;
+  connection?: Connection;
+  onSourceChange?: (source: InventorySyncSource) => void;
   onClose: () => void;
   onApplied: (snapshot: Snapshot) => void;
 }
 
 const quantity = (value: number | null) => value == null ? '—' : holdingQty(value, { category: 'crypto', currency: 'USD' });
 
-export default function BinanceSyncModal({ version, onClose, onApplied }: Props) {
+export default function BinanceSyncModal({ version, connection, onSourceChange, onClose, onApplied }: Props) {
   const narrow = useIsMobile();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [apiKey, setApiKey] = useState('');
@@ -107,7 +110,7 @@ export default function BinanceSyncModal({ version, onClose, onApplied }: Props)
 
   return <>
     <Modal
-      title="同步幣安現貨"
+      title="同步庫存"
       description="讀取現貨帳戶的可用量與鎖定量；先比對再套用，只替換幣安批次。"
       maxWidth={620}
       height={620}
@@ -122,6 +125,7 @@ export default function BinanceSyncModal({ version, onClose, onApplied }: Props)
       </>}
     >
       <div className="mf-stack">
+        <InventorySyncSources source="binance" connection={connection} disabled={busy} onChange={onSourceChange} />
         <div className="notice info">API Key 請只開啟讀取權限，不啟用交易、提領或合約權限。金鑰只存於本機設定檔。</div>
         {configured === false && <>
           <Field label="API Key"><TextInput value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} /></Field>
