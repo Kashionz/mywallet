@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from _testenv import AGENT_HEADERS, OWNER, forget_google, reset_db, use_google
 from fastapi.testclient import TestClient
@@ -28,7 +30,10 @@ class RecurringExpensesEndpointTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/recurring-expenses").status_code, 401)
         self.assertEqual(self.client.post("/api/recurring-expenses", headers=AGENT_HEADERS, json=self.rule()).status_code, 200)
 
-    def test_pay_is_unique_and_does_not_bump_portfolio(self):
+    @patch("app.recurring_expense_store.datetime", wraps=datetime)
+    def test_pay_is_unique_and_does_not_bump_portfolio(self, clock):
+        # 測試付款的是 9 月；固定時鐘，避免跨月後出現下一期而誤報失敗。
+        clock.now.return_value = datetime(2026, 9, 5, tzinfo=timezone(timedelta(hours=8)))
         self.login()
         before = self.client.get("/api/snapshot").json()["version"]
         rule = self.client.post("/api/recurring-expenses", json=self.rule()).json()["rule"]
