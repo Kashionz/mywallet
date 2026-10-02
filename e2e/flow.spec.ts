@@ -39,10 +39,13 @@ const WRITE_OVERRIDES = {
   'POST /api/recurring-expenses/:id/periods/:period/skip': ok({ occurrence: {} }),
 };
 
-async function start(page: Page, view: string, size: { width: number; height: number }, data: ApiData = designData) {
+async function start(
+  page: Page, view: string, size: { width: number; height: number }, data: ApiData = designData,
+  overrides: Record<string, (route: Route) => Promise<void>> = {},
+) {
   errors = collectPageErrors(page);
   writes = [];
-  api = await mockApi(page, data, { overrides: WRITE_OVERRIDES });
+  api = await mockApi(page, data, { overrides: { ...WRITE_OVERRIDES, ...overrides } });
   await page.clock.setFixedTime(DESIGN_NOW);
   await page.setViewportSize(size);
   await page.addInitScript((v) => localStorage.setItem('mywallet.view', v), view);
@@ -74,18 +77,46 @@ const ledgerRows = (page: Page) => page.locator('.fl-ledger .fl-row');
 const ledgerFoot = (page: Page) => page.locator('.fl-ledger .wb-card-foot');
 
 for (const size of [DESKTOP, MOBILE]) {
-  test(`待繳學貸可從待確認開啟還款視窗 ${size.width}`, async ({ page }) => {
+  test(`待繳學貸可確認或略過本期提醒 ${size.width}`, async ({ page }) => {
     const data = structuredClone(designData);
     const loan = data.snapshot.liabilities.find((l) => l.kind === 'loan')!;
     loan.due = { tracked: true, pending: true, dueDate: '2026-09-10', nextDueDate: '2026-09-10', suggested: 1500 };
-    await start(page, 'flow/recurring', size, data);
+    await start(page, 'flow/recurring', size, data, {
+      // 這裡驗證入口與略過，不驗證還款試算；沿用既有學貸還款 fixture。
+      'POST /api/repayments/preview': async (route) => {
+        const repayment = data.repayments!.repayments.find((r) => r.liabilityId === loan.id)!;
+        await fulfillJson(route, { ...repayment, warning: '' });
+      },
+      'PUT /api/liabilities/:id': async (route) => {
+        const payload = route.request().postDataJSON();
+        expect(payload).toMatchObject({
+          balance: loan.balance, termMonths: loan.termMonths, cashId: loan.cashId,
+          dueAckDate: '2026-09-10', version: data.snapshot.version,
+        });
+        writes.push(`PUT /api/liabilities/${loan.id}`);
+        data.snapshot = {
+          ...data.snapshot, version: (data.snapshot.version ?? 0) + 1,
+          liabilities: data.snapshot.liabilities.map((l) => l.id === loan.id
+            ? { ...l, dueAckDate: payload.dueAckDate, due: { ...l.due, pending: false } } : l),
+        };
+        await fulfillJson(route, data.snapshot);
+      },
+    });
     const due = page.getByLabel('待確認');
     await expect(due).toContainText('學貸');
-    await expect(due.getByRole('button', { name: '略過' })).toHaveCount(0);
-    await due.getByRole('button', { name: '確認還款' }).click();
+    await expect(due.getByRole('button', { name: '略過' })).toHaveCount(1);
+    await due.getByRole('button', { name: '確認', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByRole('dialog').getByLabel('實付金額（TWD）')).toHaveValue('1,500');
     expect(writes).toEqual([]);
+    await page.getByRole('dialog').getByRole('button', { name: '關閉' }).click();
+    await due.getByRole('button', { name: '略過' }).click();
+    const confirm = page.getByRole('alertdialog', { name: '略過本期' });
+    await expect(confirm).toContainText('不記錄還款、不扣現金、不改負債餘額');
+    expect(writes).toEqual([]);
+    await confirm.getByRole('button', { name: '略過這一期' }).click();
+    await expect(due).toHaveCount(0);
+    expect(writes).toEqual([`PUT /api/liabilities/${loan.id}`]);
   });
 }
 
@@ -268,7 +299,7 @@ test.describe('桌機 收支 › 固定收支', () => {
     await expect(strip.getByRole('row').first()).toContainText('房租');
     await expect(strip.getByRole('row').first()).toContainText('逾期');
 
-    await strip.getByRole('row').filter({ hasText: '薪資' }).getByRole('button', { name: '確認收到' }).click();
+    await strip.getByRole('row').filter({ hasText: '薪資' }).getByRole('button', { name: '確認', exact: true }).click();
     await expect(page.getByRole('dialog', { name: '確認 2026-09 收入' })).toBeVisible();
     await page.getByRole('dialog').getByRole('button', { name: '關閉' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);

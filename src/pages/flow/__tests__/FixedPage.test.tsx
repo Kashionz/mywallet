@@ -140,13 +140,13 @@ describe('收支 › 固定收支（桌機）', () => {
     expect(rent).toHaveTextContent('逾期');
     expect(salary).toHaveTextContent('+NT$68,000');
 
-    await user.click(within(salary!).getByRole('button', { name: '確認收到' }));
+    await user.click(within(salary!).getByRole('button', { name: '確認' }));
     expect(props.open).toHaveBeenCalledWith({
       kind: 'incomeReceive',
       rule: expect.objectContaining({ name: '薪資' }),
       period: '2026-09',
     });
-    await user.click(within(rent!).getByRole('button', { name: '確認支付' }));
+    await user.click(within(rent!).getByRole('button', { name: '確認' }));
     expect(props.open).toHaveBeenCalledWith({
       kind: 'expensePay',
       rule: expect.objectContaining({ name: '房租' }),
@@ -172,7 +172,7 @@ describe('收支 › 固定收支（桌機）', () => {
     const user = userEvent.setup();
     const props = setup({ canEdit: false, ledgers: withDue() });
     expect(screen.getByRole('switch', { name: '房租 啟用狀態' })).toHaveAttribute('data-readonly');
-    expect(screen.queryByRole('button', { name: '確認收到' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
     expect(screen.queryByRole('button', { name: '新增規則' })).toBeNull();
     await user.click(rowOf('房租').querySelector('.n')!);
     expect(props.open).not.toHaveBeenCalled();

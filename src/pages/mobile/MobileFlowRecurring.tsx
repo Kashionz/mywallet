@@ -67,13 +67,11 @@ export default function MobileFlowRecurring(props: FixedPageProps) {
               {canEdit && (
                 <span className="acts">
                   <button type="button" className="pill sm primary" onClick={() => confirmDue(props, d)}>
-                    {d.kind === 'income' ? '收到' : d.kind === 'repayment' ? '確認還款' : '支付'}
+                    確認
                   </button>
-                  {d.kind !== 'repayment' && (
-                    <button type="button" className="pill sm" onClick={() => skipDue(props, ledgers, d)}>
-                      略過
-                    </button>
-                  )}
+                  <button type="button" className="pill sm" onClick={() => skipDue(props, ledgers, d)}>
+                    略過
+                  </button>
                 </span>
               )}
             </div>

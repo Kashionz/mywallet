@@ -53,13 +53,11 @@ function DueStrip({ due, props }: { due: DueRow[]; props: FixedPageProps }) {
             {props.canEdit && (
               <>
                 <button type="button" className="pill sm primary" onClick={() => confirmDue(props, d)}>
-                  {d.kind === 'income' ? '確認收到' : d.kind === 'repayment' ? '確認還款' : '確認支付'}
+                  確認
                 </button>
-                {d.kind !== 'repayment' && (
-                  <button type="button" className="pill sm" onClick={() => skipDue(props, props.ledgers, d)}>
-                    略過
-                  </button>
-                )}
+                <button type="button" className="pill sm" onClick={() => skipDue(props, props.ledgers, d)}>
+                  略過
+                </button>
               </>
             )}
           </span>

@@ -1,6 +1,7 @@
 import { api } from '../../api';
 import type { MoreItem } from '../../components/wb/MoreMenu';
 import { flowAmountText, type FlowRow } from '../../selectors/cashflow';
+import { ackPayload } from '../../selectors/liabilities';
 import type { DueRow, FixedRow } from '../../selectors/recurring';
 import { askVia } from '../pageActions';
 import type { Ledgers, PageProps, Pending } from '../types';
@@ -157,7 +158,24 @@ function confirmAction(ctx: Ctx, title: string, body: string, confirmLabel: stri
   askVia(ctx.open)(title, body, () => guarded(ctx, run), confirmLabel);
 }
 
-export function skipDue(ctx: Ctx, ledgers: FlowLedgers, due: DueRow): void {
+export function skipDue(ctx: Ctx & Pick<PageProps, 'snap' | 'apply'>, ledgers: FlowLedgers, due: DueRow): void {
+  if (!ctx.canEdit) return;
+  if (due.liability) {
+    const liability = due.liability;
+    const payload = ackPayload(liability);
+    if (!payload) return;
+    confirmAction(
+      ctx,
+      '略過本期',
+      `確定略過「${due.name}」${due.period} 的還款提醒？\n\n` +
+        '只取消本期提醒，不記錄還款、不扣現金、不改負債餘額；下一期到期仍會提示。',
+      '略過這一期',
+      async () => {
+        ctx.apply(await api.updateLiability(liability.id, payload, ctx.snap?.version));
+      },
+    );
+    return;
+  }
   const income = due.kind === 'income';
   confirmAction(
     ctx,

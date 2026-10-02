@@ -559,7 +559,7 @@ for (const size of ['desktop', 'mobile'] as const) {
           .getByRole('rowgroup', { name: '待確認' })
           .getByRole('row')
           .filter({ hasText: '薪資' })
-          .getByRole('button', { name: '確認收到' })
+          .getByRole('button', { name: '確認', exact: true })
           .click();
       }
       const dlg = page.getByRole('dialog', { name: mobile ? '編輯收入紀錄' : '確認 2026-09 收入' });
@@ -600,7 +600,7 @@ for (const size of ['desktop', 'mobile'] as const) {
           .getByRole('rowgroup', { name: '待確認' })
           .getByRole('row')
           .filter({ hasText: '房租' })
-          .getByRole('button', { name: '確認支付' })
+          .getByRole('button', { name: '確認', exact: true })
           .click();
       }
       const dlg = page.getByRole('dialog', { name: mobile ? '編輯固定支出紀錄' : '確認 2026-09 支出' });
