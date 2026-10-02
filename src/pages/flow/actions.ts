@@ -140,10 +140,13 @@ export function deleteFlowRow(ctx: Ctx, ledgers: FlowLedgers, row: FlowRow): voi
 
 /* ---------- 固定收支 ---------- */
 
-/** 確認收到／確認支付：開既有的確認視窗 */
+/** 確認收到／確認支付／確認還款：開既有的記帳視窗 */
 export function confirmDue(ctx: Ctx, due: DueRow): void {
   if (due.income) ctx.open({ kind: 'incomeReceive', rule: due.income, period: due.period });
   else if (due.expense) ctx.open({ kind: 'expensePay', rule: due.expense, period: due.period });
+  else if (due.liability) {
+    ctx.open({ kind: 'repayment', preset: { liabilityId: due.liability.id, amount: Math.abs(due.amount) } });
+  }
 }
 
 /**

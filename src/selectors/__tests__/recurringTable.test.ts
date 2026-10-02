@@ -133,6 +133,25 @@ describe('fixedRows：狀態', () => {
 });
 
 describe('dueRows', () => {
+  it('待繳學貸沿用後端建議金額；已繳、未到期、不追蹤與已還清不提示', () => {
+    const loan = snap.liabilities.find((l) => l.kind === 'loan')!;
+    const pending = { ...loan, balance: 800, due: {
+      tracked: true, pending: true, dueDate: '2026-09-10', nextDueDate: '2026-09-10', suggested: 800,
+    } };
+    const books = { incomes, recurringExpenses: recurring };
+    expect(dueRows(books, { ...snap, liabilities: [pending] }, DESIGN_TODAY)).toEqual([
+      expect.objectContaining({ kind: 'repayment', amount: -800, period: '2026-09', liability: pending }),
+    ]);
+    for (const liability of [
+      { ...pending, due: { ...pending.due, pending: false } },
+      { ...pending, due: { ...pending.due, nextDueDate: '2026-10-10' } },
+      { ...pending, dueDay: 0 },
+      { ...pending, balance: 0 },
+    ]) {
+      expect(dueRows(books, { ...snap, liabilities: [liability] }, DESIGN_TODAY)).toEqual([]);
+    }
+  });
+
   it('設計稿：9 月都處理完了 → 沒有待確認', () => {
     expect(dueRows({ incomes, recurringExpenses: recurring })).toEqual([]);
   });

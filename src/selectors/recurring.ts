@@ -317,7 +317,7 @@ export const cycleLabel = (dayOfMonth: number): string => `每月 ${dayOfMonth} 
 
 export interface DueRow {
   key: string;
-  kind: 'income' | 'expense';
+  kind: FixedKind;
   name: string;
   /** YYYY-MM */
   period: string;
@@ -328,6 +328,7 @@ export interface DueRow {
   currency: string;
   income?: RecurringIncome;
   expense?: RecurringExpense;
+  liability?: Liability;
 }
 
 export interface DueLedgers {
@@ -339,11 +340,10 @@ export interface DueLedgers {
 }
 
 /**
- * 待確認：後端 `due_items` 回的清單（到這個月為止還沒處理的每一期），收入與
- * 支出合在一起，依預定日排。找不到規則的（規則被刪了）略過 —— 沒有規則就
- * 沒辦法確認或略過它。
+ * 待確認：後端 `due_items` 回的收入與支出，加上已到期且後端判定待繳的
+ * 負債月付金，依預定日排。找不到規則的（規則被刪了）略過。
  */
-export function dueRows(ledgers: DueLedgers): DueRow[] {
+export function dueRows(ledgers: DueLedgers, snap: Snapshot | null = null, today: string | Date = new Date()): DueRow[] {
   const out: DueRow[] = [];
   const incomeRules = new Map((ledgers.incomes?.rules ?? []).map((r) => [r.id, r]));
   const expenseRules = new Map((ledgers.recurringExpenses?.rules ?? []).map((r) => [r.id, r]));
@@ -375,6 +375,21 @@ export function dueRows(ledgers: DueLedgers): DueRow[] {
       amount: -Math.abs(rule.expectedAmount),
       currency: rule.currency,
       expense: rule,
+    });
+  }
+  // 負債沒有固定收支規則，待繳與建議金額直接沿用後端的判定。
+  for (const row of liabilityRows(snap, today)) {
+    if (!row.liability.due?.pending || row.next > asIso(today)) continue;
+    out.push({
+      key: `repayment-${row.id}-${row.next}`,
+      kind: 'repayment',
+      name: row.name,
+      period: row.next.slice(0, 7),
+      dueDate: row.next,
+      state: stateOf(row.next, asIso(today)),
+      amount: -Math.abs(row.liability.due.suggested ?? row.liability.monthlyPayment),
+      currency: row.currency,
+      liability: row.liability,
     });
   }
   return out.sort(

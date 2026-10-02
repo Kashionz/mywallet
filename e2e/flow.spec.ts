@@ -73,6 +73,22 @@ function withDue(): ApiData {
 const ledgerRows = (page: Page) => page.locator('.fl-ledger .fl-row');
 const ledgerFoot = (page: Page) => page.locator('.fl-ledger .wb-card-foot');
 
+for (const size of [DESKTOP, MOBILE]) {
+  test(`待繳學貸可從待確認開啟還款視窗 ${size.width}`, async ({ page }) => {
+    const data = structuredClone(designData);
+    const loan = data.snapshot.liabilities.find((l) => l.kind === 'loan')!;
+    loan.due = { tracked: true, pending: true, dueDate: '2026-09-10', nextDueDate: '2026-09-10', suggested: 1500 };
+    await start(page, 'flow/recurring', size, data);
+    const due = page.getByLabel('待確認');
+    await expect(due).toContainText('學貸');
+    await expect(due.getByRole('button', { name: '略過' })).toHaveCount(0);
+    await due.getByRole('button', { name: '確認還款' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('dialog').getByLabel('實付金額（TWD）')).toHaveValue('1,500');
+    expect(writes).toEqual([]);
+  });
+}
+
 test.describe('桌機 收支 › 流水', () => {
   test('hero、24 筆、表尾、分類佔比與相較上月（設計稿數字）', async ({ page }) => {
     await start(page, 'flow/ledger', DESKTOP);

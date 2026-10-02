@@ -21,7 +21,7 @@ export interface FixedPageProps extends PageProps {
 
 /**
  * 待確認：到這個月為止還沒確認的期別。跟下面的規則表用同一組欄寬，金額對得齊。
- * 確認才會寫進流水 —— 不會自動扣款，也不動現金。
+ * 固定收入與支出只寫流水；還款開既有記帳視窗，送出後會更新現金與負債。
  */
 function DueStrip({ due, props }: { due: DueRow[]; props: FixedPageProps }) {
   if (due.length === 0) return null;
@@ -53,11 +53,13 @@ function DueStrip({ due, props }: { due: DueRow[]; props: FixedPageProps }) {
             {props.canEdit && (
               <>
                 <button type="button" className="pill sm primary" onClick={() => confirmDue(props, d)}>
-                  {d.kind === 'income' ? '確認收到' : '確認支付'}
+                  {d.kind === 'income' ? '確認收到' : d.kind === 'repayment' ? '確認還款' : '確認支付'}
                 </button>
-                <button type="button" className="pill sm" onClick={() => skipDue(props, props.ledgers, d)}>
-                  略過
-                </button>
+                {d.kind !== 'repayment' && (
+                  <button type="button" className="pill sm" onClick={() => skipDue(props, props.ledgers, d)}>
+                    略過
+                  </button>
+                )}
               </>
             )}
           </span>

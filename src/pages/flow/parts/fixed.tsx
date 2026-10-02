@@ -34,7 +34,7 @@ export function fixedData(props: DataProps, now: Date = new Date()) {
     ready,
     rows,
     counts: fixedCounts(rows),
-    due: ready ? dueRows(books) : [],
+    due: ready ? dueRows(books, props.snap, now) : [],
     fixed: monthlyFixed(books, props.snap?.fx.rates, isoMonth(now)),
   };
 }
