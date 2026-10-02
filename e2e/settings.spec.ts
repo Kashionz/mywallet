@@ -702,7 +702,7 @@ test.describe('手機', () => {
     await expect(dlg.getByRole('radiogroup', { name: '漲跌色' })).toBeVisible();
     await expect(dlg.getByRole('radiogroup', { name: '表格密度' })).toHaveCount(0);
     const list = dlg.getByRole('group', { name: '行情與帳務' });
-    await expect(list.locator('.st-row-status')).toHaveText(['已登入', '行情備援', '未連線']);
+    await expect(list.locator('.st-row-status')).toHaveText(['已登入', '行情備援', '尚未設定', '未連線']);
     await expect(list.getByRole('button', { name: /^更新間隔/ }).locator('.st-row-value')).toHaveText('30 分鐘');
     const done = dlg.getByRole('button', { name: '完成' });
     await expect(done).toBeInViewport();
