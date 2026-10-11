@@ -2835,6 +2835,7 @@ button.wb-aside-item[aria-pressed='true'] {
   opacity: 0.8;
 }
 
+.c-pl .pp:empty,
 .c-day .pp:empty,
 .ht-total .t-pl .pp:empty,
 .ht-total .t-day .pp:empty {
@@ -2867,6 +2868,10 @@ button.wb-aside-item[aria-pressed='true'] {
 
 .day-candle.up { color: var(--up); }
 .day-candle.down { color: var(--down); }
+
+.day-candle.is-missing {
+  color: var(--ink-3);
+}
 
 .day-candle-pct {
   color: var(--ink-3);
