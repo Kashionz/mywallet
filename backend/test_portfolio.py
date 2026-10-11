@@ -656,6 +656,35 @@ class TestQuoteParsing(unittest.TestCase):
         self.assertIsNone(FubonClient._parse_quote({"message": "Not Found"}))
         self.assertIsNone(FubonClient._parse_quote({"symbol": "9999"}))
 
+    def test_fubon_zero_last_price_uses_close_price(self) -> None:
+        """盤後 lastPrice 常是 0，收盤在 closePrice。0 不能變成現價。"""
+        q = FubonClient._parse_quote({
+            "symbol": "009816",
+            "lastPrice": 0,
+            "closePrice": 16.87,
+            "previousClose": 17.04,
+            "change": -0.17,
+            "isClose": True,
+            "date": "2026-10-08",
+        })
+        assert q is not None
+        self.assertEqual(q["price"], 16.87)
+        self.assertAlmostEqual(q["change"], -0.17)
+
+    def test_fubon_zero_without_close_is_missing(self) -> None:
+        """只剩昨收／參考價時不當成成交，交給收盤價後援。"""
+        self.assertIsNone(FubonClient._parse_quote({
+            "symbol": "2345",
+            "lastPrice": 0,
+            "previousClose": 2070,
+            "referencePrice": 2070,
+        }))
+
+    def test_fubon_accepts_numeric_strings(self) -> None:
+        q = FubonClient._parse_quote({"symbol": "2345", "lastPrice": "2,070.00", "previousClose": "2015"})
+        assert q is not None
+        self.assertEqual(q["price"], 2070.0)
+
     def test_sinopac_parse(self) -> None:
         class Snap:
             code = "2330"
@@ -684,6 +713,12 @@ class TestQuoteParsing(unittest.TestCase):
             code = "9999"
 
         self.assertIsNone(SinopacClient._parse_snapshot(Empty()))
+
+        class Flat:
+            code = "2345"
+            close = 0
+
+        self.assertIsNone(SinopacClient._parse_snapshot(Flat()))
 
 
 class FakeClient:

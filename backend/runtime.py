@@ -46,6 +46,7 @@ import expenses
 import fx
 import global_quotes
 import history
+import tw_closes
 import liabilities
 import liability_logic
 import portfolio
@@ -751,9 +752,24 @@ def _backfill_price_history(result: dict[str, Any]) -> threading.Thread | None:
     return thread
 
 
+def _positive_quote(quote: dict[str, Any] | None) -> bool:
+    """有正的成交價才算數。0 與缺值都留給收盤價後援，不能當成市值。"""
+    if not isinstance(quote, dict):
+        return False
+    price = quote.get("price")
+    return (
+        isinstance(price, (int, float))
+        and not isinstance(price, bool)
+        and price > 0
+        and price == price
+    )
+
+
 def snapshot() -> dict[str, Any]:
     data = portfolio.load()
-    # 券商行情只有台股；美股與加密貨幣走公開行情（global_quotes），鍵帶市場前綴
+    # 券商行情只有台股；美股與加密貨幣走公開行情（global_quotes），鍵帶市場前綴。
+    # 券商沒給出正價格的台股，改用證交所／櫃買公布的收盤：報告日是今天就是
+    # 當日收盤，否則是最後一個交易日。抓不到維持 None，compute() 才退回成本價。
     symbols = sorted(
         {
             str(s.get("symbol"))
@@ -762,6 +778,11 @@ def snapshot() -> dict[str, Any]:
         }
     )
     quotes: dict[str, dict[str, Any] | None] = dict(HUB.quotes(symbols))
+    missing = [symbol for symbol in symbols if not _positive_quote(quotes.get(symbol))]
+    if missing:
+        for symbol, quote in tw_closes.quotes(missing).items():
+            if _positive_quote(quote):
+                quotes[symbol] = quote
     quotes.update(global_quotes.quotes(data.get("stocks", [])))
     rate_info = rates()
 

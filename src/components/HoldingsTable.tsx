@@ -162,7 +162,15 @@ export default function HoldingsTable({
               <span
                 role="cell"
                 className="c-price"
-                title={r.hasLivePrice ? (r.currency === 'USD' ? '美元報價' : undefined) : '無即時報價，以成本價估算'}
+                title={
+                  !r.hasLivePrice
+                    ? '無即時報價，以成本價估算'
+                    : r.priceSource === 'twse' || r.priceSource === 'tpex'
+                      ? r.priceSourceLabel
+                      : r.currency === 'USD'
+                        ? '美元報價'
+                        : undefined
+                }
               >
                 {holdingCurrencyPrice(r.price, r)}
               </span>

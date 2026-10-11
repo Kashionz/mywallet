@@ -5,9 +5,9 @@
 
 規則：
 
-- **只在有即時報價時記錄**：台股須有 `connection.activeProvider`，加密貨幣
-  使用公開行情、不依賴台股券商；每檔都須 `hasLivePrice`。成本價估算寫進來
-  只會畫出一條假平線。
+- **只在有真的價格時記錄**：台股券商報價須有 `connection.activeProvider`；
+  證交所／櫃買收盤（`priceSource` 為 `twse`／`tpex`）與加密貨幣的公開行情
+  不依賴券商登入。每檔都須 `hasLivePrice`。成本價估算寫進來只會畫出一條假平線。
 - **每檔每天最多一筆。** 日期優先用報價自己的交易日（`quoteDate`），拿不到才
   用台北的今天 —— 週末開著 App 時報價回的是週五的收盤，記成週六會多出一段
   假平線。
@@ -103,8 +103,8 @@ def live_prices(
 ) -> dict[str, tuple[date, float]]:
     """snapshot 裡真的有即時報價的檔：`{代碼: (交易日, 價格)}`。
 
-    台股需有 `activeProvider`；加密貨幣可用公開報價。每檔都要
-    `hasLivePrice`；台股在開盤前標著今天的報價不算（見檔頭）。
+    台股券商報價需有 `activeProvider`；證交所／櫃買收盤與加密貨幣的公開報價
+    不用。每檔都要 `hasLivePrice`；台股在開盤前標著今天的報價不算（見檔頭）。
     """
     conn = snapshot.get("connection") or {}
     now = (now or taipei_now()).astimezone(TAIPEI)
@@ -115,7 +115,8 @@ def live_prices(
         if not isinstance(stock, Mapping) or not stock.get("hasLivePrice"):
             continue
         crypto = stock.get("category") == "crypto"
-        if not crypto and not conn.get("activeProvider"):
+        official = str(stock.get("priceSource") or "") in {"twse", "tpex"}
+        if not crypto and not official and not conn.get("activeProvider"):
             continue
         symbol = str(stock.get("symbol") or "").strip()
         price = _price(stock.get("price"))
