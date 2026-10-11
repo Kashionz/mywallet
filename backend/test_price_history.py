@@ -192,6 +192,11 @@ class LiveOnlyTest(PriceHistoryCase):
         self.assertEqual(price_history.record(snap(stock("2330", 1085.0), provider=None)), 0)
         self.assertFalse(self.path.exists())
 
+    def test_exchange_close_records_on_its_trading_day_without_a_broker(self) -> None:
+        row = {**stock("2345", 2070.0, quote_date="2026-09-21"), "priceSource": "twse"}
+        self.assertEqual(price_history.record(snap(row, provider=None)), 1)
+        self.assertEqual(self.stored(), {"2345": {"2026-09-21": 2070.0}})
+
     def test_cost_basis_estimates_are_never_recorded(self) -> None:
         """hasLivePrice=False 的 price 是成本價推的，寫進來只會畫出假平線。"""
         price_history.record(
@@ -479,6 +484,7 @@ class SharedModuleBoundaryTest(unittest.TestCase):
                 elif isinstance(node, ast.ImportFrom) and node.module:
                     found.add(node.module.split(".")[0])
             self.assertNotIn("price_history", found, name)
+            self.assertNotIn("tw_closes", found, name)
 
 
 class BackfillTest(PriceHistoryCase):
@@ -769,6 +775,7 @@ class RuntimeSnapshotTest(unittest.TestCase):
                   "logged_in": True, "message": ""}
         rates = {"rates": {"TWD": 1.0}, "source": "fallback", "updatedAt": 0}
         with mock.patch.object(runtime.HUB, "quotes", return_value=quotes), \
+                mock.patch.object(runtime.tw_closes, "quotes", return_value={}), \
                 mock.patch.object(runtime.HUB, "status", return_value=status), \
                 mock.patch.object(runtime, "rates", return_value=rates), \
                 mock.patch.object(runtime.history, "record", return_value=None), \
@@ -784,6 +791,39 @@ class RuntimeSnapshotTest(unittest.TestCase):
             "sparklines",
             portfolio.compute(portfolio.load(), quotes, {"TWD": 1.0}),
         )
+
+    def test_missing_broker_quote_uses_exchange_close(self) -> None:
+        """券商沒價的檔用收盤價算市值，未實現損益不再是成本價的 0。"""
+        import runtime
+
+        quotes = {
+            "2330": {"price": 1085.0, "source": "sinopac", "date": "2026-09-22"},
+            "009816": None,
+        }
+        status = {"activeProvider": "sinopac", "provider": "auto", "providers": {},
+                  "logged_in": True, "message": ""}
+        rates = {"rates": {"TWD": 1.0}, "source": "fallback", "updatedAt": 0}
+        close = {
+            "price": 16.87, "name": "凱基台灣TOP50", "change": -0.17, "changePercent": -1.0,
+            "previousClose": 17.04, "openPrice": 16.95, "highPrice": 16.96, "lowPrice": 16.87,
+            "isClose": True, "date": "2026-10-08", "source": "twse", "sourceLabel": "證交所收盤價",
+        }
+        with mock.patch.object(runtime.HUB, "quotes", return_value=quotes), \
+                mock.patch.object(runtime.tw_closes, "quotes", return_value={"009816": close}) as closes, \
+                mock.patch.object(runtime.HUB, "status", return_value=status), \
+                mock.patch.object(runtime, "rates", return_value=rates), \
+                mock.patch.object(runtime.history, "record", return_value=None), \
+                mock.patch.object(runtime.AGENT, "offer"), \
+                mock.patch.object(price_history, "taipei_now", return_value=at(TODAY)):
+            result = runtime.snapshot()
+
+        self.assertEqual(closes.call_args.args[0], ["009816"])
+        row = next(stock for stock in result["stocks"] if stock["symbol"] == "009816")
+        self.assertTrue(row["hasLivePrice"])
+        self.assertEqual(row["price"], 16.87)
+        self.assertEqual(row["priceSource"], "twse")
+        self.assertEqual(row["quoteDate"], "2026-10-08")
+        self.assertAlmostEqual(row["unrealized"], 6870.0)
 
 
 if __name__ == "__main__":

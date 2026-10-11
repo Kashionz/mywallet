@@ -284,17 +284,36 @@ class FubonClient:
         if raw is None:
             return None
         d = raw if isinstance(raw, dict) else getattr(raw, "__dict__", None)
-        if not isinstance(d, dict) or d.get("message"):
+        if not isinstance(d, dict):
             return None
 
         def num(*keys: str) -> float | None:
             for k in keys:
                 v = d.get(k)
-                if isinstance(v, (int, float)):
-                    return float(v)
+                if isinstance(v, bool):
+                    continue
+                if isinstance(v, str):
+                    v = v.strip().replace(",", "")
+                    if not v:
+                        continue
+                try:
+                    n = float(v)
+                except (TypeError, ValueError):
+                    continue
+                if n == n:  # 排除 NaN
+                    return n
             return None
 
-        price = num("lastPrice", "closePrice", "previousClose", "referencePrice")
+        def positive(*keys: str) -> float | None:
+            for k in keys:
+                n = num(k)
+                if n is not None and n > 0:
+                    return n
+            return None
+
+        # 盤後 lastPrice 常是 0，真正的收盤在 closePrice。0 不能壓過收盤價，
+        # 兩個都沒有就交給證交所／櫃買的收盤後援，不要拿參考價充數。
+        price = positive("lastPrice", "closePrice")
         if price is None:
             return None
 

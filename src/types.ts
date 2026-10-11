@@ -58,7 +58,7 @@ export interface StockRow {
   costValue: number;
   price: number;
   hasLivePrice: boolean;
-  priceSource: 'fubon' | 'sinopac' | 'yahoo' | 'binance' | 'cost' | 'unknown';
+  priceSource: 'fubon' | 'sinopac' | 'yahoo' | 'binance' | 'twse' | 'tpex' | 'cost' | 'unknown';
   priceSourceLabel: string;
   change: number | null;
   changePercent: number | null;

@@ -495,6 +495,8 @@ export function compute(
         | 'sinopac'
         | 'yahoo'
         | 'binance'
+        | 'twse'
+        | 'tpex'
         | 'cost'
         | 'unknown',
       priceSourceLabel: hasPrice && q ? q.sourceLabel || '' : '成本價',

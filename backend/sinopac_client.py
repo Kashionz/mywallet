@@ -530,7 +530,8 @@ class SinopacClient:
             return float(v) if isinstance(v, (int, float)) else None
 
         price = num("close")
-        if price is None:
+        # 沒成交時 close 是 0。那不是價格，留給收盤價後援。
+        if price is None or price <= 0:
             return None
 
         change = num("change_price")
