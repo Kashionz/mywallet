@@ -131,7 +131,7 @@ async def update_liability(
     found = False
     for i, l in enumerate(rows):
         if l.get("id") == liability_id:
-            rows[i] = item
+            rows[i] = liability_logic.start_due_tracking(item, l, datetime.now(snapshot_api.TAIPEI).date())
             found = True
             break
     if not found:

@@ -661,9 +661,19 @@ export function compute(
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
- * 待繳判定。**本期繳款日 = 最近一個已過（含今天）的繳款日**，所以 dueDate
- * 永遠 ≤ today —— 後端不會回傳「下一期」的日期，畫面上的「還有幾天」要自己推。
+ * 待繳判定。有期別歷史時取最近已過的繳款日；沒有歷史時從本月開始追蹤，
+ * 避免剛設定繳款日就憑空產生上個月的逾期。
  */
+/** 首次啟用繳款日，以前一期為追蹤水位線（liability_logic.start_due_tracking）。 */
+export function startDueTracking<T extends { dueDay?: number; dueAckDate?: string }>(item: T, previous: { dueDay?: number }, today: string): T {
+  const day = Math.trunc(item.dueDay || 0);
+  if (day < 1 || day > 31 || previous.dueDay) return { ...item };
+  const current = parseDay(today);
+  const previousMonth = prevMonth(current.y, current.m);
+  const cutoff = clampDay(previousMonth.y, previousMonth.m, day);
+  return { ...item, dueAckDate: (item.dueAckDate || '') > cutoff ? item.dueAckDate : cutoff };
+}
+
 export function dueStatus(
   liability: Pick<RawLiabilityData, 'id' | 'kind' | 'balance' | 'monthlyPayment' | 'dueDay' | 'dueAckDate'>,
   repayments: Pick<Repayment, 'liabilityId' | 'date'>[],
@@ -688,6 +698,7 @@ export function dueStatus(
   const last = dates.at(-1) ?? null;
 
   const ack = /^\d{4}-\d{2}-\d{2}$/.test(liability.dueAckDate || '') ? liability.dueAckDate : null;
+  if (dates.length === 0 && ack === null) due = thisMonth;
 
   // 還款分配到期別（見 liability_logic.due_status）：每一筆給它自然那一期以前、
   // 最早還沒繳的那一期；遲繳不會把下一期也算成繳了

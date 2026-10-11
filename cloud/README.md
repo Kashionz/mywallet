@@ -1,5 +1,7 @@
 # MyWallet 雲端服務
 
+**目前正式服務已遷移至 Mac 自架（OrbStack + Tailscale），Fly.io 已停用。** 更新流程與既有服務位置見 [`docs/selfhost-macos.md`](../docs/selfhost-macos.md) 與 [`docs/remote-sync-tools.md`](../docs/remote-sync-tools.md)。下方 Fly.io 部署章節保留作歷史參考，重新部署應以 Mac 為目標。
+
 讓你從另一台電腦查看與**管理**資產配置。設計見
 [`../docs/cloud-sync-design.md`](../docs/cloud-sync-design.md)。
 

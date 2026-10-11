@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import unittest
 from datetime import date, datetime, timezone
+from unittest.mock import patch
 
 from _testenv import AGENT_HEADERS, OWNER, forget_google, reset_db, run, use_google
 
@@ -72,6 +73,25 @@ class LiabilitiesEndpointTest(unittest.TestCase):
 
     def test_list_requires_login(self) -> None:
         self.assertEqual(self.client.get("/api/liabilities").status_code, 401)
+
+    def test_enabling_due_day_does_not_backdate_old_repayment(self) -> None:
+        self.login()
+        cash_id = self.seed_cash()
+        created = self.client.post("/api/liabilities", json=self._card(cash_id=cash_id, due_day=0)).json()
+        card = created["liabilities"][0]
+        repaid = self.client.post("/api/repayments", json={"version": self.ver(), "liabilityId": card["id"], "cashId": cash_id, "amount": 100, "date": "2026-08-05"})
+        self.assertEqual(repaid.status_code, 200)
+        card = repaid.json()["liabilities"][0]
+        now = datetime(2026, 10, 6, 4, tzinfo=timezone.utc)
+        with patch("app.liability_store.datetime", wraps=datetime) as store_clock, patch("app.snapshot.datetime", wraps=datetime) as snapshot_clock:
+            store_clock.now.return_value = now
+            snapshot_clock.now.return_value = now
+            response = self.client.put(f"/api/liabilities/{card['id']}", json={**card, "dueDay": 7, "version": self.ver()})
+        self.assertEqual(response.status_code, 200, response.text)
+        updated = response.json()["liabilities"][0]
+        self.assertEqual(updated["dueAckDate"], "2026-09-07")
+        self.assertEqual(updated["due"]["nextDueDate"], "2026-10-07")
+        self.assertEqual(updated["balance"], card["balance"])
 
     def test_list_empty(self) -> None:
         self.login()

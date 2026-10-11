@@ -318,9 +318,42 @@ class TestDueStatus(unittest.TestCase):
         out = L.due_status(self._card(), [], date(2026, 8, 20))
         self.assertEqual(out["dueDate"], "2026-08-15")
 
-    def test_due_date_falls_back_to_last_month(self):
+    def test_due_date_starts_this_month_without_history(self):
         out = L.due_status(self._card(), [], date(2026, 8, 4))
-        self.assertEqual(out["dueDate"], "2026-07-15")
+        self.assertEqual(out["dueDate"], "2026-08-15")
+
+    def test_new_due_day_seven_does_not_invent_september_arrears(self):
+        for factory in (self._card, self._loan):
+            for today in (date(2026, 10, 6), date(2026, 10, 7), date(2026, 10, 8)):
+                with self.subTest(kind=factory.__name__, today=today):
+                    out = L.due_status(factory(dueDay=7), [], today)
+                    self.assertEqual(out["dueDate"], "2026-10-07")
+                    self.assertEqual(out["nextDueDate"], "2026-10-07")
+                    self.assertTrue(out["pending"])
+                    self.assertEqual(out["overduePeriods"], 0)
+
+    def test_existing_history_keeps_unpaid_previous_period(self):
+        out = L.due_status(self._card(dueDay=7), self._rows("2026-08-07", lia="lia-card"), date(2026, 10, 6))
+        self.assertEqual(out["dueDate"], "2026-09-07")
+        self.assertTrue(out["pending"])
+
+    def test_first_enable_with_old_repayment_starts_this_month(self):
+        previous = self._card(dueDay=0)
+        item = L.start_due_tracking(self._card(dueDay=7), previous, date(2026, 10, 6))
+        self.assertEqual(item["dueAckDate"], "2026-09-07")
+        rows = self._rows("2026-08-05", lia="lia-card")
+        self.assertEqual(L.due_status(item, rows, date(2026, 10, 6))["nextDueDate"], "2026-10-07")
+        self.assertTrue(L.due_status(item, rows, date(2026, 10, 8))["pending"])
+        self.assertEqual(previous["dueDay"], 0)
+
+    def test_editing_tracked_liability_does_not_clear_arrears(self):
+        item = self._card(dueDay=7)
+        self.assertEqual(L.start_due_tracking(item, item, date(2026, 10, 6)), item)
+
+    def test_other_or_invalid_repayments_do_not_create_history(self):
+        rows = [{"liabilityId": "other", "date": "2026-08-07"}, {"liabilityId": "lia-card", "date": "bad-date"}]
+        out = L.due_status(self._card(dueDay=7), rows, date(2026, 10, 6))
+        self.assertEqual(out["nextDueDate"], "2026-10-07")
 
     def test_day_31_clamps_to_end_of_short_month(self):
         out = L.due_status(self._card(dueDay=31), [], date(2026, 2, 28))

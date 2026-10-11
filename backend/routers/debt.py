@@ -9,6 +9,7 @@ JSONL 適配器）在讀 code 時區分得開 —— 這裡是路由，那裡是
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException
@@ -146,7 +147,7 @@ def update_liability(liability_id: str, body: dict[str, Any] = Body(...)) -> dic
         rows = d.setdefault("liabilities", [])
         for i, l in enumerate(rows):
             if l.get("id") == liability_id:
-                rows[i] = item
+                rows[i] = liability_logic.start_due_tracking(item, l, date.today())
                 found["hit"] = True
                 return
 

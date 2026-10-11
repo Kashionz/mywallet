@@ -1,6 +1,6 @@
 # AGENTS.md
 
-單人自用的資產配置 App：Tauri（`src-tauri/`）spawn Python FastAPI 後端（`backend/`，127.0.0.1:8756），React 前端（`src/`）只走後端 REST；`cloud/` 是另一個已上線的 FastAPI + Postgres 服務（Fly.io），同一份前端也被打包進它的容器。使用說明在 `README.md`。程式註解、UI 文案、文件用繁體中文；commit 訊息用英文 `type(scope): ...`。
+單人自用的資產配置 App：Tauri（`src-tauri/`）spawn Python FastAPI 後端（`backend/`，127.0.0.1:8756），React 前端（`src/`）只走後端 REST；`cloud/` 是另一個已上線的 FastAPI + Postgres 服務（Mac 自架、OrbStack + Tailscale），同一份前端也被打包進它的容器。使用說明在 `README.md`。程式註解、UI 文案、文件用繁體中文；commit 訊息用英文 `type(scope): ...`。
 
 ## 指令
 
@@ -58,7 +58,8 @@ cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snap
 
 ## 參考文件
 
-- 雲端同步與部署：`docs/cloud-sync-design.md`、`cloud/README.md`、`README.md` 第八章（部署指令在 repo 根跑 `fly deploy --config cloud/fly.toml .`）。部署是對外動作，先問使用者。
+- 正式服務部署：先讀 `docs/selfhost-macos.md`、`docs/remote-sync-tools.md`；目前是 Mac 的 `~/mywallet-home`，私人網址 `https://kashionzmac-mini.tail46e601.ts.net`。更新前備份，再重建 App 容器，保留私有設定與資料庫。Fly.io 已停用，舊 Fly 文件與 `cloud/fly.toml` 只供歷史參考，不得作為預設部署目標。部署是對外動作，需使用者授權。
+- 雲端同步設計：`docs/cloud-sync-design.md`；`[cloud] enabled = true` 同樣適用 Mac 自架服務。
 - 現金／銀行／集保同步：動 `cash_sync_logic.py`、`source_links.py`、`routers/cashsync.py`、`tdcc*.py`、`esun*.py`、`cathay*.py`、`bank_*.py` 前先讀 `docs/bank-sync-design.md`。
 - 收支與固定收支：`docs/cashflow-ledger-design.md`、`docs/recurring-expenses-design.md`。iOS 建置：`docs/ios-build.md`。
 - 設計決策與踩過的坑的完整紀錄在 git 歷史的 `CLAUDE.md`（`git show d8b2136:CLAUDE.md`）。

@@ -10,7 +10,7 @@
  * 餵設計稿資料集，時間固定在 2026-09-22 台北。
  */
 import { expect, test, type Page, type Request, type Route } from '@playwright/test';
-import { dueStatus, sliceHistory } from './fixtures/backend-logic';
+import { dueStatus, sliceHistory, startDueTracking } from './fixtures/backend-logic';
 import { DESIGN_IDS, DESIGN_NOW, DESIGN_TIMEZONE, designData } from './fixtures/design-data';
 import { collectPageErrors, fulfillJson, mockApi, type ApiData, type MockApi, type RouteHandler } from './fixtures/mock-api';
 
@@ -437,6 +437,34 @@ test.describe('投資', () => {
  * ================================================================ */
 
 test.describe('負債：提前繳', () => {
+  test('首次啟用每月 7 日，有 8 月舊還款仍顯示 10/7 到期', async ({ page }) => {
+    const data = structuredClone(designData);
+    const card = data.snapshot.liabilities.find((l) => l.kind === 'card')!;
+    Object.assign(card, startDueTracking({ ...card, dueDay: 7, dueAckDate: '' }, { dueDay: 0 }, '2026-10-06'));
+    const rows = [{ ...data.repayments!.repayments[0]!, liabilityId: card.id, date: '2026-08-05' }];
+    data.repayments!.repayments = rows;
+    card.due = dueStatus(card, rows, '2026-10-06');
+    expect(card.due.nextDueDate).toBe('2026-10-07');
+    await start(page, 'funds/liabilities', DESKTOP, { data, now: '2026-10-06T12:00:00+08:00' });
+    await expect(page.locator('.lb-row', { hasText: card.institution }).locator('.due')).toHaveText('10/07 · 1 天');
+  });
+
+  for (const [day, label] of [[6, '10/07 · 1 天'], [7, '10/07 · 今天'], [8, '10/07 · 逾期']] as const) {
+    test(`剛設定每月 7 日、沒有還款歷史：10/${day} 顯示本月截止日`, async ({ page }) => {
+      const data = structuredClone(designData);
+      const card = data.snapshot.liabilities.find((l) => l.kind === 'card')!;
+      card.dueDay = 7;
+      card.dueAckDate = '';
+      data.repayments!.repayments = data.repayments!.repayments.filter((r) => r.liabilityId !== card.id);
+      const today = `2026-10-0${day}`;
+      card.due = dueStatus(card, data.repayments!.repayments, today);
+      expect(card.due).toMatchObject({ dueDate: '2026-10-07', nextDueDate: '2026-10-07', pending: true });
+      await start(page, 'funds/liabilities', DESKTOP, { data, now: `${today}T12:00:00+08:00` });
+      const row = page.locator('.lb-row', { hasText: card.institution });
+      await expect(row.locator('.due')).toHaveText(label);
+    });
+  }
+
   test('10/07 已繳了 10/10 那期：10/08 不提醒、不預填第二次', async ({ page }) => {
     const data = structuredClone(designData);
     const loan = data.snapshot.liabilities.find((l) => l.id === DESIGN_IDS.loan)!;

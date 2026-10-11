@@ -275,6 +275,16 @@ def _nearest_due(r: date, day: int) -> date:
     return before if (r - before) < (after - r) else after
 
 
+def start_due_tracking(item: dict[str, Any], previous: dict[str, Any], today: date) -> dict[str, Any]:
+    """首次啟用繳款日從本月追蹤，不把啟用前的舊還款推成漏繳。"""
+    result = dict(item)
+    day = int(_num(item.get("dueDay")))
+    if 1 <= day <= 31 and not _num(previous.get("dueDay")):
+        cutoff = _prev_due(_clamp_day(today.year, today.month, day), day).isoformat()
+        result["dueAckDate"] = max(str(item.get("dueAckDate") or ""), cutoff)
+    return result
+
+
 def due_status(
     liability: dict[str, Any],
     repayments: list[dict[str, Any]],
@@ -287,7 +297,7 @@ def due_status(
     if day < 1 or day > 31:
         return {"tracked": False}
 
-    # 本期繳款日 = 最近一個已過（含今天）的繳款日
+    # 有期別歷史時，本期繳款日 = 最近一個已過（含今天）的繳款日。
     this_month = _clamp_day(today.year, today.month, day)
     if this_month <= today:
         due = this_month
@@ -329,6 +339,11 @@ def due_status(
             bank_mark = None
         if bank_mark is not None and (ack is None or bank_mark > ack):
             ack = bank_mark
+
+    # 剛設定繳款日、沒有還款或帳單歷史時，從本月開始追蹤；
+    # 不能憑空推定上個月漏繳。本月截止日過了仍保留本月，照常顯示逾期。
+    if not dates and ack is None:
+        due = this_month
 
     # 還款**分配到期別**，而不是「上一期繳款日之後有沒有紀錄」：
     # - 每一筆還款給它**自然那一期以前、最早還沒繳的那一期** —— 遲繳的補最舊的
