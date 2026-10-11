@@ -153,7 +153,7 @@ describe('記一筆：外框與分頁', () => {
     renderModal();
     expect(screen.getByRole('dialog', { name: '記一筆' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '交易' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByRole('radio', { name: '買進' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: '賣出' })).toHaveAttribute('aria-checked', 'false');
     expect(shares()).toHaveValue('');
@@ -170,19 +170,19 @@ describe('記一筆：外框與分頁', () => {
     const user = userEvent.setup();
     renderModal();
     await user.type(shares(), '100');
-    await user.click(screen.getByRole('tab', { name: '消費' }));
+    await user.click(screen.getByRole('tab', { name: '收支' }));
     await user.type(within(dialog()).getByLabelText('項目'), '晚餐');
     await user.click(screen.getByRole('tab', { name: '交易' }));
     expect(shares()).toHaveValue('100');
-    await user.click(screen.getByRole('tab', { name: '消費' }));
+    await user.click(screen.getByRole('tab', { name: '收支' }));
     expect(within(dialog()).getByLabelText('項目')).toHaveValue('晚餐');
     expect(dialog()).toHaveTextContent('只記流水，不動現金');
   });
 
   it("tab='expense' 開在消費分頁", () => {
     renderModal({ tab: 'expense' });
-    expect(screen.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tabpanel', { name: '消費' })).not.toHaveAttribute('hidden');
+    expect(screen.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: '收支' })).not.toHaveAttribute('hidden');
     expect(document.getElementById(screen.getByRole('tab', { name: '交易' }).getAttribute('aria-controls')!)).toHaveAttribute('hidden');
   });
 });
@@ -574,6 +574,7 @@ describe('記一筆 › 消費', () => {
     await user.click(save());
 
     expect(onSaveExpense).toHaveBeenCalledWith({
+      kind: 'expense',
       date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       title: '晚餐 · 拉麵',
       category: '交通',
@@ -615,6 +616,22 @@ describe('記一筆 › 消費', () => {
     await user.click(save());
     expect(within(dialog()).getByRole('alert')).toHaveTextContent('消費金額必須大於 0');
     expect(onSaveExpense).not.toHaveBeenCalled();
+  });
+
+  it('收入：分類換成物品出售、送出 kind=income，不占消費的對象 chips', async () => {
+    const user = userEvent.setup();
+    const { onSaveExpense } = renderModal({ tab: 'expense' });
+    await user.click(within(dialog()).getByRole('radio', { name: '收入' }));
+    expect(within(dialog()).getByRole('radio', { name: '物品出售' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(dialog()).queryByRole('radio', { name: '餐飲' })).toBeNull();
+    expect(within(dialog()).queryByRole('radio', { name: '全聯' })).toBeNull();
+    await user.type(within(dialog()).getByLabelText('項目'), '舊筆電');
+    await user.type(within(dialog()).getByLabelText('金額'), '8000');
+    await user.type(within(dialog()).getByRole('textbox', { name: '其他對象' }), '拍賣');
+    await user.click(save());
+    expect(onSaveExpense).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'income', title: '舊筆電', category: '物品出售', merchant: '拍賣', amount: 8000 }),
+    );
   });
 
   it('編輯消費：沒有分頁、標題「編輯消費」、預填（有備註時「更多」展開）', async () => {

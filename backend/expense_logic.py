@@ -13,6 +13,10 @@ class ExpenseError(ValueError):
     """消費紀錄內容不合法。"""
 
 
+# 同一本流水帳的兩種方向。缺省與舊資料都是支出；income 是單筆收入（例如賣掉物品）。
+KINDS = ("expense", "income")
+
+
 DEFAULT_CATEGORIES = (
     "房租居住",
     "3C 家電",
@@ -53,25 +57,45 @@ def _number(value: Any) -> float:
         return 0.0
 
 
+def parse_kind(value: Any) -> str:
+    """空白沿用支出。不認得的值要擋下來，不能悄悄存成支出。"""
+    if value is None or str(value).strip() == "":
+        return "expense"
+    kind = str(value).strip().lower()
+    if kind not in KINDS:
+        raise ExpenseError("請選擇支出或收入")
+    return kind
+
+
+def row_kind(row: dict[str, Any]) -> str:
+    """讀舊列：沒有 kind、或值壞掉，都當成支出。"""
+    kind = str(row.get("kind") or "expense").strip().lower()
+    return kind if kind in KINDS else "expense"
+
+
 def parse(payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ExpenseError("消費資料格式不正確")
+
+    kind = parse_kind(payload.get("kind"))
+    noun = "收入" if kind == "income" else "消費"
 
     raw_date = str(payload.get("date") or "").strip()
     try:
         day = date.fromisoformat(raw_date)
     except ValueError as exc:
-        raise ExpenseError("請輸入正確的消費日期") from exc
+        raise ExpenseError(f"請輸入正確的{noun}日期") from exc
 
     title = str(payload.get("title") or "").strip()
     if not title:
-        raise ExpenseError("請輸入消費項目")
+        raise ExpenseError(f"請輸入{noun}項目")
 
     amount = _number(payload.get("amount"))
     if amount <= 0:
-        raise ExpenseError("消費金額必須大於 0")
+        raise ExpenseError(f"{noun}金額必須大於 0")
 
     return {
+        "kind": kind,
         "date": day.isoformat(),
         "title": title,
         "category": str(payload.get("category") or "").strip() or "其他",
@@ -116,6 +140,8 @@ def filter_rows(
 
 
 def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    # 單筆收入不是消費。加進支出合計會把賣掉東西算成花掉的錢。
+    rows = [row for row in rows if row_kind(row) != "income"]
     currency_totals: dict[str, dict[str, Any]] = {}
     largest: dict[str, dict[str, Any]] = {}
     categories: dict[str, dict[str, dict[str, Any]]] = {}

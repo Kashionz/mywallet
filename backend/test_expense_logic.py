@@ -18,10 +18,22 @@ class ExpenseLogicTest(unittest.TestCase):
                 "note": " 工作用 ",
             }
         )
+        self.assertEqual(row["kind"], "expense")
         self.assertEqual(row["title"], "筆電")
         self.assertEqual(row["category"], "其他")
         self.assertEqual(row["currency"], "TWD")
         self.assertEqual(row["amount"], 42000)
+
+    def test_parse_income_and_reject_unknown_kind(self) -> None:
+        row = expense_logic.parse(
+            {"date": "2026-09-21", "title": "舊筆電", "amount": 8000, "kind": "income", "category": "物品出售"}
+        )
+        self.assertEqual(row["kind"], "income")
+        self.assertEqual(row["category"], "物品出售")
+        with self.assertRaisesRegex(expense_logic.ExpenseError, "支出或收入"):
+            expense_logic.parse({"date": "2026-09-21", "title": "x", "amount": 1, "kind": "sale"})
+        with self.assertRaisesRegex(expense_logic.ExpenseError, "收入項目"):
+            expense_logic.parse({"date": "2026-09-21", "title": "", "amount": 1, "kind": "income"})
 
     def test_parse_rejects_bad_input(self) -> None:
         with self.assertRaisesRegex(expense_logic.ExpenseError, "日期"):
@@ -46,6 +58,11 @@ class ExpenseLogicTest(unittest.TestCase):
             [("TWD", 50000), ("JPY", 40000)],
         )
         self.assertEqual(summary["largestByCurrency"][0]["expense"]["id"], "1")
+        # 賣掉東西是收入，不能讓支出合計變大，也不能變成「最大的一筆消費」
+        with_sale = [*rows, {"id": "sale", "kind": "income", "date": "2026-03-02", "ts": 4, "title": "舊相機", "category": "物品出售", "currency": "TWD", "amount": 90000, "note": ""}]
+        sale_summary = expense_logic.summarize(with_sale)
+        self.assertEqual(sale_summary["count"], 3)
+        self.assertEqual(sale_summary["byCurrency"][0]["amount"], 50000)
 
 
 if __name__ == "__main__":

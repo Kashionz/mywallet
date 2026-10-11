@@ -874,7 +874,10 @@ export interface CloudStatus {
   schemaDrift?: SchemaDrift | null;
 }
 
-/** 純消費流水帳；不連動任何資產或負債。 */
+/** 單筆收支的方向。舊資料沒有這個欄位，當成支出。 */
+export type ExpenseKind = 'expense' | 'income';
+
+/** 單筆收支流水帳；不連動任何資產或負債。金額永遠是正數，方向看 `kind`。 */
 export interface Expense {
   id: string;
   ts: number;
@@ -885,6 +888,8 @@ export interface Expense {
   currency: string;
   amount: number;
   note: string;
+  /** 缺省是支出。`income` 是單筆收入（例如賣掉物品） */
+  kind?: ExpenseKind;
 }
 
 export interface ExpenseCurrencySummary {

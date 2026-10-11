@@ -166,7 +166,7 @@ const SHEETS: SheetCase[] = [
     view: 'invest/holdings',
     open: async (p) => {
       await p.locator('.m-fab').click();
-      await p.getByRole('tab', { name: '消費' }).click();
+      await p.getByRole('tab', { name: '收支' }).click();
     },
   },
   // 設定的四個鑽入頁也是彈出，也要裝得進手機。只驗「回得來」不夠：資料匯出
@@ -542,7 +542,7 @@ test.describe('底部彈出：外殼', () => {
     await page.locator('.m-fab').click();
     const dlg = page.getByRole('dialog', { name: '記一筆' });
     await dlg.waitFor();
-    await dlg.getByRole('tab', { name: '消費' }).click();
+    await dlg.getByRole('tab', { name: '收支' }).click();
     const amount = dlg.getByLabel('金額');
     await amount.click();
 
@@ -624,7 +624,7 @@ test.describe('底部彈出：外殼', () => {
     await page.locator('.m-fab').click();
     const dlg = page.getByRole('dialog', { name: '記一筆' });
     await dlg.waitFor();
-    await dlg.getByRole('tab', { name: '消費' }).click();
+    await dlg.getByRole('tab', { name: '收支' }).click();
     const amount = dlg.getByLabel('金額');
     await amount.click();
 
@@ -740,10 +740,10 @@ test.describe('設計稿的三張彈出', () => {
 
   test('記一筆 · 消費：金額是第一格、26px 的大輸入；對象是 chips', async ({ page }) => {
     await start(page, 'flow/ledger');
-    await menu(page, '記一筆消費');
+    await menu(page, '記一筆收支');
     const dlg = page.getByRole('dialog', { name: '記一筆' });
     await dlg.waitFor();
-    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dlg.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
     const amount = dlg.getByLabel('金額');
     await expect(amount).toBeFocused();
     await expect(amount).toHaveCSS('font-size', '26px');
@@ -957,7 +957,7 @@ test.describe('手機殼層', () => {
   test('提示（toast）浮在 tab bar 上面，不是壓在它身上', async ({ page }) => {
     await start(page, 'flow/ledger');
     await page.getByRole('button', { name: '更多動作' }).first().click();
-    await page.getByRole('menuitem', { name: '記一筆消費' }).click();
+    await page.getByRole('menuitem', { name: '記一筆收支' }).click();
     const dlg = page.getByRole('dialog', { name: '記一筆' });
     await dlg.getByLabel('金額').fill('320');
     await dlg.getByLabel('項目').fill('晚餐');
@@ -1219,7 +1219,7 @@ test.describe('手機殼層：不同寬度', () => {
 
   test('提示（toast）的 × 也點得到', async ({ page }) => {
     await start(page, 'flow/ledger');
-    await menu(page, '記一筆消費');
+    await menu(page, '記一筆收支');
     const dlg = page.getByRole('dialog', { name: '記一筆' });
     await dlg.getByLabel('金額').fill('320');
     await dlg.getByLabel('項目').fill('晚餐');
@@ -1404,7 +1404,7 @@ test.describe('最終檢查：手機彈出', () => {
     );
     await page.locator('.m-fab').click();
     const dlg = page.getByRole('dialog', { name: '記一筆' });
-    await dlg.getByRole('tab', { name: '消費' }).click();
+    await dlg.getByRole('tab', { name: '收支' }).click();
     await expect(dlg).toContainText('分類讀取失敗：暫時性錯誤（測試）');
     const gets = () => api.requests.filter((r) => r.startsWith('GET /api/expenses')).length;
     const before = gets();
@@ -1422,13 +1422,13 @@ test.describe('最終檢查：手機彈出', () => {
     await startWith(page, 'invest/holdings', PHONE, { 'GET /api/expenses': () => new Promise<void>(() => {}) });
     await page.locator('.m-fab').click();
     const dlg = page.getByRole('dialog', { name: '記一筆' });
-    await dlg.getByRole('tab', { name: '消費' }).click();
+    await dlg.getByRole('tab', { name: '收支' }).click();
     await expect(dlg).toContainText('讀取分類中…');
   });
 
   test('提示在彈出開著時先收著：不蓋在欄位上，點原本的位置不會關掉填到一半的表單', async ({ page }) => {
     await start(page, 'flow/ledger');
-    await menu(page, '記一筆消費');
+    await menu(page, '記一筆收支');
     let dlg = page.getByRole('dialog', { name: '記一筆' });
     await dlg.getByLabel('金額').fill('320');
     await dlg.getByLabel('項目').fill('午餐');

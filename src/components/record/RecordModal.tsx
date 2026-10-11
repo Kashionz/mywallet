@@ -34,7 +34,7 @@ export interface RecordModalProps {
 
 const TABS = [
   { value: 'trade' as const, label: '交易' },
-  { value: 'expense' as const, label: '消費' },
+  { value: 'expense' as const, label: '收支' },
 ];
 
 /** 操作列左邊那句話：這兩種記帳各自「不會」做什麼 */
@@ -46,14 +46,14 @@ const FOOT_NOTE: Record<RecordTab, string> = {
 const IDLE: FormState = { canSubmit: false, busy: false };
 
 /**
- * 記一筆：交易／消費 兩個分頁的 Modal（桌機 560px 置中卡片，手機底部彈出）。
+ * 記一筆：交易／收支 兩個分頁的 Modal（桌機 560px 置中卡片，手機底部彈出）。
  *
  * 兩個表單都一直掛著、不在前面的用 `hidden` 藏起來 —— 交易填到一半切去記一筆
- * 消費再切回來，草稿還在。操作列的「儲存」用 `form=` 指向前面那個表單，
- * Enter 也會送出前面那個。
+ * 收支再切回來，草稿還在。操作列的「儲存」用 `form=` 指向前面那個表單，
+ * Enter 也會送出前面那個。收支分頁裡再選支出或收入。
  *
- * 編輯既有的一筆消費（`editExpense`）用同一份表單、同一個外框，只是沒有分頁、
- * 標題換成「編輯消費」。
+ * 編輯既有的一筆（`editExpense`）用同一份表單、同一個外框，只是沒有分頁、
+ * 標題換成「編輯消費」或「編輯收入」。
  */
 export default function RecordModal({
   tab: initialTab,
@@ -85,7 +85,7 @@ export default function RecordModal({
   const showTrade = fixedTab === null;
   const showExpense = true;
 
-  const title = editing ? '編輯消費' : '記一筆';
+  const title = editing ? (editExpense?.kind === 'income' ? '編輯收入' : '編輯消費') : '記一筆';
 
   // 記帳只支援台股：美股與加密貨幣以 USD 計價，台股費率與台幣現金連動套不上去
   // （後端 trade_logic 也會擋）。那些持股在持股頁直接編輯股數與成本。

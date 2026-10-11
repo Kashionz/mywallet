@@ -34,7 +34,7 @@ export interface TradePreset {
   cashId?: string;
 }
 
-/** 記一筆 Modal 的兩個分頁 */
+/** 記一筆 Modal 的兩個分頁。`expense` 是單筆收支（支出或收入），不是只有消費。 */
 export type RecordTab = 'trade' | 'expense';
 
 /**
@@ -54,12 +54,13 @@ export type Pending =
   | { kind: 'stock'; row: StockRow | null; back?: Pending }
   | { kind: 'cash'; row: CashRow | null }
   /**
-   * 記一筆（交易／消費兩個分頁，預設交易）。窄軌 ＋、手機 FAB、各頁的記一筆／
+   * 記一筆（交易／收支兩個分頁，預設交易）。窄軌 ＋、手機 FAB、各頁的記一筆／
    * 新增交易／加碼／賣出都開這個；`preset` 帶進交易分頁。
+   * 收支分頁裡再選支出或收入。
    */
   | { kind: 'record'; tab?: RecordTab; preset?: TradePreset }
   /**
-   * 編輯一筆消費：同一個記一筆視窗、同一份表單，但沒有分頁。
+   * 編輯一筆單筆收支：同一個記一筆視窗、同一份表單，但沒有分頁。
    * 沒帶 `row` 的舊寫法等同 `{ kind: 'record', tab: 'expense' }`。
    */
   | { kind: 'expense'; row?: Expense | null }

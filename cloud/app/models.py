@@ -294,7 +294,10 @@ class BrokerDeal(Base):
 
 
 class Expense(Base):
-    """純消費流水帳；不連動 portfolio、現金或負債。"""
+    """單筆收支流水帳；不連動 portfolio、現金或負債。
+
+    `kind` 缺省是 expense。income 是單筆收入（例如賣掉物品），金額仍存正數。
+    """
 
     __tablename__ = "expense"
 
@@ -310,6 +313,7 @@ class Expense(Base):
     currency: Mapped[str] = mapped_column(sa.Text, nullable=False, default="TWD")
     amount: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
     note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    kind: Mapped[str] = mapped_column(sa.Text, nullable=False, default="expense")
 
     __table_args__ = (
         sa.Index("ix_expense_user_date", "user_id", "date"),

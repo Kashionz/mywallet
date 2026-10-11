@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import type { Expense } from '../../types';
-import { Chips, Disclosure, Field, Select, Textarea, TextInput } from '../form';
+import type { Expense, ExpenseKind } from '../../types';
+import { Chips, Disclosure, Field, FormSegmented, Select, Textarea, TextInput } from '../form';
 import { CATEGORY_CHIP_MAX, CURRENCIES, NOTE_MAX } from '../modals/constants';
 import { CurrencyAmount, FormError } from '../modals/parts';
 import { useIsMobile } from '../../hooks/useMediaQuery';
@@ -9,6 +9,12 @@ import { groupDigits, localToday, num, topMerchants } from './recordUtils';
 
 /** 分類下拉裡「自己打一個」那一個選項的值 */
 const NEW_CATEGORY = '__new__';
+
+/**
+ * 單筆收入的建議分類。支出分類（餐飲、房租…）套不上「賣掉舊筆電」。
+ * 這份不進「管理分類」：那份清單是消費用的。清單外的名字仍可用「＋」只記在這一筆。
+ */
+const INCOME_CATEGORIES = ['物品出售', '薪資', '租金', '年金', '津貼', '其他'];
 
 interface Props {
   formId: string;
@@ -32,7 +38,10 @@ interface Props {
 }
 
 /**
- * 記一筆 › 消費（也是「編輯消費」的表單）。
+ * 記一筆 › 收支（也是「編輯消費／編輯收入」的表單）。
+ *
+ * 同一張表單用最上面的「支出／收入」分方向。收入是單筆進帳（賣掉東西、臨時一筆），
+ * 不是固定收入的每月確認。兩種都不動現金。
  *
  * 設計稿（手機）：金額（26px 大輸入）→ 項目 → 分類 chips → 付款帳戶 chips。
  * 桌機沿用日期／金額並排；手機把日期讓到「對象」後面，金額獨佔第一格。
@@ -52,6 +61,7 @@ export default function ExpenseForm({
   onSave,
   onState,
 }: Props) {
+  const [kind, setKind] = useState<ExpenseKind>(row?.kind === 'income' ? 'income' : 'expense');
   const [date, setDate] = useState(row?.date ?? localToday());
   const [title, setTitle] = useState(row?.title ?? '');
   const [category, setCategory] = useState(row?.category ?? '');
@@ -67,16 +77,24 @@ export default function ExpenseForm({
   // 空字串 = 整張表單的錯（送出失敗），畫在最下面。
   const [error, setError] = useState<{ field: string; message: string } | null>(null);
 
-  const categoryOptions = useMemo(
-    () => Array.from(new Set([...(categories ?? []), row?.category ?? ''].map((v) => v.trim()).filter(Boolean))),
-    [categories, row?.category],
-  );
+  const income = kind === 'income';
+  const noun = income ? '收入' : '消費';
+  const categoryOptions = useMemo(() => {
+    const base = income ? INCOME_CATEGORIES : (categories ?? []);
+    // 編輯時把這一筆自己的分類留在清單裡（例如清單外的「外食」）。換了方向就不要把
+    // 餐飲留在收入分類、或把物品出售留在消費分類裡。
+    const own = row && (row.kind === 'income' ? 'income' : 'expense') === kind ? row.category : '';
+    return Array.from(new Set([...base, own].map((v) => v.trim()).filter(Boolean)));
+  }, [categories, income, kind, row]);
   const categoriesPending = categories === null;
   // 還沒選過就是清單第一個（分類清單可能比表單晚到，所以不在 useState 裡定死）
   const pickedCategory = category || categoryOptions[0] || '';
   const effectiveCategory = adding ? newCategory.trim() : pickedCategory;
 
-  const merchants = useMemo(() => topMerchants(expenses, 4), [expenses]);
+  const merchants = useMemo(
+    () => topMerchants(expenses.filter((item) => (item.kind === 'income' ? 'income' : 'expense') === kind), 4),
+    [expenses, kind],
+  );
   const merchantIsChip = merchants.includes(merchant.trim());
 
   const errorFor = (field: string) => (error?.field === field ? error.message : undefined);
@@ -92,14 +110,14 @@ export default function ExpenseForm({
     e.preventDefault();
     if (busy) return;
     const value = num(amount);
-    if (!date) return fail('date', '請選擇消費日期');
-    if (!title.trim()) return fail('title', '請輸入消費項目');
-    if (!(value > 0)) return fail('amount', '消費金額必須大於 0');
+    if (!date) return fail('date', `請選擇${noun}日期`);
+    if (!title.trim()) return fail('title', `請輸入${noun}項目`);
+    if (!(value > 0)) return fail('amount', `${noun}金額必須大於 0`);
     // 打開了「其他分類」卻沒打字：以前會悄悄送出「其他」，把使用者剛剛選的那個
     // 分類換掉。寧可擋下來問一次，也不要在流水帳裡寫一個他沒選過的分類。
     if (adding && !newCategory.trim()) return fail('category', '請填新分類名稱，或點一顆分類');
     // 分類清單還沒讀到：不能叫人「選或新增」一個多半已經存在的分類
-    if (!effectiveCategory && categoriesPending) {
+    if (!income && !effectiveCategory && categoriesPending) {
       return fail(
         'category',
         categoriesError
@@ -112,6 +130,7 @@ export default function ExpenseForm({
     setError(null);
     try {
       await onSave({
+        kind,
         date,
         title: title.trim(),
         category: effectiveCategory,
@@ -159,10 +178,26 @@ export default function ExpenseForm({
   );
 
   return (
-    <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="消費">
-      {/* 手機照設計稿：金額是第一個、也是唯一一個大輸入框（26px），日期讓到
-          後面 —— 記一筆消費九成是「剛剛花了多少」，日期已經帶好今天了。
-          桌機維持日期／金額並排。 */}
+    <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label={income ? '收入' : '消費'}>
+      <Field label="收支" kind="group">
+        <FormSegmented<ExpenseKind>
+          options={[
+            { value: 'expense', label: '支出' },
+            { value: 'income', label: '收入' },
+          ]}
+          value={kind}
+          onChange={(next) => {
+            setKind(next);
+            setCategory(row && (row.kind === 'income' ? 'income' : 'expense') === next ? row.category : '');
+            setAdding(false);
+            setNewCategory('');
+            clear('category');
+          }}
+        />
+      </Field>
+
+      {/* 手機照設計稿：金額是大輸入框（26px），日期讓到後面。
+          桌機維持日期／金額並排。方向先選，避免一筆賣掉的東西被記成消費。 */}
       {sheet ? amountField : <div className="rec-grid-2">{dateField}{amountField}</div>}
 
       <Field label="項目" error={errorFor('title')}>
@@ -172,7 +207,7 @@ export default function ExpenseForm({
             setTitle(e.target.value);
             clear('title');
           }}
-          placeholder="例如：晚餐 · 拉麵"
+          placeholder={income ? '例如：舊筆電' : '例如：晚餐 · 拉麵'}
         />
       </Field>
 
@@ -196,8 +231,9 @@ export default function ExpenseForm({
           clear('category');
         }}
         error={errorFor('category')}
+        customHint={income ? '只用在這一筆。' : undefined}
         status={
-          categoriesPending ? (
+          !income && categoriesPending ? (
             categoriesError ? (
               <span className="rec-cat-status err" role="alert">
                 分類讀取失敗：{categoriesError}
@@ -232,7 +268,7 @@ export default function ExpenseForm({
             aria-label="其他對象"
             value={merchantIsChip ? '' : merchant}
             onChange={(e) => setMerchant(e.target.value)}
-            placeholder={merchants.length ? '其他對象' : '商家、收款人；可留空'}
+            placeholder={merchants.length ? '其他對象' : income ? '買家、管道；可留空' : '商家、收款人；可留空'}
           />
         </Chips>
       </Field>
@@ -269,6 +305,8 @@ interface CategoryProps {
   error?: ReactNode;
   /** 分類清單還沒讀到時的那一行（讀取中／讀取失敗 ＋ 重試）；清單到了就是 undefined */
   status?: ReactNode;
+  /** 正在自己打分類時的說明。收入不導去消費的「管理分類」。 */
+  customHint?: string;
 }
 
 /**
@@ -292,6 +330,7 @@ function CategoryField({
   onNewCategory,
   error,
   status,
+  customHint,
 }: CategoryProps) {
   const input = useRef<HTMLInputElement>(null);
 
@@ -304,7 +343,7 @@ function CategoryField({
     onNewCategory('');
   };
 
-  const hint = adding ? '只用在這一筆；要加進分類清單，請到收支 › ⋯ › 管理分類。' : status;
+  const hint = adding ? (customHint ?? '只用在這一筆；要加進分類清單，請到收支 › ⋯ › 管理分類。') : status;
 
   const newInput = (
     <TextInput

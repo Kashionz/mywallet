@@ -890,11 +890,13 @@ export function filterExpenses(
 }
 
 export function summarizeExpenses(rows: Expense[]): ExpensesResponse['summary'] {
+  // 單筆收入（kind === 'income'）不是消費，不進支出合計。對齊 expense_logic.summarize。
+  const spending = rows.filter((row) => row.kind !== 'income');
   const totals = new Map<string, ExpenseCurrencySummary>();
   const largest = new Map<string, Expense>();
   const categories = new Map<string, Map<string, ExpenseCurrencySummary>>();
 
-  for (const row of rows) {
+  for (const row of spending) {
     const currency = (row.currency || 'TWD').trim().toUpperCase() || 'TWD';
     const amount = row.amount;
     const total = totals.get(currency) ?? { currency, amount: 0, count: 0 };
@@ -918,7 +920,7 @@ export function summarizeExpenses(rows: Expense[]): ExpensesResponse['summary'] 
     (a === 'TWD' ? 0 : 1) - (b === 'TWD' ? 0 : 1) || byText(a, b);
 
   return {
-    count: rows.length,
+    count: spending.length,
     byCurrency: [...totals.values()].sort((a, b) => currencyOrder(a.currency, b.currency)),
     largestByCurrency: [...largest.keys()]
       .sort(currencyOrder)

@@ -38,7 +38,7 @@ ANALYSIS_INSTRUCTIONS = """你是謹慎的個人資產分析助理。請使用�
 2. 資產配置與明確目標配置的偏離
 3. 現金部位與已知短期負債的關係
 4. 負債餘額、利率、月付金與剩餘期數
-5. 最近12個月已記錄消費的類別結構與月度變化
+5. 最近12個月已記錄消費的類別結構與月度變化。`spending` 只含消費。`oneOffIncome` 是同一段期間的單筆收入（例如賣掉物品），不是消費，也不是固定收入；不得把它算進支出，也不得用它推斷穩定收入或現金緩衝是否足夠
 6. 資料完整度、價格即時性、缺失月份與幣別換算品質
 
 ## 判斷限制
@@ -156,10 +156,17 @@ def _month_key(value: str) -> str:
         return ""
 
 
+def _entry_kind(row: dict[str, Any]) -> str:
+    """與 expense_logic.row_kind 同一規則。這裡不 import 它，這個模組只依賴標準函式庫。"""
+    return "income" if str(row.get("kind") or "").strip().lower() == "income" else "expense"
+
+
 def sanitized_expenses(
-    rows: list[dict[str, Any]], *, today: date | None = None
+    rows: list[dict[str, Any]], *, today: date | None = None, kind: str = "expense"
 ) -> dict[str, Any]:
-    """彙整最近 12 個月消費，並附上品項與備註，但不傳商家。
+    """彙整最近 12 個月的單筆收支，並附上品項與備註，但不傳商家。
+
+    `kind='expense'`（預設）只算消費；`kind='income'` 只算單筆收入。兩種都不要混在同一份合計裡。
 
     不同幣別刻意分開加總，避免用目前匯率假裝成消費當日匯率。月份與分類是
     分析趨勢需要的彙整粒度；單筆資料只保留分析需要的欄位。
@@ -169,9 +176,10 @@ def sanitized_expenses(
     start_year, start_month_zero = divmod(start_month_index, 12)
     cutoff = date(start_year, start_month_zero + 1, 1)
 
+    want = "income" if kind == "income" else "expense"
     valid: list[dict[str, Any]] = []
     for row in rows or []:
-        if not isinstance(row, dict):
+        if not isinstance(row, dict) or _entry_kind(row) != want:
             continue
         try:
             day = date.fromisoformat(str(row.get("date") or ""))
@@ -354,6 +362,7 @@ def sanitized_portfolio(
             "fxSource": (snapshot.get("fx") or {}).get("source", "unknown"),
         },
         "spending": sanitized_expenses(expense_rows or []),
+        "oneOffIncome": sanitized_expenses(expense_rows or [], kind="income"),
     }
 
 

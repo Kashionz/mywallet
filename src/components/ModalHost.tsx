@@ -400,7 +400,14 @@ export default function ModalHost({
                 await writeFailed(e);
                 return;
               }
-              const text = editing?.id ? '已更新支出。' : '已新增支出；現金餘額未變更。';
+              const income = payload.kind === 'income';
+              const text = editing?.id
+                ? income
+                  ? '已更新收入。'
+                  : '已更新支出。'
+                : income
+                  ? '已新增收入；現金餘額未變更。'
+                  : '已新增支出；現金餘額未變更。';
               expenses.setNotice(text);
               notify(text);
               await expenses.reload();

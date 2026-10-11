@@ -98,6 +98,8 @@ META_PATH = portfolio.resolve_data_dir() / "cloud_meta.json"
 #  11 → 目標配置的 `usStock` / `crypto`。舊雲端只存 stock / cash，另外兩個目標
 #        寫入回 200 但不見了；舊雲端的 compute() 也不會把美股／加密貨幣的 USD
 #        換成台幣。
+#  13 → `expense.kind`。舊雲端不認得這個欄位，單筆收入會以 200 存成消費，
+#        流水帳的正負號整個反過來。
 #
 # 分清楚這件事的理由：警告要留給真的會掉資料的情況。把「少一個遠端才用得到的
 # 功能」也算成漂移的話，一條紅色橫幅會在桌面版上一直亮著講一件跟它無關的事，
@@ -105,7 +107,7 @@ META_PATH = portfolio.resolve_data_dir() / "cloud_meta.json"
 #
 # 為什麼是「提示」而不是「拒絕寫入」：拒絕的話部署空窗期整個 App 不能用，
 # 而實際的後果只是某幾個欄位存不進去。講清楚讓使用者自己決定要不要先用。
-REQUIRED_CLOUD_SCHEMA = 12
+REQUIRED_CLOUD_SCHEMA = 13
 
 
 class CloudAgent:

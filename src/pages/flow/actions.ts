@@ -49,7 +49,7 @@ const categoriesItem = (ctx: Ctx): MoreItem => ({
 
 const recordItem = (ctx: Ctx): MoreItem => ({
   key: 'record',
-  label: '記一筆消費',
+  label: '記一筆收支',
   onSelect: () => ctx.open({ kind: 'record', tab: 'expense' }),
 });
 
@@ -60,7 +60,7 @@ export function ledgerMenu(ctx: Ctx): MoreItem[] {
 }
 
 /**
- * 手機 hero 的 ⋯。手機的 ＋ 開的是記一筆的交易分頁，這裡直接開到消費分頁；
+ * 手機 hero 的 ⋯。手機的 ＋ 開的是記一筆的交易分頁，這裡直接開到收支分頁；
  * 固定收支沒有 hero 鈕列，新增規則也在這裡。
  */
 export function mobileFlowMenu(ctx: Ctx, sub: string): MoreItem[] {
@@ -95,13 +95,16 @@ export function deleteFlowRow(ctx: Ctx, ledgers: FlowLedgers, row: FlowRow): voi
   const amount = flowAmountText(row);
   if (row.expense) {
     const id = row.expense.id;
+    const income = row.expense.kind === 'income';
     ctx.ask(
-      '刪除支出',
-      `確定刪除 ${row.date}「${row.title}」${amount}？\n\n消費紀錄本來就不扣現金，刪除後現金與淨資產都不會變動。`,
+      income ? '刪除收入' : '刪除支出',
+      income
+        ? `確定刪除 ${row.date}「${row.title}」${amount}？\n\n這筆收入本來就沒有存進現金，刪除後現金與淨資產都不會變動。`
+        : `確定刪除 ${row.date}「${row.title}」${amount}？\n\n消費紀錄本來就不扣現金，刪除後現金與淨資產都不會變動。`,
       () =>
         guarded(ctx, async () => {
           await api.deleteExpense(id);
-          ledgers.expenses.setNotice('已刪除支出。');
+          ledgers.expenses.setNotice(income ? '已刪除收入。' : '已刪除支出。');
           await ledgers.expenses.reload();
         }),
     );

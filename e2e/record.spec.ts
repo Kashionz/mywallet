@@ -241,13 +241,13 @@ test.describe('桌機', () => {
     await railRecord(page).click();
     const dlg = recordDialog(page);
     await dlg.getByLabel('股數', { exact: true }).fill('300');
-    await dlg.getByRole('tab', { name: '消費' }).click();
-    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
+    await dlg.getByRole('tab', { name: '收支' }).click();
+    await expect(dlg.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
     await dlg.getByLabel('金額').fill('320');
     await dlg.getByLabel('項目').fill('晚餐 · 拉麵');
     await dlg.getByRole('tab', { name: '交易' }).click();
     await expect(dlg.getByLabel('股數', { exact: true })).toHaveValue('300');
-    await dlg.getByRole('tab', { name: '消費' }).click();
+    await dlg.getByRole('tab', { name: '收支' }).click();
     await expect(dlg.getByLabel('項目')).toHaveValue('晚餐 · 拉麵');
 
     await dlg.getByLabel('幣別').selectOption('JPY');
@@ -258,7 +258,7 @@ test.describe('桌機', () => {
     await merchants.first().click();
     await dlg.getByRole('button', { name: /更多/ }).click();
     // 交易分頁（藏著）也有一格備註：限定在消費分頁裡找
-    await dlg.getByRole('tabpanel', { name: '消費' }).getByLabel('備註').fill('朋友請客一半');
+    await dlg.getByRole('tabpanel', { name: '收支' }).getByLabel('備註').fill('朋友請客一半');
 
     const before = api.requests.filter((r) => r.startsWith('GET /api/expenses')).length;
     await dlg.getByRole('button', { name: '儲存' }).click();
@@ -267,6 +267,7 @@ test.describe('桌機', () => {
       {
         key: 'POST /api/expenses',
         body: {
+          kind: 'expense',
           date: '2026-09-22',
           title: '晚餐 · 拉麵',
           category: '交通',
@@ -285,7 +286,7 @@ test.describe('桌機', () => {
     await start(page, 'flow/ledger', DESKTOP);
     await page.getByRole('button', { name: '記一筆' }).last().click();
     const dlg = recordDialog(page);
-    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dlg.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Escape');
     await expect(dlg).toHaveCount(0);
 
@@ -399,12 +400,12 @@ test.describe('手機', () => {
     expect(writes[0]!.body).toMatchObject({ side: 'sell', symbol: '2603', shares: 1000, lotId: DESIGN_IDS.lot.evergreen });
   });
 
-  test('⋯「記一筆消費」開在消費分頁', async ({ page }) => {
+  test('⋯「記一筆收支」開在消費分頁', async ({ page }) => {
     await start(page, 'flow/ledger', MOBILE);
     await page.getByRole('button', { name: '更多動作' }).click();
-    await page.getByRole('menuitem', { name: '記一筆消費' }).click();
+    await page.getByRole('menuitem', { name: '記一筆收支' }).click();
     const dlg = recordDialog(page);
-    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dlg.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
     await expect(dlg.getByLabel('金額')).toBeFocused();
   });
 
@@ -565,7 +566,7 @@ test.describe('舊功能都還在（桌機）', () => {
     await start(page, 'flow/ledger', DESKTOP);
     await page.locator('.wb-main').getByRole('button', { name: '記一筆' }).first().click();
     const dlg = recordDialog(page);
-    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dlg.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
     await dlg.getByLabel('金額').fill('1250.5');
     await dlg.getByLabel('項目').click();
     await expect(dlg.getByLabel('金額')).toHaveValue('1,250.5');
@@ -583,9 +584,39 @@ test.describe('舊功能都還在（桌機）', () => {
     expect(writes).toEqual([
       {
         key: 'POST /api/expenses',
-        body: { date: '2026-09-22', title: '貓砂', category: '寵物', merchant: '動物醫院', currency: 'USD', amount: 1250.5, note: '' },
+        body: { kind: 'expense', date: '2026-09-22', title: '貓砂', category: '寵物', merchant: '動物醫院', currency: 'USD', amount: 1250.5, note: '' },
       },
     ]);
+  });
+
+  test('收支：可以記一筆賣掉東西的收入', async ({ page }) => {
+    await start(page, 'flow/ledger', DESKTOP);
+    await page.locator('.wb-main').getByRole('button', { name: '記一筆' }).first().click();
+    const dlg = recordDialog(page);
+    await dlg.getByRole('radio', { name: '收入' }).click();
+    await expect(dlg.getByRole('radio', { name: '物品出售' })).toHaveAttribute('aria-checked', 'true');
+    await expect(dlg.getByRole('radio', { name: '餐飲' })).toHaveCount(0);
+    await dlg.getByLabel('項目').fill('舊筆電');
+    await dlg.getByLabel('金額').fill('8000');
+    await dlg.getByRole('textbox', { name: '其他對象' }).fill('拍賣');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes).toEqual([
+      {
+        key: 'POST /api/expenses',
+        body: {
+          kind: 'income',
+          date: '2026-09-22',
+          title: '舊筆電',
+          category: '物品出售',
+          merchant: '拍賣',
+          currency: 'TWD',
+          amount: 8000,
+          note: '',
+        },
+      },
+    ]);
+    await expect(page.getByText('已新增收入；現金餘額未變更。').first()).toBeVisible();
   });
 
   test('編輯消費：改幣別、清單外分類、備註都走 PUT', async ({ page }) => {
@@ -642,9 +673,9 @@ test.describe('舊功能都還在（桌機）', () => {
     const tradeTab = dlg.getByRole('tab', { name: '交易' });
     await tradeTab.focus();
     await page.keyboard.press('ArrowRight');
-    await expect(dlg.getByRole('tab', { name: '消費' })).toBeFocused();
-    await expect(dlg.getByRole('tab', { name: '消費' })).toHaveAttribute('aria-selected', 'true');
-    await expect(dlg.getByRole('tabpanel', { name: '消費' })).toBeVisible();
+    await expect(dlg.getByRole('tab', { name: '收支' })).toBeFocused();
+    await expect(dlg.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dlg.getByRole('tabpanel', { name: '收支' })).toBeVisible();
     await page.keyboard.press('ArrowLeft');
     await expect(tradeTab).toHaveAttribute('aria-selected', 'true');
 
@@ -665,9 +696,9 @@ test.describe('舊功能都還在（桌機）', () => {
     await dlg.getByRole('combobox', { name: '股票' }).fill('6488');
     await expect(dlg.getByText('新代碼', { exact: true })).toBeVisible();
     expect(await dlg.ariaSnapshot()).not.toMatch(unnamed);
-    await dlg.getByRole('tab', { name: '消費' }).click();
+    await dlg.getByRole('tab', { name: '收支' }).click();
     await dlg.getByRole('button', { name: '其他分類' }).click();
-    await dlg.getByRole('tabpanel', { name: '消費' }).getByRole('button', { name: /更多/ }).click();
+    await dlg.getByRole('tabpanel', { name: '收支' }).getByRole('button', { name: /更多/ }).click();
     expect(await dlg.ariaSnapshot()).not.toMatch(unnamed);
   });
 });
@@ -702,6 +733,7 @@ test.describe('階段 4 檢討修掉的坑', () => {
       {
         key: 'POST /api/expenses',
         body: {
+          kind: 'expense',
           date: '2026-09-22',
           title: '計程車',
           category: '交通',
@@ -721,7 +753,7 @@ test.describe('階段 4 檢討修掉的坑', () => {
       await start(page, 'flow/ledger', size, { data });
       if (size === MOBILE) {
         await page.getByRole('button', { name: '更多動作' }).first().click();
-        await page.getByRole('menuitem', { name: '記一筆消費' }).click();
+        await page.getByRole('menuitem', { name: '記一筆收支' }).click();
       } else {
         await page.locator('.wb-main').getByRole('button', { name: '記一筆' }).first().click();
       }

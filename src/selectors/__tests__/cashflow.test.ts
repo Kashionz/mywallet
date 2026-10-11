@@ -255,6 +255,29 @@ describe('categoryShares', () => {
   it('沒有支出就是空陣列', () => {
     expect(categoryShares([], '2026-09')).toEqual([]);
   });
+
+  it('單筆收入（賣掉東西）進收入合計，不進支出與分類佔比', () => {
+    const rows = flowRows(
+      books({
+        expenses: [
+          expense({ id: 'sale', title: '舊筆電', kind: 'income', amount: 8000, category: '物品出售' }),
+          expense({ id: 'lunch', amount: 100 }),
+        ],
+      }),
+      {},
+    );
+    expect(rows.find((r) => r.title === '舊筆電')).toMatchObject({
+      kind: 'income',
+      amount: 8000,
+      twd: 8000,
+      status: 'recorded',
+      category: '物品出售',
+    });
+    expect(monthFlow(rows, '2026-09')).toMatchObject({ income: 8000, expense: 100, net: 7900 });
+    expect(categoryShares(rows, '2026-09').map((c) => c.category)).toEqual(['餐飲']);
+    expect(filterFlow(rows, 'in').map((r) => r.title)).toEqual(['舊筆電']);
+    expect(filterFlow(rows, 'out').map((r) => r.title)).toEqual(['午餐']);
+  });
 });
 
 describe('monthOverMonth', () => {

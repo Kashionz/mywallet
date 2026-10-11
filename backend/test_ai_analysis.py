@@ -173,6 +173,30 @@ class SanitizedPortfolioTest(unittest.TestCase):
             ],
         )
 
+    def test_one_off_income_is_not_counted_as_spending(self) -> None:
+        rows = [
+            *EXPENSES,
+            {
+                "date": "2026-09-06",
+                "title": "舊筆電",
+                "category": "物品出售",
+                "currency": "TWD",
+                "amount": 8000,
+                "note": "拍賣",
+                "kind": "income",
+                "merchant": "不該出現的買家",
+            },
+        ]
+        spending = ai_analysis.sanitized_expenses(rows, today=date(2026, 9, 21))
+        income = ai_analysis.sanitized_expenses(rows, today=date(2026, 9, 21), kind="income")
+        self.assertEqual(spending["recordCount"], 2)
+        self.assertNotIn("舊筆電", json.dumps(spending, ensure_ascii=False))
+        self.assertEqual(income["recordCount"], 1)
+        self.assertEqual(income["transactions"][0]["title"], "舊筆電")
+        self.assertEqual(income["transactions"][0]["amount"], 8000.0)
+        encoded = json.dumps(income, ensure_ascii=False)
+        self.assertNotIn("不該出現的買家", encoded)
+
 
 class AnalyzeTest(unittest.TestCase):
     def test_requires_api_key_before_network_call(self) -> None:
@@ -222,6 +246,8 @@ class AnalyzeTest(unittest.TestCase):
         self.assertIn("在目前已記錄資料中最高", sent["instructions"])
         self.assertEqual(sent["text"]["format"]["type"], "json_schema")
         self.assertIn("spending", sent["input"])
+        self.assertIn("oneOffIncome", sent["input"])
+        self.assertIn("oneOffIncome", sent["instructions"])
         self.assertIn("不應送出的品項", sent["input"])
         self.assertIn("不應送出的消費備註", sent["input"])
         self.assertNotIn("Private Hotel", sent["input"])

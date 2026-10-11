@@ -181,9 +181,11 @@ export function buildDataExport(
     }));
   }
 
-  const incomeCount = ledgers.incomes.length;
+  const manualIncomeCount = ledgers.expenses.filter((row) => row.kind === 'income').length;
+  const incomeCount = ledgers.incomes.length + manualIncomeCount;
   const recurringExpenseCount = ledgers.recurringExpenseRules.length;
-  const expenseCount = ledgers.expenses.length + ledgers.recurringExpenseOccurrences.length;
+  const expenseCount =
+    ledgers.expenses.length - manualIncomeCount + ledgers.recurringExpenseOccurrences.length;
 
   if (sections.cashflow) {
     data.recurringExpenses = ledgers.recurringExpenseRules.map((row) => ({
@@ -227,9 +229,9 @@ export function buildDataExport(
         date: row.date,
         ts: row.ts,
         value: {
-          kind: 'expense',
-          source: 'manual-expense',
-          status: 'paid',
+          kind: row.kind === 'income' ? 'income' : 'expense',
+          source: row.kind === 'income' ? 'manual-income' : 'manual-expense',
+          status: row.kind === 'income' ? 'received' : 'paid',
           ...when(row.date),
           category: row.category,
           currency: row.currency,

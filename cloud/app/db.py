@@ -67,6 +67,9 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     # 這個資訊，補 0 會讓走勢圖畫出一段「負債從無到有」的假斜坡。
     ("history_point", "liabilities", "NUMERIC(18,4)"),
     ("history_point", "net_worth", "NUMERIC(18,4)"),
+    # 單筆收入。舊列補成 expense，不能是 NULL：NULL 被讀成支出沒差，但
+    # 之後若有人把「沒寫」和「寫了支出」分成兩種就分不出來。
+    ("expense", "kind", "TEXT NOT NULL DEFAULT 'expense'"),
 )
 
 

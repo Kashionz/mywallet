@@ -77,12 +77,18 @@ def _aware(value: datetime | None) -> datetime | None:
     return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
 
 
+def _kind(value: str | None) -> str:
+    kind = str(value or "expense").strip().lower()
+    return kind if kind in expense_logic.KINDS else "expense"
+
+
 def expense_to_dict(row: Expense) -> dict[str, Any]:
     ts = _aware(row.ts)
     return {
         "id": row.id,
         "ts": int(ts.timestamp()) if ts else 0,
         "date": row.date.isoformat(),
+        "kind": _kind(row.kind),
         "title": row.title,
         "category": row.category or "其他",
         "merchant": row.merchant or "",
@@ -132,6 +138,7 @@ async def record(
         user_id=user_id,
         ts=datetime.now(timezone.utc),
         date=date.fromisoformat(parsed["date"]),
+        kind=parsed["kind"],
         title=parsed["title"],
         category=parsed["category"],
         merchant=parsed["merchant"],
@@ -154,6 +161,7 @@ async def update(
         raise ExpenseNotFound("找不到這筆消費紀錄")
     row.ts = datetime.now(timezone.utc)
     row.date = date.fromisoformat(parsed["date"])
+    row.kind = parsed["kind"]
     row.title = parsed["title"]
     row.category = parsed["category"]
     row.merchant = parsed["merchant"]
@@ -212,6 +220,7 @@ async def upsert_many(
             updated += 1
         row.ts = ts
         row.date = date.fromisoformat(parsed["date"])
+        row.kind = parsed["kind"]
         row.title = parsed["title"]
         row.category = parsed["category"]
         row.merchant = parsed["merchant"]

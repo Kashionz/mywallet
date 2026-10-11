@@ -98,6 +98,26 @@ class ExpensesEndpointTest(unittest.TestCase):
         self.assertEqual(rows[0]["id"], row_id)
         self.assertEqual(rows[0]["category"], "攝影器材")
 
+    def test_income_kind_round_trip_is_not_spending(self) -> None:
+        self.login()
+        created = self.client.post(
+            "/api/expenses",
+            json=self.payload(kind="income", title="舊筆電", category="物品出售", amount=8000),
+        )
+        self.assertEqual(created.status_code, 200, created.text)
+        row = created.json()["expense"]
+        self.assertEqual(row["kind"], "income")
+        listed = self.client.get("/api/expenses").json()
+        self.assertEqual(listed["expenses"][0]["kind"], "income")
+        self.assertEqual(listed["summary"]["count"], 0)
+        updated = self.client.put(
+            f"/api/expenses/{row['id']}",
+            json=self.payload(kind="expense", title="舊筆電", amount=8000),
+        )
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertEqual(updated.json()["expense"]["kind"], "expense")
+        self.assertEqual(self.client.get("/api/expenses").json()["summary"]["count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

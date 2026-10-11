@@ -1,6 +1,9 @@
 /**
- * 收支：把四本流水帳（單筆消費、固定收入的處理紀錄、固定支出的處理紀錄、還款）
+ * 收支：把四本流水帳（單筆收支、固定收入的處理紀錄、固定支出的處理紀錄、還款）
  * 合成一份列模型，再做月彙總、分類佔比、月增減。純函式。
+ *
+ * 單筆收支存在同一本 `expenses`：`kind: 'income'` 是賣掉東西這類收入（金額正數），
+ * 沒寫 kind 的舊列是消費。
  *
  * 金額慣例：
  * - `amount` 是**原幣**、帶正負號：收入 +、支出與還款 −。
@@ -35,7 +38,7 @@ export type FlowKind = 'income' | 'expense' | 'repayment';
  * - `received`：固定收入確認收到
  * - `paid`：固定支出確認支付
  * - `skipped`：固定收入／支出略過這一期（沒有金額）
- * - `recorded`：單筆消費、還款 —— 記下來就是發生了，沒有「待確認」這一步
+ * - `recorded`：單筆收支、還款 —— 記下來就是發生了，沒有「待確認」這一步
  */
 export type FlowStatus = 'received' | 'paid' | 'skipped' | 'recorded';
 
@@ -93,10 +96,11 @@ export function flowRows(ledgers: FlowLedgers, rates: Rates | null | undefined):
   const rows: FlowRow[] = [];
 
   for (const e of ledgers.expenses?.expenses ?? []) {
-    const amount = -Math.abs(e.amount);
+    const income = e.kind === 'income';
+    const amount = income ? Math.abs(e.amount) : -Math.abs(e.amount);
     rows.push({
       key: `expense-${e.id}`,
-      kind: 'expense',
+      kind: income ? 'income' : 'expense',
       date: e.date,
       ts: e.ts,
       title: e.title,

@@ -39,6 +39,7 @@ class ExpensesTest(unittest.TestCase):
     def test_crud_and_summary(self) -> None:
         created = expenses.record(self.payload())["expense"]
         self.assertTrue(created["id"].startswith("exp-"))
+        self.assertEqual(created["kind"], "expense")
         result = expenses.load(year=2026)
         self.assertEqual(result["summary"]["count"], 1)
         self.assertIn("3C 家電", result["categories"])
@@ -49,6 +50,14 @@ class ExpensesTest(unittest.TestCase):
 
         expenses.delete(created["id"])
         self.assertEqual(expenses.load()["expenses"], [])
+
+    def test_income_is_stored_but_not_summarized_as_spending(self) -> None:
+        created = expenses.record(self.payload())["expense"]
+        sale = expenses.record(self.payload(kind="income", title="舊筆電", category="物品出售", amount=8000))["expense"]
+        self.assertEqual(sale["kind"], "income")
+        listed = expenses.load()
+        self.assertEqual(listed["summary"]["count"], 1)
+        self.assertEqual({row["id"] for row in listed["expenses"]}, {created["id"], sale["id"]})
 
     def test_replace_and_upsert(self) -> None:
         expenses.replace_all([{"id": "exp-a", **self.payload(amount=1), "ts": 1}])
