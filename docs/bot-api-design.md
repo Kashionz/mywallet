@@ -42,22 +42,25 @@
 3. 寫入工具（`write=True`）才做限流、冪等與稽核：
    - **限流**：每把 token 每分鐘 30 次寫入，超過回 `rate_limited`。行程內計數即可（單一容器）。
    - **冪等**：MCP 走工具參數 `idempotencyKey`（dispatcher 自動加進每個寫入工具的 schema，並在交給 handler 前拿掉），REST 走 `Idempotency-Key` header。同一把 token 同一把鍵重送時回傳第一次的結果，不再執行。沒帶鍵就不去重。
-   - **稽核**：handler 成功後寫一列 `bot_action`，並把 `ctx.created` 登記進 `bot_record`。既有 store 會自己 commit，所以稽核列是緊接著的第二筆交易。
+   - **稽核**：handler 成功後寫一列 `bot_action`，並把 `ctx.created` 登記進 `bot_record`。既有 store 會自己 commit，所以稽核列是緊接著的第二筆交易；它失敗時帳已經記了，回的錯誤會明講「請先查詢確認，不要直接重送」。
+   - 同一把 token 的寫入在行程內排隊，一次只跑一個，兩個帶同一把鍵的請求才不會都查不到而各執行一次。
 4. 每次成功呼叫更新 `last_used_at`。
-5. 請求大小與並行沿用 `body_limit.BodyLimit`。
+5. token 所屬使用者的 email 不等於 `ALLOWED_EMAIL` 時同樣 401。
+6. 未預期的例外只寫進伺服器 log，對外一律回固定訊息的 `unavailable`。
+7. 請求大小（256 KiB）與並行沿用 `body_limit.BodyLimit`。
 
 錯誤碼與 REST 狀態：`invalid_request` 400、`forbidden`／`not_owned` 403、`not_found` 404、`conflict` 409、`rate_limited` 429、`unavailable` 503。MCP 一律回 `isError: true`，內容是 `{"error": {"code", "message"}}`。
 
 ## 傳輸
 
 - `GET /healthz`：不需驗證，只回 `{"ok": true}`。
-- `POST /mcp`：無狀態的 JSON-RPC（`initialize`、`ping`、`tools/list`、`tools/call`、`notifications/*`），以 `application/json` 回單一回應；`GET /mcp` 回 405。不引入 MCP SDK，對外入口的相依愈少愈好。
-- `GET /v1/tools`、`POST /v1/tools/{name}`：同一批工具的 REST 版，body 就是工具參數。`GET /v1/openapi.json` 由 `TOOLS` 產生。
+- `POST /mcp`：無狀態的 JSON-RPC（`initialize`、`ping`、`tools/list`、`tools/call`、`notifications/*`），以 `application/json` 回單一回應；`GET /mcp` 回 405。沒有 `id` 的訊息是通知，永遠不執行工具；不存在的工具回 `isError`（`not_found`）。不引入 MCP SDK，對外入口的相依愈少愈好。
+- `GET /v1/tools`、`POST /v1/tools/{name}`：同一批工具的 REST 版，body 就是工具參數。`GET /v1/openapi.json` 由 `TOOLS` 產生。三個都要 token，而且只看得到這把 token 用得到的工具。
 - FastAPI 內建的 `/docs`、`/redoc`、`/openapi.json` 關掉。
 
 ## 工具
 
-沒給日期時用台灣的今天（`bot_registry.today()`）。金額驗證一律走共用的 `*_logic.parse`，不在工具裡重寫。
+沒給日期時用台灣的今天（`bot_registry.today()`）。金額驗證一律走共用的 `*_logic.parse`，不在工具裡重寫。參數一律 camelCase；不認得的參數直接報錯（拼錯的欄位被悄悄略過，update 會變成「成功但什麼都沒改」）；update 類工具是部分更新，沒給的欄位維持原值。
 
 ### `bot_tools_ledger.py`
 
@@ -96,11 +99,18 @@
 | `add_cash_account`／`update_cash_account` | portfolio:write | 更新限自己建立的 |
 | `add_liability`／`update_liability`／`delete_liability` | portfolio:write | 更新與刪除限自己建立的 |
 
+比既有 store 更嚴的地方：
+
+- 賣出一律要帶 `lotId` 或 `lotAllocations`，整檔只有一批也不自動挑。
+- `update_stock_holding` 的批次只能新增或修改，不能拿掉，也不能改代碼；要減少持有只能記一筆賣出。
+- 已持有的代碼不能再 `add_stock_holding`，加碼用 `record_trade`。買進時自動新建的持股不算這把 token 所有。
+- 記錄賣出把整檔賣完時，該持股會從清單消失。這是記帳的語意，也是 bot 唯一能讓持股不見的路徑。
+
 刻意不提供：移除持股或現金帳戶、配置目標、`portfolio/apply`、指令佇列、券商成交匯入、股息獎勵、AI 分析。
 
 ## 部署
 
-`cloud/selfhost/compose.yaml` 多一個 `bot` 服務：同一個映像，指令改成 `uvicorn app.bot_app:app`，只綁 `127.0.0.1:${BOT_PORT:-18757}`。公網入口用 Tailscale Funnel 指到這個 port；主服務的 Serve 設定不動。步驟寫在 `docs/selfhost-macos.md`。
+`cloud/selfhost/compose.yaml` 多一個 `bot` 服務：同一個映像，指令改成 `uvicorn app.bot_app:app`，只綁 `127.0.0.1:${BOT_PORT:-18757}`，環境變數只有 `DATABASE_URL`、`ALLOWED_EMAIL`、`DEV`，拿不到 OAuth secret、session 金鑰與 agent token 雜湊。公網入口用 Tailscale Funnel 的 **8443** 指到這個 port —— Funnel 是整個連接埠一起公開的，443 已經是主服務的私人 Serve，不能共用。所以 bot 的網址是 `https://<host>:8443/mcp`。步驟與驗收寫在 `docs/selfhost-macos.md` 第 8 節；Funnel 指令與 Grok 的設定畫面還沒有在那台 Mac 上實際驗證過。
 
 token 在容器裡簽發，明文只印一次：
 
