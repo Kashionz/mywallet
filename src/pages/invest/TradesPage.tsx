@@ -34,6 +34,7 @@ import type { PageProps } from '../types';
 import LedgerNotices from '../../components/wb/LedgerNotices';
 import BrokerDeals, { BrokerDealsSync, useBrokerDeals } from '../../components/BrokerDeals';
 import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
+import { PlusGlyph } from '../../navIcons';
 
 interface Props extends PageProps {
   trades: Ledger<TradesResponse>;
@@ -44,7 +45,7 @@ interface Props extends PageProps {
  * 什麼），旁邊是報酬率、筆數（買幾賣幾）、費用。筆數以前當主數字，一個孤零零的
  * 「9」看不出是什麼。
  *
- * 表格可篩買／賣。淨額（實付／實收）與已實現直接成欄 —— 以前要展開才看得到，
+ * 表格可篩買／賣（篩選在卡片標題列）。淨額（實付／實收）與已實現直接成欄 —— 以前要展開才看得到，
  * 表格右半邊反而空著。展開列放剩下的（交易稅拆分、成本價、連動帳戶、備註），
  * 刪除在列尾的工具鈕 —— 刪除只刪紀錄，不還原持股與現金。
  */
@@ -118,12 +119,23 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
             <MoreMenu items={tradesMenu(open, all.length > 0)} />
             {snap?.capabilities?.brokerActions && <BrokerDealsSync state={broker} />}
             <YearStepper years={years} year={year} onChange={setYear} />
-            <Segmented options={TRADE_FILTERS} value={filter} onChange={setFilter} size="lg" label="篩選買賣" />
+            {canEdit && (
+              <button type="button" className="pill primary" onClick={() => open({ kind: 'record', tab: 'trade' })}>
+                <PlusGlyph strokeWidth={2.1} />
+                <span>新增交易</span>
+              </button>
+            )}
           </>
         }
       />
 
       <section className="wb-card iv-tt">
+        {/* 買賣篩選只管這張表（hero 的數字是整年的），所以放卡片標題列；hero 右上
+            留給同步、年份與「新增交易」—— 全擠在 hero 會壓到 KPI */}
+        <div className="wb-card-head">
+          <h2 className="wb-card-title">交易明細</h2>
+          <Segmented options={TRADE_FILTERS} value={filter} onChange={setFilter} label="篩選買賣" />
+        </div>
         <LedgerNotices className="iv-notice" books={[{ label: LEDGER_LABELS.trades, ledger: trades }]} />
         <BrokerDeals state={broker} />
 
@@ -150,7 +162,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
             {ready && brokerReady && rows.length === 0 && (
               <EmptyRow cols={cols}>
                 {allInYear.length === 0
-                  ? `${year === current ? '今年' : `${year} 年`}還沒有交易紀錄。${canEdit ? '按左側「＋」記一筆。' : ''}`
+                  ? `${year === current ? '今年' : `${year} 年`}還沒有交易紀錄。${canEdit ? '按右上「新增交易」記一筆。' : ''}`
                   : '沒有符合的紀錄。'}
               </EmptyRow>
             )}

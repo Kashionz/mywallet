@@ -159,11 +159,15 @@ test.describe('投資 › 持股', () => {
     await expect(page.locator('.ht-sell')).toContainText('實收淨額');
   });
 
-  test('⋯ 選單：新增持股', async ({ page }) => {
+  test('hero 的「新增持股」鈕開新增視窗；⋯ 選單不重複放', async ({ page }) => {
     await openView(page, 'invest/holdings', DESKTOP);
+    const actions = page.locator('.wb-hero-actions');
+    await expect(actions.getByRole('button', { name: '新增交易' })).toHaveCount(0);
     await page.getByRole('button', { name: '更多動作' }).click();
-    await page.getByRole('menuitem', { name: '新增持股' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '新增持股' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await actions.getByRole('button', { name: '新增持股' }).click();
+    await expect(page.getByRole('dialog', { name: '新增持股' })).toBeVisible();
   });
 });
 

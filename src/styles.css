@@ -2053,11 +2053,14 @@ button.wb-aside-item[aria-pressed='true'] {
   height: 100%;
 }
 
+/* 數字很長（八位數市值、六位數損益）而右上按鈕又多時，按鈕列掉到下一行靠右，
+   不跟 KPI 疊在一起 */
 .wb-hero {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   flex: none;
 }
 
@@ -2132,6 +2135,7 @@ button.wb-aside-item[aria-pressed='true'] {
   align-items: center;
   gap: 8px;
   flex: none;
+  margin-left: auto;
 }
 
 /* 藥丸鈕：次要（白底、髮絲邊）／主要（主色、光暈） */
@@ -9300,7 +9304,7 @@ input.mf-checkbox:focus-visible {
 
 .mf-lot {
   display: grid;
-  grid-template-columns: 64px 64px minmax(0, 1fr) minmax(0, 1.25fr) 28px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr) 28px;
   align-items: center;
   gap: 8px;
 }
@@ -9314,27 +9318,18 @@ input.mf-checkbox:focus-visible {
   color: var(--ink-3);
 }
 
-.mf-lot.mf-lot-cols span:nth-child(-n + 3) {
+.mf-lot.mf-lot-cols span:nth-child(-n + 2) {
   padding-right: 10px;
   text-align: right;
 }
 
-.mf-lot.mf-lot-cols span:nth-child(4) {
+.mf-lot.mf-lot-cols span:nth-child(3) {
   padding-left: 10px;
 }
 
 .mf-lot .fm-input {
   padding: 6px 9px;
   font-size: 12.5px;
-}
-
-/* 美股／加密貨幣：一個數量欄跨「張數＋零股」兩格；第一格只是佔 nth-child 的位子 */
-.mf-lot.one-qty > .mf-lot-skip {
-  display: none;
-}
-
-.mf-lot.one-qty > .mf-lot-qty {
-  grid-column: span 2;
 }
 
 .mf-lot .btn.icon.mf-lot-remove {
@@ -9607,7 +9602,7 @@ input.mf-checkbox:focus-visible {
   }
 
   .modal--sheet .mf-lot {
-    grid-template-columns: 52px 52px minmax(0, 1fr) minmax(0, 1.1fr) 28px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) 28px;
     gap: 6px;
   }
 
@@ -10124,27 +10119,27 @@ input.mf-checkbox:focus-visible {
 /* ---------- 持股：手機的批次列折成兩行 ---------- */
 
 /*
- * 張數／零股／成本價／券商／× 五格並排在 354px 內每格只剩 50–100px，
- * 「1,062.5」會被截掉。改成兩行：數字一行、券商一行、× 靠右跨兩行。
+ * 股數／成本價／券商／× 四格並排在 354px 內太擠，「1,062.5」會被截掉。
+ * 改成兩行：數字一行、券商一行、× 靠右跨兩行。
  */
 @media (max-width: 720px) {
   .modal--sheet .mf-lot {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 40px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
     gap: 7px 6px;
   }
 
-  .modal--sheet .mf-lot > *:nth-child(4) {
-    grid-column: 1 / 4;
+  .modal--sheet .mf-lot > *:nth-child(3) {
+    grid-column: 1 / 3;
   }
 
-  .modal--sheet .mf-lot > *:nth-child(5) {
-    grid-column: 4;
+  .modal--sheet .mf-lot > *:nth-child(4) {
+    grid-column: 3;
     grid-row: 1 / 3;
     align-self: center;
   }
 
   /* 欄名列沒有第二行，「券商」那格的標題改由輸入框的 placeholder 說 */
-  .modal--sheet .mf-lot.mf-lot-cols > span:nth-child(4) {
+  .modal--sheet .mf-lot.mf-lot-cols > span:nth-child(3) {
     display: none;
   }
 
@@ -10845,4 +10840,393 @@ input.mf-checkbox:focus-visible {
   .broker-deals-progress, .broker-deals-message { margin: 10px 14px; }
   .broker-deals-message-main { align-items: flex-start; }
   .broker-deals-message button { min-height: 36px; }
+}
+
+/* ---------- 投資 › 目標配置（桌機）：可以直接調目標的類別列 ---------- */
+
+.tgb.tg-card {
+  gap: 0;
+  overflow-y: auto;
+}
+
+/* 圖例：色條＝現在、刻度線＝目標、淺色帶＝容許範圍 */
+.tgb-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.tgb-legend .k {
+  display: inline-block;
+  margin-left: 9px;
+}
+
+.tgb-legend .k.fill {
+  width: 14px;
+  height: 7px;
+  margin-left: 0;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.tgb-legend .k.tick {
+  width: 2px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.tgb-legend .k.band {
+  width: 14px;
+  height: 11px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+.tgb-row {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 15px 0 16px;
+  border-bottom: 1px solid var(--sep-soft);
+}
+
+.tgb-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+}
+
+.tgb-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.tgb-name i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.tgb-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.tgb-target .k {
+  margin-right: 3px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.tgb-target .u {
+  margin-left: -1px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.tgb-step {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.tgb-step:hover:not(:disabled) {
+  background: #fff;
+  color: var(--ink);
+}
+
+.tgb-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tgb-step:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.tgb-input {
+  width: 54px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--total-line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.tgb-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  outline: none;
+}
+
+/* 不能直接改的目標（現金、唯讀）：跟輸入框同一個位置、同樣的字 */
+.tgb-fixed {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.tgb-fixed .auto {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--fill-3);
+  color: var(--ink-3);
+  font-family: var(--font);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.tgb-bar {
+  position: relative;
+  height: 13px;
+  border-radius: 4px;
+  background: var(--fill-3);
+}
+
+.tgb-bar .fill {
+  position: relative;
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.2s ease;
+}
+
+/* 容許範圍：比條上下各凸出 3px 的淺色帶，蓋在色條上面也看得到 */
+.tgb-bar .band {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  z-index: 1;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  transition: left 0.2s ease, width 0.2s ease;
+}
+
+.tgb-bar .tick {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--ink);
+  transition: left 0.2s ease;
+}
+
+.tgb-bot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.tgb-bot .v {
+  color: var(--ink-3);
+}
+
+.tgb-bot .g {
+  font-weight: 650;
+  color: var(--ink-3);
+}
+
+.tgb-bot .g.warn {
+  color: var(--warn);
+}
+
+.tgb-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0 4px;
+}
+
+.tgb-add .k {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.tgb .tg-hint {
+  margin-top: auto;
+}
+
+.tgb .tg-head {
+  padding-bottom: 3px;
+}
+
+/* 尚未儲存：改了哪幾類 ＋ 取消／儲存，黏在卡片底 */
+.tgb-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--r-tile);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.tgb-row:last-of-type + .tgb-save,
+.tgb-row:last-of-type + .tg-hint,
+.tgb-add + .tgb-save,
+.tgb-add + .tg-hint {
+  margin-top: auto;
+}
+
+.tgb-save .msg {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 9px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.tgb-save .err {
+  flex-basis: 100%;
+  color: var(--danger);
+}
+
+.tgb-rb-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 手機：目標的 −／＋ 自己一行（40px 的觸控目標），下面兩句各佔一行 */
+.tgb.sm {
+  overflow-y: visible;
+}
+
+.tgb.sm .tg-head {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.tgb.sm .tgb-legend {
+  font-size: 10.5px;
+}
+
+.tgb.sm .tgb-row {
+  padding: 13px 0 14px;
+}
+
+.tgb.sm .tgb-row:last-child {
+  padding-bottom: 2px;
+  border-bottom: 0;
+}
+
+.tgb.sm .tgb-top {
+  flex-wrap: wrap;
+  row-gap: 9px;
+}
+
+.tgb.sm .tgb-top .wb-badge {
+  margin-left: auto;
+}
+
+.tgb.sm .tgb-target {
+  flex: 0 0 100%;
+  justify-content: flex-end;
+  margin-left: 0;
+}
+
+.tgb.sm .tgb-target .k {
+  margin-right: auto;
+  font-size: 12px;
+}
+
+.tgb.sm .tgb-step {
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+}
+
+.tgb.sm .tgb-input {
+  width: 68px;
+  height: 40px;
+  font-size: 16px;
+}
+
+.tgb.sm .tgb-fixed {
+  font-size: 15px;
+}
+
+.tgb.sm .tgb-bot {
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tgb.sm .tgb-add {
+  flex-wrap: wrap;
+  padding: 12px 0 2px;
+}
+
+.tgb.sm .tgb-add .pill.sm {
+  min-height: 40px;
+  padding-inline: 14px;
+}
+
+.tgb.sm .tgb-save {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 12px;
+  padding: 11px 12px;
+}
+
+.tgb.sm .tgb-save .msg {
+  flex: 0 0 100%;
+}
+
+.tgb.sm .tgb-save .pill {
+  min-height: 40px;
+  padding-inline: 18px;
+}
+
+/* 「試算」：字很短，觸控範圍補到 40×40（負外距讓標題列不跟著變高） */
+.iv-mrb .m-card-title .fm-link {
+  min-width: 40px;
+  min-height: 40px;
+  margin: -12px -9px -12px 0;
+}
+
+.m-card.iv-mg.tgb {
+  gap: 0;
+}
+
+/* 手機的儲存列黏在內容區下緣：改第一列時卡片底還在畫面外，不黏住就看不到
+   「尚未儲存」。內容區（.m-content）的 padding-bottom 已經讓開 tab bar 與 FAB，
+   sticky 是對 padding 內緣算的，所以這裡只要一點間距。底色不透明，下面的列才
+   不會透上來 */
+.tgb.sm .tgb-save {
+  position: sticky;
+  bottom: 8px;
+  z-index: 3;
+  background: color-mix(in srgb, var(--accent) 12%, #fff);
+  box-shadow: 0 6px 20px rgba(35, 45, 90, 0.16);
 }

@@ -1,12 +1,13 @@
-import { RebalanceList, TargetBar } from '../../components/wb/TargetsSplit';
-import { cashDestination, currentLabels, goalText } from '../../selectors/rebalance';
+import { saveTargets } from '../invest/actions';
+import TargetsBoard from '../invest/parts/TargetsBoard';
 import type { PageProps } from '../types';
 
 /**
- * 手機 投資 › 目標：上卡兩條目標條（只有偏離那一行），下卡再平衡建議
- * （每檔股數 ＋ 合計）。調整目標、再平衡試算在 hero 的 ⋯。
+ * 手機 投資 › 目標：跟桌機同一份 `TargetsBoard`（上卡每一類的現在 vs 目標，目標
+ * 直接用 −／＋ 調；下卡逐檔的再平衡建議）。常用比例與關閉建議在 hero ⋯ 的
+ * 「調整目標」視窗。
  */
-export default function MobileTargets({ snap, canEdit, open }: PageProps) {
+export default function MobileTargets({ snap, canEdit, open, apply, handleConflict }: PageProps) {
   if (!snap) return null;
   const r = snap.rebalance;
 
@@ -30,27 +31,11 @@ export default function MobileTargets({ snap, canEdit, open }: PageProps) {
   }
 
   return (
-    <div className="m-stack">
-      <section className="m-card iv-mg" aria-label="目標配置">
-        <div className="iv-mg-title">
-          目標配置 <span className="num">{goalText(r)}</span>
-        </div>
-        {r.rows.map((row) => (
-          <TargetBar
-            key={row.key}
-            row={row}
-            current={currentLabels(r.rows)[row.key]}
-            cashTo={cashDestination(r.rows)}
-            size="sm"
-          />
-        ))}
-      </section>
-      <section className="m-card iv-m iv-mrb" aria-label="再平衡建議">
-        <div className="m-card-title">
-          <span>再平衡建議</span>
-        </div>
-        <RebalanceList rebalance={r} size="sm" />
-      </section>
-    </div>
+    <TargetsBoard
+      mobile
+      rebalance={r}
+      onSave={canEdit ? saveTargets({ snap, apply, handleConflict }) : undefined}
+      onSimulate={() => open({ kind: 'rebalanceSim' })}
+    />
   );
 }

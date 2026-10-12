@@ -147,3 +147,39 @@ export function cashDestination(rows: readonly RebalanceRow[]): string {
  */
 export const driftWarn = (r: Pick<Rebalance, 'balanced' | 'rows'>): boolean =>
   !(r.balanced ?? r.rows.every((row) => row.action === 'hold'));
+
+/**
+ * 目標還沒存時的預覽：照新的目標比例重算每一列的目標金額、偏離與動作。算法跟後端
+ * `portfolio.compute` 的 rebalance 同一條（總資產＝各列現值的和；|偏離| < band 算
+ * 達標），所以存檔後回來的數字跟預覽一樣。`keys` 裡後端還沒給列的類別（剛加進來的
+ * 美股、加密貨幣）現值當 0。
+ *
+ * 只算類別層級 —— 每一檔該買賣幾股是後端分攤的，這裡不做。
+ */
+export function previewRows(
+  r: Pick<Rebalance, 'rows' | 'band'>,
+  targets: Readonly<Record<TargetKey, number>>,
+  keys: readonly TargetKey[],
+): RebalanceRow[] {
+  const total = r.rows.reduce((a, row) => a + row.current, 0);
+  return keys.map((key) => {
+    const base = r.rows.find((row) => row.key === key);
+    const current = base?.current ?? 0;
+    const targetPct = targets[key] ?? 0;
+    const targetValue = (total * targetPct) / 100;
+    const drift = current - targetValue;
+    const driftPct = total > 0 ? (drift / total) * 100 : 0;
+    return {
+      key,
+      label: base?.label ?? TARGET_LABELS[key],
+      current,
+      currentPct: total > 0 ? (current / total) * 100 : 0,
+      targetPct,
+      targetValue,
+      drift,
+      driftPct,
+      action: Math.abs(driftPct) < r.band ? 'hold' : drift > 0 ? 'reduce' : 'add',
+      amount: Math.abs(drift),
+    };
+  });
+}

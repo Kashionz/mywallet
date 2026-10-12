@@ -132,8 +132,8 @@ export default function HoldingsTable({
       <div className="ht-body" role="rowgroup">
         {views.length === 0 && (
           <EmptyRow cols={columns.length}>
-            {/* 唯讀時沒有「新增交易」鈕，就不要叫人去按它 */}
-            {invest && canEdit ? '還沒有持股。按右上「新增交易」記一筆買進。' : '還沒有持股。'}
+            {/* 唯讀時沒有「新增持股」鈕，就不要叫人去按它 */}
+            {invest && canEdit ? '還沒有持股。按右上「新增持股」加入第一檔。' : '還沒有持股。'}
           </EmptyRow>
         )}
         {views.map((v) => {

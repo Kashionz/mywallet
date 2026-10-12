@@ -271,8 +271,13 @@ for (const size of ['desktop', 'mobile'] as const) {
       await dlg.getByLabel('第 2 批 成本價').fill('1160');
       await dlg.getByLabel('第 2 批 成本價').blur();
       await expect(dlg.getByLabel('第 2 批 成本價')).toHaveValue('1,160');
-      await dlg.getByRole('button', { name: '＋ 加一筆' }).click();
+      await dlg.getByRole('button', { name: '＋ 加一批' }).click();
       const n = row.lots.length + 1;
+      // 新的一批是空的；股數只有一格，離開時補千分位
+      await expect(dlg.getByLabel(`第 ${n} 批 股數`)).toHaveValue('');
+      await dlg.getByLabel(`第 ${n} 批 股數`).fill('1000');
+      await dlg.getByLabel(`第 ${n} 批 股數`).blur();
+      await expect(dlg.getByLabel(`第 ${n} 批 股數`)).toHaveValue('1,000');
       await dlg.getByLabel(`第 ${n} 批 成本價`).fill('1,200');
       await dlg.getByLabel(`第 ${n} 批 券商`).fill('元大');
       await shoot(page, `${size}-stock`);

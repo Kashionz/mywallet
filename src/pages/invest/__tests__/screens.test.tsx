@@ -32,6 +32,7 @@ const apiMock = vi.hoisted(() => ({
   brokerDeals: vi.fn().mockResolvedValue({ deals: [] }),
   deleteDividend: vi.fn().mockResolvedValue({ ok: true }),
   discardDividendReward: vi.fn().mockResolvedValue({ ok: true }),
+  setTargets: vi.fn(),
 }));
 vi.mock('../../../api', () => ({ api: apiMock }));
 
@@ -186,9 +187,20 @@ describe('桌機 交易紀錄', () => {
     expect(document.querySelector('.iv-tt-row .p')).toHaveTextContent('188.05');
   });
 
-  it('唯讀：沒有刪除工具', () => {
+  it('唯讀：沒有刪除工具，也沒有「新增交易」', () => {
     render(<TradesPage {...base({ canEdit: false })} trades={tradesLedger()} />);
     expect(document.querySelector('.row-tools')).toBeNull();
+    expect(screen.queryByRole('button', { name: '新增交易' })).toBeNull();
+  });
+
+  it('hero 的「新增交易」開記一筆的交易分頁；買賣篩選在卡片標題列，不在 hero', () => {
+    const props = base();
+    render(<TradesPage {...props} trades={tradesLedger()} />);
+    const actions = document.querySelector<HTMLElement>('.wb-hero-actions')!;
+    fireEvent.click(within(actions).getByRole('button', { name: '新增交易' }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'record', tab: 'trade' });
+    expect(within(actions).queryByRole('group', { name: '篩選買賣' })).toBeNull();
+    expect(document.querySelector('.wb-card-head [aria-label="篩選買賣"]')).not.toBeNull();
   });
 
   it('讀取失敗：數字是「—」不是 0，也不說「還沒有交易紀錄」', () => {
@@ -224,6 +236,92 @@ describe('桌機 目標配置', () => {
     expect(screen.queryByText('需調整')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '調整目標' }));
     expect(props.open).toHaveBeenCalledWith({ kind: 'targets' });
+  });
+
+  it('hero 講結論：哪一類超配、要搬多少錢；達標時說已達標', () => {
+    const { unmount } = render(<TargetsPage {...base()} />);
+    expect(screen.getByText('投資 › 目標配置 · 台股超配')).toBeInTheDocument();
+    const move = screen.getByText('建議賣出台股').closest('.wb-kpi')!;
+    expect(move).toHaveTextContent('NT$68,680');
+    unmount();
+
+    const ok = rebalance({ balanced: true, rows: rebalance().rows.map((x) => ({ ...x, action: 'hold' as const })) });
+    render(<TargetsPage {...base({ snap: snap(ok) })} />);
+    expect(screen.getByText('投資 › 目標配置 · 最大偏離')).toBeInTheDocument();
+    expect(screen.getByText('已達標', { selector: '.wb-kpi .v' })).toBeInTheDocument();
+  });
+
+  it('每一類一列：現在的比重、差多少錢；現金的目標是自動的、不能直接改', () => {
+    render(<TargetsPage {...base()} />);
+    const stock = within(screen.getByRole('group', { name: '台股' }));
+    expect(stock.getByText('超配 +3.6pp')).toBeInTheDocument();
+    expect(stock.getByText('現在 73.6% · NT$1,395,600')).toBeInTheDocument();
+    expect(stock.getByText('比目標多 NT$68,680 · 建議賣出')).toBeInTheDocument();
+    expect(stock.getByLabelText('台股目標（%）')).toHaveValue('70');
+
+    const cash = within(screen.getByRole('group', { name: '現金' }));
+    expect(cash.getByText('比目標少 NT$68,680')).toBeInTheDocument();
+    expect(cash.getByText('自動')).toBeInTheDocument();
+    expect(cash.queryByRole('textbox')).toBeNull();
+  });
+
+  it('在列上調目標：現金跟著變、馬上預覽；逐檔建議先收起來；取消還原', () => {
+    render(<TargetsPage {...base()} />);
+    const stock = within(screen.getByRole('group', { name: '台股' }));
+    const cash = within(screen.getByRole('group', { name: '現金' }));
+    const list = within(screen.getByRole('region', { name: '再平衡建議' }));
+    expect(list.getByText('2330')).toBeInTheDocument();
+
+    for (let i = 0; i < 4; i++) fireEvent.click(stock.getByRole('button', { name: '台股目標加 1%' }));
+    expect(stock.getByLabelText('台股目標（%）')).toHaveValue('74');
+    expect(cash.getByText('26%')).toBeInTheDocument();
+    // 74 / 26 離現在的 73.6 / 26.4 不到 2pp：兩類都達標
+    expect(stock.getByText('已達標')).toBeInTheDocument();
+    expect(cash.getByText('已達標')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('尚未儲存台股 70 → 74%、現金 30 → 26%');
+    expect(list.queryByText('2330')).toBeNull();
+    expect(list.getByText(/目標還沒儲存/)).toBeInTheDocument();
+
+    // 打超過 100：夾在「100 − 其他類」
+    fireEvent.change(stock.getByLabelText('台股目標（%）'), { target: { value: '140' } });
+    expect(stock.getByLabelText('台股目標（%）')).toHaveValue('100');
+    expect(stock.getByRole('button', { name: '台股目標加 1%' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(stock.getByLabelText('台股目標（%）')).toHaveValue('70');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(list.getByText('2330')).toBeInTheDocument();
+  });
+
+  it('加入類別、儲存：四個鍵加起來 100，帶版本號；存好收掉草稿', async () => {
+    const props = base();
+    const next = snap();
+    apiMock.setTargets.mockResolvedValueOnce(next);
+    render(<TargetsPage {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: '＋ 美股' }));
+    fireEvent.change(screen.getByLabelText('美股目標（%）'), { target: { value: '10' } });
+    expect(within(screen.getByRole('group', { name: '美股' })).getByText(/比目標少 NT\$189,560 · 建議買進/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '儲存目標' }));
+    expect(apiMock.setTargets).toHaveBeenCalledWith({ stock: 70, usStock: 10, crypto: 0, cash: 20 }, 3);
+    await vi.waitFor(() => expect(props.apply).toHaveBeenCalledWith(next));
+    await vi.waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  });
+
+  it('儲存失敗：錯誤留在儲存列，草稿不丟', async () => {
+    apiMock.setTargets.mockRejectedValueOnce(new Error('寫不進去'));
+    render(<TargetsPage {...base()} />);
+    fireEvent.click(screen.getByRole('button', { name: '台股目標減 1%' }));
+    fireEvent.click(screen.getByRole('button', { name: '儲存目標' }));
+    await vi.waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('寫不進去'));
+    expect(screen.getByLabelText('台股目標（%）')).toHaveValue('69');
+  });
+
+  it('唯讀：看得到目標，沒有 −／＋、輸入框與加入類別', () => {
+    render(<TargetsPage {...base({ canEdit: false })} />);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /目標加 1%/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: '＋ 美股' })).toBeNull();
+    expect(within(screen.getByRole('group', { name: '台股' })).getByText('70%')).toBeInTheDocument();
   });
 
   it('沒設目標：空狀態給設定目標，hero 不放調整鈕', () => {
@@ -294,16 +392,28 @@ describe('手機', () => {
     expect(screen.getByText(/顯示 1 \/ 2 筆/)).toBeInTheDocument();
   });
 
-  it('目標：70 / 30、兩條目標條；沒設目標給設定入口', () => {
-    const { unmount } = render(<MobileTargets {...base()} />);
+  it('目標：70 / 30、每一類一列可直接調；儲存送四個鍵；沒設目標給設定入口', async () => {
+    const props = base();
+    apiMock.setTargets.mockResolvedValueOnce(props.snap);
+    const { unmount } = render(<MobileTargets {...props} />);
     expect(screen.getByText('70 / 30')).toBeInTheDocument();
-    expect(document.querySelectorAll('.tg-row.sm')).toHaveLength(2);
+    expect(document.querySelectorAll('.tgb.sm .tgb-row')).toHaveLength(2);
     expect(screen.getByText('合計賣出')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '試算' }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'rebalanceSim' });
+
+    fireEvent.click(screen.getByRole('button', { name: '台股目標減 1%' }));
+    // 標題的比例跟著草稿走；逐檔建議先收起來
+    expect(screen.getByText('69 / 31')).toBeInTheDocument();
+    expect(screen.queryByText('合計賣出')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '儲存目標' }));
+    expect(apiMock.setTargets).toHaveBeenCalledWith({ stock: 69, usStock: 0, crypto: 0, cash: 31 }, 3);
+    await vi.waitFor(() => expect(screen.queryByRole('status')).toBeNull());
     unmount();
-    const props = base({ snap: snap({ enabled: false, rows: [] }) });
-    render(<MobileTargets {...props} />);
+    const off = base({ snap: snap({ enabled: false, rows: [] }) });
+    render(<MobileTargets {...off} />);
     fireEvent.click(screen.getByRole('button', { name: '設定目標' }));
-    expect(props.open).toHaveBeenCalledWith({ kind: 'targets' });
+    expect(off.open).toHaveBeenCalledWith({ kind: 'targets' });
   });
 
   it('股息：每股 × 股數、今年合計、點列開明細', () => {

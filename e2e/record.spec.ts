@@ -137,7 +137,7 @@ test.describe('桌機', () => {
   });
 
   test('遮罩點擊關閉；卡片內點擊不關；焦點回到「新增交易」', async ({ page }) => {
-    await start(page, 'invest/holdings', DESKTOP);
+    await start(page, 'invest/trades', DESKTOP);
     const opener = page.getByRole('button', { name: '新增交易' });
     await opener.click();
     const dlg = recordDialog(page);
@@ -462,7 +462,7 @@ test.describe('手機', () => {
 
 /**
  * 舊版 TradeModal／ExpenseModal 的每一項功能都還在（位置換了，功能沒少）：
- * 單批賣出、證交稅手填、實收撥入現金帳戶、備註、新代碼的名稱與市場、常用張數、
+ * 單批賣出、證交稅手填、實收撥入現金帳戶、備註、新代碼的名稱、常用張數、
  * 手動券商；消費的清單外分類、自由輸入對象、外幣、編輯。一律斷言送出去的內容。
  */
 test.describe('舊功能都還在（桌機）', () => {
@@ -520,16 +520,16 @@ test.describe('舊功能都還在（桌機）', () => {
     await expect(page.getByText(/有批次已全部賣出並移除。已將實收 NT\$235,000 撥入選定的現金帳戶/).first()).toBeVisible();
   });
 
-  test('買進新代碼：名稱／市場、常用張數、手動券商都送出去', async ({ page }) => {
+  test('買進新代碼：名稱、常用張數、手動券商都送出去；不問市場', async ({ page }) => {
     await start(page, 'overview/all', DESKTOP);
     await railRecord(page).click();
     const dlg = recordDialog(page);
-    // 名稱／市場只在新代碼時出現
-    await expect(dlg.getByLabel('市場')).toHaveCount(0);
+    // 名稱只在新代碼時出現
+    await expect(dlg.getByLabel('名稱（新代碼才需要）')).toHaveCount(0);
     await dlg.getByRole('combobox', { name: '股票' }).fill('6488');
     await expect(dlg.getByText('新代碼', { exact: true })).toBeVisible();
     await dlg.getByLabel('名稱（新代碼才需要）').fill('環球晶');
-    await dlg.getByLabel('市場').selectOption('OTC');
+    await expect(dlg.getByLabel('市場')).toHaveCount(0);
 
     await dlg.getByRole('button', { name: /更多/ }).click();
     await dlg.getByRole('button', { name: '1 張', exact: true }).click();
@@ -551,7 +551,7 @@ test.describe('舊功能都還在（桌機）', () => {
       side: 'buy',
       symbol: '6488',
       name: '環球晶',
-      market: 'OTC',
+      market: 'TSE',
       shares: 2000,
       price: 480,
       broker: '元大',

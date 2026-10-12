@@ -652,17 +652,17 @@ describe('HoldingsTable variant', () => {
     expect(container.firstElementChild).toHaveClass('ov-ht8');
   });
 
-  it('沒有持股時不叫人按「新增交易」（總覽沒有那顆鈕）', () => {
+  it('沒有持股時不叫人按「新增持股」（總覽沒有那顆鈕）', () => {
     render(<HoldingsTable {...base} views={[]} variant="overview" />);
     expect(screen.getByText('還沒有持股。')).toBeInTheDocument();
   });
 
-  it('投資頁沒有持股：能寫入才叫人按「新增交易」；唯讀不提那顆看不到的鈕', () => {
+  it('投資頁沒有持股：能寫入才叫人按「新增持股」；唯讀不提那顆看不到的鈕', () => {
     const { rerender } = render(<HoldingsTable {...base} views={[]} />);
     expect(screen.getByText('還沒有持股。')).toBeInTheDocument();
-    expect(screen.queryByText(/新增交易/)).toBeNull();
+    expect(screen.queryByText(/新增持股/)).toBeNull();
     rerender(<HoldingsTable {...base} views={[]} canEdit />);
-    expect(screen.getByText('還沒有持股。按右上「新增交易」記一筆買進。')).toBeInTheDocument();
+    expect(screen.getByText('還沒有持股。按右上「新增持股」加入第一檔。')).toBeInTheDocument();
   });
 
   it('沒有任何一檔有報價：TOTAL 的未實現損益是「—」，不是後端加總出來的 0', () => {

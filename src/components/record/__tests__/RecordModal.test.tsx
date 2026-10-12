@@ -290,13 +290,13 @@ describe('記一筆 › 交易', () => {
     expect(screen.queryByLabelText('券商名稱')).toBeNull();
   });
 
-  it('打一個持股裡沒有的代號：標「新代碼」並問名稱與市場', async () => {
+  it('打一個持股裡沒有的代號：標「新代碼」並問名稱；不問市場', async () => {
     const user = userEvent.setup();
     renderModal();
     await user.type(screen.getByRole('combobox', { name: '股票' }), '2317');
     expect(dialog()).toHaveTextContent('新代碼');
     expect(within(dialog()).getByLabelText(/名稱/)).toBeInTheDocument();
-    expect(within(dialog()).getByLabelText('市場')).toHaveValue('TSE');
+    expect(within(dialog()).queryByLabelText('市場')).toBeNull();
   });
 
   it('combobox：方向鍵＋Enter 選、Esc 只收清單不關視窗', async () => {

@@ -115,7 +115,7 @@ function hintParts(r: Rebalance): HintPart[] {
 }
 
 /** 一句話的建議（左卡底部的提示塊）：偏離與金額加粗（設計稿的寫法） */
-function TargetHint({ rebalance }: { rebalance: Rebalance }) {
+export function TargetHint({ rebalance }: { rebalance: Rebalance }) {
   return (
     <div className="tg-hint">
       {hintParts(rebalance).map((p, i) =>

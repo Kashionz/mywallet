@@ -208,10 +208,13 @@ test.describe('桌機', () => {
   test('目標配置：四條目標條、多類的建議句子、依類別分段的逐檔建議', async ({ page }) => {
     await openView(page, 'invest/targets', DESKTOP);
     // 主數字是偏離最大的加密貨幣，eyebrow 講出來
-    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 目標配置 · 加密貨幣偏離');
-    await expect(page.locator('.wb-kpi')).toContainText('50 / 20 / 5 / 25');
-    await expect(page.locator('.wb-kpi')).toContainText('台股 / 美股 / 加密貨幣 / 現金 目標');
-    const bars = page.locator('.tg-row .n');
+    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 目標配置 · 加密貨幣超配');
+    await expect(page.locator('.wb-kpi').first()).toContainText('建議賣出加密貨幣');
+    await expect(page.locator('.wb-kpi').nth(1)).toContainText('50 / 20 / 5 / 25');
+    await expect(page.locator('.wb-kpi').nth(1)).toContainText('台股 / 美股 / 加密貨幣 / 現金 目標');
+    // 四類都有了：沒有「加入類別」
+    await expect(page.locator('.tgb-add')).toHaveCount(0);
+    const bars = page.locator('.tgb-name');
     await expect(bars).toHaveText(['台股', '美股', '加密貨幣', '現金']);
     await expect(page.locator('.tg-hint')).toContainText('照右邊的建議調整即可回到 50 / 20 / 5 / 25');
 
@@ -252,11 +255,9 @@ test.describe('桌機', () => {
         await fulfillJson(route, globalSnapshot());
       },
     });
-    await page.getByRole('button', { name: '更多動作' }).click();
-    await page.getByRole('menuitem', { name: '新增持股' }).click();
+    await page.locator('.wb-hero-actions').getByRole('button', { name: '新增持股' }).click();
     const dlg = page.getByRole('dialog', { name: '新增持股' });
-    await dlg.getByLabel('市場').selectOption('US');
-    await expect(dlg.getByLabel('第 1 批 張數')).toHaveCount(0);
+    await dlg.getByRole('radiogroup', { name: '市場' }).getByRole('radio', { name: '美股' }).click();
     await dlg.getByLabel('股票代碼').fill('nvda');
     await dlg.getByLabel('第 1 批 股數').fill('2.5');
     await dlg.getByLabel('第 1 批 成本價').fill('120');
@@ -401,7 +402,7 @@ test.describe('手機', () => {
 
   test('投資 › 目標：四條目標條', async ({ page }) => {
     await openView(page, 'invest/targets', MOBILE);
-    await expect(page.locator('.iv-mg .tg-row .n')).toHaveText(['台股', '美股', '加密貨幣', '現金']);
+    await expect(page.locator('.iv-mg .tgb-name')).toHaveText(['台股', '美股', '加密貨幣', '現金']);
     await expect(page.locator('.iv-mg-title')).toContainText('50 / 20 / 5 / 25');
     await shoot(page, 'global-targets-mobile');
   });

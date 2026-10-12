@@ -156,11 +156,12 @@ describe('StockModal（批次編輯器）', () => {
     // 只剩一批時不能移除；兩批以上可以
     expect(screen.getByRole('button', { name: '移除第 1 批' })).toBeEnabled();
 
-    await u.click(screen.getByRole('button', { name: '＋ 加一筆' }));
+    // 市場只分台股／美股／加密貨幣；已領過股利的持股「更多」預設展開
+    expect(within(screen.getByRole('radiogroup', { name: '市場' })).getByRole('radio', { name: '台股' })).toBeChecked();
+
+    await u.click(screen.getByRole('button', { name: '＋ 加一批' }));
     const n = row.lots.length + 1;
-    await u.clear(screen.getByLabelText(`第 ${n} 批 張數`));
-    await u.type(screen.getByLabelText(`第 ${n} 批 張數`), '2');
-    await u.type(screen.getByLabelText(`第 ${n} 批 零股`), '{Backspace}50');
+    await u.type(screen.getByLabelText(`第 ${n} 批 股數`), '2050');
     await u.type(screen.getByLabelText(`第 ${n} 批 成本價`), '1,000');
     await u.type(screen.getByLabelText(`第 ${n} 批 券商`), ' 元大 ');
     await u.click(screen.getByRole('button', { name: '儲存' }));
@@ -187,15 +188,47 @@ describe('StockModal（批次編輯器）', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('請填寫股票代碼');
     expect(onSave).not.toHaveBeenCalled();
 
+    // 新的一批是空的：只打代碼不會存出一筆成本 0 的 1,000 股
     await u.type(screen.getByLabelText('股票代碼'), '2317');
+    await u.click(screen.getByRole('button', { name: '儲存' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('請填寫持有股數');
+    expect(onSave).not.toHaveBeenCalled();
+
+    await u.type(screen.getByLabelText('第 1 批 股數'), '1500');
+    await u.type(screen.getByLabelText('第 1 批 成本價'), '200');
+    expect(screen.getByText('平均成本').closest('.fm-summary')).toHaveTextContent('1.500 張');
     await u.click(screen.getByRole('button', { name: '儲存' }));
     expect(onSave).toHaveBeenCalledWith({
       symbol: '2317',
       name: '2317',
       market: 'TSE',
       dividends: 0,
-      lots: [{ shares: 1000, cost: 0, broker: '' }],
+      lots: [{ shares: 1500, cost: 200, broker: '' }],
     });
+  });
+
+  it('市場三選一：美股／加密貨幣送 US／CRYPTO、代碼轉大寫；編輯上櫃股保留原板別', async () => {
+    const u = user();
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = render(<StockModal row={null} onClose={vi.fn()} onSave={onSave} />);
+    const markets = within(screen.getByRole('radiogroup', { name: '市場' }));
+    expect(markets.getAllByRole('radio').map((r) => r.textContent)).toEqual(['台股', '美股', '加密貨幣']);
+    // 累積已領股利收在「更多」裡
+    expect(screen.getByLabelText('累積已領股利（元）')).not.toBeVisible();
+
+    await u.click(markets.getByRole('radio', { name: '加密貨幣' }));
+    await u.type(screen.getByLabelText('幣種'), 'btc');
+    await u.type(screen.getByLabelText('第 1 批 數量'), '0.25');
+    await u.click(screen.getByRole('button', { name: '儲存' }));
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ symbol: 'BTC', market: 'CRYPTO', lots: [{ shares: 0.25, cost: 0, broker: '' }] }),
+    );
+    unmount();
+
+    const otc = { ...snap.stocks[0]!, market: 'OTC' };
+    render(<StockModal row={otc} onClose={vi.fn()} onSave={onSave} />);
+    await u.click(screen.getByRole('button', { name: '儲存' }));
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ market: 'OTC' }));
   });
 });
 

@@ -416,9 +416,9 @@ test.describe('投資', () => {
     }
     await start(page, 'invest/targets', DESKTOP, { data });
     await expect(page.locator('.wb-big')).toHaveText('+3.7pp');
-    await expect(page.locator('.tg-row .g').first()).toContainText('超配 +3.7pp');
+    await expect(page.getByRole('group', { name: '台股' }).locator('.wb-badge')).toHaveText('超配 +3.7pp');
     await expect(page.locator('.tg-hint b').first()).toHaveText('3.7pp');
-    const pcts = await page.locator('.tg-row .p').evaluateAll((els) => els.map((e) => e.firstChild!.textContent!.trim()));
+    const pcts = await page.locator('.tgb-bot .v').evaluateAll((els) => els.map((e) => /現在 ([\d.]+%)/.exec(e.textContent!)![1]!));
     expect(pcts.map((p) => Number(p.replace('%', ''))).reduce((a, b) => a + b, 0)).toBeCloseTo(100, 6);
 
     await page.getByRole('button', { name: '總覽' }).click();
@@ -520,7 +520,7 @@ test.describe('對話框與鈕', () => {
   });
 
   test('鍵盤：Esc 關掉對話框後焦點回到打開它的鈕', async ({ page }) => {
-    await start(page, 'invest/holdings', DESKTOP);
+    await start(page, 'invest/trades', DESKTOP);
     const add = page.getByRole('button', { name: '新增交易' });
     await add.focus();
     await page.keyboard.press('Enter');
@@ -529,7 +529,6 @@ test.describe('對話框與鈕', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(add).toBeFocused();
 
-    await page.getByRole('button', { name: '交易紀錄' }).first().click();
     const del = page.locator('.iv-tt-row').first().getByRole('button', { name: /刪除 .* 這筆紀錄/ });
     await del.focus();
     await page.keyboard.press('Enter');
@@ -540,11 +539,11 @@ test.describe('對話框與鈕', () => {
   });
 
   test('鍵盤：⋯ 選單裡開的對話框，關掉後回到 ⋯ 鈕', async ({ page }) => {
-    await start(page, 'invest/holdings', DESKTOP);
+    await start(page, 'invest/trades', DESKTOP);
     const more = page.locator('.wb-hero').getByRole('button', { name: '更多動作' });
     await more.focus();
     await page.keyboard.press('Enter');
-    await page.getByRole('menuitem', { name: '新增持股' }).focus();
+    await page.getByRole('menuitem', { name: '累計統計' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');

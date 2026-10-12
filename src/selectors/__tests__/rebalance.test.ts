@@ -2,7 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { designData } from '../../../e2e/fixtures/design-data';
 import { driftHead } from '../../pages/invest/menus';
 import { driftKpi, structureSplit } from '../overview';
-import { currentLabels, driftWarn, goalText, ppParts, ppText, round1, shareLabels, targetNum, targetPctText } from '../rebalance';
+import {
+  currentLabels,
+  driftWarn,
+  goalText,
+  ppParts,
+  ppText,
+  previewRows,
+  round1,
+  shareLabels,
+  targetNum,
+  targetPctText,
+} from '../rebalance';
 import type { Rebalance } from '../../types';
 
 /** 設計稿的目標配置，把台股偏離改成 `drift`（現金是它的相反數） */
@@ -95,5 +106,32 @@ describe('driftWarn', () => {
     expect(driftWarn({ ...r, balanced: true })).toBe(false);
     expect(driftWarn({ ...r, balanced: undefined })).toBe(true);
     expect(driftWarn({ balanced: undefined, rows: r.rows.map((row) => ({ ...row, action: 'hold' as const })) })).toBe(false);
+  });
+});
+
+describe('previewRows（目標還沒存時的預覽）', () => {
+  const r = designData.snapshot.rebalance;
+  const saved = { stock: r.targets.stock, usStock: 0, crypto: 0, cash: r.targets.cash };
+
+  it('照已存的目標算，跟後端給的列一樣', () => {
+    const rows = previewRows(r, saved, ['stock', 'cash']);
+    rows.forEach((row, i) => {
+      const back = r.rows[i]!;
+      expect(row.action).toBe(back.action);
+      expect(row.targetValue).toBeCloseTo(back.targetValue, 0);
+      expect(row.amount).toBeCloseTo(back.amount, 0);
+      expect(row.driftPct).toBeCloseTo(back.driftPct, 1);
+    });
+  });
+
+  it('把目標調到現在的比重附近 → 兩類都達標；新加的類別現值是 0、要買進', () => {
+    const near = previewRows(r, { ...saved, stock: 74, cash: 26 }, ['stock', 'cash']);
+    expect(near.map((x) => x.action)).toEqual(['hold', 'hold']);
+
+    const total = r.rows.reduce((a, x) => a + x.current, 0);
+    const [, us, cash] = previewRows(r, { stock: 70, usStock: 10, crypto: 0, cash: 20 }, ['stock', 'usStock', 'cash']);
+    expect(us).toMatchObject({ key: 'usStock', label: '美股', current: 0, action: 'add' });
+    expect(us!.amount).toBeCloseTo(total * 0.1, 2);
+    expect(cash!.action).toBe('reduce');
   });
 });

@@ -1,11 +1,13 @@
 import { api } from '../../api';
 import { twdMoney } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
+import type { PageProps } from '../types';
 import type {
   Dividend,
   DividendReward,
   DividendRewardsResponse,
   DividendsResponse,
+  TargetKey,
   Trade,
   TradesResponse,
 } from '../../types';
@@ -66,3 +68,19 @@ export function discardReward(ask: Ask, rewards: Ledger<DividendRewardsResponse>
     },
   );
 }
+
+/**
+ * 目標配置頁直接存目標（桌機、手機的 `TargetsBoard`）。回傳 true = 存好了；
+ * 寫入衝突已經處理掉（重抓了資料）回 false，讓草稿留著再存一次。
+ */
+export const saveTargets =
+  ({ snap, apply, handleConflict }: Pick<PageProps, 'snap' | 'apply' | 'handleConflict'>) =>
+  async (targets: Record<TargetKey, number>): Promise<boolean> => {
+    try {
+      apply(await api.setTargets(targets, snap?.version));
+      return true;
+    } catch (e) {
+      if (await handleConflict(e)) return false;
+      throw e;
+    }
+  };

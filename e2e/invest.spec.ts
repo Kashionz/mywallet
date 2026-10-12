@@ -280,16 +280,20 @@ test.describe('桌機 投資 › 交易紀錄', () => {
 });
 
 test.describe('桌機 投資 › 目標配置', () => {
-  test('hero 偏離（--warn）、70 / 30；調整目標、⋯ 再平衡試算', async ({ page }) => {
+  test('hero 偏離（--warn）、要搬多少、70 / 30；調整目標、⋯ 再平衡試算', async ({ page }) => {
     await openView(page, 'invest/targets', DESKTOP);
-    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 目標配置 · 偏離');
+    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 目標配置 · 台股超配');
     const big = page.locator('.iv-pp');
     await expect(big).toHaveText('+3.6pp');
     await expect(big).toHaveClass(/warn/);
-    await expect(page.locator('.wb-kpi')).toContainText('70 / 30');
+    await expect(page.locator('.wb-kpi').first()).toContainText('NT$68,680');
+    await expect(page.locator('.wb-kpi').first()).toContainText('建議賣出台股');
+    await expect(page.locator('.wb-kpi').nth(1)).toContainText('70 / 30');
     await expect(page.getByText('類別配置')).toBeVisible();
-    // 這一頁的左卡不放「需調整」徽章（hero 已經講了）
-    await expect(page.locator('.tg-card .wb-badge')).toHaveCount(0);
+    // 每一類一列：狀態、差多少錢
+    const stock = page.getByRole('group', { name: '台股' });
+    await expect(stock).toContainText('超配 +3.6pp');
+    await expect(stock).toContainText('比目標多 NT$68,680 · 建議賣出');
     await expect(page.locator('.rb-row').first()).toContainText('2330');
     await shoot(page, 'desktop-targets');
 
@@ -305,6 +309,47 @@ test.describe('桌機 投資 › 目標配置', () => {
     await sim.getByRole('button', { name: '套用建議' }).click();
     await expect(sim).toContainText('調整之後各類都落在目標');
     await shoot(page, 'desktop-targets-sim');
+  });
+
+  test('在列上調目標：現金自動、即時預覽、儲存送四個鍵；取消還原', async ({ page }) => {
+    let body: Record<string, unknown> | null = null;
+    await openView(page, 'invest/targets', DESKTOP, {
+      overrides: {
+        'POST /api/targets': async (route) => {
+          body = route.request().postDataJSON();
+          await fulfillJson(route, designData.snapshot);
+        },
+      },
+    });
+    const stock = page.getByRole('group', { name: '台股' });
+    const cash = page.getByRole('group', { name: '現金' });
+    const list = page.getByRole('region', { name: '再平衡建議' });
+    await expect(cash.getByRole('textbox')).toHaveCount(0);
+    await expect(cash).toContainText('自動');
+
+    const plus = stock.getByRole('button', { name: '台股目標加 1%' });
+    for (let i = 0; i < 4; i++) await plus.click();
+    await expect(stock.getByLabel('台股目標（%）')).toHaveValue('74');
+    await expect(cash).toContainText('26%');
+    await expect(stock).toContainText('已達標');
+    await expect(page.locator('.tgb-save')).toContainText('台股 70 → 74%、現金 30 → 26%');
+    // 逐檔建議是照已存的目標算的：草稿期間先收起來
+    await expect(list.locator('.rb-row')).toHaveCount(0);
+    await shoot(page, 'desktop-targets-draft');
+
+    await page.getByRole('button', { name: '取消' }).click();
+    await expect(stock.getByLabel('台股目標（%）')).toHaveValue('70');
+    await expect(list.locator('.rb-row').first()).toContainText('2330');
+
+    await page.getByRole('button', { name: '＋ 美股' }).click();
+    await page.getByLabel('美股目標（%）').fill('10');
+    await page.getByRole('button', { name: '儲存目標' }).click();
+    await expect(page.locator('.tgb-save')).toHaveCount(0);
+    expect(body).toMatchObject({ stock: 70, usStock: 10, crypto: 0, cash: 20 });
+
+    // 右卡標題列的「試算」開再平衡試算
+    await list.getByRole('button', { name: '試算' }).click();
+    await expect(page.getByRole('dialog', { name: '再平衡試算' })).toBeVisible();
   });
 
   test('沒設目標：hero「—」、空狀態的設定目標開目標視窗；沒有試算', async ({ page }) => {
@@ -429,13 +474,48 @@ test.describe('手機', () => {
   test('目標：兩條目標條、再平衡建議；⋯ 調整目標與再平衡試算', async ({ page }) => {
     await openView(page, 'invest/targets', MOBILE);
     await expect(page.locator('.iv-mg-title')).toContainText('70 / 30');
-    await expect(page.locator('.iv-mg .tg-row')).toHaveCount(2);
+    await expect(page.locator('.iv-mg .tgb-row')).toHaveCount(2);
+    await expect(page.getByRole('group', { name: '台股' })).toContainText('比目標多 NT$68,680 · 建議賣出');
+    expect(await page.locator('.iv-mg').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(page.locator('.iv-mrb .rb-foot')).toContainText('合計賣出');
     await shoot(page, 'mobile-targets');
     await page.getByRole('button', { name: '更多動作' }).click();
     await expect(page.getByRole('menuitem', { name: '調整目標' })).toBeVisible();
     await page.getByRole('menuitem', { name: '再平衡試算' }).click();
     await expect(page.getByRole('dialog', { name: '再平衡試算' })).toBeVisible();
+  });
+
+  test('目標：直接在列上調、儲存列黏在 tab bar 上方、儲存送四個鍵', async ({ page }) => {
+    let body: Record<string, unknown> | null = null;
+    await openView(page, 'invest/targets', MOBILE, {
+      overrides: {
+        'POST /api/targets': async (route) => {
+          body = route.request().postDataJSON();
+          await fulfillJson(route, designData.snapshot);
+        },
+      },
+    });
+    const stock = page.getByRole('group', { name: '台股' });
+    const plus = stock.getByRole('button', { name: '台股目標加 1%' });
+    // 觸控目標 40px
+    expect((await plus.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    for (let i = 0; i < 4; i++) await plus.click();
+    await expect(page.locator('.iv-mg-title')).toContainText('74 / 26');
+    await expect(page.getByRole('group', { name: '現金' })).toContainText('26%');
+    await expect(page.locator('.iv-mrb .rb-row')).toHaveCount(0);
+
+    // 儲存列看得到，而且沒有被 tab bar 蓋住
+    const save = page.locator('.tgb-save');
+    await expect(save).toBeInViewport({ ratio: 1 });
+    const bar = (await page.locator('.m-tabbar').boundingBox())!;
+    const box = (await save.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+    await shoot(page, 'mobile-targets-draft');
+
+    await save.getByRole('button', { name: '儲存目標' }).click();
+    await expect(save).toHaveCount(0);
+    expect(body).toMatchObject({ stock: 74, usStock: 0, crypto: 0, cash: 26 });
+    await expect(page.locator('.iv-mrb .rb-row').first()).toContainText('2330');
   });
 
   test('股息：點待領開明細 → 領取；⋯ 登記股利', async ({ page }) => {

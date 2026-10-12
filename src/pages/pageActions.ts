@@ -54,10 +54,17 @@ export function tdccReconcileItem(ctx: Pick<Ctx, 'snap' | 'canBroker' | 'canEdit
   return { key: 'tdccReconcile', label: '集保庫存對帳', onSelect: () => ctx.open({ kind: 'tdccReconcile' }) };
 }
 
-export function holdingsMenu(ctx: Ctx, extra: MoreItem[] = []): MoreItem[] {
+/**
+ * 持股的「⋯」。「新增持股」在桌機持股頁是 hero 的鈕，那裡傳 `withAdd: false`
+ * 不重複放；手機與總覽沒有那顆鈕，留在選單裡。
+ */
+export function holdingsMenu(ctx: Ctx, extra: MoreItem[] = [], opts: { withAdd?: boolean } = {}): MoreItem[] {
   const reconcile = tdccReconcileItem(ctx);
+  const withAdd = opts.withAdd ?? true;
   return [
-    ...(ctx.canEdit ? [{ key: 'add', label: '新增持股', onSelect: () => ctx.open({ kind: 'stock', row: null }) }] : []),
+    ...(withAdd && ctx.canEdit
+      ? [{ key: 'add', label: '新增持股', onSelect: () => ctx.open({ kind: 'stock', row: null }) }]
+      : []),
     ...extra,
     ...(reconcile ? [reconcile] : []),
   ];

@@ -60,13 +60,18 @@ export default function HoldingsPage({
   const pl = holdingCostTotals(snap);
   const views = holdingViews(snap, sortHoldings(snap.stocks, sort));
 
-  const more: MoreItem[] = holdingsMenu({ snap, canEdit, canBroker, canRemoteSync, open, ask, apply, handleConflict }, [
-    {
-      key: 'sell',
-      label: showSell ? '收起全部賣出試算' : '全部賣出試算',
-      onSelect: () => setShowSell((v) => !v),
-    },
-  ]);
+  const more: MoreItem[] = holdingsMenu(
+    { snap, canEdit, canBroker, canRemoteSync, open, ask, apply, handleConflict },
+    [
+      {
+        key: 'sell',
+        label: showSell ? '收起全部賣出試算' : '全部賣出試算',
+        onSelect: () => setShowSell((v) => !v),
+      },
+    ],
+    // 「新增持股」是 hero 的鈕，選單不重複放
+    { withAdd: false },
+  );
 
   return (
     <div className="wb-page">
@@ -94,9 +99,9 @@ export default function HoldingsPage({
               onClick={() => open({ kind: 'sync' })}
             />
             {canEdit && (
-              <button type="button" className="pill primary" onClick={() => open({ kind: 'record', tab: 'trade' })}>
+              <button type="button" className="pill primary" onClick={() => open({ kind: 'stock', row: null })}>
                 <PlusGlyph strokeWidth={2.1} />
-                <span>新增交易</span>
+                <span>新增持股</span>
               </button>
             )}
           </>

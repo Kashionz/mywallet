@@ -35,13 +35,6 @@ type Side = 'buy' | 'sell';
 
 const MANUAL = '__manual__';
 const PRESET_SHEETS = [1, 5, 10] as const;
-const MARKETS = [
-  { value: 'TSE', label: '上市 TSE' },
-  { value: 'OTC', label: '上櫃 OTC' },
-  { value: 'ESB', label: '興櫃一般板 ESB' },
-  { value: 'TIB', label: '創新板 TIB' },
-  { value: 'PSB', label: '興櫃戰略新板 PSB' },
-] as const;
 
 /**
  * 記一筆 › 交易。交易紀錄不可編輯（CLAUDE.md「交易紀錄」：要修正就刪掉重記），
@@ -55,7 +48,8 @@ const MARKETS = [
  * 舊版 TradeModal 的每一個功能都還在，只是**只在用得到時出現**：
  * - 賣出多批的持股 → 股數那列下面出現「從哪些批次賣出」與「全部賣出」
  * - 賣出 → 證交稅成為第四格（同手續費：自動試算，可「修改」）
- * - 買進一個持股裡沒有的代號 → 股票下面出現名稱／市場
+ * - 買進一個持股裡沒有的代號 → 股票下面出現名稱（不問市場：記帳只有台股，板別
+ *   後端不看，新代碼一律 `TSE`，跟新增持股視窗一樣）
  * - 連動現金帳戶、常用張數、備註 → 「更多」（預設帶了現金帳戶時自動展開）
  *
  * 不變條件（跟後端 trade_logic 一致，見 CLAUDE.md「交易紀錄」）：
@@ -70,7 +64,6 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
   const [date, setDate] = useState(localToday);
   const [symbol, setSymbol] = useState('');
   const [name, setName] = useState('');
-  const [market, setMarket] = useState('TSE');
   const [lotId, setLotId] = useState('');
   /** 多批賣出時：lotId → 該批賣出股數。總和必須等於上方股數。 */
   const [alloc, setAlloc] = useState<Record<string, string>>({});
@@ -258,7 +251,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
         date,
         symbol: symbol.trim(),
         name: name.trim(),
-        market,
+        market: 'TSE',
         price: num(priceText),
         cashId: cashId || undefined,
         // 賣出不帶券商：後端用那一批自己的券商（多批時每一列各自的）
@@ -349,7 +342,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
     if (sheet && (feeManual || taxManual || backdated)) setMoreOpen(true);
   }, [sheet, feeManual, taxManual, backdated]);
 
-  // 還在打（有持股以它開頭）時不急著問名稱與市場
+  // 還在打（有持股以它開頭）時不急著問名稱
   const q = symbol.trim();
   const showNewSymbol =
     !sell && q !== '' && !stock && !stocks.some((s) => s.symbol.startsWith(q) || s.name.includes(q));
@@ -499,20 +492,9 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
       </Field>
 
       {showNewSymbol && (
-        <div className="rec-grid-2 rec-new-symbol">
-          <Field label="名稱（新代碼才需要）" hint="留空會用行情 API 的名稱">
-            <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
-          </Field>
-          <Field label="市場">
-            <Select value={market} onChange={(e) => setMarket(e.target.value)}>
-              {MARKETS.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
+        <Field label="名稱（新代碼才需要）" hint="留空會用行情 API 的名稱">
+          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
+        </Field>
       )}
 
       {/* 手機彈出不渲染手續費／證交稅（見下面的 `{!sheet && …}`），所以那一列
