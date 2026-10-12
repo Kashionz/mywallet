@@ -699,10 +699,9 @@ def _backfill_price_history(result: dict[str, Any]) -> threading.Thread | None:
 
     - 台股永豐優先（`daily_quotes`：一天一次、全市場，湊滿 7 個交易日就停）；永豐沒登入時
       改用富邦（逐檔日 K，近 3 週）。兩家都沒登入就不補台股。
-    - 台股向已連線券商補；加密貨幣向 Binance 公開日 K 補，不依賴台股券商登入。
+    - 美股向 Yahoo 公開日 K 補、加密貨幣向 Binance 公開日 K 補，都不依賴台股券商登入。
     - 在背景執行緒跑：券商查詢要幾秒，不能拖慢 snapshot。補到的點下一輪 snapshot 就畫得出來。
-    - 查詢失敗（回 None）的代碼一小時後才再試；成功但仍不足 7 點的（剛上市、連假）
-      這次後端執行期間不再重抓。
+    - 查詢失敗（回 None），或補完仍不足 7 點（剛上市、連假），都一小時後才再試。
     """
     source = (
         "sinopac" if HUB.sinopac.status().get("logged_in")
@@ -714,20 +713,28 @@ def _backfill_price_history(result: dict[str, Any]) -> threading.Thread | None:
         for s in result.get("stocks") or []
         if isinstance(s, dict) and s.get("category", "stock") == "stock"
     ]
+    us_symbols = [
+        str(s.get("symbol") or "")
+        for s in result.get("stocks") or []
+        if isinstance(s, dict) and s.get("category") == "usStock"
+    ]
     crypto_symbols = [
         str(s.get("symbol") or "")
         for s in result.get("stocks") or []
         if isinstance(s, dict) and s.get("category") == "crypto"
     ]
     tw_todo = price_history.needs_backfill(tw_symbols) if source else []
+    us_todo = price_history.needs_backfill(us_symbols)
     crypto_todo = price_history.needs_backfill(crypto_symbols)
     now = time.time()
     with _PRICE_BACKFILL_LOCK:
-        tw_todo = [s for s in tw_todo if now - _PRICE_BACKFILL_TRIED.get(s, float("-inf")) >= PRICE_BACKFILL_RETRY_SECONDS]
-        crypto_todo = [s for s in crypto_todo if now - _PRICE_BACKFILL_TRIED.get(s, float("-inf")) >= PRICE_BACKFILL_RETRY_SECONDS]
-        for symbol in [*tw_todo, *crypto_todo]:
+        ready = PRICE_BACKFILL_RETRY_SECONDS
+        tw_todo = [s for s in tw_todo if now - _PRICE_BACKFILL_TRIED.get(s, float("-inf")) >= ready]
+        us_todo = [s for s in us_todo if now - _PRICE_BACKFILL_TRIED.get(s, float("-inf")) >= ready]
+        crypto_todo = [s for s in crypto_todo if now - _PRICE_BACKFILL_TRIED.get(s, float("-inf")) >= ready]
+        for symbol in [*tw_todo, *us_todo, *crypto_todo]:
             _PRICE_BACKFILL_TRIED[symbol] = now
-    if not tw_todo and not crypto_todo:
+    if not tw_todo and not us_todo and not crypto_todo:
         return None
 
     def run() -> None:
@@ -739,6 +746,10 @@ def _backfill_price_history(result: dict[str, Any]) -> threading.Thread | None:
                     closes[symbol] = rows
         elif source == "sinopac" and tw_todo:
             closes = HUB.sinopac.daily_closes(tw_todo) or {}
+        for symbol in us_todo:
+            rows = global_quotes.us_daily_closes(symbol)
+            if rows is not None:
+                closes[symbol] = rows
         for symbol in crypto_todo:
             rows = global_quotes.crypto_daily_closes(symbol)
             if rows is not None:

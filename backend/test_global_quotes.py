@@ -88,6 +88,80 @@ class TestParse(unittest.TestCase):
         self.assertIsNone(global_quotes.parse_yahoo({"chart": {"result": None, "error": {"code": "Not Found"}}}))
         self.assertIsNone(global_quotes.parse_yahoo(yahoo_payload(price=0)))
 
+    def test_yahoo_daily_closes_drop_the_open_session_bar(self) -> None:
+        offset = -14400
+        # 02:00 UTC 在美東還是前一天。忘了加 gmtoffset 會記成 9/22。
+        day1 = datetime(2026, 9, 22, 2, 0, tzinfo=timezone.utc).timestamp()
+        day2 = datetime(2026, 9, 22, 13, 30, tzinfo=timezone.utc).timestamp()
+        day3 = datetime(2026, 9, 23, 13, 30, tzinfo=timezone.utc).timestamp()
+        end = day3 + 6.5 * 3600
+        payload = {
+            "chart": {
+                "result": [
+                    {
+                        "meta": {
+                            "gmtoffset": offset,
+                            "currentTradingPeriod": {"regular": {"start": day3, "end": end}},
+                        },
+                        "timestamp": [day1, day2, day3, "bad"],
+                        "indicators": {"quote": [{"close": [220.5, None, 228.0, 1]}]},
+                    }
+                ]
+            }
+        }
+        # 盤中丟掉當天那根，null 與壞掉的時間也略過
+        self.assertEqual(
+            global_quotes.parse_yahoo_daily_closes(payload, now=day3 + 60),
+            [("2026-09-21", 220.5)],
+        )
+        # 收盤後當天的收盤要留下。日期是美東，不是 UTC。
+        self.assertEqual(
+            global_quotes.parse_yahoo_daily_closes(payload, now=end),
+            [("2026-09-21", 220.5), ("2026-09-23", 228.0)],
+        )
+
+    def test_yahoo_daily_closes_bad_payload_is_none(self) -> None:
+        self.assertIsNone(global_quotes.parse_yahoo_daily_closes({}))
+        self.assertIsNone(global_quotes.parse_yahoo_daily_closes({"chart": {"result": None}}))
+        self.assertIsNone(global_quotes.parse_yahoo_daily_closes({"chart": {"result": [{"meta": {}}]}}))
+
+    def test_us_daily_closes_rewrites_class_share_and_failure_is_none(self) -> None:
+        day = datetime(2026, 9, 21, 13, 30, tzinfo=timezone.utc).timestamp()
+        payload = {
+            "chart": {
+                "result": [
+                    {
+                        "meta": {"gmtoffset": -14400, "currentTradingPeriod": {"regular": {"start": day, "end": day + 1}}},
+                        "timestamp": [day],
+                        "indicators": {"quote": [{"close": [490.25]}]},
+                    }
+                ]
+            }
+        }
+        with mock.patch.object(global_quotes, "_get", return_value=payload) as get:
+            self.assertEqual(
+                global_quotes.us_daily_closes("brk.b", now=day + 10),
+                [("2026-09-21", 490.25)],
+            )
+        get.assert_called_once_with(
+            global_quotes.YAHOO_URL.format(symbol="BRK-B"),
+            {"range": "10d", "interval": "1d"},
+        )
+        with mock.patch.object(global_quotes, "_get", side_effect=OSError("offline")):
+            self.assertIsNone(global_quotes.us_daily_closes("AAPL"))
+        with mock.patch.object(global_quotes, "_get", return_value={"chart": {"error": {"code": "Not Found"}}}):
+            self.assertIsNone(global_quotes.us_daily_closes("NOPE"))
+
+    def test_fetch_us_rewrites_class_share(self) -> None:
+        with mock.patch.object(global_quotes, "_get", return_value=yahoo_payload()) as get:
+            quote = global_quotes._fetch_us("BRK.B")
+        assert quote is not None
+        self.assertEqual(quote["price"], 707.6)
+        get.assert_called_once_with(
+            global_quotes.YAHOO_URL.format(symbol="BRK-B"),
+            {"range": "1d", "interval": "1d"},
+        )
+
     def test_binance(self) -> None:
         q = global_quotes.parse_binance(binance_row())
         assert q is not None

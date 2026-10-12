@@ -4,6 +4,8 @@
 富邦走 Fugle 的台股行情），所以這兩類改抓免費的公開來源，不需要帳號：
 
 - 美股：Yahoo Finance 的 chart API（`/v8/finance/chart/{代碼}`），一檔一個請求。
+  即時價用 `range=1d`；7 日走勢的日 K 用 `range=10d`。類股的 `.` 只在請求時
+  換成 `-`（`BRK.B` → `BRK-B`），庫存代碼不動。
 - 加密貨幣：Binance 的 24 小時行情（`/api/v3/ticker/24hr`），對 USDT 報價，
   這裡當成 USD。穩定幣本身（USDT、USDC…）固定 1。
 
@@ -127,6 +129,59 @@ def parse_yahoo(payload: dict[str, Any], now: float | None = None) -> dict[str, 
     }
 
 
+def yahoo_symbol(symbol: str) -> str:
+    """Yahoo 的類股代碼用連字號。庫存可以記 `BRK.B`，請求改成 `BRK-B`。"""
+    return str(symbol or "").strip().upper().replace(".", "-")
+
+
+def _exchange_day(ts: float, offset: float) -> str | None:
+    """K 棒時間加交易所時差，得到當地日期。跟 `parse_yahoo` 的報價日同一條算法。"""
+    try:
+        return datetime.fromtimestamp(ts + offset, tz=timezone.utc).date().isoformat()
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def parse_yahoo_daily_closes(
+    payload: Any, now: float | None = None
+) -> list[tuple[str, float]] | None:
+    """Yahoo 日 K → `[(交易所當地日, 收盤)]`。形狀不對回 None。
+
+    收盤用未還原的 `indicators.quote[0].close`。正規盤還沒結束的那一根丟掉：
+    盤中價由即時報價記進當天，不能當成收盤寫進歷史。
+    """
+    try:
+        result = payload["chart"]["result"][0]
+        meta = result["meta"]
+        timestamps = result["timestamp"]
+        closes = result["indicators"]["quote"][0]["close"]
+    except (KeyError, IndexError, TypeError):
+        return None
+    if not isinstance(meta, dict) or not isinstance(timestamps, list) or not isinstance(closes, list):
+        return None
+
+    offset = _num(meta.get("gmtoffset")) or 0
+    open_session_day = None
+    regular = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+    start, end = _num(regular.get("start")), _num(regular.get("end"))
+    if start is not None and end is not None:
+        t = time.time() if now is None else now
+        if start <= t < end:
+            open_session_day = _exchange_day(start, offset)
+
+    out: list[tuple[str, float]] = []
+    for ts_raw, close_raw in zip(timestamps, closes):
+        ts = _num(ts_raw)
+        close = _num(close_raw)
+        if ts is None or close is None or close <= 0:
+            continue
+        day = _exchange_day(ts, offset)
+        if day is None or day == open_session_day:
+            continue
+        out.append((day, close))
+    return out
+
+
 def parse_binance(row: dict[str, Any]) -> dict[str, Any] | None:
     """Binance 24hr ticker 的一列 → 報價 dict。"""
     if not isinstance(row, dict):
@@ -185,11 +240,31 @@ def _get(url: str, params: dict[str, Any] | None = None) -> Any:
 
 
 def _fetch_us(symbol: str) -> dict[str, Any] | None:
+    sym = yahoo_symbol(symbol)
+    if not sym:
+        return None
     try:
-        return parse_yahoo(_get(YAHOO_URL.format(symbol=symbol), {"range": "1d", "interval": "1d"}))
+        return parse_yahoo(_get(YAHOO_URL.format(symbol=sym), {"range": "1d", "interval": "1d"}))
     except Exception as exc:  # 網路、HTTP 錯誤、JSON 壞掉都一樣：這一檔沒報價
         print(f"[mywallet] 美股 {symbol} 取價失敗：{exc}")
         return None
+
+
+def us_daily_closes(symbol: str, now: float | None = None) -> list[tuple[str, float]] | None:
+    """公開 Yahoo 日 K，供美股 7 日走勢回填。查詢失敗或格式不對回 None，不捏造價格。"""
+    sym = yahoo_symbol(symbol)
+    if not sym:
+        return None
+    try:
+        payload = _get(YAHOO_URL.format(symbol=sym), {"range": "10d", "interval": "1d"})
+        parsed = parse_yahoo_daily_closes(payload, now=time.time() if now is None else now)
+    except Exception as exc:
+        print(f"[mywallet] 美股 {symbol} 日 K 取價失敗：{exc}")
+        return None
+    if parsed is None:
+        print(f"[mywallet] 美股 {symbol} 日 K 格式不對")
+        return None
+    return parsed
 
 
 def _fetch_crypto(symbols: list[str]) -> dict[str, dict[str, Any] | None]:

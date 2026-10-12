@@ -179,6 +179,13 @@ class PreOpenTest(PriceHistoryCase):
         )
         self.assertEqual(live, {"2330": (TODAY, 1080.0)})
 
+    def test_us_quote_before_taipei_open_keeps_the_exchange_day(self) -> None:
+        """美股不套台股 09:00。台北早上的報價日仍是美東的交易日。"""
+        self.clock = time(8, 45)
+        row = {**stock("AAPL", 225.5, quote_date="2026-09-22"), "category": "usStock", "priceSource": "yahoo"}
+        self.assertEqual(price_history.record(snap(row, provider=None)), 1)
+        self.assertEqual(self.stored(), {"AAPL": {"2026-09-22": 225.5}})
+
     def test_pre_open_line_ends_at_the_last_real_close(self) -> None:
         self.seed({"2330": {"2026-09-18": 1070.0, "2026-09-21": 1080.0}})
         self.clock = time(8, 45)
@@ -196,6 +203,16 @@ class LiveOnlyTest(PriceHistoryCase):
         row = {**stock("2345", 2070.0, quote_date="2026-09-21"), "priceSource": "twse"}
         self.assertEqual(price_history.record(snap(row, provider=None)), 1)
         self.assertEqual(self.stored(), {"2345": {"2026-09-21": 2070.0}})
+
+    def test_us_quote_records_without_a_broker_on_the_exchange_day(self) -> None:
+        row = {**stock("AAPL", 225.5, quote_date="2026-09-21"), "category": "usStock"}
+        self.assertEqual(price_history.record(snap(row, provider=None)), 1)
+        self.assertEqual(self.stored(), {"AAPL": {"2026-09-21": 225.5}})
+        # 週末開著：記美東週五，不記台北的週六
+        self.today = date(2026, 9, 26)
+        weekend = {**stock("AAPL", 226.0, quote_date="2026-09-25"), "priceSource": "yahoo"}
+        price_history.record(snap(weekend, provider=None))
+        self.assertEqual(self.stored(), {"AAPL": {"2026-09-21": 225.5, "2026-09-25": 226.0}})
 
     def test_cost_basis_estimates_are_never_recorded(self) -> None:
         """hasLivePrice=False 的 price 是成本價推的，寫進來只會畫出假平線。"""
@@ -514,7 +531,7 @@ class BackfillTest(PriceHistoryCase):
 
 
 class RuntimeBackfillTest(PriceHistoryCase):
-    """runtime 在背景補台股與加密貨幣的收盤價，每檔失敗一小時後才重試。"""
+    """runtime 在背景補台股、美股與加密貨幣的收盤價，每檔失敗一小時後才重試。"""
 
     def setUp(self) -> None:
         super().setUp()
@@ -552,6 +569,7 @@ class RuntimeBackfillTest(PriceHistoryCase):
         patches = [
             mock.patch.object(runtime.HUB, "fubon", self.fubon),
             mock.patch.object(runtime.HUB, "sinopac", self.sinopac),
+            mock.patch.object(runtime.global_quotes, "us_daily_closes", side_effect=self.us_closes),
             mock.patch.object(runtime.global_quotes, "crypto_daily_closes", side_effect=self.crypto_closes),
             mock.patch.dict(runtime._PRICE_BACKFILL_TRIED, clear=True),
         ]
@@ -569,6 +587,12 @@ class RuntimeBackfillTest(PriceHistoryCase):
             if thread is not None:
                 thread.join(5)
 
+    def us_closes(self, symbol: str):
+        self.calls.append(("yahoo", symbol))
+        if symbol in self.failed_symbols:
+            return None
+        return [("2026-09-18", 220.0), ("2026-09-21", 225.0)]
+
     def crypto_closes(self, symbol: str):
         self.calls.append(("binance", symbol))
         if symbol in self.failed_symbols:
@@ -582,11 +606,31 @@ class RuntimeBackfillTest(PriceHistoryCase):
             {"symbol": "BTC", "category": "crypto"},
         ]
         self.run_once(stocks)
-        self.assertEqual(self.calls, ["2330", ("binance", "BTC")])
-        self.assertEqual(self.stored(), {"2330": {"2026-09-18": 100.0, "2026-09-21": 101.0}, "BTC": {"2026-09-18": 82000.0, "2026-09-21": 82940.0}})
-        # 補完仍不足 7 點（剛開始用）：這次執行期間不再重抓
+        self.assertEqual(self.calls, ["2330", ("yahoo", "AAPL"), ("binance", "BTC")])
+        self.assertEqual(
+            self.stored(),
+            {
+                "2330": {"2026-09-18": 100.0, "2026-09-21": 101.0},
+                "AAPL": {"2026-09-18": 220.0, "2026-09-21": 225.0},
+                "BTC": {"2026-09-18": 82000.0, "2026-09-21": 82940.0},
+            },
+        )
+        # 補完仍不足 7 點：冷卻時間內不再重抓
         self.run_once(stocks)
-        self.assertEqual(self.calls, ["2330", ("binance", "BTC")])
+        self.assertEqual(self.calls, ["2330", ("yahoo", "AAPL"), ("binance", "BTC")])
+
+    def test_us_and_crypto_backfill_without_taiwan_broker(self) -> None:
+        self.fubon.logged_in = False
+        self.run_once(
+            [
+                {"symbol": "2330", "category": "stock"},
+                {"symbol": "AAPL", "category": "usStock"},
+                {"symbol": "BTC", "category": "crypto"},
+            ]
+        )
+        self.assertEqual(self.calls, [("yahoo", "AAPL"), ("binance", "BTC")])
+        self.assertEqual(price_history.series(["AAPL"]), {"AAPL": [220.0, 225.0]})
+        self.assertNotIn("2330", self.stored())
 
     def test_crypto_backfills_without_taiwan_broker(self) -> None:
         self.fubon.logged_in = False
@@ -604,6 +648,18 @@ class RuntimeBackfillTest(PriceHistoryCase):
         self.run_once([{"symbol": "2330", "category": "stock"}])
         self.assertEqual(self.calls, ["2330", "2330"])
         self.assertIn("2026-09-21", self.stored()["2330"])
+
+    def test_us_failed_fetch_retries_after_an_hour(self) -> None:
+        self.fubon.logged_in = False
+        self.failed_symbols.add("AAPL")
+        self.run_once([{"symbol": "AAPL", "category": "usStock"}])
+        self.run_once([{"symbol": "AAPL", "category": "usStock"}])
+        self.assertEqual(self.calls, [("yahoo", "AAPL")])
+        self.failed_symbols.clear()
+        self.clock_s += self.runtime.PRICE_BACKFILL_RETRY_SECONDS
+        self.run_once([{"symbol": "AAPL", "category": "usStock"}])
+        self.assertEqual(self.calls, [("yahoo", "AAPL"), ("yahoo", "AAPL")])
+        self.assertIn("2026-09-21", self.stored()["AAPL"])
 
     def test_nothing_happens_when_no_broker_is_logged_in(self) -> None:
         self.fubon.logged_in = False

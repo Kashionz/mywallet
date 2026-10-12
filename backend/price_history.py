@@ -6,14 +6,16 @@
 規則：
 
 - **只在有真的價格時記錄**：台股券商報價須有 `connection.activeProvider`；
-  證交所／櫃買收盤（`priceSource` 為 `twse`／`tpex`）與加密貨幣的公開行情
-  不依賴券商登入。每檔都須 `hasLivePrice`。成本價估算寫進來只會畫出一條假平線。
+  證交所／櫃買收盤（`priceSource` 為 `twse`／`tpex`）、美股（`category` 為
+  `usStock`，或 `priceSource` 為 `yahoo`）與加密貨幣的公開行情不依賴券商登入。
+  每檔都須 `hasLivePrice`。成本價估算寫進來只會畫出一條假平線。
 - **每檔每天最多一筆。** 日期優先用報價自己的交易日（`quoteDate`），拿不到才
   用台北的今天 —— 週末開著 App 時報價回的是週五的收盤，記成週六會多出一段
   假平線。
 - **台股在台北 09:00 開盤前、標著今天的報價不算數**：那只可能是昨收／參考價（富邦
   盤前回今天的日期、價格退回昨收），記下來的話那天沒開 App 盤中就會永遠留著
-  一個假的「今天收盤」。
+  一個假的「今天收盤」。美股不套這條，交易日用報價自己的 `quoteDate`
+  （交易所當地日）。
 - 同一天每次 snapshot 都覆寫那一筆（最後一次為準），收盤後留下的就是收盤價。
   值沒變就不寫檔。
 - 只留約 `KEEP_DAYS` 天，寫檔時順便修剪。
@@ -103,8 +105,9 @@ def live_prices(
 ) -> dict[str, tuple[date, float]]:
     """snapshot 裡真的有即時報價的檔：`{代碼: (交易日, 價格)}`。
 
-    台股券商報價需有 `activeProvider`；證交所／櫃買收盤與加密貨幣的公開報價
-    不用。每檔都要 `hasLivePrice`；台股在開盤前標著今天的報價不算（見檔頭）。
+    台股券商報價需有 `activeProvider`。證交所／櫃買收盤、美股（`usStock` 或
+    `yahoo`）與加密貨幣的公開報價不用。每檔都要 `hasLivePrice`。台北 09:00
+    開盤前那條規則只留給台股（見檔頭）。
     """
     conn = snapshot.get("connection") or {}
     now = (now or taipei_now()).astimezone(TAIPEI)
@@ -114,16 +117,19 @@ def live_prices(
     for stock in snapshot.get("stocks") or []:
         if not isinstance(stock, Mapping) or not stock.get("hasLivePrice"):
             continue
+        source = str(stock.get("priceSource") or "")
         crypto = stock.get("category") == "crypto"
-        official = str(stock.get("priceSource") or "") in {"twse", "tpex"}
-        if not crypto and not official and not conn.get("activeProvider"):
+        us = stock.get("category") == "usStock" or source == "yahoo"
+        official = source in {"twse", "tpex"}
+        if not us and not crypto and not official and not conn.get("activeProvider"):
             continue
         symbol = str(stock.get("symbol") or "").strip()
         price = _price(stock.get("price"))
         if not symbol or price is None:
             continue
         day = _trading_day(stock.get("quoteDate"), today)
-        if not crypto and pre_open and day == today:
+        # 開盤前規則只留給台股。美股的 quoteDate 是交易所當地交易日。
+        if not us and not crypto and pre_open and day == today:
             continue
         out[symbol] = (day, price)
     return out
