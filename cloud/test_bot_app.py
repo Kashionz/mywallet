@@ -12,12 +12,15 @@ MCP 與 REST 的形狀，以及三套憑證互不相通。
 
 from __future__ import annotations
 
+import base64
 import dataclasses
+import hashlib
 import io
 import json
 import re
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import _testenv  # noqa: F401
 from _testenv import AGENT_HEADERS, OWNER, OWNER_EMAIL, forget_google, reset_db, run, use_google
@@ -28,7 +31,7 @@ from sqlalchemy import select
 
 from _bottest import issue
 
-from app import auth, bot_app, bot_dispatch, bot_registry, bot_store, bot_tokens, db
+from app import auth, bot_app, bot_dispatch, bot_oauth, bot_registry, bot_store, bot_tokens, db
 from app.bot_registry import BotToolError
 from app.main import app as main_app
 from app.models import ApiToken, BotAction, BotRecord
@@ -786,6 +789,11 @@ class RestTest(BotAppCase):
                 ("/v1/tools", ("GET",)),
                 ("/v1/tools/{name}", ("POST",)),
                 ("/v1/openapi.json", ("GET",)),
+                ("/.well-known/oauth-protected-resource", ("GET",)),
+                ("/.well-known/oauth-protected-resource/mcp", ("GET",)),
+                ("/.well-known/oauth-authorization-server", ("GET",)),
+                ("/oauth/authorize", ("GET",)),
+                ("/oauth/token", ("POST",)),
             },
         )
 
@@ -793,6 +801,240 @@ class RestTest(BotAppCase):
         response = self.rest(self.raw, "x_read")
         self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+
+
+BOT_URL = "https://bot.example.test:8443"
+CALLBACK = "https://grok.com/oauth/callback"
+VERIFIER = "v" * 64
+CHALLENGE = (
+    base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).rstrip(b"=").decode()
+)
+OAUTH_PATHS = (
+    ("GET", "/.well-known/oauth-protected-resource"),
+    ("GET", "/.well-known/oauth-protected-resource/mcp"),
+    ("GET", "/.well-known/oauth-authorization-server"),
+    ("GET", "/oauth/authorize"),
+    ("POST", "/oauth/token"),
+)
+
+
+class OAuthTest(BotAppCase):
+    """只會走 OAuth 的 bot：client_id = token id、client_secret = `mwb_` 明文。"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        bot_oauth.reset()
+        self.raw, self.token_id, _ = issue(scopes=LEDGER)
+        cfg = dataclasses.replace(bot_app.get_settings(), bot_base_url=BOT_URL)
+        patcher = patch.object(bot_app, "get_settings", return_value=cfg)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(bot_oauth.reset)
+
+    def authorize(self, **overrides):
+        params = {
+            "response_type": "code",
+            "client_id": self.token_id,
+            "redirect_uri": CALLBACK,
+            "state": "st-1",
+            "code_challenge": CHALLENGE,
+            "code_challenge_method": "S256",
+        }
+        params.update(overrides)
+        params = {key: value for key, value in params.items() if value is not None}
+        return self.client.get("/oauth/authorize", params=params, follow_redirects=False)
+
+    def code(self, **overrides) -> str:
+        response = self.authorize(**overrides)
+        self.assertEqual(response.status_code, 302, response.text)
+        return parse_qs(urlsplit(response.headers["location"]).query)["code"][0]
+
+    def exchange(self, code: str, *, headers: dict | None = None, **overrides):
+        form = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": CALLBACK,
+            "code_verifier": VERIFIER,
+            "client_id": self.token_id,
+            "client_secret": self.raw,
+        }
+        form.update(overrides)
+        form = {key: value for key, value in form.items() if value is not None}
+        return self.client.post("/oauth/token", data=form, headers=headers or {})
+
+    def test_disabled_without_a_base_url(self) -> None:
+        cfg = dataclasses.replace(bot_app.get_settings(), bot_base_url="")
+        with patch.object(bot_app, "get_settings", return_value=cfg):
+            for method, path in OAUTH_PATHS:
+                response = self.client.request(method, path)
+                self.assertEqual(response.status_code, 404, path)
+            response = self.client.get("/v1/tools")
+            self.assertEqual(response.headers["www-authenticate"], "Bearer")
+
+    def test_metadata_points_at_the_public_url(self) -> None:
+        resource = self.client.get("/.well-known/oauth-protected-resource").json()
+        self.assertEqual(resource["resource"], f"{BOT_URL}/mcp")
+        self.assertEqual(resource["authorization_servers"], [BOT_URL])
+        server = self.client.get("/.well-known/oauth-authorization-server").json()
+        self.assertEqual(server["issuer"], BOT_URL)
+        self.assertEqual(server["authorization_endpoint"], f"{BOT_URL}/oauth/authorize")
+        self.assertEqual(server["token_endpoint"], f"{BOT_URL}/oauth/token")
+        self.assertEqual(server["code_challenge_methods_supported"], ["S256"])
+        self.assertNotIn("none", server["token_endpoint_auth_methods_supported"])
+        challenge = self.client.post("/mcp", json={}).headers["www-authenticate"]
+        self.assertIn(f'{BOT_URL}/.well-known/oauth-protected-resource"', challenge)
+
+    def test_full_flow_returns_a_token_that_works(self) -> None:
+        response = self.authorize()
+        self.assertEqual(response.status_code, 302)
+        location = urlsplit(response.headers["location"])
+        self.assertEqual(f"{location.scheme}://{location.netloc}{location.path}", CALLBACK)
+        query = parse_qs(location.query)
+        self.assertEqual(query["state"], ["st-1"])
+
+        token = self.exchange(query["code"][0])
+        self.assertEqual(token.status_code, 200, token.text)
+        body = token.json()
+        self.assertEqual(body["token_type"], "Bearer")
+        self.assertEqual(body["scope"], "ledger:read ledger:write")
+        self.assertEqual(token.headers["cache-control"], "no-store")
+        tools = self.client.get("/v1/tools", headers=bearer(body["access_token"]))
+        self.assertEqual(tools.status_code, 200)
+
+        # 撤銷那把 token，OAuth 換到的 access token 也一起失效
+        async def _revoke():
+            async with db.session_factory()() as session:
+                row = await session.get(ApiToken, self.token_id)
+                await bot_store.revoke_token(session, row.user_id, self.token_id)
+                await session.commit()
+
+        run(_revoke())
+        again = self.client.get("/v1/tools", headers=bearer(body["access_token"]))
+        self.assertEqual(again.status_code, 401)
+
+    def test_client_secret_basic(self) -> None:
+        basic = base64.b64encode(f"{self.token_id}:{self.raw}".encode()).decode()
+        token = self.exchange(
+            self.code(),
+            headers={"Authorization": f"Basic {basic}"},
+            client_id=None,
+            client_secret=None,
+        )
+        self.assertEqual(token.status_code, 200, token.text)
+
+    def test_code_alone_is_useless(self) -> None:
+        """授權端點不驗身分，所以拿到授權碼的人必須什麼都換不到。"""
+        other_raw, other_id, _ = issue(label="other", scopes=LEDGER)
+        cases = {
+            "沒有 secret": {"client_secret": None},
+            "錯的 secret": {"client_secret": "mwb_not-a-real-token"},
+            "別把 token 的 secret": {"client_secret": other_raw},
+            "agent token 當 secret": {"client_secret": _testenv.AGENT_TOKEN},
+        }
+        for label, overrides in cases.items():
+            with self.subTest(label):
+                code = self.code()
+                response = self.exchange(code, **overrides)
+                self.assertEqual(response.status_code, 401, response.text)
+                self.assertEqual(response.json()["error"], "invalid_client")
+                self.assertNotIn("access_token", response.text)
+                # client 驗證失敗不會作廢授權碼：正確的 client 之後還換得到
+                self.assertEqual(self.exchange(code).status_code, 200)
+        # 另一把 token 用自己的 secret，也換不走發給這把 token 的授權碼
+        stolen = self.exchange(self.code(), client_id=other_id, client_secret=other_raw)
+        self.assertEqual(stolen.json()["error"], "invalid_grant")
+
+    def test_invalid_grants(self) -> None:
+        cases = {
+            "PKCE 不符": {"code_verifier": "w" * 64},
+            "沒有 verifier": {"code_verifier": None},
+            "回呼網址不同": {"redirect_uri": "https://grok.com/other"},
+        }
+        for label, overrides in cases.items():
+            with self.subTest(label):
+                response = self.exchange(self.code(), **overrides)
+                self.assertEqual(response.status_code, 400, response.text)
+                self.assertEqual(response.json()["error"], "invalid_grant")
+        self.assertEqual(self.exchange("not-a-code").json()["error"], "invalid_grant")
+
+    def test_code_is_single_use_and_expires(self) -> None:
+        code = self.code()
+        self.assertEqual(self.exchange(code).status_code, 200)
+        self.assertEqual(self.exchange(code).json()["error"], "invalid_grant")
+
+        expired = self.code()
+        with patch.object(bot_oauth.time, "monotonic", return_value=bot_oauth.time.monotonic() + 61):
+            self.assertEqual(self.exchange(expired).json()["error"], "invalid_grant")
+
+    def test_revoked_client_cannot_exchange(self) -> None:
+        code = self.code()
+
+        async def _revoke():
+            async with db.session_factory()() as session:
+                row = await session.get(ApiToken, self.token_id)
+                await bot_store.revoke_token(session, row.user_id, self.token_id)
+                await session.commit()
+
+        run(_revoke())
+        self.assertEqual(self.exchange(code).json()["error"], "invalid_client")
+
+    def test_authorize_never_redirects_to_an_unlisted_host(self) -> None:
+        for uri in (
+            "https://evil.example/cb",
+            "https://grok.com.evil.example/cb",
+            "https://notgrok.com/cb",
+            "http://grok.com/cb",
+            "https://user:pw@grok.com/cb",
+            "https://grok.com/cb#frag",
+            "javascript:alert(1)",
+            "",
+        ):
+            with self.subTest(uri=uri):
+                response = self.authorize(redirect_uri=uri)
+                self.assertEqual(response.status_code, 400, response.text)
+                self.assertNotIn("location", response.headers)
+        for uri in ("https://grok.com/cb?x=1", "https://auth.x.ai/callback"):
+            with self.subTest(uri=uri):
+                response = self.authorize(redirect_uri=uri)
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(response.headers["location"].startswith(uri))
+
+    def test_authorize_rejects_bad_requests(self) -> None:
+        self.assertEqual(self.authorize(client_id="not-a-bot-id").status_code, 400)
+        cases = {
+            "unsupported_response_type": {"response_type": "token"},
+            "invalid_request": {"code_challenge_method": "plain"},
+        }
+        for error, overrides in cases.items():
+            with self.subTest(error):
+                response = self.authorize(**overrides)
+                self.assertEqual(response.status_code, 302)
+                query = parse_qs(urlsplit(response.headers["location"]).query)
+                self.assertEqual(query["error"], [error])
+                self.assertEqual(query["state"], ["st-1"])
+                self.assertNotIn("code", query)
+        missing = parse_qs(
+            urlsplit(self.authorize(code_challenge=None).headers["location"]).query
+        )
+        self.assertEqual(missing["error"], ["invalid_request"])
+
+    def test_authorize_does_not_reveal_which_tokens_exist(self) -> None:
+        unknown = self.authorize(client_id="bot-00000000")
+        self.assertEqual(unknown.status_code, 302)
+        code = parse_qs(urlsplit(unknown.headers["location"]).query)["code"][0]
+        response = self.exchange(code, client_id="bot-00000000")
+        self.assertEqual(response.json()["error"], "invalid_client")
+
+    def test_pending_codes_are_bounded(self) -> None:
+        first = self.code()
+        for _ in range(bot_oauth.MAX_PENDING):
+            self.code()
+        self.assertLessEqual(len(bot_oauth._codes), bot_oauth.MAX_PENDING)
+        self.assertEqual(self.exchange(first).json()["error"], "invalid_grant")
+
+    def test_token_endpoint_rejects_other_grants(self) -> None:
+        response = self.exchange(self.code(), grant_type="client_credentials")
+        self.assertEqual(response.json()["error"], "unsupported_grant_type")
 
 
 class LifespanTest(unittest.TestCase):

@@ -9,26 +9,34 @@ SessionMiddleware —— cookie 在這裡沒有任何意義。只認 `mwb_` 開�
 - `POST /mcp`：無狀態的 JSON-RPC，每個請求各自驗 token，不發 session id、
   不開 SSE。手寫而不引入 MCP SDK —— 對外入口的相依愈少愈好。
 - `/v1/*`：同一批工具的 REST 版。
+- `/oauth/*` 與 `/.well-known/*`：給只會走 OAuth 的 bot 用（見 `bot_oauth.py`）。
+  `BOT_BASE_URL` 沒設定時這些路徑全部是 404。
 
 這個檔案 import 兩個工具模組只是為了讓它們把工具登記進 `TOOLS`。
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
+import logging
 from contextlib import asynccontextmanager
 from typing import Any
+from urllib.parse import parse_qs, unquote_plus, urlencode, urlsplit, urlunsplit
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import bot_dispatch, db
+from . import bot_dispatch, bot_oauth, bot_store, db
 from . import bot_tools_ledger, bot_tools_portfolio  # noqa: F401  登記工具
 from .body_limit import BodyLimit
 from .bot_dispatch import Caller, Unauthorized
 from .bot_registry import BotToolError, ToolSpec
 from .config import get_settings
+
+log = logging.getLogger("mywallet.bot")
 
 VERSION = "0.1.0"
 SERVER_NAME = "mywallet-bot"
@@ -111,8 +119,13 @@ def _error_body(code: str, message: str) -> dict[str, Any]:
 @app.exception_handler(Unauthorized)
 async def unauthorized(_request: Request, _exc: Unauthorized) -> JSONResponse:
     # 不說原因：「沒帶」「格式不對」「已撤銷」對外是同一件事。
+    challenge = "Bearer"
+    base = get_settings().bot_base_url
+    if base:
+        # MCP client 靠這個找到授權伺服器的位置（RFC 9728）。
+        challenge += f' resource_metadata="{base}/.well-known/oauth-protected-resource"'
     return JSONResponse(
-        _error_body("unauthorized", "未授權"), 401, headers={"WWW-Authenticate": "Bearer"}
+        _error_body("unauthorized", "未授權"), 401, headers={"WWW-Authenticate": challenge}
     )
 
 
@@ -137,6 +150,158 @@ def _parse_json(raw: bytes) -> Any:
 async def healthz() -> dict[str, Any]:
     # 唯一不需要驗證的端點，所以什麼都不透露：沒有版本、沒有資料庫狀態。
     return {"ok": True}
+
+
+# ── OAuth ───────────────────────────────────────────────────────────────
+#
+# 這一段的端點都**不需要 bot token**（它們就是用來換 token 的），所以每一條都
+# 先看 `BOT_BASE_URL`：沒設定就當這些路徑不存在。
+
+
+def _oauth_base() -> str | None:
+    return get_settings().bot_base_url or None
+
+
+def _not_found() -> JSONResponse:
+    return JSONResponse({"detail": "Not Found"}, 404)
+
+
+def _oauth_error(error: str, description: str, status: int = 400) -> JSONResponse:
+    return JSONResponse({"error": error, "error_description": description}, status)
+
+
+@app.get("/.well-known/oauth-protected-resource")
+@app.get("/.well-known/oauth-protected-resource/mcp")
+async def oauth_protected_resource() -> Response:
+    base = _oauth_base()
+    if base is None:
+        return _not_found()
+    return JSONResponse(
+        {
+            "resource": f"{base}/mcp",
+            "authorization_servers": [base],
+            "bearer_methods_supported": ["header"],
+            "scopes_supported": list(bot_store.SCOPES),
+        }
+    )
+
+
+@app.get("/.well-known/oauth-authorization-server")
+async def oauth_authorization_server() -> Response:
+    base = _oauth_base()
+    if base is None:
+        return _not_found()
+    return JSONResponse(
+        {
+            "issuer": base,
+            "authorization_endpoint": f"{base}/oauth/authorize",
+            "token_endpoint": f"{base}/oauth/token",
+            "response_types_supported": ["code"],
+            "grant_types_supported": ["authorization_code"],
+            "code_challenge_methods_supported": ["S256"],
+            # 沒有 `none`：client_secret 是這個流程唯一的一道門。
+            "token_endpoint_auth_methods_supported": [
+                "client_secret_post",
+                "client_secret_basic",
+            ],
+            "scopes_supported": list(bot_store.SCOPES),
+        }
+    )
+
+
+def _redirect_with(uri: str, params: dict[str, str]) -> RedirectResponse:
+    url = urlsplit(uri)
+    query = "&".join(part for part in (url.query, urlencode(params)) if part)
+    return RedirectResponse(urlunsplit(url._replace(query=query)), 302)
+
+
+@app.get("/oauth/authorize")
+async def oauth_authorize(request: Request) -> Response:
+    """發一張一次性的授權碼並轉回 bot 供應商。沒有登入頁，也不碰資料庫。"""
+    if _oauth_base() is None:
+        return _not_found()
+    params = request.query_params
+    client_id = params.get("client_id", "")
+    redirect_uri = params.get("redirect_uri", "")
+    # 回呼網址與 client_id 有問題時**不能轉址**（RFC 6749 §4.1.2.1），直接回錯誤。
+    if not bot_oauth.redirect_allowed(redirect_uri, get_settings().bot_oauth_redirect_hosts):
+        try:
+            host = urlsplit(redirect_uri).hostname or ""
+        except ValueError:
+            host = ""
+        # 留一筆 log：第一次接新的 bot 時，要靠它知道該把哪個主機加進允許清單。
+        log.warning("oauth authorize: 回呼主機不在允許清單 host=%r", host[:200])
+        return _oauth_error(
+            "invalid_request",
+            f"回呼網址的主機 {host[:200]!r} 不在允許清單（BOT_OAUTH_REDIRECT_HOSTS），或不是 https",
+        )
+    if not bot_oauth.client_id_ok(client_id):
+        return _oauth_error("invalid_client", "client_id 格式不正確")
+
+    state = params.get("state")
+
+    def back(fields: dict[str, str]) -> RedirectResponse:
+        return _redirect_with(redirect_uri, {**fields, **({"state": state} if state else {})})
+
+    if params.get("response_type") != "code":
+        return back({"error": "unsupported_response_type"})
+    challenge = params.get("code_challenge", "")
+    if params.get("code_challenge_method") != "S256" or not bot_oauth.challenge_ok(challenge):
+        return back({"error": "invalid_request", "error_description": "PKCE S256 is required"})
+    return back({"code": bot_oauth.issue_code(client_id, redirect_uri, challenge)})
+
+
+def _client_credentials(request: Request, form: dict[str, str]) -> tuple[str, str]:
+    """client_secret_basic 或 client_secret_post；都沒有就回空字串。"""
+    scheme, _, encoded = (request.headers.get("authorization") or "").partition(" ")
+    if scheme.lower() == "basic":
+        try:
+            client_id, _, secret = base64.b64decode(encoded, validate=True).decode().partition(":")
+        except (binascii.Error, UnicodeDecodeError):
+            return "", ""
+        return unquote_plus(client_id), unquote_plus(secret)
+    return form.get("client_id", ""), form.get("client_secret", "")
+
+
+@app.post("/oauth/token")
+async def oauth_token(
+    request: Request, session: AsyncSession = Depends(db.get_session)
+) -> Response:
+    """授權碼 + client_secret + PKCE → access token（就是那把 `mwb_` token）。"""
+    if _oauth_base() is None:
+        return _not_found()
+    try:
+        raw = (await request.body()).decode()
+    except UnicodeDecodeError:
+        return _oauth_error("invalid_request", "body 必須是 application/x-www-form-urlencoded")
+    form = {key: values[-1] for key, values in parse_qs(raw).items()}
+    if form.get("grant_type") != "authorization_code":
+        return _oauth_error("unsupported_grant_type", "只支援 authorization_code")
+
+    # 先驗 client，再碰授權碼：沒有 secret 的人連作廢別人的碼都做不到。
+    client_id, secret = _client_credentials(request, form)
+    try:
+        caller = await bot_dispatch.authenticate(session, f"Bearer {secret}")
+    except Unauthorized:
+        caller = None
+    if caller is None or caller.token_id != client_id:
+        return _oauth_error("invalid_client", "client 驗證失敗", 401)
+
+    pending = bot_oauth.redeem_code(form.get("code", ""))
+    if (
+        pending is None
+        or pending.client_id != client_id
+        or pending.redirect_uri != form.get("redirect_uri", "")
+        or not bot_oauth.pkce_ok(form.get("code_verifier", ""), pending.challenge)
+    ):
+        return _oauth_error("invalid_grant", "授權碼無效、已過期，或 PKCE 不符")
+    return JSONResponse(
+        {
+            "access_token": secret,
+            "token_type": "Bearer",
+            "scope": " ".join(sorted(caller.scopes)),
+        }
+    )
 
 
 # ── MCP ─────────────────────────────────────────────────────────────────

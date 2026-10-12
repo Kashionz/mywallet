@@ -4,7 +4,7 @@
 
 ## 邊界
 
-- **獨立的 app、獨立的 port。** `cloud/app/bot_app.py` 是另一個 FastAPI app，只有健康檢查、`/mcp` 與 `/v1/*`。公網入口只指向它；主服務（`app.main`）不得 Funnel。
+- **獨立的 app、獨立的 port。** `cloud/app/bot_app.py` 是另一個 FastAPI app，只有健康檢查、`/mcp`、`/v1/*`，以及選配的 OAuth 端點。公網入口只指向它；主服務（`app.main`）不得 Funnel。
 - **三套憑證互不相通。** bot token（`mwb_` 開頭，表 `api_token`）只能打 bot app；session 與 agent token 打不到 bot app，bot token 也打不到主服務的任何端點。
 - **只做記帳。** 沒有下單路徑、沒有移除持倉、不派 job、不碰 `/api/portfolio/apply` 與配置目標。券商連線仍然只從本機發出。
 - **bot 只能刪改自己建立的紀錄**（表 `bot_record`）。bot 會讀網頁與貼文，被注入指令時損害限於它自己記的那幾筆。例外只有兩種，都是記帳本身的語意：標記固定收支的某一期（規則是使用者建的）、賣出交易指定既有 lot。
@@ -21,6 +21,7 @@
 | `bot_tools_portfolio.py` | 現金、持股、交易、股息、換匯、負債與還款 |
 | `bot_dispatch.py` | 驗 token → 查 scope → 限流 → 冪等 → 呼叫 handler → 稽核 |
 | `bot_app.py` | 傳輸層：MCP（Streamable HTTP）與 REST，兩者都只呼叫 dispatcher |
+| `bot_oauth.py` | OAuth 的純邏輯：回呼主機檢查、行程內的授權碼暫存、PKCE。不碰資料庫 |
 | `bot_tokens.py` | 簽發／列出／撤銷 token 的 CLI（`python -m app.bot_tokens`） |
 
 工具模組只 import `bot_registry` 與既有的 store；傳輸層只讀 `TOOLS`。兩邊互不 import。
@@ -57,6 +58,22 @@
 - `POST /mcp`：無狀態的 JSON-RPC（`initialize`、`ping`、`tools/list`、`tools/call`、`notifications/*`），以 `application/json` 回單一回應；`GET /mcp` 回 405。沒有 `id` 的訊息是通知，永遠不執行工具；不存在的工具回 `isError`（`not_found`）。不引入 MCP SDK，對外入口的相依愈少愈好。
 - `GET /v1/tools`、`POST /v1/tools/{name}`：同一批工具的 REST 版，body 就是工具參數。`GET /v1/openapi.json` 由 `TOOLS` 產生。三個都要 token，而且只看得到這把 token 用得到的工具。
 - FastAPI 內建的 `/docs`、`/redoc`、`/openapi.json` 關掉。
+
+## OAuth（選配）
+
+grok.com 的自訂連接器沒有貼 bearer token 的欄位，只會走 OAuth 授權碼流程。為了接它，bot app 提供一組最小的 OAuth 端點；`BOT_BASE_URL`（bot app 對外的 HTTPS 網址）沒設定時這些路徑全部是 404。
+
+**不引進第四套憑證。** client_id 是 token 的 id（`bot-xxxxxxxx`），client_secret 是 `mwb_` 明文，換到的 access token 就是同一把 `mwb_` token。所以 scope、限流、稽核、撤銷都跟直接帶 bearer 完全相同；撤銷那把 token，OAuth 發出去的 access token 也一起失效。access token 不會過期，沒有 refresh token。
+
+- `GET /oauth/authorize`：**沒有登入頁，也沒有「按同意」**，只發一張 60 秒內有效、只能用一次的授權碼並轉回 `redirect_uri`。它不查資料庫（不能用來探哪些 token 存在），只認 `response_type=code` 與 PKCE `S256`。
+- `POST /oauth/token`：`client_secret_post` 或 `client_secret_basic`。先驗 client（secret 對得上 client_id、token 沒被撤銷），再兌換授權碼；授權碼要綁同一個 client_id、同一個 `redirect_uri`，PKCE 要對得上。不接受 `none`（公開 client）。
+- `GET /.well-known/oauth-protected-resource`、`/.well-known/oauth-authorization-server`：中繼資料；401 的 `WWW-Authenticate` 會帶 `resource_metadata` 指過去。不提供動態 client 註冊。
+
+這個流程的取捨要講清楚：
+
+- **安全性完全靠 client_secret。** 授權端點不驗身分，任何人都能要到授權碼；但授權碼本身換不到任何東西。client_secret 本來就等同那把 token，所以沒有比「直接帶 bearer」多開一道門。
+- **回呼主機有允許清單**（`BOT_OAUTH_REDIRECT_HOSTS`，預設 `grok.com,x.ai`，含子網域，只收 https）。沒有它，授權端點就是掛在公網上的任意轉址器。接新的 bot 時若被拒，回應與 log 會寫出被拒的主機，把它加進清單。
+- 授權碼存在行程記憶體裡（單一容器，比照限流），上限 200 張；重啟容器只會讓進行中的那一次授權重來。
 
 ## 工具
 
@@ -110,7 +127,7 @@
 
 ## 部署
 
-`cloud/selfhost/compose.yaml` 多一個 `bot` 服務：同一個映像，指令改成 `uvicorn app.bot_app:app`，只綁 `127.0.0.1:${BOT_PORT:-18757}`，環境變數只有 `DATABASE_URL`、`ALLOWED_EMAIL`、`DEV`，拿不到 OAuth secret、session 金鑰與 agent token 雜湊。公網入口用 Tailscale Funnel 的 **8443** 指到這個 port —— Funnel 是整個連接埠一起公開的，443 已經是主服務的私人 Serve，不能共用。所以 bot 的網址是 `https://<host>:8443/mcp`。步驟與驗收寫在 `docs/selfhost-macos.md` 第 8 節；Funnel 指令與 Grok 的設定畫面還沒有在那台 Mac 上實際驗證過。
+`cloud/selfhost/compose.yaml` 多一個 `bot` 服務：同一個映像，指令改成 `uvicorn app.bot_app:app`，只綁 `127.0.0.1:${BOT_PORT:-18757}`，環境變數只有 `DATABASE_URL`、`ALLOWED_EMAIL`、`DEV` 與選配的 `BOT_BASE_URL`、`BOT_OAUTH_REDIRECT_HOSTS`（都不是機密），拿不到 Google OAuth secret、session 金鑰與 agent token 雜湊。公網入口用 Tailscale Funnel 的 **8443** 指到這個 port —— Funnel 是整個連接埠一起公開的，443 已經是主服務的私人 Serve，不能共用。所以 bot 的網址是 `https://<host>:8443/mcp`。步驟與驗收寫在 `docs/selfhost-macos.md` 第 8 節；Funnel 指令與 Grok 的設定畫面還沒有在那台 Mac 上實際驗證過。
 
 token 在容器裡簽發，明文只印一次：
 
@@ -124,6 +141,6 @@ docker compose exec app python -m app.bot_tokens revoke bot-xxxxxxxx
 
 - `cloud/test_bot_store.py`：token、冪等、所有權、登記表的約束。
 - `cloud/test_bot_tools_ledger.py`、`cloud/test_bot_tools_portfolio.py`：直接呼叫 handler（`cloud/_bottest.py`），不經傳輸層。
-- `cloud/test_bot_app.py`：驗證、scope 矩陣、限流、冪等、稽核、MCP 與 REST；bot token 打不到主服務、agent token 與 session 打不到 bot app。
+- `cloud/test_bot_app.py`：驗證、scope 矩陣、限流、冪等、稽核、MCP 與 REST；bot token 打不到主服務、agent token 與 session 打不到 bot app。`OAuthTest` 驗授權碼流程：沒有 secret 換不到 token、授權碼一次性與過期、PKCE、回呼主機允許清單、未設定 `BOT_BASE_URL` 時全部 404。
 
 四個模組都要列在 `.github/workflows/ci.yml` 的 cloud 清單與 `AGENTS.md` 的指令裡。

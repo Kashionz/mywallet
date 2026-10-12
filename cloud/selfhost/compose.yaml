@@ -73,6 +73,9 @@ services:
     environment:
       DATABASE_URL: postgresql://mywallet:${POSTGRES_PASSWORD:?請先建立自架環境設定}@db:5432/mywallet
       ALLOWED_EMAIL: ${ALLOWED_EMAIL:?請設定登入白名單}
+      # 選配，都不是機密：BOT_BASE_URL 留空時 OAuth 端點全部是 404。
+      BOT_BASE_URL: ${BOT_BASE_URL:-}
+      BOT_OAUTH_REDIRECT_HOSTS: ${BOT_OAUTH_REDIRECT_HOSTS:-grok.com,x.ai}
       DEV: "false"
     ports:
       - "127.0.0.1:${BOT_PORT:-18757}:8080"
