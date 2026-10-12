@@ -35,6 +35,8 @@ jobs:
           NODE_ENV: development
       - run: npm run typecheck
       - run: npm run test:run
+      - run: node --test scripts/stage-backend.test.mjs
+      - run: node --test scripts/build-remote-client.test.mjs
       - run: npm run build
 
   frontend-visual:
@@ -79,12 +81,14 @@ jobs:
       # guarded 的，沒裝也跑得完，裝了只會讓 CI 慢好幾分鐘（而 fubon_neo
       # 根本不在 PyPI 上）。理由寫在那個檔案裡。
       - run: pip install -r backend/requirements-test.txt
+      - name: 家用主機設定與備份工具測試
+        run: python -m unittest discover -s scripts -p test_selfhost.py
       - name: unittest
         working-directory: backend
         run: |
           python -m unittest -v \
             test_portfolio test_trades test_trade_logic \
-            test_cloud_agent test_cloud_proxy \
+            test_cloud_agent test_cloud_proxy test_remote_sync_jobs \
             test_liability_logic test_liabilities \
             test_dividend_logic test_fx_transfers test_price_history \
             test_local_guard test_cash_sync_logic test_source_links \
@@ -92,7 +96,7 @@ jobs:
             test_tdcc_session test_secret_store test_tdcc_reconcile \
             test_bank_routes \
             test_esun test_cathay test_export_route test_global_quotes test_tw_closes test_binance test_dev_reload \
-            test_sinopac_client test_fubon_client
+            test_sinopac_client test_fubon_client test_private_storage
       # 單元測試直接呼叫 handler 函式，繞過了路由註冊與序列化 ——「拆 router
       # 之後某個端點沒掛上」只有真的發 HTTP 才抓得到。沙盒設定，不連券商。
       - name: 端點冒煙測試
@@ -116,7 +120,7 @@ jobs:
         run: |
           python -m unittest -v \
             test_auth test_agent_auth test_snapshot test_import \
-            test_trades test_writes test_liabilities test_jobs
+            test_trades test_writes test_liabilities test_jobs test_body_limit
 
   build-context:
     name: Docker build context

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from _testenv import with_import_version
+
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
@@ -60,10 +62,11 @@ class RecurringExpensesEndpointTest(unittest.TestCase):
             "portfolio": {"version": 1, "stocks": [], "cash": [], "targets": {"stock": 70, "cash": 30}},
             "recurringExpenses": [rule], "expenseOccurrences": [occurrence],
         }
-        first = self.client.post("/api/agent/import", headers=AGENT_HEADERS, json=body)
+        first = self.client.post("/api/agent/import", headers=AGENT_HEADERS, json=with_import_version(self.client, body))
         self.assertEqual(first.status_code, 200, first.text)
         self.assertEqual(first.json()["recurringExpenses"], {"created": 2, "updated": 0})
-        second = self.client.post("/api/agent/import", headers=AGENT_HEADERS, json=body)
+        second = self.client.post("/api/agent/import", headers=AGENT_HEADERS, json=with_import_version(self.client, body))
+        self.assertEqual(second.status_code, 200, second.text)
         self.assertEqual(second.json()["recurringExpenses"], {"created": 0, "updated": 2})
 
         exported = self.client.get("/api/agent/export", headers=AGENT_HEADERS).json()

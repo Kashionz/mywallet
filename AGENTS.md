@@ -58,7 +58,7 @@ cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snap
 
 ## 參考文件
 
-- 正式服務部署：先讀 `docs/selfhost-macos.md`、`docs/remote-sync-tools.md`；目前是 Mac 的 `~/mywallet-home`，私人網址 `https://kashionzmac-mini.tail46e601.ts.net`。更新前備份，再重建 App 容器，保留私有設定與資料庫。Fly.io 已停用，舊 Fly 文件與 `cloud/fly.toml` 只供歷史參考，不得作為預設部署目標。部署是對外動作，需使用者授權。
+- 正式服務部署：先讀 `docs/selfhost-macos.md`、`docs/remote-sync-tools.md`；目前是 Mac 的 `~/mywallet-home`，私人網址 `https://kashionzmac-mini.tail46e601.ts.net`。更新前備份，再重建 App 容器，保留私有設定與資料庫。部署是對外動作，需使用者授權。
 - 雲端同步設計：`docs/cloud-sync-design.md`；`[cloud] enabled = true` 同樣適用 Mac 自架服務。
 - 現金／銀行／集保同步：動 `cash_sync_logic.py`、`source_links.py`、`routers/cashsync.py`、`tdcc*.py`、`esun*.py`、`cathay*.py`、`bank_*.py` 前先讀 `docs/bank-sync-design.md`。
 - 收支與固定收支：`docs/cashflow-ledger-design.md`、`docs/recurring-expenses-design.md`。iOS 建置：`docs/ios-build.md`。

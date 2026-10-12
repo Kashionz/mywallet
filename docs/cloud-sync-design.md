@@ -1,8 +1,13 @@
 # 雲端同步與 Google 登入 — 設計文件
 
-狀態：**設計仍有效；階段 1–5 已上線；階段 6 指令佇列已實作，待部署新版雲端才會生效**（見 `cloud/app/job_store.py`）　　日期：2026/07/31　　最後更新：2026/08/06
+狀態：**設計仍有效，已全部上線**（正式服務在家用 Mac，見 `docs/selfhost-macos.md`）　　日期：2026/07/31　　最後更新：2026/10/11
 
 目的是讓使用者能從另一台電腦查看與管理資產配置，同時**券商憑證與密碼永遠不離開現在這台機器**。
+
+上線後追加的兩項（細節在各自的文件與程式）：
+
+- **匯入與行動登入加固（schema 13）**：`/api/agent/import` 必帶剛讀到的 `version`，與一般寫入共用 Portfolio 列鎖，整包成功後遞增一次；遷移工具拒絕將資料匯入 schema 13 以下的雲端。原生 App 的自訂網址只回傳兩分鐘有效的一次性登入碼，App 以本次 PKCE S256 verifier 與 state 經 `/auth/mobile/exchange` 兌換 bearer；驗證失敗、過期、重用都拒絕。JSON 請求在解析前限制為 2 MiB，同時最多處理四份 body，接收期限十五秒；過大的遷移檔須先整理，不能關掉限制。健康檢查只回固定的不可用訊息。
+- **遠端同步擴充（schema 14）**：Mac 原生 App 與手機瀏覽器可請 Windows 同步行情、銀行快照與信用卡、集保對帳、幣安及成交紀錄。雲端只搬白名單意圖，不收密碼／OTP；Windows 執行前拉最新 SoT，預覽版本固定到套用。舊 agent 只領原有指令，新增指令需要能力協商且同類不得重送。見 `docs/remote-sync-tools.md`。
 
 ---
 
@@ -24,7 +29,7 @@
 
 > **遠端要跟券商同步時，這台電腦必須開著。**
 
-券商連線只能從持有憑證的機器發出：富邦要 `.pfx`、元大要憑證裝在 Windows 憑證存放區加 .NET 8、永豐要 API Key。這些若複製到雲端或另一台電腦，就違反「機密不離開這台」。所以本機是唯一的券商代理人，它沒開機，遠端就只能看到上次同步的結果。
+券商連線只能從持有憑證的機器發出：富邦要 `.pfx`、永豐要 API Key。這些若複製到雲端或另一台電腦，就違反「機密不離開這台」。所以本機是唯一的券商代理人，它沒開機，遠端就只能看到上次同步的結果。
 
 ---
 
@@ -34,13 +39,13 @@
 ┌────────────────┐         ┌──────────────────────┐         ┌────────────────────┐
 │  遠端瀏覽器     │  HTTPS  │   雲端服務            │  HTTPS  │  這台電腦的 App     │
 │                │────────▶│   FastAPI + Postgres │◀────────│                    │
-│  Google 登入   │  session│   Fly.io / Railway   │  agent  │  Tauri + 本機後端   │
+│  Google 登入   │  session│   家用 Mac（自架）   │  agent  │  Tauri + 本機後端   │
 │  看／編輯      │         │                      │  token  │  唯一持有憑證       │
 └────────────────┘         └──────────────────────┘         └─────────┬──────────┘
                                     ▲                                  │
                                     │ 指令佇列                          ▼
                                     └──────────────────────────  券商 API
-                                                                （富邦／永豐／元大）
+                                                                （永豐／富邦）
 ```
 
 三個節點的職責：
@@ -72,8 +77,8 @@
 | 身分證字號、券商登入密碼 | `config.ini` | 明文機密 |
 | 永豐 API Key / Secret | `config.ini` | 同上 |
 | 富邦憑證路徑與憑證密碼 | `config.ini` | 同上 |
-| `.pfx` 憑證檔本身 | `C:\CAFubon\…`、Windows 憑證存放區 | 同上 |
-| 券商 SDK log | `backend/log/`、`backend/shioaji.log`、`C:\Yuanta\…` | 內含身分證字號與 auth token |
+| `.pfx` 憑證檔本身 | `C:\CAFubon\…` | 同上 |
+| 券商 SDK log | `backend/log/`、`backend/shioaji.log` | 內含身分證字號與 auth token |
 
 `.gitignore` 已經擋掉這些，**雲端同步的白名單要獨立再寫一次**，不要靠 `.gitignore` 當唯一防線。
 
@@ -166,7 +171,7 @@ Google OAuth 2.0 authorization code flow：
 
 Agent 沒有瀏覽器，走不了 OAuth。改用長期 token：
 
-- 雲端產生一次性的 `AGENT_TOKEN`，使用者手動貼進本機 `config.ini` 的 `[cloud]` 段。
+- 使用者在終端機產生一次 token：雲端只存 SHA-256（`AGENT_TOKEN_HASH`），明文貼進本機 `config.ini` 的 `[cloud] agent_token`。
 - Agent 每個請求帶 `Authorization: Bearer <token>`。
 - Token 只能存取 agent 專用端點（拉指令、回報結果、上傳快照），**不能**呼叫使用者端點。
 - Token 存在 `config.ini`，屬於本機機密，不上雲、不進版控。
@@ -237,18 +242,17 @@ create table job (
 
 流程：
 
-1. 遠端 `POST /api/jobs {kind:"sync_plan", payload:{provider:"sinopac"}}` → 回 `job_id`
-2. 本機 agent 長輪詢 `GET /api/agent/jobs/next`（30 秒 long-poll）
+1. 遠端 `POST /api/jobs {kind:"sync.plan", payload:{provider:"sinopac"}}` → 回 `id`
+2. 本機 agent 每 30 秒 `POST /api/agent/jobs/claim`，新版帶支援的 `kinds`
 3. Agent 用本地憑證執行現有的 `sync.build_plan()` / `apply_plan()`
 4. Agent `POST /api/agent/jobs/{id}/result`
 5. 遠端輪詢 `GET /api/jobs/{id}` 拿結果
 
 規則：
 
-- Job 超過 **2 分鐘**沒被領走 → `expired`，前端顯示「這台電腦目前沒有開機」。
-- Job `running` 超過 **5 分鐘** → `failed`（元大登入本身就可能耗到 20 秒以上）。
-- 同一 `kind` 同時只允許一個 `pending`，避免連點產生一堆重複請求（永豐 snapshots 有每日上限）。
-- **`sync_apply` 的移除路徑照現行規則走**：`remove_symbols` 獨立參數、預設不勾、套用當下券商查得到就不刪、有未標記批次就整檔略過。上雲不改變這四道保險。
+- Job 超過 **10 分鐘**沒被領走 → `expired`；超過 **3 分鐘**未回報的 running job → `failed`。逾時無法證明沒有寫入，須重新讀取確認。
+- 新增的同步 kind 同時只允許一個 pending／running；全部指令最多五筆未完成。
+- **佇列沒有移除持倉的欄位。** `removeSymbols` 在雲端拒絕，本機執行器也不轉送；移除只能在 Windows 的本機介面操作。
 
 ---
 
@@ -264,9 +268,9 @@ create table job (
 
 ```ini
 [cloud]
-enabled   = true
-base_url  = https://mywallet.example.com
-token     = <agent token，本機機密>
+enabled     = true
+base_url    = https://mywallet.example.com
+agent_token = <agent token，本機機密>
 ```
 
 `enabled = false` 時完全維持現在的行為，**這條退路要一直留著**。
@@ -285,73 +289,32 @@ token     = <agent token，本機機密>
 
 ## 十、部署
 
-- **平台**：Fly.io（或 Railway），Postgres 用平台的 managed addon。
-- **容器**：現有 `backend/requirements.txt` 去掉 `shioaji`（雲端不需要券商 SDK，也不該有）。
-- **環境變數**：`DATABASE_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`SESSION_SECRET`、`ALLOWED_EMAIL`、`AGENT_TOKEN_HASH`。
-- **HTTPS 強制**，HSTS 開啟。
-- **備份**：Postgres 每日自動備份；另外保留現行的 `data/backups/` 輪替當第二層。
-- **成本**：預估每月 5～10 美元。
+- **平台**：家用 Mac 上的 Docker Compose（app ＋ PostgreSQL），只經 Tailscale 私人網路以 HTTPS 提供；步驟、備份與復原見 `docs/selfhost-macos.md`。
+- **容器**：只裝 `cloud/requirements.txt`，沒有任何券商 SDK；`cloud/Dockerfile` 以 repo 根為 build context，COPY `backend/` 的共用純函式模組並在容器裡建置前端。
+- **環境變數**：`DATABASE_URL`、`BASE_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`SESSION_SECRET`、`ALLOWED_EMAIL`、`AGENT_TOKEN_HASH`；缺一個就拒絕啟動。
+- **備份**：`scripts/selfhost.py backup` 的 PostgreSQL custom 備份；本機另保留 `data/backups/` 輪替當第二層。
+- **沒有 rate limiting**：靠私人網路、單一 email 白名單、請求大小限制與佇列的未完成上限擋量。服務若改成對公網開放，要先補上（尤其是 `/api/jobs`，別讓人把永豐流量打爆）。
 
-### 可以整包搬上去的現有程式
+### 與本機共用的程式
 
-`portfolio.py`（計算）、`fees.py`（手續費與證交稅）、`brokers.py`（券商代碼）、`sync.py` 的 `build_plan()` 都是純函式，不碰 SDK，可以直接重用。`market_data.py`、`fubon_client.py`、`sinopac_client.py`、`yuanta_*` **不上雲**。
-
----
-
-## 十一、安全檢查清單
-
-上線前必須全部完成：
-
-- [ ] CORS 從 `allow_origins=["*"]` 收成單一 origin
-- [ ] 移除或用 agent token 保護 `/api/debug/*`（目前完全公開，只靠綁 127.0.0.1）
-- [ ] 所有寫入端點驗證 session
-- [ ] Email 白名單硬性檢查，不自動建帳號
-- [ ] Agent token 以雜湊儲存，不存明文
-- [ ] Rate limiting（尤其是 `/api/jobs`，別讓人把永豐流量打爆）
-- [ ] 雲端不得出現任何券商 SDK 相依
-- [ ] 部署前掃一次 commit，確認沒有身分證字號、密碼、API key
-- [ ] 資料庫備份與還原演練過一次
+`portfolio.py`（計算）、`fees.py`（手續費與證交稅）、`brokers.py`（券商代碼）與各 `*_logic.py` 都是純函式，不碰 SDK，雲端直接重用同一份檔案（清單見 `cloud/Dockerfile`）。`market_data.py`、`fubon_client.py`、`sinopac_client.py`、`sync.py` 與銀行／集保模組**不上雲**。
 
 ---
 
-## 十二、分階段
+## 十一、已確認的決定
 
-即使決定一次做完，建議還是照這個順序，每一階段都能獨立驗證：
-
-| 階段 | 內容 | 驗證方式 |
-|---|---|---|
-| 1 | 雲端骨架：FastAPI + Postgres + Google 登入 + 白名單 | 能登入，非白名單被擋 |
-| 2 | Schema 與遷移腳本：把現有 `portfolio.json` / `history.jsonl` 匯入 | 匯入後數字與本機一致 |
-| 3 | 唯讀 API 與遠端顯示 | 另一台電腦看得到正確的總覽與持股 |
-| 4 | Agent 推送淨值 | 走勢圖在雲端持續更新 |
-| 5 | 寫入 API＋樂觀鎖＋前端 409 處理 | 兩台同時改，後者被擋且有提示 |
-| 6 | 指令佇列與遠端觸發同步 | 遠端按同步，本機執行，結果回到遠端 |
-| 7 | 安全檢查清單、部署、備份演練 | 清單全綠 |
+1. **離線行為**：本機離線時**唯讀**。不引進欄位級合併同步 —— 那需要每個實體帶 `updated_at` 做逐欄比對，複雜度與出錯風險都高一個量級，對單人使用不划算。
+2. **走勢圖斷點**：接受。本機沒開機的日子就沒有資料點，走勢圖本來就支援斷點（線會自然斷開），不補值、不內插 —— 補出來的點會讓人以為那天真的有記錄。
+3. **純本機模式**：保留。`config.ini` 的 `[cloud] enabled = false` 會完全維持純本機的行為，雲端出事時仍然可用。這條退路不因為任何理由拿掉。
 
 ---
 
-## 十三、已確認的決定
-
-以下五項在 2026/07/31 確認：
-
-1. **網域**：使用自有網域（實際位址待提供）。OAuth redirect URI、CORS 白名單、Fly.io 憑證都綁在它上面，動工前要先定。
-2. **離線行為**：本機離線時**唯讀**。不引進欄位級合併同步 —— 那需要每個實體帶 `updated_at` 做逐欄比對，複雜度與出錯風險都高一個量級，對單人使用不划算。
-3. **走勢圖斷點**：接受。本機沒開機的日子就沒有資料點，`HistoryChart` 本來就支援斷點（虛線會自然斷開），不補值、不內插 —— 補出來的點會讓人以為那天真的有記錄。
-4. **元大**：維持現狀。API 登入目前是壞的（見 `CLAUDE.md` 的「元大登入」），指令佇列先支援富邦與永豐，元大的 `kind` 保留但會直接回報「登入失敗」。修好之後不用改佇列結構。
-5. **純本機模式**：保留。`config.ini` 的 `[cloud] enabled = false` 會完全維持現在的行為，雲端出事時仍然可用。這條退路不因為任何理由拿掉。
-
-### 唯一還缺的輸入
-
-- 網域名稱（或要用的子網域）。第一階段設定 OAuth 時就會需要。
-
----
-
-## 十四、風險
+## 十二、風險
 
 | 風險 | 影響 | 緩解 |
 |---|---|---|
 | 雲端有一份完整資產配置且永久連網 | 外洩等於財務隱私全失 | 單一 email 白名單、HttpOnly cookie、rate limit、不存任何憑證 |
 | 兩台同時編輯造成靜默覆蓋 | 持倉數字錯誤且不易察覺 | 雲端為單一真實來源＋樂觀鎖，衝突回 409 不自動合併 |
 | 本機沒開機時遠端無法同步券商 | 功能受限 | 明確顯示「這台電腦目前沒有開機」，而不是無聲失敗 |
-| 長期維護成本 | 主機費、相依更新、OAuth 憑證輪替 | 保留純本機模式當退路 |
+| 長期維護成本 | 家用主機要開著、相依更新、OAuth 憑證輪替 | 保留純本機模式當退路 |
 | 雲端與本機的計算邏輯分岔 | 同一份資料兩邊數字不同 | `portfolio.py`／`fees.py` 只有一份，雲端與本機共用同一個模組 |

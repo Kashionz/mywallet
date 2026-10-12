@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api } from '../api';
+import { remoteJob } from '../remoteSync';
 import { sheetLabel } from '../format';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import type { TdccReconcile, TdccReconcileRow, TdccReconcileStatus } from '../types';
@@ -9,8 +10,9 @@ import Badge from './wb/Badge';
 import { Select } from './form';
 
 interface Props {
+  remote?: boolean;
   onClose: () => void;
-  onOpenTdccSettings: () => void;
+  onOpenTdccSettings?: () => void;
 }
 
 const STATUS: Record<TdccReconcileStatus, { label: string; tone: 'neutral' | 'warn'; hint: string }> = {
@@ -32,7 +34,7 @@ const STATUS: Record<TdccReconcileStatus, { label: string; tone: 'neutral' | 'wa
  * 集保用自己的券商代號（例如 9A92），第一次要由使用者確認它對應到哪家券商；
  * 對照表存在本機，之後不用再選。
  */
-export default function TdccReconcileModal({ onClose, onOpenTdccSettings }: Props) {
+export default function TdccReconcileModal({ remote = false, onClose, onOpenTdccSettings }: Props) {
   const [report, setReport] = useState<TdccReconcile | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,7 @@ export default function TdccReconcileModal({ onClose, onOpenTdccSettings }: Prop
     setBusy(true);
     setMsg({ kind: 'info', text: '正在查詢集保庫存…' });
     try {
-      const r = await api.tdccReconcile();
+      const r = remote ? await remoteJob<TdccReconcile>('tdcc.reconcile', {}, (text) => setMsg({ kind: 'info', text })) : await api.tdccReconcile();
       setReport(r);
       // 沒對應的券商先帶入後端用名稱猜的建議，還是要按「儲存對應」才會生效
       const next: Record<string, string> = {};
@@ -78,7 +80,8 @@ export default function TdccReconcileModal({ onClose, onOpenTdccSettings }: Prop
   const saveMap = async () => {
     setBusy(true);
     try {
-      await api.tdccBrokerMap(draft);
+      if (remote) await remoteJob('tdcc.map', { map: draft }, (text) => setMsg({ kind: 'info', text }));
+      else await api.tdccBrokerMap(draft);
       await load();
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '儲存失敗' });
@@ -109,10 +112,11 @@ export default function TdccReconcileModal({ onClose, onOpenTdccSettings }: Prop
       }
     >
       <div className="mf-stack">
+        {remote && <div className="notice info">由 Windows 沿用集保有效登入查詢；若需重新登入或 OTP，請在 Windows 的「設定 › 集保 e 存摺」完成。</div>}
         {msg && (
           <div className={`notice ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
             {msg.text}
-            {msg.needsSetup && (
+            {msg.needsSetup && onOpenTdccSettings && (
               <>
                 {' '}
                 <button type="button" className="m-link" onClick={onOpenTdccSettings}>

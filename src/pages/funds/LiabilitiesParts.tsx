@@ -212,7 +212,7 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
           </div>
         ))}
       </dl>
-      {(ctx.canEdit || link) && (
+      {(ctx.canEdit || link || ctx.snap?.capabilities?.remoteSyncTools) && (
         <div className="lb-actions">
           {ctx.canEdit && (
             <button type="button" className="pill sm primary" onClick={() => payFor(ctx, l, now)}>
@@ -220,7 +220,7 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
             </button>
           )}
           {/* 綁了銀行帳單的卡片：看最近一次查詢存下的刷卡明細（唯讀，不用 canEdit） */}
-          {link && l.kind === 'card' && (
+          {(link || ctx.snap?.capabilities?.remoteSyncTools) && l.kind === 'card' && (
             <button type="button" className="pill sm" onClick={() => ctx.open({ kind: 'cardTransactions', liabilityId: l.id })}>
               刷卡明細
             </button>

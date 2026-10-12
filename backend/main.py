@@ -98,8 +98,7 @@ if __name__ == "__main__":
         + ("（自動重載）" if reload else "")
     )
     if not local_guard.expected_token():
-        # start-backend 模式：沒有 Tauri 發權杖，只剩來源檢查
-        print(f"[mywallet] 未設定 {local_guard.TOKEN_ENV}，不驗啟動權杖")
+        raise SystemExit(f"[mywallet] 請先設定 {local_guard.TOKEN_ENV}，後端拒絕無權杖啟動")
 
     if reload:
         # 不是 uvicorn.run(reload=True)：它在 Windows 上重啟 worker 會卡死，

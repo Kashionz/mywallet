@@ -27,7 +27,7 @@ def engine() -> AsyncEngine:
         # SQLite 用 NullPool，給它連線池參數會直接 TypeError
         opts: dict[str, object] = {"echo": False}
         if not url.startswith("sqlite"):
-            # 單人使用，連線數壓低就好；Fly.io 的 Postgres 上限不高
+            # 單人使用，連線數壓低就好
             opts.update(pool_size=5, max_overflow=5, pool_pre_ping=True)
 
         _engine = create_async_engine(url, **opts)

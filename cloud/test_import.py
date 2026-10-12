@@ -14,6 +14,8 @@
 
 from __future__ import annotations
 
+from _testenv import with_import_version
+
 import unittest
 
 from _testenv import AGENT_HEADERS as AUTH
@@ -55,6 +57,25 @@ PORTFOLIO = {
 
 
 class ImportTest(unittest.TestCase):
+    def test_import_rejects_stale_and_missing_versions(self):
+        self.push()
+        before = self.export()
+        for extra, status in (({}, 400), ({"version": before["version"] - 1}, 409)):
+            response = self.client.post("/api/agent/import", headers=AUTH,
+                json={"portfolio": {"stocks": [], "cash": []}, "prune": True, **extra})
+            self.assertEqual(response.status_code, status, response.text)
+            self.assertEqual(self.export(), before)
+
+    def test_import_invalidates_preexisting_client_version(self):
+        from _testenv import OWNER, use_google
+        use_google(OWNER)
+        self.client.get("/auth/callback", follow_redirects=False)
+        version = self.client.get("/api/snapshot").json()["version"]
+        self.push()
+        response = self.client.post("/api/targets", json={"version": version, "stock": 0, "cash": 100})
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(self.export()["targets"]["stock"], 80)
+
     def setUp(self) -> None:
         self.client = TestClient(app)
         self.client.__enter__()
@@ -76,7 +97,7 @@ class ImportTest(unittest.TestCase):
             body["expenses"] = expenses
         if expense_categories is not None:
             body["expenseCategories"] = expense_categories
-        r = self.client.post("/api/agent/import", headers=AUTH, json=body)
+        r = self.client.post("/api/agent/import", headers=AUTH, json=with_import_version(self.client, body))
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()
 
@@ -92,7 +113,9 @@ class ImportTest(unittest.TestCase):
         after_first = self.export()
         second = self.push()
         self.assertEqual(first["stocks"], second["stocks"])
-        self.assertEqual(after_first, self.export())
+        after_second = self.export()
+        self.assertEqual(after_second.pop("version"), after_first.pop("version") + 1)
+        self.assertEqual(after_first, after_second)
 
     def test_ids_are_reused_verbatim(self) -> None:
         """stk- / lot- / cash- 的 id 原樣沿用，所以重跑才會是冪等的。"""
@@ -182,7 +205,9 @@ class ImportTest(unittest.TestCase):
         before = self.export()
         result = self.push(prune=True)
         self.assertEqual(result["removed"], {"stocks": 0, "lots": 0, "cash": 0})
-        self.assertEqual(before, self.export())
+        after = self.export()
+        self.assertEqual(after.pop("version"), before.pop("version") + 1)
+        self.assertEqual(before, after)
 
     # ── 歷史 ──────────────────────────────────────────────────────────
 
@@ -206,7 +231,7 @@ class ImportTest(unittest.TestCase):
     # ── 交易（只寫列，不 re-apply 持倉）────────────────────────────────
 
     def test_trades_import_is_idempotent_and_does_not_mutate_holdings(self) -> None:
-        """兩筆交易匯入兩次 → 仍兩列；持股股數／成本不變；version 不因 trade 上漲。"""
+        """兩筆交易匯入兩次仍兩列；持股不重複套用，整包匯入各遞增版本一次。"""
         self.push()
         before = self.export()
         version_before = before["version"]
@@ -277,17 +302,17 @@ class ImportTest(unittest.TestCase):
             for s in after["stocks"]
         ]
         self.assertEqual(holdings_after, holdings_before)
-        self.assertEqual(after["version"], version_before)
+        self.assertEqual(after["version"], version_before + 2)
 
     def test_trades_missing_id_is_rejected(self) -> None:
         self.push()
         r = self.client.post(
             "/api/agent/import",
             headers=AUTH,
-            json={
+            json=with_import_version(self.client, {
                 "portfolio": PORTFOLIO,
                 "trades": [{"date": "2026-08-01", "side": "buy", "symbol": "2330"}],
-            },
+            }),
         )
         self.assertEqual(r.status_code, 400)
         self.assertEqual(self.export()["trades"], [])
@@ -315,12 +340,13 @@ class ImportTest(unittest.TestCase):
         self.push()  # 沒 trades 鍵
         self.assertEqual([t["id"] for t in self.export()["trades"]], ["trd-keep"])
 
-    def test_expenses_import_is_idempotent_and_does_not_bump_version(self) -> None:
+    def test_expenses_import_is_idempotent_and_bumps_portfolio_version(self) -> None:
         self.push()
         version = self.export()["version"]
         rows = [{
             "id": "exp-import-1",
             "ts": 1789948800,
+            "kind": "expense",
             "date": "2026-09-21",
             "title": "日本機票",
             "category": "旅遊",
@@ -335,7 +361,7 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(second["expenses"], {"created": 0, "updated": 1})
         exported = self.export()
         self.assertEqual(exported["expenses"], rows)
-        self.assertEqual(exported["version"], version)
+        self.assertEqual(exported["version"], version + 2)
 
     def test_expense_categories_round_trip_including_empty_list(self) -> None:
         self.push(expense_categories=["3C 家電", "攝影器材"])
@@ -351,7 +377,7 @@ class ImportTest(unittest.TestCase):
         """沒有 id 就無法冪等，寧可整包退回也不要每次都新增一份。"""
         bad = {"stocks": [{"symbol": "2330", "lots": []}], "cash": []}
         r = self.client.post("/api/agent/import", headers=AUTH,
-                             json={"portfolio": bad})
+                             json=with_import_version(self.client, {"portfolio": bad}))
         self.assertEqual(r.status_code, 400)
         self.assertEqual(self.export()["stocks"], [])
 
@@ -360,13 +386,13 @@ class ImportTest(unittest.TestCase):
             "stocks": [{"id": "stk-1", "symbol": "2330", "lots": [{"shares": 1, "cost": 1}]}],
             "cash": [],
         }
-        r = self.client.post("/api/agent/import", headers=AUTH, json={"portfolio": bad})
+        r = self.client.post("/api/agent/import", headers=AUTH, json=with_import_version(self.client, {"portfolio": bad}))
         self.assertEqual(r.status_code, 400)
 
     def test_session_cannot_import(self) -> None:
         """權限矩陣：遷移是 agent 的事，瀏覽器碰不到。"""
         self.assertEqual(
-            self.client.post("/api/agent/import", json={"portfolio": PORTFOLIO}).status_code, 401
+            self.client.post("/api/agent/import", json=with_import_version(self.client, {"portfolio": PORTFOLIO})).status_code, 401
         )
         self.assertEqual(self.client.get("/api/agent/export").status_code, 401)
 
@@ -408,7 +434,7 @@ class RoundTripTest(unittest.TestCase):
         self.assertTrue(local["stocks"], "example 檔案應該有持股，測試才有意義")
 
         r = self.client.post(
-            "/api/agent/import", headers=AUTH, json={"portfolio": local}
+            "/api/agent/import", headers=AUTH, json=with_import_version(self.client, {"portfolio": local})
         )
         self.assertEqual(r.status_code, 200, r.text)
 
@@ -417,8 +443,8 @@ class RoundTripTest(unittest.TestCase):
 
     def test_round_trip_is_stable_on_a_second_push(self) -> None:
         local = self.migrate.local_export()
-        self.client.post("/api/agent/import", headers=AUTH, json={"portfolio": local})
-        self.client.post("/api/agent/import", headers=AUTH, json={"portfolio": local})
+        self.client.post("/api/agent/import", headers=AUTH, json=with_import_version(self.client, {"portfolio": local}))
+        self.client.post("/api/agent/import", headers=AUTH, json=with_import_version(self.client, {"portfolio": local}))
         cloud = self.client.get("/api/agent/export", headers=AUTH).json()
         self.assertEqual(self.migrate.diff(local, cloud), [])
 

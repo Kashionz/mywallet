@@ -63,6 +63,7 @@ class FubonClient:
         self._account_obj: Any = None
         self._accounts: list[str] = []
         self._logged_in = False
+        self._retry_blocked = False
         self._message = "尚未登入"
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self.cache_seconds = cache_seconds
@@ -84,7 +85,8 @@ class FubonClient:
             "sdk_installed": self.sdk_available(),
             "logged_in": self._logged_in,
             "message": self._message,
-            "accounts": list(self._accounts),
+            "accounts": [redact.mask_id(account) for account in self._accounts],
+            "retryBlocked": self._retry_blocked,
         }
 
     # ---------- 登入／登出 ----------
@@ -97,6 +99,8 @@ class FubonClient:
         cert_password: str = "",
     ) -> tuple[bool, str]:
         with self._lock:
+            # login 只由明確的使用者操作或首次自動登入呼叫；失敗後輪詢不可再試。
+            self._retry_blocked = True
             if not account_id or not password:
                 self._message = "尚未設定帳號或密碼"
                 return False, self._message
@@ -139,6 +143,7 @@ class FubonClient:
 
             ok, msg = self._init_realtime_locked()
             self._logged_in = True
+            self._retry_blocked = False
             self._message = "登入成功" if ok else f"已登入，行情初始化失敗：{msg}"
             self._cache.clear()
             return True, self._message
@@ -174,6 +179,7 @@ class FubonClient:
     def logout(self) -> None:
         with self._lock:
             self._logout_locked()
+            self._retry_blocked = True
             self._message = "已登出"
 
     def _logout_locked(self) -> None:

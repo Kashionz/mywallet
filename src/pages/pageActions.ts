@@ -42,7 +42,7 @@ export function syncItem(ctx: Ctx): MoreItem | null {
   if (!state) return null;
   return {
     key: 'sync',
-    label: state.remote ? '請本機同步庫存' : '同步庫存',
+    label: state.remote ? '請 Windows 同步庫存' : '同步庫存',
     disabled: state.disabled,
     onSelect: () => ctx.open({ kind: 'sync' }),
   };
@@ -87,7 +87,7 @@ export function deleteAccount(ctx: Ctx, account: CashRow): void {
  * 對應 kind，所以瀏覽器版整個不顯示。
  */
 export function canCashSync(ctx: Pick<Ctx, 'snap' | 'canBroker' | 'canEdit'>): boolean {
-  return ctx.canBroker && ctx.canEdit && ctx.snap?.cashLinks !== undefined;
+  return ctx.canEdit && ((ctx.canBroker && ctx.snap?.cashLinks !== undefined) || ctx.snap?.capabilities?.remoteSyncTools === true);
 }
 
 /**

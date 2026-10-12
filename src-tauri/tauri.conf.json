@@ -4,9 +4,9 @@
   "version": "1.0.0",
   "identifier": "com.geai.mywallet",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "node scripts/stage-backend.mjs && npm run dev",
     "devUrl": "http://127.0.0.1:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "node scripts/stage-backend.mjs && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -39,7 +39,7 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../backend/": "backend/"
+      "backend-resources/backend/": "backend/"
     },
     "copyright": "© 2026 GEAI",
     "category": "Finance",

@@ -134,49 +134,92 @@ class AuthTest(unittest.TestCase):
 
     # ── mobile bearer ─────────────────────────────────────────────────
 
+    def mobile_start(self):
+        import hashlib
+        import base64
+        self.verifier = "v" * 43
+        self.client_state = "state-placeholder-123456"
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(self.verifier.encode()).digest()).decode().rstrip("=")
+        return self.client.get("/auth/mobile/login", params={"state": self.client_state,
+            "code_challenge": challenge, "code_challenge_method": "S256"}, follow_redirects=False)
+
+    def mobile_code(self):
+        from urllib.parse import parse_qs, urlparse
+        self.mobile_start()
+        response = self.client.get("/auth/mobile/callback", follow_redirects=False)
+        self.assertEqual(response.status_code, 303, response.text)
+        location = response.headers["location"]
+        self.assertNotIn("token=", location)
+        return parse_qs(urlparse(location).query)["code"][0]
+
+    def exchange(self, code, **changes):
+        return self.client.post("/auth/mobile/exchange", json={"code": code,
+            "codeVerifier": self.verifier, "state": self.client_state, **changes})
+
     def test_mobile_login_redirects_to_google(self) -> None:
         use_google(OWNER)
-        r = self.client.get("/auth/mobile/login?state=abc", follow_redirects=False)
+        r = self.mobile_start()
         self.assertIn(r.status_code, (302, 307))
         self.assertIn("accounts.google.com", r.headers["location"])
 
-    def test_mobile_callback_issues_bearer_deep_link(self) -> None:
+    def test_mobile_callback_issues_only_pkce_code(self) -> None:
         use_google(OWNER)
-        self.client.get("/auth/mobile/login?state=client-xyz", follow_redirects=False)
-        r = self.client.get("/auth/mobile/callback", follow_redirects=False)
-        self.assertEqual(r.status_code, 303)
-        loc = r.headers["location"]
-        self.assertTrue(loc.startswith("mywallet://auth/callback?"), loc)
-        self.assertIn("token=", loc)
-        self.assertIn("state=client-xyz", loc)
-
-        # 從 deep link 抽出 token
-        from urllib.parse import parse_qs, urlparse
-
-        qs = parse_qs(urlparse(loc).query)
-        token = qs["token"][0]
+        code = self.mobile_code()
+        # 被攔截的碼本身不能當作權杖。
+        self.assertEqual(self.client.get("/api/me", headers={"Authorization": f"Bearer {code}"}).status_code, 401)
+        self.assertEqual(self.exchange(code, codeVerifier="w" * 43).status_code, 401)
+        self.assertEqual(self.exchange(code, state="other-state-placeholder").status_code, 401)
+        response = self.exchange(code)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        token = response.json()["token"]
+        self.assertEqual(self.exchange(code).status_code, 401)
         me = self.client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(me.status_code, 200)
         self.assertEqual(me.json()["email"], "owner@example.com")
 
     def test_mobile_stranger_rejected_no_token(self) -> None:
         use_google(STRANGER)
-        self.client.get("/auth/mobile/login?state=x", follow_redirects=False)
+        self.mobile_start()
         r = self.client.get("/auth/mobile/callback", follow_redirects=False)
         self.assertEqual(r.status_code, 403)
         self.assertNotIn("someone.else@example.com", self.users())
 
     def test_bearer_logout_revokes_token(self) -> None:
         use_google(OWNER)
-        self.client.get("/auth/mobile/login?state=s", follow_redirects=False)
-        loc = self.client.get("/auth/mobile/callback", follow_redirects=False).headers["location"]
-        from urllib.parse import parse_qs, urlparse
-
-        token = parse_qs(urlparse(loc).query)["token"][0]
+        token = self.exchange(self.mobile_code()).json()["token"]
         headers = {"Authorization": f"Bearer {token}"}
         self.assertEqual(self.client.get("/api/me", headers=headers).status_code, 200)
         self.assertTrue(self.client.post("/auth/logout", headers=headers).json()["ok"])
         self.assertEqual(self.client.get("/api/me", headers=headers).status_code, 401)
+
+    def test_mobile_missing_pkce_and_expired_code_are_rejected(self):
+        self.assertEqual(self.client.get("/auth/mobile/login?state=placeholder-state").status_code, 400)
+        self.assertEqual(self.client.get("/auth/mobile/callback").status_code, 400)
+        use_google(OWNER)
+        code = self.mobile_code()
+
+        async def expire():
+            from sqlalchemy import update
+            from datetime import datetime, timezone, timedelta
+            from app.models import MobileAuthCode
+            async with db.session_factory()() as session:
+                await session.execute(update(MobileAuthCode).values(expires_at=datetime.now(timezone.utc) - timedelta(minutes=1)))
+                await session.commit()
+        run(expire())
+        self.assertEqual(self.exchange(code).status_code, 401)
+
+    def test_health_db_does_not_reveal_failure_details(self):
+        from unittest.mock import AsyncMock
+        async def broken_db():
+            yield AsyncMock(execute=AsyncMock(side_effect=RuntimeError("secret-host/password-placeholder SQL")))
+        app.dependency_overrides[db.get_session] = broken_db
+        try:
+            response = self.client.get("/api/health/db")
+        finally:
+            app.dependency_overrides.pop(db.get_session)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"ok": False, "error": "資料庫暫時無法使用"})
 
     def test_agent_bearer_cannot_be_user_session(self) -> None:
         """agent token 與 session bearer 分家：agent 的 hash 不在 session_token 表。"""
@@ -268,8 +311,8 @@ class ConfigTest(unittest.TestCase):
     def test_redirect_uri_has_no_double_slash(self) -> None:
         from app.config import Settings
 
-        s = Settings(base_url="https://wallet.kashionzarchive.com/")
-        self.assertEqual(s.redirect_uri, "https://wallet.kashionzarchive.com/auth/callback")
+        s = Settings(base_url="https://kashionzmac-mini.tail46e601.ts.net/")
+        self.assertEqual(s.redirect_uri, "https://kashionzmac-mini.tail46e601.ts.net/auth/callback")
 
 
 if __name__ == "__main__":

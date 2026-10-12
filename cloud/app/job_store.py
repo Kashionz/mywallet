@@ -40,14 +40,14 @@ from sqlalchemy import select, update
 # `/srv/shared/brokers.py`，與本機同一份 —— 「哪幾家有 API」只有一個定義，
 # 不在雲端另抄一份清單（抄了就會有一天對不上）。
 from brokers import API_PROVIDERS
+from remote_sync_contract import EXTENDED_JOB_KINDS, JOB_KINDS, clean_payload
 
-from .models import Job
+from .models import Job, MarketState
 
 # 能下的指令。**新增 kind 前先想清楚它會讓本機做什麼** —— 這是外部唯一能
 # 觸發本機券商連線的入口。
 KIND_SYNC_PLAN = "sync.plan"
 KIND_SYNC_APPLY = "sync.apply"
-JOB_KINDS = (KIND_SYNC_PLAN, KIND_SYNC_APPLY)
 
 STATUS_PENDING = "pending"
 STATUS_RUNNING = "running"
@@ -120,6 +120,12 @@ def _clean_payload(kind: str, raw: Any) -> dict[str, Any]:
     """逐欄挑出允許的參數。**不整包轉送。**"""
     payload = raw if isinstance(raw, dict) else {}
 
+    if kind in EXTENDED_JOB_KINDS:
+        try:
+            return clean_payload(kind, raw)
+        except ValueError as exc:
+            raise JobError(str(exc)) from exc
+
     # 明確擋掉並說清楚，不要安靜地丟掉 —— 使用者以為勾了會刪，結果沒刪，
     # 那比直接拒絕更糟。
     if payload.get("removeSymbols"):
@@ -188,8 +194,7 @@ async def sweep(session, user_id: int) -> None:
             finished_at=now,
             error=(
                 f"本機領走之後 {int(RUNNING_TIMEOUT.total_seconds() // 60)} 分鐘沒有回報，"
-                "當作失敗。持倉沒有被改動 —— 本機會在同一個交易裡寫入，"
-                "不會出現改到一半的狀態。"
+                "無法確認是否已套用，請重新讀取資料確認結果，勿直接重送。"
             ),
         )
     )
@@ -206,6 +211,19 @@ async def create(session, user_id: int, body: dict[str, Any]) -> dict[str, Any]:
     payload = _clean_payload(kind, (body or {}).get("payload"))
 
     await sweep(session, user_id)
+
+    if kind in EXTENDED_JOB_KINDS:
+        state = await session.get(MarketState, user_id)
+        if state is None or not state.agent_seen_at or _now() - _aware(state.agent_seen_at) > timedelta(seconds=90):
+            raise JobError("Windows 同步端目前離線，請開啟 Windows 的 MyWallet")
+        supported = (state.envelope or {}).get("remoteJobKinds", [])
+        if kind not in supported:
+            raise JobError("請先更新 Windows 桌面版並開啟 MyWallet，才能執行此同步功能")
+        duplicate = (await session.execute(select(Job.id).where(
+            Job.user_id == user_id, Job.kind == kind, Job.status.in_((STATUS_PENDING, STATUS_RUNNING))
+        ).limit(1))).scalar_one_or_none()
+        if duplicate:
+            raise JobError("同一項同步正在處理，請先等待結果，勿重複送出")
 
     pending = list(
         (
@@ -262,7 +280,7 @@ async def get_one(session, user_id: int, job_id: str) -> dict[str, Any]:
 # ── agent 端 ─────────────────────────────────────────────────────────────
 
 
-async def claim(session, user_id: int) -> dict[str, Any] | None:
+async def claim(session, user_id: int, kinds: list[str] | None = None) -> dict[str, Any] | None:
     """領一筆待處理的指令。沒有就回 `None`。
 
     **一次只領一筆。** agent 是單執行緒的，而券商查詢要幾秒到十幾秒 —— 一次領
@@ -280,7 +298,8 @@ async def claim(session, user_id: int) -> dict[str, Any] | None:
         row = (
             await session.execute(
                 select(Job)
-                .where(Job.user_id == user_id, Job.status == STATUS_PENDING)
+                .where(Job.user_id == user_id, Job.status == STATUS_PENDING,
+                       Job.kind.in_(kinds if kinds is not None else (KIND_SYNC_PLAN, KIND_SYNC_APPLY)))
                 .order_by(Job.created_at)
                 .limit(1)
             )

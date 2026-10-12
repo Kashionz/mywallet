@@ -598,7 +598,7 @@ class SchemaDriftTest(unittest.TestCase):
         self.assertEqual(drift["required"], cloud_agent.REQUIRED_CLOUD_SCHEMA)
         self.assertEqual(drift["actual"], cloud_agent.REQUIRED_CLOUD_SCHEMA - 1)
         # 訊息要能自己讀懂 —— 使用者看到的是一行字，不是 traceback
-        self.assertIn("fly deploy", drift["message"])
+        self.assertIn("selfhost.py up", drift["message"])
 
     def test_matching_version_is_not_drift(self) -> None:
         self.agent._note_schema({"schemaVersion": cloud_agent.REQUIRED_CLOUD_SCHEMA})
@@ -669,6 +669,24 @@ class JobRunnerTest(unittest.TestCase):
         self.agent._post = self.fake_post({"job": None})  # type: ignore[method-assign]
         self.agent._run_one_job()
         self.assertEqual(self.paths(), ["/api/agent/jobs/claim"])
+
+    def test_extended_job_pulls_current_portfolio_before_running(self):
+        seen = []
+        self.agent._pull_portfolio = lambda: seen.append("pull")
+        self.agent.set_job_runner(lambda kind, payload: seen.append("run") or {"ok": True})
+        self.agent._post = self.fake_post({"job": {"id": "job-new", "kind": "cash.plan", "payload": {"source": "tdcc"}}})
+        self.agent._run_one_job()
+        self.assertEqual(seen, ["pull", "run"])
+        self.assertIn("cash.plan", self.posts[0][1]["kinds"])
+
+    def test_failed_pull_prevents_extended_job_execution(self):
+        runner = mock.Mock()
+        self.agent.set_job_runner(runner)
+        self.agent._pull_portfolio = mock.Mock(side_effect=RuntimeError("SoT 無法讀取"))
+        self.agent._post = self.fake_post({"job": {"id": "job-new", "kind": "cash.apply", "payload": {}}})
+        self.agent._run_one_job()
+        runner.assert_not_called()
+        self.assertFalse(self.posts[-1][1]["ok"])
 
     def test_runs_and_reports_success(self) -> None:
         seen: list[tuple[str, dict]] = []

@@ -1,0 +1,69 @@
+name: mywallet-home
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mywallet
+      POSTGRES_DB: mywallet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?請先建立自架環境設定}
+    volumes:
+      # PostgreSQL 18 起，資料放在主版本子目錄，volume 掛在父目錄。
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U mywallet -d mywallet"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # 資料庫僅供 Compose 內部使用，不發布主機連接埠。
+    networks: [database]
+    security_opt: [no-new-privileges:true]
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  app:
+    build:
+      context: ../..
+      dockerfile: cloud/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://mywallet:${POSTGRES_PASSWORD:?請先建立自架環境設定}@db:5432/mywallet
+      BASE_URL: ${BASE_URL:?請設定正式 HTTPS 網址}
+      ALLOWED_EMAIL: ${ALLOWED_EMAIL:?請設定登入白名單}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?請設定 Google OAuth}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?請設定 Google OAuth}
+      SESSION_SECRET: ${SESSION_SECRET:?請設定 session 金鑰}
+      AGENT_TOKEN_HASH: ${AGENT_TOKEN_HASH:?請設定既有 agent token 的 SHA-256}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6-terra}
+      DEV: "false"
+    ports:
+      - "127.0.0.1:${SELFHOST_PORT:-18756}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health/db', timeout=5).read()"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [database, outbound]
+    logging: *logging
+
+networks:
+  database:
+    internal: true
+  outbound: {}
+
+volumes:
+  pgdata: {}

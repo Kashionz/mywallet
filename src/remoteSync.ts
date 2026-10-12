@@ -34,7 +34,7 @@ export type Progress = (text: string) => void;
 
 const STATUS_TEXT: Record<string, string> = {
   pending: '已送出，等待那台電腦領取…（本機每 30 秒領一次）',
-  running: '本機正在跟券商查詢…',
+  running: 'Windows 同步端正在處理…',
 };
 
 async function waitFor(job: Job, onProgress?: Progress): Promise<Job> {
@@ -57,13 +57,47 @@ async function waitFor(job: Job, onProgress?: Progress): Promise<Job> {
   return current;
 }
 
+/** 僅接白名單同步意圖，呼叫端不可放入登入憑證。 */
+export async function remoteJob<T>(kind: Job['kind'], payload: Record<string, unknown> = {}, onProgress?: Progress): Promise<T> {
+  // React StrictMode 會重跑掛載 effect；查詢共用正在等的指令，避免同一次開視窗
+  // 送兩筆到 Windows（券商查詢有流量限制，銀行登入則不可重送）。不快取完成結果。
+  const readOnly = ['sync.plan', 'cash.plan', 'tdcc.reconcile', 'binance.status', 'binance.plan', 'card.transactions'].includes(kind);
+  const key = `${kind}:${JSON.stringify(payload)}`;
+  const existing = readOnly ? inFlightReads.get(key) : undefined;
+  if (existing) {
+    if (onProgress) existing.progress.add(onProgress);
+    return existing.promise as Promise<T>;
+  }
+  const progress = new Set<Progress>(onProgress ? [onProgress] : []);
+  const promise = (async () => {
+    try {
+      const job = await waitFor(await api.createJob(kind, payload), (text) => progress.forEach((fn) => fn(text)));
+      if (!job.result || typeof job.result !== 'object' || Array.isArray(job.result)) throw new ApiError('Windows 未回傳同步結果，請重新讀取確認');
+      return job.result;
+    } finally {
+      if (readOnly) inFlightReads.delete(key);
+    }
+  })();
+  if (readOnly) inFlightReads.set(key, { promise, progress });
+  return promise as Promise<T>;
+}
+
+const inFlightReads = new Map<string, { promise: Promise<Record<string, unknown>>; progress: Set<Progress> }>();
+
+/** 寫入後以服務端 snapshot 為準，只附帶本次操作的摘要。 */
+export async function remoteApply(kind: Job['kind'], payload: Record<string, unknown>, onProgress?: Progress) {
+  const result = await remoteJob<Record<string, unknown>>(kind, payload, onProgress);
+  const snapshot = await api.snapshot();
+  return { ...snapshot, ...Object.fromEntries(Object.entries(result).filter(([key]) =>
+    ['cashSyncResult', 'cardSyncResult', 'binanceSyncResult'].includes(key))) };
+}
+
 /** 請本機查券商庫存並與持倉比對。**唯讀**，不會改動任何東西。 */
 export async function remoteSyncPlan(
   provider: AccountProvider,
   onProgress?: Progress,
 ): Promise<SyncPlan> {
-  const job = await waitFor(await api.createJob('sync.plan', { provider }), onProgress);
-  return job.result as unknown as SyncPlan;
+  return remoteJob<SyncPlan>('sync.plan', { provider }, onProgress);
 }
 
 /**

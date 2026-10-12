@@ -266,6 +266,24 @@ class ConnectorTest(unittest.TestCase):
         snap = self.step(otp="222222")
         self.assertTrue(snap["accounts"])
 
+    def test_otp_cap_closes_browser_and_persists_cooldown(self) -> None:
+        self.next = {"login": cp.OtpRequired("OTP", "要驗證碼"), "otp": [cp.OtpInvalid("INVALID", "錯誤")] * 3}
+        with self.assertRaises(BankUserError): self.fetch()
+        with self.assertRaises(BankUserError): self.step(otp_channel="sms")
+        for _ in range(3):
+            with self.assertRaises(BankUserError): self.step(otp="000000", trust_device=True)
+        session = self.sessions[0]
+        self.assertEqual(session.calls.count("otp:000000"), 3)
+        self.assertIn("close", session.calls)
+        self.assertIsNone(secret_store.get(cathay.DEVICE_KEY))
+        fresh = cathay.CathayConnector()
+        fresh.state = self.conn.state
+        for connector in (self.conn, fresh):
+            with self.assertRaises(BankUserError) as error:
+                connector.fetch("placeholder-password", user_id="A123456789", account="placeholder", salt="s")
+            self.assertEqual(error.exception.status, 429)
+        self.assertEqual(len(self.sessions), 1)
+
     def test_otp_after_the_browser_expired_starts_over(self) -> None:
         self.next = {"login": cp.OtpRequired("OTP", "要驗證碼")}
         with self.assertRaises(BankUserError):

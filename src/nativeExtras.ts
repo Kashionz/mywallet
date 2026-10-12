@@ -1,20 +1,18 @@
 /**
- * C-4 原生能力薄包裝：無硬體／非 iOS 時全部靜默降級。
- * API 形狀依 plugin 版本可能微調，一律 try/catch。
+ * C-4 原生能力薄包裝：裝置驗證失敗時拒絕存取；通知與觸覺可靜默降級。
+ * API 形狀依 plugin 版本可能微調，以 try/catch 明確處理。
  */
 
-/** 冷啟若有 bearer，可要求 Face ID。無 plugin 時放行。 */
+/** 冷啟若有 bearer，須成功通過裝置驗證；取消或元件錯誤一律拒絕。 */
 export async function unlockWithBiometric(): Promise<boolean> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const bio: any = await import('@tauri-apps/plugin-biometric');
-    if (typeof bio.authenticate === 'function') {
-      await bio.authenticate('解鎖 MyWallet', { allowDeviceCredential: true });
-    }
+    if (typeof bio.authenticate !== 'function') return false;
+    await bio.authenticate('解鎖 MyWallet', { allowDeviceCredential: true });
     return true;
   } catch {
-    // 使用者取消 → 擋下；其他錯誤放行以免卡死
-    return true;
+    return false;
   }
 }
 

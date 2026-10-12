@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api } from '../api';
+import { remoteApply, remoteJob } from '../remoteSync';
 import type { BinanceSyncPlan, Connection, Snapshot } from '../types';
 import { holdingQty, twdMoney } from '../format';
 import Modal from './Modal';
@@ -10,6 +11,7 @@ import { useIsMobile } from '../hooks/useMediaQuery';
 import InventorySyncSources, { type InventorySyncSource } from './InventorySyncSources';
 
 interface Props {
+  remote?: boolean;
   version?: number;
   connection?: Connection;
   onSourceChange?: (source: InventorySyncSource) => void;
@@ -20,7 +22,7 @@ interface Props {
 
 const quantity = (value: number | null) => value == null ? '—' : holdingQty(value, { category: 'crypto', currency: 'USD' });
 
-export default function BinanceSyncModal({ version, connection, onSourceChange, onOpenSettings, onClose, onApplied }: Props) {
+export default function BinanceSyncModal({ remote = false, version, connection, onSourceChange, onOpenSettings, onClose, onApplied }: Props) {
   const narrow = useIsMobile();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [plan, setPlan] = useState<BinanceSyncPlan | null>(null);
@@ -39,7 +41,7 @@ export default function BinanceSyncModal({ version, connection, onSourceChange, 
     setCosts({});
     setMessage(completedMessage ?? '正在讀取幣安現貨餘額…');
     try {
-      const next = await api.binancePlan();
+      const next = remote ? await remoteJob<BinanceSyncPlan>('binance.plan', {}, setMessage) : await api.binancePlan();
       setPlan(next);
       if (!completedMessage) setMessage(next.actionable.length || next.removable.length ? '請勾選要同步的項目，並填入新增幣種的買入成本。' : '幣安現貨與本地紀錄一致。');
     } catch (error) {
@@ -53,7 +55,7 @@ export default function BinanceSyncModal({ version, connection, onSourceChange, 
 
   useEffect(() => {
     let active = true;
-    void api.binanceStatus().then((status) => {
+    void (remote ? remoteJob<{ configured: boolean }>('binance.status', {}, setMessage) : api.binanceStatus()).then((status) => {
       if (!active) return;
       setConfigured(status.configured);
       if (status.configured) void loadPlan();
@@ -83,7 +85,8 @@ export default function BinanceSyncModal({ version, connection, onSourceChange, 
         if (!raw || !Number.isFinite(value) || value < 0) throw new Error(`請填寫 ${row.symbol} 的買入成本（USD）`);
         newCosts[row.symbol] = value;
       }
-      const next = await api.binanceApply([...selected], newCosts, [...removing], version);
+      const next = remote ? await remoteApply('binance.apply', { symbols: [...selected], costs: newCosts, version: plan?.version }, setMessage)
+        : await api.binanceApply([...selected], newCosts, [...removing], version);
       onApplied(next);
       const completedMessage = `已同步 ${selected.size} 種，移除 ${removing.size} 種幣安批次。`;
       setMessage(completedMessage);
@@ -127,9 +130,10 @@ export default function BinanceSyncModal({ version, connection, onSourceChange, 
       </>}
     >
       <div className="mf-stack">
+        {remote && <div className="notice info">使用 Windows 已設定的唯讀幣安金鑰查詢；金鑰設定與移除已無部位的批次請在 Windows 操作。</div>}
         <InventorySyncSources source="binance" connection={connection} disabled={busy} onChange={onSourceChange} />
         {configured === false && <>
-          <div className="notice info">尚未設定幣安 API Key，請到「設定 › 幣安」設定後再同步。</div>
+          <div className="notice info">{remote ? 'Windows 尚未設定幣安 API Key，請到 Windows 的「設定 › 幣安」設定後再同步。' : '尚未設定幣安 API Key，請到「設定 › 幣安」設定後再同步。'}</div>
           {onOpenSettings && <button type="button" className="btn primary" onClick={onOpenSettings}>前往幣安設定</button>}
         </>}
         {message && <div className="notice info" role="status">{message}</div>}
@@ -139,7 +143,7 @@ export default function BinanceSyncModal({ version, connection, onSourceChange, 
           <thead><tr><th>選擇</th><th>幣種</th>{!narrow && <th>狀態</th>}<th className="r">{narrow ? '本地 → 幣安' : '本地幣安'}</th>{!narrow && <th className="r">幣安現貨</th>}</tr></thead>
           <tbody>{plan.items.map((row) => {
             const editable = row.action === 'add' || row.action === 'update';
-            const removable = row.action === 'local-only';
+            const removable = !remote && row.action === 'local-only';
             return <tr key={row.symbol}>
               <td>{(editable || removable) && <input type="checkbox" className="mf-checkbox"
                 aria-label={`${removable ? '移除' : '同步'} ${row.symbol}`}

@@ -18,6 +18,8 @@ fixture 走的是**真正的遷移路徑**（`POST /api/agent/import`），不�
 
 from __future__ import annotations
 
+from _testenv import with_import_version
+
 import ast
 import json
 import unittest
@@ -79,7 +81,7 @@ class SharedModuleTest(unittest.TestCase):
         "json", "os", "shutil", "threading", "time", "uuid", "pathlib", "typing",
         "datetime", "calendar", "__future__", "brokers", "fees", "trade_logic",
         "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "income_logic",
-        "recurring_expense_logic",
+        "recurring_expense_logic", "remote_sync_contract",
     }
 
     def test_portfolio_imports_nothing_outside_the_container(self) -> None:
@@ -100,7 +102,7 @@ class SharedModuleTest(unittest.TestCase):
         )
 
     def test_shared_modules_are_self_contained(self) -> None:
-        for name in ("fees", "brokers", "trade_logic", "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "income_logic", "recurring_expense_logic", "ai_analysis"):
+        for name in ("fees", "brokers", "trade_logic", "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "income_logic", "recurring_expense_logic", "ai_analysis", "remote_sync_contract"):
             source = (REPO / "backend" / f"{name}.py").read_text("utf-8")
             found = set()
             for node in ast.walk(ast.parse(source)):
@@ -146,7 +148,7 @@ class SnapshotShapeTest(unittest.TestCase):
         r = self.client.post(
             "/api/agent/import",
             headers=AUTH,
-            json={"portfolio": {**EXAMPLE, "targets": {"stock": 80, "cash": 20}}},
+            json=with_import_version(self.client, {"portfolio": {**EXAMPLE, "targets": {"stock": 80, "cash": 20}}}),
         )
         self.assertEqual(r.status_code, 200, r.text)
         self.client.post(
@@ -332,7 +334,7 @@ class SnapshotShapeTest(unittest.TestCase):
         """market_state 還是空的時候也要回得出完整形狀，不能讓前端炸在 undefined。"""
         reset_db()
         self.client.post(
-            "/api/agent/import", headers=AUTH, json={"portfolio": EXAMPLE}
+            "/api/agent/import", headers=AUTH, json=with_import_version(self.client, {"portfolio": EXAMPLE})
         )
         self.login()
         body = self.client.get("/api/snapshot").json()

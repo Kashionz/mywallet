@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useId, useMemo, useState } from 'react';
 import type { CashRow, Expense, StockRow } from '../../types';
 import type { RecordTab, TradePreset } from '../../pages/types';
 import Modal from '../Modal';
@@ -32,9 +32,49 @@ export interface RecordModalProps {
   onSaveExpense: (payload: Record<string, unknown>) => Promise<void>;
 }
 
+/** 分頁標籤前的小圖示（24×24 線條，跟 navIcons 同一套筆觸）：交易 = 一來一往的箭頭、消費 = 收據 */
+function TabGlyph({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      className="fm-tab-ico"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
 const TABS = [
-  { value: 'trade' as const, label: '交易' },
-  { value: 'expense' as const, label: '收支' },
+  {
+    value: 'trade' as const,
+    label: (
+      <>
+        <TabGlyph>
+          <path d="M4 8.5h15l-3.5-3.5" />
+          <path d="M20 15.5H5l3.5 3.5" />
+        </TabGlyph>
+        交易
+      </>
+    ),
+  },
+  {
+    value: 'expense' as const,
+    label: (
+      <>
+        <TabGlyph>
+          <path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z" />
+          <path d="M9 8.5h6M9 12h6M9 15.5h3.5" />
+        </TabGlyph>
+        收支
+      </>
+    ),
+  },
 ];
 
 /** 操作列左邊那句話：這兩種記帳各自「不會」做什麼 */
@@ -130,6 +170,7 @@ export default function RecordModal({
             onChange={setTab}
             label="記一筆類型"
             idBase={base}
+            segmented
           />
         ) : undefined
       }

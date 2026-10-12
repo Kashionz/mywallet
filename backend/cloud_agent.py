@@ -248,8 +248,8 @@ class CloudAgent:
             "actual": actual,
             "message": (
                 f"雲端的版本（schema {actual}）比這台電腦需要的（{REQUIRED_CLOUD_SCHEMA}）舊，"
-                "部分欄位存上去會被丟掉。請在 repo 根執行 "
-                "fly deploy --config cloud/fly.toml ."
+                "部分欄位存上去會被丟掉。請更新雲端服務：備份後在服務主機執行 "
+                "python3 scripts/selfhost.py up"
             ),
         }
 
@@ -315,7 +315,9 @@ class CloudAgent:
     def _push(self, pending: dict[str, Any]) -> None:
         # state 本身就會更新 agent_seen_at，所以這一輪不用再發心跳。
         # **只推 MarketState**（quotes + envelope + ts），絕不推持倉。
-        self._post("/api/agent/state", pending["state"])
+        from remote_sync_contract import JOB_KINDS
+        state = pending["state"]
+        self._post("/api/agent/state", {**state, "envelope": {**state.get("envelope", {}), "remoteJobKinds": list(JOB_KINDS)}})
         row = pending.get("history")
         if row:
             self._post("/api/agent/history", {"points": [row]})
@@ -333,7 +335,8 @@ class CloudAgent:
         if self._job_runner is None:
             return
         try:
-            claimed = self._post("/api/agent/jobs/claim", None)
+            from remote_sync_contract import JOB_KINDS
+            claimed = self._post("/api/agent/jobs/claim", {"kinds": list(JOB_KINDS)})
         except Exception:  # noqa: BLE001 — 連不上就下一輪再說，狀態已由主迴圈記錄
             return
 
@@ -346,6 +349,9 @@ class CloudAgent:
         payload = job.get("payload") if isinstance(job.get("payload"), dict) else {}
 
         try:
+            from remote_sync_contract import EXTENDED_JOB_KINDS
+            if kind in EXTENDED_JOB_KINDS:
+                self._pull_portfolio()  # 比對前取最新 SoT，不以舊快取覆蓋遠端修改
             result = self._job_runner(kind, payload)
             body = {"ok": True, "result": result if isinstance(result, dict) else {}}
             with self._lock:

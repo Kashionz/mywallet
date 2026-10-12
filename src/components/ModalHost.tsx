@@ -498,12 +498,13 @@ export default function ModalHost({
 
       {modal.kind === 'sync' && (
         modal.source === 'binance' ? (
-          canBroker && canEdit ? (
+          (canBroker || snap?.capabilities?.remoteSyncTools) && canEdit ? (
             <BinanceSyncModal
+              remote={!canBroker}
               version={snap?.version}
               connection={snap?.connection}
               onSourceChange={(source) => open({ kind: 'sync', source })}
-              onOpenSettings={() => open({ kind: 'settings', view: 'binance' })}
+              onOpenSettings={canBroker ? () => open({ kind: 'settings', view: 'binance' }) : undefined}
               onClose={close}
               onApplied={apply}
             />
@@ -512,7 +513,7 @@ export default function ModalHost({
           <SyncModal
             connection={snap?.connection}
             remote={!canBroker}
-            onSourceChange={canBroker && canEdit ? (source) => open({ kind: 'sync', source }) : undefined}
+            onSourceChange={(canBroker || snap?.capabilities?.remoteSyncTools) && canEdit ? (source) => open({ kind: 'sync', source }) : undefined}
             onClose={close}
             onApplied={(next) => apply(next)}
           />
@@ -521,34 +522,37 @@ export default function ModalHost({
 
       {modal.kind === 'cashSync' &&
         // 來源憑證只在本機（跟券商同步一樣看 canBroker）；雲端 snapshot 也沒有 cashLinks
-        (!canBroker ? (
+        (!canBroker && !snap?.capabilities?.remoteSyncTools ? (
           <CloseNow close={close} />
         ) : (
           <CashSyncModal
+            remote={!canBroker}
+            version={snap?.version}
             target={modal.target}
             cashLinks={snap?.cashLinks}
             liabilityLinks={snap?.liabilityLinks}
             onClose={close}
             onApplied={(next) => apply(next)}
-            onOpenTdccSettings={() => open({ kind: 'settings', view: 'tdcc' })}
+            onOpenTdccSettings={canBroker ? () => open({ kind: 'settings', view: 'tdcc' }) : undefined}
           />
         ))}
 
       {modal.kind === 'cardTransactions' &&
         // 明細只存在本機（跟同步帳戶一樣看 canBroker）
-        (!canBroker ? (
+        (!canBroker && !snap?.capabilities?.remoteSyncTools ? (
           <CloseNow close={close} />
         ) : (
           <CardTransactionsModal
+            remote={!canBroker}
             liability={snap?.liabilities?.find((l) => l.id === modal.liabilityId) ?? null}
             onClose={close}
             onOpenCashSync={() => open({ kind: 'cashSync', target: 'liabilities' })}
-            onImported={() => void expenses.reload()}
+            onImported={() => { void expenses.reload(); void reloadSnapshot(); }}
           />
         ))}
 
       {modal.kind === 'tdccReconcile' &&
-        (!canBroker ? <CloseNow close={close} /> : <TdccReconcileModal onClose={close} onOpenTdccSettings={() => open({ kind: 'settings', view: 'tdcc' })} />)}
+        (!canBroker && !snap?.capabilities?.remoteSyncTools ? <CloseNow close={close} /> : <TdccReconcileModal remote={!canBroker} onClose={close} onOpenTdccSettings={canBroker ? () => open({ kind: 'settings', view: 'tdcc' }) : undefined} />)}
 
       {modal.kind === 'settings' && (
         <SettingsModal

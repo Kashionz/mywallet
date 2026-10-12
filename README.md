@@ -70,21 +70,37 @@ REM macOS arm64 / x86_64 選對應檔名
 npm run app
 ```
 
-Tauri 會**自動把 Python 後端拉起來**，結束 App 時一併關掉（含 uvicorn 的重載子行程）。
+Tauri 會**自動把 Python 後端拉起來**，結束 App 時一併關掉（含自動重載的子行程）。
 
 關視窗只會收到系統匣，真正要結束請用系統匣選單的「結束 MyWallet」。
 
+**Mac 遠端桌面版**：若券商連線保留在 Windows，可在 Mac 建置只讀取家用服務的原生 App：`npm ci` 後執行 `npm run app:build:remote -- --url https://你的私人服務網址`，安裝產出的 `.app`／`.dmg` 並使用 Google 登入。此模式不啟動 Python，也不需要券商憑證；行情由 Windows 同步端提供。設定與實際驗收紀錄見 [macOS 自架文件](docs/selfhost-macos.md)。
+
 ### 瀏覽器版（不需要 Rust，最快上手）
 
-開兩個視窗：
+手動後端也需要隨機權杖。在 PowerShell 建立本次權杖後啟動：
+
+```powershell
+$env:MYWALLET_API_TOKEN = (& .venv/Scripts/python -c "import secrets; print(secrets.token_hex(32))")
+./start-backend.bat
+```
+
+另一個視窗啟動前端：
 
 ```bat
-start-backend.bat     REM 後端
 start-web.bat         REM 前端，然後開 http://127.0.0.1:1420
 ```
 
-手動起的後端不驗啟動權杖（沒有 Tauri 發給它），只擋其他網站來的請求。
-桌面版由 Tauri 起的後端兩道都有，見 `backend/local_guard.py`。
+在該瀏覽器分頁的開發者工具 Console 配對（將佔位字串換成本次 `MYWALLET_API_TOKEN`）：
+
+```javascript
+sessionStorage.setItem('mywallet.localApiToken', '<本次啟動權杖>');
+location.reload();
+```
+
+權杖只留在該分頁，後端重啟換權杖時需重新配對；不放進 Vite 環境變數或打包資源。
+macOS／Linux 的 `start-backend.sh` 同樣須先設定 `MYWALLET_API_TOKEN`。
+桌面版由 Tauri 自動配對；兩種模式都會驗來源與權杖，見 `backend/local_guard.py`。
 
 ### 打包安裝檔
 
@@ -93,12 +109,13 @@ npm run app:build
 ```
 
 產出在 `src-tauri/target/release/bundle/`。
+後端資源由 `scripts/backend-resources.txt` 明列，只複製程式與設定範本到乾淨的 staging；新增執行期模組時也須補進白名單。設定、資料、備份、憑證、SDK 與日誌都不打包。
 
 ---
 
 ## 三、設定
 
-桌面版的登入資訊放在系統的 MyWallet App 資料目錄（`MYWALLET_DATA_DIR/config.ini`）；`start-backend.bat` 手動啟動時則讀 `backend/config.ini`（可從 `backend/config.example.ini` 複製）。在桌面版側邊欄下方的 **⚙ 設定**填寫並勾「寫回 config.ini」，可確保存進 App 實際使用的檔案。
+桌面版的登入資訊放在系統的 MyWallet App 資料目錄（`MYWALLET_DATA_DIR/config.ini`）；`start-backend.bat` 手動啟動時則讀 `backend/config.ini`（可從 `backend/config.example.ini` 複製）。在桌面版的 **⚙ 設定 → 券商連線**填寫並勾「寫回 config.ini」，可確保存進 App 實際使用的檔案。
 
 > ⚠️ `config.ini` 是純文字，內含登入密碼與 API 金鑰。`.gitignore` 已排除它，請勿分享這個檔案。
 
@@ -119,7 +136,7 @@ model = gpt-5.6-terra
 結果會自動保存並可在總覽切換最近 20 次紀錄，但不寫回或改動任何帳務資料。
 保存內容只有模型輸出，不含送往模型前的資產與消費 payload。這是輔助整理，不是投資建議。
 
-若要交給其他 AI 分析，可到 **⚙ 設定 → AI 資料匯出**，選擇持股、持有現金、
+若要交給其他 AI 分析，可到 **⚙ 設定 → 資料匯出**，選擇持股、持有現金、
 負債與消費紀錄後複製或下載 JSON。匯出前可匿名金融機構／券商、隱藏持股名稱、
 精確金額、日期與自由文字；內部 ID、登入資訊與券商憑證永遠不會進入匯出檔。
 檔案完全在目前裝置產生，匯出動作本身不會上傳或修改資料。
@@ -174,7 +191,7 @@ provider = auto         ; auto / fubon / sinopac
 | `sinopac` | 只用永豐 |
 | `fubon` | 只用富邦，不做退路 |
 
-側邊欄下方的狀態燈顯示目前生效的來源。
+**⚙ 設定**的「行情與帳務」會顯示目前生效的來源。
 
 ### 更新間隔
 
@@ -183,11 +200,11 @@ provider = auto         ; auto / fubon / sinopac
 refresh_seconds = 1800  ; 秒。1800 = 30 分鐘，硬下限 15 秒
 ```
 
-**⚙ 設定 → 更新與資料** 可直接點 15 分／30 分／1 小時，即時寫回 `config.ini`。
+**⚙ 設定 → 更新與背景** 可直接點 15 分／30 分／1 小時，即時寫回 `config.ini`。
 
 介面刻意不提供更短的選項：永豐的 `snapshots` 是請求式查詢且有每日流量上限，官方明確不建議高頻輪詢。走永豐時程式會把最短間隔夾在 15 秒，並把所有持股併成**單一請求**送出。
 
-不論間隔多長，側邊欄的「更新」都能立即抓取；系統匣選單也有「立即更新」。
+不論間隔多長，左側窄軌的「立即更新」都能立即抓取；系統匣選單也有「立即更新」。
 
 ### 手續費與匯率
 
@@ -208,52 +225,47 @@ cache_minutes = 30
 
 ### 外觀
 
-**⚙ 設定 → 外觀** 有六套主題：靛藍、紫羅蘭、青碧、琥珀、玫瑰、石墨。
+**⚙ 設定** 有六套主題：靛藍、紫羅蘭、青碧、琥珀、玫瑰、石墨。
 
 換色只覆寫 `--accent`、`--canvas` 與 `--chart-1..8` 幾個 CSS 變數，磨砂玻璃的透明度、髮絲邊、陰影全部共用，所以質感不會跑掉。圓環與 logo 都引用主題色，切換時同步變色。
 
-漲紅跌綠（`--up` / `--down`）刻意**不放進**主題 —— 損益顏色是讀數據的關鍵，不該隨配色改變。
+漲跌色（`--up` / `--down`）刻意**不放進**主題 —— 損益顏色是讀數據的關鍵，不該隨配色改變。紅漲綠跌／綠漲紅跌是另一個獨立的偏好，表格密度（寬鬆／標準／緊密）也是。
 
-主題、目前分頁、側邊欄收合狀態都存在 `localStorage`，屬於這台電腦的個人偏好，不寫進 `config.ini`。
+主題、漲跌色、密度與目前分頁都存在 `localStorage`，屬於這台裝置的個人偏好，不寫進 `config.ini`。
 
 ---
 
 ## 四、介面
 
-左側導覽欄 ＋ 右側單一內容區。導覽欄放總資產、分頁、行情狀態、手動更新與設定。
+桌機是三欄工作台：最左的窄軌放四個群組、記一筆、立即更新與設定；第二層清單是該群組的子分頁；右側是內容區。手機是底部四個分頁＋中央記帳鈕，每組再用分段切換子頁。
 
-點右上箭頭可以收合成只有圖示的窄條；收合後 logo 本身就是展開鈕（滑過去會變成箭頭）。視窗寬度低於 1040px 會自動收起。
-
-| 分頁 | 內容 |
+| 群組 | 子分頁 |
 |---|---|
-| **總覽** | 摘要卡（總資產、有負債時顯示淨資產、未實現損益、今日損益、投入成本）＋ 資產配置圓環，可切「類別」／「個別」／「券商」 |
-| **台股持股** | 均價、現價、單日漲跌、市值、未實現損益、報酬率。未實現損益 = 今日現價 × 股數 − 買進成本總額，報酬率以買進成本為分母，不含股息與費稅；無行情顯示「—」。每一列可展開看**批次明細**與**全部賣出試算**；底部有合計列 |
-| **現金帳戶** | 各幣別餘額、匯率、台幣價值、佔比；可記換匯／轉帳 |
-| **負債** | 貸款／信用卡未償餘額、待繳提示、還款紀錄（扣現金並減負債） |
-| **消費紀錄** | 獨立記錄較大筆的消費，可依年度、分類與關鍵字篩選；不影響現金、負債或淨資產 |
-| **目標配置** | 設定台股／現金目標比例，顯示偏離與要買賣多少 |
-| **交易紀錄** | 手動記錄買進與賣出，會同時扣加持倉；累計已實現損益、手續費與證交稅 |
-| **資產走勢** | 每日總資產折線圖，疊上「成本基準」虛線，另有區間報酬／最高／最低／最大回撤 |
+| **總覽** | 全部（總資產、有負債時顯示淨資產、未實現損益、今日損益、資產配置）／淨值走勢／持股／目標偏離／現金流／AI 健檢 |
+| **投資** | 持股／交易紀錄／目標配置／股息 |
+| **資金** | 帳戶（各幣別餘額、匯率、台幣價值；可記換匯／轉帳）／負債／還款紀錄 |
+| **收支** | 流水（收入與支出同一份明細）／固定收支（每月規則，逐月確認） |
 
 幾個值得知道的細節：
 
-- **未實現損益卡右上的「含息」** 可切換要不要把已領股利算進報酬。預設不含，與券商對帳單一致。
+- **持股**列出均價、現價、單日漲跌、市值、未實現損益、報酬率。未實現損益 = 今日現價 × 股數 − 買進成本總額，報酬率以買進成本為分母，不含股息與費稅；無行情顯示「—」。每一列可展開看**批次明細**與**全部賣出試算**。
 - **批次明細**列出每一批在哪家券商、幾股、成本多少、佔本檔幾成。
 - **報價**區塊寫明這檔的現價是哪家券商的即時報價、還是取不到報價時用平均成本估的。現價底下也有一行小字標同一件事 —— 這個差別會整個改變損益的意義。
 - **全部賣出試算**把手續費、證交稅算進去，給你實收淨額與實收損益 —— 帳面獲利和真正落袋的金額不一樣。
-- **記一筆交易**在持股頁與交易紀錄頁都有入口。賣出要指定**從哪一批**扣（整檔只有一批時自動帶入），因為 `lot.broker` 的分佈必須跟券商實際庫存對得上。表單會即時試算費稅與這筆的已實現損益。這只是記帳，**不會對券商下任何單**。
-- **永豐券商成交**在交易紀錄頁可按「同步當日成交」讀取已登入永豐帳戶的股票成交回報；重複同步會去重並保存，雲端模式先寫雲端再更新本機快取。永豐 API 只提供當日委託成交回報，因此未曾同步的舊日期不會自動補齊。這份券商紀錄不含實際手續費、交易稅或成本基礎，獨立於手動記帳，**不會加減持股或現金**，也不會對券商下單。
+- **記一筆**在窄軌 ＋、手機中央記帳鈕與各頁都有入口，分「交易」與「收支」兩個分頁。賣出要指定**從哪一批**扣（整檔只有一批時自動帶入），因為 `lot.broker` 的分佈必須跟券商實際庫存對得上。表單會即時試算費稅與這筆的已實現損益。這只是記帳，**不會對券商下任何單**。
+- **永豐券商成交**在交易紀錄頁可按「同步紀錄」讀取已登入永豐帳戶的股票成交回報；重複同步會去重並保存，雲端模式先寫雲端再更新本機快取。永豐 API 只提供當日委託成交回報，因此未曾同步的舊日期不會自動補齊。這份券商紀錄不含實際手續費、交易稅或成本基礎，獨立於手動記帳，**不會加減持股或現金**，也不會對券商下單。
   若永豐明確回覆委託成交查詢權限不足，請確認目前使用的 API Key 是否開通「交易」權限並綁定證券帳戶；「帳務」與「交易」是不同權限。此同步功能只讀取成交回報，不提供下單功能。
 - **交易紀錄可編輯**（反轉舊影響再套用）；刪除紀錄**不會還原持倉**，得自己到持股頁調整批次。
 - **負債**：新增貸款或信用卡、填未償餘額與（可選）每月繳款日、指定扣款帳戶。繳款日過了而本期還沒記還款時，頂部會出現「待繳」提示 —— **不會自動扣款**，要自己按「記一筆還款」確認。還款可拆利息（選填，留空＝全額扣本金）；刪除還款紀錄**不會還原**現金或負債餘額。
-- **消費紀錄**只保存日期、項目、分類、商家、幣別、金額與備註，可自由新增、編輯、刪除。內建 19 種常用分類，也可自行新增或移除分類選項；移除不會改寫既有紀錄。它不代表扣款，完全不會調整現金、信用卡、負債或資產走勢；多幣別摘要也會分開顯示，不做隱含換算。
-- **成本基準線**是「股票以成本計 ＋ 現金」，跟總資產線的落差就是未實現損益。走勢圖**不含**負債。
+- **收支流水**只保存日期、項目、分類、商家、幣別、金額與備註，可自由新增、編輯、刪除。內建常用分類，也可自行新增或移除分類選項；移除不會改寫既有紀錄。它不代表扣款，完全不會調整現金、信用卡、負債或資產走勢；多幣別摘要也會分開顯示，不做隱含換算。
+- **固定收支**是每月規則（薪資、房租、訂閱…）：到期產生待確認項目，確認後才進流水；同樣不扣加現金。
+- **淨值走勢**的主線是淨資產（舊資料沒有負債欄位時退回總資產），虛線是**成本基準**（股票以成本計 ＋ 現金，主線是淨資產時同樣扣掉負債），兩線的落差就是未實現損益。缺值的日子直接斷開，不補值。
 
-配色沿用台股習慣：**漲紅、跌綠**。
+配色預設沿用台股習慣：**漲紅、跌綠**（可在設定改成綠漲紅跌）。
 
 ### 多券商持股
 
-持股常分散在多家券商，其中只有部分提供 API。每一筆批次都可以標上券商 —— 國泰、凱基這類沒有 API 的一樣能標，只是靠手動維護。圓環的「券商」檢視可以看到錢分佈在哪幾家。
+持股常分散在多家券商，其中只有部分提供 API。每一筆批次都可以標上券商 —— 國泰、凱基這類沒有 API 的一樣能標，只是靠手動維護。
 
 **券商同步**從券商抓庫存跟本地比對，你勾選之後才套用。核心規則：
 
@@ -368,15 +380,15 @@ Shioaji 每 24 小時要重新登入，且同時連線數有限。出現 `Sign d
 **後端沒被自動啟動**
 Tauri 找 Python 的順序：環境變數 `MYWALLET_PYTHON`（設了就直接用）→ 專案根目錄的 `.venv` → Python 3.13 → 其他系統 Python，並解析出真正的 `python.exe`（支援 pyenv、conda 這類 `.bat` shim）。若還是找不到或找錯版本，設 `MYWALLET_PYTHON` 指向 python.exe 完整路徑。
 
-**啟動時印「port 8756 已在使用中，沿用現有後端」**
-有另一個後端還活著，App 就不會再開一個。多半是上次沒關乾淨。找出佔用者關掉即可：
+**啟動時印「port 8756 已在使用中，拒絕沿用未受管理的後端」**
+App 不沿用其他行程的服務。先列出佔用者並確認身分：
 
 ```powershell
-Get-NetTCPConnection -LocalPort 8756 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+Get-NetTCPConnection -LocalPort 8756 -State Listen | ForEach-Object { Get-Process -Id $_.OwningProcess }
 ```
 
 **畫面顯示「本機後端拒絕請求（啟動權杖不符）」**
-佔著 8756 的後端不是這次的 App 起的，而且拿不到它的權杖（權杖檔 `backend.token` 在資料目錄，每次 spawn 後端時重寫）。用上面的指令關掉佔用者再重開 App；開發時 `npm run app:fresh` 會一起處理。
+先確認上面列出的佔用行程，再關閉自己先前開啟的 MyWallet 或手動後端。App 只連線到自己啟動、通過本次權杖簽章驗證的後端，不沿用權杖檔；開發時可用 `npm run app:fresh`。
 
 **改了 Python 但行為沒變**
 `npm run app`（debug）會帶 `MYWALLET_RELOAD=1`，監看 `backend/*.py` 自動重啟；成功時終端機會印 `[mywallet] 後端已重新載入（舊 pid → 新 pid）`，沒看到這行就是沒重載，`npm run app:fresh`。改 `config.ini` 不算（不是 .py），一樣要重啟。若用 `start-backend.bat` 手動啟動，要自己 `set MYWALLET_RELOAD=1`，否則得重啟後端才生效。前端由 Vite 熱更新，不受影響。
@@ -388,100 +400,81 @@ Get-NetTCPConnection -LocalPort 8756 -State Listen | ForEach-Object { Stop-Proce
 ```
 mywallet/
 ├── src/                      React 前端
-│   ├── App.tsx               外殼：輪詢、橫幅、分頁切換、modal 掛載
-│   ├── pages/                每個分頁自己的畫面與狀態
-│   ├── hooks/useLedger.ts    各流水帳共用的載入邏輯
-│   ├── components/ModalHost.tsx  所有 modal 的掛載點
+│   ├── App.tsx               外殼：輪詢、橫幅、導覽、modal 掛載
+│   ├── nav.ts                兩層導覽（4 群組 × 子分頁）與每頁需要的流水帳
+│   ├── pages/                overview／invest／funds／flow 各群組的畫面，mobile/ 是手機版
+│   ├── selectors/            畫面數字的純函式（有單元測試）
+│   ├── hooks/                流水帳載入、走勢、媒體查詢等共用 hook
+│   ├── components/
+│   │   ├── shell/            窄軌、第二層清單、手機分頁列
+│   │   ├── wb/               工作台共用元件（表格、分段、sparkline…手寫 SVG／CSS）
+│   │   ├── record/           記一筆（交易／收支）
+│   │   ├── settings/         設定與各鑽入頁
+│   │   ├── modals/           modal 共用零件與後端 preview hook
+│   │   └── ModalHost.tsx     所有 modal 的掛載點
 │   ├── api.ts                後端 REST 客戶端
 │   ├── remoteSync.ts         遠端請本機同步（指令佇列的前端側）
-│   ├── brokers.ts            券商代碼→名稱（走後端 /api/brokers，模組層快取）
-│   ├── theme.ts              六套主題色系
-│   ├── prefs.ts              localStorage 偏好（分頁、收合、含息）
+│   ├── remoteClient.ts       Mac 遠端桌面版的原生 HTTPS 客戶端
 │   ├── format.ts             數字與漲跌顏色格式化
-│   ├── styles.css            磨砂玻璃設計系統
-│   └── components/
-│       ├── Sidebar.tsx       左側導覽欄、logo、收合
-│       ├── SummaryCards.tsx  四張摘要卡
-│       ├── AllocationDonut.tsx / HistoryChart.tsx   手繪 SVG，無圖表套件
-│       ├── StockTable.tsx    持股表、批次明細、報價來源、賣出試算
-│       ├── TradesTable.tsx / TradeModal.tsx        交易紀錄與記帳表單
-│       ├── ExpenseTable.tsx / ExpenseModal.tsx      純消費流水帳與表單
-│       ├── CashTable.tsx / RebalancePanel.tsx
-│       └── Modal.tsx 等      Radix Dialog 封裝
-├── src-tauri/                Tauri 殼層：拉起後端、系統匣、開機自啟
+│   ├── theme.ts / prefs.ts   主題色系、localStorage 偏好
+│   └── styles.css            設計系統（CSS 變數＋語意化 class）
+├── e2e/                      Playwright；fixtures/ 攔截所有 /api/** 並移植後端公式
+├── src-tauri/                Tauri 殼層：拉起後端、系統匣、開機自啟、遠端／iOS 殼
 ├── scripts/
-│   └── check-build-context.sh   Docker build context 的體積與機密驗證
-├── .github/workflows/ci.yml     typecheck ＋ 兩套測試 ＋ context 驗證
-├── docs/
-│   ├── cloud-sync-design.md   雲端同步與 Google 登入
-│   └── ios-build.md           iOS 建置與個人佈建
-├── cloud/                    雲端服務（已上線，見下方）
-│   └── app/
-│       ├── schema.py         schema 版本號與版本紀錄
-│       └── job_store.py      券商同步的指令佇列
+│   ├── check-build-context.sh   Docker build context 的體積與機密驗證
+│   ├── selfhost.py              自架服務的初始化、啟動、備份、還原
+│   ├── stage-backend.mjs        桌面安裝檔的後端資源白名單（backend-resources.txt）
+│   └── build-remote-client.mjs  Mac 遠端桌面版建置
+├── design_handoff_workbench_refactor/   工作台介面的設計規格與可互動原型
+├── docs/                     設計文件與部署說明（見文末）
+├── cloud/                    雲端服務（FastAPI + Postgres，見第八章）
+│   ├── app/                  端點、模型、schema 版本、指令佇列
+│   └── selfhost/             Docker Compose 與私有設定範本
 └── backend/
     ├── main.py               只建 app 與掛 router
     ├── runtime.py            設定、券商連線、雲端 proxy、snapshot 組裝
-    ├── routers/              端點（system / providers / stocks / cash / debt / ledger）
-    ├── jobs.py               執行從雲端領回來的指令
-    ├── settings.py           config.ini 讀寫
+    ├── routers/              端點（system / providers / stocks / cash / cashsync / debt / ledger / epassbook / insights / export）
+    ├── local_guard.py        本機 API 門禁（來源＋啟動權杖）
     ├── market_data.py        行情調度（永豐優先、富邦備援、自動重連）
-    ├── fubon_client.py       富邦 Neo 封裝（僅行情備援）
-    ├── sinopac_client.py     永豐 Shioaji 封裝、帳務＋行情、批次 snapshots
-    ├── brokers.py            券商代碼正規化與能力判斷（與雲端共用）
-    ├── portfolio.py          持倉存取、損益、再平衡、備份（與雲端共用）
+    ├── sinopac_client.py / fubon_client.py   券商 SDK 封裝
     ├── sync.py               庫存比對與套用（按券商）、已無部位的移除
-    ├── fees.py               手續費與證交稅（與雲端共用）
-    ├── trade_logic.py        記帳純函式（與雲端共用，無 I/O）
-    ├── trades.py             交易紀錄適配器（JSONL 或 proxy 雲端）
-    ├── expense_logic.py      消費驗證、篩選與摘要（與雲端共用，無 I/O）
-    ├── expenses.py           純消費流水帳（JSONL 或 proxy 雲端）
-    ├── cloud_agent.py        推行情／拉快取／領指令
-    ├── history.py            每日淨值（JSONL）
-    ├── fx.py                 匯率
-    ├── tools/cloud_migrate.py      持倉＋交易遷移 CLI
-    ├── tools/verify_endpoints.py   端點冒煙測試（真的起服務打 HTTP）
-    ├── tools/sinopac_api_test.py   永豐 API 測試流程 CLI
+    ├── portfolio.py / fees.py / brokers.py / *_logic.py   計算與記帳純函式（與雲端共用）
+    ├── trades.py、expenses.py、incomes.py…   各流水帳適配器（JSONL 或 proxy 雲端）
+    ├── tdcc*.py / esun*.py / cathay*.py / bank_*.py   集保與銀行同步
+    ├── cloud_agent.py / jobs.py / remote_sync_jobs.py   推行情、拉快取、執行遠端指令
+    ├── tools/                cloud_migrate／verify_endpoints／sinopac_api_test
     └── test_*.py             單元測試
 ```
 
 ### 測試
 
-推上 GitHub 會自動跑（`.github/workflows/ci.yml`）。本機要跑的話：
+推上 GitHub 會自動跑（`.github/workflows/ci.yml`）。本機的完整指令與「改了哪裡要跑哪些」列在 [`AGENTS.md`](AGENTS.md)，最常用的：
 
 ```bat
 npm run typecheck
-
-cd backend && python -m unittest test_portfolio test_trades test_trade_logic test_cloud_agent test_cloud_proxy test_liability_logic test_liabilities test_dividend_logic test_fx_transfers -v
+npm run test:run
+cd backend && python -m unittest discover -p "test_*.py"
 cd backend && python tools/verify_endpoints.py
-
-cd cloud && .venv\Scripts\python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs -v
 ```
 
 `verify_endpoints.py` 會**真的起一個服務、用 HTTP 打完所有端點**（沙盒設定，
 不連券商、不動你的資料）。單元測試直接呼叫 handler 函式，繞過了路由註冊 ——
 「某個端點沒掛上」只有真的發請求才抓得到。
 
-想深入改程式的話，[`AGENTS.md`](AGENTS.md) 有指令、不變條件與不能違反的規則。
+想深入改程式的話，[`AGENTS.md`](AGENTS.md) 還有不變條件與不能違反的規則。
 
 ---
 
-## 八、雲端同步（已上線）
+## 八、雲端同步
 
-為了能從另一台電腦查看與**管理**，`cloud/` 是一個獨立的 FastAPI + Postgres 服務，用 Google 帳號登入。
-部署步驟見 [`cloud/README.md`](cloud/README.md)；設計見 [`docs/cloud-sync-design.md`](docs/cloud-sync-design.md)。
+為了能從另一台電腦或手機查看與**管理**，`cloud/` 是一個獨立的 FastAPI + Postgres 服務，用 Google 帳號登入（單一 email 白名單）。正式服務跑在家用 Mac，透過 Tailscale 私人網路連線。
 
-| 能力 | 狀態 |
-|---|---|
-| Google 登入、email 白名單 | 已上線 |
-| 持倉／現金／目標／交易／負債／消費紀錄在 Postgres（雲端 SoT） | 已上線；自訂消費分類需 schema 7 |
-| 遠端瀏覽器記帳（買賣、股息、換匯、還款、試算、刪除） | 已上線（會同步扣加持倉與現金） |
-| 遠端改持股／現金／目標／負債；寫入帶 `version`，衝突 409 | 已上線 |
-| 本機 `cloud.enabled=true` 時寫入代理到雲端；agent 拉快取 | 已上線 |
-| 遠端請本機做券商同步（指令佇列） | 已實作，**要部署新版雲端才會出現** |
+- 服務的設定、建置與驗證：[`cloud/README.md`](cloud/README.md)
+- 部署、備份、更新與復原：[`docs/selfhost-macos.md`](docs/selfhost-macos.md)
+- Mac／手機請 Windows 同步行情、庫存、銀行與集保：[`docs/remote-sync-tools.md`](docs/remote-sync-tools.md)
+- 設計與不變條件：[`docs/cloud-sync-design.md`](docs/cloud-sync-design.md)
 
-`[cloud] enabled = false` 時行為與純本機一致：JSON 仍是 SoT，完全不碰雲端。
-出事時這就是退路，見下面「出事怎麼退回本機」。
+`[cloud] enabled = true` 時 Postgres 是持倉、現金、目標與各流水帳的唯一真實來源：本機寫入先代理到雲端（帶 `version`，衝突回 409），本機 JSON 只是 agent 拉回來的快取。`enabled = false` 時行為與純本機一致：JSON 仍是 SoT，完全不碰雲端。出事時這就是退路，見下面「出事怎麼退回本機」。
 
 兩條不會改變的原則：
 
@@ -493,46 +486,16 @@ cd cloud && .venv\Scripts\python -m unittest test_auth test_agent_auth test_snap
 > 佇列搬的是意圖，不是憑證。**遠端沒有移除持倉的路徑** —— 移除是唯一會讓
 > 股數變少的操作，只能在那台電腦上做。
 
-### 部署
-
-Build context 是 **repo 根目錄**（`Dockerfile` 要 `COPY` `backend/` 底下的共用計算模組），
-所以指令要在 repo 根執行，最後那個 `.` 不能省：
+### 怎麼確認服務正常
 
 ```bash
-fly deploy --config cloud/fly.toml .
-```
-
-部署前先確認 build context 沒有帶到機密（`.gitignore` 擋不住 Docker，只有 `.dockerignore` 會）：
-
-```bash
-./scripts/check-build-context.sh      # 體積上限、禁入清單、必要共用模組
-```
-
-### `fly secrets` 清單
-
-少任何一項服務會**拒絕啟動**（而不是半殘地跑起來）：
-
-| 變數 | 用途 |
-|---|---|
-| `DATABASE_URL` | Postgres 連線字串 |
-| `SESSION_SECRET` | session cookie 的簽章金鑰 |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth |
-| `ALLOWED_EMAIL` | 白名單，只有這個 email 登得進來 |
-| `AGENT_TOKEN_HASH` | 本機 `agent_token` 的 SHA-256（**存 hash，不存 token**） |
-| `BASE_URL` | 對外網址，OAuth 導回用 |
-
-AI 健檢另使用選填的 `OPENAI_API_KEY`；`OPENAI_MODEL` 可覆寫預設模型。
-
-### 部署後怎麼確認
-
-```bash
-curl https://<你的網域>/api/health      # {"ok":true,...,"schemaVersion":N}
-curl https://<你的網域>/api/health/db   # {"ok":true}
+curl https://<服務網址>/api/health      # {"ok":true,...,"schemaVersion":N}
+curl https://<服務網址>/api/health/db   # {"ok":true}
 ```
 
 `schemaVersion` 是雲端與本機的版本協商用的。**本機那一側查這裡**：
 設定 → 雲端同步，會顯示「雲端 N ／ 本機需要 M」。雲端落後時 App 上會跳一條
-紅色橫幅講出要跑哪個部署指令 —— 不會再像以前那樣安靜地把欄位丟掉。
+紅色橫幅講出要更新服務 —— 不會安靜地把欄位丟掉。
 
 agent 心跳正不正常也在同一個面板：「最後一次成功推送」應該在一分鐘內
 （心跳每 30 秒一次）。連續失敗超過 30 分鐘設定圖示才會點紅點 —— 短暫抖動
@@ -540,9 +503,9 @@ agent 心跳正不正常也在同一個面板：「最後一次成功推送」�
 
 ### 出事怎麼退回本機
 
-雲端掛了、資料看起來不對、或部署到一半，都可以直接退回：
+雲端掛了、資料看起來不對、或更新到一半，都可以直接退回：
 
-1. `backend/config.ini` 的 `[cloud] enabled = false`
+1. `config.ini` 的 `[cloud] enabled = false`
 2. `npm run app:fresh`（Python 不會熱重載，一定要重啟後端）
 
 退回之後 `portfolio.json` / `trades.jsonl` 等本機 JSON 就變回 SoT。
@@ -553,6 +516,17 @@ agent 心跳正不正常也在同一個面板：「最後一次成功推送」�
 ---
 
 ## 參考
+
+專案文件：
+
+- [`AGENTS.md`](AGENTS.md)：指令、驗證要求、不能違反的規則
+- [`docs/cloud-sync-design.md`](docs/cloud-sync-design.md)、[`docs/selfhost-macos.md`](docs/selfhost-macos.md)、[`docs/remote-sync-tools.md`](docs/remote-sync-tools.md)：雲端同步、自架部署、遠端同步
+- [`docs/bank-sync-design.md`](docs/bank-sync-design.md)：銀行與集保同步
+- [`docs/cashflow-ledger-design.md`](docs/cashflow-ledger-design.md)、[`docs/recurring-expenses-design.md`](docs/recurring-expenses-design.md)：收支流水與固定收支
+- [`docs/ios-build.md`](docs/ios-build.md)：iOS 建置與個人佈建
+- [`docs/security-cloud-remediation.md`](docs/security-cloud-remediation.md)：安全掃描的修正對照
+
+外部：
 
 - [富邦新一代 API 文件](https://www.fbs.com.tw/TradeAPI/docs/welcome/) ／ [SDK 下載](https://www.fbs.com.tw/TradeAPI/docs/download/download-sdk/)
 - [永豐 Shioaji 文件](https://sinotrade.github.io/) ／ [Snapshot](https://sinotrade.github.io/tutor/market_data/snapshot/) ／ [使用限制](https://sinotrade.github.io/tutor/limit/)

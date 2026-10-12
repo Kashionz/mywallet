@@ -362,6 +362,8 @@ export interface Capabilities {
    * 券商登入面板。舊後端沒有這個欄位，視為 false。
    */
   remoteSync?: boolean;
+  /** 遠端行情、銀行快照、集保、幣安與成交同步；舊服務沒有此欄位。 */
+  remoteSyncTools?: boolean;
 }
 
 /** 指令佇列的一筆指令。 */
@@ -369,7 +371,9 @@ export type JobStatus = 'pending' | 'running' | 'done' | 'failed' | 'expired';
 
 export interface Job {
   id: string;
-  kind: 'sync.plan' | 'sync.apply';
+  kind: 'sync.plan' | 'sync.apply' | 'quotes.refresh' | 'cash.plan' | 'cash.apply' |
+    'tdcc.reconcile' | 'tdcc.map' | 'binance.status' | 'binance.plan' | 'binance.apply' |
+    'deals.sync' | 'card.transactions' | 'card.import';
   payload: Record<string, unknown>;
   status: JobStatus;
   /** 完成才有。形狀由本機與前端約定，雲端只是原樣存 */
@@ -553,6 +557,8 @@ export interface SyncPlan {
 }
 
 export interface BinanceSyncPlan {
+  /** Windows 開始比對時的資料版本；套用不得改用背景重讀的新版本。 */
+  version?: number;
   ok: boolean;
   items: {
     symbol: string;
@@ -611,6 +617,7 @@ export interface CashSyncItem {
 }
 
 export interface CashSyncPlan {
+  version?: number;
   ok: boolean;
   source: CashSource;
   sourceLabel?: string;
@@ -721,6 +728,7 @@ export interface CardTransaction {
 }
 
 export interface CardTransactionsResponse {
+  version?: number;
   ok: boolean;
   /** 這筆負債有沒有綁定銀行帳單來源 */
   linked: boolean;
@@ -739,6 +747,7 @@ export interface CardTransactionsResponse {
 
 /** `POST /api/card-sync/transactions/{liabilityId}/import` */
 export interface CardImportResult {
+  version?: number;
   ok: boolean;
   imported: number;
   /** 選了但不能匯入（已匯入、未入帳、退款） */

@@ -292,7 +292,7 @@ async def build(session, user_id: int, now: datetime | None = None) -> dict[str,
     #   電腦幫我連」。合成一個布林的話，遠端會顯示出根本不存在的券商登入面板。
     #
     # **隱藏 UI 不是安全機制** —— 沒宣告的能力後端也沒有對應端點。
-    result["capabilities"] = {"brokerActions": False, "edit": True, "remoteSync": True}
+    result["capabilities"] = {"brokerActions": False, "edit": True, "remoteSync": True, "remoteSyncTools": True}
 
     return result
 

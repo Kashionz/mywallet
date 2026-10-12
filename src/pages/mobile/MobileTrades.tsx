@@ -34,7 +34,7 @@ interface Props extends PageProps {
  * 已實現、備註、刪除）。有往年的紀錄時標題旁多一組 ‹ 年份 ›。
  */
 export default function MobileTrades({ open, trades, snap }: Props) {
-  const broker = useBrokerDeals();
+  const broker = useBrokerDeals(snap?.capabilities?.brokerActions === false);
   const [filter, setFilter] = useState<TradeFilter>('all');
   const [openBroker, setOpenBroker] = useState<string | null>(null);
   const all = trades.data?.trades ?? [];
@@ -57,7 +57,7 @@ export default function MobileTrades({ open, trades, snap }: Props) {
           交易
           <YearStepper years={years} year={year} onChange={setYear} />
         </span>
-        {snap?.capabilities?.brokerActions && <BrokerDealsSync state={broker} />}
+        {(snap?.capabilities?.brokerActions || snap?.capabilities?.remoteSyncTools) && <BrokerDealsSync state={broker} />}
         <Segmented options={TRADE_FILTERS} value={filter} onChange={setFilter} label="篩選買賣" />
       </div>
       <LedgerNotices books={[{ label: LEDGER_LABELS.trades, ledger: trades }]} />

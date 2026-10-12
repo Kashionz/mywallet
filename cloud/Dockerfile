@@ -1,5 +1,5 @@
 # build context 是 **repo 根目錄**，不是 cloud/ ——
-#   fly deploy --config cloud/fly.toml .        （在 repo 根執行）
+#   cloud/selfhost/compose.yaml 的 build.context 指向 repo 根，由 scripts/selfhost.py up 建置
 #
 # 因為雲端要跟本機共用 portfolio.py / fees.py / brokers.py，而且前端也在這裡
 # 建置。所有 COPY 的來源路徑都相對 repo 根，所以 cloud/ 底下的東西要寫
@@ -52,7 +52,7 @@ COPY cloud/app ./app
 # 有人給 portfolio.py 加一行 `import market_data`，這個容器會在啟動時炸，而本
 # 機測試照樣全綠（本機 sys.path 什麼都找得到）—— cloud/test_snapshot.py 的
 # import 白名單斷言就是為了在本機提前抓到這件事。
-COPY backend/portfolio.py backend/fees.py backend/brokers.py backend/trade_logic.py backend/fx_logic.py backend/liability_logic.py backend/dividend_logic.py backend/expense_logic.py backend/income_logic.py backend/recurring_expense_logic.py backend/ai_analysis.py /srv/shared/
+COPY backend/portfolio.py backend/fees.py backend/brokers.py backend/trade_logic.py backend/fx_logic.py backend/liability_logic.py backend/dividend_logic.py backend/expense_logic.py backend/income_logic.py backend/recurring_expense_logic.py backend/ai_analysis.py backend/remote_sync_contract.py /srv/shared/
 ENV PYTHONPATH=/srv/shared
 
 # 前端。main.py 會把它掛在 /，所以同源之後 CORS 可以整個關掉。
@@ -64,7 +64,7 @@ USER mywallet
 
 EXPOSE 8080
 
-# --proxy-headers：Fly.io 在前面做 TLS 終結，沒有它 authlib 產生的
+# --proxy-headers：前面的反向代理（Tailscale Serve）做 TLS 終結，沒有它 authlib 產生的
 # redirect_uri 會變成 http，跟 Google Console 登記的對不起來。
 CMD ["uvicorn", "app.main:app", \
      "--host", "0.0.0.0", "--port", "8080", \

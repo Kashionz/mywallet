@@ -11,7 +11,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' https://wallet.kashionzarchive.com https://accounts.google.com ipc: http://ipc.localhost; img-src 'self' data: https: asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+      "csp": "default-src 'self'; connect-src 'self' https://kashionzmac-mini.tail46e601.ts.net https://accounts.google.com ipc: http://ipc.localhost; img-src 'self' data: https: asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
     }
   },
   "bundle": {

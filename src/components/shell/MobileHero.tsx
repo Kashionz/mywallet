@@ -57,7 +57,7 @@ export default function MobileHero({
         {/* 手機唯一的頁首：螢幕報讀器用標題跳轉時從這裡開始 */}
         <h1 className="m-eyebrow">{eyebrow}</h1>
         <span className="m-hero-actions">
-          {showTotalsToggle && <TotalsToggle className="m-round-btn" />}
+          {showTotalsToggle && <TotalsToggle className="m-round-btn" subject={sub === 'holdings' ? '市值' : '總資產'} />}
           <MoreMenu items={more} triggerClassName="m-round-btn" mobile />
           {/* 更新中不用 disabled：按下去之後鈕變 disabled，焦點會掉到 body */}
           <button

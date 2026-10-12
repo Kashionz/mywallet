@@ -418,7 +418,7 @@ def cloud_write(path: str, method: str, body: dict[str, Any] | None = None) -> d
             status_code=502,
             detail=(
                 f"雲端尚不支援 {method_u} {path}。"
-                "請在 repo 根部署最新 cloud（fly deploy --config cloud/fly.toml .），"
+                "請把雲端服務更新到最新版（備份後在服務主機執行 python3 scripts/selfhost.py up），"
                 "或暫時把 config.ini 的 [cloud] enabled 設成 false 用本機記帳。"
             ),
         )

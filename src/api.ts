@@ -39,8 +39,9 @@ import type {
   AiAnalysis,
   AiAnalysesResponse,
 } from './types';
-import { clearAuthToken, getAuthToken } from './authToken';
+import { clearAuthToken, getAuthToken, ensureAuthUnlocked } from './authToken';
 import { isCloudShell } from './cloudShell';
+import { REMOTE_CLIENT } from './remoteClient';
 
 const FALLBACK_BASE = 'http://127.0.0.1:8756';
 
@@ -64,13 +65,20 @@ async function resolveBase(): Promise<string> {
         const url = await invoke<string>('backend_base_url');
         return (url || FALLBACK_BASE).replace(/\/$/, '');
       } catch {
+        const { isTauri } = await import('@tauri-apps/api/core');
+        if (isTauri()) throw new ApiError('本機後端尚未安全啟動，請完全結束 MyWallet 後重新開啟');
         // `npm run dev` 是只跑 Vite、後端自己起的開發模式，仍然指向本機後端。
         // 正式的瀏覽器版才是同源。
         return import.meta.env.DEV ? FALLBACK_BASE : '';
       }
     })();
   }
-  return basePromise;
+  try {
+    return await basePromise;
+  } catch (error) {
+    basePromise = null;
+    throw error;
+  }
 }
 
 /** 名稱與後端 `local_guard.TOKEN_HEADER` 一致。 */
@@ -80,6 +88,7 @@ let localTokenPromise: Promise<string> | null = null;
 
 /** App 重啟受管理的本機後端後，立即改用新啟動權杖。 */
 export function setLocalBackendToken(token: string): void {
+  basePromise = null;
   localTokenPromise = Promise.resolve(token);
 }
 
@@ -87,8 +96,8 @@ export function setLocalBackendToken(token: string): void {
  * 本機後端的啟動權杖。Tauri 每次 spawn 後端時產生，後端沒收到就回 403 ——
  * 否則使用者開著的任何網頁都能打 127.0.0.1:8756（見 backend/local_guard.py）。
  *
- * 拿不到時回空字串：瀏覽器模式（`start-web.bat`）的後端是手動起的、不驗權杖；
- * iOS 殼與雲端瀏覽器版根本不打本機後端。
+ * 手動開發模式由使用者在該分頁 sessionStorage 配對；不將權杖放進公開的 Vite
+ * 模組或正式資源。iOS 殼與雲端瀏覽器版根本不打本機後端。
  */
 async function resolveLocalToken(): Promise<string> {
   if (!localTokenPromise) {
@@ -97,7 +106,7 @@ async function resolveLocalToken(): Promise<string> {
         const { invoke } = await import('@tauri-apps/api/core');
         return (await invoke<string>('backend_token')) || '';
       } catch {
-        return '';
+        return import.meta.env.DEV ? (sessionStorage.getItem('mywallet.localApiToken') || '') : '';
       }
     })();
   }
@@ -120,6 +129,14 @@ export const isAbortError = (error: unknown): boolean =>
 
 export const LOGIN_URL = '/auth/login';
 export const MOBILE_LOGIN_PATH = '/auth/mobile/login';
+
+/** 登入碼只能由持有本次 verifier 的 App 透過 HTTPS 兌換。 */
+export async function exchangeMobileCode(code: string, state: string, codeVerifier: string): Promise<string> {
+  const result = await request<{ token: string }>('/auth/mobile/exchange', {
+    method: 'POST', body: JSON.stringify({ code, state, codeVerifier }),
+  });
+  return result.token;
+}
 
 /** 瀏覽器 cookie 登入；原生殼改走 mobile OAuth + deep link。 */
 export async function loginUrl(): Promise<string> {
@@ -179,6 +196,7 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs?: number):
   //
   // iOS 雲端殼帶 Bearer 打 HTTPS；credentials 對跨站 Bearer 無妨，用 include 亦可。
   const cloud = await isCloudShell();
+  if (cloud && path !== '/auth/mobile/exchange' && !(await ensureAuthUnlocked())) throw new AuthError('請重新登入');
   const credentials: RequestCredentials =
     cloud || !base || base.startsWith('/') ? 'include' : 'omit';
 
@@ -189,7 +207,8 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs?: number):
   const token = getAuthToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   // 權杖只給本機後端，不送去雲端
-  const localToken = cloud ? '' : await resolveLocalToken();
+  const local = !cloud && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base);
+  const localToken = local ? await resolveLocalToken() : '';
   if (localToken) headers[LOCAL_TOKEN_HEADER] = localToken;
 
   const limit = timeoutMs ? withTimeout(init?.signal, timeoutMs) : null;
@@ -208,7 +227,12 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs?: number):
 async function send<T>(url: string, init: RequestInit, token: string | null): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, init);
+    if (REMOTE_CLIENT) {
+      const { fetch: nativeFetch } = await import('@tauri-apps/plugin-http');
+      res = await nativeFetch(url, { ...init, maxRedirections: 0, connectTimeout: 15_000 });
+    } else {
+      res = await fetch(url, init);
+    }
   } catch (e) {
     if (isAbortError(e)) throw e;
     throw new ApiError('無法連線到後端，請確認後端已啟動');

@@ -35,7 +35,7 @@ export async function cloudApiBase(): Promise<string> {
           const { invoke } = await import('@tauri-apps/api/core');
           return (await invoke<string>('backend_base_url')).replace(/\/$/, '');
         } catch {
-          return 'https://wallet.kashionzarchive.com';
+          return 'https://kashionzmac-mini.tail46e601.ts.net';
         }
       }
       return '';

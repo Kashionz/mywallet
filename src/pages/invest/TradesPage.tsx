@@ -51,7 +51,7 @@ interface Props extends PageProps {
  */
 export default function TradesPage({ canEdit, open, ask, handleConflict, snap, trades }: Props) {
   const brokerLabel = useBrokerLabel();
-  const broker = useBrokerDeals();
+  const broker = useBrokerDeals(snap?.capabilities?.brokerActions === false);
   const [filter, setFilter] = useState<TradeFilter>('all');
   const all = trades.data?.trades ?? [];
   const deals = broker.ledger.data?.deals ?? [];
@@ -117,7 +117,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
         actions={
           <>
             <MoreMenu items={tradesMenu(open, all.length > 0)} />
-            {snap?.capabilities?.brokerActions && <BrokerDealsSync state={broker} />}
+            {(snap?.capabilities?.brokerActions || snap?.capabilities?.remoteSyncTools) && <BrokerDealsSync state={broker} />}
             <YearStepper years={years} year={year} onChange={setYear} />
             {canEdit && (
               <button type="button" className="pill primary" onClick={() => open({ kind: 'record', tab: 'trade' })}>

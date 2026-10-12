@@ -36,9 +36,10 @@ class TokenTest(unittest.TestCase):
     def test_health_is_open(self) -> None:
         self.assertIsNone(reject(HOST, path="/api/health"))
 
-    def test_no_token_configured_means_not_enforced(self) -> None:
-        # start-backend.bat / 單元測試：沒有 Tauri 發權杖
-        self.assertIsNone(reject(HOST, token=""))
+    def test_no_token_configured_fails_closed(self) -> None:
+        for headers in (HOST, {}, {**HOST, "origin": local_guard.ALLOWED_ORIGINS[0]}):
+            self.assertIsNotNone(reject(headers, token=""))
+        self.assertIsNone(reject(HOST, path="/api/health", token=""))
 
     def test_expected_token_reads_env(self) -> None:
         with mock.patch.dict(os.environ, {local_guard.TOKEN_ENV: " abc \n"}):
@@ -48,12 +49,12 @@ class TokenTest(unittest.TestCase):
 
 
 class OriginTest(unittest.TestCase):
-    """來源檢查不依賴權杖 —— start-backend 模式下它是唯一一道。"""
+    """來源檢查與權杖兩道都要通過。"""
 
     def test_app_origins_pass(self) -> None:
         for origin in local_guard.ALLOWED_ORIGINS:
             with self.subTest(origin=origin):
-                self.assertIsNone(reject({**HOST, "origin": origin}, token=""))
+                self.assertIsNone(reject({**WITH_TOKEN, "origin": origin}))
 
     def test_foreign_origin_rejected(self) -> None:
         for origin in ("https://evil.example", "null", "http://127.0.0.1:3000"):
@@ -64,7 +65,7 @@ class OriginTest(unittest.TestCase):
 
     def test_backend_own_origin_passes(self) -> None:
         # /docs 是後端自己的頁面
-        self.assertIsNone(reject({**HOST, "origin": "http://127.0.0.1:8756"}, token=""))
+        self.assertIsNone(reject({**WITH_TOKEN, "origin": "http://127.0.0.1:8756"}))
 
     def test_cross_site_without_origin_rejected(self) -> None:
         # <img src="http://127.0.0.1:8756/api/sync/sinopac/plan"> 不帶 Origin
@@ -75,7 +76,7 @@ class OriginTest(unittest.TestCase):
     def test_first_party_without_origin_passes(self) -> None:
         for site in ("same-origin", "none"):
             with self.subTest(site=site):
-                self.assertIsNone(reject({**HOST, "sec-fetch-site": site}, token=""))
+                self.assertIsNone(reject({**WITH_TOKEN, "sec-fetch-site": site}))
 
     def test_dns_rebinding_rejected(self) -> None:
         headers = {"host": "evil.example:8756", "sec-fetch-site": "same-origin"}
@@ -85,12 +86,12 @@ class OriginTest(unittest.TestCase):
         for host in ("127.0.0.1:8756", "localhost:8756", "[::1]:8756"):
             with self.subTest(host=host):
                 self.assertIsNone(
-                    reject({"host": host, "origin": "http://tauri.localhost"}, token="")
+                    reject({**WITH_TOKEN, "host": host, "origin": "http://tauri.localhost"})
                 )
 
-    def test_non_browser_clients_unaffected(self) -> None:
-        # 測試、curl、requests 不帶 Origin / Sec-Fetch-*，Host 也可能不是 loopback
-        self.assertIsNone(reject({"host": "testserver"}, token=""))
+    def test_non_browser_clients_need_token(self) -> None:
+        self.assertIsNotNone(reject({"host": "testserver"}, token=""))
+        self.assertIsNone(reject({**WITH_TOKEN, "host": "testserver"}))
 
 
 class RedactTest(unittest.TestCase):
@@ -134,7 +135,7 @@ class StatusTest(unittest.TestCase):
             sinopac_api_key="ABCDEFGHIJKL",
             sinopac_auto_login=False,
         )
-        hub = SimpleNamespace(status=lambda: {})
+        hub = SimpleNamespace(status=lambda: {"providers": {"fubon": {"accounts": ["account-placeholder-123"]}, "sinopac": {"accounts": ["account-placeholder-456"]}}})
         agent = SimpleNamespace(status=lambda: {})
         with mock.patch.object(runtime, "CFG", cfg), mock.patch.object(
             runtime, "HUB", hub
@@ -147,6 +148,8 @@ class StatusTest(unittest.TestCase):
         self.assertEqual(fubon["certPathMasked"], r"C:\CAFubon\A1******89")
         self.assertNotIn("A123456789", repr(st))
         self.assertNotIn("ABCDEFGHIJKL", repr(st))
+        self.assertNotIn("account-placeholder-123", repr(st))
+        self.assertNotIn("account-placeholder-456", repr(st))
 
 
 class UnhandledErrorTest(unittest.TestCase):
@@ -174,7 +177,7 @@ class UnhandledErrorTest(unittest.TestCase):
             "raw_path": path.encode(),
             "root_path": "",
             "query_string": b"",
-            "headers": [(b"host", b"127.0.0.1:8756"), (b"origin", origin.encode())],
+            "headers": [(b"host", b"127.0.0.1:8756"), (b"origin", origin.encode()), (b"x-mywallet-token", TOKEN.encode())],
             "client": ("127.0.0.1", 50000),
             "server": ("127.0.0.1", 8756),
         }
@@ -187,7 +190,7 @@ class UnhandledErrorTest(unittest.TestCase):
             sent.append(message)
 
         with mock.patch.dict(os.environ, {}, clear=False), mock.patch("traceback.print_exc"):
-            os.environ.pop(local_guard.TOKEN_ENV, None)
+            os.environ[local_guard.TOKEN_ENV] = TOKEN
             asyncio.run(main.app(scope, receive, send))
 
         start = next(m for m in sent if m["type"] == "http.response.start")

@@ -38,6 +38,12 @@ OWNER_EMAIL = "owner@example.com"
 AGENT_TOKEN = "test-agent-token-not-used-in-production"
 AGENT_HEADERS = {"Authorization": f"Bearer {AGENT_TOKEN}"}
 
+
+def with_import_version(client, payload):
+    """一般匯入 fixture 帶上剛讀到的版本；衝突測試則明確送舊版。"""
+    version = client.get("/api/agent/export", headers=AGENT_HEADERS).json()["version"]
+    return {**payload, "version": version}
+
 _TMP = tempfile.mkdtemp()
 
 os.environ.update(

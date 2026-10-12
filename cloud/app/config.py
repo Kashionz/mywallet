@@ -1,6 +1,6 @@
 """雲端服務的設定。全部從環境變數讀，檔案裡不放任何機密。
 
-正式環境用 `fly secrets set` 設定，本機開發用 `.env`（已被 .gitignore 擋掉）。
+正式環境放在自架主機的 `cloud/selfhost/.env`，本機開發用 `.env`（都被 .gitignore 擋掉）。
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ class Settings:
     # OAuth 的 redirect URI 與 CORS 都綁在這個位址上，要跟 Google Cloud
     # Console 裡登記的完全一致（含 https 與結尾不加斜線）。
     base_url: str = field(
-        default_factory=lambda: _env("BASE_URL", "https://wallet.kashionzarchive.com").rstrip("/")
+        default_factory=lambda: _env("BASE_URL", "https://kashionzmac-mini.tail46e601.ts.net").rstrip("/")
     )
 
     # ── 資料庫 ────────────────────────────────────────────────────────
@@ -169,7 +169,6 @@ class Settings:
             "DATABASE_URL": self.database_url,
             # 少了它，agent 的端點會全數 401，而遠端顯示的數字會停在最後一次
             # 成功推送 —— 是「半殘地跑起來」的典型，所以列為必要。
-            # 部署順序：先 fly secrets set AGENT_TOKEN_HASH，再 fly deploy。
             "AGENT_TOKEN_HASH": self.agent_token_hash,
         }
         return [k for k, v in required.items() if not v]

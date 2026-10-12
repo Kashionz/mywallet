@@ -117,6 +117,24 @@ test.describe('投資 › 持股', () => {
     }
   }
 
+  test('側邊眼睛可隱藏並重新顯示頁首市值', async ({ page }) => {
+    await openView(page, 'invest/holdings', DESKTOP);
+    const value = page.locator('.wb-hero .wb-big');
+    const eye = page.locator('.wb-list-total').getByRole('button', { name: '隱藏總資產' });
+    await expect(page.locator('.wb-hero-actions .totals-eye')).toHaveCount(0);
+    await expect(value).toContainText('NT$');
+    const visibleValue = await value.innerText();
+
+    await eye.click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'true');
+    await expect(value).toContainText('••••••');
+    await expect(value).not.toContainText(visibleValue);
+
+    await eye.click();
+    await expect(eye).toHaveAttribute('aria-pressed', 'false');
+    await expect(value).toHaveText(visibleValue);
+  });
+
   test('表頭排序：預設市值降冪、同欄反轉、換欄降冪、均價不能點', async ({ page }) => {
     await openView(page, 'invest/holdings', DESKTOP);
     await expect(page.getByRole('columnheader', { name: '市值 ↓' })).toHaveAttribute('aria-sort', 'descending');

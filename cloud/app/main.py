@@ -41,6 +41,7 @@ from . import dividend_store, expense_store, income_store, recurring_expense_sto
 from .config import Settings, get_settings
 from .models import User
 from .schema import SCHEMA_VERSION
+from .body_limit import BodyLimit
 
 VERSION = "0.2.0"
 
@@ -106,6 +107,9 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+app.add_middleware(BodyLimit)
+
+
 # ── 健康檢查 ─────────────────────────────────────────────────────────────
 
 
@@ -125,8 +129,8 @@ async def health_db(session: AsyncSession = Depends(db.get_session)) -> dict[str
     """資料庫連得上嗎。部署後第一個要打的端點。"""
     try:
         await session.execute(text("select 1"))
-    except Exception as exc:
-        return JSONResponse({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, 503)
+    except Exception:
+        return JSONResponse({"ok": False, "error": "資料庫暫時無法使用"}, 503)
     return {"ok": True}
 
 
@@ -152,8 +156,14 @@ async def mobile_login(request: Request):
 
 @app.get("/auth/mobile/callback")
 async def mobile_callback(request: Request, session: AsyncSession = Depends(db.get_session)):
-    """OAuth 成功後 303 到 mywallet://auth/callback?token=…&state=…"""
+    """OAuth 成功後 303 到 mywallet://auth/callback?code=…&state=…"""
     return await auth.finish_mobile_login(request, session)
+
+
+@app.post("/auth/mobile/exchange")
+async def mobile_exchange(body: dict = Body(...), session: AsyncSession = Depends(db.get_session)):
+    result = await auth.exchange_mobile_code(session, body)
+    return JSONResponse(result, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 
 
 @app.post("/auth/logout")
@@ -1056,6 +1066,10 @@ async def agent_import(
     """
     try:
         result = await agent_store.import_all(session, user.id, body)
+    except write_store.VersionConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
+    except write_store.MissingVersion as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
     except agent_store.PayloadError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
     return {"ok": True, **result}
@@ -1116,6 +1130,7 @@ async def get_job(
 
 @app.post("/api/agent/jobs/claim")
 async def claim_job(
+    body: dict[str, Any] = Body(default={}),
     user: User = Depends(agent_auth.require_agent),
     session: AsyncSession = Depends(db.get_session),
 ) -> dict[str, Any]:
@@ -1124,7 +1139,12 @@ async def claim_job(
     一次只領一筆 —— 券商查詢要幾秒到十幾秒，一次領多筆會讓心跳停掉，
     雲端就會誤報成「這台電腦沒有開機」。
     """
-    return {"job": await job_store.claim(session, user.id)}
+    kinds = body.get("kinds")
+    if kinds is not None and (not isinstance(kinds, list) or any(k not in job_store.JOB_KINDS for k in kinds)):
+        raise HTTPException(400, "未知的同步能力")
+    state = await agent_store._state_row(session, user.id)
+    state.envelope = {**(state.envelope or {}), "remoteJobKinds": kinds or ["sync.plan", "sync.apply"]}
+    return {"job": await job_store.claim(session, user.id, kinds)}
 
 
 @app.post("/api/agent/jobs/{job_id}/result")

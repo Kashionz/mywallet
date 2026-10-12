@@ -472,6 +472,9 @@ export default function SettingsModal({
         </Section>
       )}
 
+      {!showBrokerSettings && snapshot?.capabilities?.remoteSyncTools && <Section label="Windows 同步端">
+        {() => <Notice msg={{ kind: 'info', text: '行情、永豐庫存與成交、幣安、銀行帳戶與信用卡、集保對帳由 Windows 執行。請保持 Windows 的 MyWallet 開啟；券商／幣安金鑰、銀行登入與 OTP、首次帳戶綁定請在 Windows 設定。' }} />}
+      </Section>}
       {showBrokerSettings && (
         <Section label="行情與帳務">
           {(id) => (

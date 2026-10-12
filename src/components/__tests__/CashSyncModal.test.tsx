@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CashSyncModal from '../CashSyncModal';
 import { api } from '../../api';
+import * as remoteSync from '../../remoteSync';
 import type { CashSyncPlan, Snapshot } from '../../types';
 
 const plan: CashSyncPlan = {
@@ -87,6 +88,19 @@ beforeEach(() => {
 });
 
 describe('CashSyncModal', () => {
+  it('遠端套用固定使用比對版本，不跟著背景 snapshot 升版', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(remoteSync, 'remoteJob').mockResolvedValue({ ...updatePlan, version: 4 });
+    const apply = vi.spyOn(remoteSync, 'remoteApply').mockResolvedValue({} as Snapshot);
+    const props = { remote: true, version: 4, onClose: vi.fn(), onApplied: vi.fn() };
+    const view = render(<CashSyncModal {...props} />);
+    await screen.findByRole('button', { name: '套用 1 個項目' });
+    view.rerender(<CashSyncModal {...props} version={99} />);
+    await user.click(screen.getByRole('button', { name: '套用 1 個項目' }));
+    await waitFor(() => expect(apply).toHaveBeenCalledWith('cash.apply', {
+      source: 'sinopac', keys: ['sinopac:settlement:TWD'], cardKeys: [], version: 4,
+    }, expect.any(Function)));
+  });
   it('unbound account: apply is disabled until a target is chosen, then sends binds only (no amount)', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'cashSyncPlan').mockResolvedValue(plan);

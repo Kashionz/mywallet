@@ -36,8 +36,6 @@ MyWallet 是單人自用的資產配置管理桌面 App（Tauri 殼 + React 前�
 - 窄軌的 ＋ 開「記一筆」Modal（交易／消費兩個 tab）、齒輪開設定 Modal
 - 頁面下方是**可互動的手機原型**：底部 4 tab ＋ 中央記帳鈕、每組的 segmented 子頁（共 12 個畫面）、持股列可點開底部彈出的個股明細、記帳與設定也是底部彈出
 
-`MyWallet 介面重構（三案對比）.dc.html` 是決策過程的紀錄（1a 保守／1b 重組／1c 大膽），**1c 是選定方向**。只在需要理解「為什麼這樣選」時參考，不需要實作。
-
 ## Fidelity
 
 **High-fidelity (hifi)。** 顏色、字級、間距、圓角、陰影、互動狀態都是最終值，請照著做到像素級一致。所有數值都列在下面的 Design Tokens 與各畫面規格中。
@@ -609,20 +607,7 @@ Logo 是 32×32 圓角方塊 ＋ 白色 dasharray 圓環，可直接沿用原型
 | 檔案 | 說明 |
 |---|---|
 | `MyWallet 工作台.dc.html` | **主要參考稿。** 完整可互動的桌機（13 個畫面 ＋ 2 個 Modal）與手機（12 個畫面 ＋ 3 個 Sheet）原型 |
-| `MyWallet 介面重構（三案對比）.dc.html` | 方向探索：1a 保守／1b 重組／1c 大膽。1c 為選定方向，僅供理解決策脈絡 |
 | `support.js` | 原型執行時所需的 runtime，**不要移植**，只是為了讓 HTML 能在瀏覽器打開 |
-
-原 codebase 中對應要改的檔案（依 `CLAUDE.md` 與現有結構）：
-
-| 現有檔案 | 重構動作 |
-|---|---|
-| `src/App.tsx` | 分頁路由從 8 個平排改為 4 群組 × 子分頁的兩層結構 |
-| `src/components/Sidebar.tsx` | 拆成窄軌（58px）＋ 第二層清單（236px）兩個元件 |
-| `src/components/SummaryCards.tsx` | 五張重複卡片改為 hero 主數字 ＋ 右側 KPI 列表 |
-| `src/styles.css` | 新增三層玻璃、等寬數字表格、熱度條、凍結欄等 class；沿用既有 CSS 變數 |
-| `src/theme.ts` | 不變（六套主題色與漲跌色偏好照用） |
-| `src/navIcons.tsx` | 新增四群組圖示，移除已合併的分頁圖示 |
-| `src/pages/*` | 依新的子分頁結構重組；新增「股息」頁 |
 
 ## 移植時的注意事項
 

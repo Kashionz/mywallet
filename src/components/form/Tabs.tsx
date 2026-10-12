@@ -1,4 +1,5 @@
 import type { KeyboardEvent, ReactNode } from 'react';
+import SegThumb from '../wb/SegThumb';
 import { cx } from './cx';
 
 export interface TabItem<T extends string = string> {
@@ -15,6 +16,11 @@ export interface TabsProps<T extends string = string> {
   label: string;
   /** tab／panel 的 id 前綴；panel 用 `panelId(idBase, value)` 取 id */
   idBase: string;
+  /**
+   * segmented 外觀（灰底容器 ＋ 會滑動的白色選中片）。桌機也用這個樣子，不只手機；
+   * 省略 = 底線分頁（設定的連線分頁）。
+   */
+  segmented?: boolean;
   className?: string;
 }
 
@@ -26,9 +32,17 @@ export const panelId = (base: string, value: string): string => `${base}-panel-$
  *
  * 各 `flex:1`、padding 8px 0、圓角 10px 10px 0 0；選中 = 2px --accent 底線 ＋
  * rgba(255,255,255,.8) 底 ＋ 650。role=tablist，左右鍵切換（自動啟用）。
- * 手機底部彈出時由 CSS 換成 segmented 外觀（設計稿的手機記一筆）。
+ * 手機底部彈出時由 CSS 換成 segmented 外觀（設計稿的手機記一筆）；`segmented` 讓桌機也一樣。
  */
-export default function Tabs<T extends string = string>({ items, value, onChange, label, idBase, className }: TabsProps<T>) {
+export default function Tabs<T extends string = string>({
+  items,
+  value,
+  onChange,
+  label,
+  idBase,
+  segmented = false,
+  className,
+}: TabsProps<T>) {
   const usable = items.filter((t) => !t.disabled).map((t) => t.value);
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -44,7 +58,13 @@ export default function Tabs<T extends string = string>({ items, value, onChange
   };
 
   return (
-    <div role="tablist" aria-label={label} className={cx('fm-tabs', className)} onKeyDown={onKey}>
+    <div
+      role="tablist"
+      aria-label={label}
+      className={cx('fm-tabs', segmented && 'fm-tabs--seg', className)}
+      onKeyDown={onKey}
+    >
+      {segmented && <SegThumb activeSelector=".fm-tab.is-on" dep={value} />}
       {items.map((t) => {
         const on = t.value === value;
         return (

@@ -3,7 +3,7 @@
 ## 為什麼需要這個
 
 雲端與本機是**分開部署**的：本機一 `git pull` 就是新的，雲端要手動
-`fly deploy` 才會動。中間那段空窗期，本機送出去的欄位雲端根本不認識 ——
+更新服務才會動。中間那段空窗期，本機送出去的欄位雲端根本不認識 ——
 它回 200，欄位卻被靜靜丟掉。
 
 實際發生過三次：`dueAckDate`、`termMonths`、以及舊映像對 POST 回 405。
@@ -45,8 +45,9 @@
 | 11 | 美股／加密貨幣：目標配置多 `usStock` / `crypto` 兩個鍵；持股 `market=US/CRYPTO` 以 USD 計價換成台幣（共用 `portfolio.py`） |
 | 12 | 永豐當日成交保存與讀取（`broker_deal`；與記帳交易分開） |
 | 13 | 單筆收支的方向（`expense.kind`：expense／income）。少了它，賣掉東西的收入會被存成消費 |
+| 14 | 遷移匯入的 version 樂觀鎖、iOS 登入碼與 PKCE；遠端行情、銀行快照、信用卡明細、集保對帳、幣安與成交同步 |
 """
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14

@@ -425,6 +425,14 @@ async def import_all(
 
     prune = bool(payload.get("prune"))
 
+    # 遷移與一般寫入鎖同一列，避免持倉改了而舊版客戶端仍能覆蓋。
+    from .version_lock import lock_portfolio, parse_version, VersionConflict
+
+    expected = parse_version(payload)
+    row = await lock_portfolio(session, user_id)
+    if expected != int(row.version):
+        raise VersionConflict("雲端持倉已更新，請重新比對後再匯入")
+
     existing = {s.id: s for s in await _load_stocks(session, user_id)}
     existing_lots = {lot.id: lot for s in existing.values() for lot in s.lots}
     existing_cash = {
@@ -503,10 +511,6 @@ async def import_all(
         acct.note = str(raw.get("note") or "")
 
     targets = data.get("targets")
-    row = await session.get(Portfolio, user_id)
-    if row is None:
-        row = Portfolio(user_id=user_id)
-        session.add(row)
     if isinstance(targets, dict):
         # 鍵的清單只有 portfolio.normalize_targets 一份（台股／美股／加密貨幣／現金）
         row.targets = portfolio.normalize_targets(targets)
@@ -652,8 +656,11 @@ async def import_all(
         except ValueError as exc:
             raise PayloadError(str(exc)) from exc
 
+    row.version = expected + 1
+    row.updated_at = datetime.now(timezone.utc)
     await session.commit()
     return {
+        "version": int(row.version),
         "stocks": len(seen_stocks),
         "lots": len(seen_lots),
         "cash": len(seen_cash),

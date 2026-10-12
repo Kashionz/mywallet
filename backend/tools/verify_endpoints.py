@@ -30,6 +30,8 @@
 from __future__ import annotations
 
 import os
+import hashlib
+import hmac
 import secrets
 import sys
 import tempfile
@@ -246,6 +248,9 @@ def delete(path: str, body=None):
 # 先驗這段：門禁壞掉時後面每一項都會是 403，看這裡就知道是哪一道。
 TAURI = "http://tauri.localhost"
 check("GET /api/health 不需要權杖", requests.get(BASE + "/api/health", timeout=10).ok)
+_nonce = secrets.token_hex(32)
+_proof = requests.get(BASE + "/api/health", params={"challenge": _nonce}, timeout=10).json().get("proof")
+check("後端以本次權杖簽章，不需把權杖送給未知監聽者", _proof == hmac.new(TOKEN.encode(), f"mywallet-backend:{_nonce}".encode(), hashlib.sha256).hexdigest())
 check("沒帶權杖 → 403", requests.get(BASE + "/api/status", timeout=10).status_code == 403)
 check(
     "權杖錯誤 → 403",

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { loginUrl } from '../api';
-import { saveOAuthState } from '../authToken';
+import { createOAuthProof } from '../authToken';
 import { isCloudShell } from '../cloudShell';
 import { calm, fadeScale, springSoft, tapPress } from '../motion';
 
@@ -17,7 +17,7 @@ import { calm, fadeScale, springSoft, tapPress } from '../motion';
  * 原生殼：Google 擋 WKWebView OAuth，改開系統瀏覽器走 `/auth/mobile/login`，
  * 完成後 deep link 回 App（App.tsx 接 callback）。
  */
-export default function LoginScreen() {
+export default function LoginScreen({ error }: { error?: string | null } = {}) {
   const reduce = useReducedMotion();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -28,13 +28,9 @@ export default function LoginScreen() {
     try {
       const cloud = await isCloudShell();
       if (cloud) {
-        const state =
-          typeof crypto !== 'undefined' && 'randomUUID' in crypto
-            ? crypto.randomUUID()
-            : `s-${Date.now()}`;
-        saveOAuthState(state);
+        const { state, challenge } = await createOAuthProof();
         const base = await loginUrl();
-        const url = `${base}?state=${encodeURIComponent(state)}`;
+        const url = `${base}?state=${encodeURIComponent(state)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`;
         // 優先用系統瀏覽器；失敗再同窗導向
         try {
           const { openUrl } = await import('@tauri-apps/plugin-opener');
@@ -91,12 +87,12 @@ export default function LoginScreen() {
           {busy ? '開啟登入…' : '使用 Google 登入'}
         </motion.button>
 
-        {err && <p className="login-note" style={{ color: 'var(--warn)' }}>{err}</p>}
+        {(err || error) && <p className="login-note" style={{ color: 'var(--warn)' }}>{err || error}</p>}
 
         <p className="login-note">
           只有白名單內的帳號能登入，其他帳號不會在資料庫留下任何紀錄。
           <br />
-          登入後可在瀏覽器記帳、編輯持股與現金；與券商同步庫存仍需使用桌面版 App。
+          登入後可記帳、編輯持股與現金；券商行情與庫存同步由持有憑證的桌面同步端提供。
         </p>
       </motion.div>
     </div>

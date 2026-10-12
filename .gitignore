@@ -51,8 +51,10 @@ backend/vendor/
 
 # 雲端服務的機密：OAuth client secret、session 簽章金鑰、資料庫連線字串
 cloud/.env
+cloud/selfhost/.env
+cloud/selfhost/backups/
+*.dump
 cloud/*.db
-cloud/.fly/
 
 # 但範本要進版控
 !backend/config.example.ini
@@ -60,5 +62,6 @@ cloud/.fly/
 !cloud/.env.example
 
 # SDD / agent scratch
+src-tauri/backend-resources/
 .superpowers/
 docs/superpowers/

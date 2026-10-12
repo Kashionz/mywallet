@@ -212,6 +212,21 @@ class SessionTest(unittest.TestCase):
             self.session.submit_otp("123456")
         self.assertEqual(ctx.exception.code, "V0017")
 
+    def test_otp_attempt_cap_survives_reconnect_and_restart(self) -> None:
+        t = self._script({"CM001": [ok()], "AU001": [ok({"isDiffDevice": "Y"})], "AU013": [ok()], "AU015": [ok(code="V0001")] * 3})
+        self.session.connect("A123456789", "placeholder-password")
+        for _ in range(3):
+            with self.assertRaises(tdcc.TdccUserError):
+                self.session.submit_otp("000000")
+        for action in (lambda: self.session.submit_otp("000000"), self.session.resend_otp,
+                       lambda: tdcc.TdccSession().connect("A123456789", "placeholder-password")):
+            with self.assertRaises(tdcc.TdccUserError) as error:
+                action()
+            self.assertEqual(error.exception.status, 429)
+        self.assertEqual(t.calls.count("AU015"), 3)
+        self.assertEqual(t.calls.count("AU001"), 1)
+        self.assertFalse(self.session.status()["awaitingOtp"])
+
     def test_resend_throttle_persists_across_restart(self) -> None:
         self._script({"CM001": [ok()], "AU001": [ok({"isDiffDevice": "Y"})], "AU013": [ok(), ok(), ok(), ok()]})
         self.session.connect("A123456789", "pw")

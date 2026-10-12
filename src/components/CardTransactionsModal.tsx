@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { api } from '../api';
+import { remoteJob } from '../remoteSync';
 import { ccyAmount, twdMoney, timeAgo } from '../format';
 import {
   canImport,
@@ -16,6 +17,7 @@ import Badge from './wb/Badge';
 import { FormSegmented, Select, TextInput } from './form';
 
 interface Props {
+  remote?: boolean;
   liability: Liability | null;
   onClose: () => void;
   /** 還沒查過時的「去同步帳戶」 */
@@ -47,7 +49,7 @@ function Label({ text, count }: { text: string; count: number }) {
  *
  * 金額是錢的流向：不套 `--up` / `--down`；退款是負數，照原樣寫。
  */
-export default function CardTransactionsModal({ liability, onClose, onOpenCashSync, onImported }: Props) {
+export default function CardTransactionsModal({ remote = false, liability, onClose, onOpenCashSync, onImported }: Props) {
   const [data, setData] = useState<CardTransactionsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -60,8 +62,7 @@ export default function CardTransactionsModal({ liability, onClose, onOpenCashSy
   useEffect(() => {
     if (!liability) return;
     let alive = true;
-    api
-      .cardTransactions(liability.id)
+    (remote ? remoteJob<CardTransactionsResponse>('card.transactions', { liabilityId: liability.id }) : api.cardTransactions(liability.id))
       .then((r) => alive && setData(r))
       .catch((e) => alive && setError(e instanceof Error ? e.message : '讀取刷卡明細失敗'));
     return () => {
@@ -95,8 +96,9 @@ export default function CardTransactionsModal({ liability, onClose, onOpenCashSy
     setBusy(true);
     setNotice(null);
     try {
-      const r = await api.importCardTransactions(liability.id, [...picked], category);
-      setData((cur) => (cur ? { ...cur, items: r.items, fetchedAt: r.fetchedAt, partial: r.partial } : cur));
+      const r = remote ? await remoteJob<import('../types').CardImportResult>('card.import', { liabilityId: liability.id, ids: [...picked], category, version: data?.version })
+        : await api.importCardTransactions(liability.id, [...picked], category);
+      setData((cur) => (cur ? { ...cur, items: r.items, fetchedAt: r.fetchedAt, partial: r.partial, version: remote ? r.version : cur.version } : cur));
       setPicked(new Set());
       if (r.imported > 0) onImported?.(r.imported);
       setNotice(

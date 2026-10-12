@@ -120,7 +120,7 @@ class SinopacClient:
             "sdk_installed": self.sdk_available(),
             "logged_in": self._logged_in,
             "message": self._message,
-            "accounts": list(self._accounts),
+            "accounts": ["已連結帳戶" for _ in self._accounts],
             "restartRequired": self._login_timed_out and self._login_gate.locked(),
             "retryBlocked": self._retry_blocked,
         }

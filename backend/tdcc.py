@@ -40,6 +40,8 @@ OTP_TTL_SECONDS = 300
 OTP_RESEND_COOLDOWN = 60
 OTP_RESEND_WINDOW = 15 * 60
 OTP_RESEND_MAX = 3
+OTP_VERIFY_MAX = 3
+OTP_VERIFY_COOLDOWN = 15 * 60
 
 STATUSES = ("unconfigured", "awaiting_otp", "healthy", "needs_action", "broken")
 
@@ -61,6 +63,8 @@ def _empty_state() -> dict[str, Any]:
         "lastErrorAt": None,
         "lastError": None,
         "otpSentAt": [],
+        "otpFailures": 0,
+        "otpBlockedUntil": 0,
         "protocolRev": tdcc_client.PROTOCOL_REV,
     }
 
@@ -193,6 +197,15 @@ class TdccSession:
             wait = int(at - time.time()) + 1
             raise TdccUserError(f"驗證碼寄送太頻繁，請 {wait} 秒後再試", 429, "OTP_THROTTLED")
 
+    def _guard_otp_verification(self) -> None:
+        state = self._load_state()
+        until = float(state.get("otpBlockedUntil") or 0)
+        if until > time.time():
+            raise TdccUserError("驗證碼錯誤次數過多，請 15 分鐘後重新連線", 429, "OTP_THROTTLED")
+        if until:
+            state.update(otpFailures=0, otpBlockedUntil=0)
+            self._save_state(state)
+
     # ---------- 流程 ----------
 
     def _require_ready(self) -> None:
@@ -223,6 +236,7 @@ class TdccSession:
     def _connect_once(self, user_id: str, password: str) -> dict[str, Any]:
         with self._lock:
             self._require_ready()
+            self._guard_otp_verification()
             state = self._load_state()
             if state["status"] == "broken":
                 raise TdccUserError("集保協定已變更，這個版本無法連線；請等待更新", 503, "BROKEN")
@@ -266,6 +280,7 @@ class TdccSession:
     def submit_otp(self, otp: str) -> dict[str, Any]:
         otp = otp.strip()
         with self._lock:
+            self._guard_otp_verification()
             ch = self._challenge
             if not ch or ch["expiresAt"] <= time.time():
                 self._challenge = None
@@ -277,6 +292,15 @@ class TdccSession:
             try:
                 result = client.verify_otp(ch["userId"], otp, ch["channel"])
             except TdccError as exc:
+                state = self._load_state()
+                state["otpFailures"] = int(state.get("otpFailures") or 0) + 1
+                if state["otpFailures"] >= OTP_VERIFY_MAX:
+                    state["otpBlockedUntil"] = time.time() + OTP_VERIFY_COOLDOWN
+                    state["status"] = "needs_action"
+                    self._challenge = None
+                    self._save_state(state)
+                    raise TdccUserError("驗證碼錯誤次數過多，請 15 分鐘後重新連線", 429, "OTP_THROTTLED") from exc
+                self._save_state(state)
                 if exc.otp_expired:
                     raise TdccUserError("驗證碼已過期，請重新寄送", 400, exc.code) from exc
                 if exc.is_protocol:
@@ -298,12 +322,16 @@ class TdccSession:
                 self._set("awaiting_otp")
                 return self.status()
             self._challenge = None
+            state = self._load_state()
+            state.update(otpFailures=0, otpBlockedUntil=0)
+            self._save_state(state)
             self._save_session(client)
             self._set("healthy")
             return self.status()
 
     def resend_otp(self) -> dict[str, Any]:
         with self._lock:
+            self._guard_otp_verification()
             ch = self._challenge
             if not ch or ch["expiresAt"] <= time.time():
                 self._challenge = None

@@ -1,8 +1,11 @@
-use std::io::Write;
-use std::net::TcpListener;
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
@@ -15,8 +18,11 @@ use tauri_plugin_autostart::ManagerExt;
 
 const BACKEND_PORT: u16 = 8756;
 
+#[cfg(feature = "remote-client")]
+mod remote_client;
+
 #[cfg(target_os = "ios")]
-const CLOUD_URL_DEFAULT: &str = "https://wallet.kashionzarchive.com";
+const CLOUD_URL_DEFAULT: &str = "https://kashionzmac-mini.tail46e601.ts.net";
 
 /// 保存後端行程，App 結束時一併關閉（桌面）。iOS 不 spawn Python。
 struct BackendProcess(Mutex<Option<Child>>);
@@ -33,31 +39,49 @@ struct Quitting(Mutex<bool>);
 struct BackendToken(Mutex<String>);
 
 const TOKEN_ENV: &str = "MYWALLET_API_TOKEN";
-const TOKEN_FILE: &str = "backend.token";
 
 /// 前端用來取得 API 根。
 /// - 桌面：本機後端
 /// - iOS：雲端 HTTPS（原生殼是雲端客戶端，不能跑 Python）
 #[tauri::command]
-fn backend_base_url() -> String {
-    #[cfg(target_os = "ios")]
+async fn backend_base_url(app: AppHandle) -> Result<String, String> {
+    #[cfg(feature = "remote-client")]
     {
-        return std::env::var("MYWALLET_CLOUD_URL").unwrap_or_else(|_| CLOUD_URL_DEFAULT.into());
+        let _ = app;
+        return remote_client::configured_base();
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(all(target_os = "ios", not(feature = "remote-client")))]
     {
-        format!("http://127.0.0.1:{BACKEND_PORT}")
+        return Ok(std::env::var("MYWALLET_CLOUD_URL").unwrap_or_else(|_| CLOUD_URL_DEFAULT.into()));
+    }
+    #[cfg(all(not(target_os = "ios"), not(feature = "remote-client")))]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            let state = app.state::<BackendProcess>();
+            let mut child = state.0.lock().unwrap();
+            let process = child
+                .as_mut()
+                .ok_or("本機後端未啟動；請確認連接埠未被其他行程佔用")?;
+            if process.try_wait().map_err(|e| e.to_string())?.is_some() {
+                return Err("本機後端已結束，請重新啟動 MyWallet".into());
+            }
+            let token = app.state::<BackendToken>().0.lock().unwrap().clone();
+            prove_backend(BACKEND_PORT, &token)?;
+            Ok(format!("http://127.0.0.1:{BACKEND_PORT}"))
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 }
 
 /// `local` = 本機後端；`cloud` = 只打雲端（iOS 殼）。
 #[tauri::command]
 fn app_mode() -> &'static str {
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", feature = "remote-client"))]
     {
         return "cloud";
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", feature = "remote-client")))]
     {
         "local"
     }
@@ -159,9 +183,110 @@ fn fit_main_window(app: &AppHandle) {
     }
 }
 
-/// 判斷 port 是否已被佔用（代表後端已在跑，例如開發時手動啟動）
+/// 連接埠佔用只表示無法啟動，不代表對方是 MyWallet。
 fn port_in_use(port: u16) -> bool {
     TcpListener::bind(("127.0.0.1", port)).is_err()
+}
+
+/// 只送公開 nonce，後端用本次啟動機密簽章；驗證前不交出 API 位址與機密。
+fn prove_backend(port: u16, token: &str) -> Result<(), String> {
+    if token.is_empty() {
+        return Err("後端未設定啟動權杖".into());
+    }
+    let nonce = new_token().ok_or("無法產生後端驗證碼")?;
+    let address = format!("127.0.0.1:{port}")
+        .parse()
+        .map_err(|_| "後端位址無效")?;
+    let mut stream = TcpStream::connect_timeout(&address, Duration::from_millis(500))
+        .map_err(|_| "後端尚未就緒")?;
+    stream
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .map_err(|e| e.to_string())?;
+    stream
+        .set_write_timeout(Some(Duration::from_millis(500)))
+        .map_err(|e| e.to_string())?;
+    stream.write_all(format!("GET /api/health?challenge={nonce} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes()).map_err(|e| e.to_string())?;
+    let mut reply = String::new();
+    stream
+        .take(8192)
+        .read_to_string(&mut reply)
+        .map_err(|_| "後端驗證失敗")?;
+    let (_, body) = reply.split_once("\r\n\r\n").ok_or("後端驗證失敗")?;
+    let json: serde_json::Value = serde_json::from_str(body).map_err(|_| "後端驗證失敗")?;
+    let proof = json["proof"].as_str().ok_or("後端驗證失敗")?;
+    if proof.len() != 64 || !proof.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("後端驗證失敗".into());
+    }
+    let bytes: Vec<u8> = (0..64)
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&proof[i..i + 2], 16).unwrap())
+        .collect();
+    let mut mac = Hmac::<Sha256>::new_from_slice(token.as_bytes()).map_err(|_| "後端驗證失敗")?;
+    mac.update(format!("mywallet-backend:{nonce}").as_bytes());
+    mac.verify_slice(&bytes)
+        .map_err(|_| "後端身分驗證不符，拒絕連線".into())
+}
+
+#[cfg(test)]
+mod backend_proof_tests {
+    use super::*;
+
+    fn listener(signing_key: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let task = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 2048];
+            let mut request = String::new();
+            while !request.contains("\r\n\r\n") {
+                let count = stream.read(&mut buffer).unwrap();
+                assert!(count > 0);
+                request.push_str(&String::from_utf8_lossy(&buffer[..count]));
+            }
+            let nonce = request
+                .split("challenge=")
+                .nth(1)
+                .unwrap()
+                .split_whitespace()
+                .next()
+                .unwrap();
+            let mut mac = Hmac::<Sha256>::new_from_slice(signing_key.as_bytes()).unwrap();
+            mac.update(format!("mywallet-backend:{nonce}").as_bytes());
+            let proof: String = mac
+                .finalize()
+                .into_bytes()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            let body = format!("{{\"proof\":\"{proof}\"}}");
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            request
+        });
+        (port, task)
+    }
+
+    #[test]
+    fn backend_proves_knowledge_without_receiving_token() {
+        let (port, task) = listener("placeholder-current-secret");
+        let result = prove_backend(port, "placeholder-current-secret");
+        assert!(result.is_ok(), "{result:?}");
+        let request = task.join().unwrap();
+        assert!(!request.contains("placeholder-current-secret"));
+        assert!(!request.contains("X-MyWallet-Token"));
+    }
+
+    #[test]
+    fn stale_or_forged_listener_is_rejected() {
+        let (port, task) = listener("placeholder-old-secret");
+        assert!(prove_backend(port, "placeholder-current-secret").is_err());
+        let request = task.join().unwrap();
+        assert!(!request.contains("placeholder-current-secret"));
+    }
 }
 
 /// 找出後端要用的 Python，優先採用專案虛擬環境。
@@ -524,38 +649,11 @@ fn new_token() -> Option<String> {
     Some(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// 權杖另寫一份到資料目錄，給「沿用現有後端」那條路用：上次沒關乾淨的後端
-/// 還佔著 8756 時，這次的殼要拿到**那個**後端的權杖，否則每個請求都是 403。
-///
-/// 檔案跟 config.ini（裡面有密碼）在同一個目錄 —— 讀得到它的程式本來就讀得到
-/// 更多。要防的是網頁，網頁讀不到檔案。
-fn write_token_file(path: &Path, token: &str) -> std::io::Result<()> {
-    let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    opts.open(path)?.write_all(token.as_bytes())
-}
-
-fn read_token_file(app: &tauri::AppHandle) -> String {
-    app.path()
-        .app_data_dir()
-        .ok()
-        .and_then(|dir| std::fs::read_to_string(dir.join(TOKEN_FILE)).ok())
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
-}
-
 /// 啟動後端，回傳行程與前端要帶的權杖（沒有權杖時是空字串）。
 fn spawn_backend(app: &tauri::AppHandle, skip_sinopac_auto_login: bool) -> (Option<Child>, String) {
     if port_in_use(BACKEND_PORT) {
-        eprintln!("[mywallet] port {BACKEND_PORT} 已在使用中，沿用現有後端");
-        // 沿用上一次的殼寫下的權杖。讀不到（例如是 start-backend 手動起的）
-        // 就不帶 —— 那種後端本來就不驗權杖。
-        return (None, read_token_file(app));
+        eprintln!("[mywallet] port {BACKEND_PORT} 已在使用中，拒絕沿用未受管理的後端");
+        return (None, String::new());
     }
 
     // 寧可不啟動也不要少一道防線：沒有權杖的後端對所有網頁敞開
@@ -605,15 +703,25 @@ fn spawn_backend(app: &tauri::AppHandle, skip_sinopac_auto_login: bool) -> (Opti
         Ok(dir) => {
             if let Err(e) = std::fs::create_dir_all(&dir) {
                 eprintln!("[mywallet] 無法建立資料目錄 {}：{e}", dir.display());
+                return (None, String::new());
             } else {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
+                        .is_err()
+                    {
+                        return (None, String::new());
+                    }
+                }
                 println!("[mywallet] 資料目錄：{}", dir.display());
                 cmd.env("MYWALLET_DATA_DIR", &dir);
-                if let Err(e) = write_token_file(&dir.join(TOKEN_FILE), &token) {
-                    eprintln!("[mywallet] 無法寫入啟動權杖檔：{e}");
-                }
             }
         }
-        Err(e) => eprintln!("[mywallet] 無法解析 app_data_dir：{e}"),
+        Err(e) => {
+            eprintln!("[mywallet] 無法解析 app_data_dir：{e}");
+            return (None, String::new());
+        }
     }
 
     // Unix：自己開 process group，結束時 kill_tree 才能連 uvicorn reload 子行程一起收
@@ -645,6 +753,9 @@ fn spawn_backend(app: &tauri::AppHandle, skip_sinopac_auto_login: bool) -> (Opti
 #[cfg(desktop)]
 #[tauri::command]
 async fn restart_broker_backend(app: AppHandle) -> Result<String, String> {
+    if cfg!(feature = "remote-client") {
+        return Err("遠端桌面版不執行券商後端，請在 Windows 同步端操作".into());
+    }
     tauri::async_runtime::spawn_blocking(move || restart_backend_blocking(&app))
         .await
         .map_err(|e| format!("重新啟動後端失敗：{e}"))?
@@ -735,6 +846,11 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init());
 
+    #[cfg(feature = "remote-client")]
+    {
+        builder = builder.plugin(tauri_plugin_http::init());
+    }
+
     #[cfg(desktop)]
     {
         builder = builder
@@ -779,12 +895,14 @@ pub fn run() {
             {
                 fit_main_window(&handle);
 
-                let (child, token) = spawn_backend(&handle, false);
-                ensure_bank_browser_in_background(&handle);
-                *app.state::<BackendToken>().0.lock().unwrap() = token;
-                if let Some(c) = child {
-                    let state = app.state::<BackendProcess>();
-                    *state.0.lock().unwrap() = Some(c);
+                if !cfg!(feature = "remote-client") {
+                    let (child, token) = spawn_backend(&handle, false);
+                    ensure_bank_browser_in_background(&handle);
+                    *app.state::<BackendToken>().0.lock().unwrap() = token;
+                    if let Some(c) = child {
+                        let state = app.state::<BackendProcess>();
+                        *state.0.lock().unwrap() = Some(c);
+                    }
                 }
 
                 if let Err(e) = setup_tray(&handle) {
@@ -794,7 +912,7 @@ pub fn run() {
 
             #[cfg(target_os = "ios")]
             {
-                println!("[mywallet] iOS cloud shell → {}", backend_base_url());
+                println!("[mywallet] iOS cloud shell → {}", CLOUD_URL_DEFAULT);
             }
 
             let _ = handle;

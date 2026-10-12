@@ -498,6 +498,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
     recurring_expense_rules, expense_occurrences = local_recurring_expenses()
 
     cloud_info = call(session, "GET", f"{base}/api/agent/export")
+    if int(cloud_info.get("schemaVersion") or 0) < 13:
+        raise SystemExit("雲端尚未支援匯入版本鎖；請先部署 schema 13 以上的 cloud")
     if expense_rows and int(cloud_info.get("schemaVersion") or 0) < 6:
         raise SystemExit("雲端 schema 低於 6，尚不支援消費紀錄；請先部署最新版 cloud")
     if int(cloud_info.get("schemaVersion") or 0) < 7:
@@ -529,6 +531,7 @@ def cmd_push(session, base: str, prune: bool) -> int:
         "POST",
         f"{base}/api/agent/import",
         json={
+            "version": cloud_info["version"],
             "portfolio": local,
             "history": {"points": points},
             "trades": trade_rows,

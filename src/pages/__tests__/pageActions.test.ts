@@ -37,4 +37,13 @@ describe('accountsMenu（帳戶的 ⋯）', () => {
   it('唯讀：沒有選單', () => {
     expect(accountsMenu(ctx({ canEdit: false }), account)).toEqual([]);
   });
+
+  it('新遠端服務：即使沒有本機 cashLinks，手機仍有同步帳戶入口', () => {
+    const c = ctx({ canBroker: false, snap: { ...snap, cashLinks: undefined,
+      capabilities: { brokerActions: false, edit: true, remoteSync: true, remoteSyncTools: true } } });
+    const item = accountsMenu(c, account, { withSync: true }).find((i) => i.key === 'cashSync');
+    expect(item).toBeDefined();
+    item!.onSelect();
+    expect(c.open).toHaveBeenCalledWith({ kind: 'cashSync' });
+  });
 });

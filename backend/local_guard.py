@@ -11,13 +11,13 @@
    `Sec-Fetch-Site` 的）：`Host` 必須是 loopback（擋 DNS rebinding）；
    `Origin` 必須是 App 自己的前端或後端本身；沒有 `Origin` 的（`<img>`、導覽）
    要是 `Sec-Fetch-Site` 說它來自別的網站就擋。測試、curl、`requests` 不帶這些
-   標頭，不受影響。
+   標頭，只略過瀏覽器來源判斷，仍須驗權杖。
 2. **啟動權杖**。Tauri 每次 spawn 後端時產生一組隨機字串，用環境變數
    `MYWALLET_API_TOKEN` 交給後端、用 `backend_token` 指令交給前端，前端每個請求
    帶 `X-MyWallet-Token`。別的網頁拿不到這個字串。
-   **環境變數沒設就不驗**（`start-backend.bat`、單元測試）—— 那時只剩第 1 道。
+   手動啟動也必須設定權杖；未設定時所有非健康檢查請求一律拒絕。
 
-`/api/health` 不驗權杖：它什麼都不透露，冒煙測試也靠它等服務起來。
+`/api/health` 不驗權杖：只回服務狀態與 nonce 簽章，不透露機密或帳戶資料。
 
 CORS 的 `allow_origins` 也用 `ALLOWED_ORIGINS` 這一份，不要另外維護一張表。
 """
@@ -77,7 +77,9 @@ def rejection(path: str, headers: Mapping[str, str], token: str) -> str | None:
         elif fetch_site not in _FIRST_PARTY_FETCH:
             return "不接受來自其他網站的請求"
 
-    if token and path not in OPEN_PATHS:
+    if path not in OPEN_PATHS:
+        if not token:
+            return "本機後端未設定啟動權杖，請設定 MYWALLET_API_TOKEN 後重新啟動"
         sent = headers.get(TOKEN_HEADER.lower(), "")
         if not hmac.compare_digest(sent.encode(), token.encode()):
             return "本機後端拒絕請求（啟動權杖不符）。請完全結束 MyWallet 再重新開啟"

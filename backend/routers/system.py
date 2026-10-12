@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from typing import Any
+import hashlib
+import hmac
+import re
 
 from fastapi import APIRouter, Body, HTTPException
 
 import brokers
 import history
+import local_guard
 import portfolio
 import redact
 import runtime
@@ -23,14 +27,21 @@ router = APIRouter()
 
 
 @router.get("/api/health")
-def health() -> dict[str, Any]:
-    return {"ok": True, "service": "mywallet", "version": "1.1.0"}
+def health(challenge: str = "") -> dict[str, Any]:
+    result = {"ok": True, "service": "mywallet", "version": "1.1.0"}
+    token = local_guard.expected_token()
+    if token and re.fullmatch(r"[a-f0-9]{64}", challenge):
+        result["proof"] = hmac.new(token.encode(), f"mywallet-backend:{challenge}".encode(), hashlib.sha256).hexdigest()
+    return result
 
 
 @router.get("/api/status")
 def status() -> dict[str, Any]:
     cfg = runtime.CFG
     st = runtime.HUB.status()
+    # 最後一道資料邊界：即使某個 provider 回傳原始帳號，也不能送到前端。
+    for provider in st.get("providers", {}).values():
+        provider["accounts"] = ["已連結帳戶" for _ in provider.get("accounts", [])]
     # 帳號、憑證路徑、金鑰**只回遮罩後的值**。富邦的帳號是身分證字號，
     # 慣例憑證路徑裡也有一份。設定畫面留空就沿用已存的值，不需要原值。
     st["settings"] = {

@@ -47,7 +47,7 @@ class User(Base):
 class SessionToken(Base):
     """Mobile / 原生殼用的 opaque bearer。
 
-    明文只在 deep link 出現一次；表裡只存 sha256。
+    明文只透過 HTTPS 的 PKCE 兌換回應交給 App；表裡只存 sha256。
     與 agent token（環境變數 AGENT_TOKEN_HASH）完全分開 —— agent 不能當使用者 session。
     """
 
@@ -64,6 +64,19 @@ class SessionToken(Base):
         sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
     )
     label: Mapped[str] = mapped_column(sa.Text, nullable=False, default="mobile")
+
+
+class MobileAuthCode(Base):
+    """短效一次性登入碼；只有持有 App 端 PKCE verifier 才能兌換。"""
+
+    __tablename__ = "mobile_auth_code"
+    code_hash: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False
+    )
+    challenge: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    state_hash: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
 
 
 class Portfolio(Base):

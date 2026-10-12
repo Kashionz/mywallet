@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { api, ApiError } from '../api';
+import { remoteJob } from '../remoteSync';
 import { useLedger } from '../hooks/useLedger';
 import { RefreshGlyph } from '../navIcons';
 import type { BrokerDealsResponse } from '../types';
 
 /** 成交查詢只由使用者按鈕觸發；清單重讀只讀取已保存的紀錄。 */
-export function useBrokerDeals() {
+export function useBrokerDeals(remote = false) {
   const ledger = useLedger<BrokerDealsResponse>('永豐成交紀錄', api.brokerDeals, true);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState('');
@@ -17,7 +18,7 @@ export function useBrokerDeals() {
     setSyncError('');
     setSyncNote('');
     try {
-      const result = await api.syncSinopacDeals();
+      const result = remote ? await remoteJob<{ added: number }>('deals.sync', {}, setSyncNote) : await api.syncSinopacDeals();
       setSyncNote(result.added > 0
         ? '已新增 ' + result.added.toLocaleString('zh-TW') + ' 筆當日成交。'
         : '本次沒有新增成交；當日可能沒有成交，或紀錄已保存。');

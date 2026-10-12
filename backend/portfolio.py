@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import threading
 import time
 import uuid
@@ -113,10 +112,47 @@ def new_id(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:8]}"
 
 
+def private_dir(path: Path) -> None:
+    """資料目錄只允許擁有者存取，既有目錄也修正權限。"""
+    if path.is_symlink():
+        raise OSError("私有資料目錄不可是符號連結")
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix":
+        path.chmod(0o700)
+
+
+def private_tree(path: Path) -> None:
+    """修正遷移前後的資料與保留的舊副本；不跟隨符號連結。"""
+    if not path.exists():
+        return
+    if path.is_symlink():
+        raise OSError("私有資料不可是符號連結")
+    if os.name != "posix":
+        return
+    path.chmod(0o700 if path.is_dir() else 0o600)
+    if path.is_dir():
+        for child in path.iterdir():
+            private_tree(child)
+
+
+def private_write(path: Path, content: str | bytes) -> None:
+    """以 0600 的新暫存檔原子取代，避免 truncate/copy 時短暫公開機密。"""
+    private_dir(path.parent)
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(content.encode("utf-8") if isinstance(content, str) else content)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def load() -> dict[str, Any]:
     with _lock:
         if not DATA_PATH.exists():
             return json.loads(json.dumps(EMPTY))
+        private_tree(DATA_PATH)
         try:
             data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError):
@@ -134,9 +170,9 @@ def _backup_locked() -> None:
     if not DATA_PATH.exists():
         return
     try:
-        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        private_dir(BACKUP_DIR)
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        shutil.copy2(DATA_PATH, BACKUP_DIR / f"portfolio-{stamp}.json")
+        private_write(BACKUP_DIR / f"portfolio-{stamp}.json", DATA_PATH.read_bytes())
 
         old = sorted(BACKUP_DIR.glob("portfolio-*.json"))
         for path in old[:-KEEP_BACKUPS]:
@@ -147,11 +183,9 @@ def _backup_locked() -> None:
 
 def save(data: dict[str, Any]) -> dict[str, Any]:
     with _lock:
-        DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
+        private_dir(DATA_PATH.parent)
         _backup_locked()
-        tmp = DATA_PATH.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(DATA_PATH)
+        private_write(DATA_PATH, json.dumps(data, ensure_ascii=False, indent=2))
     return data
 
 

@@ -34,7 +34,7 @@ fi
 
 # 禁入：這些出現在 context 裡就是 .dockerignore 破了。
 # 樣式是給 `find` 用的（-path / -name），不是 .dockerignore 語法。
-FORBIDDEN_NAMES=('*.pfx' '*.p12' '*.log' '.env' 'config.ini')
+FORBIDDEN_NAMES=('*.pfx' '*.p12' '*.log' '*.dump' '.env' 'config.ini')
 FORBIDDEN_DIRS=('node_modules' '.venv' 'venv' '__pycache__' 'target' '.git')
 
 # 必要：cloud/Dockerfile 會 COPY 這些共用模組進 /srv/shared。
@@ -49,6 +49,7 @@ REQUIRED=(
   backend/fx_logic.py
   backend/liability_logic.py
   backend/dividend_logic.py
+  backend/remote_sync_contract.py
 )
 
 probe=$(mktemp)

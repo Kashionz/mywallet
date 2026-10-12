@@ -19,6 +19,7 @@
     "app:stop:mac": "bash stop-app.sh",
     "app:fresh": "npm run app:stop && npm run app",
     "app:build": "tauri build",
+    "app:build:remote": "node scripts/build-remote-client.mjs",
     "app:ios": "tauri ios dev",
     "app:ios:build": "tauri ios build"
   },
@@ -27,6 +28,7 @@
     "@tauri-apps/plugin-biometric": "^2.3.2",
     "@tauri-apps/plugin-deep-link": "^2.4.5",
     "@tauri-apps/plugin-haptics": "^2.3.2",
+    "@tauri-apps/plugin-http": "^2.7.0",
     "@tauri-apps/plugin-notification": "^2.3.3",
     "@tauri-apps/plugin-opener": "^2.5.2",
     "motion": "^12.43.0",

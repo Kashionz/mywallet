@@ -7,13 +7,15 @@
 - 這個服務**不存密碼**，身分完全交給 Google。
 - 瀏覽器：session 放在簽章 cookie（Starlette SessionMiddleware）。
 - 原生殼（iOS）：Google 封鎖 WKWebView OAuth，且 cookie 進不了 App；改走
-  系統瀏覽器 → `/auth/mobile/*` → deep link 帶回 opaque bearer。
+  系統瀏覽器 → `/auth/mobile/*` → deep link 帶回一次性碼 → PKCE 兌換 bearer。
   白名單與 `get_or_create_user` **與 cookie 路徑共用**，不複製一份。
 """
 
 from __future__ import annotations
 
 import hashlib
+import base64
+import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -22,12 +24,12 @@ from urllib.parse import urlencode
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import Settings, get_settings
 from .db import get_session
-from .models import Portfolio, SessionToken, User
+from .models import MobileAuthCode, Portfolio, SessionToken, User
 
 GOOGLE_METADATA = "https://accounts.google.com/.well-known/openid-configuration"
 
@@ -257,28 +259,70 @@ async def start_mobile_login(request: Request):
     """原生殼：把 client state 放進 session，OAuth 走 mobile redirect_uri。"""
     cfg = get_settings()
     client_state = str(request.query_params.get("state") or "").strip()
+    challenge = request.query_params.get("code_challenge") or ""
+    if (not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", client_state)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{43}", challenge)
+            or request.query_params.get("code_challenge_method") != "S256"):
+        raise HTTPException(400, "登入狀態或 PKCE 參數無效，請從 App 重新開始登入")
     request.session["mobile_oauth"] = True
     request.session["mobile_client_state"] = client_state
+    request.session["mobile_challenge"] = challenge
     return await oauth().google.authorize_redirect(request, cfg.mobile_redirect_uri)
 
 
 async def finish_mobile_login(request: Request, session: AsyncSession) -> RedirectResponse:
-    """原生殼：OAuth 成功後簽發 bearer，redirect 到 deep link（不種 cookie）。"""
+    """原生殼：deep link 只攜帶短效登入碼，不含可重用 bearer。"""
     cfg = get_settings()
-    if not request.session.get("mobile_oauth"):
-        # 仍允許完成登入（session 在某些瀏覽器路徑可能遺失），但 state 會空
-        pass
+    if not (request.session.get("mobile_oauth") and request.session.get("mobile_challenge")
+            and request.session.get("mobile_client_state")):
+        raise HTTPException(400, "登入流程已失效，請從 App 重新開始登入")
 
     user = await authenticate_google(request, session)
-    raw = await issue_session_token(session, user, days=cfg.session_days, label="mobile")
+    raw = secrets.token_urlsafe(32)
     client_state = str(request.session.pop("mobile_client_state", "") or "")
+    challenge = request.session.pop("mobile_challenge")
     request.session.pop("mobile_oauth", None)
+    now = datetime.now(timezone.utc)
+    await session.execute(delete(MobileAuthCode).where(MobileAuthCode.expires_at <= now))
+    session.add(MobileAuthCode(
+        code_hash=_hash_token(raw), user_id=user.id, challenge=challenge,
+        state_hash=_hash_token(client_state), expires_at=now + timedelta(minutes=2),
+    ))
     await session.commit()
 
     # 不 remember cookie —— WKWebView 也拿不到系統瀏覽器的 cookie
-    qs = urlencode({"token": raw, "state": client_state})
+    qs = urlencode({"code": raw, "state": client_state})
     scheme = cfg.mobile_deep_link_scheme
     return RedirectResponse(f"{scheme}://auth/callback?{qs}", status_code=303)
+
+
+async def exchange_mobile_code(session: AsyncSession, body: dict) -> dict:
+    """驗證 PKCE 與 state，原子消耗登入碼，再透過 HTTPS 回傳 bearer。"""
+    verifier = body.get("codeVerifier")
+    code = body.get("code")
+    client_state = body.get("state")
+    if not (isinstance(verifier, str) and re.fullmatch(r"[A-Za-z0-9._~-]{43,128}", verifier)
+            and isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_-]{43}", code)
+            and isinstance(client_state, str) and re.fullmatch(r"[A-Za-z0-9_-]{16,128}", client_state)):
+        raise HTTPException(400, "登入碼或 PKCE 參數無效")
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    uid = (await session.execute(
+        delete(MobileAuthCode).where(
+            MobileAuthCode.code_hash == _hash_token(code),
+            MobileAuthCode.state_hash == _hash_token(client_state),
+            MobileAuthCode.challenge == challenge,
+            MobileAuthCode.expires_at > datetime.now(timezone.utc),
+        ).returning(MobileAuthCode.user_id)
+    )).scalar_one_or_none()
+    if uid is None:
+        raise HTTPException(401, "登入碼已過期、已使用或驗證不符，請重新登入")
+    user = await session.get(User, uid)
+    cfg = get_settings()
+    if user is None or user.email.lower() != cfg.allowed_email:
+        raise HTTPException(403, "這個帳號沒有存取權限")
+    raw = await issue_session_token(session, user, days=cfg.session_days)
+    await session.commit()
+    return {"token": raw}
 
 
 async def logout(request: Request, session: AsyncSession) -> None:

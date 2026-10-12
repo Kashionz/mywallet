@@ -39,6 +39,11 @@ def run(kind: str, payload: dict[str, Any]) -> dict[str, Any]:
     `import jobs` 變成一件有副作用的事。
     """
     from routers import providers
+    from remote_sync_contract import EXTENDED_JOB_KINDS
+
+    if kind in EXTENDED_JOB_KINDS:
+        from remote_sync_jobs import run as run_extended
+        return _unwrap(lambda: run_extended(kind, payload))
 
     provider = str(payload.get("provider") or "")
 

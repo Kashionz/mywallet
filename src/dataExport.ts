@@ -485,6 +485,10 @@ function csvCell(key: string, value: unknown): string {
   else if (typeof value === 'boolean') text = value ? '是' : '否';
   else if (typeof value === 'string') text = VALUES[key]?.[value] ?? value;
   else text = String(value);
+  // 字串先中和公式，再處理 CSV 引號；數值（含負數）維持可計算的欄位。
+  if (typeof value === 'string' && (/^\s*[=+\-@]/u.test(text) || /^[\t\r\n]/u.test(text))) {
+    text = `'${text}`;
+  }
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

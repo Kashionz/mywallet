@@ -1,6 +1,8 @@
 # 銀行與集保同步 — 設計文件
 
-狀態：**Phase 1–3、5a、5b 已實作並通過離線測試；尚未對真實銀行／集保跑過；Phase 4（遠端觸發）未做**　　日期：2026/09/23
+狀態：**Phase 1–5 已實作（Phase 4 的遠端同步隨雲端 schema 14 上線）；真實銀行／集保的驗證狀況見第十節**　　日期：2026/10/03
+
+2026/10/03 安全修正：集保與國泰 OTP 驗證最多容許三次失敗；到達上限立即作廢 challenge／關閉瀏覽器，十五分鐘內禁止再次驗證、重寄或重新登入。失敗次數與冷卻時間保存到各自狀態檔，重新連線、重寄或重啟後端不會清除；成功或冷卻結束才重置。整段驗證使用替身測試，不以真實帳號重送。
 
 目的是把「現金餘額」和「信用卡本期應繳」從人工抄寫改成從來源帶進來，同時守住這個 App 既有的規則：只讀不寫、機密不離開這台機器、同步只動屬於該來源的列。
 
@@ -21,7 +23,7 @@
 - **不下單、不轉帳、不繳費。** 所有 connector 的端點白名單裡沒有任何寫入路徑，測試會掃。
 - **不匯入交易明細。** 支出流水帳刻意跟現金脫鉤（見 `docs/cashflow-ledger-design.md`），銀行明細進去會跟刷卡與繳費重複計算。集保 TSP007、TR002 與各銀行的明細端點都沒有實作。
 - **不記住銀行密碼。** 使用者的決定。集保只留登入 token；直連銀行（玉山）每次查詢都輸入密碼。
-- **不在背景自動登入。** 每一次登入都是使用者按鈕觸發的；排程與遠端指令佇列不會拿密碼去試（Phase 4 未做，做的話也只能沿用還有效的 token）。
+- **不在背景自動登入。** 每一次登入都是使用者按鈕觸發的；排程與遠端指令佇列不會拿密碼去試，遠端只沿用有效 token 或尚未過期的銀行快照。
 - 不改 `cash` / `liability` 的欄位，不動雲端 schema（見第四節的理由）。
 
 ### 一個無法迴避的限制
@@ -82,7 +84,7 @@
 1. **只動綁定到該來源的列。** 沒綁定的 cash／liability 一個位元組都不碰。寫入前 `only_targets_changed()` 再比對一次 before／after，動到別的列就整個中止。這是規則 3「同步只能動該券商的批次」延伸到現金。
 2. **沒有刪除路徑。** 來源查不到的帳戶（`source-missing`）只能解除綁定，餘額不歸零。
 3. **id 不換。** cash id 被 liability／trade／fx／dividend／repayment 用 `cashId` 指著；換 id 這些連結全斷。新列的 id 由後端事先產生，`normalize_cash` 會原樣保留。
-4. **金額由後端決定，不信任前端。** apply 的 body 只有意圖（哪些 key、綁到哪列、要不要新增）；就算帶了 amount 也不看。永豐與集保在 apply 當下重查；中信、玉山用 `query` 時抓的後端快照（見 3.3）。
+4. **金額由後端決定，不信任前端。** apply 的 body 只有意圖（哪些 key、綁到哪列、要不要新增）；就算帶了 amount 也不看。永豐與集保在 apply 當下重查；玉山、國泰用 `query` 時抓的後端快照（見 3.3）。
 5. **絕對餘額 vs 增量流水帳。** 交易、換匯、股息、還款是以增減量改 `cash.amount`，銀行給的是絕對值。剛記了一筆交割 T+2 的交易時，銀行那邊還沒反映，套用會把它蓋掉、等交割後又扣一次。所以近 3 天有流水帳連動的列標 `recentLedger`，**不進 `recommended`**，畫面上會講。
 
 ### 3.2 plan 的狀態
@@ -106,7 +108,7 @@
 - 現金走既有的 `POST /api/portfolio/apply`。它對 cash 是**整包替換**（陣列裡沒有的列會被刪），所以一定送**完整** cash 陣列、stocks 原樣帶上、一次 apply 只 bump 一次 version。
 - 卡片負債沒有整包端點：逐筆 `PUT/POST /api/liabilities/{id}`，每筆之後 `refresh_cache_after_cloud_write` 再取新 version。
 - 新綁定先以 `pending` 寫進 sidecar；雲端回 409／400／404（確定沒寫入）就回滾；**502 或逾時標 `unknown`，不回滾** —— 雲端可能已經寫進去了，回滾會讓新建的列變成孤兒，下次再「新增一列」就重複計算。等下一次 pull 看到那列存在才轉 `active`。
-- 雲端 schema 一個都沒動：`SCHEMA_VERSION` 仍是 9、`REQUIRED_CLOUD_SCHEMA` 仍是 3，不必 `fly deploy`。
+- 本機同步的寫入沿用既有端點，沒有為它新增雲端欄位；只有遠端同步（Phase 4，見第十節）提升了雲端 schema。
 
 ---
 
@@ -121,7 +123,7 @@
 
 **綁定為什麼不放在 cash 列上。** cash 的欄位清單在十幾個地方逐欄寫死（`normalize_cash`、雲端 `CashAccount`、`_ADDED_COLUMNS`、`write_store.sync_cash`、`agent_store`、`snapshot.py`、`cloud_migrate`、`runtime.apply_cache_from_cloud_snapshot`…），漏改任一處，agent 每 30 秒 pull 一次就會把新欄位洗掉；`PUT /api/cash/{id}` 也是整列 normalize 替換，手動改個名稱就洗掉了。sidecar 沒有這兩個問題。代價是刪 cash／liability 時要順手 `source_links.unlink()`（`routers/cash.py`、`routers/debt.py` 已做），遠端刪掉的則在下次 plan 以 `link-missing` 呈現。
 
-**來源帳戶的 key** 不含完整帳號：`tdcc:{bankId}:{末四碼}:{幣別}:{hmac4}`、`esun:{末四碼}:{幣別}:{hmac4}`、`ctbc:card:{幣別}`、`esun:card:TWD`、`sinopac:settlement:TWD`。HMAC 用 `source_links.json` 裡的 salt，只是為了區分同末四碼的帳戶；salt 放一般資料檔而不是 DPAPI，重灌後綁定不會跟著失效。
+**來源帳戶的 key** 不含完整帳號：`tdcc:{bankId}:{末四碼}:{幣別}:{hmac4}`、`esun:{末四碼}:{幣別}:{hmac4}`、`esun:card:TWD`、`sinopac:settlement:TWD`。HMAC 用 `source_links.json` 裡的 salt，只是為了區分同末四碼的帳戶；salt 放一般資料檔而不是 DPAPI，重灌後綁定不會跟著失效。
 
 `snapshot()` 多兩個鍵 `cashLinks` / `liabilityLinks`（`rowId → {source, label, state, lastSyncedAt}`），不上雲；前端以 `cashLinks !== undefined` 判斷要不要顯示「同步帳戶」入口（雲端 snapshot 沒有它，遠端瀏覽器就看不到入口）。
 
@@ -239,10 +241,9 @@ OTP 與信任裝置：新裝置要 Email 或簡訊驗證碼，分三回合（選
 ## 十、還沒做的
 
 - **實機驗證。** 集保、玉山都只在 fake transport 上跑過；真實回應的欄位（尤其 TR001 的位置陣列、玉山的登入）要等使用者第一次真的連才知道。第一次跑就是 go/no-go。
-- **Phase 4：遠端觸發。** 雲端 `job_store` 加 `cash.plan` / `cash.apply`（自己一份來源白名單，不借用 `API_PROVIDERS`；payload 只有 `{source, keys}`，不能綁定、新增、解除）、雲端加窄寫入端點 `POST /api/cash/balances`（只改 amount、不帶 stocks、不能刪）、`SCHEMA_VERSION` 升 10（純功能，不列入 REQUIRED）、`capabilities.remoteCashSync`。要 `fly deploy`。而且既然不記密碼，遠端只有永豐證券和集保（token 還有效時）做得到；中信、玉山遠端本來就不行。job 執行期間沒有心跳，HTTP 逾時加總要壓在 45 秒內。
+- **Phase 4（遠端同步）的限制**：`cash.plan`／`cash.apply` 經 Windows 指令佇列，來源白名單獨立於券商 API。apply 只有 `source`、已綁定的 `keys`／`cardKeys`、`version`；沒有密碼、OTP、綁定、新增、解除或外部金額。永豐查交割戶、集保沿用有效 token；玉山／國泰只用 Windows 已查詢且尚未過期的記憶體快照，不會重新登入。寫入重用本機原有套用路徑與樂觀鎖：現金檢查只有選定列 amount 改變、stocks 原樣，信用卡逐筆寫入；後者可能部分成功，逾時不得宣稱完全未修改，須重新讀取確認。遠端也能讀取 Windows 已保存刷卡明細並勾選匯入收支。首次登入與來源綁定仍在 Windows；操作入口見 `docs/remote-sync-tools.md`。
 - **富邦銀行戶頭與交割戶。** 交割戶集保 TSP006 會涵蓋；一般戶頭 all-set-tw 沒有富邦 connector，要自己逆向或等上游。
 - **玉山的部分繳款**：新版沒有已繳金額，找到欄位再補（見第七節）。
-- **本機 API 上鎖**（Phase 0）在另一個分支 `claude/nice-hofstadter-d59062` 做了，要合併進來。合併會在 `CLAUDE.md`、`ci.yml`、`backend/runtime.py`、`backend/tools/verify_endpoints.py`、`src/api.ts`、`src/types.ts` 衝突，都是各自新增的段落。
 
 ---
 

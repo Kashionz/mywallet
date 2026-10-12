@@ -893,8 +893,8 @@ class TestAutoRelogin(unittest.TestCase):
         hub.quotes(["3231"])
         self.assertEqual(calls["n"], 1, "冷卻期內不該重複嘗試")
 
-    def test_relogins_when_session_is_dead(self) -> None:
-        """帳號顯示已登入但一檔都取不到 → 視為連線已死，重登再試。"""
+    def test_empty_fubon_quotes_do_not_trigger_login(self) -> None:
+        """空報價不是登入失效的證據，不能拿已存帳密重送。"""
         f = FakeClient("fubon", "富邦", True, {})  # 登入中但沒有任何報價
         s = FakeClient("sinopac", "永豐金", False, {})
         hub = self._hub("fubon", f, s)
@@ -906,9 +906,9 @@ class TestAutoRelogin(unittest.TestCase):
         hub.set_login_handlers(fubon=revive)
 
         out = hub.quotes(["3231"])
-        self.assertEqual(out["3231"]["price"], 150.0)
-        self.assertEqual(f.calls, 2, "應該重試一次")
-        self.assertEqual(hub.status()["relogins"]["fubon"], 1)
+        self.assertIsNone(out["3231"])
+        self.assertEqual(f.calls, 1)
+        self.assertNotIn("fubon", hub.status()["relogins"])
 
     def test_auto_mode_logs_in_fallback_on_demand(self) -> None:
         """auto 模式下永豐掛掉時，原本沒登入的富邦應該被按需喚醒。"""

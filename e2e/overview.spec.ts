@@ -351,7 +351,7 @@ test.describe('手機 390×844', () => {
 
     await holdings.getByRole('button', { name: '看全部' }).click();
     await expect(page.getByRole('navigation', { name: '主選單' }).locator('[aria-current="page"]')).toContainText('投資');
-    await expect(page.locator('.m-hero').getByRole('button', { name: '隱藏總資產' })).toHaveCount(1);
+    await expect(page.locator('.m-hero').getByRole('button', { name: '隱藏市值' })).toHaveCount(1);
   });
 
   test('結構：圖例四列、帳戶分佈；點帳戶去資金 › 帳戶', async ({ page }) => {

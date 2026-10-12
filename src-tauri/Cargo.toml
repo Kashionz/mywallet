@@ -6,6 +6,9 @@ authors = ["GEAI"]
 edition = "2021"
 rust-version = "1.77.2"
 
+[features]
+remote-client = ["dep:tauri-plugin-http"]
+
 [lib]
 name = "mywallet_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -17,9 +20,12 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-http = { version = "2", optional = true }
 serde = { version = "1", features = ["derive"] }
 # 本機後端的啟動權杖（lib.rs 的 BackendToken）
 getrandom = "0.3"
+hmac = "0.12"
+sha2 = "0.10"
 serde_json = "1"
 dunce = "1.0.5"
 

@@ -1,7 +1,10 @@
 # iOS 建置與個人佈建（Mac）
 
-前置：C-2 已部署（含 `/auth/mobile/*`）、Google Console 已登記  
-`https://wallet.kashionzarchive.com/auth/mobile/callback`。
+前置：雲端服務是 schema 13 以上（含 `/auth/mobile/login`、`/auth/mobile/callback`、`/auth/mobile/exchange`），Google Console 已登記 `https://<服務網址>/auth/mobile/callback`。
+
+App 連線的服務網址寫在 `src-tauri/src/lib.rs` 的 `CLOUD_URL_DEFAULT` 與 `src-tauri/tauri.ios.conf.json` 的 CSP，預設是家用服務的私人網址（見 [`selfhost-macos.md`](selfhost-macos.md)）；服務網址換了，這兩處要一起改再重建。手機要開著 Tailscale 才連得到。
+
+登入流程：自訂網址只帶兩分鐘有效的一次性登入碼，App 用本次 PKCE S256 verifier 與 state 兌換 bearer；舊版 `?token=` 回呼不再接受。冷啟已有權杖時，裝置驗證須成功才發出資料請求；取消、鎖定、驗證失敗或元件不可用都會要求重新登入。
 
 ## 一次設定
 
@@ -41,21 +44,18 @@ npx tauri ios dev --device
 
 1. App 開啟出現登入 → 按 Google → **系統瀏覽器**完成  
 2. 自動回 App，總覽有資料  
-3. 關 App 再開（有 token）可進；登出後需再登  
+3. 關 App 再開（有 token）通過裝置驗證才可進；取消驗證與登出後需再登
 4. 無 Python 後端、無本機 8756  
-5. （可選）Face ID 提示、負債通知權限  
+5. Face ID／裝置密碼提示與取消拒絕；（可選）負債通知權限
 
 ## 不上架
 
 個人佈建 profile 約一年；到期在 Xcode 重簽即可。  
 不送 App Store（白名單財務 App 易卡 4.2）。
 
-## 部署雲端後必做
+## 確認 mobile 路由在線上
 
 ```bash
-# 確認 mobile 路由在線上
-curl -sI "https://wallet.kashionzarchive.com/auth/mobile/login" | head -5
+curl -sI "https://<服務網址>/auth/mobile/login" | head -5
 # 應 302/307 往 accounts.google.com
 ```
-
-重部署 cloud 映像後 `session_token` 表會由 `create_all` 建立。

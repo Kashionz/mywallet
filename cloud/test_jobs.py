@@ -110,6 +110,36 @@ class JobQueueTest(unittest.TestCase):
         res = self.client.post("/api/jobs", json={"kind": "place.order", "payload": {}})
         self.assertEqual(res.status_code, 400)
 
+    def test_extended_jobs_reject_secrets_and_unexpected_fields(self):
+        for kind, payload in (("cash.plan", {"source": "esun", "password": "placeholder"}),
+                              ("cash.apply", {"source": "tdcc", "keys": ["k"], "version": 1, "binds": {"k": "id"}}),
+                              ("binance.apply", {"symbols": ["BTC"], "version": 1, "removeSymbols": ["ETH"]}),
+                              ("tdcc.reconcile", {"otp": "000000"})):
+            with self.subTest(kind=kind):
+                res = self.client.post("/api/jobs", json={"kind": kind, "payload": payload})
+                self.assertEqual(res.status_code, 400)
+
+    def test_old_agents_only_claim_original_jobs(self):
+        rejected = self.client.post("/api/jobs", json={"kind": "cash.plan", "payload": {"source": "esun"}})
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIn("更新 Windows", rejected.json()["detail"])
+        self.client.post("/api/agent/jobs/claim", headers=AUTH, json={"kinds": list(job_store.JOB_KINDS)})
+        extended = self.client.post("/api/jobs", json={"kind": "cash.plan", "payload": {"source": "esun"}}).json()
+        self.assertEqual(extended["status"], "pending")
+        self.assertIsNone(self.client.post("/api/agent/jobs/claim", headers=AUTH).json()["job"])
+        claimed = self.client.post("/api/agent/jobs/claim", headers=AUTH, json={"kinds": list(job_store.JOB_KINDS)}).json()["job"]
+        self.assertEqual(claimed["id"], extended["id"])
+
+    def test_same_extended_job_cannot_be_submitted_twice(self):
+        self.client.post("/api/agent/jobs/claim", headers=AUTH, json={"kinds": list(job_store.JOB_KINDS)})
+        body = {"kind": "quotes.refresh", "payload": {}}
+        self.assertEqual(self.client.post("/api/jobs", json=body).status_code, 200)
+        self.assertEqual(self.client.post("/api/jobs", json=body).status_code, 400)
+
+    def test_remote_apply_requires_version(self):
+        res = self.client.post("/api/jobs", json={"kind": "cash.apply", "payload": {"source": "tdcc", "keys": ["k"]}})
+        self.assertEqual(res.status_code, 400)
+
     def test_apply_without_symbols_is_rejected(self) -> None:
         res = self.client.post(
             "/api/jobs", json={"kind": "sync.apply", "payload": {"provider": "sinopac"}}

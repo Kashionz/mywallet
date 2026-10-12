@@ -36,6 +36,8 @@ IDENTITY_KEY = "cathay.identity"
 DEVICE_KEY = "cathay.device"
 # 等 OTP 時瀏覽器最多留多久（國泰的驗證碼本身大約 5 分鐘有效）
 OTP_TTL = 300
+OTP_VERIFY_MAX = 3
+OTP_VERIFY_COOLDOWN = 15 * 60
 
 # 測試換掉這兩個：不開瀏覽器、不走專屬執行緒
 SESSION_FACTORY: Callable[[], Any] = cathay_portal.PortalSession
@@ -184,6 +186,15 @@ class CathayConnector:
                 raise BankUserError("這個平台沒有可用的機密存放，無法保存國泰的登入身分", 503, "NO_SECRET_STORE")
             self._raise_if_broken()
 
+            st = self.state.load()
+            until = float(st.get("otpBlockedUntil") or 0)
+            if until > time.time():
+                self._drop_pending()
+                raise BankUserError("驗證碼錯誤次數過多，請 15 分鐘後重新查詢", 429, "CATHAY_OTP_THROTTLED")
+            if until:
+                st.update(otpFailures=0, otpBlockedUntil=0)
+                self.state.save(st)
+
             otp_round = bool(otp_channel or otp)
             if otp_round and not self._pending_alive():
                 self._drop_pending()
@@ -207,6 +218,9 @@ class CathayConnector:
                         RUN(lambda: session.login(identity["userId"], identity["account"], password))
                     elif otp and phase == "code":
                         result = RUN(lambda: session.submit_otp(otp, trust_device))
+                        st = self.state.load()
+                        st.update(otpFailures=0, otpBlockedUntil=0)
+                        self.state.save(st)
                         cookie = (result or {}).get("deviceCookie")
                         if trust_device and cookie:
                             secret_store.put(DEVICE_KEY, cookie)
@@ -230,6 +244,13 @@ class CathayConnector:
                         "CATHAY_OTP_CHANNEL",
                     ) from exc
                 except OtpInvalid as exc:
+                    st = self.state.load()
+                    st["otpFailures"] = int(st.get("otpFailures") or 0) + 1
+                    if st["otpFailures"] >= OTP_VERIFY_MAX:
+                        st["otpBlockedUntil"] = time.time() + OTP_VERIFY_COOLDOWN
+                        self.state.save(st)
+                        raise BankUserError("驗證碼錯誤次數過多，請 15 分鐘後重新查詢", 429, "CATHAY_OTP_THROTTLED") from exc
+                    self.state.save(st)
                     keep_open = True
                     self._keep_pending(session, "code", channel if otp_round else None)
                     raise BankUserError(f"{exc.detail}；可以再輸入一次", 428, "CATHAY_OTP_INVALID", {"otpChannel": channel}) from exc

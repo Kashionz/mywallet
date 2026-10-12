@@ -180,13 +180,7 @@ class MarketDataHub:
 
             got = self._fetch(client, remaining)
 
-            # 永豐空報價也可能是休市或流量額度，不可據此自動重新登入。
-            # 富邦沿用既有的備援重連機制。
-            if client.name != settings.PROVIDER_SINOPAC and not any(
-                v and v.get("price") is not None for v in got.values()
-            ):
-                if self._try_relogin(client.name):
-                    got = self._fetch(client, remaining)
+            # 空報價也可能是休市或流量額度，不可據此自動重新登入任何券商。
 
             still: list[str] = []
             for sym in remaining:

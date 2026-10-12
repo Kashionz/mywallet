@@ -15,6 +15,8 @@
 
 from __future__ import annotations
 
+from _testenv import with_import_version
+
 import unittest
 
 from _testenv import AGENT_HEADERS as AUTH  # noqa: F401
@@ -292,7 +294,7 @@ class AgentPortfolioPullTest(unittest.TestCase):
         }
         self.assertEqual(
             self.client.post(
-                "/api/agent/import", headers=AUTH, json={"portfolio": portfolio}
+                "/api/agent/import", headers=AUTH, json=with_import_version(self.client, {"portfolio": portfolio})
             ).status_code,
             200,
         )

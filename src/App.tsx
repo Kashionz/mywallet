@@ -1,5 +1,5 @@
 import { startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, ApiError, AuthError, ConflictError } from './api';
+import { api, ApiError, AuthError, ConflictError, exchangeMobileCode } from './api';
 import type { Snapshot } from './types';
 import { isoStamp } from './format';
 import LoginScreen from './components/LoginScreen';
@@ -36,9 +36,10 @@ import { useLedger } from './hooks/useLedger';
 import { LEDGER_LABELS } from './hooks/ledgerStatus';
 import { useHistory } from './hooks/useHistory';
 import { useFlowMonth } from './state/flowMonth';
-import { clearAuthToken, getAuthToken, parseAuthCallbackUrl, setAuthToken, takeOAuthState } from './authToken';
+import { clearAuthToken, ensureAuthUnlocked, getAuthToken, parseAuthCallbackUrl, setAuthToken, takeOAuthVerifier } from './authToken';
 import { isCloudShell } from './cloudShell';
 import { restartLocalBackend } from './backendRestart';
+import { remoteJob } from './remoteSync';
 import type { Ledgers, PageProps, Pending, ScreenProps } from './pages/types';
 
 /** 開機寬限期：這段時間內連不上後端只說「連線中」，不亮紅字 */
@@ -231,42 +232,57 @@ export default function App() {
   const onHoldSort = (key: HoldSortKey) => setHoldSort((cur) => nextSort(cur, key));
   const brokerInfo = useBrokerInfo();
 
-  // 原生殼 deep link：mywallet://auth/callback?token=…&state=…
+  // 原生殼 deep link 只攜帶一次性登入碼；verifier 始終留在 App。
   useEffect(() => {
     let unlisten: (() => void) | undefined;
+    let cancelled = false;
     void (async () => {
       if (!(await isCloudShell())) return;
-      // 冷啟若已有 token：可走 Face ID（無硬體則放行）
+      if (cancelled) return;
+      // 冷啟已有 token 時，裝置驗證成功前不能讀取資料。
       if (getAuthToken()) {
-        const { unlockWithBiometric } = await import('./nativeExtras');
-        const ok = await unlockWithBiometric();
+        const ok = await ensureAuthUnlocked();
+        if (cancelled) return;
         if (!ok) {
           clearAuthToken();
           setNeedLogin(true);
-          return;
+          // 繼續註冊回呼，使用者重新登入後仍能在本次執行完成 PKCE 交換。
         }
       }
       try {
         const { onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
-        unlisten = await onOpenUrl((urls) => {
+        if (cancelled) return;
+        const dispose = await onOpenUrl((urls) => { void (async () => {
           for (const url of urls) {
+            if (cancelled) return;
             const parsed = parseAuthCallbackUrl(url);
             if (!parsed) continue;
-            const expected = takeOAuthState();
-            if (expected != null && parsed.state !== expected) {
+            const verifier = takeOAuthVerifier(parsed.state);
+            if (!verifier) {
               setError('登入狀態不符，請再試一次');
               continue;
             }
-            setAuthToken(parsed.token);
+            try {
+              const token = await exchangeMobileCode(parsed.code, parsed.state, verifier);
+              if (cancelled) return;
+              setAuthToken(token);
+            } catch (error) {
+              if (cancelled) return;
+              setError(error instanceof Error ? error.message : '登入失敗，請再試一次');
+              continue;
+            }
             setNeedLogin(false);
             void pull(true);
           }
-        });
+        })(); });
+        if (cancelled) dispose();
+        else unlisten = dispose;
       } catch {
         // 非 iOS 建置或 plugin 未裝
       }
     })();
     return () => {
+      cancelled = true;
       unlisten?.();
     };
   }, [pull]);
@@ -408,7 +424,13 @@ export default function App() {
     setBusy(true);
     reloadingAll.current = true;
     try {
+      if (!canBroker && snap?.capabilities?.remoteSyncTools) {
+        if (snap.freshness?.agent === 'offline') throw new ApiError('Windows 同步端目前離線，請開啟 Windows 的 MyWallet 後再更新行情');
+        await remoteJob('quotes.refresh', {}, notify);
+      }
       await Promise.all([pull(true), ...[...needs].map((id) => ledgers[id].reload())]);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : '更新失敗');
     } finally {
       reloadingAll.current = false;
       setBusy(false);
@@ -514,7 +536,7 @@ export default function App() {
     [mobileScroll],
   );
 
-  if (needLogin) return <LoginScreen />;
+  if (needLogin) return <LoginScreen error={error} />;
 
   const openSettings = () => setModal({ kind: 'settings' });
   // 窄軌 ＋／手機 FAB：記一筆（交易／消費兩個分頁，預設交易）
@@ -615,7 +637,7 @@ export default function App() {
             {fresh.agent === 'offline' && (
               <div className="banner">
                 <span className="grow">
-                  這台電腦目前沒有開機，數字停在 {isoStamp(fresh.quotesAt)}。
+                  桌面同步目前離線，行情最後更新於 {isoStamp(fresh.quotesAt)}。
                 </span>
               </div>
             )}

@@ -7,6 +7,7 @@ import { holdingCostTotals, holdingViews, sortHoldings, trendOf, type HoldSort, 
 import { holdingsMenu, syncState } from '../pageActions';
 import type { PageProps } from '../types';
 import AnimatedNumber from '../../components/AnimatedNumber';
+import { Masked } from '../../components/TotalsPrivacy';
 import { PlusGlyph } from '../../navIcons';
 
 interface Props extends PageProps {
@@ -78,7 +79,11 @@ export default function HoldingsPage({
       <WbHero
         maskValue
         eyebrow="投資 › 持股 · 市值"
-        value={<AnimatedNumber value={t.stockMarketValue} />}
+        value={
+          <Masked>
+            <AnimatedNumber value={t.stockMarketValue} />
+          </Masked>
+        }
         kpis={[
           {
             key: 'pl',

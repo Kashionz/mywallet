@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import configparser
+import io
 import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+import portfolio
+
+# 本機產生的其他流水、狀態、SDK log 也採私有預設；不影響 Windows ACL。
+if os.name == "posix":
+    os.umask(0o077)
 
 BASE_DIR = Path(__file__).resolve().parent
 EXAMPLE_PATH = BASE_DIR / "config.example.ini"
@@ -49,24 +56,28 @@ _LEGACY_DATA_NAMES = (
 
 def migrate_legacy_data_dir() -> None:
     """若設了 MYWALLET_DATA_DIR 且目標還空、舊路徑有資料，就複製過去。"""
+    portfolio.private_tree(portfolio.resolve_data_dir())
     env = (os.environ.get("MYWALLET_DATA_DIR") or "").strip()
     if not env:
         return
     dest_root = Path(env)
     try:
-        dest_root.mkdir(parents=True, exist_ok=True)
+        portfolio.private_dir(dest_root)
+        portfolio.private_tree(dest_root)
     except OSError:
         return
 
     legacy_config = BASE_DIR / "config.ini"
+    portfolio.private_tree(legacy_config)
     new_config = dest_root / "config.ini"
     if legacy_config.is_file() and not new_config.exists():
         try:
-            shutil.copy2(legacy_config, new_config)
+            portfolio.private_write(new_config, legacy_config.read_bytes())
         except OSError:
             pass
 
     legacy_data = BASE_DIR / "data"
+    portfolio.private_tree(legacy_data)
     if not legacy_data.is_dir():
         return
     for name in _LEGACY_DATA_NAMES:
@@ -78,7 +89,8 @@ def migrate_legacy_data_dir() -> None:
             if src.is_dir():
                 shutil.copytree(src, dst)
             else:
-                shutil.copy2(src, dst)
+                portfolio.private_write(dst, src.read_bytes())
+            portfolio.private_tree(dst)
         except OSError:
             pass
 
@@ -197,6 +209,7 @@ def _parser() -> configparser.ConfigParser:
     cp.optionxform = str  # type: ignore[assignment]
     cp.read_dict(DEFAULTS)
     if CONFIG_PATH.exists():
+        portfolio.private_tree(CONFIG_PATH)
         cp.read(CONFIG_PATH, encoding="utf-8")
     elif EXAMPLE_PATH.exists():
         cp.read(EXAMPLE_PATH, encoding="utf-8")
@@ -272,8 +285,9 @@ def save_section(section: str, values: dict[str, Any]) -> None:
         if isinstance(value, bool):
             value = "true" if value else "false"
         cp[section][key] = str(value)
-    with CONFIG_PATH.open("w", encoding="utf-8") as fh:
-        cp.write(fh)
+    buffer = io.StringIO()
+    cp.write(buffer)
+    portfolio.private_write(CONFIG_PATH, buffer.getvalue())
 
 
 def save_credentials(

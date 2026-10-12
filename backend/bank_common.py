@@ -59,6 +59,7 @@ class StateFile:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return base
+        base.update(otpFailures=0, otpBlockedUntil=0)
         if isinstance(data, dict):
             base.update({k: data.get(k, v) for k, v in base.items()})
         # 協定改版後解除 broken
