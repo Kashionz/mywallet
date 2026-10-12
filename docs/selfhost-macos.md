@@ -16,7 +16,8 @@
 
 - 自架專案在 Mac 的 `~/mywallet-home`：只放明列的原始檔與私有設定，沒有券商設定、憑證、資產快取或 Git 歷史。Mac 桌面版的建置目錄是 `~/mywallet-desktop`。
 - 私人網址 `https://kashionzmac-mini.tail46e601.ts.net`，由 Tailscale Serve 轉到 `127.0.0.1:18756`。容器環境是 OrbStack，資料庫是 PostgreSQL 18。
-- 備份在 `~/mywallet-home/cloud/selfhost/backups/`（目錄 0700、檔案 0600）。
+- 對外 bot API 在 `https://kashionzmac-mini.tail46e601.ts.net:8443`，由 Tailscale Funnel 轉到 `127.0.0.1:18757`（第 8 節）。`.env` 設了 `BOT_BASE_URL`，所以 OAuth 端點是開的；Grok 的自訂連接器已用它連上。
+- 備份在 `~/mywallet-home/cloud/selfhost/backups/`（目錄 0700、檔案 0600）。更新前另存的程式碼在 `~/mywallet-home-code-backups/`（刻意放在專案目錄外，才不會進 Docker build context）。
 - Windows 桌面版的兩份 `config.ini`（`backend/config.ini` 與 Tauri AppData）`[cloud] base_url` 都指向這個網址。
 
 ## 1. Mac 準備
@@ -152,7 +153,7 @@ npm run app:build:remote -- --url https://kashionzmac-mini.tail46e601.ts.net
 - 只認 `mwb_` 開頭的 bot token。session、agent token 打不進來；bot token 也打不到主服務。
 - 只做記帳：沒有下單、沒有移除持倉、不派指令給桌面 App。bot 只能刪改它自己建立的紀錄。
 
-> 以下 Funnel 指令與 Grok 的設定畫面是依官方文件整理的，**還沒有在那台 Mac 上實際執行、驗證過**。照做時每一步都先看 `tailscale funnel status` 的輸出再往下，結果與這裡寫的不同就停下來，不要猜。
+> 以下步驟已在那台 Mac 上實際走過一遍（2026-10-13，Tailscale 1.102.4）：Funnel 開在 8443、Grok 連接器以 OAuth 連上並記了一筆。還沒驗的只有 8.5 最後一項（重新開機後 Funnel 與 Serve 的範圍不變）。照做時仍然每一步都先看 `tailscale funnel status` 的輸出再往下，結果與這裡寫的不同就停下來，不要猜。
 
 ### 8.1 啟動 bot 服務
 
@@ -175,11 +176,13 @@ tailscale funnel --bg --https=8443 http://127.0.0.1:18757
 tailscale funnel status
 ```
 
-`status` 應該顯示 8443 是 Funnel（公開）、轉到 `127.0.0.1:18757`，而 443 仍然只限 tailnet、轉到 `127.0.0.1:18756`。只要 443 出現 Funnel 字樣、或 8443 指到 18756，立刻關掉再查原因：
+`status` 應該顯示 8443 是 `(Funnel on)`、轉到 `127.0.0.1:18757`，而 443 仍然是 `(tailnet only)`、轉到 `127.0.0.1:18756`。只要 443 出現 Funnel 字樣、或 8443 指到 18756，立刻關掉再查原因：
 
 ```bash
 tailscale funnel --https=8443 off
 ```
+
+開啟後公網 DNS 要一段時間才會有這個主機名稱的紀錄，而且各家解析器不同步：實測時權威 DNS 與 Cloudflare 先有，Google 的 8.8.8.8 過了半小時還回「網域不存在」。先別急著判定失敗，用 `nslookup <主機名稱> ns1.dnsimple.com` 直接問權威 DNS。
 
 參考：[Funnel 官方說明](https://tailscale.com/kb/1223/funnel)、[funnel 指令](https://tailscale.com/docs/reference/tailscale-cli/funnel)。
 
@@ -220,11 +223,11 @@ curl --fail http://127.0.0.1:18757/.well-known/oauth-authorization-server
 | 授權端點 | `https://<主機名稱>.<私人網路名稱>.ts.net:8443/oauth/authorize` |
 | Token 端點 | `https://<主機名稱>.<私人網路名稱>.ts.net:8443/oauth/token` |
 | 範圍 | 留空（權限照 token 本身） |
-| 權杖驗證方法 | 帶客戶端密鑰的選項（`client_secret_post` 或 `client_secret_basic`），**不要選 `none`** |
+| 權杖驗證方法 | `client_secret_post` 或 `client_secret_basic`，伺服器兩種都收。**不要用預設的 `none`**，那樣 Grok 不送密鑰，換 token 會回 `invalid_client` |
 
-授權碼只會轉址到 `BOT_OAUTH_REDIRECT_HOSTS` 列的主機（預設 `grok.com,x.ai`，含子網域）。如果按下連接後看到「回呼網址的主機 … 不在允許清單」，把訊息裡的主機加進 `.env` 的 `BOT_OAUTH_REDIRECT_HOSTS`（逗號分隔、不加空白）再 `up` 一次；只加你認得的主機。
+授權碼只會轉址到 `BOT_OAUTH_REDIRECT_HOSTS` 列的主機（預設 `grok.com,x.ai`，含子網域）。Grok 實際的回呼網址是 `https://grok.com/connectors-oauth-exchange-code/`，預設值就涵蓋，不必另外設定。如果按下連接後看到「回呼網址的主機 … 不在允許清單」，把訊息裡的主機加進 `.env` 的 `BOT_OAUTH_REDIRECT_HOSTS`（逗號分隔、不加空白）再 `up` 一次；只加你認得的主機。
 
-連上後 Grok 會列出這把 token 的權限用得到的工具。先請它記一筆小額支出，再到網頁確認真的出現、而且只出現一筆。
+表單儲存成功只代表 OAuth 換到了 token；Grok 要等到對話裡第一次用到連接器才會打 `/mcp`。連上後 Grok 會列出這把 token 的權限用得到的工具。先請它記一筆小額支出，再到網頁確認真的出現、而且只出現一筆。
 
 如果連接器不接受帶連接埠的網址，**不要把 bot 改到 443**；先停在這裡，另外安排一個獨立的公開入口再說。
 
@@ -232,7 +235,7 @@ curl --fail http://127.0.0.1:18757/.well-known/oauth-authorization-server
 
 ### 8.5 驗收
 
-用**不在 tailnet 裡**的裝置測（例如手機關掉 Tailscale、改用行動網路）：
+用**不在 tailnet 裡**的裝置測（例如手機關掉 Tailscale、改用行動網路）。在 tailnet 裡的電腦上直接 curl 走的是私人路徑，443 一定通，測不出東西；要從這種電腦測公網路徑，先查出公網的 A 紀錄，再用 `curl --resolve <主機名稱>:443:<公網 IP> --resolve <主機名稱>:8443:<公網 IP> …` 強制經過 Funnel 的入口：
 
 ```bash
 curl --fail https://<主機名稱>.<私人網路名稱>.ts.net:8443/healthz        # {"ok":true}
@@ -245,6 +248,8 @@ curl -m 10 https://<主機名稱>.<私人網路名稱>.ts.net/api/health        
 - 公網打得到 bot 的 `/healthz` 與 `/mcp`（沒帶 token 是 401，帶了才有回應）。
 - **公網打不到主服務**：最後一行必須是連線失敗或逾時，不能拿到任何 HTTP 回應。拿得到就代表 443 被公開了，立刻 `tailscale funnel --https=443 off` 並檢查 `tailscale serve status`。
 - 把 bot token 拿去打主服務（在 tailnet 內 `curl -H "Authorization: Bearer mwb_…" https://<主機名稱>.<私人網路名稱>.ts.net/api/snapshot`）應為 401；把 agent token 拿去打 bot 的 `/v1/tools` 也應為 401。
+- 開了 OAuth 的話：`/.well-known/oauth-authorization-server` 回 200；`/oauth/authorize` 帶不在允許清單的 `redirect_uri` 回 400 而且**沒有 `Location`**；`/oauth/token` 沒帶密鑰回 `invalid_client`；主服務（18756）上這些路徑都是 404。
+- 讓 bot 記一筆之後對帳：`bot_action` 多一列（含冪等鍵）、`bot_record` 登記了那筆的 id、`api_token.last_used_at` 有更新，收支只多一筆。順便看那筆的 `kind`——bot 可能把支出記成收入。
 - 重新開機後再看一次 `tailscale funnel status` 與 `tailscale serve status`，兩者都還在、範圍沒有變。
 
 ### 8.6 停用
