@@ -7,6 +7,7 @@
 - 部署、備份、更新與復原：[`docs/selfhost-macos.md`](../docs/selfhost-macos.md)
 - Mac／手機的遠端同步：[`docs/remote-sync-tools.md`](../docs/remote-sync-tools.md)
 - 設計與不變條件：[`docs/cloud-sync-design.md`](../docs/cloud-sync-design.md)
+- 對外 bot API（讓 Grok 等機器人記帳）：[`docs/bot-api-design.md`](../docs/bot-api-design.md)
 
 > **這個服務不碰券商，也不存任何憑證。** `requirements.txt` 裡不會出現任何券商
 > SDK —— 券商連線只能從持有憑證的那台電腦發出。這是刻意的限制，不要為了方便而放寬。
@@ -175,6 +176,31 @@ uvicorn app.main:app --reload --port 8080
 curl -X POST https://<服務網址>/api/agent/heartbeat \
   -H "Authorization: Bearer <TOKEN>"
 ```
+
+### 對外 bot API
+
+`app/bot_app.py` 是**另一個** FastAPI app（`uvicorn app.bot_app:app`，Compose 的 `bot`
+服務、另一個連接埠），給 Grok 之類的機器人記帳用，也是唯一可以放上公網的入口。
+它只有 `/healthz`、`/mcp`（MCP，無狀態 JSON-RPC）與 `/v1/*`（同一批工具的 REST 版），
+不掛前端、沒有登入流程、沒有 `/api/*`。
+
+- 第三套憑證：`mwb_` 開頭的 bot token，資料庫只存 SHA-256，每把有自己的 scope，
+  可單獨撤銷。**三套憑證互不相通**（`test_bot_app.py` 的 `CredentialIsolationTest`）：
+  bot token 打主服務的 `/api/*` 一律 401，session 與 agent token 打 bot app 也一律 401。
+- 簽發沒有 HTTP 端點，只能在主機上跑 CLI，明文只印一次：
+
+  ```bash
+  docker compose exec app python -m app.bot_tokens issue --label grok --scopes ledger:read,ledger:write
+  docker compose exec app python -m app.bot_tokens list
+  docker compose exec app python -m app.bot_tokens revoke bot-xxxxxxxx
+  ```
+
+- 只做記帳：沒有下單、移除持倉、派 job 的工具。寫入有限流（每把 token 每分鐘 30 次）、
+  冪等鍵與稽核列（`bot_action`）；bot 只能刪改自己建立的紀錄（`bot_record`）。
+- 工具用 `bot_registry.tool` 登記在 `bot_tools_*.py`；傳輸層只透過 `bot_dispatch` 呼叫。
+
+設計見 [`docs/bot-api-design.md`](../docs/bot-api-design.md)，啟用、Funnel 與驗收步驟見
+[`docs/selfhost-macos.md`](../docs/selfhost-macos.md) 第 8 節。
 
 ---
 

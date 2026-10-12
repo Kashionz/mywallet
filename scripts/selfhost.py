@@ -51,8 +51,13 @@ def validate(values: dict[str, str]) -> None:
         raise ValueError("AGENT_TOKEN_HASH 必須是 64 位 SHA-256 十六進位字串")
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,}", values["POSTGRES_PASSWORD"]):
         raise ValueError("POSTGRES_PASSWORD 請使用初始化工具產生的 URL 安全密碼")
-    if not re.fullmatch(r"[0-9]+", values.get("SELFHOST_PORT", "18756")) or not 1024 <= int(values.get("SELFHOST_PORT", "18756")) <= 65535:
-        raise ValueError("SELFHOST_PORT 必須在 1024 到 65535 之間")
+    ports = {key: values.get(key) or default for key, default in (("SELFHOST_PORT", "18756"), ("BOT_PORT", "18757"))}
+    for key, port in ports.items():
+        if not re.fullmatch(r"[0-9]+", port) or not 1024 <= int(port) <= 65535:
+            raise ValueError(f"{key} 必須在 1024 到 65535 之間")
+    # 兩個 port 的暴露範圍不同（私人 Serve／公開 Funnel），撞在一起就分不開了。
+    if int(ports["SELFHOST_PORT"]) == int(ports["BOT_PORT"]):
+        raise ValueError("BOT_PORT 不可與 SELFHOST_PORT 相同")
 
 
 def initialize(path: Path, base_url: str | None, email: str | None, client_id: str | None) -> None:
@@ -115,9 +120,10 @@ def restore(base: list[str], path: Path, confirmed: bool) -> None:
     with path.open("rb") as stream:
         if stream.read(5) != b"PGDMP":
             raise ValueError("請提供 pg_dump custom 格式的備份")
-    active = subprocess.check_output([*base, "ps", "--status", "running", "--quiet", "app"], text=True).strip()
+    # bot 服務也會寫同一個資料庫，一併檢查。
+    active = subprocess.check_output([*base, "ps", "--status", "running", "--quiet", "app", "bot"], text=True).strip()
     if active:
-        raise ValueError("請先停止目標 app，避免還原時寫入資料")
+        raise ValueError("請先停止目標 app 與 bot，避免還原時寫入資料")
     count = subprocess.check_output(database_command(base, "psql", "-U", "mywallet", "-d", "mywallet", "-At", "-c", "SELECT count(*) FROM pg_tables WHERE schemaname='public'"), text=True).strip()
     if count != "0":
         raise ValueError("目標資料庫已有資料；請使用新的 Compose 專案還原，工具不覆蓋既有資料")

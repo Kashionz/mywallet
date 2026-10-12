@@ -60,6 +60,44 @@ services:
     networks: [database, outbound]
     logging: *logging
 
+  # 對外 bot API（docs/bot-api-design.md）。**唯一可以用 Funnel 放上公網的 port**；
+  # 上面 app 的 port 只能走私人 Serve。沒有簽發 token 之前，它除了 /healthz 一律 401。
+  bot:
+    # 同一個映像，不另外建：app 建出來的就是 `<專案名稱>-app`。
+    image: ${COMPOSE_PROJECT_NAME}-app
+    pull_policy: never
+    command: [uvicorn, app.bot_app:app, --host, 0.0.0.0, --port, "8080"]
+    restart: unless-stopped
+    # 只給它用得到的：沒有 Google OAuth、session 金鑰、agent token 雜湊與 AI 金鑰，
+    # 這個容器被打穿也拿不到主服務的任何一把鑰匙。
+    environment:
+      DATABASE_URL: postgresql://mywallet:${POSTGRES_PASSWORD:?請先建立自架環境設定}@db:5432/mywallet
+      ALLOWED_EMAIL: ${ALLOWED_EMAIL:?請設定登入白名單}
+      DEV: "false"
+    ports:
+      - "127.0.0.1:${BOT_PORT:-18757}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      # 等 app 健康：映像由它建置，資料表也由它先建好，兩邊不會同時 CREATE TABLE。
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5).read()"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # outbound 不是為了連外（這個服務不發任何對外請求）：只掛 internal 網路的
+    # 容器發布不了主機連接埠。
+    networks: [database, outbound]
+    logging: *logging
+
 networks:
   database:
     internal: true

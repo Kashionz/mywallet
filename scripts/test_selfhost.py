@@ -4,6 +4,7 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -18,7 +19,7 @@ def values():
     return dict(BASE_URL="https://home.example.ts.net", ALLOWED_EMAIL="owner@example.com",
                 GOOGLE_CLIENT_ID="placeholder.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET="placeholder-secret",
                 SESSION_SECRET="s" * 48, AGENT_TOKEN_HASH="a" * 64, POSTGRES_PASSWORD="p" * 48,
-                SELFHOST_PORT="18756")
+                SELFHOST_PORT="18756", BOT_PORT="18757")
 
 
 class SelfhostTest(unittest.TestCase):
@@ -26,9 +27,15 @@ class SelfhostTest(unittest.TestCase):
         selfhost.validate(values())
         for key, value in [("BASE_URL", "http://home.example"), ("BASE_URL", "https://home.example/path"),
                            ("GOOGLE_CLIENT_SECRET", "__填寫__"), ("POSTGRES_PASSWORD", "bad@password"),
-                           ("SELFHOST_PORT", "875"), ("SELFHOST_PORT", "not-a-port"), ("AGENT_TOKEN_HASH", "not-a-hash")]:
+                           ("SELFHOST_PORT", "875"), ("SELFHOST_PORT", "not-a-port"), ("AGENT_TOKEN_HASH", "not-a-hash"),
+                           ("BOT_PORT", "875"), ("BOT_PORT", "not-a-port"), ("BOT_PORT", "18756")]:
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 selfhost.validate({**values(), key: value})
+        # 舊的設定檔沒有 BOT_PORT：用預設值，但預設值也不能撞到主服務。
+        legacy = {key: value for key, value in values().items() if key != "BOT_PORT"}
+        selfhost.validate(legacy)
+        with self.assertRaises(ValueError):
+            selfhost.validate({**legacy, "SELFHOST_PORT": "18757"})
 
     def test_initialization_never_overwrites_existing_config_or_prints_secrets(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -83,11 +90,24 @@ class SelfhostTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "backup.dump"
             path.write_bytes(b"PGDMPplaceholder")
-            for responses in (["app-container"], ["", "1"]):
-                with patch.object(selfhost.subprocess, "check_output", side_effect=responses), patch.object(selfhost.subprocess, "run") as run:
+            for responses in (["app-container"], ["bot-container"], ["", "1"]):
+                with patch.object(selfhost.subprocess, "check_output", side_effect=responses) as check, patch.object(selfhost.subprocess, "run") as run:
                     with self.assertRaises(ValueError):
                         selfhost.restore([], path, True)
                     run.assert_not_called()
+                    # bot 也會寫資料庫，檢查「還在跑的服務」時不能漏掉它
+                    self.assertEqual(check.call_args_list[0].args[0][-2:], ["app", "bot"])
+
+    def test_compose_publishes_only_loopback_and_keeps_secrets_from_bot(self):
+        text = selfhost.COMPOSE.read_text(encoding="utf-8")
+        published = re.findall(r'^\s+- "([^"]*:8080)"$', text, re.MULTILINE)
+        self.assertEqual(published, ["127.0.0.1:${SELFHOST_PORT:-18756}:8080", "127.0.0.1:${BOT_PORT:-18757}:8080"])
+        bot = text.split("\n  bot:\n", 1)[1].split("\nnetworks:\n", 1)[0]
+        self.assertIn("app.bot_app:app", bot)
+        for secret in ("GOOGLE_CLIENT_SECRET", "SESSION_SECRET", "AGENT_TOKEN_HASH", "OPENAI_API_KEY"):
+            self.assertNotIn(secret, bot)
+        for hardening in ("read_only: true", "cap_drop: [ALL]", "no-new-privileges:true", "healthcheck:", "logging: *logging"):
+            self.assertIn(hardening, bot)
 
     def test_restore_into_empty_db_is_atomic_and_does_not_start_app(self):
         payload = b"PGDMP\x00\xff"
