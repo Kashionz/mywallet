@@ -123,6 +123,22 @@ fx.get_rates = lambda *a, **kw: {  # type: ignore[assignment]
     "updatedAt": 0,
 }
 
+# 交易所收盤價也一樣不打外部 API。
+#
+# 沙盒沒有券商報價，所以只要持倉裡有台股，每次算快照都會走收盤價 fallback，
+# 去抓證交所、再抓櫃買的整市場收盤（各 15 秒逾時）。在台灣的機器上很快；
+# **GitHub 的 runner 在國外，連過去會卡到超過這裡 10 秒的請求逾時** ——
+# 這條檢查因此從 fallback 加進來那天起在 CI 上一直是紅的，本機卻全綠。
+#
+# 回「查不到」而不是假價格：下面的斷言驗的正是沒有行情來源時的形狀
+# （市值退回成本、`sparklines` 是空的）。解析與 fallback 邏輯在
+# `test_tw_closes.py`／`test_price_history.py` 用替身驗。
+import tw_closes  # noqa: E402
+
+tw_closes.quotes = lambda symbols: {  # type: ignore[assignment]
+    str(symbol): None for symbol in symbols
+}
+
 # MYWALLET_DATA_DIR 已指向沙盒；resolve_data_dir() 會落在這裡。
 # 仍顯式覆寫一次，避免日後模組改用固定路徑時測到真資料。
 portfolio.DATA_PATH = SANDBOX / "portfolio.json"
