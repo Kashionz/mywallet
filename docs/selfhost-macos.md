@@ -140,10 +140,3 @@ npm run app:build:remote -- --url https://kashionzmac-mini.tail46e601.ts.net
 建置工具一起設定 Rust 的 `remote-client` feature、服務網址與前端遠端模式，產出 `.app` 與 `.dmg`。安裝資源為空，不包 Python、設定、資料或備份；原生 HTTP 權限只准指定 HTTPS 來源的 `/api/**` 與 `/auth/mobile/exchange`，禁止跨來源重新導向，沒有放寬本機或伺服器 CORS。DMG 由原生 `hdiutil` 製作與驗證，避免 SSH 建置要求 Finder 自動化權限。產物是自行建置的 ad-hoc 簽章，未經 Apple Developer 帳號公證。
 
 開啟 App，按「使用 Google 登入」，系統瀏覽器完成驗證後允許返回 MyWallet。回呼只含短效一次性碼，App 以本次 PKCE verifier 兌換 session bearer；遠端桌面 bearer 只留在記憶體，完全結束 App 後需重新登入，關閉視窗收到系統匣則保留本次登入。Mac 與 Windows 均需保持 Tailscale 連線，Windows MyWallet 需執行才會提供新的券商行情。
-
-## 未結：舊 Fly.io 資源
-
-服務原本部署在 Fly.io，已於 2026-10-03 搬到家用 Mac 並停機。以下是當時的狀態，處理完就刪掉這一節：
-
-- 舊的 `mywallet-cloud` 與 `mywallet-db` 已停機並關閉自動喚醒與重啟，但 App、機器與資料磁碟 `vol_4m39x566zq3wd9zv`（另有保留期 5 天的快照）尚未刪除 —— 那仍是一份留在雲端的資產資料副本。
-- 遷移時舊資料庫的內部 SSH 私鑰曾回顯於工具輸出，尚未輪替。舊資料庫不能直接重新啟動：要嘛永久刪除，要嘛先輪替金鑰。
