@@ -182,7 +182,9 @@ curl -X POST https://<服務網址>/api/agent/heartbeat \
 `app/bot_app.py` 是**另一個** FastAPI app（`uvicorn app.bot_app:app`，Compose 的 `bot`
 服務、另一個連接埠），給 Grok 之類的機器人記帳用，也是唯一可以放上公網的入口。
 它只有 `/healthz`、`/mcp`（MCP，無狀態 JSON-RPC）與 `/v1/*`（同一批工具的 REST 版），
-不掛前端、沒有登入流程、沒有 `/api/*`。
+不掛前端、沒有登入流程、沒有 `/api/*`。設了 `BOT_BASE_URL` 才多出 `/oauth/*` 與
+`/.well-known/*`，給只能走 OAuth 的 bot 用（client_id 是 token id、client_secret 是
+`mwb_` 明文，換到的 access token 就是同一把 token）。
 
 - 第三套憑證：`mwb_` 開頭的 bot token，資料庫只存 SHA-256，每把有自己的 scope，
   可單獨撤銷。**三套憑證互不相通**（`test_bot_app.py` 的 `CredentialIsolationTest`）：

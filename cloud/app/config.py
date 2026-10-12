@@ -76,6 +76,19 @@ class Settings:
     openai_api_key: str = field(default_factory=lambda: _env("OPENAI_API_KEY"))
     openai_model: str = field(default_factory=lambda: _env("OPENAI_MODEL", "gpt-5.6-terra"))
 
+    # ── 對外 bot API 的 OAuth ─────────────────────────────────────────
+    # 選配；只有 bot app 會讀。`BOT_BASE_URL` 是 bot app 對外的 HTTPS 網址
+    # （含連接埠、不含路徑），沒設定時 OAuth 端點全部是 404。
+    bot_base_url: str = field(default_factory=lambda: _env("BOT_BASE_URL").rstrip("/"))
+    # 授權碼只會轉址到這些主機（或它們的子網域）。
+    bot_oauth_redirect_hosts: tuple[str, ...] = field(
+        default_factory=lambda: tuple(
+            host.strip().lower()
+            for host in _env("BOT_OAUTH_REDIRECT_HOSTS", "grok.com,x.ai").split(",")
+            if host.strip()
+        )
+    )
+
     # ── 環境 ──────────────────────────────────────────────────────────
     # dev 模式會放寬 cookie 的 Secure 旗標，讓 http://127.0.0.1 也能測。
     # 正式環境**絕對不要**打開。

@@ -58,6 +58,18 @@ def validate(values: dict[str, str]) -> None:
     # 兩個 port 的暴露範圍不同（私人 Serve／公開 Funnel），撞在一起就分不開了。
     if int(ports["SELFHOST_PORT"]) == int(ports["BOT_PORT"]):
         raise ValueError("BOT_PORT 不可與 SELFHOST_PORT 相同")
+    bot_url = values.get("BOT_BASE_URL", "")
+    if bot_url:
+        url = urlsplit(bot_url)
+        if (url.scheme != "https" or not url.hostname or url.username or url.password
+                or url.path not in ("", "/") or url.query or url.fragment):
+            raise ValueError("BOT_BASE_URL 必須是沒有路徑與帳密的 HTTPS 網址")
+        # 主服務的網址只在私人網路；把它填成 bot 的對外網址等於宣告兩者是同一個入口。
+        if bot_url.rstrip("/") == values["BASE_URL"].rstrip("/"):
+            raise ValueError("BOT_BASE_URL 不可與 BASE_URL 相同")
+    hosts = values.get("BOT_OAUTH_REDIRECT_HOSTS", "")
+    if hosts and not re.fullmatch(r"[A-Za-z0-9.-]+(,[A-Za-z0-9.-]+)*", hosts):
+        raise ValueError("BOT_OAUTH_REDIRECT_HOSTS 必須是逗號分隔的主機名稱")
 
 
 def initialize(path: Path, base_url: str | None, email: str | None, client_id: str | None) -> None:

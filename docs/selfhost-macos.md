@@ -147,7 +147,7 @@ npm run app:build:remote -- --url https://kashionzmac-mini.tail46e601.ts.net
 
 讓 Grok 之類的機器人直接記帳。設計與工具清單見 [`bot-api-design.md`](bot-api-design.md)。這是整套服務裡**唯一放上公網的入口**，所以它是另一個容器、另一個連接埠、另一套憑證：
 
-- Compose 的 `bot` 服務與 app 用同一個映像，但跑的是 `app.bot_app`：只有 `/healthz`、`/mcp` 與 `/v1/*`，沒有網頁、沒有 Google 登入、沒有 `/api/*`。它只拿到資料庫連線與 `ALLOWED_EMAIL`，沒有 OAuth secret、session 金鑰、agent token 雜湊與 AI 金鑰。
+- Compose 的 `bot` 服務與 app 用同一個映像，但跑的是 `app.bot_app`：只有 `/healthz`、`/mcp`、`/v1/*` 與選配的 OAuth 端點（8.4），沒有網頁、沒有 Google 登入、沒有 `/api/*`。它只拿到資料庫連線、`ALLOWED_EMAIL` 與兩個不是機密的 OAuth 設定，沒有 Google OAuth secret、session 金鑰、agent token 雜湊與 AI 金鑰。
 - 只綁 `127.0.0.1:18757`（可用 `.env` 的 `BOT_PORT` 改；不可與 `SELFHOST_PORT` 相同）。
 - 只認 `mwb_` 開頭的 bot token。session、agent token 打不進來；bot token 也打不到主服務。
 - 只做記帳：沒有下單、沒有移除持倉、不派指令給桌面 App。bot 只能刪改它自己建立的紀錄。
@@ -198,14 +198,33 @@ docker compose --project-name mywallet-home --env-file cloud/selfhost/.env -f cl
 
 ### 8.4 在 Grok 設定
 
-在 grok.com 的設定裡新增 Custom connector（自訂 MCP 連接器）：
+grok.com 的自訂連接器**沒有貼 bearer token 的欄位，只走 OAuth**，所以要先打開 bot API 的 OAuth 端點（設計與取捨見 [`bot-api-design.md`](bot-api-design.md) 的「OAuth」）。在 Mac 的 `cloud/selfhost/.env` 加一行 bot 對外的網址（含連接埠、不含路徑；不是機密），再重建：
+
+```bash
+BOT_BASE_URL='https://<主機名稱>.<私人網路名稱>.ts.net:8443'
+```
+
+```bash
+python3 scripts/selfhost.py up
+curl --fail http://127.0.0.1:18757/.well-known/oauth-authorization-server
+```
+
+沒有這一行時 `/oauth/*` 與 `/.well-known/*` 全部是 404。
+
+在 grok.com/connectors 按 New Connector → Custom，網址填 `https://<主機名稱>.<私人網路名稱>.ts.net:8443/mcp`，接著在「需要 OAuth 憑證」的表單填：
 
 | 欄位 | 值 |
 |---|---|
-| URL | `https://<主機名稱>.<私人網路名稱>.ts.net:8443/mcp` |
-| 驗證 | Bearer token，貼上 8.3 印出的 `mwb_…` |
+| 客戶端 ID | 8.3 印出的 token id，`bot-xxxxxxxx` |
+| 客戶端密鑰 | 8.3 印出的 `mwb_…` 明文 |
+| 授權端點 | `https://<主機名稱>.<私人網路名稱>.ts.net:8443/oauth/authorize` |
+| Token 端點 | `https://<主機名稱>.<私人網路名稱>.ts.net:8443/oauth/token` |
+| 範圍 | 留空（權限照 token 本身） |
+| 權杖驗證方法 | 帶客戶端密鑰的選項（`client_secret_post` 或 `client_secret_basic`），**不要選 `none`** |
 
-儲存後 Grok 會列出這把 token 的權限用得到的工具。先請它記一筆小額支出，再到網頁確認真的出現、而且只出現一筆。
+授權碼只會轉址到 `BOT_OAUTH_REDIRECT_HOSTS` 列的主機（預設 `grok.com,x.ai`，含子網域）。如果按下連接後看到「回呼網址的主機 … 不在允許清單」，把訊息裡的主機加進 `.env` 的 `BOT_OAUTH_REDIRECT_HOSTS`（逗號分隔、不加空白）再 `up` 一次；只加你認得的主機。
+
+連上後 Grok 會列出這把 token 的權限用得到的工具。先請它記一筆小額支出，再到網頁確認真的出現、而且只出現一筆。
 
 如果連接器不接受帶連接埠的網址，**不要把 bot 改到 443**；先停在這裡，另外安排一個獨立的公開入口再說。
 

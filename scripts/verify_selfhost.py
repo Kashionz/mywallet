@@ -65,7 +65,7 @@ def main() -> int:
                 assert model["services"]["app"]["read_only"]
                 bot = model["services"]["bot"]
                 assert all(port["host_ip"] == "127.0.0.1" for port in bot["ports"]) and bot["read_only"]
-                assert set(bot["environment"]) == {"DATABASE_URL", "ALLOWED_EMAIL", "DEV"}, "bot 不應拿到主服務的機密"
+                assert set(bot["environment"]) == {"DATABASE_URL", "ALLOWED_EMAIL", "BOT_BASE_URL", "BOT_OAUTH_REDIRECT_HOSTS", "DEV"}, "bot 不應拿到主服務的機密"
                 print("Compose 入口與唯讀設定通過；開始建置隔離測試服務", flush=True)
                 run([*bases[0], "up", "--build", "--detach", "--wait", "--wait-timeout", "120"])
                 health = request(0, "/api/health", authenticated=False)

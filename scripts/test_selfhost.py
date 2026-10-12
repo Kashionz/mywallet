@@ -28,9 +28,15 @@ class SelfhostTest(unittest.TestCase):
         for key, value in [("BASE_URL", "http://home.example"), ("BASE_URL", "https://home.example/path"),
                            ("GOOGLE_CLIENT_SECRET", "__填寫__"), ("POSTGRES_PASSWORD", "bad@password"),
                            ("SELFHOST_PORT", "875"), ("SELFHOST_PORT", "not-a-port"), ("AGENT_TOKEN_HASH", "not-a-hash"),
-                           ("BOT_PORT", "875"), ("BOT_PORT", "not-a-port"), ("BOT_PORT", "18756")]:
+                           ("BOT_PORT", "875"), ("BOT_PORT", "not-a-port"), ("BOT_PORT", "18756"),
+                           ("BOT_BASE_URL", "http://bot.example.ts.net:8443"),
+                           ("BOT_BASE_URL", "https://bot.example.ts.net:8443/mcp"),
+                           ("BOT_BASE_URL", "https://home.example.ts.net"),
+                           ("BOT_OAUTH_REDIRECT_HOSTS", "https://grok.com"), ("BOT_OAUTH_REDIRECT_HOSTS", "grok.com, x.ai")]:
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 selfhost.validate({**values(), key: value})
+        selfhost.validate({**values(), "BOT_BASE_URL": "https://home.example.ts.net:8443",
+                           "BOT_OAUTH_REDIRECT_HOSTS": "grok.com,x.ai"})
         # 舊的設定檔沒有 BOT_PORT：用預設值，但預設值也不能撞到主服務。
         legacy = {key: value for key, value in values().items() if key != "BOT_PORT"}
         selfhost.validate(legacy)
