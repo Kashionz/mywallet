@@ -11,7 +11,7 @@ E2E_PORT=1437 npx playwright test # e2e；一律指定 port，1420 常被正在�
 npm run app:fresh                 # 桌面版（先收掉舊實例；撞到 port 被佔用就用這個）
 cd backend && python -m unittest discover -p "test_*.py"
 cd backend && python tools/verify_endpoints.py      # 真的起服務打 HTTP，沙盒設定
-cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs test_expenses test_incomes test_recurring_expenses test_rewards test_ai_analysis
+cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs test_expenses test_incomes test_recurring_expenses test_rewards test_ai_analysis test_bot_store test_bot_tools_ledger test_bot_tools_portfolio test_bot_app
 ./scripts/check-build-context.sh  # Docker build context 的體積與機密
 ```
 
@@ -61,5 +61,6 @@ cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snap
 - 正式服務部署：先讀 `docs/selfhost-macos.md`、`docs/remote-sync-tools.md`；目前是 Mac 的 `~/mywallet-home`，私人網址 `https://kashionzmac-mini.tail46e601.ts.net`。更新前備份，再重建 App 容器，保留私有設定與資料庫。部署是對外動作，需使用者授權。
 - 雲端同步設計：`docs/cloud-sync-design.md`；`[cloud] enabled = true` 同樣適用 Mac 自架服務。
 - 現金／銀行／集保同步：動 `cash_sync_logic.py`、`source_links.py`、`routers/cashsync.py`、`tdcc*.py`、`esun*.py`、`cathay*.py`、`bank_*.py` 前先讀 `docs/bank-sync-design.md`。
+- 對外 bot API（`cloud/app/bot_*.py`、Compose 的 `bot` 服務）：動之前先讀 `docs/bot-api-design.md`。公網入口只能指到 bot 的連接埠，主服務不得 Funnel；bot 工具只做記帳。
 - 收支與固定收支：`docs/cashflow-ledger-design.md`、`docs/recurring-expenses-design.md`。iOS 建置：`docs/ios-build.md`。
 - 設計決策與踩過的坑的完整紀錄在 git 歷史的 `CLAUDE.md`（`git show d8b2136:CLAUDE.md`）。

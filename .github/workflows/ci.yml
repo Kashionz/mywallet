@@ -120,7 +120,8 @@ jobs:
         run: |
           python -m unittest -v \
             test_auth test_agent_auth test_snapshot test_import \
-            test_trades test_writes test_liabilities test_jobs test_body_limit
+            test_trades test_writes test_liabilities test_jobs test_body_limit \
+            test_bot_store test_bot_tools_ledger test_bot_tools_portfolio test_bot_app
 
   build-context:
     name: Docker build context
