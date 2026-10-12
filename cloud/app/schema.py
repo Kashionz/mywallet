@@ -46,8 +46,9 @@
 | 12 | 永豐當日成交保存與讀取（`broker_deal`；與記帳交易分開） |
 | 13 | 單筆收支的方向（`expense.kind`：expense／income）。少了它，賣掉東西的收入會被存成消費 |
 | 14 | 遷移匯入的 version 樂觀鎖、iOS 登入碼與 PKCE；遠端行情、銀行快照、信用卡明細、集保對帳、幣安與成交同步 |
+| 15 | 對外 bot API（`api_token`／`bot_action`／`bot_record` 表、獨立的 `bot_app`）。桌面版用不到，`REQUIRED_CLOUD_SCHEMA` 不跟 |
 """
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15

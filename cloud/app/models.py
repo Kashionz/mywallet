@@ -587,3 +587,65 @@ class Repayment(Base):
     note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
 
     __table_args__ = (sa.Index("ix_repayment_user_date", "user_id", "date"),)
+
+
+class ApiToken(Base):
+    """對外 bot（Grok 等）用的 bearer。一個 bot 一把，可單獨撤銷。
+
+    明文只在簽發當下印一次；表裡只存 sha256。與 agent token、session token
+    是三套互不相通的憑證：這一把只能打 bot app（`bot_app.py`）。
+    """
+
+    __tablename__ = "api_token"
+
+    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = mapped_column(sa.Text, unique=True, nullable=False)
+    label: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    scopes: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+
+class BotAction(Base):
+    """bot 每一次寫入的稽核列，兼作冪等紀錄。
+
+    同一把 token 帶同一個 `idempotency_key` 重送時回傳 `result`，不再執行。
+    """
+
+    __tablename__ = "bot_action"
+
+    id: Mapped[int] = mapped_column(BigInt, primary_key=True, autoincrement=True)
+    token_id: Mapped[str] = mapped_column(
+        sa.Text, sa.ForeignKey("api_token.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tool: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(sa.Text)
+    result: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+
+    __table_args__ = (
+        sa.UniqueConstraint("token_id", "idempotency_key", name="uq_bot_action_idempotency"),
+    )
+
+
+class BotRecord(Base):
+    """哪一筆紀錄是哪一把 token 建立的。bot 只能刪改自己建立的紀錄。"""
+
+    __tablename__ = "bot_record"
+
+    kind: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    record_id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    token_id: Mapped[str] = mapped_column(
+        sa.Text, sa.ForeignKey("api_token.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
