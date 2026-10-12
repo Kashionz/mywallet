@@ -34,9 +34,13 @@ def main() -> int:
                       POSTGRES_PASSWORD="p" * 48, AGENT_TOKEN_HASH=hashlib.sha256(token.encode()).hexdigest())
         bases = []
         ports = []
+        bot_ports = []
         for project in projects:
             ports.append(free_port())
+            bot_ports.append(free_port())
             config["SELFHOST_PORT"] = str(ports[-1])
+            # 兩個隔離專案會同時在跑，bot 也要各自的 port，更不能撞到正式服務的預設值。
+            config["BOT_PORT"] = str(bot_ports[-1])
             path = folder / f"{project}.env"
             path.write_text("".join(f"{key}='{value}'\n" for key, value in config.items()), encoding="utf-8")
             bases.append(selfhost.compose_args(path, project))
@@ -59,6 +63,9 @@ def main() -> int:
                 assert all(port["host_ip"] == "127.0.0.1" for port in model["services"]["app"]["ports"])
                 assert model["services"]["app"]["environment"]["DEV"] == "false"
                 assert model["services"]["app"]["read_only"]
+                bot = model["services"]["bot"]
+                assert all(port["host_ip"] == "127.0.0.1" for port in bot["ports"]) and bot["read_only"]
+                assert set(bot["environment"]) == {"DATABASE_URL", "ALLOWED_EMAIL", "DEV"}, "bot 不應拿到主服務的機密"
                 print("Compose 入口與唯讀設定通過；開始建置隔離測試服務", flush=True)
                 run([*bases[0], "up", "--build", "--detach", "--wait", "--wait-timeout", "120"])
                 health = request(0, "/api/health", authenticated=False)
@@ -71,6 +78,16 @@ def main() -> int:
                         assert error.code == 401
                     else:
                         raise AssertionError("未認證請求未被拒絕")
+                # bot 服務：健康檢查公開、其餘一律要 bot token；agent token 進不來，主服務的路徑也不存在。
+                with urlopen(f"http://127.0.0.1:{bot_ports[0]}/healthz", timeout=15) as response:
+                    assert json.load(response) == {"ok": True}
+                for path, expected in (("/v1/tools", 401), ("/api/health", 404), ("/", 404)):
+                    try:
+                        urlopen(Request(f"http://127.0.0.1:{bot_ports[0]}{path}", headers={"Authorization": f"Bearer {token}"}), timeout=15)
+                    except HTTPError as error:
+                        assert error.code == expected
+                    else:
+                        raise AssertionError("bot 服務未拒絕請求")
                 original = request(0, "/api/agent/export")
                 result = request(0, "/api/agent/import", {
                     "version": original["version"],

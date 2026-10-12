@@ -8,6 +8,8 @@
                                      127.0.0.1:18756
                                              ↓
                                 FastAPI＋React → PostgreSQL volume
+                                             ↑
+機器人（Grok 等）→ 公網 → Tailscale Funnel → 127.0.0.1:18757（bot API，選用，見第 8 節）
 ```
 
 ## 目前的部署
@@ -38,7 +40,7 @@ tailscale serve status
 ```
 
 若找不到 `tailscale` 指令，可改用 `/Applications/Tailscale.app/Contents/MacOS/Tailscale`。
-依指令提示啟用 tailnet HTTPS，記下實際顯示的 `https://<主機名稱>.<私人網路名稱>.ts.net`，下方均使用此網址。這裡使用的是私人 **Serve**，不要改成公開的 Funnel。HTTPS 憑證由 Tailscale 配置，`--bg` 使 Serve 設定在重啟後延續；macOS GUI 版本可分享連接埠。
+依指令提示啟用 tailnet HTTPS，記下實際顯示的 `https://<主機名稱>.<私人網路名稱>.ts.net`，下方均使用此網址。這裡使用的是私人 **Serve**。**主服務（18756）不得 Funnel**：網頁、`/api/*` 與 `/api/agent/*` 只留在私人網路；唯一可以用 Funnel 公開的是 bot API 的連接埠（18757，見第 8 節），而且要用另一個 HTTPS 連接埠，不能跟這裡的 443 共用。HTTPS 憑證由 Tailscale 配置，`--bg` 使 Serve 設定在重啟後延續；macOS GUI 版本可分享連接埠。
 參考：[Serve 官方說明](https://tailscale.com/docs/reference/tailscale-cli/serve)。
 
 ## 3. 初始化私有設定
@@ -124,7 +126,7 @@ docker compose --project-name mywallet-home-recovery --env-file cloud/selfhost/.
 python3 scripts/selfhost.py --project-name mywallet-home-recovery restore cloud/selfhost/backups/<備份檔名>.dump --confirm-restore
 ```
 
-驗證還原完成後，先停止原 app，再啟動 recovery app，避免 `18756` 連接埠衝突。資料寫入家中的 PostgreSQL；Google 登入仍使用 Google，選用的 AI 分析仍會傳送分析輸入給 AI 服務。
+驗證還原完成後，先停止原 app 與 bot，再啟動 recovery 專案，避免 `18756`／`18757` 連接埠衝突。還原工具在 app 或 bot 仍在執行時會拒絕動作。資料寫入家中的 PostgreSQL；Google 登入仍使用 Google，選用的 AI 分析仍會傳送分析輸入給 AI 服務。
 
 ## 7. Mac 原生遠端桌面版
 
@@ -140,3 +142,92 @@ npm run app:build:remote -- --url https://kashionzmac-mini.tail46e601.ts.net
 建置工具一起設定 Rust 的 `remote-client` feature、服務網址與前端遠端模式，產出 `.app` 與 `.dmg`。安裝資源為空，不包 Python、設定、資料或備份；原生 HTTP 權限只准指定 HTTPS 來源的 `/api/**` 與 `/auth/mobile/exchange`，禁止跨來源重新導向，沒有放寬本機或伺服器 CORS。DMG 由原生 `hdiutil` 製作與驗證，避免 SSH 建置要求 Finder 自動化權限。產物是自行建置的 ad-hoc 簽章，未經 Apple Developer 帳號公證。
 
 開啟 App，按「使用 Google 登入」，系統瀏覽器完成驗證後允許返回 MyWallet。回呼只含短效一次性碼，App 以本次 PKCE verifier 兌換 session bearer；遠端桌面 bearer 只留在記憶體，完全結束 App 後需重新登入，關閉視窗收到系統匣則保留本次登入。Mac 與 Windows 均需保持 Tailscale 連線，Windows MyWallet 需執行才會提供新的券商行情。
+
+## 8. 對外 bot API（選用）
+
+讓 Grok 之類的機器人直接記帳。設計與工具清單見 [`bot-api-design.md`](bot-api-design.md)。這是整套服務裡**唯一放上公網的入口**，所以它是另一個容器、另一個連接埠、另一套憑證：
+
+- Compose 的 `bot` 服務與 app 用同一個映像，但跑的是 `app.bot_app`：只有 `/healthz`、`/mcp` 與 `/v1/*`，沒有網頁、沒有 Google 登入、沒有 `/api/*`。它只拿到資料庫連線與 `ALLOWED_EMAIL`，沒有 OAuth secret、session 金鑰、agent token 雜湊與 AI 金鑰。
+- 只綁 `127.0.0.1:18757`（可用 `.env` 的 `BOT_PORT` 改；不可與 `SELFHOST_PORT` 相同）。
+- 只認 `mwb_` 開頭的 bot token。session、agent token 打不進來；bot token 也打不到主服務。
+- 只做記帳：沒有下單、沒有移除持倉、不派指令給桌面 App。bot 只能刪改它自己建立的紀錄。
+
+> 以下 Funnel 指令與 Grok 的設定畫面是依官方文件整理的，**還沒有在那台 Mac 上實際執行、驗證過**。照做時每一步都先看 `tailscale funnel status` 的輸出再往下，結果與這裡寫的不同就停下來，不要猜。
+
+### 8.1 啟動 bot 服務
+
+更新程式後照第 6 節的流程（先備份）執行 `python3 scripts/selfhost.py up`，`bot` 會跟著 app 一起啟動。既有的 `.env` 不必改，沒有 `BOT_PORT` 就用 18757。
+
+```bash
+curl --fail http://127.0.0.1:18757/healthz      # {"ok":true}
+curl -i http://127.0.0.1:18757/v1/tools         # 401
+curl -i http://127.0.0.1:18757/api/health       # 404：主服務的路徑在這裡不存在
+```
+
+還沒簽發任何 token 之前，這個服務除了 `/healthz` 一律回 401；沒有設定 Funnel 之前，它只在這台 Mac 的 loopback 上。
+
+### 8.2 用 Funnel 公開 bot 連接埠
+
+Funnel 需要 tailnet 已啟用 HTTPS 與 MagicDNS，且存取控制政策授予這台 Mac `funnel` 節點屬性；第一次執行時依指令提示在管理後台核准。Funnel 只能用 443、8443、10000 三個連接埠。**443 已經是主服務的私人 Serve，不能拿來開 Funnel** —— Funnel 是整個連接埠一起公開的，開在 443 等於把網頁與 agent 端點放上公網。bot 用 8443：
+
+```bash
+tailscale funnel --bg --https=8443 http://127.0.0.1:18757
+tailscale funnel status
+```
+
+`status` 應該顯示 8443 是 Funnel（公開）、轉到 `127.0.0.1:18757`，而 443 仍然只限 tailnet、轉到 `127.0.0.1:18756`。只要 443 出現 Funnel 字樣、或 8443 指到 18756，立刻關掉再查原因：
+
+```bash
+tailscale funnel --https=8443 off
+```
+
+參考：[Funnel 官方說明](https://tailscale.com/kb/1223/funnel)、[funnel 指令](https://tailscale.com/docs/reference/tailscale-cli/funnel)。
+
+### 8.3 簽發 token
+
+在 Mac 的專案根目錄執行。token 存在資料庫裡（只存 SHA-256），明文**只印這一次**：
+
+```bash
+docker compose --project-name mywallet-home --env-file cloud/selfhost/.env -f cloud/selfhost/compose.yaml \
+  exec app python -m app.bot_tokens issue --label grok --scopes ledger:read,ledger:write
+```
+
+- 權限只給用得到的。只記收支就給 `ledger:read,ledger:write`；要讓它記交易、還款才加 `portfolio:read,portfolio:write`；`summary:read` 會讓 bot 讀到淨資產。讀出去的資料會進 bot 供應商那邊。
+- 明文直接貼進 bot 的設定畫面，不要存檔、不要貼到對話或筆記。弄丟就撤銷重簽，沒有找回明文的方法。
+- 一個 bot 一把 token，才能單獨撤銷。把上面指令的 `issue …` 換成 `list` 可以看每一把的權限與最後使用時間，換成 `revoke bot-xxxxxxxx` 立刻讓它失效。
+
+### 8.4 在 Grok 設定
+
+在 grok.com 的設定裡新增 Custom connector（自訂 MCP 連接器）：
+
+| 欄位 | 值 |
+|---|---|
+| URL | `https://<主機名稱>.<私人網路名稱>.ts.net:8443/mcp` |
+| 驗證 | Bearer token，貼上 8.3 印出的 `mwb_…` |
+
+儲存後 Grok 會列出這把 token 的權限用得到的工具。先請它記一筆小額支出，再到網頁確認真的出現、而且只出現一筆。
+
+如果連接器不接受帶連接埠的網址，**不要把 bot 改到 443**；先停在這裡，另外安排一個獨立的公開入口再說。
+
+不走 MCP 的機器人可以用 REST：`GET /v1/tools` 列工具、`POST /v1/tools/<工具名稱>`（body 是工具參數，寫入時可帶 `Idempotency-Key` 標頭避免重送重複記帳）、`GET /v1/openapi.json` 取得規格。三個都要同一把 Bearer token。
+
+### 8.5 驗收
+
+用**不在 tailnet 裡**的裝置測（例如手機關掉 Tailscale、改用行動網路）：
+
+```bash
+curl --fail https://<主機名稱>.<私人網路名稱>.ts.net:8443/healthz        # {"ok":true}
+curl -i -X POST https://<主機名稱>.<私人網路名稱>.ts.net:8443/mcp        # 401
+curl -i https://<主機名稱>.<私人網路名稱>.ts.net:8443/api/health         # 404
+curl -i https://<主機名稱>.<私人網路名稱>.ts.net:8443/                   # 404，沒有網頁
+curl -m 10 https://<主機名稱>.<私人網路名稱>.ts.net/api/health           # 必須連不上
+```
+
+- 公網打得到 bot 的 `/healthz` 與 `/mcp`（沒帶 token 是 401，帶了才有回應）。
+- **公網打不到主服務**：最後一行必須是連線失敗或逾時，不能拿到任何 HTTP 回應。拿得到就代表 443 被公開了，立刻 `tailscale funnel --https=443 off` 並檢查 `tailscale serve status`。
+- 把 bot token 拿去打主服務（在 tailnet 內 `curl -H "Authorization: Bearer mwb_…" https://<主機名稱>.<私人網路名稱>.ts.net/api/snapshot`）應為 401；把 agent token 拿去打 bot 的 `/v1/tools` 也應為 401。
+- 重新開機後再看一次 `tailscale funnel status` 與 `tailscale serve status`，兩者都還在、範圍沒有變。
+
+### 8.6 停用
+
+依影響範圍由小到大：撤銷那一把 token（`revoke`）；關掉公開入口（`tailscale funnel --https=8443 off`）；停掉服務（上面的 `docker compose …` 指令把 `exec app …` 換成 `stop bot`）。三者互不影響網頁與桌面同步。bot 寫過的每一筆都留在 `bot_action` 表，可以對帳。
