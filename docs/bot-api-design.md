@@ -72,7 +72,7 @@ grok.com 的自訂連接器沒有貼 bearer token 的欄位，只會走 OAuth �
 這個流程的取捨要講清楚：
 
 - **安全性完全靠 client_secret。** 授權端點不驗身分，任何人都能要到授權碼；但授權碼本身換不到任何東西。client_secret 本來就等同那把 token，所以沒有比「直接帶 bearer」多開一道門。
-- **回呼主機有允許清單**（`BOT_OAUTH_REDIRECT_HOSTS`，預設 `grok.com,x.ai`，含子網域，只收 https）。沒有它，授權端點就是掛在公網上的任意轉址器。接新的 bot 時若被拒，回應與 log 會寫出被拒的主機，把它加進清單。
+- **回呼主機有允許清單**（`BOT_OAUTH_REDIRECT_HOSTS`，預設 `grok.com,x.ai`，含子網域，只收 https）。沒有它，授權端點就是掛在公網上的任意轉址器。接新的 bot 時若被拒，回應與 log 會寫出被拒的主機，把它加進清單。實測 Grok 的回呼是 `https://grok.com/connectors-oauth-exchange-code/`。
 - 授權碼存在行程記憶體裡（單一容器，比照限流），上限 200 張；重啟容器只會讓進行中的那一次授權重來。
 
 ## 工具
@@ -127,7 +127,7 @@ grok.com 的自訂連接器沒有貼 bearer token 的欄位，只會走 OAuth �
 
 ## 部署
 
-`cloud/selfhost/compose.yaml` 多一個 `bot` 服務：同一個映像，指令改成 `uvicorn app.bot_app:app`，只綁 `127.0.0.1:${BOT_PORT:-18757}`，環境變數只有 `DATABASE_URL`、`ALLOWED_EMAIL`、`DEV` 與選配的 `BOT_BASE_URL`、`BOT_OAUTH_REDIRECT_HOSTS`（都不是機密），拿不到 Google OAuth secret、session 金鑰與 agent token 雜湊。公網入口用 Tailscale Funnel 的 **8443** 指到這個 port —— Funnel 是整個連接埠一起公開的，443 已經是主服務的私人 Serve，不能共用。所以 bot 的網址是 `https://<host>:8443/mcp`。步驟與驗收寫在 `docs/selfhost-macos.md` 第 8 節；Funnel 指令與 Grok 的設定畫面還沒有在那台 Mac 上實際驗證過。
+`cloud/selfhost/compose.yaml` 多一個 `bot` 服務：同一個映像，指令改成 `uvicorn app.bot_app:app`，只綁 `127.0.0.1:${BOT_PORT:-18757}`，環境變數只有 `DATABASE_URL`、`ALLOWED_EMAIL`、`DEV` 與選配的 `BOT_BASE_URL`、`BOT_OAUTH_REDIRECT_HOSTS`（都不是機密），拿不到 Google OAuth secret、session 金鑰與 agent token 雜湊。公網入口用 Tailscale Funnel 的 **8443** 指到這個 port —— Funnel 是整個連接埠一起公開的，443 已經是主服務的私人 Serve，不能共用。所以 bot 的網址是 `https://<host>:8443/mcp`。步驟與驗收寫在 `docs/selfhost-macos.md` 第 8 節，已在那台 Mac 上實際走過（Funnel、Grok 連接器以 OAuth 連上並記帳）。
 
 token 在容器裡簽發，明文只印一次：
 
