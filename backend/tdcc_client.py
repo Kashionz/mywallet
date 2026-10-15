@@ -40,7 +40,7 @@ except Exception:  # noqa: BLE001 — 套件沒裝
 BASE_URL = "https://epassbooksys.tdcc.com.tw/MPSBKV2/rest/"
 HOST = "epassbooksys.tdcc.com.tw"
 PATH_PREFIX = "/MPSBKV2/rest/"
-APP_INFO = "tw.com.tdcc.epassbook:3.3.4"
+APP_INFO = "tw.com.tdcc.epassbook:3.3.8"
 API_VER = "20250220"
 DEFAULT_LAST_UPDATE = "19000101000000"
 AES_IV = b"0" * 16
@@ -49,7 +49,7 @@ MAX_RESPONSE_BYTES = 1_000_000
 TIMEOUT = (5, 15)
 
 # 協定修訂號：改了端點／欄位就 +1。session 層用它解除「協定壞掉」的熔斷。
-PROTOCOL_REV = 1
+PROTOCOL_REV = 2
 
 # 白名單 —— 這裡沒有的端點連組 URL 都不行
 ENDPOINTS = frozenset({"CM001", "AU001", "AU013", "AU014", "AU015", "TR001", "tsp/TSP006"})
@@ -57,8 +57,9 @@ OTP_SEND_ENDPOINTS = frozenset({"AU013", "AU014"})
 
 # 需要裝置驗證（走 OTP）
 DEVICE_VERIFICATION_CODES = frozenset({"C9999", "D0005"})
-# 存著的 tokenId 已死，不是帳密錯
-SESSION_EXPIRED_CODES = frozenset({"D0006", "D0007", "A0001", "A0002", "T8000"})
+# 存著的 tokenId 已死，不是帳密錯。D9993／D9998 字面是「操作錯誤，請稍後再試」，
+# 但集保 App 3.3.8 改版後舊 token 一律回這兩個碼，稍後再試也不會好（上游 all-set-tw #201）。
+SESSION_EXPIRED_CODES = frozenset({"D0006", "D0007", "A0001", "A0002", "T8000", "D9993", "D9998"})
 # OTP 過期
 OTP_EXPIRED_CODES = frozenset({"V0017"})
 
