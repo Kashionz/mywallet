@@ -50,7 +50,7 @@ function targetsItem(ctx: Ctx): MoreItem[] {
 }
 
 /**
- * 舊的「總覽 › 目標偏離」有再平衡試算（投入／提領多少錢會怎樣）。試算住在
+ * 舊的「總覽 › 目標偏離」（現在併進「資產配置」）有再平衡試算（投入／提領多少錢會怎樣）。試算住在
  * 投資 › 目標配置，這裡只放一個去那裡的入口。只算不寫，唯讀時也可以用。
  */
 function simItem(ctx: Ctx): MoreItem[] {
@@ -67,7 +67,7 @@ export function overviewActions(ctx: Ctx & Pick<ScreenProps, 'sub'>, now: Date =
       const sync = syncItem(ctx);
       return holdingsMenu(ctx, sync ? [sync] : []);
     }
-    case 'drift':
+    case 'allocation':
       return [...targetsItem(ctx), ...simItem(ctx)];
     default:
       return [];

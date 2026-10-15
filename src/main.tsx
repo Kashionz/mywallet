@@ -3,13 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
-import { applyTheme, applyTrendPalette, loadTheme, loadTrendPalette } from './theme';
+import { applyAppearance, applyTheme, applyTrendPalette, loadAppearance, loadTheme, loadTrendPalette } from './theme';
 import { applyDensity, loadDensity } from './density';
 import { springPop } from './motion';
 import './styles.css';
 
 // 在第一次 render 前就套用，避免看到預設色／預設列高閃一下
 applyTheme(loadTheme());
+applyAppearance(loadAppearance());
 applyTrendPalette(loadTrendPalette());
 applyDensity(loadDensity());
 

@@ -260,14 +260,26 @@ test.describe('桌機 1440×900', () => {
     await expect(page.getByRole('navigation', { name: '投資分頁' }).locator('[aria-current="page"]')).toContainText('持股');
   });
 
-  test('目標偏離：需調整、再平衡建議、合計賣出；⋯ 的再平衡試算去投資 › 目標配置', async ({ page }) => {
-    await openView(page, 'overview/drift', DESKTOP);
+  test('資產配置（含目標偏離）：需調整、再平衡建議、合計賣出；⋯ 的再平衡試算去投資 › 目標配置', async ({ page }) => {
+    await openView(page, 'overview/allocation', DESKTOP);
     await expect(page.getByRole('region', { name: '目標偏離' })).toContainText('需調整');
     await expect(page.getByRole('region', { name: '目標偏離' })).toContainText('超配 +3.6pp · 賣出 NT$68,680');
     await expect(page.getByRole('region', { name: '再平衡建議' })).toContainText('合計賣出');
-    await expectNoPageScroll(page);
+    // 配置分析、目標偏離、再平衡監控往下排：這一頁會捲，但不能橫向溢出
+    await expect(page.getByRole('region', { name: '資產配置分析' })).toBeVisible();
+    await expect(page.getByRole('region', { name: '再平衡監控' })).toBeAttached();
+    // 捲到底：最後一張卡整張看得到，底下還留著內距（不貼死在視窗底邊）
+    await page.locator('.wb-main').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const gap = await page.evaluate(() => {
+      const main = document.querySelector('.wb-main')!.getBoundingClientRect();
+      const card = document.querySelector('.rbm')!.getBoundingClientRect();
+      return main.bottom - card.bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(16);
 
-    await hero(page).getByRole('button', { name: '更多動作' }).click();
+    // 這一頁沒有淨資產 hero；⋯ 在目標偏離卡的標題列
+    await expect(page.locator('.ov-hero')).toHaveCount(0);
+    await page.getByRole('region', { name: '目標偏離' }).getByRole('button', { name: '更多動作' }).click();
     await expect(page.getByRole('menuitem')).toHaveText(['調整目標配置', '再平衡試算 → 目標配置']);
     await page.getByRole('menuitem', { name: '再平衡試算 → 目標配置' }).click();
     await expect(page.getByRole('navigation', { name: '投資分頁' }).locator('[aria-current="page"]')).toContainText(
@@ -275,13 +287,12 @@ test.describe('桌機 1440×900', () => {
     );
   });
 
-  test('目標偏離：再平衡建議的列高跟著表格密度', async ({ page }) => {
+  test('資產配置：再平衡建議的列高跟著表格密度', async ({ page }) => {
     const pads: string[] = [];
     for (const density of ['compact', 'standard', 'comfortable']) {
-      await openView(page, 'overview/drift', DESKTOP, { 'mywallet.density': density });
+      await openView(page, 'overview/allocation', DESKTOP, { 'mywallet.density': density });
       const row = page.getByRole('region', { name: '再平衡建議' }).locator('.rb-row').first();
       pads.push(await row.evaluate((el) => getComputedStyle(el).paddingTop));
-      await expectNoPageScroll(page);
     }
     expect(pads).toEqual(['7px', '10px', '15px']);
   });
@@ -354,10 +365,11 @@ test.describe('手機 390×844', () => {
     await expect(page.locator('.m-hero').getByRole('button', { name: '隱藏市值' })).toHaveCount(1);
   });
 
-  test('結構：圖例四列、帳戶分佈；點帳戶去資金 › 帳戶', async ({ page }) => {
+  test('結構：圖例四列、帳戶分佈、資產配置；點帳戶去資金 › 帳戶', async ({ page }) => {
     await openView(page, 'overview/structure', MOBILE);
     await expect(page.locator('.ov-lrows .lr .v')).toHaveText(['NT$1,395,600', 'NT$500,000', '−NT$38,957', 'NT$1,856,643']);
-    await expectNoPageScroll(page);
+    // 資產配置分析器接在帳戶分佈下面（所以這一頁會捲）
+    await expect(page.getByRole('region', { name: '資產配置分析' })).toBeVisible();
     await page.getByRole('region', { name: '帳戶分佈' }).getByRole('button', { name: /國泰世華/ }).click();
     await expect(page.getByRole('button', { name: /國泰世華/ })).toHaveAttribute('aria-pressed', 'true');
   });

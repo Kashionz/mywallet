@@ -8,12 +8,17 @@ import { intervalLabel, twdMoney } from '../../format';
 import {
   THEMES,
   TREND_PALETTES,
+  APPEARANCES,
+  applyAppearance,
   applyTheme,
   applyTrendPalette,
+  loadAppearance,
   loadTheme,
   loadTrendPalette,
+  saveAppearance,
   saveTheme,
   saveTrendPalette,
+  type Appearance,
   type TrendPalette,
 } from '../../theme';
 import { DENSITIES, applyDensity, loadDensity, saveDensity, type Density } from '../../density';
@@ -160,6 +165,7 @@ export default function SettingsModal({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [theme, setTheme] = useState(loadTheme);
+  const [appearance, setAppearance] = useState<Appearance>(loadAppearance);
   const [trend, setTrend] = useState<TrendPalette>(loadTrendPalette);
   const [density, setDensity] = useState<Density>(loadDensity);
   const [interval, setIntervalSeconds] = useState<number | null>(null);
@@ -238,6 +244,12 @@ export default function SettingsModal({
     setTheme(id);
     applyTheme(id);
     saveTheme(id);
+  };
+
+  const pickAppearance = (id: Appearance) => {
+    setAppearance(id);
+    applyAppearance(id);
+    saveAppearance(id);
   };
 
   const pickTrend = (id: TrendPalette) => {
@@ -442,6 +454,18 @@ export default function SettingsModal({
               />
             ))}
           </div>
+        )}
+      </Section>
+
+      <Section label="外觀模式">
+        {(id) => (
+          <FormSegmented
+            aria-labelledby={id}
+            options={APPEARANCES.map((a) => ({ value: a.id, label: a.label }))}
+            value={appearance}
+            onChange={pickAppearance}
+            className="st-seg"
+          />
         )}
       </Section>
 

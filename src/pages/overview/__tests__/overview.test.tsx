@@ -413,14 +413,16 @@ describe('總覽（桌機）', () => {
     expect(container.querySelector('.ov-trend.full')).not.toBeNull();
   });
 
-  it('目標偏離：目標條 ＋ 再平衡建議', () => {
-    render(<OverviewScreen {...screenProps({ sub: 'drift' })} />);
+  it('資產配置：配置分析、目標條 ＋ 再平衡建議、再平衡監控同一頁', () => {
+    render(<OverviewScreen {...screenProps({ sub: 'allocation' })} />);
     expect(screen.getByRole('region', { name: '目標偏離' })).toHaveTextContent('需調整');
     expect(screen.getByRole('region', { name: '再平衡建議' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '資產配置分析' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '再平衡監控' })).toBeInTheDocument();
   });
 
   it('沒設目標：可以編輯時有「設定目標」鈕', () => {
-    const props = screenProps({ sub: 'drift', snap: { ...snap, rebalance: { ...snap.rebalance, enabled: false } } });
+    const props = screenProps({ sub: 'allocation', snap: { ...snap, rebalance: { ...snap.rebalance, enabled: false } } });
     render(<OverviewScreen {...props} />);
     fireEvent.click(screen.getByRole('button', { name: '設定目標' }));
     expect(props.open).toHaveBeenCalledWith({ kind: 'targets' });
@@ -480,27 +482,27 @@ describe('總覽的 ⋯', () => {
 
   it('持股：新增持股與同步庫存；目標偏離：調整目標、再平衡試算；其他沒有', () => {
     expect(labels('holdings')).toEqual(['新增持股', '同步庫存']);
-    expect(labels('drift')).toEqual(['調整目標配置', '再平衡試算 → 目標配置']);
+    expect(labels('allocation')).toEqual(['調整目標配置', '再平衡試算 → 目標配置']);
     expect(labels('trend')).toEqual([]);
     expect(labels('cashflow')).toEqual([]);
   });
 
   it('再平衡試算：舊的目標偏離頁有試算，現在去投資 › 目標配置（只算不寫）', () => {
     const props = screenProps();
-    overviewActions({ ...props, sub: 'drift' }, NOW).find((i) => i.key === 'sim')!.onSelect();
+    overviewActions({ ...props, sub: 'allocation' }, NOW).find((i) => i.key === 'sim')!.onSelect();
     expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'targets' });
     expect(props.open).not.toHaveBeenCalled();
   });
 
   it('唯讀（雲端不能改）：沒有任何寫入入口（只剩只算不寫的試算連結）', () => {
     expect(labels('all', { canEdit: false })).toEqual([]);
-    expect(labels('drift', { canEdit: false })).toEqual(['再平衡試算 → 目標配置']);
+    expect(labels('allocation', { canEdit: false })).toEqual(['再平衡試算 → 目標配置']);
     expect(labels('holdings', { canEdit: false, canBroker: false })).toEqual([]);
   });
 
   it('沒設目標時寫「設定目標配置」（沒有目標就沒有試算）；手機 hero 的 ⋯ 是同一份', () => {
     const noTargets = { ...snap, rebalance: { ...snap.rebalance, enabled: false } };
-    expect(labels('drift', { snap: noTargets })).toEqual(['設定目標配置']);
+    expect(labels('allocation', { snap: noTargets })).toEqual(['設定目標配置']);
     expect(overviewMenu({ ...screenProps({ sub: 'today', isMobile: true }) }).map((i) => i.label)).toContain(
       '調整目標配置',
     );

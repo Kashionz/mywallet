@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import css from '../styles.css?raw';
-import { THEMES, TREND_PALETTES, applyTheme, applyTrendPalette } from '../theme';
+import { THEMES, TREND_PALETTES, applyAppearance, applyTheme, applyTrendPalette, loadAppearance, saveAppearance } from '../theme';
 
 /**
  * 設計稿（design_handoff_workbench_refactor/README.md「Design Tokens」）的色值是規格，
@@ -131,6 +131,46 @@ describe('漲跌色偏好', () => {
       for (const name of ['--up', '--down', '--warn', '--danger', '--ok']) {
         expect(t.vars, `${t.id} ${name}`).not.toHaveProperty(name);
       }
+    }
+  });
+});
+
+describe('外觀模式（深色）', () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.mode;
+    localStorage.removeItem('mywallet.appearance');
+  });
+
+  it('深色：寫 data-mode、畫布換成該主題的深色畫布；主色不變', () => {
+    applyTheme('teal');
+    applyAppearance('dark');
+    const root = document.documentElement;
+    expect(root.dataset.mode).toBe('dark');
+    expect(root.style.getPropertyValue('--canvas')).toBe(THEMES.find((t) => t.id === 'teal')!.darkCanvas);
+    expect(root.style.getPropertyValue('--accent')).toBe('#0d9488');
+    applyAppearance('light');
+    expect(root.dataset.mode).toBe('light');
+    expect(root.style.getPropertyValue('--canvas')).toBe('#e9f1f0');
+  });
+
+  it('深色模式下換主題也用深色畫布', () => {
+    applyAppearance('dark');
+    applyTheme('rose');
+    expect(document.documentElement.style.getPropertyValue('--canvas')).toBe(THEMES.find((t) => t.id === 'rose')!.darkCanvas);
+  });
+
+  it('偏好預設跟隨系統，存得回來', () => {
+    expect(loadAppearance()).toBe('system');
+    saveAppearance('dark');
+    expect(loadAppearance()).toBe('dark');
+  });
+
+  it('styles.css 有深色 token 區塊，覆寫底色通道', () => {
+    const start = css.indexOf(":root[data-mode='dark'] {");
+    expect(start).toBeGreaterThan(-1);
+    const block = css.slice(start, css.indexOf('\n}', start));
+    for (const name of ['--ink', '--surface-rgb', '--surface-solid', '--ink-rgb', '--shadow-rgb']) {
+      expect(block).toMatch(new RegExp(`\\n\\s*${name}:`));
     }
   });
 });

@@ -11,6 +11,7 @@ import {
 } from '../../selectors/rebalance';
 import type { AssetCategory, Rebalance, RebalanceHolding, RebalanceRow } from '../../types';
 import Badge from './Badge';
+import MoreMenu, { type MoreItem } from './MoreMenu';
 
 /**
  * 目標配置：左卡是各類的目標條（實際比重 ＋ 目標刻度線）與一句建議，右卡是
@@ -250,10 +251,12 @@ interface Props {
    * 顏色講了偏離，設計稿那一頁不放；總覽 › 目標偏離放。預設 true。
    */
   showStatus?: boolean;
+  /** 左卡標題列最右邊的「⋯」（總覽 › 資產配置：那一頁沒有 hero，調整目標／再平衡試算放這裡） */
+  menu?: readonly MoreItem[];
 }
 
 /** 桌機：左 7 右 5 兩張卡 */
-export default function TargetsSplit({ rebalance, title, onEditTargets, showStatus = true }: Props) {
+export default function TargetsSplit({ rebalance, title, onEditTargets, showStatus = true, menu }: Props) {
   const labels = currentLabels(rebalance.rows);
   if (!rebalance.enabled) {
     return (
@@ -277,14 +280,17 @@ export default function TargetsSplit({ rebalance, title, onEditTargets, showStat
       <section className="wb-card tg-card" aria-label={title}>
         <div className="tg-head">
           <h2 className="wb-card-title">{title}</h2>
-          {showStatus &&
-            (rebalance.balanced ? (
-              <Badge pill>已達標</Badge>
-            ) : (
-              <Badge pill tone="warn">
-                需調整
-              </Badge>
-            ))}
+          <span className="tg-head-r">
+            {showStatus &&
+              (rebalance.balanced ? (
+                <Badge pill>已達標</Badge>
+              ) : (
+                <Badge pill tone="warn">
+                  需調整
+                </Badge>
+              ))}
+            {menu && menu.length > 0 && <MoreMenu items={menu} />}
+          </span>
         </div>
         {rebalance.rows.map((row) => (
           <TargetBar key={row.key} row={row} current={labels[row.key]} cashTo={cashDestination(rebalance.rows)} />

@@ -35,7 +35,7 @@ const DESKTOP_ROUTES: Route[] = [
   { group: 'overview', groupLabel: '總覽', sub: 'all', subLabel: '全部', marker: '看明細 →' },
   { group: 'overview', groupLabel: '總覽', sub: 'trend', subLabel: '淨值走勢', marker: '最大回撤' },
   { group: 'overview', groupLabel: '總覽', sub: 'holdings', subLabel: '持股', marker: '到投資分頁 →' },
-  { group: 'overview', groupLabel: '總覽', sub: 'drift', subLabel: '目標偏離', marker: '再平衡建議' },
+  { group: 'overview', groupLabel: '總覽', sub: 'allocation', subLabel: '資產配置', marker: '再平衡建議' },
   { group: 'overview', groupLabel: '總覽', sub: 'cashflow', subLabel: '現金流', marker: '分類佔比' },
   { group: 'overview', groupLabel: '總覽', sub: 'ai', subLabel: 'AI 健檢', marker: '即時分析資產配置' },
   { group: 'invest', groupLabel: '投資', sub: 'holdings', subLabel: '持股', marker: '投資 › 持股 · 市值' },
@@ -228,7 +228,14 @@ test.describe('殼層', () => {
 
   test('桌機子分頁在手機沒有時，回到同群組第一個子頁', async ({ page }) => {
     await page.setViewportSize(MOBILE);
-    await openView(page, 'overview/drift');
+    await openView(page, 'overview/cashflow');
     await expect(page.getByRole('navigation', { name: '子頁' }).locator('[aria-current="page"]')).toHaveText('今天');
+  });
+
+  test('舊的 總覽 › 目標偏離 併進資產配置：桌機帶到資產配置、手機帶到結構', async ({ page }) => {
+    await openView(page, 'overview/drift');
+    await expect(page.getByRole('navigation', { name: '總覽分頁' }).locator('[aria-current="page"]')).toContainText('資產配置');
+    await page.setViewportSize(MOBILE);
+    await expect(page.getByRole('navigation', { name: '子頁' }).locator('[aria-current="page"]')).toHaveText('結構');
   });
 });
