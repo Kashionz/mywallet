@@ -23,19 +23,23 @@ describe('兩層導覽定義', () => {
       '全部',
       '淨值走勢',
       '持股',
-      '目標偏離',
+      '資產配置',
       '現金流',
       'AI 健檢',
     ]);
-    expect(DESKTOP_SUBS.invest.map((s) => s.label)).toEqual(['持股', '交易紀錄', '目標配置', '股息']);
+    expect(DESKTOP_SUBS.invest.map((s) => s.label)).toEqual(['持股', '交易紀錄', '目標配置', '股息', '成長模擬']);
     expect(DESKTOP_SUBS.funds.map((s) => s.label)).toEqual(['帳戶', '負債', '還款紀錄']);
     expect(DESKTOP_SUBS.flow.map((s) => s.label)).toEqual(['流水', '固定收支']);
   });
 
   it('手機子頁照設計稿順序', () => {
     expect(MOBILE_SUBS.overview.map((s) => s.label)).toEqual(['今天', '結構', '走勢', 'AI']);
-    expect(MOBILE_SUBS.invest.map((s) => s.label)).toEqual(['持股', '交易', '目標', '股息']);
+    expect(MOBILE_SUBS.invest.map((s) => s.label)).toEqual(['持股', '交易', '目標', '股息', '模擬']);
     expect(MOBILE_SUBS.flow.map((s) => s.label)).toEqual(['流水', '固定', '分類']);
+  });
+
+  it('資產配置在手機併進「結構」', () => {
+    expect(normalizeView({ group: 'overview', sub: 'allocation' }, true)).toEqual({ group: 'overview', sub: 'structure' });
   });
 
   it('換群組回到該群組第一個子分頁', () => {
@@ -57,7 +61,7 @@ describe('normalizeView：換斷點時對到另一份清單', () => {
   });
 
   it('沒有就回到同群組第一個，不跳到別的群組', () => {
-    expect(normalizeView({ group: 'overview', sub: 'drift' }, true)).toEqual({ group: 'overview', sub: 'today' });
+    expect(normalizeView({ group: 'overview', sub: 'cashflow' }, true)).toEqual({ group: 'overview', sub: 'today' });
     expect(normalizeView({ group: 'flow', sub: 'categories' }, false)).toEqual({ group: 'flow', sub: 'ledger' });
   });
 });
@@ -68,6 +72,8 @@ describe('parseView', () => {
   });
 
   it('格式不對、群組或子分頁不存在都回 null', () => {
+    // 目標偏離併進資產配置：存著舊位置的人帶到新頁
+    expect(parseView('overview/drift')).toEqual({ group: 'overview', sub: 'allocation' });
     expect(parseView(null)).toBeNull();
     expect(parseView('')).toBeNull();
     expect(parseView('stocks')).toBeNull();

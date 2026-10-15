@@ -85,12 +85,12 @@ afterEach(() => {
 });
 
 describe('設定：主畫面（設計稿 Modal 2）', () => {
-  it('段的順序照設計稿，密度插在漲跌色後面；操作列只有「完成」', async () => {
+  it('段的順序照設計稿，外觀模式插在主題後、密度插在漲跌色後面；操作列只有「完成」', async () => {
     renderModal();
     const labels = within(dialog())
       .getAllByRole('heading', { level: 4 })
       .map((h) => h.textContent);
-    expect(labels).toEqual(['主題色系', '漲跌色', '表格密度', '行情與帳務', '費率', '資料']);
+    expect(labels).toEqual(['主題色系', '外觀模式', '漲跌色', '表格密度', '行情與帳務', '費率', '資料']);
     expect(screen.getByRole('heading', { level: 3, name: '設定' })).toBeInTheDocument();
     expect(dialog()).toHaveStyle({ width: '620px' });
     const footer = dialog().querySelector('.modal-actions')!;

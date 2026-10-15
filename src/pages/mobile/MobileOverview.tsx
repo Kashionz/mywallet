@@ -9,6 +9,8 @@ import { accountBars, structureSplit, todayRows, type TodayRow } from '../../sel
 import { TARGET_COLORS } from '../../selectors/rebalance';
 import { setFlowMonth } from '../../state/flowMonth';
 import { dueLiabilities, openRepayment } from '../overview/actions';
+import AllocationWidget from '../overview/AllocationWidget';
+import RebalancingMonitor, { fixedExpense } from '../overview/RebalancingMonitor';
 import StructureBar from '../overview/parts/StructureBar';
 import TrendChart from '../overview/TrendChart';
 import { useTrend } from '../overview/useTrend';
@@ -138,7 +140,7 @@ function Today(props: ScreenProps) {
 
 /* ---------- 結構 ---------- */
 
-function Structure({ snap, goto, onCashId }: ScreenProps) {
+function Structure({ snap, goto, onCashId, ledgers }: ScreenProps) {
   if (!snap) return null;
   const t = snap.totals;
   const bars = accountBars(snap);
@@ -204,6 +206,14 @@ function Structure({ snap, goto, onCashId }: ScreenProps) {
           </button>
         ))}
       </section>
+
+      {/* 資產配置分析器（桌機是 總覽 › 資產配置）：放最後，原本一屏的結構／帳戶分佈不被往下推 */}
+      <div className="m-card">
+        <AllocationWidget snap={snap} mobile />
+      </div>
+      <div className="m-card">
+        <RebalancingMonitor snap={snap} fixedMonthlyExpense={fixedExpense({ snap, ledgers })} mobile />
+      </div>
     </div>
   );
 }

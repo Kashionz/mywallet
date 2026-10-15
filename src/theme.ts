@@ -15,6 +15,8 @@ export interface Theme {
   /** 設定面板色票用的代表色 */
   swatch: string;
   vars: Record<string, string>;
+  /** 深色模式的畫布（帶一點主題色相的近黑）。主色與圖表色深淺共用 */
+  darkCanvas: string;
 }
 
 const chart = (...colors: string[]): Record<string, string> =>
@@ -23,6 +25,7 @@ const chart = (...colors: string[]): Record<string, string> =>
 export const THEMES: Theme[] = [
   {
     id: 'indigo',
+    darkCanvas: '#101219',
     label: '靛藍',
     swatch: '#5e81f4',
     vars: {
@@ -35,6 +38,7 @@ export const THEMES: Theme[] = [
   },
   {
     id: 'violet',
+    darkCanvas: '#121019',
     label: '紫羅蘭',
     swatch: '#8b5cf6',
     vars: {
@@ -47,6 +51,7 @@ export const THEMES: Theme[] = [
   },
   {
     id: 'teal',
+    darkCanvas: '#0d1414',
     label: '青碧',
     swatch: '#0d9488',
     vars: {
@@ -59,6 +64,7 @@ export const THEMES: Theme[] = [
   },
   {
     id: 'amber',
+    darkCanvas: '#15120d',
     label: '琥珀',
     swatch: '#d97706',
     vars: {
@@ -71,6 +77,7 @@ export const THEMES: Theme[] = [
   },
   {
     id: 'rose',
+    darkCanvas: '#161012',
     label: '玫瑰',
     swatch: '#e11d48',
     vars: {
@@ -83,6 +90,7 @@ export const THEMES: Theme[] = [
   },
   {
     id: 'slate',
+    darkCanvas: '#111316',
     label: '石墨',
     swatch: '#475569',
     vars: {
@@ -138,13 +146,18 @@ export const DEFAULT_TREND_PALETTE: TrendPalette = 'red-up';
 export const getTheme = (id: string): Theme =>
   THEMES.find((t) => t.id === id) ?? THEMES[0]!;
 
+/** 目前套用中的主題與漲跌色：切換深淺色時要用同一組值重新套一次 */
+let currentTheme = DEFAULT_THEME;
+
 /** 把主題寫進 :root 的 CSS 變數，畫面會即時反應 */
 export function applyTheme(id: string): void {
   const theme = getTheme(id);
+  currentTheme = theme.id;
   const root = document.documentElement;
   for (const [key, value] of Object.entries(theme.vars)) {
     root.style.setProperty(key, value);
   }
+  if (root.dataset.mode === 'dark') root.style.setProperty('--canvas', theme.darkCanvas);
   root.dataset.theme = theme.id;
 }
 
@@ -196,6 +209,66 @@ export function loadTrendPalette(): TrendPalette {
 export function saveTrendPalette(id: TrendPalette): void {
   try {
     localStorage.setItem(TREND_KEY, id);
+  } catch {
+    /* 忽略 */
+  }
+}
+
+/**
+ * 外觀模式：淺色／深色／跟隨系統（預設）。
+ *
+ * 寫 `:root[data-mode]`，深色的 token 只在 styles.css 一個地方（`:root[data-mode='dark']`）。
+ * 主題的畫布是 inline style 寫的（壓過樣式表），所以換模式要把主題再套一次。
+ */
+export type Appearance = 'system' | 'light' | 'dark';
+
+export const APPEARANCES: readonly { id: Appearance; label: string }[] = [
+  { id: 'system', label: '跟隨系統' },
+  { id: 'light', label: '淺色' },
+  { id: 'dark', label: '深色' },
+];
+
+export const DEFAULT_APPEARANCE: Appearance = 'system';
+const APPEARANCE_KEY = 'mywallet.appearance';
+
+const darkQuery = (): MediaQueryList | null =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)')
+    : null;
+
+export const resolveAppearance = (mode: Appearance): 'light' | 'dark' =>
+  mode === 'system' ? (darkQuery()?.matches ? 'dark' : 'light') : mode;
+
+let currentAppearance: Appearance = DEFAULT_APPEARANCE;
+let systemListening = false;
+
+export function applyAppearance(mode: Appearance): void {
+  currentAppearance = mode;
+  document.documentElement.dataset.mode = resolveAppearance(mode);
+  applyTheme(currentTheme);
+  // 跟隨系統：系統切深淺色時跟著換。只掛一次，每次觸發讀當下的偏好
+  const query = darkQuery();
+  if (query && !systemListening) {
+    systemListening = true;
+    query.addEventListener?.('change', () => {
+      if (currentAppearance === 'system') applyAppearance('system');
+    });
+  }
+}
+
+export function loadAppearance(): Appearance {
+  try {
+    const saved = localStorage.getItem(APPEARANCE_KEY);
+    if (saved === 'system' || saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    /* 忽略 */
+  }
+  return DEFAULT_APPEARANCE;
+}
+
+export function saveAppearance(mode: Appearance): void {
+  try {
+    localStorage.setItem(APPEARANCE_KEY, mode);
   } catch {
     /* 忽略 */
   }

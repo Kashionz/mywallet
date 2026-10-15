@@ -15,9 +15,9 @@ export type SubId =
   // 總覽
   | 'all'
   | 'trend'
-  | 'drift'
   | 'cashflow'
   | 'ai'
+  | 'allocation'
   | 'today'
   | 'structure'
   // 投資（'holdings' 總覽也有）
@@ -25,6 +25,7 @@ export type SubId =
   | 'trades'
   | 'targets'
   | 'dividends'
+  | 'simulate'
   // 資金
   | 'accounts'
   | 'liabilities'
@@ -61,7 +62,8 @@ export const DESKTOP_SUBS: Readonly<Record<Group, readonly SubDef[]>> = {
     { id: 'all', label: '全部' },
     { id: 'trend', label: '淨值走勢' },
     { id: 'holdings', label: '持股' },
-    { id: 'drift', label: '目標偏離' },
+    // 資產配置 = 配置分析 ＋ 目標偏離／再平衡建議 ＋ 再平衡監控（原本的「目標偏離」併進來）
+    { id: 'allocation', label: '資產配置' },
     { id: 'cashflow', label: '現金流' },
     { id: 'ai', label: 'AI 健檢' },
   ],
@@ -70,6 +72,7 @@ export const DESKTOP_SUBS: Readonly<Record<Group, readonly SubDef[]>> = {
     { id: 'trades', label: '交易紀錄' },
     { id: 'targets', label: '目標配置' },
     { id: 'dividends', label: '股息' },
+    { id: 'simulate', label: '成長模擬' },
   ],
   // 還款紀錄自己一頁（桌機）：跟負債表擠在同一張卡，兩邊都只剩半張卡的高度。
   // 手機是整頁往下捲，負債卡下面接還款卡就好，不另開
@@ -96,6 +99,7 @@ export const MOBILE_SUBS: Readonly<Record<Group, readonly SubDef[]>> = {
     { id: 'trades', label: '交易' },
     { id: 'targets', label: '目標' },
     { id: 'dividends', label: '股息' },
+    { id: 'simulate', label: '模擬' },
   ],
   funds: [
     { id: 'accounts', label: '帳戶' },
@@ -131,13 +135,18 @@ export function normalizeView(view: View, mobile: boolean): View {
   return { group: view.group, sub: subs[0]!.id };
 }
 
-const NEAREST: Partial<Record<SubId, SubId>> = { repayments: 'liabilities' };
+// 資產配置在手機併進「結構」分段
+const NEAREST: Partial<Record<SubId, SubId>> = { repayments: 'liabilities', allocation: 'structure' };
 
 export const viewKey = (view: View): string => `${view.group}/${view.sub}`;
 
 /** `"group/sub"` → View；格式不對或 id 不存在時回 null（交給呼叫端決定預設） */
+/** 已經拿掉、併進別頁的子分頁：存著舊位置的人打開時帶到新的那一頁 */
+const MERGED: Readonly<Record<string, string>> = { 'overview/drift': 'overview/allocation' };
+
 export function parseView(raw: string | null | undefined): View | null {
   if (!raw) return null;
+  raw = MERGED[raw] ?? raw;
   const [group, sub] = raw.split('/');
   if (!isGroup(group)) return null;
   const known = [...DESKTOP_SUBS[group], ...MOBILE_SUBS[group]].some((s) => s.id === sub);
@@ -191,6 +200,8 @@ const SUB_LEDGERS: Readonly<Record<string, readonly LedgerId[]>> = {
   'funds/repayments': ['repayments'],
   'flow/ledger': ['expenses', 'incomes', 'recurringExpenses', 'repayments'],
   'flow/recurring': ['incomes', 'recurringExpenses'],
+  // 成長模擬的緊急預備金 = 6 個月固定支出
+  'invest/simulate': ['recurringExpenses'],
 };
 
 /** 本月收支（淨流入、分類）要合併的四本帳 —— 少一本合計就是錯的 */

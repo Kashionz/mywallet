@@ -311,10 +311,10 @@ async function shellControls(page: Page, root = 'body'): Promise<Control[]> {
 
 const tooSmall = (list: Control[]) => list.filter((x) => !x.inlineLink && (x.w < TAP || x.h < TAP));
 
-/** 手機的 13 個子頁（`MOBILE_SUBS`） */
+/** 手機的 14 個子頁（`MOBILE_SUBS`） */
 const MOBILE_VIEWS = [
   'overview/today', 'overview/structure', 'overview/trend', 'overview/ai',
-  'invest/holdings', 'invest/trades', 'invest/targets', 'invest/dividends',
+  'invest/holdings', 'invest/trades', 'invest/targets', 'invest/dividends', 'invest/simulate',
   'funds/accounts', 'funds/liabilities',
   'flow/ledger', 'flow/recurring', 'flow/categories',
 ];
@@ -1139,7 +1139,7 @@ test.describe('手機殼層：不同寬度', () => {
    * 「編輯」。這一組把它們補進同一把尺裡。
    */
   // 每個子頁各一個 test：13 頁塞在同一個 test 裡會貼著 30 秒逾時，並行跑時常常超時
-  test.describe('13 個子頁上看得見的控制項都點得到（≥ 40px）', () => {
+  test.describe('14 個子頁上看得見的控制項都點得到（≥ 40px）', () => {
     for (const view of MOBILE_VIEWS) {
       test(view, async ({ page }) => {
         await start(page, view);
@@ -1288,7 +1288,7 @@ test.describe('手機殼層：不同寬度', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
-  test.describe('13 個子頁裡沒有「會 focus 但沒有身分」的元素', () => {
+  test.describe('14 個子頁裡沒有「會 focus 但沒有身分」的元素', () => {
     for (const view of MOBILE_VIEWS) {
       test(view, async ({ page }) => {
         await start(page, view);

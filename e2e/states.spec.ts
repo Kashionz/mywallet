@@ -261,8 +261,8 @@ test.describe('總覽', () => {
     await page.getByRole('group', { name: '走勢區間' }).getByRole('button', { name: '1Y' }).click();
     await expect(range).toContainText('1 年');
 
-    await page.locator('.wb-sub', { hasText: '目標偏離' }).click();
-    await expect(page.locator('.tg-card')).toBeVisible();
+    await page.locator('.wb-sub', { hasText: '持股' }).click();
+    await expect(page.locator('.ht-row').first()).toBeVisible();
     await expect(range).toContainText('1 年', { timeout: 300 });
     await page.locator('.wb-sub', { hasText: '淨值走勢' }).click();
     await expect(range).toContainText('1 年', { timeout: 300 });
@@ -422,11 +422,13 @@ test.describe('投資', () => {
     expect(pcts.map((p) => Number(p.replace('%', ''))).reduce((a, b) => a + b, 0)).toBeCloseTo(100, 6);
 
     await page.getByRole('button', { name: '總覽' }).click();
-    await page.locator('.wb-sub', { hasText: '目標偏離' }).click();
     await expect(page.locator('.ov-kpi[data-kpi="drift"] dd')).toHaveText('+3.7pp');
+    // 資產配置頁沒有 hero（KPI 在「全部」看），目標條在這頁
+    const barLabel0 = await page.locator('.ov-struct').getAttribute('aria-label');
+    await page.locator('.wb-sub', { hasText: '資產配置' }).click();
     await expect(page.locator('.tg-row .g').first()).toContainText('超配 +3.7pp');
     // 總覽 hero 的結構條與目標條的比重是同一套
-    const barLabel = await page.locator('.ov-struct').getAttribute('aria-label');
+    const barLabel = barLabel0;
     expect(barLabel).toContain(`台股 ${pcts[0]}`);
     expect(barLabel).toContain(`現金 ${pcts[1]}`);
   });

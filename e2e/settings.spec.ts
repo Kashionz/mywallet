@@ -187,7 +187,7 @@ test.describe('桌機', () => {
     await gear(page).click();
     const dlg = settingsDialog(page);
     await expect(dlg).toBeVisible();
-    await expect(dlg.getByRole('heading', { level: 4 })).toHaveText(['主題色系', '漲跌色', '表格密度', '行情與帳務', '費率', '資料']);
+    await expect(dlg.getByRole('heading', { level: 4 })).toHaveText(['主題色系', '外觀模式', '漲跌色', '表格密度', '行情與帳務', '費率', '資料']);
     expect((await dlg.boundingBox())!.width).toBe(620);
     // 費率：snapshot.fees 講成人話，證交稅是法定稅率的字
     const fees = dlg.getByRole('group', { name: '費率' });
@@ -683,7 +683,7 @@ test.describe('桌機', () => {
     const before = await settled(statusCalls);
     await gear(page).click();
     const dlg = settingsDialog(page);
-    await expect(dlg.getByRole('heading', { level: 4 })).toHaveText(['主題色系', '漲跌色', '表格密度', '費率', '資料']);
+    await expect(dlg.getByRole('heading', { level: 4 })).toHaveText(['主題色系', '外觀模式', '漲跌色', '表格密度', '費率', '資料']);
     await expect(dlg.getByRole('button', { name: /雲端同步|永豐金|富邦|更新間隔/ })).toHaveCount(0);
     await dlg.getByRole('button', { name: /^資料匯出/ }).click();
     await expect(settingsDialog(page, '資料匯出')).toBeVisible();

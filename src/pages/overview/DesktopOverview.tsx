@@ -7,6 +7,8 @@ import { holdingViews, sortHoldings } from '../../selectors/holdings';
 import type { Snapshot } from '../../types';
 import type { ScreenProps } from '../types';
 import { overviewActions } from './actions';
+import AllocationWidget from './AllocationWidget';
+import RebalancingMonitor, { fixedExpense } from './RebalancingMonitor';
 import OverviewHero from './OverviewHero';
 import CashflowCards from './parts/CashflowCards';
 import TrendChart from './TrendChart';
@@ -32,15 +34,19 @@ export default function DesktopOverview(props: ScreenProps) {
   const now = new Date();
   const month = flow ? monthFlow(flow, isoMonth(now)) : null;
 
+  // 資產配置是好幾張卡往下排（整頁捲），其他子頁是一屏
   return (
-    <div className="wb-page ov-page">
-      <OverviewHero
-        snap={snap}
-        month={month}
-        series={trend.series}
-        seriesRange={trend.seriesRange}
-        menu={overviewActions(props, now)}
-      />
+    <div className={`wb-page ov-page${sub === 'allocation' ? ' is-stacked' : ''}`}>
+      {/* 資產配置不放淨資產 hero：那一頁看的是配置本身，⋯ 移到目標偏離卡的標題列 */}
+      {sub !== 'allocation' && (
+        <OverviewHero
+          snap={snap}
+          month={month}
+          series={trend.series}
+          seriesRange={trend.seriesRange}
+          menu={overviewActions(props, now)}
+        />
+      )}
       {sub === 'all' && (
         <>
           <TrendChart variant="card" trend={trend} />
@@ -49,12 +55,17 @@ export default function DesktopOverview(props: ScreenProps) {
       )}
       {sub === 'trend' && <TrendChart variant="full" trend={trend} />}
       {sub === 'holdings' && <OverviewHoldings {...props} snap={snap} variant="overviewFull" />}
-      {sub === 'drift' && (
-        <TargetsSplit
-          rebalance={snap.rebalance}
-          title="目標偏離"
-          onEditTargets={props.canEdit ? () => props.open({ kind: 'targets' }) : undefined}
-        />
+      {sub === 'allocation' && (
+        <>
+          <AllocationWidget snap={snap} />
+          <TargetsSplit
+            rebalance={snap.rebalance}
+            title="目標偏離"
+            onEditTargets={props.canEdit ? () => props.open({ kind: 'targets' }) : undefined}
+            menu={overviewActions(props, now)}
+          />
+          <RebalancingMonitor snap={snap} fixedMonthlyExpense={fixedExpense(props)} />
+        </>
       )}
       {sub === 'cashflow' && (
         <CashflowCards

@@ -12,8 +12,9 @@ const TargetsPage = lazy(() => import('./TargetsPage'));
 const MobileTargets = lazy(() => import('../mobile/MobileTargets'));
 const DividendsPage = lazy(() => import('./DividendsPage'));
 const MobileDividends = lazy(() => import('../mobile/MobileDividends'));
+const SimulatePage = lazy(() => import('./SimulatePage'));
 
-/** 投資群組的子分頁：持股／交易紀錄（手機「交易」）／目標配置／股息 */
+/** 投資群組的子分頁：持股／交易紀錄（手機「交易」）／目標配置／股息／成長模擬（手機「模擬」） */
 export default function InvestScreen(props: ScreenProps) {
   const { sub, isMobile, ledgers } = props;
   switch (sub) {
@@ -37,6 +38,8 @@ export default function InvestScreen(props: ScreenProps) {
       ) : (
         <DividendsPage {...props} dividends={ledgers.dividends} rewards={ledgers.rewards} />
       );
+    case 'simulate':
+      return <SimulatePage {...props} />;
     default:
       return null;
   }
