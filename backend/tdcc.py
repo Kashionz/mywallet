@@ -384,7 +384,7 @@ class TdccSession:
                     secret_store.delete(SESSION_KEY)
                     self._set("needs_action", error=exc)
                     raise TdccUserError("集保登入已過期，請到設定 › 集保 e 存摺 重新連線", 409, "TDCC_NEEDS_VERIFICATION") from exc
-                self._fail_query(exc)
+                self._fail(exc)
                 raise TdccUserError(self._human(exc), 502, exc.code) from exc
             try:
                 accounts = tdcc_logic.settlement_accounts(payload, salt, _now_iso())
@@ -415,7 +415,7 @@ class TdccSession:
                     secret_store.delete(SESSION_KEY)
                     self._set("needs_action", error=exc)
                     raise TdccUserError("集保登入已過期，請到設定 › 集保 e 存摺 重新連線", 409, "TDCC_NEEDS_VERIFICATION") from exc
-                self._fail_query(exc)
+                self._fail(exc)
                 raise TdccUserError(self._human(exc), 502, exc.code) from exc
             try:
                 holdings = tdcc_logic.stock_holdings(payload)
@@ -431,17 +431,8 @@ class TdccSession:
     def _fail(self, exc: TdccError) -> None:
         self._set("broken" if exc.is_protocol else "needs_action", error=exc)
 
-    def _fail_query(self, exc: TdccError) -> None:
-        # D9993 只表示這次查詢失敗；不能據此判定 token 失效或要求重登。
-        if exc.code == "D9993":
-            self._set("healthy", error=exc)
-        else:
-            self._fail(exc)
-
     @staticmethod
     def _human(exc: TdccError) -> str:
-        if exc.code == "D9993":
-            return "集保回報 D9993：操作錯誤，請稍後再試。本次查詢沒有更新資料，連線仍保留"
         if exc.code == "NETWORK_TIMEOUT":
             return "集保連線逾時，請確認網路後稍後再試"
         if exc.code == "NETWORK_ERROR":
