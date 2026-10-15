@@ -73,6 +73,17 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
 )
 
 
+# 後來才加寬精度的欄位：(表, 欄, 目標小數位數, 型別)。
+#
+# 跟 `_ADDED_COLUMNS` 同理，`create_all` 不會改既有欄位的型別。只在 Postgres
+# 執行：SQLite 不強制 NUMERIC 的精度（捨入發生在 SQLAlchemy 依模型讀值時），
+# 改 models.py 就生效，而且 SQLite 也不支援 ALTER COLUMN TYPE。
+# 只能加寬（整數位數不減），不能縮，否則既有資料會被截掉。
+_WIDENED_COLUMNS: tuple[tuple[str, str, int, str], ...] = (
+    ("lot", "shares", 8, "NUMERIC(22,8)"),
+)
+
+
 def _ensure_columns(sync_conn) -> None:
     """把 `_ADDED_COLUMNS` 裡缺的欄位補上。重跑是冪等的。"""
     from sqlalchemy import inspect, text
@@ -89,15 +100,35 @@ def _ensure_columns(sync_conn) -> None:
         sync_conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
 
 
+def _widen_columns(sync_conn) -> None:
+    """把 `_WIDENED_COLUMNS` 裡精度不足的欄位加寬。重跑是冪等的。"""
+    if sync_conn.dialect.name != "postgresql":
+        return
+    from sqlalchemy import inspect, text
+
+    insp = inspect(sync_conn)
+    tables = set(insp.get_table_names())
+
+    for table, column, scale, ddl in _WIDENED_COLUMNS:
+        if table not in tables:
+            continue
+        found = next((c for c in insp.get_columns(table) if c["name"] == column), None)
+        if found is None or getattr(found["type"], "scale", None) == scale:
+            continue
+        sync_conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN {column} TYPE {ddl}"))
+
+
 async def create_all() -> None:
     """建表。
 
     單人自用的規模用 `create_all` 就夠了，不引進 Alembic —— 多一套遷移工具
-    要維護，而這個 schema 不會頻繁變動。補欄位見 `_ADDED_COLUMNS`。
+    要維護，而這個 schema 不會頻繁變動。補欄位見 `_ADDED_COLUMNS`，加寬精度見
+    `_WIDENED_COLUMNS`。
     """
     async with engine().begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_ensure_columns)
+        await conn.run_sync(_widen_columns)
 
 
 async def dispose() -> None:

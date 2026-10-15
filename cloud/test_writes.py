@@ -6,11 +6,14 @@
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 from _testenv import AGENT_HEADERS, OWNER, forget_google, reset_db, use_google
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app import db  # noqa: E402
 from app.main import app  # noqa: E402
 
 
@@ -578,6 +581,35 @@ class WritesEndpointTest(unittest.TestCase):
         self.assertEqual(r.json()["version"], 2)
         self.assertEqual(r.json()["stocks"], [])
 
+    def test_apply_keeps_crypto_shares_to_eight_decimals(self) -> None:
+        """幣安回 0.03575421 BTC；雲端欄位只留四位會變成 0.0358，市值跟著失真。"""
+        r = self.client.post(
+            "/api/portfolio/apply",
+            headers=AGENT_HEADERS,
+            json={
+                "version": 1,
+                "stocks": [
+                    {
+                        "id": "stk-btc",
+                        "symbol": "BTC",
+                        "name": "BTC",
+                        "market": "CRYPTO",
+                        "lots": [
+                            {
+                                "id": "lot-btc",
+                                "shares": 0.03575421,
+                                "cost": 82993.62,
+                                "broker": "binance",
+                                "note": "幣安現貨同步",
+                            }
+                        ],
+                    }
+                ],
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["stocks"][0]["lots"][0]["shares"], 0.03575421)
+
     # ── helpers ───────────────────────────────────────────────────────
 
     def _create_stock(self, *, version: int | None = None) -> dict:
@@ -608,6 +640,38 @@ class WritesEndpointTest(unittest.TestCase):
         )
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()
+
+
+
+class WidenColumnsTest(unittest.TestCase):
+    """既有 Postgres 的 `lot.shares` 要加寬成八位小數；create_all 不會 ALTER。"""
+
+    def _run(self, dialect: str, scale: int | None) -> list[str]:
+        executed: list[str] = []
+        conn = SimpleNamespace(
+            dialect=SimpleNamespace(name=dialect),
+            execute=lambda stmt: executed.append(str(stmt)),
+        )
+        insp = mock.Mock()
+        insp.get_table_names.return_value = ["lot"]
+        insp.get_columns.return_value = [
+            {"name": "shares", "type": SimpleNamespace(scale=scale)},
+        ]
+        with mock.patch("sqlalchemy.inspect", return_value=insp):
+            db._widen_columns(conn)
+        return executed
+
+    def test_postgres_widens_four_decimal_shares(self) -> None:
+        self.assertEqual(
+            self._run("postgresql", 4),
+            ["ALTER TABLE lot ALTER COLUMN shares TYPE NUMERIC(22,8)"],
+        )
+
+    def test_already_widened_is_noop(self) -> None:
+        self.assertEqual(self._run("postgresql", 8), [])
+
+    def test_sqlite_is_skipped(self) -> None:
+        self.assertEqual(self._run("sqlite", 4), [])
 
 
 if __name__ == "__main__":

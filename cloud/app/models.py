@@ -132,7 +132,9 @@ class Lot(Base):
     stock_id: Mapped[str] = mapped_column(
         sa.Text, sa.ForeignKey("stock.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    shares: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
+    # 加密貨幣數量到小數八位（幣安 0.03575421 BTC）；四位會被捨入成 0.0358。
+    # 既有表靠 db.py 的 `_WIDENED_COLUMNS` 加寬。
+    shares: Mapped[float] = mapped_column(sa.Numeric(22, 8), nullable=False)
     cost: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
     broker: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
     note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
