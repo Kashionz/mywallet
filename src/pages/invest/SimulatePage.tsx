@@ -5,9 +5,8 @@ import { Masked } from '../../components/TotalsPrivacy';
 import { twdMoney, twdSigned } from '../../format';
 import { useTotalsHidden } from '../../privacy';
 import { isoMonth } from '../../selectors/dates';
-import { holdingKey } from '../../selectors/allocation';
 import { monthlyFixed } from '../../selectors/recurring';
-import { RESERVE_MONTHS, runWealthSimulation, simDefaults, type SimParams } from '../../selectors/wealthSim';
+import { RESERVE_MONTHS, runWealthSimulation, simDefaults, simLineNames, type SimParams } from '../../selectors/wealthSim';
 import type { Snapshot } from '../../types';
 import type { ScreenProps } from '../types';
 import SimChart, { type SimLine, type SimLineKey } from './parts/SimChart';
@@ -106,7 +105,7 @@ export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded 
   }, [defaults, JSON.stringify(knobs)]);
 
   const result = useMemo(() => runWealthSimulation(params), [params]);
-  const names = useMemo(() => lineNames(snap), [snap]);
+  const names = useMemo(() => simLineNames(snap), [snap]);
 
   const lines: SimLine[] = [
     { key: 'reallocatedTotal', label: '重整配置總市值', color: 'var(--accent)', bold: true },
@@ -236,7 +235,7 @@ export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded 
             display={twdMoney(knobs.monthlyContribution)}
           />
           <Slider
-            label={`${names.us === "ETF" ? "VT" : names.us}／台股分配`}
+            label={`${names.us}／台股分配`}
             value={knobs.vtSharePercent}
             min={0}
             max={100}
@@ -305,16 +304,6 @@ export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded 
 }
 
 const fmtPct = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}%`;
-
-/** 兩條部位線的名稱：該類別市值最大的一檔（台股優先挑 ETF） */
-function lineNames(snap: Snapshot): { us: string; tw: string } {
-  const top = (key: 'us_equity' | 'tw_equity', etfFirst: boolean) => {
-    const rows = snap.stocks.filter((s) => holdingKey(s) === key).sort((a, b) => b.marketValue - a.marketValue);
-    const pick = (etfFirst && rows.find((r) => r.isEtf)) || rows[0];
-    return pick?.symbol ?? '';
-  };
-  return { us: top('us_equity', false) || 'ETF', tw: top('tw_equity', true) || '' };
-}
 
 function Kpi({ label, tone, children }: { label: string; tone?: 'good'; children: ReactNode }) {
   return (

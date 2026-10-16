@@ -206,3 +206,25 @@ export function simDefaults(
     loans,
   };
 }
+
+/** 全球核心線沒有對應持股時的名字 */
+export const CORE_FALLBACK = 'VT';
+
+/**
+ * 兩條部位線的名稱。
+ *
+ * 全球核心：持有 VT 就叫 VT；否則用美股裡市值最大的 ETF；都沒有就叫 VT。**不挑個股** ——
+ * 這條線代表的是全球分散的核心部位（金額是全部美股加總），拿市值最大的個股（例如
+ * SNDK）來命名會讓人以為模擬的是那一檔。台股：市值最大的 ETF，沒有 ETF 才用個股。
+ */
+export function simLineNames(snap: Pick<Snapshot, 'stocks'>): { us: string; tw: string } {
+  const rows = (key: 'us_equity' | 'tw_equity') =>
+    snap.stocks.filter((s) => holdingKey(s) === key).sort((a, b) => b.marketValue - a.marketValue);
+  const us = rows('us_equity');
+  const tw = rows('tw_equity');
+  const core = us.find((r) => r.symbol.toUpperCase() === CORE_FALLBACK) ?? us.find((r) => r.isEtf);
+  return {
+    us: core?.symbol ?? CORE_FALLBACK,
+    tw: (tw.find((r) => r.isEtf) ?? tw[0])?.symbol ?? '',
+  };
+}

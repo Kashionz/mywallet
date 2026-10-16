@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Liability, Snapshot } from '../../types';
-import { monthlyRate, relayAt, runWealthSimulation, simDefaults, type SimParams } from '../wealthSim';
+import { monthlyRate, relayAt, runWealthSimulation, simDefaults, simLineNames, type SimParams } from '../wealthSim';
 
 const base = (p: Partial<SimParams> = {}): SimParams => ({
   existingTw: 0,
@@ -119,5 +119,26 @@ describe('simDefaults', () => {
       'stocks' | 'cash' | 'liabilities'
     >;
     expect(simDefaults(snap, 5_000).idleCash).toBe(0);
+  });
+});
+
+describe('simLineNames', () => {
+  const row = (symbol: string, category: string, marketValue: number, isEtf: boolean) =>
+    ({ symbol, category, market: category === 'usStock' ? 'US' : 'TSE', marketValue, isEtf }) as Snapshot['stocks'][number];
+
+  it('全球核心不挑個股：SNDK 市值最大，名稱還是 VT', () => {
+    const stocks = [row('SNDK', 'usStock', 500_000, false), row('VT', 'usStock', 300_000, true)];
+    expect(simLineNames({ stocks }).us).toBe('VT');
+  });
+
+  it('沒有 VT：用美股裡市值最大的 ETF；只有個股或沒有美股 → VT', () => {
+    expect(simLineNames({ stocks: [row('SNDK', 'usStock', 500_000, false), row('VOO', 'usStock', 100_000, true)] }).us).toBe('VOO');
+    expect(simLineNames({ stocks: [row('SNDK', 'usStock', 500_000, false)] }).us).toBe('VT');
+    expect(simLineNames({ stocks: [] }).us).toBe('VT');
+  });
+
+  it('台股：ETF 優先，沒有 ETF 才用個股', () => {
+    expect(simLineNames({ stocks: [row('2330', 'stock', 900_000, false), row('009816', 'stock', 100_000, true)] }).tw).toBe('009816');
+    expect(simLineNames({ stocks: [row('2330', 'stock', 900_000, false)] }).tw).toBe('2330');
   });
 });
