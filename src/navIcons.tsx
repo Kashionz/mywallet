@@ -172,23 +172,25 @@ export function GearGlyph({ className = 'ico' }: { className?: string }) {
 }
 
 /**
- * 品牌標記。跟 src-tauri/icons 的 App 圖示同一個圓環造型，但這裡用 SVG 畫，
- * 所以會跟著主題色走、也不會在高解析度下模糊。
+ * 品牌標記。跟 src-tauri/icons/icon-source.svg 的 App 圖示同一個錢包造型，
+ * 但錢包本體改用主題色，所以會跟著主題走、也不會在高解析度下模糊。
  */
 export function BrandMark({ className = 'brand-logo' }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="8.5" fill="var(--accent)" />
-      <circle
-        cx="16"
-        cy="16"
-        r="8.5"
-        fill="none"
-        stroke="#fff"
-        strokeWidth="5"
-        strokeDasharray="25.5 3.2 21.5 3.2"
-        transform="rotate(-90 16 16)"
+    <svg className={className} viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="14" fill="#eef2ff" />
+      <rect x="14" y="11" width="26" height="14" rx="3" fill="#3cc4a2" transform="rotate(-10 27 18)" />
+      <rect x="23" y="12" width="26" height="14" rx="3" fill="#f2b950" transform="rotate(7 36 19)" />
+      <rect x="10" y="21" width="44" height="30" rx="8" fill="var(--accent)" />
+      <rect
+        x="36"
+        y="30"
+        width="18"
+        height="12"
+        rx="6"
+        style={{ fill: 'color-mix(in srgb, var(--accent) 80%, #000)' }}
       />
+      <circle cx="43" cy="36" r="2.8" fill="#fff" />
     </svg>
   );
 }
