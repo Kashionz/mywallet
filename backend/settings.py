@@ -311,6 +311,13 @@ def save_sinopac(api_key: str, secret_key: str) -> None:
     save_section("sinopac", {"api_key": api_key, "secret_key": secret_key})
 
 
+def save_auto_login(provider: str, enabled: bool) -> None:
+    """券商的「開啟 App 時自動登入」開關。只寫該券商區塊的 auto_login。"""
+    if provider not in (PROVIDER_FUBON, PROVIDER_SINOPAC):
+        raise ValueError(f"未知的券商：{provider}")
+    save_section(provider, {"auto_login": bool(enabled)})
+
+
 def save_binance(api_key: str, secret_key: str) -> None:
     save_section("binance", {"api_key": api_key, "secret_key": secret_key})
 

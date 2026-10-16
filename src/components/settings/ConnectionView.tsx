@@ -1,6 +1,7 @@
 import type { ProviderMode, ProviderName, StatusResponse } from '../../types';
 import { Field, FormSegmented, TabPanel, Tabs, TextInput } from '../form';
-import { ConnDot, KvRow, List } from './parts';
+import Switch from '../wb/Switch';
+import { ConnDot, ControlRow, KvRow, List } from './parts';
 import { MODES, PROVIDERS } from './settingsText';
 
 /** 富邦／永豐的登入欄位（狀態住在 SettingsModal：切去別頁再回來不會掉） */
@@ -24,6 +25,9 @@ interface Props {
   onMode: (mode: ProviderMode) => void;
   creds: Credentials;
   onCreds: (patch: Partial<Credentials>) => void;
+  /** 按下去就換（不等 status 重讀）；status 還沒回來時是 undefined，開關先不畫 */
+  autoLogin: Partial<Record<ProviderName, boolean>>;
+  onAutoLogin: (provider: ProviderName, next: boolean) => void;
 }
 
 const ID_BASE = 'st-conn';
@@ -36,7 +40,17 @@ const ID_BASE = 'st-conn';
  *
  * 憑證密碼用本機驗證、不試登入是後端的事（CLAUDE.md 規則 4）；這裡只是把欄位送出去。
  */
-export default function ConnectionView({ status, mode, tab, onTab, onMode, creds, onCreds }: Props) {
+export default function ConnectionView({
+  status,
+  mode,
+  tab,
+  onTab,
+  onMode,
+  creds,
+  onCreds,
+  autoLogin,
+  onAutoLogin,
+}: Props) {
   const active = status?.activeProvider ? status.providers[status.activeProvider] : null;
   const modeHint = [
     MODES.find((m) => m.value === mode)?.hint,
@@ -57,6 +71,26 @@ export default function ConnectionView({ status, mode, tab, onTab, onMode, creds
           </KvRow>
         ) : null}
         <KvRow name="訊息">{p?.message || '—'}</KvRow>
+      </List>
+    );
+  };
+
+  // 只改 config.ini 的 auto_login，不會在按下去時登入。手動登出後的「暫停自動重試」
+  // 仍要手動登入一次才解除（後端 retryBlocked）。
+  const autoLoginRow = (code: ProviderName, name: string) => {
+    const on = autoLogin[code];
+    if (on === undefined) return null;
+    return (
+      <List>
+        <ControlRow name="開啟 App 時自動連線">
+          <Switch
+            checked={on}
+            label={`${name} 開啟 App 時自動連線`}
+            onText="開啟"
+            offText="關閉"
+            onChange={(next) => onAutoLogin(code, next)}
+          />
+        </ControlRow>
       </List>
     );
   };
@@ -96,6 +130,7 @@ export default function ConnectionView({ status, mode, tab, onTab, onMode, creds
 
         <TabPanel idBase={ID_BASE} value="sinopac" active={tab === 'sinopac'} className="st-conn-panel">
           {statusRows('sinopac')}
+          {autoLoginRow('sinopac', '永豐')}
           <div className="st-grid-2">
             <Field label="API Key" hint="留空則沿用已存的金鑰">
               <TextInput
@@ -120,6 +155,7 @@ export default function ConnectionView({ status, mode, tab, onTab, onMode, creds
 
         <TabPanel idBase={ID_BASE} value="fubon" active={tab === 'fubon'} className="st-conn-panel">
           {statusRows('fubon')}
+          {autoLoginRow('fubon', '富邦')}
           <div className="notice info st-notice">富邦僅作行情備援（永豐 snapshots 有每日上限）。庫存同步只走永豐。</div>
           <div className="st-grid-2">
             <Field label="身分證字號 / 登入 ID" hint="留空則沿用已存的帳號">

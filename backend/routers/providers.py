@@ -124,6 +124,23 @@ def login_sinopac(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     return {**runtime.HUB.status(), "ok": ok, "message": msg}
 
 
+@router.post("/api/providers/{name}/auto-login")
+def set_auto_login(name: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """開關「開啟 App 時自動登入」。只改設定，**不在這裡登入**。
+
+    手動登出或登入被拒造成的自動重試暫停（retryBlocked）不受這個開關影響，
+    仍要使用者手動登入一次才解除。
+    """
+    if name not in (settings.PROVIDER_FUBON, settings.PROVIDER_SINOPAC):
+        raise HTTPException(status_code=404, detail="未知的券商")
+    enabled = body.get("enabled")
+    if not isinstance(enabled, bool):
+        raise HTTPException(status_code=400, detail="enabled 必須是 true 或 false")
+    settings.save_auto_login(name, enabled)
+    runtime.reload_config()
+    return {**runtime.HUB.status(), "ok": True, "autoLogin": enabled}
+
+
 @router.post("/api/providers/{name}/logout")
 def logout_provider(name: str) -> dict[str, Any]:
     # 登出涵蓋行情＋帳務兩種連線（富邦只行情、永豐兩者都有）

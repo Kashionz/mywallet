@@ -359,6 +359,13 @@ export const api = {
   logoutProvider: (name: ProviderName) =>
     request<{ ok: boolean }>(`/api/providers/${name}/logout`, { method: 'POST' }),
 
+  /** 開啟 App 時自動登入的開關。只改設定，不會在這時登入 */
+  setProviderAutoLogin: (name: ProviderName, enabled: boolean) =>
+    request<{ ok: boolean; autoLogin: boolean }>(
+      `/api/providers/${name}/auto-login`,
+      json({ enabled }, 'POST'),
+    ),
+
   createStock: (s: Partial<RawStock>, version?: number) =>
     request<Snapshot>('/api/stocks', json(withVersion({ ...s }, version), 'POST')),
   updateStock: (id: string, s: Partial<RawStock>, version?: number) =>

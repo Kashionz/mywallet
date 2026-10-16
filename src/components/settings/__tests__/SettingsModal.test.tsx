@@ -239,6 +239,47 @@ describe('設定：鑽入頁', () => {
     await waitFor(() => expect(logout).toHaveBeenCalledWith('sinopac'));
   });
 
+  it('券商連線：自動連線開關照 status 顯示，切換只打 setProviderAutoLogin、不登入', async () => {
+    const user = userEvent.setup();
+    const set = vi.spyOn(api, 'setProviderAutoLogin').mockResolvedValue({ ok: true, autoLogin: false });
+    const login = vi.spyOn(api, 'loginSinopac');
+    renderModal();
+    await waitFor(() => expect(api.status).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: /^永豐金 Shioaji/ }));
+
+    const sinopac = await screen.findByRole('switch', { name: '永豐 開啟 App 時自動連線' });
+    expect(sinopac).toHaveAttribute('aria-checked', 'true');
+
+    vi.mocked(api.status).mockResolvedValue(
+      status({ sinopac: { hasCredentials: true, apiKeyMasked: 'Fk3P…q9Zw', autoLogin: false } }),
+    );
+    await user.click(sinopac);
+    // 按下去立刻換，不等 status 重讀
+    expect(sinopac).toHaveAttribute('aria-checked', 'false');
+    await waitFor(() => expect(set).toHaveBeenCalledWith('sinopac', false));
+    expect(await screen.findByRole('status')).toHaveTextContent('已關閉永豐自動連線');
+    expect(sinopac).toHaveAttribute('aria-checked', 'false');
+    expect(login).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('tab', { name: /富邦新一代/ }));
+    const fubon = screen.getByRole('switch', { name: '富邦 開啟 App 時自動連線' });
+    expect(fubon).toHaveAttribute('aria-checked', 'false');
+    await user.click(fubon);
+    await waitFor(() => expect(set).toHaveBeenCalledWith('fubon', true));
+  });
+
+  it('自動連線開關寫入失敗：顯示錯誤，開關回到 status 的值', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'setProviderAutoLogin').mockRejectedValue(new Error('寫入設定失敗'));
+    renderModal();
+    await waitFor(() => expect(api.status).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: /^永豐金 Shioaji/ }));
+    const sinopac = await screen.findByRole('switch', { name: '永豐 開啟 App 時自動連線' });
+    await user.click(sinopac);
+    expect(await screen.findByRole('alert')).toHaveTextContent('寫入設定失敗');
+    await waitFor(() => expect(sinopac).toHaveAttribute('aria-checked', 'true'));
+  });
+
   it('更新間隔 → 更新與背景；按 15 分鐘打 setRefreshSeconds(900)，回主畫面顯示新的值', async () => {
     const user = userEvent.setup();
     const set = vi.spyOn(api, 'setRefreshSeconds').mockResolvedValue(snapshot);

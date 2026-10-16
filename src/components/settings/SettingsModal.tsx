@@ -172,6 +172,8 @@ export default function SettingsModal({
   // 行情來源按下去就換，不等 status 重讀回來（送出中不停用那排鈕，見 useLatest）
   const [pendingMode, setPendingMode] = useState<ProviderMode | null>(null);
   const [autostart, setAutostartState] = useState<boolean | null>(null);
+  // 自動連線開關按下去就換，不等 status 重讀回來（跟行情來源一樣排隊、只算最後一次）
+  const [pendingAutoLogin, setPendingAutoLogin] = useState<Partial<Record<ProviderName, boolean>>>({});
   const [creds, setCreds] = useState<Credentials>(EMPTY_CREDS);
   const onCreds = useCallback((patch: Partial<Credentials>) => setCreds((cur) => ({ ...cur, ...patch })), []);
 
@@ -309,6 +311,29 @@ export default function SettingsModal({
     });
   };
 
+  const runAutoLogin = useLatest();
+  const toggleAutoLogin = (name: ProviderName, next: boolean) => {
+    setPendingAutoLogin((cur) => ({ ...cur, [name]: next }));
+    runAutoLogin(async (isLatest) => {
+      const label = name === 'sinopac' ? '永豐' : '富邦';
+      try {
+        await api.setProviderAutoLogin(name, next);
+        if (!isLatest()) return;
+        await reload();
+        setMsg({
+          kind: 'ok',
+          text: next ? `下次開啟 App 時會自動連線${label}` : `已關閉${label}自動連線，之後請在這裡手動登入`,
+        });
+      } catch (e) {
+        if (!isLatest()) return;
+        setMsg({ kind: 'err', text: e instanceof Error ? e.message : '設定失敗' });
+        await reload();
+      } finally {
+        if (isLatest()) setPendingAutoLogin({});
+      }
+    });
+  };
+
   const doLogin = async () => {
     if (busy) return;
     setBusy(true);
@@ -382,6 +407,10 @@ export default function SettingsModal({
   const shownInterval = interval ?? snapshot?.refreshSeconds ?? null;
   const fees = snapshot?.fees;
   const cloud = cloudSummary(status?.cloud);
+  const autoLogin: Partial<Record<ProviderName, boolean>> = {
+    sinopac: pendingAutoLogin.sinopac ?? status?.settings.sinopac.autoLogin,
+    fubon: pendingAutoLogin.fubon ?? status?.settings.fubon.autoLogin,
+  };
 
   const done = (
     <Dialog.Close asChild>
@@ -590,7 +619,17 @@ export default function SettingsModal({
   let body: ReactNode = main;
   if (view === 'connection') {
     body = (
-      <ConnectionView status={status} mode={mode} tab={tab} onTab={setTab} onMode={(m) => void changeMode(m)} creds={creds} onCreds={onCreds} />
+      <ConnectionView
+        status={status}
+        mode={mode}
+        tab={tab}
+        onTab={setTab}
+        onMode={(m) => void changeMode(m)}
+        creds={creds}
+        onCreds={onCreds}
+        autoLogin={autoLogin}
+        onAutoLogin={toggleAutoLogin}
+      />
     );
   } else if (view === 'binance') {
     body = <BinanceView formId={binanceFormId} onState={setBinanceFormState} onChanged={setBinanceConfigured} />;

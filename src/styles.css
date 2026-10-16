@@ -10451,6 +10451,7 @@ input.mf-checkbox:focus-visible {
 .m-app .wb-step,
 .m-app .fl-m-find,
 .m-app .wb-switch,
+.modal--sheet .wb-switch,
 .m-app .fl-m-cats-head .m-link {
   position: relative;
 }
@@ -10466,8 +10467,10 @@ input.mf-checkbox:focus-visible {
   inset: -11px;
 }
 
-/* 固定收支的啟用開關：34×19 的滑軌不能變大（那是它的樣子），撐感應區 */
-.m-app .wb-switch::after {
+/* 固定收支的啟用開關、設定底部彈出裡的自動連線開關：34×19 的滑軌不能變大
+   （那是它的樣子），撐感應區 */
+.m-app .wb-switch::after,
+.modal--sheet .wb-switch::after {
   content: '';
   position: absolute;
   inset: -11px -3px;

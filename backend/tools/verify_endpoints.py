@@ -832,9 +832,10 @@ try:
     # 元大 login 與 /api/debug/fubon/{kind} 移除後為 47；股息待領 +4、消費 CRUD +4、
     # 分類 +2、固定收入規則／每月處理 +10、固定支出規則／每月處理 +8 → 75；
     # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84；庫存對帳 +2 → 86；直連銀行（query / card unlink / forget / status，當初為中信加的）+4 → 90；
-    # 資料匯出 +1 → 91；刷卡明細 +1 → 92；刷卡匯入收支 +1 → 93；幣安唯讀同步 +4 → 97；永豐成交 +2 → 99。
+    # 資料匯出 +1 → 91；刷卡明細 +1 → 92；刷卡匯入收支 +1 → 93；幣安唯讀同步 +4 → 97；永豐成交 +2 → 99；
+    # 券商自動登入開關 +1 → 100。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 99", _n_ops == 99, str(_n_ops))
+    check("端點總數 100", _n_ops == 100, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(
@@ -844,6 +845,25 @@ try:
     check(
         "POST /api/settings/refresh 非數字 → 400",
         post("/api/settings/refresh", {"seconds": "abc"}).status_code == 400,
+    )
+    # 沙盒沒有券商金鑰，就算開關打開也不會真的登入
+    check(
+        "POST /api/providers/sinopac/auto-login 開",
+        post("/api/providers/sinopac/auto-login", {"enabled": True}).json()["autoLogin"] is True
+        and get("/api/status").json()["settings"]["sinopac"]["autoLogin"] is True,
+    )
+    check(
+        "POST /api/providers/sinopac/auto-login 關",
+        post("/api/providers/sinopac/auto-login", {"enabled": False}).json()["autoLogin"] is False
+        and get("/api/status").json()["settings"]["sinopac"]["autoLogin"] is False,
+    )
+    check(
+        "POST 未知券商 auto-login → 404",
+        post("/api/providers/nope/auto-login", {"enabled": True}).status_code == 404,
+    )
+    check(
+        "POST auto-login 非布林 → 400",
+        post("/api/providers/fubon/auto-login", {"enabled": "yes"}).status_code == 400,
     )
     check(
         "POST /api/provider",
