@@ -57,15 +57,15 @@ describe('AllocationWidget', () => {
   it('切換視角後回到預設（最大的類別）', async () => {
     const user = userEvent.setup();
     render(<AllocationWidget snap={snap()} />);
-    await user.click(screen.getByRole('button', { name: '僅看已投資' }));
+    await user.click(screen.getByRole('button', { name: '已投資' }));
     const donut = screen.getByRole('img', { name: /資產配置：/ });
     expect(within(donut).getByText('台股部位', { selector: '.alloc-c-k' })).toBeInTheDocument();
   });
 
-  it('僅看已投資：現金類別消失，權重以持股為 100%', async () => {
+  it('已投資：現金類別消失，權重以持股為 100%', async () => {
     const user = userEvent.setup();
     render(<AllocationWidget snap={snap()} />);
-    await user.click(screen.getByRole('button', { name: '僅看已投資' }));
+    await user.click(screen.getByRole('button', { name: '已投資' }));
     const legend = screen.getByRole('list', { name: '類別' });
     expect(within(legend).queryByRole('button', { name: /現金/ })).toBeNull();
     expect(within(legend).getByRole('button', { name: /台股部位/ })).toHaveTextContent('54.5%');

@@ -1,19 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseMonitor } from '../../state/rebalanceMonitor';
 import type { Snapshot, StockRow } from '../../types';
-import {
-  DEFAULT_MONITOR,
-  capAlerts,
-  categoryDrift,
-  idleDeploy,
-  seedTargets,
-  targetsSum,
-} from '../rebalanceMonitor';
+import { DEFAULT_MONITOR, capAlerts, idleDeploy, riskTargets } from '../rebalanceMonitor';
 
 const stock = (p: Partial<StockRow> & Pick<StockRow, 'id' | 'symbol' | 'market' | 'marketValue' | 'shares'>): StockRow =>
   ({ name: p.symbol, isEtf: false, hasLivePrice: true, netProceeds: p.marketValue, lots: [], ...p }) as StockRow;
 
 // 總資產 1,000,000：VT 300k、009816 200k（ETF）、2345 150k（個股 15%）、BTC 100k（10%）、台幣現金 250k
+// （持股 750k，現金那一列 = 總資產 − 持股 = 250k；JPY 那筆只用來確認閒置資金只算台幣）
 const snap = () =>
   ({
     stocks: [
@@ -29,67 +23,61 @@ const snap = () =>
     totals: { total: 1_000_000 },
   }) as unknown as Pick<Snapshot, 'stocks' | 'cash' | 'totals'>;
 
-describe('seedTargets', () => {
-  it('後端目標拿掉現金換算成風險資產 %', () => {
-    const r = { enabled: true, targets: { stock: 30, usStock: 50, crypto: 10, cash: 10 } } as Snapshot['rebalance'];
-    const t = seedTargets(r);
-    expect(t).toEqual({ us_equity: 55.6, tw_equity: 33.3, crypto: 11.1 });
-    expect(targetsSum(t)).toBe(100);
-  });
-  it('沒開或舊後端（沒有美股／加密）→ 60/33/7', () => {
-    expect(seedTargets(undefined)).toEqual({ us_equity: 60, tw_equity: 33, crypto: 7 });
-    expect(seedTargets({ enabled: true, targets: { stock: 70, cash: 30 } } as Snapshot['rebalance'])).toEqual({
-      us_equity: 60,
-      tw_equity: 33,
-      crypto: 7,
-    });
-    expect(
-      seedTargets({ enabled: true, targets: { stock: 70, usStock: 0, crypto: 0, cash: 30 } } as Snapshot['rebalance']),
-    ).toEqual({ us_equity: 60, tw_equity: 33, crypto: 7 });
-  });
-});
+const T = (us_equity: number, tw_equity: number, crypto: number) => ({ us_equity, tw_equity, crypto });
+const rebalance = (r: Partial<Snapshot['rebalance']>) =>
+  ({ enabled: true, band: 5, targets: { stock: 0, cash: 0 }, rows: [], ...r }) as Snapshot['rebalance'];
 
-describe('categoryDrift', () => {
-  it('佔風險資產的 %、偏離、調整金額', () => {
-    const { riskTotal, rows } = categoryDrift(snap(), DEFAULT_MONITOR);
-    expect(riskTotal).toBe(750_000);
-    const us = rows.find((r) => r.key === 'us_equity')!;
-    expect(us.currentPct).toBeCloseTo(40);
-    expect(us.driftPp).toBeCloseTo(-20);
-    expect(us.adjust).toBeCloseTo(150_000);
-    expect(us.offBand).toBe(true);
-    const crypto = rows.find((r) => r.key === 'crypto')!;
-    expect(crypto.currentPct).toBeCloseTo(13.33, 2);
-    expect(crypto.adjust).toBeCloseTo(52_500 - 100_000);
+describe('riskTargets（類別目標只用後端那一份）', () => {
+  it('後端目標（佔總資產、已換算成加總 100）→ 三類風險資產', () => {
+    expect(riskTargets(rebalance({ targets: { stock: 30, usStock: 50, crypto: 10, cash: 10 } }))).toEqual(T(50, 30, 10));
+  });
+  it('舊後端只有台股／現金：美股、加密貨幣當 0', () => {
+    expect(riskTargets(rebalance({ targets: { stock: 70, cash: 30 } }))).toEqual(T(0, 70, 0));
+  });
+  it('沒設目標（enabled = false）或沒有 rebalance → null', () => {
+    expect(riskTargets(rebalance({ enabled: false, targets: { stock: 0, cash: 0 } }))).toBeNull();
+    expect(riskTargets(undefined)).toBeNull();
   });
 });
 
 describe('idleDeploy', () => {
-  it('台幣現金 − 底線 = 閒置；先補缺口、只買不賣，分 N 個月', () => {
-    const d = idleDeploy(snap(), DEFAULT_MONITOR.targets, 50_000, 4);
+  it('台幣現金 − 底線 = 閒置；只補到目標，補完的留在現金', () => {
+    const d = idleDeploy(snap(), T(45, 25, 5), 50_000, 4);
     expect(d.twdCash).toBe(250_000);
     expect(d.idle).toBe(200_000);
-    expect(d.monthly).toBe(50_000);
-    // R' = 950,000：VT 目標 570k（缺 270k）、台股 313.5k（缺 0）、加密 66.5k（超配）→ 全給 VT
+    // 總資產 1,000,000：VT 目標 450k（缺 150k）、台股 250k（超配）、加密 50k（超配）
+    expect(d.deployed).toBeCloseTo(150_000);
+    expect(d.leftover).toBeCloseTo(50_000);
+    expect(d.monthly).toBeCloseTo(37_500);
     const us = d.rows.find((r) => r.key === 'us_equity')!;
-    expect(us.total).toBeCloseTo(200_000);
-    expect(us.monthly).toBeCloseTo(50_000);
-    expect(d.rows.reduce((s, r) => s + r.total, 0)).toBeCloseTo(200_000);
+    expect(us.total).toBeCloseTo(150_000);
+    expect(us.monthly).toBeCloseTo(37_500);
+    expect(d.afterPct.us_equity).toBeCloseTo(45);
   });
 
-  it('缺口補完還有剩：剩下照目標比例分', () => {
-    const d = idleDeploy(snap(), DEFAULT_MONITOR.targets, 0, 1);
-    // idle 250k，R' = 1,000,000：VT 缺 300k > 250k → 全給 VT
-    expect(d.rows.find((r) => r.key === 'us_equity')!.total).toBeCloseTo(250_000);
-    const big = { ...snap(), cash: [{ currency: 'TWD', twdValue: 2_000_000 }] } as unknown as Pick<Snapshot, 'stocks' | 'cash'>;
-    const e = idleDeploy(big, DEFAULT_MONITOR.targets, 0, 1);
-    // 投完全部達到目標
-    expect(e.afterPct.us_equity).toBeCloseTo(60);
-    expect(e.afterPct.crypto).toBeCloseTo(7);
+  it('缺口比閒置資金大：照缺口比例分，全部投入', () => {
+    // 目標 40／40／10：VT 缺 100k、台股缺 50k；閒置 100k → 2:1
+    const d = idleDeploy(snap(), T(40, 40, 10), 150_000, 1);
+    expect(d.idle).toBe(100_000);
+    expect(d.deployed).toBeCloseTo(100_000);
+    expect(d.leftover).toBeCloseTo(0);
+    expect(d.rows.find((r) => r.key === 'us_equity')!.total).toBeCloseTo(66_666.67, 1);
+    expect(d.rows.find((r) => r.key === 'tw_equity')!.total).toBeCloseTo(33_333.33, 1);
+    expect(d.rows.find((r) => r.key === 'crypto')!.total).toBe(0);
+  });
+
+  it('各類都已到目標：閒置資金全部留在現金', () => {
+    const d = idleDeploy(snap(), T(30, 35, 10), 0, 6);
+    expect(d.idle).toBe(250_000);
+    expect(d.deployed).toBe(0);
+    expect(d.leftover).toBe(250_000);
+    expect(d.monthly).toBe(0);
   });
 
   it('現金低於底線 → 0', () => {
-    expect(idleDeploy(snap(), DEFAULT_MONITOR.targets, 999_999, 6).idle).toBe(0);
+    const d = idleDeploy(snap(), T(60, 33, 7), 999_999, 6);
+    expect(d.idle).toBe(0);
+    expect(d.deployed).toBe(0);
   });
 });
 
@@ -122,8 +110,24 @@ describe('parseMonitor', () => {
   it('完整的設定讀得回來，壞掉的當沒存過', () => {
     expect(parseMonitor(JSON.stringify(DEFAULT_MONITOR))).toEqual(DEFAULT_MONITOR);
     expect(parseMonitor(JSON.stringify({ ...DEFAULT_MONITOR, reserveFloor: 487_257 }))!.reserveFloor).toBe(487_257);
-    expect(parseMonitor('{"targets":{}}')).toBeNull();
+    expect(parseMonitor('{"stockCap":{}}')).toBeNull();
     expect(parseMonitor('not json')).toBeNull();
     expect(parseMonitor(JSON.stringify({ ...DEFAULT_MONITOR, dcaMonths: 0 }))).toBeNull();
+  });
+
+  it('舊版存的類別目標、basis、偏離門檻直接忽略，底線與警戒照讀', () => {
+    const legacy = {
+      ...DEFAULT_MONITOR,
+      basis: 'risk',
+      targets: { us_equity: 60, tw_equity: 33, crypto: 7 },
+      driftBand: 5,
+      reserveFloor: 100_000,
+      stockCap: { trigger: 12, restore: 10 },
+    };
+    expect(parseMonitor(JSON.stringify(legacy))).toEqual({
+      ...DEFAULT_MONITOR,
+      reserveFloor: 100_000,
+      stockCap: { trigger: 12, restore: 10 },
+    });
   });
 });

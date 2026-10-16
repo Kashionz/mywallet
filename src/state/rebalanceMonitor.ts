@@ -1,12 +1,11 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { RISK_KEYS, type CapRule, type MonitorConfig } from '../selectors/rebalanceMonitor';
+import type { CapRule, MonitorConfig } from '../selectors/rebalanceMonitor';
 
 /**
- * 再平衡監控的設定（底線、類別目標、警戒上限、分幾個月）。
+ * 再平衡監控的設定（預備金底線、單一標的警戒、分幾個月投入）。
  *
- * 跟主題、密度一樣是這台電腦的顯示偏好，存 localStorage；不寫進後端的目標配置
- * （那一套含現金 %、會影響「投資 › 目標配置」與後端的再平衡建議，刻度不同）。
- * 沒存過 = null，由畫面用「後端目標換算 / 預設值」補。
+ * 跟主題、密度一樣是這台電腦的顯示偏好，存 localStorage。**類別目標不在這裡** ——
+ * 只有後端那一份（投資 › 目標配置）。沒存過 = null，由畫面用預設值補。
  */
 
 const KEY = 'mywallet.rebalanceMonitor';
@@ -22,28 +21,22 @@ function cap(v: unknown): CapRule | null {
   return trigger != null && restore != null ? { trigger, restore } : null;
 }
 
-/** 讀回來的東西逐欄檢查；壞掉（手改、舊版）就當沒存過，不讓畫面拿到 NaN */
+/**
+ * 讀回來的東西逐欄檢查；壞掉（手改）就當沒存過，不讓畫面拿到 NaN。
+ * 舊版還存了 targets／basis／driftBand（這張卡以前有自己的類別目標）：直接忽略，
+ * 其他欄位照讀，使用者設過的底線與警戒不會因為改版不見。
+ */
 export function parseMonitor(raw: string | null): MonitorConfig | null {
   if (!raw) return null;
   try {
     const o = JSON.parse(raw) as Record<string, unknown>;
-    const t = o.targets as Record<string, unknown> | undefined;
-    const targets = t ? Object.fromEntries(RISK_KEYS.map((k) => [k, num(t[k], 0, 100)])) : null;
     const stockCap = cap(o.stockCap);
     const cryptoCap = cap(o.cryptoCap);
-    const driftBand = num(o.driftBand, 0, 100);
     const dcaMonths = num(o.dcaMonths, 1, 60);
     const reserveFloor = o.reserveFloor === null ? null : num(o.reserveFloor, 0, 1e12);
-    if (!targets || RISK_KEYS.some((k) => targets[k] == null) || !stockCap || !cryptoCap) return null;
-    if (driftBand == null || dcaMonths == null || (o.reserveFloor !== null && reserveFloor == null)) return null;
-    return {
-      reserveFloor,
-      targets: targets as MonitorConfig['targets'],
-      stockCap,
-      cryptoCap,
-      driftBand,
-      dcaMonths,
-    };
+    if (!stockCap || !cryptoCap || dcaMonths == null) return null;
+    if (o.reserveFloor !== null && reserveFloor == null) return null;
+    return { reserveFloor, stockCap, cryptoCap, dcaMonths };
   } catch {
     return null;
   }

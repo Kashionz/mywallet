@@ -22,8 +22,8 @@ interface Props {
 }
 
 const MODES: readonly { value: AllocMode; label: string }[] = [
-  { value: 'all', label: '全部總資產' },
-  { value: 'invested', label: '僅看已投資' },
+  { value: 'all', label: '總資產' },
+  { value: 'invested', label: '已投資' },
 ];
 
 /**
@@ -33,7 +33,7 @@ const MODES: readonly { value: AllocMode; label: string }[] = [
  * 那一類的名稱、台幣總額與比例，下面（桌機在右邊）展開明細；再點一次收起，圓心回到總額。
  *
  * 不套「隱藏總資產」：這一頁就是來看配置金額的（使用者決定）。
- * 「僅看已投資」排除現金，各標的的權重以已投資部位為 100%。
+ * 「已投資」排除現金，各標的的權重以已投資部位為 100%。
  */
 export default function AllocationWidget({ snap, mobile = false }: Props) {
   const [mode, setMode] = useState<AllocMode>('all');
@@ -41,7 +41,7 @@ export default function AllocationWidget({ snap, mobile = false }: Props) {
   const [picked, setPicked] = useState<AllocKey | null | undefined>(undefined);
   const alloc = useMemo(() => allocation(snap, mode), [snap, mode]);
   const largest = alloc.groups.reduce<AllocGroup | null>((best, g) => (!best || g.value > best.value ? g : best), null);
-  // 切到「僅看已投資」時選中的現金類別不存在了 → 改成預設（最大的那一類）
+  // 切到「已投資」時選中的現金類別不存在了 → 改成預設（最大的那一類）
   const group =
     picked === null ? null : (alloc.groups.find((g) => g.key === picked) ?? largest);
 

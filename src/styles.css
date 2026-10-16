@@ -12154,16 +12154,6 @@ input.mf-checkbox:focus-visible {
   font-size: 11.5px;
 }
 
-.rbm-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: 18px 28px;
-}
-
-.rbm.is-mobile .rbm-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .rbm-block {
   display: flex;
   flex-direction: column;
@@ -12184,52 +12174,12 @@ input.mf-checkbox:focus-visible {
   font-weight: 550;
 }
 
-.rbm-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.rbm-table th,
-.rbm-table td {
-  padding: 7px 4px;
-  border-bottom: 1px solid var(--row-line);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.rbm-table thead th {
-  border-bottom-color: var(--sep);
-  color: var(--ink-3);
-  font-size: 10.5px;
-  font-weight: 650;
-}
-
-.rbm-table th:first-child {
-  text-align: left;
-}
-
-.rbm-table tbody th {
-  font-weight: 600;
-}
-
-.rbm-table .sw,
 .rbm-deploy .sw {
   display: inline-block;
   width: 9px;
   height: 9px;
-  margin-right: 7px;
   border-radius: 3px;
   vertical-align: -0.5px;
-}
-
-.rbm-deploy .sw {
-  margin-right: 0;
-}
-
-.rbm-table td.warn {
-  color: var(--warn);
-  font-weight: 700;
 }
 
 .rbm-idle {
@@ -12415,44 +12365,6 @@ input.mf-checkbox:focus-visible {
   .rbm-edit,
   .rbm-actions .btn {
     min-height: 40px;
-  }
-
-  .rbm-table {
-    table-layout: fixed;
-  }
-
-  .rbm-table th,
-  .rbm-table td {
-    padding-inline: 2px;
-    font-size: 11px;
-  }
-
-  /* 類別名稱與「買進／賣出 金額」可以換行：360 寬放不下一整列 */
-  .rbm-table th:first-child,
-  .rbm-table td:last-child {
-    white-space: normal;
-  }
-
-  /* 金額本身不斷行（不會變成「NT$1,112,8／83」），只在「賣出」與金額之間換行 */
-  .rbm-table .amt {
-    white-space: nowrap;
-  }
-
-  .rbm-table thead th:first-child {
-    width: 27%;
-  }
-
-  .rbm-table thead th:nth-child(2),
-  .rbm-table thead th:nth-child(3) {
-    width: 14%;
-  }
-
-  .rbm-table thead th:nth-child(4) {
-    width: 17%;
-  }
-
-  .rbm-table .sw {
-    margin-right: 4px;
   }
 }
 
