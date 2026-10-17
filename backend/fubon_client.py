@@ -1,6 +1,6 @@
-"""富邦新一代 API（Fubon Neo）—— **僅行情備援**。
+"""富邦新一代 API（Fubon Neo）—— 行情備援，以及帳務原始回傳的診斷 dump。
 
-帳務（庫存／餘額）已收斂到永豐；此 client 只負責登入、報價與日 K 收盤（補迷你走勢圖）。
+此 client 負責登入、報價、日 K 收盤（補迷你走勢圖）；`raw_accounting()` 只給診斷端點用。
 SDK 未安裝或登入失敗時，不會讓服務崩潰；狀態會透過 status() 回報給前端。
 """
 
@@ -38,6 +38,56 @@ def resolve_cert_path(raw: str) -> str:
         if len(files) == 1:
             return str(files[0])
     return str(p)
+
+
+class FubonNotLoggedIn(RuntimeError):
+    """帳務查詢需要已登入的 session；診斷端點不替使用者登入。"""
+
+
+# 會識別帳戶的欄位：整段遮掉，其餘字串只遮身分證字號樣式
+_ACCOUNT_KEYS = {"account", "account_id", "branch_no", "id_no", "user_id"}
+
+
+def _jsonable(value: Any, depth: int = 0) -> Any:
+    """把 SDK 回傳的物件盡量轉成可 JSON 序列化的結構。"""
+    if depth > 6:
+        return str(value)
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v, depth + 1) for v in value[:200]]
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v, depth + 1) for k, v in value.items()}
+    attrs = getattr(value, "__dict__", None)
+    if isinstance(attrs, dict) and attrs:
+        return {str(k): _jsonable(v, depth + 1) for k, v in attrs.items() if not str(k).startswith("_")}
+    # pyo3 綁定的物件沒有 __dict__，改用 dir() 掃公開屬性。列舉的成員是同型別的類別屬性，
+    # 跳過才不會無限展開；只剩列舉本身時用 str() 看出是哪一種（例如 OrderType.Stock）
+    out: dict[str, Any] = {}
+    for name in dir(value):
+        if name.startswith("_"):
+            continue
+        try:
+            attr = getattr(value, name)
+        except Exception:
+            continue
+        if callable(attr) or type(attr) is type(value):
+            continue
+        out[name] = _jsonable(attr, depth + 1)
+    return out or str(value)
+
+
+def _redact_raw(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_redact_raw(v) for v in value]
+    if isinstance(value, dict):
+        return {
+            k: (redact.mask_id(str(v)) if k.lower() in _ACCOUNT_KEYS and v not in (None, "") else _redact_raw(v))
+            for k, v in value.items()
+        }
+    if isinstance(value, str):
+        return redact.mask_path(value)
+    return value
 
 
 def _friendly_login_error(error: object) -> str:
@@ -194,6 +244,38 @@ class FubonClient:
         self._accounts = []
         self._logged_in = False
         self._cache.clear()
+
+    # ---------- 帳務原始回傳（診斷用）----------
+
+    # 富邦帳務的欄位名沒有文件，同步的欄位對應要照這份原始回傳寫死，不猜候選鍵
+    RAW_ACCOUNTING_KINDS = ("unrealized_gains_and_loses", "inventories", "bank_remain")
+
+    def raw_accounting(self) -> dict[str, Any]:
+        """把帳務 API 的原始回傳 dump 出來。只用已登入的 session，不會自己登入。
+
+        帳號、分公司代號一律遮掉；SDK 例外原文可能夾帶身分證字號，也先遮過。"""
+        with self._lock:
+            sdk, account = self._sdk, self._account_obj
+        if sdk is None or account is None or not self._logged_in:
+            raise FubonNotLoggedIn("富邦尚未登入，請先在設定登入後再試")
+
+        out: dict[str, Any] = {}
+        for kind in self.RAW_ACCOUNTING_KINDS:
+            fn = getattr(getattr(sdk, "accounting", None), kind, None)
+            if fn is None:
+                out[kind] = {"ok": False, "error": f"SDK 沒有 accounting.{kind}"}
+                continue
+            try:
+                res = fn(account)
+            except Exception as exc:
+                out[kind] = {"ok": False, "error": redact.mask_path(f"{type(exc).__name__}: {exc}")}
+                continue
+            out[kind] = {
+                "ok": bool(getattr(res, "is_success", False)),
+                "message": redact.mask_path(str(getattr(res, "message", "") or "")),
+                "data": _redact_raw(_jsonable(getattr(res, "data", None))),
+            }
+        return out
 
     # ---------- 報價（帳務已收斂到永豐，此 client 只做行情備援）----------
 

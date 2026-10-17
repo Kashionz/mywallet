@@ -16,7 +16,7 @@ import portfolio
 import redact
 import runtime
 import settings
-from fubon_client import resolve_cert_path
+from fubon_client import FubonNotLoggedIn, resolve_cert_path
 
 router = APIRouter()
 
@@ -140,6 +140,15 @@ def holdings() -> dict[str, Any]:
 # --------------------------------------------------------------------------
 # 診斷（僅本機）
 # --------------------------------------------------------------------------
+
+
+@router.get("/api/debug/fubon/positions")
+def debug_fubon_positions() -> dict[str, Any]:
+    """富邦帳務的原始回傳（未實現損益、庫存、交割戶餘額），用來確認欄位格式。不會自己登入。"""
+    try:
+        return runtime.HUB.fubon.raw_accounting()
+    except FubonNotLoggedIn as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
 
 
 @router.get("/api/debug/sinopac/positions")

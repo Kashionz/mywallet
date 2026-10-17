@@ -75,5 +75,81 @@ class LoginMessageTest(unittest.TestCase):
         self.assertEqual(client.status()["message"], message)
 
 
+class RawAccountingTest(unittest.TestCase):
+    """診斷 dump：只用已登入的 session、帳號要遮、SDK 例外不能讓整份失敗。"""
+
+    def _logged_in_client(self, accounting) -> FubonClient:
+        client = FubonClient()
+        client._sdk = types.SimpleNamespace(accounting=accounting)
+        client._account_obj = object()
+        client._logged_in = True
+        return client
+
+    def test_not_logged_in_raises_without_login_attempt(self) -> None:
+        from fubon_client import FubonNotLoggedIn
+
+        client = FubonClient()
+        with patch.object(client, "login") as login:
+            with self.assertRaises(FubonNotLoggedIn):
+                client.raw_accounting()
+        login.assert_not_called()
+
+    def test_dumps_each_kind_and_masks_account_fields(self) -> None:
+        class Row:  # 模擬沒有 __dict__ 的 pyo3 物件：只有公開屬性
+            __slots__ = ("account", "branch_no", "stock_no", "today_qty", "cost_price", "note")
+
+            def __init__(self) -> None:
+                self.account = "9876543"
+                self.branch_no = "6460"
+                self.stock_no = "2330"
+                self.today_qty = 1000
+                self.cost_price = 512.5
+                self.note = "A123456789"
+
+        ok = types.SimpleNamespace(is_success=True, message="", data=[Row()])
+
+        def boom(_account):
+            raise RuntimeError("bad request for A123456789")
+
+        client = self._logged_in_client(
+            types.SimpleNamespace(
+                unrealized_gains_and_loses=lambda _a: ok,
+                inventories=lambda _a: ok,
+                bank_remain=boom,
+            )
+        )
+        out = client.raw_accounting()
+
+        row = out["unrealized_gains_and_loses"]["data"][0]
+        self.assertTrue(out["unrealized_gains_and_loses"]["ok"])
+        self.assertEqual(row["stock_no"], "2330")
+        self.assertEqual(row["today_qty"], 1000)
+        self.assertEqual(row["cost_price"], 512.5)
+        self.assertNotIn("9876543", str(out))
+        self.assertNotIn("6460", str(out))
+        self.assertNotIn("A123456789", str(out))
+        self.assertTrue(out["inventories"]["ok"])
+        self.assertFalse(out["bank_remain"]["ok"])
+        self.assertIn("RuntimeError", out["bank_remain"]["error"])
+
+    def test_enum_values_are_rendered_without_expanding_members(self) -> None:
+        class OrderType:
+            def __str__(self) -> str:
+                return "OrderType.Stock"
+
+        OrderType.Stock = OrderType()
+        OrderType.Margin = OrderType()
+        res = types.SimpleNamespace(is_success=True, message="", data=[{"order_type": OrderType.Stock}])
+        client = self._logged_in_client(
+            types.SimpleNamespace(
+                unrealized_gains_and_loses=lambda _a: res,
+                inventories=lambda _a: res,
+                bank_remain=lambda _a: res,
+            )
+        )
+        out = client.raw_accounting()
+        self.assertEqual(out["inventories"]["data"][0]["order_type"], "OrderType.Stock")
+
+
 if __name__ == "__main__":
     unittest.main()
