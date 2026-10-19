@@ -231,7 +231,7 @@ class AuthTest(unittest.TestCase):
 
 class ConfigTest(unittest.TestCase):
     def test_postgres_url_is_normalized_for_asyncpg(self) -> None:
-        """Fly.io 與 Railway 給的是 postgres://，SQLAlchemy 只認 postgresql+asyncpg://。"""
+        """很多託管服務給的是 postgres://，SQLAlchemy 只認 postgresql+asyncpg://。"""
         from app.config import Settings
 
         for given in ("postgres://u:p@h:5432/d", "postgresql://u:p@h:5432/d"):
@@ -239,22 +239,22 @@ class ConfigTest(unittest.TestCase):
             self.assertTrue(s.normalized_database_url.startswith("postgresql+asyncpg://"), given)
 
     def test_sslmode_is_renamed_not_removed(self) -> None:
-        """`fly postgres attach` 注入的 URL 帶 ?sslmode=disable，而 asyncpg 不認得那個名字。
+        """照 libpq 慣例寫的 URL 常帶 ?sslmode=disable，而 asyncpg 不認得那個名字。
 
         兩個坑都踩過，而且都只在正式環境出現（測試跑 SQLite，不會走到這段）：
 
         - 留著 sslmode → `TypeError: connect() got an unexpected keyword
           argument 'sslmode'`，服務啟動即掛。
-        - 直接刪掉 → asyncpg 預設會先試 TLS，而舊版 Fly Postgres 的內部位址
-          不支援，交握被重置，變成看不出原因的 ConnectionResetError。
+        - 直接刪掉 → asyncpg 預設會先試 TLS，遇到不支援 TLS 的 Postgres
+          （例如只走內網的位址）交握被重置，變成看不出原因的 ConnectionResetError。
 
         所以是**改名，不是刪除**。
         """
         from app.config import Settings
 
-        s = Settings(database_url="postgres://u:p@h.flycast:5432/d?sslmode=disable")
+        s = Settings(database_url="postgres://u:p@db.internal:5432/d?sslmode=disable")
         self.assertEqual(
-            s.normalized_database_url, "postgresql+asyncpg://u:p@h.flycast:5432/d?ssl=disable"
+            s.normalized_database_url, "postgresql+asyncpg://u:p@db.internal:5432/d?ssl=disable"
         )
 
     def test_sslmode_value_is_passed_through_verbatim(self) -> None:
