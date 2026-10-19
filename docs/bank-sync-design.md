@@ -244,7 +244,7 @@ OTP 與信任裝置：新裝置要 Email 或簡訊驗證碼，分三回合（選
 
 - **實機驗證。** 集保、玉山都只在 fake transport 上跑過；真實回應的欄位（尤其 TR001 的位置陣列、玉山的登入）要等使用者第一次真的連才知道。第一次跑就是 go/no-go。
 - **Phase 4（遠端同步）的限制**：`cash.plan`／`cash.apply` 經 Windows 指令佇列，來源白名單獨立於券商 API。apply 只有 `source`、已綁定的 `keys`／`cardKeys`、`version`；沒有密碼、OTP、綁定、新增、解除或外部金額。永豐查交割戶、集保沿用有效 token；玉山／國泰只用 Windows 已查詢且尚未過期的記憶體快照，不會重新登入。寫入重用本機原有套用路徑與樂觀鎖：現金檢查只有選定列 amount 改變、stocks 原樣，信用卡逐筆寫入；後者可能部分成功，逾時不得宣稱完全未修改，須重新讀取確認。遠端也能讀取 Windows 已保存刷卡明細並勾選匯入收支。首次登入與來源綁定仍在 Windows；操作入口見 `docs/remote-sync-tools.md`。
-- **富邦銀行戶頭與交割戶。** 交割戶集保 TSP006 會涵蓋；一般戶頭 all-set-tw 沒有富邦 connector，要自己逆向或等上游。
+- **富邦銀行戶頭與交割戶。** 交割戶改走富邦新一代 API 的 `bank_remain`（現金來源 `fubon:settlement:TWD`，交割銀行是台北富邦或 LINE Bank 才查得到）；集保 TSP006 也看得到同一個帳戶，兩邊都綁會重複。一般戶頭 all-set-tw 沒有富邦 connector，要自己逆向或等上游。
 - **玉山的部分繳款**：新版沒有已繳金額，找到欄位再補（見第七節）。
 
 ---
