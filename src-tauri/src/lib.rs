@@ -4,6 +4,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -131,6 +132,61 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+/// 標題列由誰畫：`custom` = 前端自繪三顆鈕（Windows，原生框已關）；
+/// `overlay` = 原生紅綠燈浮在內容上（macOS）；`native` = 系統標題列，前端不畫。
+#[tauri::command]
+fn window_chrome() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "custom"
+    } else if cfg!(target_os = "macos") {
+        "overlay"
+    } else {
+        "native"
+    }
+}
+
+/// 主視窗是否已經露臉過（前端回報或保底計時到了）。
+static MAIN_WINDOW_REVEALED: AtomicBool = AtomicBool::new(false);
+
+/// 前端套好外觀、畫完第一格之後呼叫，才把隱藏開窗的主視窗顯示出來 ——
+/// 不然載入前會先閃一片白底。之後的重新載入不會再把收在系統匣的視窗叫出來。
+#[tauri::command]
+fn main_window_ready(app: AppHandle) {
+    if !MAIN_WINDOW_REVEALED.swap(true, Ordering::SeqCst) {
+        show_main_window(&app);
+    }
+}
+
+/// 主視窗在這裡才建（設定檔是 `create: false`）：各平台的框要在開窗前決定，
+/// 而平台設定檔會整個換掉 `windows` 陣列，不適合只改一兩個欄位。
+///
+/// 一律先隱藏，等 `main_window_ready`；前端 3 秒內沒回報（例如載入就當掉）也照樣顯示。
+#[cfg(desktop)]
+fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
+    let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main") else {
+        return Ok(());
+    };
+    let builder = tauri::WebviewWindowBuilder::from_config(app, config)?.visible(false);
+    #[cfg(target_os = "windows")]
+    let builder = builder.decorations(false);
+    // 紅綠燈的垂直中線對齊前端頂端 32px 的拖曳帶（styles.css 的 --titlebar-h）
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(14.0, 16.0));
+    builder.build()?;
+
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(3));
+        if !MAIN_WINDOW_REVEALED.swap(true, Ordering::SeqCst) {
+            show_main_window(&handle);
+        }
+    });
+    Ok(())
+}
+
 /// 桌機殼的最小寬度（`styles.css` 的 `.wb-shell { min-width }`，邏輯像素）。
 /// 視窗比它窄時內容區右邊會被切掉、只能橫捲，所以視窗本身就不要縮到比它窄。
 #[cfg(desktop)]
@@ -148,7 +204,13 @@ fn fit_main_window(app: &AppHandle) {
     let Some(w) = app.get_webview_window("main") else {
         return;
     };
-    let _ = w.restore_state(StateFlags::all());
+    // 不還原可見狀態（要等前端回報才顯示）與原生框（舊版存的是有框，
+    // 還原回來會蓋掉 build_main_window 關掉的框）
+    let _ = w.restore_state(
+        StateFlags::all()
+            .difference(StateFlags::VISIBLE)
+            .difference(StateFlags::DECORATIONS),
+    );
     let Ok(Some(monitor)) = w.current_monitor() else {
         return;
     };
@@ -883,6 +945,8 @@ pub fn run() {
             backend_base_url,
             backend_token,
             app_mode,
+            window_chrome,
+            main_window_ready,
             autostart_enabled,
             set_autostart,
             restart_broker_backend
@@ -893,6 +957,7 @@ pub fn run() {
             // iOS 是雲端客戶端：不 spawn Python、不掛系統匣
             #[cfg(desktop)]
             {
+                build_main_window(&handle)?;
                 fit_main_window(&handle);
 
                 if !cfg!(feature = "remote-client") {

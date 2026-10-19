@@ -9,6 +9,8 @@
  * 語意仍是 .up = 上漲／獲利、.down = 下跌／虧損，只換實際色值。
  */
 
+import { syncNativeTheme } from './tauri';
+
 export interface Theme {
   id: string;
   label: string;
@@ -246,6 +248,7 @@ export function applyAppearance(mode: Appearance): void {
   currentAppearance = mode;
   document.documentElement.dataset.mode = resolveAppearance(mode);
   applyTheme(currentTheme);
+  void syncNativeTheme(mode);
   // 跟隨系統：系統切深淺色時跟著換。只掛一次，每次觸發讀當下的偏好
   const query = darkQuery();
   if (query && !systemListening) {
