@@ -13,9 +13,9 @@ function quoteTime(raw: string | null): string {
     : d.toLocaleString('zh-TW', { hour12: false });
 }
 
-const MARKET_LABELS: Record<string, string> = { US: '美股', CRYPTO: '加密貨幣' };
+const MARKET_LABELS: Record<string, string> = { US: '美股', UK: '英股', CRYPTO: '加密貨幣' };
 
-/** 市場代碼 → 顯示：台股照原代碼（TSE、OTC…），美股／加密貨幣寫中文 */
+/** 市場代碼 → 顯示：台股照原代碼（TSE、OTC…），美股／英股／加密貨幣寫中文 */
 export const marketLabel = (market: string | null | undefined): string =>
   market ? (MARKET_LABELS[market] ?? market) : '—';
 

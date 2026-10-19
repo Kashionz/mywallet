@@ -130,7 +130,7 @@ describe('previewRows（目標還沒存時的預覽）', () => {
 
     const total = r.rows.reduce((a, x) => a + x.current, 0);
     const [, us, cash] = previewRows(r, { stock: 70, usStock: 10, crypto: 0, cash: 20 }, ['stock', 'usStock', 'cash']);
-    expect(us).toMatchObject({ key: 'usStock', label: '美股', current: 0, action: 'add' });
+    expect(us).toMatchObject({ key: 'usStock', label: '海外股', current: 0, action: 'add' });
     expect(us!.amount).toBeCloseTo(total * 0.1, 2);
     expect(cash!.action).toBe('reduce');
   });

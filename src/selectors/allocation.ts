@@ -74,7 +74,7 @@ export const ALLOC_ORDER: readonly AllocKey[] = ['tw_equity', 'us_equity', 'cryp
 
 export const ALLOC_LABELS: Record<AllocKey, string> = {
   tw_equity: '台股部位',
-  us_equity: '美股／全球部位',
+  us_equity: '海外股／全球部位',
   crypto: '加密貨幣',
   twd_cash: '台幣現金',
   fx_cash: '外幣現金',
@@ -94,7 +94,7 @@ export const isCashKey = (key: AllocKey): boolean => CASH_KEYS.has(key);
 
 /** 持股屬於哪一類。`category` 優先；舊後端沒有 → 看 `market`（US／CRYPTO 以外都是台股） */
 export function holdingKey(row: Pick<StockRow, 'category' | 'market'>): AllocKey {
-  const cat = row.category ?? (row.market === 'US' ? 'usStock' : row.market === 'CRYPTO' ? 'crypto' : 'stock');
+  const cat = row.category ?? (row.market === 'US' || row.market === 'UK' ? 'usStock' : row.market === 'CRYPTO' ? 'crypto' : 'stock');
   return cat === 'usStock' ? 'us_equity' : cat === 'crypto' ? 'crypto' : 'tw_equity';
 }
 

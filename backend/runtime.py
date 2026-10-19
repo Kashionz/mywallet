@@ -711,7 +711,8 @@ def _backfill_price_history(result: dict[str, Any]) -> threading.Thread | None:
 
     - 台股永豐優先（`daily_quotes`：一天一次、全市場，湊滿 7 個交易日就停）；永豐沒登入時
       改用富邦（逐檔日 K，近 3 週）。兩家都沒登入就不補台股。
-    - 美股向 Yahoo 公開日 K 補、加密貨幣向 Binance 公開日 K 補，都不依賴台股券商登入。
+    - 美股、英股向 Yahoo 公開日 K 補（英股帶 `.L`，否則 VALU 會查到美股的另一家公司）、
+      加密貨幣向 Binance 公開日 K 補，都不依賴台股券商登入。
     - 在背景執行緒跑：券商查詢要幾秒，不能拖慢 snapshot。補到的點下一輪 snapshot 就畫得出來。
     - 查詢失敗（回 None），或補完仍不足 7 點（剛上市、連假），都一小時後才再試。
     """
@@ -725,11 +726,13 @@ def _backfill_price_history(result: dict[str, Any]) -> threading.Thread | None:
         for s in result.get("stocks") or []
         if isinstance(s, dict) and s.get("category", "stock") == "stock"
     ]
-    us_symbols = [
-        str(s.get("symbol") or "")
+    # 海外股（美股、英股）：代碼 → 市場，查日 K 時才知道要不要加 `.L`
+    us_markets = {
+        str(s.get("symbol") or ""): str(s.get("market") or portfolio.MARKET_US)
         for s in result.get("stocks") or []
         if isinstance(s, dict) and s.get("category") == "usStock"
-    ]
+    }
+    us_symbols = list(us_markets)
     crypto_symbols = [
         str(s.get("symbol") or "")
         for s in result.get("stocks") or []
@@ -759,7 +762,7 @@ def _backfill_price_history(result: dict[str, Any]) -> threading.Thread | None:
         elif source == "sinopac" and tw_todo:
             closes = HUB.sinopac.daily_closes(tw_todo) or {}
         for symbol in us_todo:
-            rows = global_quotes.us_daily_closes(symbol)
+            rows = global_quotes.us_daily_closes(symbol, market=us_markets.get(symbol, portfolio.MARKET_US))
             if rows is not None:
                 closes[symbol] = rows
         for symbol in crypto_todo:
@@ -790,7 +793,7 @@ def _positive_quote(quote: dict[str, Any] | None) -> bool:
 
 def snapshot() -> dict[str, Any]:
     data = portfolio.load()
-    # 券商行情只有台股；美股與加密貨幣走公開行情（global_quotes），鍵帶市場前綴。
+    # 券商行情只有台股；美股、英股與加密貨幣走公開行情（global_quotes），鍵帶市場前綴。
     # 券商沒給出正價格的台股，改用證交所／櫃買公布的收盤：報告日是今天就是
     # 當日收盤，否則是最後一個交易日。抓不到維持 None，compute() 才退回成本價。
     symbols = sorted(

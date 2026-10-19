@@ -1600,6 +1600,10 @@ class TestGlobalAssets(unittest.TestCase):
         self.assertEqual(portfolio.category_of(""), "stock")
         self.assertEqual(portfolio.category_of("us"), "usStock")
         self.assertEqual(portfolio.category_of("CRYPTO"), "crypto")
+        # 英股併入海外股，以 USD 計價
+        self.assertEqual(portfolio.category_of("uk"), "usStock")
+        self.assertEqual(portfolio.quote_currency("UK"), "USD")
+        self.assertEqual(portfolio.quote_key("valu", "UK"), "UK:VALU")
         self.assertEqual(portfolio.quote_key("2330", "TSE"), "2330")
         self.assertEqual(portfolio.quote_key("aapl", "US"), "US:AAPL")
         self.assertEqual(portfolio.quote_currency("CRYPTO"), "USD")
@@ -1607,6 +1611,19 @@ class TestGlobalAssets(unittest.TestCase):
     def test_normalize_uppercases_foreign_symbols(self) -> None:
         self.assertEqual(portfolio.normalize_stock({"symbol": "aapl", "market": "us"})["symbol"], "AAPL")
         self.assertEqual(portfolio.normalize_stock({"symbol": "00679b"})["symbol"], "00679b")
+        # 英股存交易所代碼，`.L` 只在查價時加
+        self.assertEqual(portfolio.normalize_stock({"symbol": "valu.l", "market": "uk"})["symbol"], "VALU")
+
+    def test_uk_holding_is_usd_overseas_stock(self) -> None:
+        data = {"stocks": [{"id": "uk", "symbol": "VALU", "market": "UK", "lots": [
+            {"id": "l", "shares": 100, "cost": 4.5, "broker": ""}]}], "cash": [], "targets": {}}
+        out = portfolio.compute(data, {"UK:VALU": {"price": 4.93, "change": 0.01}}, {"USD": 32.0})
+        row = self._row(out, "uk")
+        self.assertEqual((row["category"], row["currency"]), ("usStock", "USD"))
+        self.assertEqual(row["marketValue"], round(100 * 4.93 * 32, 2))
+        # 不收台股手續費、證交稅
+        self.assertEqual(row["sellFee"] + row["sellTax"], 0)
+        self.assertEqual(out["totals"]["usStockMarketValue"], round(100 * 4.93 * 32, 2))
 
     def test_usd_holdings_are_converted_to_twd(self) -> None:
         out = self._compute()
@@ -1673,7 +1690,7 @@ class TestGlobalAssets(unittest.TestCase):
         r = self._compute({"stock": 40, "usStock": 30, "crypto": 20, "cash": 10})["rebalance"]
         self.assertTrue(r["enabled"])
         self.assertEqual([x["key"] for x in r["rows"]], ["stock", "usStock", "crypto", "cash"])
-        self.assertEqual([x["label"] for x in r["rows"]], ["台股", "美股", "加密貨幣", "現金"])
+        self.assertEqual([x["label"] for x in r["rows"]], ["台股", "海外股", "加密貨幣", "現金"])
         self.assertEqual(r["targets"], {"stock": 40.0, "usStock": 30.0, "crypto": 20.0, "cash": 10.0})
         # 買賣金額加總為 0（總資產不變，只是搬家）
         self.assertAlmostEqual(sum(x["drift"] for x in r["rows"]), 0.0, places=1)

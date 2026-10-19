@@ -341,8 +341,8 @@ test.describe('桌機 投資 › 目標配置', () => {
     await expect(stock.getByLabel('台股目標（%）')).toHaveValue('70');
     await expect(list.locator('.rb-row').first()).toContainText('2330');
 
-    await page.getByRole('button', { name: '＋ 美股' }).click();
-    await page.getByLabel('美股目標（%）').fill('10');
+    await page.getByRole('button', { name: '＋ 海外股' }).click();
+    await page.getByLabel('海外股目標（%）').fill('10');
     await page.getByRole('button', { name: '儲存目標' }).click();
     await expect(page.locator('.tgb-save')).toHaveCount(0);
     expect(body).toMatchObject({ stock: 70, usStock: 10, crypto: 0, cash: 20 });

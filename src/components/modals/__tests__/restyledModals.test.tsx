@@ -207,12 +207,12 @@ describe('StockModal（批次編輯器）', () => {
     });
   });
 
-  it('市場三選一：美股／加密貨幣送 US／CRYPTO、代碼轉大寫；編輯上櫃股保留原板別', async () => {
+  it('市場四選一：美股／英股／加密貨幣送 US／UK／CRYPTO、代碼轉大寫；編輯上櫃股保留原板別', async () => {
     const u = user();
     const onSave = vi.fn().mockResolvedValue(undefined);
     const { unmount } = render(<StockModal row={null} onClose={vi.fn()} onSave={onSave} />);
     const markets = within(screen.getByRole('radiogroup', { name: '市場' }));
-    expect(markets.getAllByRole('radio').map((r) => r.textContent)).toEqual(['台股', '美股', '加密貨幣']);
+    expect(markets.getAllByRole('radio').map((r) => r.textContent)).toEqual(['台股', '美股', '英股', '加密貨幣']);
     // 累積已領股利收在「更多」裡
     expect(screen.getByLabelText('累積已領股利（元）')).not.toBeVisible();
 
@@ -224,6 +224,16 @@ describe('StockModal（批次編輯器）', () => {
       expect.objectContaining({ symbol: 'BTC', market: 'CRYPTO', lots: [{ shares: 0.25, cost: 0, broker: '' }] }),
     );
     unmount();
+
+    // 英股：倫敦 USD 交易線，送 UK、代碼轉大寫
+    const ukView = render(<StockModal row={null} onClose={vi.fn()} onSave={onSave} />);
+    await u.click(within(screen.getByRole('radiogroup', { name: '市場' })).getByRole('radio', { name: '英股' }));
+    expect(screen.getByText('USD 交易線')).toBeInTheDocument();
+    await u.type(screen.getByLabelText(/股票代碼/), 'valu');
+    await u.type(screen.getByLabelText('第 1 批 股數'), '100');
+    await u.click(screen.getByRole('button', { name: '儲存' }));
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ symbol: 'VALU', market: 'UK' }));
+    ukView.unmount();
 
     const otc = { ...snap.stocks[0]!, market: 'OTC' };
     render(<StockModal row={otc} onClose={vi.fn()} onSave={onSave} />);
@@ -286,8 +296,8 @@ describe('TargetsModal', () => {
     render(<TargetsModal rebalance={rebalance} total={1_000_000} onClose={vi.fn()} onSave={onSave} />);
     await u.clear(screen.getByLabelText('台股（%）'));
     await u.type(screen.getByLabelText('台股（%）'), '50');
-    await u.clear(screen.getByLabelText('美股（%）'));
-    await u.type(screen.getByLabelText('美股（%）'), '20');
+    await u.clear(screen.getByLabelText('海外股（%）'));
+    await u.type(screen.getByLabelText('海外股（%）'), '20');
     await u.clear(screen.getByLabelText('加密貨幣（%）'));
     await u.type(screen.getByLabelText('加密貨幣（%）'), '10');
     await u.clear(screen.getByLabelText('現金（%）'));

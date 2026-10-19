@@ -260,7 +260,7 @@ type Category = 'stock' | 'usStock' | 'crypto';
 type TargetKey = Category | 'cash';
 const CATEGORIES: readonly (readonly [TargetKey, string])[] = [
   ['stock', '台股'],
-  ['usStock', '美股'],
+  ['usStock', '海外股'],
   ['crypto', '加密貨幣'],
   ['cash', '現金'],
 ];
@@ -268,7 +268,7 @@ const HOLDING_DECIMALS: Record<Category, number> = { stock: 0, usStock: 0, crypt
 
 export function categoryOf(market: string | null | undefined): Category {
   const m = String(market ?? '').trim().toUpperCase();
-  return m === 'US' ? 'usStock' : m === 'CRYPTO' ? 'crypto' : 'stock';
+  return m === 'US' || m === 'UK' ? 'usStock' : m === 'CRYPTO' ? 'crypto' : 'stock';
 }
 const quoteCurrency = (market: string) => (categoryOf(market) === 'stock' ? 'TWD' : 'USD');
 export const quoteKey = (symbol: string, market: string) =>

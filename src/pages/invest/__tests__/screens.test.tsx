@@ -298,9 +298,9 @@ describe('桌機 目標配置', () => {
     const next = snap();
     apiMock.setTargets.mockResolvedValueOnce(next);
     render(<TargetsPage {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: '＋ 美股' }));
-    fireEvent.change(screen.getByLabelText('美股目標（%）'), { target: { value: '10' } });
-    expect(within(screen.getByRole('group', { name: '美股' })).getByText(/比目標少 NT\$189,560 · 建議買進/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '＋ 海外股' }));
+    fireEvent.change(screen.getByLabelText('海外股目標（%）'), { target: { value: '10' } });
+    expect(within(screen.getByRole('group', { name: '海外股' })).getByText(/比目標少 NT\$189,560 · 建議買進/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '儲存目標' }));
     expect(apiMock.setTargets).toHaveBeenCalledWith({ stock: 70, usStock: 10, crypto: 0, cash: 20 }, 3);
     await vi.waitFor(() => expect(props.apply).toHaveBeenCalledWith(next));
@@ -320,7 +320,7 @@ describe('桌機 目標配置', () => {
     render(<TargetsPage {...base({ canEdit: false })} />);
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /目標加 1%/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: '＋ 美股' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '＋ 海外股' })).toBeNull();
     expect(within(screen.getByRole('group', { name: '台股' })).getByText('70%')).toBeInTheDocument();
   });
 

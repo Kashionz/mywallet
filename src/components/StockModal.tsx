@@ -17,22 +17,24 @@ interface DraftLot {
 }
 
 /**
- * 畫面上的「市場」只分三種：台股／美股／加密貨幣。台股的板別（上市、上櫃、興櫃…）
- * 後端算市值、抓報價、同步時都不看（`portfolio.category_of`：不是 US／CRYPTO 就是
+ * 畫面上的「市場」分四種：台股／美股／英股／加密貨幣。台股的板別（上市、上櫃、興櫃…）
+ * 後端算市值、抓報價、同步時都不看（`portfolio.category_of`：不是 US／UK／CRYPTO 就是
  * 台股），讓人選只是多一個不知道該選哪個的下拉。新增的台股一律存 `TSE`；編輯時
  * 原本的板別照舊送回去（見 `marketOf`）。
  *
- * 美股與加密貨幣以 USD 計價、數量可以有小數。
+ * 美股、英股與加密貨幣以 USD 計價、數量可以有小數。英股只支援倫敦的 USD 交易線
+ * （VALU，不是英鎊線 VALL）；美股與英股在配置裡同屬「海外股」。
  */
-type Kind = 'TW' | 'US' | 'CRYPTO';
+type Kind = 'TW' | 'US' | 'UK' | 'CRYPTO';
 const KINDS: { value: Kind; label: string }[] = [
   { value: 'TW', label: '台股' },
   { value: 'US', label: '美股' },
+  { value: 'UK', label: '英股' },
   { value: 'CRYPTO', label: '加密貨幣' },
 ];
 const kindOf = (market: string | undefined): Kind => {
   const m = (market ?? '').trim().toUpperCase();
-  return m === 'US' || m === 'CRYPTO' ? m : 'TW';
+  return m === 'US' || m === 'UK' || m === 'CRYPTO' ? m : 'TW';
 };
 
 const newLot = (): DraftLot => ({ key: Math.random().toString(36).slice(2, 9), shares: '', cost: '', broker: '' });
@@ -58,7 +60,7 @@ interface Props {
  * 新增／編輯持股（批次編輯器）。記一筆是「記帳」，這裡是直接改持倉數字 ——
  * 多券商的批次（lot.broker）只能在這裡標。
  *
- * 560px：市場（台股／美股／加密貨幣）→ 代碼｜名稱 → 持有部位（每批 股數／成本價／
+ * 560px：市場（台股／美股／英股／加密貨幣）→ 代碼｜名稱 → 持有部位（每批 股數／成本價／
  * 券商）→ 平均成本（彙總塊）→「更多」（累積已領股利，新增時很少用到）。
  *
  * 股數只有一格（不分張數／零股）：跟記一筆的交易分頁一樣，張數寫在彙總塊裡。
@@ -72,6 +74,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
   const [kind, setKind] = useState<Kind>(kindOf(row?.market));
   const foreign = kind !== 'TW';
   const crypto = kind === 'CRYPTO';
+  const uk = kind === 'UK';
   // 編輯台股時保留原本的板別（OTC、ESB…）；其餘台股一律 TSE
   const marketOf = (k: Kind) => (k !== 'TW' ? k : row && kindOf(row.market) === 'TW' ? row.market : 'TSE');
   const priced = { currency: foreign ? 'USD' : 'TWD', category: crypto ? 'crypto' : foreign ? 'usStock' : 'stock' };
@@ -171,7 +174,11 @@ export default function StockModal({ row, onClose, onSave }: Props) {
         </Field>
 
         <div className="rec-grid-2">
-          <Field label={crypto ? '幣種' : '股票代碼'} error={errorFor('symbol')}>
+          <Field
+            label={crypto ? '幣種' : '股票代碼'}
+            error={errorFor('symbol')}
+            aside={uk ? <span title="倫敦證交所的美元交易線；英鎊線（例如 VALL）抓不到報價">USD 交易線</span> : undefined}
+          >
             <TextInput
               mono
               value={symbol}
@@ -179,7 +186,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
                 setSymbol(e.target.value);
                 clearErr('symbol');
               }}
-              placeholder={crypto ? '例如 BTC' : foreign ? '例如 AAPL' : '例如 2330'}
+              placeholder={crypto ? '例如 BTC' : uk ? '例如 VALU' : foreign ? '例如 AAPL' : '例如 2330'}
               autoFocus={!row}
             />
           </Field>
@@ -187,7 +194,9 @@ export default function StockModal({ row, onClose, onSave }: Props) {
             <TextInput
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={crypto ? '例如 比特幣' : foreign ? '例如 Apple' : '例如 台積電'}
+              placeholder={
+                crypto ? '例如 比特幣' : uk ? '例如 Vanguard FTSE Global All-Cap' : foreign ? '例如 Apple' : '例如 台積電'
+              }
             />
           </Field>
         </div>

@@ -141,7 +141,7 @@ _LOT_ITEM = {
     "properties": {
         "id": {"type": "string", "description": "只在 update_stock_holding 用：要修改的既有批次 id。省略代表新增一批。"},
         "shares": {"type": "number", "exclusiveMinimum": 0, "description": "股數（或加密貨幣的數量）。"},
-        "cost": {"type": "number", "minimum": 0, "description": "每股成交價，不含手續費。台股是台幣，美股與加密貨幣是 USD。"},
+        "cost": {"type": "number", "minimum": 0, "description": "每股成交價，不含手續費。台股是台幣，美股、英股與加密貨幣是 USD。"},
         "broker": {"type": "string", "description": "這批放在哪家券商（選填）。"},
         "note": _NOTE,
     },
@@ -150,8 +150,8 @@ _LOT_ITEM = {
 }
 _MARKET = {
     "type": "string",
-    "enum": ["TSE", "OTC", "US", "CRYPTO"],
-    "description": "TSE = 上市、OTC = 上櫃、US = 美股、CRYPTO = 加密貨幣。預設 TSE。",
+    "enum": ["TSE", "OTC", "US", "UK", "CRYPTO"],
+    "description": "TSE = 上市、OTC = 上櫃、US = 美股、UK = 英股（倫敦的 USD 交易線，例如 VALU）、CRYPTO = 加密貨幣。預設 TSE。",
 }
 
 _LIABILITY_PROPS: dict[str, Any] = {

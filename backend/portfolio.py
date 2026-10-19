@@ -55,15 +55,20 @@ REBALANCE_BAND = 1.0
 #
 # 美股與加密貨幣以 USD 計價（`lot.cost`、報價都是 USD），compute() 用匯率換成台幣。
 # 加密貨幣的報價是對 USDT，這裡當成 USD。
+#
+# 英股（`UK`，倫敦證交所）跟美股同一個配置類別 `usStock`（畫面叫「海外股」），
+# 只支援**美元計價的交易線**（例如 VALU，而不是英鎊線 VALL）：lot.cost 與報價都是
+# USD。報價回來的幣別不是 USD 時 global_quotes 不給價，不會把英鎊當美元算。
 
 MARKET_US = "US"
+MARKET_UK = "UK"
 MARKET_CRYPTO = "CRYPTO"
 
 # 目標配置的類別，順序就是畫面上的順序。`stock` 沿用舊鍵名（= 台股），
 # 舊的 {"stock", "cash"} 目標不必搬移。
 CATEGORIES: tuple[tuple[str, str], ...] = (
     ("stock", "台股"),
-    ("usStock", "美股"),
+    ("usStock", "海外股"),
     ("crypto", "加密貨幣"),
     ("cash", "現金"),
 )
@@ -73,9 +78,9 @@ _HOLDING_DECIMALS = {"stock": 0, "usStock": 0, "crypto": 6}
 
 
 def category_of(market: Any) -> str:
-    """持股的資產類別：`stock`（台股）/ `usStock` / `crypto`。"""
+    """持股的資產類別：`stock`（台股）/ `usStock`（海外股：美股、英股）/ `crypto`。"""
     m = str(market or "").strip().upper()
-    if m == MARKET_US:
+    if m in (MARKET_US, MARKET_UK):
         return "usStock"
     if m == MARKET_CRYPTO:
         return "crypto"
@@ -219,6 +224,9 @@ def normalize_stock(payload: dict[str, Any], existing_id: str | None = None) -> 
     if not is_tw_market(market):
         # 美股代碼、幣種一律大寫（aapl → AAPL），報價查詢才對得上
         symbol = symbol.upper()
+    if market == MARKET_UK and symbol.endswith(".L"):
+        # 英股存交易所代碼（VALU），Yahoo 的 `.L` 後綴只在查價時加
+        symbol = symbol[:-2]
     return {
         "id": existing_id or str(payload.get("id") or new_id("stk")),
         "symbol": symbol,

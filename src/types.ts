@@ -38,7 +38,7 @@ export interface StockRow {
   id: string;
   symbol: string;
   name: string;
-  /** TSE／OTC／ESB／TIB／PSB（台股）、US（美股）、CRYPTO（加密貨幣） */
+  /** TSE／OTC／ESB／TIB／PSB（台股）、US（美股）、UK（英股，USD 交易線）、CRYPTO（加密貨幣） */
   market: string;
   /** 舊後端沒有 = 台股 */
   category?: AssetCategory;
