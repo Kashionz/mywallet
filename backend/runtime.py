@@ -51,6 +51,7 @@ import liabilities
 import liability_logic
 import portfolio
 import price_history
+import remote_sync_contract
 import settings
 import source_links
 import tdcc
@@ -75,8 +76,17 @@ def account_client(name: str):
 # 能回報「現金帳戶餘額」的來源。**跟 ACCOUNT_PROVIDERS / brokers.API_PROVIDERS 是
 # 兩件事**：那兩份是券商庫存，這份是銀行／交割戶餘額；雲端 job_store 用
 # API_PROVIDERS 判斷哪些券商可遠端觸發，把銀行塞進去會讓它誤判。
-CASH_SOURCES = ("sinopac", "tdcc", "esun", "cathay")
-CASH_SOURCE_LABELS = {"sinopac": "永豐證券交割戶", "tdcc": "集保 e 存摺交割戶", "esun": "玉山銀行", "cathay": "國泰世華"}
+# 清單本身在 remote_sync_contract（雲端也讀那份），這裡不另存一份
+CASH_SOURCES = remote_sync_contract.CASH_SOURCES
+CASH_SOURCE_LABELS = {
+    "sinopac": "永豐證券交割戶",
+    "fubon": "富邦證券交割戶",
+    "tdcc": "集保 e 存摺交割戶",
+    "esun": "玉山銀行",
+    "cathay": "國泰世華",
+}
+# 交割戶餘額直接問券商 API 的來源（其餘走集保或直連銀行）
+BROKER_CASH_SOURCES = ("sinopac", "fubon")
 # 能回報信用卡帳單、寫進 liabilities（kind=card）的來源
 CARD_SOURCES = ("esun", "cathay")
 # 每次查詢都要使用者輸入密碼的來源（沒有可復用的 session）：plan 走 POST query
@@ -253,20 +263,22 @@ def cash_source_accounts(name: str) -> list[dict[str, Any]]:
     """
     if name not in CASH_SOURCES:
         raise ValueError(f"{name} 不是現金餘額來源")
-    if name == "sinopac":
-        if not ensure_account_login("sinopac"):
-            raise CashSourceError("永豐尚未登入，無法查交割戶餘額")
-        res = account_client("sinopac").bank_balance()
+    if name in BROKER_CASH_SOURCES:
+        broker = brokers.label(name)
+        if not ensure_account_login(name):
+            raise CashSourceError(f"{broker}尚未登入，無法查交割戶餘額")
+        res = account_client(name).bank_balance()
         amount = res.get("amount")
         if not res.get("ok") or not isinstance(amount, (int, float)) or isinstance(amount, bool):
-            raise CashSourceError(res.get("error") or "查詢永豐交割戶餘額失敗")
+            raise CashSourceError(res.get("error") or f"查詢{broker}交割戶餘額失敗")
+        available = res.get("available")
         return [
             {
-                "key": "sinopac:settlement:TWD",
-                "label": CASH_SOURCE_LABELS["sinopac"],
+                "key": f"{name}:settlement:TWD",
+                "label": CASH_SOURCE_LABELS[name],
                 "currency": str(res.get("currency") or "TWD").upper(),
                 "balance": float(amount),
-                "available": None,
+                "available": float(available) if isinstance(available, (int, float)) and not isinstance(available, bool) else None,
                 "asOf": datetime.now(timezone.utc).isoformat(),
             }
         ]

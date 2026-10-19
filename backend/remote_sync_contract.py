@@ -9,7 +9,8 @@ EXTENDED_JOB_KINDS = (
     "card.transactions", "card.import",
 )
 JOB_KINDS = ("sync.plan", "sync.apply", *EXTENDED_JOB_KINDS)
-CASH_SOURCES = ("sinopac", "tdcc", "esun", "cathay")
+# 現金餘額來源的唯一一份清單：本機 runtime 與雲端 job_store 都讀這裡
+CASH_SOURCES = ("sinopac", "fubon", "tdcc", "esun", "cathay")
 
 
 def clean_payload(kind: str, raw: Any) -> dict[str, Any]:

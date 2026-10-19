@@ -108,6 +108,12 @@ class JobQueueTest(unittest.TestCase):
     def test_fubon_inventory_sync_can_be_triggered_remotely(self) -> None:
         self.assertEqual(self.plan_job("fubon").status_code, 200)
 
+    def test_fubon_settlement_cash_sync_can_be_triggered_remotely(self) -> None:
+        self.client.post("/api/agent/jobs/claim", headers=AUTH, json={"kinds": list(job_store.JOB_KINDS)})
+        res = self.client.post("/api/jobs", json={"kind": "cash.plan", "payload": {"source": "fubon"}})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["payload"], {"source": "fubon"})
+
     def test_unknown_kind_is_rejected(self) -> None:
         res = self.client.post("/api/jobs", json={"kind": "place.order", "payload": {}})
         self.assertEqual(res.status_code, 400)
