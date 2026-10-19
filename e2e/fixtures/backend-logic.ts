@@ -7,9 +7,9 @@
  * 一致性就是保證的，不是靠細心。
  *
  * 對照來源（改後端公式時這裡要跟著改）：
- * - `backend/fees.py`            sellCosts / buyFee / isEtf
+ * - `backend/fees.py`            sellCosts / ukSellCosts / usTradeFee / usSecFee / buyFee / isEtf
  * - `backend/brokers.py`         normalizeBroker / brokerLabel / brokerHasApi
- * - `backend/portfolio.py`       compute / _rebalance / _rebalance_holdings / _pct / category_of / quote_key
+ * - `backend/portfolio.py`       compute / preview_holding / quote_is_etf / buy_fee_native / fee_note / _rebalance / _rebalance_holdings / _pct / category_of / quote_key
  * - `backend/liability_logic.py` dueStatus / attachDue
  * - `backend/trade_logic.py`     summarizeTrades
  * - `backend/expense_logic.py`   summarizeExpenses / filterExpenses
@@ -133,6 +133,71 @@ const TAX_RATE_ETF = 0.001;
 
 export const isEtf = (symbol: string): boolean => String(symbol).trim().startsWith('00');
 
+const UK_FEE_RATE = 0.0015;
+
+export function ukSellCosts(amount: number): { fee: number; tax: number; total: number; net: number } {
+  if (amount <= 0) return { fee: 0, tax: 0, total: 0, net: 0 };
+  const fee = amount * UK_FEE_RATE;
+  return { fee: pyRound(fee, 2), tax: 0, total: pyRound(fee, 2), net: pyRound(amount - fee, 2) };
+}
+
+const US_STOCK_FEE_RATE = 0.0008;
+const US_ETF_FEE = 3.0;
+const US_SEC_FEE_RATE = 0.0000206;
+
+export function usTradeFee(amount: number, etf: boolean): number {
+  if (amount <= 0) return 0;
+  return etf ? US_ETF_FEE : amount * US_STOCK_FEE_RATE;
+}
+
+export function usSecFee(amount: number): number {
+  if (amount <= 0) return 0;
+  return Math.ceil(pyRound(amount * US_SEC_FEE_RATE * 100, 6)) / 100;
+}
+
+/** `portfolio.quote_is_etf`：Yahoo 的 instrumentType；沒有就是 null（不知道） */
+function quoteIsEtf(q: { instrumentType?: string | null } | null): boolean | null {
+  const kind = String(q?.instrumentType ?? '').trim().toUpperCase();
+  return kind ? kind === 'ETF' : null;
+}
+
+/** `portfolio.buy_fee_native`：持股成本裡的買進手續費（原幣） */
+function buyFeeNative(market: string, lots: readonly { shares: number; cost: number }[], etf: boolean | null): number {
+  const amounts = lots.filter((l) => l.shares > 0).map((l) => l.shares * l.cost);
+  if (market === 'UK') return sum(amounts) * UK_FEE_RATE;
+  if (market === 'US') return sum(amounts.map((a) => usTradeFee(a, Boolean(etf))));
+  return 0;
+}
+
+/** `portfolio.fee_note` */
+function feeNote(market: string, etf: boolean | null): string | null {
+  if (market === 'UK') return '0.15%';
+  if (market === 'US') return etf ? 'ETF 每筆 US$3' : etf === false ? '0.08%' : '0.08%（未確認是否為 ETF）';
+  return null;
+}
+
+/** `portfolio.preview_holding`：持股視窗的試算（原幣）。mock 沒有 Yahoo，美股的類型一律未知 */
+export function previewHolding(body: { market?: string; lots?: { shares?: number; cost?: number }[] }) {
+  const market = String(body.market || 'TSE').trim().toUpperCase() || 'TSE';
+  const lots = (body.lots ?? [])
+    .map((l) => ({ shares: Number(l.shares || 0), cost: Number(l.cost || 0) }))
+    .filter((l) => l.shares > 0);
+  const shares = sum(lots.map((l) => l.shares));
+  const amount = sum(lots.map((l) => l.shares * l.cost));
+  const fee = buyFeeNative(market, lots, null);
+  return {
+    market,
+    currency: quoteCurrency(market),
+    isEtf: null,
+    feeNote: feeNote(market, null),
+    shares,
+    amount: pyRound(amount, 2),
+    fee: pyRound(fee, 2),
+    total: pyRound(amount + fee, 2),
+    avgCost: shares ? pyRound((amount + fee) / shares, 4) : 0,
+  };
+}
+
 export function buyFee(amount: number, discount = 1, minFee = 20): number {
   if (amount <= 0) return 0;
   return Math.max(minFee, amount * BROKER_FEE_RATE * discount);
@@ -251,6 +316,8 @@ export interface Quote {
   date: string | null;
   source: string;
   sourceLabel: string;
+  /** 海外股（Yahoo）才有：ETF／EQUITY */
+  instrumentType?: string | null;
 }
 
 const REBALANCE_BAND = 1.0;
@@ -260,7 +327,7 @@ type Category = 'stock' | 'usStock' | 'crypto';
 type TargetKey = Category | 'cash';
 const CATEGORIES: readonly (readonly [TargetKey, string])[] = [
   ['stock', '台股'],
-  ['usStock', '美股'],
+  ['usStock', '海外股'],
   ['crypto', '加密貨幣'],
   ['cash', '現金'],
 ];
@@ -268,7 +335,7 @@ const HOLDING_DECIMALS: Record<Category, number> = { stock: 0, usStock: 0, crypt
 
 export function categoryOf(market: string | null | undefined): Category {
   const m = String(market ?? '').trim().toUpperCase();
-  return m === 'US' ? 'usStock' : m === 'CRYPTO' ? 'crypto' : 'stock';
+  return m === 'US' || m === 'UK' ? 'usStock' : m === 'CRYPTO' ? 'crypto' : 'stock';
 }
 const quoteCurrency = (market: string) => (categoryOf(market) === 'stock' ? 'TWD' : 'USD');
 export const quoteKey = (symbol: string, market: string) =>
@@ -445,10 +512,13 @@ export function compute(
 
     const lots = s.lots;
     const shares = sum(lots.map((l) => l.shares));
-    const costNative = sum(lots.map((l) => l.shares * l.cost));
-    const avgCost = shares ? costNative / shares : 0;
+    let costNative = sum(lots.map((l) => l.shares * l.cost));
 
     const q = quotes[quoteKey(s.symbol, market)] ?? null;
+    // 美股的手續費分 ETF／個股；美股、英股的成本含買進手續費
+    const etf = category === 'usStock' ? quoteIsEtf(q) : null;
+    costNative += buyFeeNative(market, lots, etf);
+    const avgCost = shares ? costNative / shares : 0;
     const hasPrice = q !== null && q.price !== null && q.price !== undefined;
     const effective = hasPrice ? q!.price : avgCost;
 
@@ -459,7 +529,21 @@ export function compute(
     const costs =
       category === 'stock'
         ? sellCosts(marketValue, s.symbol, feeDiscount, minFee)
-        : { fee: 0, tax: 0, total: 0, net: pyRound(marketValue, 2) };
+        : market === 'UK'
+          ? ukSellCosts(marketValue)
+          : market === 'US'
+            ? (() => {
+                const native = shares * effective;
+                const feeUsd = usTradeFee(native, Boolean(etf));
+                const secUsd = usSecFee(native);
+                return {
+                  fee: pyRound(feeUsd * fxRate, 2),
+                  tax: pyRound(secUsd * fxRate, 2),
+                  total: pyRound((feeUsd + secUsd) * fxRate, 2),
+                  net: pyRound(marketValue - (feeUsd + secUsd) * fxRate, 2),
+                };
+              })()
+            : { fee: 0, tax: 0, total: 0, net: pyRound(marketValue, 2) };
 
     stockMarketValue += marketValue;
     stockCostValue += costValue;
@@ -514,7 +598,9 @@ export function compute(
       netProceeds: costs.net,
       netUnrealized: pyRound(costs.net - costValue, 2),
       netUnrealizedPct: pct(costs.net - costValue, costValue),
-      isEtf: category === 'stock' && isEtf(s.symbol),
+      isEtf: (category === 'stock' && isEtf(s.symbol)) || Boolean(etf),
+      instrumentType: q?.instrumentType ?? null,
+      feeNote: feeNote(market, etf),
       unrealized: pyRound(unrealized, 2),
       unrealizedPct: pct(unrealized, costValue),
       dividends: pyRound(dividends, 2),

@@ -587,8 +587,8 @@ class RuntimeBackfillTest(PriceHistoryCase):
             if thread is not None:
                 thread.join(5)
 
-    def us_closes(self, symbol: str):
-        self.calls.append(("yahoo", symbol))
+    def us_closes(self, symbol: str, market: str = "US"):
+        self.calls.append(("yahoo", symbol) if market == "US" else ("yahoo", symbol, market))
         if symbol in self.failed_symbols:
             return None
         return [("2026-09-18", 220.0), ("2026-09-21", 225.0)]
@@ -631,6 +631,12 @@ class RuntimeBackfillTest(PriceHistoryCase):
         self.assertEqual(self.calls, [("yahoo", "AAPL"), ("binance", "BTC")])
         self.assertEqual(price_history.series(["AAPL"]), {"AAPL": [220.0, 225.0]})
         self.assertNotIn("2330", self.stored())
+
+    def test_uk_backfill_passes_market(self) -> None:
+        # 英股 VALU 要查倫敦的 VALU.L，不能當成美股的 VALU
+        self.fubon.logged_in = False
+        self.run_once([{"symbol": "VALU", "market": "UK", "category": "usStock"}])
+        self.assertEqual(self.calls, [("yahoo", "VALU", "UK")])
 
     def test_crypto_backfills_without_taiwan_broker(self) -> None:
         self.fubon.logged_in = False

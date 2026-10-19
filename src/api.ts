@@ -19,6 +19,7 @@ import type {
   BinanceSyncPlan,
   TargetKey,
   TradePreview,
+  HoldingPreview,
   TradesResponse,
   BrokerDealsResponse,
   FxPreview,
@@ -396,6 +397,8 @@ export const api = {
     request<BrokerDealsResponse & { added: number }>(
       '/api/broker-deals/sinopac/sync', { method: 'POST' }, READ_TIMEOUT_MS,
     ),
+  previewHolding: (h: Record<string, unknown>, signal?: AbortSignal) =>
+    request<HoldingPreview>('/api/holdings/preview', json(h, 'POST', signal)),
   previewTrade: (t: Record<string, unknown>, signal?: AbortSignal) =>
     request<TradePreview>('/api/trades/preview', json(t, 'POST', signal)),
   createTrade: (t: Record<string, unknown>, version?: number) =>

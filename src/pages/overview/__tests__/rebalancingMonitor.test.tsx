@@ -20,7 +20,7 @@ const snap = (): Snapshot =>
     fx: { rates: {} },
   }) as unknown as Snapshot;
 
-/** 後端設了目標：台股 20、美股 30、加密 5、現金 45（佔總資產） */
+/** 後端設了目標：台股 20、海外股 30、加密 5、現金 45（佔總資產） */
 const withTargets = (): Snapshot => ({
   ...snap(),
   rebalance: { enabled: true, band: 5, targets: { stock: 20, usStock: 30, crypto: 5, cash: 45 }, rows: [] },
@@ -65,7 +65,7 @@ describe('RebalancingMonitor', () => {
 
   it('閒置資金照後端目標分：只補到目標，其餘留在現金', () => {
     render(<RebalancingMonitor snap={withTargets()} fixedMonthlyExpense={0} />);
-    expect(screen.getByText(/^依目標配置 美股／全球部位 30% · 台股部位 20% · 加密貨幣 5%$/)).toBeInTheDocument();
+    expect(screen.getByText(/^依目標配置 海外股／全球部位 30% · 台股部位 20% · 加密貨幣 5%$/)).toBeInTheDocument();
     expect(screen.getByLabelText('分幾個月投入')).toHaveValue('6');
     // 台股目標 20% = 200k，現值 150k → 缺 50k；VT 剛好、BTC 剛好 → 共投入 50k，剩 450k
     expect(screen.getByText(/剩下 NT\$450,000 留在現金/)).toBeInTheDocument();
@@ -85,7 +85,7 @@ describe('RebalancingMonitor', () => {
     resetMonitorConfigForTests();
     render(<RebalancingMonitor snap={withTargets()} fixedMonthlyExpense={0} />);
     expect(screen.getByText('尚可投入').nextElementSibling).toHaveTextContent('NT$400,000');
-    expect(screen.getByText(/^依目標配置 美股／全球部位 30%/)).toBeInTheDocument();
+    expect(screen.getByText(/^依目標配置 海外股／全球部位 30%/)).toBeInTheDocument();
   });
 
   it('設定：沒有類別目標欄位；賣回到高於上限擋下；改底線後存進 localStorage', async () => {
@@ -93,7 +93,7 @@ describe('RebalancingMonitor', () => {
     render(<RebalancingMonitor snap={withTargets()} fixedMonthlyExpense={0} />);
     await user.click(screen.getByRole('button', { name: '監控設定' }));
     const form = screen.getByRole('form', { name: '再平衡監控設定' });
-    expect(within(form).queryByLabelText(/美股／全球部位/)).toBeNull();
+    expect(within(form).queryByLabelText(/海外股／全球部位/)).toBeNull();
     const restore = within(form).getByLabelText(/個股賣回到/);
     await user.clear(restore);
     await user.type(restore, '20');

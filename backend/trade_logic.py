@@ -167,9 +167,9 @@ def _find_stock(data: dict[str, Any], symbol: str) -> dict[str, Any] | None:
     return None
 
 
-# 美股與加密貨幣（`portfolio.MARKET_US` / `MARKET_CRYPTO`）。這個檔案在雲端容器裡
-# 不能 import portfolio（見 cloud/test_snapshot 的白名單），所以抄一份市場代碼。
-FOREIGN_MARKETS = ("US", "CRYPTO")
+# 美股、英股與加密貨幣（`portfolio.MARKET_US` / `MARKET_UK` / `MARKET_CRYPTO`）。這個檔案
+# 在雲端容器裡不能 import portfolio（見 cloud/test_snapshot 的白名單），所以抄一份市場代碼。
+FOREIGN_MARKETS = ("US", "UK", "CRYPTO")
 
 
 def _reject_foreign(data: dict[str, Any], parsed: dict[str, Any]) -> None:
@@ -178,7 +178,7 @@ def _reject_foreign(data: dict[str, Any], parsed: dict[str, Any]) -> None:
     stock = _find_stock(data, parsed["symbol"])
     market = str((stock or {}).get("market") or parsed["market"] or "TSE").strip().upper()
     if market in FOREIGN_MARKETS:
-        raise TradeError("美股與加密貨幣目前不支援記帳，請到持股頁直接編輯股數與成本")
+        raise TradeError("海外股與加密貨幣目前不支援記帳，請到持股頁直接編輯股數與成本")
 
 
 def _find_cash(data: dict[str, Any], cash_id: str) -> dict[str, Any] | None:

@@ -162,6 +162,67 @@ class TestParse(unittest.TestCase):
             {"range": "1d", "interval": "1d"},
         )
 
+    def test_uk_uses_london_suffix(self) -> None:
+        self.assertEqual(global_quotes.yahoo_symbol("valu", "UK"), "VALU.L")
+        self.assertEqual(global_quotes.yahoo_symbol("VALU.L", "UK"), "VALU.L")
+        # 美股的 `.` 仍是類股
+        self.assertEqual(global_quotes.yahoo_symbol("BRK.B", "US"), "BRK-B")
+        with mock.patch.object(global_quotes, "_get", return_value=yahoo_payload(price=4.93)) as get:
+            quote = global_quotes._fetch_us("VALU", "UK")
+        assert quote is not None
+        self.assertEqual(quote["price"], 4.93)
+        get.assert_called_once_with(
+            global_quotes.YAHOO_URL.format(symbol="VALU.L"),
+            {"range": "1d", "interval": "1d"},
+        )
+
+    def test_instrument_type_is_kept(self) -> None:
+        payload = yahoo_payload()
+        payload["chart"]["result"][0]["meta"]["instrumentType"] = "ETF"
+        self.assertEqual(global_quotes.parse_yahoo(payload)["instrumentType"], "ETF")  # type: ignore[index]
+        self.assertIsNone(global_quotes.parse_yahoo(yahoo_payload())["instrumentType"])  # type: ignore[index]
+
+    def test_non_usd_line_has_no_quote(self) -> None:
+        # 倫敦的英鎊線（VALL）或便士報價：不能當成 USD
+        for ccy in ("GBP", "GBp"):
+            payload = yahoo_payload(price=3.70)
+            payload["chart"]["result"][0]["meta"]["currency"] = ccy
+            self.assertIsNone(global_quotes.parse_yahoo(payload, expect_currency="USD"))
+            with mock.patch.object(global_quotes, "_get", return_value=payload):
+                self.assertIsNone(global_quotes._fetch_us("VALL", "UK"))
+        # 沒回報幣別的舊格式照舊接受
+        payload = yahoo_payload()
+        del payload["chart"]["result"][0]["meta"]["currency"]
+        self.assertIsNotNone(global_quotes.parse_yahoo(payload, expect_currency="USD"))
+
+    def test_uk_daily_closes_use_london_suffix_and_check_currency(self) -> None:
+        day = datetime(2026, 10, 16, 8, 0, tzinfo=timezone.utc).timestamp()
+
+        def payload(ccy: str) -> dict[str, Any]:
+            return {
+                "chart": {
+                    "result": [
+                        {
+                            "meta": {"currency": ccy, "gmtoffset": 3600, "currentTradingPeriod": {"regular": {"start": day, "end": day + 1}}},
+                            "timestamp": [day],
+                            "indicators": {"quote": [{"close": [4.93]}]},
+                        }
+                    ]
+                }
+            }
+
+        with mock.patch.object(global_quotes, "_get", return_value=payload("USD")) as get:
+            self.assertEqual(
+                global_quotes.us_daily_closes("VALU", now=day + 10, market="UK"),
+                [("2026-10-16", 4.93)],
+            )
+        get.assert_called_once_with(
+            global_quotes.YAHOO_URL.format(symbol="VALU.L"),
+            {"range": "10d", "interval": "1d"},
+        )
+        with mock.patch.object(global_quotes, "_get", return_value=payload("GBP")):
+            self.assertIsNone(global_quotes.us_daily_closes("VALL", now=day + 10, market="UK"))
+
     def test_binance(self) -> None:
         q = global_quotes.parse_binance(binance_row())
         assert q is not None
@@ -179,6 +240,7 @@ class TestQuotes(unittest.TestCase):
     STOCKS = [
         {"symbol": "2330", "market": "TSE"},
         {"symbol": "VOO", "market": "US"},
+        {"symbol": "VALU", "market": "UK"},
         {"symbol": "btc", "market": "CRYPTO"},
         {"symbol": "USDT", "market": "CRYPTO"},
     ]
@@ -210,8 +272,11 @@ class TestQuotes(unittest.TestCase):
         with mock.patch.object(global_quotes, "_get", self.fake_get()):
             out = global_quotes.quotes(self.STOCKS)
         # 台股不處理（那是券商行情的事）
-        self.assertEqual(set(out), {"US:VOO", "CRYPTO:BTC", "CRYPTO:USDT"})
+        self.assertEqual(set(out), {"US:VOO", "UK:VALU", "CRYPTO:BTC", "CRYPTO:USDT"})
         self.assertEqual(out["US:VOO"]["source"], "yahoo")  # type: ignore[index]
+        self.assertEqual(out["UK:VALU"]["source"], "yahoo")  # type: ignore[index]
+        yahoo = sorted(u for u, _ in self.calls if "yahoo" in u)
+        self.assertEqual(yahoo, sorted(global_quotes.YAHOO_URL.format(symbol=s) for s in ("VOO", "VALU.L")))
         self.assertEqual(out["CRYPTO:BTC"]["source"], "binance")  # type: ignore[index]
         self.assertEqual(out["CRYPTO:USDT"]["price"], 1.0)  # type: ignore[index]
         # 穩定幣不查；BTC 一次批次

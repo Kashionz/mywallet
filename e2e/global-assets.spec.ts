@@ -135,7 +135,8 @@ test.describe('桌機', () => {
 
     const aapl = page.locator('.ht-row', { hasText: 'AAPL' });
     await expect(aapl.locator('.c-price')).toHaveText('US$337.02');
-    await expect(aapl.locator('.c-avg')).toHaveText('US$250.00');
+    // 均價含買進手續費：mock 報價沒帶類型 → 以個股 0.08% 估（250 × 1.0008）
+    await expect(aapl.locator('.c-avg')).toHaveText('US$250.20');
     const aaplRow = snap.stocks.find((s) => s.symbol === 'AAPL')!;
     expect(aaplRow.marketValue).toBeCloseTo(60 * 337.02 * USD, 2);
     await expect(aapl.locator('.c-share')).toHaveText(`${aaplRow.assetPct!.toFixed(1)}%`);
@@ -211,11 +212,11 @@ test.describe('桌機', () => {
     await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 目標配置 · 加密貨幣超配');
     await expect(page.locator('.wb-kpi').first()).toContainText('建議賣出加密貨幣');
     await expect(page.locator('.wb-kpi').nth(1)).toContainText('50 / 20 / 5 / 25');
-    await expect(page.locator('.wb-kpi').nth(1)).toContainText('台股 / 美股 / 加密貨幣 / 現金 目標');
+    await expect(page.locator('.wb-kpi').nth(1)).toContainText('台股 / 海外股 / 加密貨幣 / 現金 目標');
     // 四類都有了：沒有「加入類別」
     await expect(page.locator('.tgb-add')).toHaveCount(0);
     const bars = page.locator('.tgb-name');
-    await expect(bars).toHaveText(['台股', '美股', '加密貨幣', '現金']);
+    await expect(bars).toHaveText(['台股', '海外股', '加密貨幣', '現金']);
     await expect(page.locator('.tg-hint')).toContainText('照右邊的建議調整即可回到 50 / 20 / 5 / 25');
 
     const list = page.getByRole('region', { name: '再平衡建議' });
@@ -234,9 +235,9 @@ test.describe('桌機', () => {
     });
     await page.locator('.wb-hero').getByRole('button', { name: '調整目標' }).click();
     const dlg = page.getByRole('dialog', { name: '目標配置' });
-    await expect(dlg.getByLabel('美股（%）')).toHaveValue('20');
+    await expect(dlg.getByLabel('海外股（%）')).toHaveValue('20');
     await expect(dlg.getByLabel('加密貨幣（%）')).toHaveValue('5');
-    // 設了美股／加密貨幣：沒有只管台股／現金的常用比例
+    // 設了海外股／加密貨幣：沒有只管台股／現金的常用比例
     await expect(dlg.getByRole('radiogroup', { name: '常用比例' })).toHaveCount(0);
     await dlg.getByLabel('加密貨幣（%）').fill('10');
     await dlg.getByLabel('現金（%）').fill('20');
@@ -369,7 +370,7 @@ test.describe('再平衡試算', () => {
       await page.getByRole('button', { name: '更多動作' }).click();
       await page.getByRole('menuitem', { name: '再平衡試算' }).click();
       const dlg = page.getByRole('dialog', { name: '再平衡試算' });
-      for (const label of ['台股買賣金額', '美股買賣金額', '加密貨幣買賣金額']) await expect(dlg.getByLabel(label)).toBeVisible();
+      for (const label of ['台股買賣金額', '海外股買賣金額', '加密貨幣買賣金額']) await expect(dlg.getByLabel(label)).toBeVisible();
       await expect(dlg).toContainText('目前偏離最大的是加密貨幣');
       await dlg.getByRole('button', { name: '套用建議' }).click();
       await expect(dlg.getByLabel('加密貨幣買賣金額')).toHaveValue(/^−/);
@@ -377,9 +378,9 @@ test.describe('再平衡試算', () => {
       const rows = dlg.getByRole('table', { name: '試算結果' }).getByRole('row');
       await expect(rows).toHaveCount(5);
       await shoot(page, `global-sim-${size === DESKTOP ? 'desktop' : 'mobile'}`);
-      // 只買美股、不賣別的：現金不夠 → 講出來
+      // 只買海外股、不賣別的：現金不夠 → 講出來
       await dlg.getByRole('button', { name: '清除' }).click();
-      await dlg.getByLabel('美股買賣金額').fill('5,000,000');
+      await dlg.getByLabel('海外股買賣金額').fill('5,000,000');
       await expect(dlg.locator('.iv-sim-notice')).toHaveText('現金不夠付這麼多買進。');
     });
   }
@@ -402,7 +403,7 @@ test.describe('手機', () => {
 
   test('投資 › 目標：四條目標條', async ({ page }) => {
     await openView(page, 'invest/targets', MOBILE);
-    await expect(page.locator('.iv-mg .tgb-name')).toHaveText(['台股', '美股', '加密貨幣', '現金']);
+    await expect(page.locator('.iv-mg .tgb-name')).toHaveText(['台股', '海外股', '加密貨幣', '現金']);
     await expect(page.locator('.iv-mg-title')).toContainText('50 / 20 / 5 / 25');
     await shoot(page, 'global-targets-mobile');
   });

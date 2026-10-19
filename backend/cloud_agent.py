@@ -100,6 +100,8 @@ META_PATH = portfolio.resolve_data_dir() / "cloud_meta.json"
 #        換成台幣。
 #  13 → `expense.kind`。舊雲端不認得這個欄位，單筆收入會以 200 存成消費，
 #        流水帳的正負號整個反過來。
+#  16 → 英股 `market=UK`。舊雲端的 compute() 把不認得的市場當台股，USD 報價
+#        會被當成台幣，英股市值少掉三十幾倍。
 #
 # 分清楚這件事的理由：警告要留給真的會掉資料的情況。把「少一個遠端才用得到的
 # 功能」也算成漂移的話，一條紅色橫幅會在桌面版上一直亮著講一件跟它無關的事，
@@ -107,7 +109,7 @@ META_PATH = portfolio.resolve_data_dir() / "cloud_meta.json"
 #
 # 為什麼是「提示」而不是「拒絕寫入」：拒絕的話部署空窗期整個 App 不能用，
 # 而實際的後果只是某幾個欄位存不進去。講清楚讓使用者自己決定要不要先用。
-REQUIRED_CLOUD_SCHEMA = 13
+REQUIRED_CLOUD_SCHEMA = 16
 
 
 class CloudAgent:
@@ -189,6 +191,8 @@ class CloudAgent:
                 "openPrice": s.get("openPrice"),
                 "highPrice": s.get("highPrice"),
                 "lowPrice": s.get("lowPrice"),
+                # 美股手續費分 ETF／個股，雲端的 compute() 靠這一欄判斷
+                "instrumentType": s.get("instrumentType"),
             }
             for s in snapshot.get("stocks") or []
             # 沒有即時報價的檔不推 —— 推上去雲端會以為那是真價

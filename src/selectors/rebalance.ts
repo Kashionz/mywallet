@@ -23,7 +23,7 @@ export const TARGET_KEYS: readonly TargetKey[] = ['stock', 'usStock', 'crypto', 
 
 export const TARGET_LABELS: Record<TargetKey, string> = {
   stock: '台股',
-  usStock: '美股',
+  usStock: '海外股',
   crypto: '加密貨幣',
   cash: '現金',
 };

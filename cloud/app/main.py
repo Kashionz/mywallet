@@ -31,6 +31,7 @@ import expense_logic  # /srv/shared/expense_logic.py
 import income_logic  # /srv/shared/income_logic.py
 import recurring_expense_logic  # /srv/shared/recurring_expense_logic.py
 import ai_analysis  # /srv/shared/ai_analysis.py
+import portfolio  # /srv/shared/portfolio.py，與本機同一份
 
 from . import agent_auth, agent_store, ai_store, auth, db
 from . import fx_store
@@ -39,7 +40,7 @@ from . import liability_store
 from . import snapshot as snapshot_api
 from . import dividend_store, expense_store, income_store, recurring_expense_store, reward_store, trade_store, write_store
 from .config import Settings, get_settings
-from .models import User
+from .models import MarketState, User
 from .schema import SCHEMA_VERSION
 from .body_limit import BodyLimit
 
@@ -880,6 +881,24 @@ async def set_targets(
         return await write_store.set_targets(session, user.id, body)
     except (write_store.VersionConflict, write_store.MissingVersion, write_store.WriteError) as exc:
         raise _write_errors(exc) from exc
+
+
+@app.post("/api/holdings/preview")
+async def preview_holding(
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(auth.current_user),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    """持股視窗的即時試算（美股、英股的買進手續費）。不寫入。
+
+    美股的 ETF／個股看本機推上來的報價（`instrumentType`）；還沒有那一檔的報價
+    就以個股估。雲端不連外部行情。
+    """
+    state = await session.get(MarketState, user.id)
+    quotes = (state.quotes if state else None) or {}
+    q = quotes.get(portfolio.quote_key(body.get("symbol"), body.get("market")))
+    kind = q.get("instrumentType") if isinstance(q, dict) else None
+    return portfolio.preview_holding(body, instrument_type=kind)
 
 
 @app.post("/api/stocks")

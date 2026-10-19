@@ -38,7 +38,7 @@ export interface StockRow {
   id: string;
   symbol: string;
   name: string;
-  /** TSE／OTC／ESB／TIB／PSB（台股）、US（美股）、CRYPTO（加密貨幣） */
+  /** TSE／OTC／ESB／TIB／PSB（台股）、US（美股）、UK（英股，USD 交易線）、CRYPTO（加密貨幣） */
   market: string;
   /** 舊後端沒有 = 台股 */
   category?: AssetCategory;
@@ -71,6 +71,13 @@ export interface StockRow {
   quoteDate: string | null;
   marketValue: number;
   sellFee: number;
+  /**
+   * 手續費說明（「0.15%」「0.08%」「ETF 每筆 US$3」），接在「手續費 · 」後面。
+   * 台股與加密貨幣是 null；舊後端沒有這一欄 = 海外股不估算
+   */
+  feeNote?: string | null;
+  /** Yahoo 的類型（ETF／EQUITY），海外股才有 */
+  instrumentType?: string | null;
   sellTax: number;
   netProceeds: number;
   netUnrealized: number;
@@ -1145,6 +1152,22 @@ export interface BrokerDealsResponse {
 }
 
 /** 表單即時試算的結果。不寫入任何東西。 */
+/** `POST /api/holdings/preview`：持股視窗的試算（原幣）。美股、英股的成本含買進手續費 */
+export interface HoldingPreview {
+  market: string;
+  currency: string;
+  /** 美股是不是 ETF（手續費不同）；查不到類型是 null，以個股估 */
+  isEtf: boolean | null;
+  /** 手續費說明（「0.15%」「ETF 每筆 US$3」）；台股、加密貨幣是 null */
+  feeNote: string | null;
+  shares: number;
+  amount: number;
+  fee: number;
+  total: number;
+  /** 含手續費的均價 */
+  avgCost: number;
+}
+
 export interface TradePreview {
   side: TradeSide;
   symbol: string;

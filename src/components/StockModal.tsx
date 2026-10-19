@@ -1,11 +1,13 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import type { Lot, StockRow } from '../types';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { api } from '../api';
+import type { HoldingPreview, Lot, StockRow } from '../types';
 import { ccyAmount, holdingPrice, holdingQty, money, twdMoney, twdPrice } from '../format';
 import { useBrokerOptions } from '../brokers';
 import Modal from './Modal';
 import IconButton from './IconButton';
 import { Disclosure, Field, FormSegmented, NumberInput, SummaryBlock, TextInput } from './form';
 import { FormError, FormFooter } from './modals/parts';
+import { usePreview } from './modals/usePreview';
 import { groupDigits, num } from './record/recordUtils';
 import { useIsMobile } from '../hooks/useMediaQuery';
 
@@ -17,22 +19,26 @@ interface DraftLot {
 }
 
 /**
- * 畫面上的「市場」只分三種：台股／美股／加密貨幣。台股的板別（上市、上櫃、興櫃…）
- * 後端算市值、抓報價、同步時都不看（`portfolio.category_of`：不是 US／CRYPTO 就是
+ * 畫面上的「市場」分四種：台股／美股／英股／加密貨幣。台股的板別（上市、上櫃、興櫃…）
+ * 後端算市值、抓報價、同步時都不看（`portfolio.category_of`：不是 US／UK／CRYPTO 就是
  * 台股），讓人選只是多一個不知道該選哪個的下拉。新增的台股一律存 `TSE`；編輯時
  * 原本的板別照舊送回去（見 `marketOf`）。
  *
- * 美股與加密貨幣以 USD 計價、數量可以有小數。
+ * 美股、英股與加密貨幣以 USD 計價、數量可以有小數。英股只支援倫敦的 USD 交易線
+ * （VALU，不是英鎊線 VALL）；美股與英股在配置裡同屬「海外股」。美股、英股的成本含
+ * 買進手續費（英股 0.15%；美股個股 0.08%、ETF 每批 3 美元）：彙總塊的手續費與含費
+ * 均價打後端 `/api/holdings/preview`，前端不算費率、也不判斷是不是 ETF。
  */
-type Kind = 'TW' | 'US' | 'CRYPTO';
+type Kind = 'TW' | 'US' | 'UK' | 'CRYPTO';
 const KINDS: { value: Kind; label: string }[] = [
   { value: 'TW', label: '台股' },
   { value: 'US', label: '美股' },
+  { value: 'UK', label: '英股' },
   { value: 'CRYPTO', label: '加密貨幣' },
 ];
 const kindOf = (market: string | undefined): Kind => {
   const m = (market ?? '').trim().toUpperCase();
-  return m === 'US' || m === 'CRYPTO' ? m : 'TW';
+  return m === 'US' || m === 'UK' || m === 'CRYPTO' ? m : 'TW';
 };
 
 const newLot = (): DraftLot => ({ key: Math.random().toString(36).slice(2, 9), shares: '', cost: '', broker: '' });
@@ -58,7 +64,7 @@ interface Props {
  * 新增／編輯持股（批次編輯器）。記一筆是「記帳」，這裡是直接改持倉數字 ——
  * 多券商的批次（lot.broker）只能在這裡標。
  *
- * 560px：市場（台股／美股／加密貨幣）→ 代碼｜名稱 → 持有部位（每批 股數／成本價／
+ * 560px：市場（台股／美股／英股／加密貨幣）→ 代碼｜名稱 → 持有部位（每批 股數／成本價／
  * 券商）→ 平均成本（彙總塊）→「更多」（累積已領股利，新增時很少用到）。
  *
  * 股數只有一格（不分張數／零股）：跟記一筆的交易分頁一樣，張數寫在彙總塊裡。
@@ -72,6 +78,9 @@ export default function StockModal({ row, onClose, onSave }: Props) {
   const [kind, setKind] = useState<Kind>(kindOf(row?.market));
   const foreign = kind !== 'TW';
   const crypto = kind === 'CRYPTO';
+  const uk = kind === 'UK';
+  // 成本含買進手續費的市場
+  const feed = kind === 'UK' || kind === 'US';
   // 編輯台股時保留原本的板別（OTC、ESB…）；其餘台股一律 TSE
   const marketOf = (k: Kind) => (k !== 'TW' ? k : row && kindOf(row.market) === 'TW' ? row.market : 'TSE');
   const priced = { currency: foreign ? 'USD' : 'TWD', category: crypto ? 'crypto' : foreign ? 'usStock' : 'stock' };
@@ -101,6 +110,16 @@ export default function StockModal({ row, onClose, onSave }: Props) {
 
   const patch = (key: string, field: keyof DraftLot, value: string) =>
     setLots((prev) => prev.map((l) => (l.key === key ? { ...l, [field]: value } : l)));
+
+  // 美股、英股的買進手續費。body 只放代碼（美股要分 ETF）、股數與成本價：改券商不重送
+  const feeSymbol = symbol.trim().toUpperCase();
+  const previewBody = useMemo(() => {
+    if (!feed) return null;
+    const priced = lots.map((l) => ({ shares: num(l.shares), cost: num(l.cost) })).filter((l) => l.shares > 0);
+    return priced.length ? { market: kind, symbol: feeSymbol, lots: priced } : null;
+  }, [feed, kind, feeSymbol, lots]);
+  const { pv, pvErr } = usePreview<HoldingPreview>(previewBody, (body, signal) => api.previewHolding(body, signal));
+  const feeAmount = (n: number | undefined) => (pv && n != null ? ccyAmount(n, 'USD') : '—');
 
   const totalShares = lots.reduce((a, l) => a + num(l.shares), 0);
   const totalCost = lots.reduce((a, l) => a + num(l.shares) * num(l.cost), 0);
@@ -179,7 +198,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
                 setSymbol(e.target.value);
                 clearErr('symbol');
               }}
-              placeholder={crypto ? '例如 BTC' : foreign ? '例如 AAPL' : '例如 2330'}
+              placeholder={crypto ? '例如 BTC' : uk ? '例如 VALU' : foreign ? '例如 AAPL' : '例如 2330'}
               autoFocus={!row}
             />
           </Field>
@@ -187,7 +206,9 @@ export default function StockModal({ row, onClose, onSave }: Props) {
             <TextInput
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={crypto ? '例如 比特幣' : foreign ? '例如 Apple' : '例如 台積電'}
+              placeholder={
+                crypto ? '例如 比特幣' : uk ? '例如 Vanguard FTSE Global All-Cap' : foreign ? '例如 Apple' : '例如 台積電'
+              }
             />
           </Field>
         </div>
@@ -251,8 +272,8 @@ export default function StockModal({ row, onClose, onSave }: Props) {
         </section>
 
         <SummaryBlock
-          label="平均成本"
-          value={foreign ? holdingPrice(avg, priced) : twdPrice(avg)}
+          label={feed ? '平均成本（含手續費）' : '平均成本'}
+          value={feed ? (pv ? holdingPrice(pv.avgCost, priced) : '—') : foreign ? holdingPrice(avg, priced) : twdPrice(avg)}
           detail={
             foreign ? (
               <>
@@ -267,10 +288,25 @@ export default function StockModal({ row, onClose, onSave }: Props) {
             )
           }
         >
+          {feed && (
+            <>
+              <div className="fm-summary-row">
+                <span>成交金額</span>
+                <span className="num fm-summary-num">{feeAmount(pv?.amount)}</span>
+              </div>
+              <div className="fm-summary-row">
+                <span>買進手續費 · {pv?.feeNote ?? '—'}</span>
+                <span className="num fm-summary-num">{feeAmount(pv?.fee)}</span>
+              </div>
+            </>
+          )}
           <div className="fm-summary-row">
             <span>總成本</span>
-            <span className="num fm-summary-num">{foreign ? ccyAmount(totalCost, 'USD') : twdMoney(totalCost)}</span>
+            <span className="num fm-summary-num">
+              {feed ? feeAmount(pv?.total) : foreign ? ccyAmount(totalCost, 'USD') : twdMoney(totalCost)}
+            </span>
           </div>
+          {feed && pvErr && <div className="fm-summary-row">試算失敗：{pvErr}</div>}
         </SummaryBlock>
 
         <Disclosure summary="累積已領股利" defaultOpen={Boolean(row?.dividends)}>

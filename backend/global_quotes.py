@@ -1,4 +1,4 @@
-"""美股與加密貨幣的報價（本機專屬，雲端容器沒有這個檔）。
+"""美股、英股與加密貨幣的報價（本機專屬，雲端容器沒有這個檔）。
 
 富邦與永豐的行情只有台灣市場（永豐的交易所只有 TSE／OTC／OES／TAIFEX／TIM；
 富邦走 Fugle 的台股行情），所以這兩類改抓免費的公開來源，不需要帳號：
@@ -6,12 +6,15 @@
 - 美股：Yahoo Finance 的 chart API（`/v8/finance/chart/{代碼}`），一檔一個請求。
   即時價用 `range=1d`；7 日走勢的日 K 用 `range=10d`。類股的 `.` 只在請求時
   換成 `-`（`BRK.B` → `BRK-B`），庫存代碼不動。
+- 英股：同一個 Yahoo API，代碼加倫敦的 `.L`（`VALU` → `VALU.L`）。倫敦同一檔常有
+  USD、GBP、GBp（便士）好幾條交易線，這裡只認 USD 線：Yahoo 回報的 `currency`
+  不是 USD 就當作沒報價（英鎊價當美元算，市值會差三成；便士價會差一百倍）。
 - 加密貨幣：Binance 的 24 小時行情（`/api/v3/ticker/24hr`），對 USDT 報價，
   這裡當成 USD。穩定幣本身（USDT、USDC…）固定 1。
 
 回傳的形狀跟 `MarketDataHub.quotes()` 一樣（price / change / previousClose /
 開高低 / date / source / sourceLabel），鍵是 `portfolio.quote_key()`
-（`US:AAPL`、`CRYPTO:BTC`），`compute()` 直接吃。
+（`US:AAPL`、`UK:VALU`、`CRYPTO:BTC`），`compute()` 直接吃。
 
 **抓不到就回 None，不回 0。** compute() 會退回成本價並標 `hasLivePrice: false`，
 畫面上看得出來是估算。上一筆成功的報價在 `STALE_SECONDS` 內沿用（網路抖一下
@@ -73,8 +76,16 @@ def _last(values: Any) -> float | None:
 # ── 解析（純函式） ────────────────────────────────────────────────────
 
 
-def parse_yahoo(payload: dict[str, Any], now: float | None = None) -> dict[str, Any] | None:
-    """Yahoo chart API（range=1d）→ 報價 dict。格式不對回 None。
+def _currency_ok(meta: dict[str, Any], expect: str | None) -> bool:
+    """Yahoo 有回報幣別、而且跟持股的計價幣別不同 → 不能用（GBP、GBp 不是 USD）。"""
+    actual = str(meta.get("currency") or "").strip()
+    return not expect or not actual or actual == expect
+
+
+def parse_yahoo(
+    payload: dict[str, Any], now: float | None = None, expect_currency: str | None = None
+) -> dict[str, Any] | None:
+    """Yahoo chart API（range=1d）→ 報價 dict。格式不對、幣別對不上回 None。
 
     `chartPreviousClose` 在 range=1d 時是前一個交易日的收盤。
     """
@@ -82,6 +93,8 @@ def parse_yahoo(payload: dict[str, Any], now: float | None = None) -> dict[str, 
         result = payload["chart"]["result"][0]
         meta = result["meta"]
     except (KeyError, IndexError, TypeError):
+        return None
+    if not isinstance(meta, dict) or not _currency_ok(meta, expect_currency):
         return None
 
     price = _num(meta.get("regularMarketPrice"))
@@ -124,14 +137,25 @@ def parse_yahoo(payload: dict[str, Any], now: float | None = None) -> dict[str, 
         "lowPrice": _num(meta.get("regularMarketDayLow")) or _last(quote_block.get("low")),
         "isClose": is_close,
         "date": date,
+        # ETF／EQUITY：美股手續費分 ETF 與個股（portfolio.quote_is_etf）
+        "instrumentType": str(meta.get("instrumentType") or "").strip().upper() or None,
         "source": "yahoo",
         "sourceLabel": "Yahoo Finance",
     }
 
 
-def yahoo_symbol(symbol: str) -> str:
-    """Yahoo 的類股代碼用連字號。庫存可以記 `BRK.B`，請求改成 `BRK-B`。"""
-    return str(symbol or "").strip().upper().replace(".", "-")
+def yahoo_symbol(symbol: str, market: str = portfolio.MARKET_US) -> str:
+    """持股代碼 → Yahoo 代碼。美股類股用連字號（`BRK.B` → `BRK-B`）；
+    英股加倫敦的後綴（`VALU` → `VALU.L`）。"""
+    sym = str(symbol or "").strip().upper()
+    if str(market or "").strip().upper() == portfolio.MARKET_UK:
+        sym = sym.removesuffix(".L")
+        return f"{sym}.L" if sym else ""
+    return sym.replace(".", "-")
+
+
+def _market_label(market: str) -> str:
+    return "英股" if str(market or "").strip().upper() == portfolio.MARKET_UK else "美股"
 
 
 def _exchange_day(ts: float, offset: float) -> str | None:
@@ -143,9 +167,9 @@ def _exchange_day(ts: float, offset: float) -> str | None:
 
 
 def parse_yahoo_daily_closes(
-    payload: Any, now: float | None = None
+    payload: Any, now: float | None = None, expect_currency: str | None = None
 ) -> list[tuple[str, float]] | None:
-    """Yahoo 日 K → `[(交易所當地日, 收盤)]`。形狀不對回 None。
+    """Yahoo 日 K → `[(交易所當地日, 收盤)]`。形狀不對、幣別對不上回 None。
 
     收盤用未還原的 `indicators.quote[0].close`。正規盤還沒結束的那一根丟掉：
     盤中價由即時報價記進當天，不能當成收盤寫進歷史。
@@ -158,6 +182,8 @@ def parse_yahoo_daily_closes(
     except (KeyError, IndexError, TypeError):
         return None
     if not isinstance(meta, dict) or not isinstance(timestamps, list) or not isinstance(closes, list):
+        return None
+    if not _currency_ok(meta, expect_currency):
         return None
 
     offset = _num(meta.get("gmtoffset")) or 0
@@ -239,30 +265,43 @@ def _get(url: str, params: dict[str, Any] | None = None) -> Any:
     return resp.json()
 
 
-def _fetch_us(symbol: str) -> dict[str, Any] | None:
-    sym = yahoo_symbol(symbol)
+def _fetch_us(symbol: str, market: str = portfolio.MARKET_US) -> dict[str, Any] | None:
+    """美股與英股（都走 Yahoo）。英股的幣別不是 USD 就不給價。"""
+    sym = yahoo_symbol(symbol, market)
     if not sym:
         return None
+    label = _market_label(market)
     try:
-        return parse_yahoo(_get(YAHOO_URL.format(symbol=sym), {"range": "1d", "interval": "1d"}))
+        payload = _get(YAHOO_URL.format(symbol=sym), {"range": "1d", "interval": "1d"})
     except Exception as exc:  # 網路、HTTP 錯誤、JSON 壞掉都一樣：這一檔沒報價
-        print(f"[mywallet] 美股 {symbol} 取價失敗：{exc}")
+        print(f"[mywallet] {label} {symbol} 取價失敗：{exc}")
         return None
+    quote = parse_yahoo(payload, expect_currency=portfolio.quote_currency(market))
+    if quote is None:
+        print(f"[mywallet] {label} {symbol}（{sym}）沒有可用的 USD 報價")
+    return quote
 
 
-def us_daily_closes(symbol: str, now: float | None = None) -> list[tuple[str, float]] | None:
-    """公開 Yahoo 日 K，供美股 7 日走勢回填。查詢失敗或格式不對回 None，不捏造價格。"""
-    sym = yahoo_symbol(symbol)
+def us_daily_closes(
+    symbol: str, now: float | None = None, market: str = portfolio.MARKET_US
+) -> list[tuple[str, float]] | None:
+    """公開 Yahoo 日 K，供美股／英股 7 日走勢回填。查詢失敗、格式或幣別不對回 None，不捏造價格。"""
+    sym = yahoo_symbol(symbol, market)
     if not sym:
         return None
+    label = _market_label(market)
     try:
         payload = _get(YAHOO_URL.format(symbol=sym), {"range": "10d", "interval": "1d"})
-        parsed = parse_yahoo_daily_closes(payload, now=time.time() if now is None else now)
+        parsed = parse_yahoo_daily_closes(
+            payload,
+            now=time.time() if now is None else now,
+            expect_currency=portfolio.quote_currency(market),
+        )
     except Exception as exc:
-        print(f"[mywallet] 美股 {symbol} 日 K 取價失敗：{exc}")
+        print(f"[mywallet] {label} {symbol} 日 K 取價失敗：{exc}")
         return None
     if parsed is None:
-        print(f"[mywallet] 美股 {symbol} 日 K 格式不對")
+        print(f"[mywallet] {label} {symbol} 日 K 格式或幣別不對")
         return None
     return parsed
 
@@ -336,7 +375,7 @@ def crypto_daily_closes(symbol: str) -> list[tuple[str, float]] | None:
 
 
 def quotes(stocks: list[dict[str, Any]]) -> dict[str, dict[str, Any] | None]:
-    """portfolio 的 stocks → {quote_key: 報價或 None}，只處理美股與加密貨幣。"""
+    """portfolio 的 stocks → {quote_key: 報價或 None}，只處理美股、英股與加密貨幣。"""
     wanted: dict[str, tuple[str, str]] = {}
     for s in stocks:
         market = str(s.get("market") or "").strip().upper()
@@ -352,14 +391,14 @@ def quotes(stocks: list[dict[str, Any]]) -> dict[str, dict[str, Any] | None]:
         due = [k for k in wanted if now - float((_cache.get(k) or {}).get("at") or 0) >= CACHE_SECONDS]
 
     if due:
-        us = [wanted[k][1] for k in due if wanted[k][0] == portfolio.MARKET_US]
+        yahoo = [k for k in due if wanted[k][0] in (portfolio.MARKET_US, portfolio.MARKET_UK)]
         crypto = [wanted[k][1] for k in due if wanted[k][0] == portfolio.MARKET_CRYPTO]
         fetched: dict[str, dict[str, Any] | None] = {}
         with ThreadPoolExecutor(max_workers=4) as pool:
             crypto_job = pool.submit(_fetch_crypto, crypto) if crypto else None
-            us_jobs = {sym: pool.submit(_fetch_us, sym) for sym in us}
-            for sym, job in us_jobs.items():
-                fetched[portfolio.quote_key(sym, portfolio.MARKET_US)] = job.result()
+            yahoo_jobs = {k: pool.submit(_fetch_us, wanted[k][1], wanted[k][0]) for k in yahoo}
+            for key, job in yahoo_jobs.items():
+                fetched[key] = job.result()
             if crypto_job is not None:
                 for sym, q in crypto_job.result().items():
                     fetched[portfolio.quote_key(sym, portfolio.MARKET_CRYPTO)] = q
@@ -380,6 +419,14 @@ def quotes(stocks: list[dict[str, Any]]) -> dict[str, dict[str, Any] | None]:
             fresh = entry.get("quote") and now - float(entry.get("ok") or 0) <= STALE_SECONDS
             out[key] = dict(entry["quote"]) if fresh else None
     return out
+
+
+def instrument_type(symbol: str, market: str) -> str | None:
+    """海外股的 Yahoo 類型（ETF／EQUITY），持股視窗試算手續費用。走 `quotes()` 的快取；
+    查不到回 None。"""
+    key = portfolio.quote_key(symbol, market)
+    q = quotes([{"symbol": symbol, "market": market}]).get(key)
+    return q.get("instrumentType") if q else None
 
 
 def clear_cache() -> None:

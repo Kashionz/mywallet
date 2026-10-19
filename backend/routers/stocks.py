@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException
 
+import global_quotes
 import portfolio
 import runtime
 
@@ -27,6 +28,22 @@ def set_targets(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     targets = portfolio.normalize_targets(body)
     portfolio.mutate(lambda d: d.__setitem__("targets", targets))
     return runtime.snapshot()
+
+
+@router.post("/api/holdings/preview")
+def preview_holding(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """持股視窗的即時試算（美股、英股的買進手續費）。不寫入，cloud 模式也走本機。
+
+    美股要知道是不是 ETF（手續費不同）：向 Yahoo 查類型（有快取），查不到以個股估。
+    """
+    market = str(body.get("market") or "").strip().upper()
+    symbol = str(body.get("symbol") or "").strip()
+    kind = (
+        global_quotes.instrument_type(symbol, market)
+        if symbol and portfolio.category_of(market) == "usStock"
+        else None
+    )
+    return portfolio.preview_holding(body, instrument_type=kind)
 
 
 @router.post("/api/stocks")
