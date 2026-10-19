@@ -1279,7 +1279,7 @@ select:focus {
   align-items: center;
   gap: 6px;
   min-height: 0;
-  padding: 16px 0 14px;
+  padding: calc(16px + var(--chrome-top-side, 0px)) 0 14px;
   background: var(--glass-rail);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
@@ -1401,7 +1401,7 @@ select:focus {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 16px 14px 14px;
+  padding: calc(16px + var(--chrome-top-side, 0px)) 14px 14px;
   overflow: hidden;
   background: var(--glass-list);
   backdrop-filter: var(--blur-list);
@@ -1770,7 +1770,9 @@ button.wb-aside-item[aria-pressed='true'] {
   gap: 16px;
   min-width: 0;
   min-height: 0;
-  padding: 22px max(24px, calc((100% - 1218px) / 2)) 20px;
+  /* 捲動區從拖曳帶下緣開始：內容不會捲到視窗鈕底下 */
+  margin-top: var(--titlebar-h, 0px);
+  padding: calc(22px + var(--chrome-top, 0px) - var(--titlebar-h, 0px)) max(24px, calc((100% - 1218px) / 2)) 20px;
   overflow-y: auto;
 }
 
@@ -1799,10 +1801,86 @@ button.wb-aside-item[aria-pressed='true'] {
   outline: none;
 }
 
+/* ---------- 標題列（TitleBar.tsx）----------
+   原生標題列拿掉了（Windows 關框、macOS Overlay）：頂端 32px 是透明拖曳帶，
+   三欄的玻璃與畫布直接延伸到視窗頂端，沒有一條自己的底色。
+   --chrome-top：主畫面頂部比原本多出的留白（右上角有視窗鈕，內容要讓開）。
+   --chrome-top-side：窄軌與第二層多出的留白。Windows 左側沒有東西要讓，維持原位
+   （logo、標題在透明拖曳帶底下，照樣拖得動）；macOS 要讓出紅綠燈。 */
+:root[data-chrome='custom'],
+:root[data-chrome='overlay'] {
+  --titlebar-h: 32px;
+  --chrome-top: 22px;
+}
+
+:root[data-chrome='overlay'] {
+  --chrome-top-side: 22px;
+}
+
+.titlebar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 200;
+  display: flex;
+  justify-content: flex-end;
+  height: var(--titlebar-h);
+  user-select: none;
+}
+
+.titlebar-controls {
+  display: flex;
+  height: 100%;
+}
+
+.titlebar-btn {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: default;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.titlebar-btn svg {
+  width: 10px;
+  height: 10px;
+}
+
+.titlebar-btn:hover {
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--ink);
+}
+
+.titlebar-btn:active {
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+/* Win11 的關閉鈕：紅底白叉，不跟主題色 */
+.titlebar-btn.close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.titlebar-btn.close:active {
+  background: rgb(196 43 28 / 0.9);
+  color: rgb(255 255 255 / 0.85);
+}
+
+.titlebar[data-focused='false'] .titlebar-btn:not(:hover) {
+  color: var(--ink-4);
+}
+
 /* 跳到內容：平常看不到，Tab 到的時候出現在左上角 */
 .skip-link {
   position: fixed;
-  top: 8px;
+  top: calc(8px + var(--titlebar-h, 0px));
   left: 8px;
   z-index: 120;
   display: inline-flex;
@@ -1815,7 +1893,8 @@ button.wb-aside-item[aria-pressed='true'] {
   font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
-  transform: translateY(-160%);
+  /* 往上推出視窗：位移要連同上緣的拖曳帶一起算，不然有標題列時會露出半截 */
+  transform: translateY(calc(-100% - 16px - var(--titlebar-h, 0px)));
 }
 
 .skip-link:focus {

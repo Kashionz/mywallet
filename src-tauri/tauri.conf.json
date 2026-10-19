@@ -21,7 +21,7 @@
         "minHeight": 660,
         "resizable": true,
         "center": true,
-        "theme": "Light"
+        "create": false
       }
     ],
     "security": {
