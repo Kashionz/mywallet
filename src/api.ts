@@ -355,7 +355,7 @@ export const api = {
       LOGIN_TIMEOUT_MS,
     ),
 
-  /** 登出行情／帳務連線。富邦與永豐都可（富邦只行情）。 */
+  /** 登出行情／帳務連線（富邦與永豐都是同一個 session）。 */
   logoutProvider: (name: ProviderName) =>
     request<{ ok: boolean }>(`/api/providers/${name}/logout`, { method: 'POST' }),
 

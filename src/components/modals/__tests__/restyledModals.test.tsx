@@ -623,4 +623,68 @@ describe('SyncModal（安全語意不變）', () => {
     expect(screen.getByText(/遠端不能移除持倉/)).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: '幣安現貨' })).toBeNull();
   });
+
+  describe('富邦', () => {
+    const fubonPlan: SyncPlan = {
+      ok: true,
+      provider: 'fubon',
+      providerLabel: '富邦',
+      items: [
+        { symbol: '2330', name: '台積電', action: 'add', local: null, broker: { shares: 3030, avgCost: 519.8 }, otherShares: 0, untaggedShares: 0, dividends: null },
+      ],
+      counts: {},
+      actionable: ['2330'],
+      recommended: ['2330'],
+      removable: [],
+      needsTagging: [],
+      unmapped: [
+        { symbol: '2603', orderType: 'Short', shares: 1000, reason: '融券／借券部位不同步' },
+        { symbol: '2884', orderType: 'Stock', shares: 1000, reason: '缺成本' },
+      ],
+    };
+
+    it('查富邦、套用時帶 fubon；沒有股利資料就不給匯入股利', async () => {
+      const u = user();
+      const planCall = vi.spyOn(api, 'syncPlan').mockResolvedValue(fubonPlan);
+      const apply = vi.spyOn(api, 'syncApply').mockResolvedValue({ ...snap, syncResult: undefined });
+      render(<SyncModal provider="fubon" connection={snap.connection} onClose={vi.fn()} onApplied={vi.fn()} />);
+
+      await u.click(await screen.findByRole('checkbox', { name: '同步 台積電' }));
+      expect(planCall).toHaveBeenCalledWith('fubon');
+      expect(checked('同步來源')).toHaveAccessibleName('富邦');
+      expect(screen.getByText(/只替換 富邦 的批次/)).toBeInTheDocument();
+      expect(screen.getByText(/2603（融券／借券部位不同步）、2884（缺成本）/)).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: /一併匯入券商的除息金額/ })).toBeNull();
+      await u.click(screen.getByRole('button', { name: '套用 1 檔' }));
+      await waitFor(() => expect(apply).toHaveBeenCalledWith('fubon', ['2330'], false, []));
+    });
+
+    it('富邦回 0 筆、本地還有富邦部位：警告，移除仍不預設勾選', async () => {
+      vi.spyOn(api, 'syncPlan').mockResolvedValue({
+        ...fubonPlan,
+        items: [
+          { symbol: '3008', name: '大立光', action: 'local-only', local: { shares: 20, avgCost: 2500 }, broker: null, otherShares: 0, untaggedShares: 0, dividends: null, removesStock: true, stockDividends: 0 },
+        ],
+        actionable: [],
+        recommended: [],
+        removable: ['3008'],
+        unmapped: [],
+        brokerEmpty: true,
+      });
+      render(<SyncModal provider="fubon" connection={snap.connection} onClose={vi.fn()} onApplied={vi.fn()} />);
+      expect(await screen.findByRole('checkbox', { name: '移除 大立光' })).not.toBeChecked();
+      expect(screen.getByText(/富邦回傳 0 筆庫存/)).toBeInTheDocument();
+    });
+
+    it('遠端可以在永豐、富邦之間切換，但不列幣安', async () => {
+      const u = user();
+      const onSourceChange = vi.fn();
+      vi.mocked(remoteSyncPlan).mockResolvedValue(plan);
+      render(<SyncModal connection={snap.connection} remote onSourceChange={onSourceChange} onClose={vi.fn()} onApplied={vi.fn()} />);
+      await screen.findByRole('checkbox', { name: '同步 台積電' });
+      await u.click(screen.getByRole('radio', { name: '富邦' }));
+      expect(onSourceChange).toHaveBeenCalledWith('fubon');
+      expect(screen.queryByRole('radio', { name: '幣安現貨' })).toBeNull();
+    });
+  });
 });

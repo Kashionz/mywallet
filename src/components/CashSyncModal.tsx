@@ -31,6 +31,7 @@ interface Props {
 
 const SOURCES: { code: CashSource; label: string; hint: string; cards?: boolean }[] = [
   { code: 'sinopac', label: '永豐證券交割戶', hint: '台幣交割戶' },
+  { code: 'fubon', label: '富邦證券交割戶', hint: '台幣交割戶；交割銀行是台北富邦或 LINE Bank 才查得到' },
   { code: 'tdcc', label: '集保 e 存摺', hint: '交割戶的銀行帳戶，含外幣；需先在設定完成驗證' },
   {
     code: 'esun',

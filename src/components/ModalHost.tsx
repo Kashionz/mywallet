@@ -511,6 +511,7 @@ export default function ModalHost({
           ) : <CloseNow close={close} />
         ) : (
           <SyncModal
+            provider={modal.source}
             connection={snap?.connection}
             remote={!canBroker}
             onSourceChange={(canBroker || snap?.capabilities?.remoteSyncTools) && canEdit ? (source) => open({ kind: 'sync', source }) : undefined}
