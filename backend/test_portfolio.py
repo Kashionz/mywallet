@@ -1140,6 +1140,17 @@ class TestSync(unittest.TestCase):
         item = plan["items"][0]
         self.assertEqual(item["action"], "local-only")
         self.assertIsNone(item["broker"])
+        # 券商整份回 0 筆：多半是查詢異常，前端據此警告
+        self.assertTrue(plan["brokerEmpty"])
+
+    def test_broker_empty_is_only_flagged_when_something_would_be_removed(self) -> None:
+        import sync
+
+        self._seed([{"shares": 2000, "cost": 140.21, "broker": "sinopac"}])
+        self.assertFalse(sync.build_plan([], "fubon")["brokerEmpty"])
+        self.assertFalse(
+            sync.build_plan([{"symbol": "2330", "shares": 1, "avgCost": 1.0}], "sinopac")["brokerEmpty"]
+        )
 
     def test_foreign_holdings_are_not_compared(self) -> None:
         """美股（複委託）標了永豐也不比對：券商庫存只有台股，比了就會被列成 local-only。"""
@@ -1275,21 +1286,29 @@ class TestSync(unittest.TestCase):
             sync.apply_plan([], [], "cathay", remove_symbols=["3231"])
         self.assertEqual(len(portfolio.load()["stocks"]), 1)
 
-    def test_fubon_has_no_api_for_sync(self) -> None:
-        """富邦只做行情備援，apply_plan 必須 raise（與國泰同一條保險）。"""
+    def test_fubon_syncs_only_its_own_lots(self) -> None:
+        """富邦是帳務來源：只替換富邦的批次，永豐的批次不動。"""
         import brokers
         import sync
 
-        self.assertFalse(brokers.has_api("fubon"))
+        self.assertTrue(brokers.has_api("fubon"))
         self.assertTrue(brokers.has_quotes("fubon"))
-        self._seed([{"shares": 1000, "cost": 100.0, "broker": "fubon"}])
-        with self.assertRaises(ValueError):
-            sync.apply_plan(
-                [{"symbol": "3231", "shares": 1000, "avgCost": 100.0}],
-                ["3231"],
-                "fubon",
-            )
-        self.assertEqual(len(portfolio.load()["stocks"]), 1)
+        self._seed(
+            [
+                {"shares": 1000, "cost": 100.0, "broker": "fubon"},
+                {"shares": 2000, "cost": 140.0, "broker": "sinopac"},
+            ]
+        )
+        sync.apply_plan(
+            [{"symbol": "3231", "shares": 1500, "avgCost": 101.0}],
+            ["3231"],
+            "fubon",
+        )
+        lots = portfolio.load()["stocks"][0]["lots"]
+        self.assertEqual(
+            sorted((l["broker"], l["shares"], l["cost"]) for l in lots),
+            [("fubon", 1500.0, 101.0), ("sinopac", 2000, 140.0)],
+        )
 
     def test_update_wins_over_remove_on_conflict(self) -> None:
         """同一檔同時出現在兩份清單時，以不刪為安全側。"""
@@ -1337,7 +1356,7 @@ class TestSync(unittest.TestCase):
         self.assertEqual(brokers.label(""), "未指定")
         self.assertTrue(brokers.has_api("sinopac"))
         self.assertFalse(brokers.has_api("cathay"))
-        self.assertFalse(brokers.has_api("fubon"))
+        self.assertTrue(brokers.has_api("fubon"))
         self.assertFalse(brokers.has_api("yuanta"))
 
     def test_normalize_stock_keeps_broker(self) -> None:

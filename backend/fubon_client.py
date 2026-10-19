@@ -1,7 +1,15 @@
-"""富邦新一代 API（Fubon Neo）—— 行情備援，以及帳務原始回傳的診斷 dump。
+"""富邦新一代 API（Fubon Neo）—— 台股庫存／交割戶餘額，以及行情備援。
 
-此 client 負責登入、報價、日 K 收盤（補迷你走勢圖）；`raw_accounting()` 只給診斷端點用。
+此 client 負責登入、帳務（`positions()` / `bank_balance()`）、報價與日 K 收盤
+（補迷你走勢圖）。`raw_accounting()` 只給診斷端點用。
 SDK 未安裝或登入失敗時，不會讓服務崩潰；狀態會透過 status() 回報給前端。
+
+帳務欄位照官方文件（fbs.com.tw/TradeAPI 的 accountManagement）寫死，不猜候選鍵：
+- 庫存 `inventories`：數量單位是「股」，`today_qty` 是整股今日餘額（含今日成交），
+  零股在 `odd.today_qty`。**沒有成本欄位。**
+- 未實現損益 `unrealized_gains_and_loses`：唯一有每股成本 `cost_price` 的地方。
+- 交割戶 `bank_remain`：`balance` / `available_balance` / `currency`，已用真實回傳核對。
+複委託（海外）不在任何富邦 API 裡，海外持股只能手動維護。
 """
 
 from __future__ import annotations
@@ -90,6 +98,106 @@ def _redact_raw(value: Any) -> Any:
     return value
 
 
+# 算進持股的委託別：現股與融資的股票都是自己的（融資的負債另計）；
+# 融券、借券是借來的，不能當持股（見 build_positions）
+HELD_ORDER_TYPES = ("Stock", "Margin")
+
+
+def _order_type_name(value: Any) -> str:
+    """`OrderType.Stock` → `Stock`。pyo3 列舉沒有 `.name`，只能從 str() 拆。"""
+    return str(value or "").rsplit(".", 1)[-1]
+
+
+def _qty(value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0.0
+    return float(value) if math.isfinite(value) else 0.0
+
+
+def _odd_today_qty(odd: Any) -> float:
+    """零股今日餘額。文件型別寫 list / Object、範例是單一物件，兩種都收。"""
+    if odd is None:
+        return 0.0
+    if isinstance(odd, (list, tuple)):
+        return sum(_qty(getattr(o, "today_qty", None)) for o in odd)
+    return _qty(getattr(odd, "today_qty", None))
+
+
+def _pick_stock_account(data: Any) -> Any:
+    """登入回傳的帳戶清單裡挑第一個證券帳戶（`account_type == "stock"`）。
+
+    多帳號時清單裡可能先出現期貨帳戶（futopt），直接取 `data[0]` 會拿錯帳戶，
+    庫存就是空的。都沒有 `account_type` 的舊版 SDK 才退回第一個。"""
+    items = list(data) if isinstance(data, (list, tuple)) else ([data] if data else [])
+    for it in items:
+        if str(getattr(it, "account_type", "") or "").lower() == "stock":
+            return it
+    if items and not any(getattr(it, "account_type", None) for it in items):
+        return items[0]
+    return None
+
+
+def build_positions(inventories: Any, unrealized: Any) -> dict[str, Any]:
+    """把庫存與未實現損益的原始列合成 `positions()` 的結果（純函式，方便測試）。
+
+    - 股數 = 整股 `today_qty` + 零股 `odd.today_qty`，現股與融資合併成同一檔
+    - 平均成本 = 同一檔、同委託別的未實現損益 `cost_price`，依各委託別的股數加權
+    - 融券／借券與找不到成本的列不進 positions，放進 `unmapped` 說明原因
+    """
+    shares: dict[str, dict[str, float]] = {}
+    unmapped: list[dict[str, Any]] = []
+    for row in inventories or []:
+        symbol = str(getattr(row, "stock_no", "") or "").strip()
+        kind = _order_type_name(getattr(row, "order_type", None))
+        qty = _qty(getattr(row, "today_qty", None)) + _odd_today_qty(getattr(row, "odd", None))
+        if not symbol or qty <= 0:
+            continue
+        if kind not in HELD_ORDER_TYPES:
+            unmapped.append({"symbol": symbol, "orderType": kind, "shares": qty, "reason": "融券／借券部位不同步"})
+            continue
+        by_kind = shares.setdefault(symbol, {})
+        by_kind[kind] = by_kind.get(kind, 0.0) + qty
+
+    # (代碼, 委託別) → [成本×權重, 權重, 未實現損益]。同鍵多列時依該列股數加權
+    costs: dict[tuple[str, str], list[float]] = {}
+    for row in unrealized or []:
+        symbol = str(getattr(row, "stock_no", "") or "").strip()
+        kind = _order_type_name(getattr(row, "order_type", None))
+        price = getattr(row, "cost_price", None)
+        if not symbol or isinstance(price, bool) or not isinstance(price, (int, float)) or not price > 0:
+            continue
+        weight = _qty(getattr(row, "today_qty", None)) or 1.0
+        acc = costs.setdefault((symbol, kind), [0.0, 0.0, 0.0])
+        acc[0] += float(price) * weight
+        acc[1] += weight
+        acc[2] += _qty(getattr(row, "unrealized_profit", None)) - _qty(getattr(row, "unrealized_loss", None))
+
+    positions: list[dict[str, Any]] = []
+    for symbol in sorted(shares):
+        by_kind = shares[symbol]
+        total = sum(by_kind.values())
+        if any((symbol, k) not in costs for k in by_kind):
+            # 寧可不同步，也不要把成本寫成 0
+            unmapped.append({"symbol": symbol, "orderType": "+".join(sorted(by_kind)), "shares": total, "reason": "缺成本"})
+            continue
+        avg = sum(costs[(symbol, k)][0] / costs[(symbol, k)][1] * q for k, q in by_kind.items()) / total
+        positions.append(
+            {
+                "symbol": symbol,
+                "name": None,
+                "shares": total,
+                "avgCost": round(avg, 4),
+                "costValue": round(total * avg, 2),
+                "lastPrice": None,
+                "pnl": sum(costs[(symbol, k)][2] for k in by_kind),
+                # 富邦沒有股利 API；None 讓前端不顯示「匯入股利」
+                "dividends": None,
+                "detailCount": 0,
+            }
+        )
+    return {"positions": positions, "unmapped": unmapped}
+
+
 def _friendly_login_error(error: object) -> str:
     """登入狀態會送到前端，不轉送可能夾帶帳號或憑證路徑的 SDK 原文。"""
     text = str(error).lower()
@@ -112,6 +220,8 @@ class FubonClient:
         self._rest: Any = None
         self._account_obj: Any = None
         self._accounts: list[str] = []
+        # 登入回傳的帳戶清單（類型＋遮過的帳號＋是否選用），給診斷 dump 看選到哪個
+        self._account_summary: list[dict[str, Any]] = []
         self._logged_in = False
         self._retry_blocked = False
         self._message = "尚未登入"
@@ -185,11 +295,17 @@ class FubonClient:
             self._sdk = sdk
             data = getattr(res, "data", None)
             self._accounts = self._extract_accounts(data)
-            # 帳務 API 都要傳帳戶物件，留一份下來
-            if isinstance(data, (list, tuple)) and data:
-                self._account_obj = data[0]
-            else:
-                self._account_obj = data
+            # 帳務 API 都要傳帳戶物件，留證券帳戶那一份（不是 data[0]，見 _pick_stock_account）
+            items = list(data) if isinstance(data, (list, tuple)) else ([data] if data else [])
+            self._account_obj = _pick_stock_account(data)
+            self._account_summary = [
+                {
+                    "type": str(getattr(it, "account_type", "") or ""),
+                    "account": redact.mask_id(str(getattr(it, "account", "") or "")),
+                    "selected": it is self._account_obj,
+                }
+                for it in items
+            ]
 
             ok, msg = self._init_realtime_locked()
             self._logged_in = True
@@ -242,12 +358,77 @@ class FubonClient:
         self._rest = None
         self._account_obj = None
         self._accounts = []
+        self._account_summary = []
         self._logged_in = False
         self._cache.clear()
 
+    # ---------- 帳務 ----------
+
+    def _accounting_call(self, kind: str) -> tuple[bool, Any, str]:
+        """呼叫 `sdk.accounting.<kind>(account)`，回 (成功, data, 給使用者看的錯誤)。"""
+        with self._lock:
+            sdk, account, logged_in = self._sdk, self._account_obj, self._logged_in
+        if sdk is None or not logged_in:
+            return False, None, "尚未登入富邦"
+        if account is None:
+            return False, None, "富邦登入的帳戶裡沒有證券帳戶"
+        fn = getattr(getattr(sdk, "accounting", None), kind, None)
+        if fn is None:
+            return False, None, f"富邦 SDK 沒有 accounting.{kind}，請更新 fubon_neo"
+        try:
+            res = fn(account)
+        except Exception as exc:
+            # 例外原文可能夾帶身分證字號，不轉送
+            return False, None, f"查詢富邦帳務失敗（{type(exc).__name__}）"
+        if not getattr(res, "is_success", False):
+            message = redact.mask_path(str(getattr(res, "message", "") or "").strip())
+            return False, None, f"富邦回報：{message}" if message else "查詢富邦帳務失敗"
+        return True, getattr(res, "data", None), ""
+
+    def positions(self) -> dict[str, Any]:
+        """台股庫存。回傳 {'ok', 'positions', 'unmapped', 'error'}，形狀同永豐（見 build_positions）。"""
+        ok, inventories, error = self._accounting_call("inventories")
+        if not ok:
+            return {"ok": False, "positions": [], "error": error}
+        ok, unrealized, error = self._accounting_call("unrealized_gains_and_loses")
+        if not ok:
+            # 沒有成本就不能同步：寧可整份失敗，也不要把成本寫成 0
+            return {"ok": False, "positions": [], "error": error}
+        out = build_positions(inventories, unrealized)
+        for item in out["positions"]:
+            # 庫存沒有股名；報價有快取，查不到就讓同步端用代碼
+            quote = self.quote(item["symbol"])
+            if quote:
+                item["name"] = quote.get("name")
+                item["lastPrice"] = quote.get("price")
+        return {"ok": True, "positions": out["positions"], "unmapped": out["unmapped"], "error": ""}
+
+    def bank_balance(self) -> dict[str, Any]:
+        """交割戶餘額（交割銀行是台北富邦或 LINE Bank 才查得到）。形狀同永豐，多一個 available。"""
+        ok, data, error = self._accounting_call("bank_remain")
+        if not ok:
+            return {"ok": False, "error": error}
+        if isinstance(data, (list, tuple)):
+            data = data[0] if data else None
+        amount = getattr(data, "balance", None)
+        available = getattr(data, "available_balance", None)
+        currency = str(getattr(data, "currency", "") or "").strip().upper()
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)):
+            return {"ok": False, "error": "富邦回傳中找不到交割戶餘額"}
+        if currency != "TWD":
+            return {"ok": False, "error": f"富邦交割戶幣別不是台幣（{currency or '空白'}），不同步"}
+        return {
+            "ok": True,
+            "currency": currency,
+            "amount": float(amount),
+            "available": (
+                float(available) if isinstance(available, (int, float)) and not isinstance(available, bool) else None
+            ),
+            "error": "",
+        }
+
     # ---------- 帳務原始回傳（診斷用）----------
 
-    # 富邦帳務的欄位名沒有文件，同步的欄位對應要照這份原始回傳寫死，不猜候選鍵
     RAW_ACCOUNTING_KINDS = ("unrealized_gains_and_loses", "inventories", "bank_remain")
 
     def raw_accounting(self) -> dict[str, Any]:
@@ -259,7 +440,8 @@ class FubonClient:
         if sdk is None or account is None or not self._logged_in:
             raise FubonNotLoggedIn("富邦尚未登入，請先在設定登入後再試")
 
-        out: dict[str, Any] = {}
+        # 選到哪個帳戶：類型與遮過的帳號，看得出是不是挑錯了
+        out: dict[str, Any] = {"accounts": [dict(a) for a in self._account_summary]}
         for kind in self.RAW_ACCOUNTING_KINDS:
             fn = getattr(getattr(sdk, "accounting", None), kind, None)
             if fn is None:
@@ -277,7 +459,7 @@ class FubonClient:
             }
         return out
 
-    # ---------- 報價（帳務已收斂到永豐，此 client 只做行情備援）----------
+    # ---------- 報價 ----------
 
     def clear_cache(self) -> None:
         with self._lock:

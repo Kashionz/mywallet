@@ -325,8 +325,7 @@ class SnapshotShapeTest(unittest.TestCase):
         rows = self.client.get("/api/brokers").json()["suggestions"]
         codes = [r["code"] for r in rows]
         self.assertIn("fubon", codes)
-        # 富邦只做行情備援，沒有帳務 API
-        self.assertFalse(next(r for r in rows if r["code"] == "fubon")["hasApi"])
+        self.assertTrue(next(r for r in rows if r["code"] == "fubon")["hasApi"])
         self.assertTrue(next(r for r in rows if r["code"] == "sinopac")["hasApi"])
         self.assertFalse(next(r for r in rows if r["code"] == "cathay")["hasApi"])
 

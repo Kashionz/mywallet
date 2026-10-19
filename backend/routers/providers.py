@@ -143,7 +143,7 @@ def set_auto_login(name: str, body: dict[str, Any] = Body(...)) -> dict[str, Any
 
 @router.post("/api/providers/{name}/logout")
 def logout_provider(name: str) -> dict[str, Any]:
-    # 登出涵蓋行情＋帳務兩種連線（富邦只行情、永豐兩者都有）
+    # 登出涵蓋行情＋帳務兩種連線（兩家券商都是同一個 session）
     if name not in ("fubon", "sinopac"):
         raise HTTPException(status_code=404, detail="未知的券商")
     runtime.HUB.client(name).logout()

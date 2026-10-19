@@ -98,13 +98,15 @@ class JobQueueTest(unittest.TestCase):
         )
 
     def test_provider_without_api_is_rejected(self) -> None:
-        """國泰、凱基、富邦（僅行情）沒有帳務 API，本機根本沒有能執行的路徑。"""
-        res = self.plan_job("cathay")
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("沒有 API", res.json()["detail"])
-        res = self.plan_job("fubon")
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("沒有 API", res.json()["detail"])
+        """國泰、凱基沒有帳務 API，本機根本沒有能執行的路徑。"""
+        for provider in ("cathay", "kgi"):
+            with self.subTest(provider=provider):
+                res = self.plan_job(provider)
+                self.assertEqual(res.status_code, 400)
+                self.assertIn("沒有 API", res.json()["detail"])
+
+    def test_fubon_inventory_sync_can_be_triggered_remotely(self) -> None:
+        self.assertEqual(self.plan_job("fubon").status_code, 200)
 
     def test_unknown_kind_is_rejected(self) -> None:
         res = self.client.post("/api/jobs", json={"kind": "place.order", "payload": {}})

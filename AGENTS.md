@@ -44,7 +44,7 @@ cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snap
 - **雲端 SoT**：`config.ini` `[cloud] enabled = true` 時 Postgres 是唯一真實來源，本機 JSON 只是快取；寫入先打雲端、帶 `version` 樂觀鎖，409 時不改本地。本機路徑的改持倉一律經 `portfolio.mutate()`。改雲端資料流、agent 同步、遠端寫入前先讀 `docs/cloud-sync-design.md`。
 - **Schema 漂移**：雲端與本機分開部署，舊雲端會以 200 靜默丟掉新欄位。雲端多了欄位或端點就把 `cloud/app/schema.py` 的 `SCHEMA_VERSION` +1；`backend/cloud_agent.py` 的 `REQUIRED_CLOUD_SCHEMA` 只在「少了會安靜掉資料」時才跟上。
 - **history 欄位**要同步四處：`backend/history.py` `FIELDS`、`cloud/app/agent_store.py` `HISTORY_FIELDS`、`cloud/app/models.py` `HistoryPoint`、`cloud/app/db.py` `_ADDED_COLUMNS`（`create_all` 不會 ALTER 既有表）。舊資料缺值是 `null`，不是 0。
-- **券商能力分兩組**：`brokers.API_PROVIDERS`（庫存同步，只有 sinopac）與 `QUOTE_PROVIDERS`（行情）不是子集關係，不要合併或把 fubon 加回 API。`runtime.CASH_SOURCES` 也不能併進 `ACCOUNT_PROVIDERS`。
+- **現金來源與券商庫存是兩件事**：`runtime.CASH_SOURCES` 不能併進 `ACCOUNT_PROVIDERS`／`brokers.API_PROVIDERS`（雲端 job_store 用後者判斷哪些券商可遠端觸發庫存同步）。
 - **流水帳**（交易、還款、換匯）：刪除紀錄不還原持倉／現金；紀錄不可編輯。`lot.cost` 存不含手續費的成交價；賣出必須指定 lot。
 - router 用 `runtime.xxx` 屬性存取，不要 `from runtime import xxx`（`CFG` 會被 `reload_config()` 重新綁定）。`runtime.proxy_write()` 與 `proxy_ledger_delete()` 處境不同，不要合併。
 

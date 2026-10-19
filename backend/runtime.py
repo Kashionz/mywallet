@@ -61,8 +61,8 @@ from market_data import MarketDataHub
 CFG = settings.load()
 HUB = MarketDataHub(CFG)
 
-# 能查庫存／餘額並做同步的券商（僅永豐）。行情用 HUB。
-ACCOUNT_PROVIDERS = ("sinopac",)
+# 能查庫存／餘額並做同步的券商。行情用 HUB。
+ACCOUNT_PROVIDERS = brokers.API_PROVIDERS
 
 
 def account_client(name: str):

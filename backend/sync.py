@@ -168,6 +168,8 @@ def build_plan(positions: list[dict[str, Any]], provider: str) -> dict[str, Any]
         "recommended": actionable,
         "removable": removable,
         "needsTagging": [it["symbol"] for it in items if it["action"] == "untagged"],
+        # 券商回 0 筆、本地卻有這家的批次：多半是查詢異常而不是全部賣光，前端要警告
+        "brokerEmpty": not positions and bool(removable),
     }
 
 

@@ -800,8 +800,8 @@ try:
         post("/api/sync/nope/apply", {"symbols": ["x"]}).status_code == 404,
     )
     check(
-        "POST 富邦 apply → 404（富邦只行情、不同步）",
-        post("/api/sync/fubon/apply", {"symbols": ["x"]}).status_code == 404,
+        "GET /api/sync/fubon/plan 回 ok=false（沒登入，不替使用者登入）",
+        get("/api/sync/fubon/plan").json()["ok"] is False,
     )
     check(
         "POST apply 沒選項目 → 400",
