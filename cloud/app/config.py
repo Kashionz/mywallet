@@ -121,10 +121,10 @@ class Settings:
     def normalized_database_url(self) -> str:
         """把常見的 Postgres URL 轉成 SQLAlchemy 的 async 驅動格式。
 
-        Fly.io 與 Railway 給的是 `postgres://`，SQLAlchemy 只認 `postgresql+asyncpg://`。
+        很多託管服務與工具給的是 `postgres://`，SQLAlchemy 只認 `postgresql+asyncpg://`。
 
-        還要處理 **libpq 專屬的 query 參數**。`fly postgres attach` 注入的
-        `DATABASE_URL` 結尾是 `?sslmode=disable`，而 SQLAlchemy 會把 query 原樣
+        還要處理 **libpq 專屬的 query 參數**。照 libpq 慣例寫的
+        `DATABASE_URL` 常帶 `?sslmode=disable` 之類的參數，而 SQLAlchemy 會把 query 原樣
         當成連線參數丟給驅動 —— asyncpg 不認得 `sslmode`（那是 libpq／psycopg
         的名字），服務會在啟動時直接炸：
 
@@ -134,8 +134,8 @@ class Settings:
         `ssl` 認得的正是同一套詞彙（disable / allow / prefer / require /
         verify-ca / verify-full）。
 
-        刪掉會更慘：asyncpg 沒有 ssl 參數時預設會**先試 TLS**，而舊版 Fly
-        Postgres 的內部位址不支援 TLS，交握到一半被重置，症狀變成看不出原因的
+        刪掉會更慘：asyncpg 沒有 ssl 參數時預設會**先試 TLS**，遇到不支援 TLS
+        的 Postgres（例如只走內網的位址），交握到一半被重置，症狀變成看不出原因的
 
             ConnectionResetError  （uvloop/sslproto.pyx _on_handshake_complete）
 
