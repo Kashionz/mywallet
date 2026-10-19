@@ -185,18 +185,32 @@ test('手機 sheet：× 關閉時往下滑出（位移只增不減），很快�
   await page.getByRole('button', { name: '2330 台積電 明細' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toBeVisible();
+  const sheetHeight = await sheet.evaluate((el) => el.getBoundingClientRect().height);
   await page.waitForTimeout(700);
-  await armSampler(page, '.modal.modal--sheet', 800);
+  // 視窗放寬：冷啟動時點下去到開始動可以晚 ~400ms
+  await armSampler(page, '.modal.modal--sheet', 2500);
   await page.getByRole('button', { name: '關閉', exact: true }).click();
   await expect(sheet).toHaveCount(0);
-  await page.waitForTimeout(800);
+  // 滑到底（或節點已經被拿掉）就是退場動畫的終點
+  const ended = (x: Sample) => !x.present || parse(x.transform)[1] >= sheetHeight - 1;
+  // 等取樣器記到終點那一格（可能落在卸載之後的下一個 rAF），不用固定等
+  await expect
+    .poll(async () => (await samples(page)).some(ended), { message: 'sheet 在 2.5 秒的取樣視窗內沒滑到底、也沒被拿掉' })
+    .toBe(true);
   const s = await samples(page);
+  const trace = JSON.stringify(s.map((x) => [Math.round(x.t), x.present ? Math.round(parse(x.transform)[1]) : null]));
   const ys = s.filter((x) => x.present).map((x) => parse(x.transform)[1]);
-  expect(ys.length).toBeGreaterThan(1);
-  for (let i = 1; i < ys.length; i++) expect(ys[i]!).toBeGreaterThanOrEqual(ys[i - 1]! - 0.5);
-  expect(Math.max(...ys), '往下滑了一大段').toBeGreaterThan(100);
-  const gone = s.find((x) => !x.present)!;
-  expect(gone.t, '退場是短 tween，不是 400ms 的彈簧').toBeLessThan(600);
+  expect(ys.length, trace).toBeGreaterThan(1);
+  for (let i = 1; i < ys.length; i++) expect(ys[i]!, trace).toBeGreaterThanOrEqual(ys[i - 1]! - 0.5);
+  expect(Math.max(...ys), `往下滑了一大段：${trace}`).toBeGreaterThan(100);
+  // 量退場動畫本身：從第一格開始往下動，到滑到底（或節點被拿掉，取先到的）。不從點擊起算 ——
+  // 點下去到開始動、動完到 React 卸載（實測 30ms–1.5s），這兩段都看機器忙不忙，跟退場用 tween 還是彈簧無關。
+  // 設計是 220ms 的 tween（實測 205–225ms）；換成 400ms 無回彈的彈簧實測 ~350ms、
+  // 預設的過阻尼彈簧 ~1s，springSoft 會衝過頭再回來（上面的「只增不減」就擋掉）。
+  const start = s.find((x) => x.present && parse(x.transform)[1] > 0.5);
+  const end = s.find(ended);
+  expect(start, `sheet 沒有往下動：${trace}`).toBeDefined();
+  expect(end!.t - start!.t, `退場是短 tween，不是 400ms 的彈簧：${trace}`).toBeLessThan(320);
 });
 
 test('手機 sheet 拖曳：拖一小段放手會彈回原位；拖過門檻放手就關，而且是從放手的位置往下滑', async ({ page }) => {
