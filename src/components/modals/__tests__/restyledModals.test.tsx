@@ -225,15 +225,31 @@ describe('StockModal（批次編輯器）', () => {
     );
     unmount();
 
-    // 英股：倫敦 USD 交易線，送 UK、代碼轉大寫
+    // 英股：倫敦 USD 交易線，送 UK、代碼轉大寫；買進手續費與含費均價來自後端試算
+    const previewHolding = vi.spyOn(api, 'previewHolding').mockResolvedValue({
+      market: 'UK', currency: 'USD', isEtf: true, feeNote: '0.15%', shares: 100, amount: 450, fee: 0.68, total: 450.68, avgCost: 4.5068,
+    });
     const ukView = render(<StockModal row={null} onClose={vi.fn()} onSave={onSave} />);
     await u.click(within(screen.getByRole('radiogroup', { name: '市場' })).getByRole('radio', { name: '英股' }));
-    expect(screen.getByText('USD 交易線')).toBeInTheDocument();
     await u.type(screen.getByLabelText(/股票代碼/), 'valu');
     await u.type(screen.getByLabelText('第 1 批 股數'), '100');
+    await u.type(screen.getByLabelText('第 1 批 成本價'), '4.5');
+    await waitFor(() =>
+      expect(previewHolding).toHaveBeenLastCalledWith(
+        { market: 'UK', symbol: 'VALU', lots: [{ shares: 100, cost: 4.5 }] },
+        expect.anything(),
+      ),
+    );
+    const summary = screen.getByText('平均成本（含手續費）').closest('.fm-summary')!;
+    await waitFor(() => expect(summary).toHaveTextContent('買進手續費 · 0.15%'));
+    expect(summary).toHaveTextContent('450.68');
     await u.click(screen.getByRole('button', { name: '儲存' }));
-    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ symbol: 'VALU', market: 'UK' }));
+    // lot.cost 存成交價，不含手續費
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ symbol: 'VALU', market: 'UK', lots: [{ shares: 100, cost: 4.5, broker: '' }] }),
+    );
     ukView.unmount();
+    previewHolding.mockRestore();
 
     const otc = { ...snap.stocks[0]!, market: 'OTC' };
     render(<StockModal row={otc} onClose={vi.fn()} onSave={onSave} />);

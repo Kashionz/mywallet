@@ -24,8 +24,10 @@ export const marketLabel = (market: string | null | undefined): string =>
  * `compute()` 算好的 —— 前端不算費率。桌機與手機個股明細共用這一份。
  */
 export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; className?: string }) {
-  // 費率只有台股的；美股與加密貨幣各平台不同，後端當 0 —— 列出 0 會像是真的免費
-  if (r.currency === 'USD') {
+  // 海外股的費用說明由後端給（`feeNote`：英股 0.15%、美股 0.08%／ETF 每筆 US$3）；
+  // 沒有說明的（加密貨幣、舊後端）不估算 —— 列出 0 會像是真的免費
+  const foreign = r.currency === 'USD';
+  if (foreign && !r.feeNote) {
     return (
       <dl className={className}>
         <div>
@@ -46,13 +48,21 @@ export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; cl
         <dd className="num">{holdingTwdMoney(r.marketValue)}</dd>
       </div>
       <div>
-        <dt>手續費</dt>
+        <dt>手續費{r.feeNote && ` · ${r.feeNote}`}</dt>
         <dd className="num">−{twdMoney(r.sellFee)}</dd>
       </div>
-      <div>
-        <dt>證交稅{r.isEtf && ' · ETF 0.1%'}</dt>
-        <dd className="num">−{twdMoney(r.sellTax)}</dd>
-      </div>
+      {!foreign && (
+        <div>
+          <dt>證交稅{r.isEtf && ' · ETF 0.1%'}</dt>
+          <dd className="num">−{twdMoney(r.sellTax)}</dd>
+        </div>
+      )}
+      {r.market === 'US' && (
+        <div>
+          <dt title="美國證管會向賣方收取，無條件進位到 0.01 美元">證管會徵費 · 0.00206%</dt>
+          <dd className="num">−{twdMoney(r.sellTax)}</dd>
+        </div>
+      )}
       <div className="strong">
         <dt>實收淨額</dt>
         <dd className="num">{twdMoney(r.netProceeds)}</dd>

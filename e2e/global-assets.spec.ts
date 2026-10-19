@@ -135,7 +135,8 @@ test.describe('桌機', () => {
 
     const aapl = page.locator('.ht-row', { hasText: 'AAPL' });
     await expect(aapl.locator('.c-price')).toHaveText('US$337.02');
-    await expect(aapl.locator('.c-avg')).toHaveText('US$250.00');
+    // 均價含買進手續費：mock 報價沒帶類型 → 以個股 0.08% 估（250 × 1.0008）
+    await expect(aapl.locator('.c-avg')).toHaveText('US$250.20');
     const aaplRow = snap.stocks.find((s) => s.symbol === 'AAPL')!;
     expect(aaplRow.marketValue).toBeCloseTo(60 * 337.02 * USD, 2);
     await expect(aapl.locator('.c-share')).toHaveText(`${aaplRow.assetPct!.toFixed(1)}%`);

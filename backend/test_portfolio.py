@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
+import fees
 import portfolio
 import settings
 from fubon_client import FubonClient
@@ -1621,9 +1622,49 @@ class TestGlobalAssets(unittest.TestCase):
         row = self._row(out, "uk")
         self.assertEqual((row["category"], row["currency"]), ("usStock", "USD"))
         self.assertEqual(row["marketValue"], round(100 * 4.93 * 32, 2))
-        # 不收台股手續費、證交稅
-        self.assertEqual(row["sellFee"] + row["sellTax"], 0)
+        # 賣出手續費 0.15%、不收稅、沒有最低收費
+        mv = round(100 * 4.93 * 32, 2)
+        self.assertEqual(row["sellFee"], round(mv * 0.0015, 2))
+        self.assertEqual(row["sellTax"], 0)
+        self.assertEqual(row["netProceeds"], round(mv - mv * 0.0015, 2))
         self.assertEqual(out["totals"]["usStockMarketValue"], round(100 * 4.93 * 32, 2))
+        # 成本含買進手續費 0.15%：均價、成本、損益都跟著含
+        self.assertEqual(row["avgCost"], round(4.5 * 1.0015, 4))
+        self.assertEqual(row["costValue"], round(100 * 4.5 * 1.0015 * 32, 2))
+        self.assertEqual(row["unrealized"], round(100 * 4.93 * 32 - 100 * 4.5 * 1.0015 * 32, 2))
+
+    def test_preview_holding_uk_buy_fee(self) -> None:
+        pv = portfolio.preview_holding(
+            {"market": "UK", "symbol": "VALU", "lots": [{"shares": 100, "cost": 4.5}, {"shares": 50, "cost": 5}, {"shares": 0, "cost": 9}]}
+        )
+        self.assertEqual(pv["currency"], "USD")
+        self.assertEqual(pv["shares"], 150)
+        self.assertEqual(pv["amount"], 700.0)
+        self.assertEqual(pv["fee"], 1.05)
+        self.assertEqual(pv["feeNote"], "0.15%")
+        self.assertEqual(pv["total"], 701.05)
+        self.assertEqual(pv["avgCost"], round(701.05 / 150, 4))
+        # 跟 compute() 的含費均價同一條算法
+        data = {"stocks": [{"id": "uk", "symbol": "VALU", "market": "UK", "lots": [
+            {"id": "a", "shares": 100, "cost": 4.5}, {"id": "b", "shares": 50, "cost": 5}]}], "cash": [], "targets": {}}
+        self.assertEqual(self._row(portfolio.compute(data, {}, {"USD": 32.0}), "uk")["avgCost"], pv["avgCost"])
+
+    def test_preview_holding_tw_and_crypto_have_no_fee(self) -> None:
+        for market in ("TSE", "CRYPTO"):
+            pv = portfolio.preview_holding({"market": market, "lots": [{"shares": 10, "cost": 100}]})
+            self.assertEqual((pv["fee"], pv["total"], pv["feeNote"]), (0.0, 1000.0, None), market)
+
+    def test_preview_holding_us(self) -> None:
+        lots = {"market": "US", "lots": [{"shares": 10, "cost": 100}, {"shares": 5, "cost": 200}]}
+        # ETF：每批 3 美元
+        pv = portfolio.preview_holding(lots, instrument_type="ETF")
+        self.assertEqual((pv["fee"], pv["total"], pv["isEtf"], pv["feeNote"]), (6.0, 2006.0, True, "ETF 每筆 US$3"))
+        # 個股：0.08%
+        pv = portfolio.preview_holding(lots, instrument_type="EQUITY")
+        self.assertEqual((pv["fee"], pv["total"], pv["isEtf"]), (1.6, 2001.6, False))
+        # 查不到類型：以個股估，說明寫出來
+        pv = portfolio.preview_holding(lots)
+        self.assertEqual((pv["fee"], pv["isEtf"], pv["feeNote"]), (1.6, None, "0.08%（未確認是否為 ETF）"))
 
     def test_usd_holdings_are_converted_to_twd(self) -> None:
         out = self._compute()
@@ -1633,10 +1674,11 @@ class TestGlobalAssets(unittest.TestCase):
         self.assertEqual(us["fxRate"], 32.0)
         # 價格與均價是原幣；金額是台幣
         self.assertEqual(us["price"], 200.0)
-        self.assertEqual(us["avgCost"], 150.0)
+        # 成本含買進手續費：報價沒帶類型 → 以個股 0.08% 估
+        self.assertEqual(us["avgCost"], 150.12)
         self.assertEqual(us["marketValue"], 10 * 200 * 32)
-        self.assertEqual(us["costValue"], 10 * 150 * 32)
-        self.assertEqual(us["unrealized"], 10 * 50 * 32)
+        self.assertEqual(us["costValue"], round(10 * 150.12 * 32, 2))
+        self.assertEqual(us["unrealized"], round(10 * 200 * 32 - 10 * 150.12 * 32, 2))
         self.assertEqual(us["dayPl"], 10 * 2 * 32)
 
         btc = self._row(out, "btc")
@@ -1644,11 +1686,51 @@ class TestGlobalAssets(unittest.TestCase):
         self.assertEqual(btc["marketValue"], 0.5 * 60_000 * 32)
         self.assertEqual(btc["dayPl"], 0.5 * -1000 * 32)
 
-    def test_foreign_holdings_have_no_tw_fees(self) -> None:
+    def test_us_stock_sell_fee_and_sec_fee(self) -> None:
+        # 個股 0.08%、證管會徵費 0.00206% 無條件進位到 0.01 美元，再換成台幣
         us = self._row(self._compute(), "us")
-        self.assertEqual((us["sellFee"], us["sellTax"]), (0.0, 0.0))
-        self.assertEqual(us["netProceeds"], us["marketValue"])
+        self.assertEqual(us["sellFee"], round(2000 * 0.0008 * 32, 2))  # 1.6 USD
+        self.assertEqual(us["sellTax"], round(0.05 * 32, 2))  # 2000 × 0.00206% = 0.0412 → 0.05
+        self.assertEqual(us["netProceeds"], round(64_000 - (1.6 + 0.05) * 32, 2))
         self.assertFalse(us["isEtf"])
+        self.assertEqual(us["feeNote"], "0.08%（未確認是否為 ETF）")
+
+    def test_us_etf_flat_fee_per_lot(self) -> None:
+        data = {"stocks": [{"id": "voo", "symbol": "VOO", "market": "US", "lots": [
+            {"id": "a", "shares": 2, "cost": 500}, {"id": "b", "shares": 1, "cost": 600}]}], "cash": [], "targets": {}}
+        quotes = {"US:VOO": {"price": 700.0, "instrumentType": "ETF"}}
+        row = self._row(portfolio.compute(data, quotes, self.RATES), "voo")
+        self.assertTrue(row["isEtf"])
+        self.assertEqual(row["instrumentType"], "ETF")
+        self.assertEqual(row["feeNote"], "ETF 每筆 US$3")
+        # 兩批各一筆 3 美元
+        self.assertEqual(row["avgCost"], round((1600 + 6) / 3, 4))
+        self.assertEqual(row["costValue"], round(1606 * 32, 2))
+        # 全部賣出當一筆：3 美元 ＋ 2100 × 0.00206% = 0.04326 → 0.05
+        self.assertEqual(row["sellFee"], 3 * 32)
+        self.assertEqual(row["sellTax"], round(0.05 * 32, 2))
+
+    def test_us_equity_type_is_known_stock(self) -> None:
+        quotes = {**self.QUOTES, "US:AAPL": {"price": 200.0, "instrumentType": "EQUITY"}}
+        us = self._row(portfolio.compute(self._data(), quotes, self.RATES), "us")
+        self.assertFalse(us["isEtf"])
+        self.assertEqual(us["feeNote"], "0.08%")
+
+    def test_sec_fee_rounds_up_to_cent(self) -> None:
+        self.assertEqual(fees.us_sec_fee(0), 0.0)
+        self.assertEqual(fees.us_sec_fee(100), 0.01)  # 0.00206 → 0.01
+        self.assertEqual(fees.us_sec_fee(10_000), 0.21)  # 0.206 → 0.21
+        # 剛好整分不多進一分
+        self.assertEqual(fees.us_sec_fee(500_000), 10.3)  # 1030.0000…1 分 → 10.30，不是 10.31
+        self.assertEqual(fees.us_trade_fee(1000, etf=True), 3.0)
+        self.assertEqual(fees.us_trade_fee(1000, etf=False), 0.8)
+        self.assertEqual(fees.us_trade_fee(0, etf=True), 0.0)
+
+    def test_crypto_has_no_fees(self) -> None:
+        btc = self._row(self._compute(), "btc")
+        self.assertEqual((btc["sellFee"], btc["sellTax"]), (0.0, 0.0))
+        self.assertEqual(btc["netProceeds"], btc["marketValue"])
+        self.assertIsNone(btc["feeNote"])
 
     def test_missing_quote_falls_back_to_cost(self) -> None:
         out = portfolio.compute(self._data(), {}, self.RATES)

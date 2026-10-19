@@ -176,6 +176,12 @@ class TestParse(unittest.TestCase):
             {"range": "1d", "interval": "1d"},
         )
 
+    def test_instrument_type_is_kept(self) -> None:
+        payload = yahoo_payload()
+        payload["chart"]["result"][0]["meta"]["instrumentType"] = "ETF"
+        self.assertEqual(global_quotes.parse_yahoo(payload)["instrumentType"], "ETF")  # type: ignore[index]
+        self.assertIsNone(global_quotes.parse_yahoo(yahoo_payload())["instrumentType"])  # type: ignore[index]
+
     def test_non_usd_line_has_no_quote(self) -> None:
         # 倫敦的英鎊線（VALL）或便士報價：不能當成 USD
         for ccy in ("GBP", "GBp"):

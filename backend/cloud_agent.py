@@ -191,6 +191,8 @@ class CloudAgent:
                 "openPrice": s.get("openPrice"),
                 "highPrice": s.get("highPrice"),
                 "lowPrice": s.get("lowPrice"),
+                # 美股手續費分 ETF／個股，雲端的 compute() 靠這一欄判斷
+                "instrumentType": s.get("instrumentType"),
             }
             for s in snapshot.get("stocks") or []
             # 沒有即時報價的檔不推 —— 推上去雲端會以為那是真價

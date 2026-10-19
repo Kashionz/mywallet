@@ -137,6 +137,8 @@ def parse_yahoo(
         "lowPrice": _num(meta.get("regularMarketDayLow")) or _last(quote_block.get("low")),
         "isClose": is_close,
         "date": date,
+        # ETF／EQUITY：美股手續費分 ETF 與個股（portfolio.quote_is_etf）
+        "instrumentType": str(meta.get("instrumentType") or "").strip().upper() or None,
         "source": "yahoo",
         "sourceLabel": "Yahoo Finance",
     }
@@ -417,6 +419,14 @@ def quotes(stocks: list[dict[str, Any]]) -> dict[str, dict[str, Any] | None]:
             fresh = entry.get("quote") and now - float(entry.get("ok") or 0) <= STALE_SECONDS
             out[key] = dict(entry["quote"]) if fresh else None
     return out
+
+
+def instrument_type(symbol: str, market: str) -> str | None:
+    """海外股的 Yahoo 類型（ETF／EQUITY），持股視窗試算手續費用。走 `quotes()` 的快取；
+    查不到回 None。"""
+    key = portfolio.quote_key(symbol, market)
+    q = quotes([{"symbol": symbol, "market": market}]).get(key)
+    return q.get("instrumentType") if q else None
 
 
 def clear_cache() -> None:

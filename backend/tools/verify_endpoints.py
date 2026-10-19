@@ -461,6 +461,9 @@ try:
     check("POST /api/tdcc/broker-map 缺 map → 400", post("/api/tdcc/broker-map", {}).status_code == 400)
     check("POST /api/tdcc/broker-map", post("/api/tdcc/broker-map", {"map": {"9A92": "永豐"}}).json()["map"] == {"9A92": "sinopac"})
 
+    holding = post("/api/holdings/preview", {"market": "UK", "lots": [{"shares": 100, "cost": 4.5}]}).json()
+    check("POST /api/holdings/preview 英股手續費 0.15%", holding["fee"] == 0.68 and holding["total"] == 450.68)
+
     # ── 交易紀錄 ────────────────────────────────────────────────────────────
     check("GET /api/trades", get("/api/trades").json()["summary"]["count"] == 0)
     preview = post(
@@ -837,9 +840,10 @@ try:
     # 分類 +2、固定收入規則／每月處理 +10、固定支出規則／每月處理 +8 → 75；
     # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84；庫存對帳 +2 → 86；直連銀行（query / card unlink / forget / status，當初為中信加的）+4 → 90；
     # 資料匯出 +1 → 91；刷卡明細 +1 → 92；刷卡匯入收支 +1 → 93；幣安唯讀同步 +4 → 97；永豐成交 +2 → 99；
-    # 券商自動登入開關 +1 → 100；富邦帳務原始回傳 /api/debug/fubon/positions +1 → 101。
+    # 券商自動登入開關 +1 → 100；富邦帳務原始回傳 /api/debug/fubon/positions +1 → 101；
+    # 持股視窗試算 /api/holdings/preview +1 → 102。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 101", _n_ops == 101, str(_n_ops))
+    check("端點總數 102", _n_ops == 102, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

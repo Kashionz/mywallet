@@ -47,6 +47,7 @@ import {
   filterExpenses,
   filterIncomeOccurrences,
   newestFirst,
+  previewHolding,
   pyRound,
   sliceHistory,
   sortRules,
@@ -165,6 +166,9 @@ function defaultGets(data: ApiData): Record<string, Handler> {
     'GET /api/binance/status': (_, route) => json(route, { configured: false }),
 
     'GET /api/snapshot': (_, route) => json(route, data.snapshot),
+
+    // 持股視窗的試算：純計算、不改資料（`portfolio.preview_holding` 的移植）
+    'POST /api/holdings/preview': (_, route, request) => json(route, previewHolding(request.postDataJSON() ?? {})),
 
     // 「立即更新」：清行情快取再回 snapshot。不改任何資料，所以跟 GET 一樣給預設
     'POST /api/refresh': (_, route) => json(route, data.snapshot),
