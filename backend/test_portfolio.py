@@ -759,6 +759,7 @@ def make_hub(provider: str, fubon: FakeClient, sinopac: FakeClient) -> MarketDat
     cfg.provider = provider
     cfg.auto_login = True
     cfg.sinopac_auto_login = True
+    cfg.fubon_auto_login = True
     return MarketDataHub(cfg, fubon=fubon, sinopac=sinopac)
 
 
@@ -846,6 +847,42 @@ class TestAutoRelogin(unittest.TestCase):
         self.assertIsNone(hub.quotes(["3231"])["3231"])
         self.assertFalse(hub.ensure_logged_in("sinopac"))
         self.assertEqual(calls, [])
+
+    def test_disabled_fubon_auto_login_blocks_sync_login(self) -> None:
+        """富邦開關關著：庫存／交割戶同步不替使用者登入，回「請先登入」那條路。"""
+        f = FakeClient("fubon", "富邦", False, {})
+        s = FakeClient("sinopac", "永豐金", False, {})
+        cfg = settings.load()
+        cfg.provider = "fubon"
+        cfg.auto_login = True
+        cfg.sinopac_auto_login = True
+        cfg.fubon_auto_login = False
+        hub = MarketDataHub(cfg, fubon=f, sinopac=s)
+        calls: list[int] = []
+
+        def login_fubon() -> tuple[bool, str]:
+            calls.append(1)
+            return True, "ok"
+
+        hub.set_login_handlers(fubon=login_fubon)
+        self.assertFalse(hub.ensure_logged_in("fubon"))
+        self.assertEqual(calls, [])
+
+        # 打開開關（reload_config → apply_config）之後才會登入
+        cfg.fubon_auto_login = True
+        hub.apply_config(cfg)
+        self.assertTrue(hub.ensure_logged_in("fubon"))
+        self.assertEqual(calls, [1])
+
+    def test_master_auto_login_switch_blocks_both_brokers(self) -> None:
+        cfg = settings.load()
+        cfg.auto_login = False
+        cfg.sinopac_auto_login = True
+        cfg.fubon_auto_login = True
+        hub = MarketDataHub(cfg, fubon=FakeClient("fubon", "富邦", False, {}), sinopac=FakeClient("sinopac", "永豐金", False, {}))
+        hub.set_login_handlers(fubon=lambda: (True, "ok"), sinopac=lambda: (True, "ok"))
+        self.assertFalse(hub.ensure_logged_in("fubon"))
+        self.assertFalse(hub.ensure_logged_in("sinopac"))
 
     def test_empty_sinopac_quote_does_not_trigger_relogin(self) -> None:
         f = FakeClient("fubon", "富邦", False, {})
