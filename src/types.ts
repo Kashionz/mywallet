@@ -293,8 +293,8 @@ export interface Totals {
 /** 能提供行情的券商 */
 export type ProviderName = 'fubon' | 'sinopac';
 export type ProviderMode = 'auto' | ProviderName;
-/** 能查帳務（庫存、餘額）並同步的券商。富邦只做行情備援。 */
-export type AccountProvider = 'sinopac';
+/** 能查帳務（台股庫存、交割戶餘額）並同步的券商 */
+export type AccountProvider = 'sinopac' | 'fubon';
 
 export interface ProviderStatus {
   provider: AccountProvider;
@@ -553,7 +553,17 @@ export interface SyncPlan {
   removable?: string[];
   needsTagging?: string[];
   balance?: { ok: boolean; currency?: string; amount?: number | null; error?: string };
-  unmapped?: unknown[];
+  /** 券商有、但不會同步的部位（富邦的融券／借券、查不到成本的） */
+  unmapped?: SyncUnmapped[];
+  /** 券商回 0 筆、本地卻有這家的批次 —— 多半是查詢異常，不是全部賣光 */
+  brokerEmpty?: boolean;
+}
+
+export interface SyncUnmapped {
+  symbol: string;
+  orderType?: string;
+  shares?: number;
+  reason: string;
 }
 
 export interface BinanceSyncPlan {
@@ -579,9 +589,9 @@ export interface BinanceSyncPlan {
 /** 套用同步後 `/api/sync/{p}/apply` 夾帶在 snapshot 上的結果。 */
 /**
  * 現金餘額的來源。**不是** `AccountProvider`：那份是券商庫存，這份是銀行／交割戶
- * 餘額。目前只有永豐證券交割戶；集保 e 存摺之後加進來。
+ * 餘額（永豐、富邦交割戶直接問券商；其他走集保或直連銀行）。
  */
-export type CashSource = 'sinopac' | 'tdcc' | 'esun' | 'cathay';
+export type CashSource = 'sinopac' | 'fubon' | 'tdcc' | 'esun' | 'cathay';
 
 export type CashSyncAction =
   | 'update'

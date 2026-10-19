@@ -132,6 +132,14 @@ describe('CashSyncModal', () => {
     expect(screen.getByRole('button', { name: /套用 1 個項目/ })).toBeEnabled();
   });
 
+  it('富邦證券交割戶是一個來源：切過去就查 fubon', async () => {
+    const user = userEvent.setup();
+    const planFor = vi.spyOn(api, 'cashSyncPlan').mockResolvedValue(plan);
+    render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
+    await user.click(await screen.findByRole('radio', { name: '富邦證券交割戶' }));
+    await waitFor(() => expect(planFor).toHaveBeenCalledWith('fubon'));
+  });
+
   it('shows the source error instead of a plan when the query fails', async () => {
     vi.spyOn(api, 'cashSyncPlan').mockResolvedValue({ ...plan, ok: false, error: '永豐尚未登入', items: [] });
     render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);

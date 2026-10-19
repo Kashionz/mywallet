@@ -34,14 +34,21 @@ class MarketDataHub:
         self.fubon = fubon or FubonClient(cache_seconds=cfg.refresh_seconds)
         self.sinopac = sinopac or SinopacClient(cache_seconds=cfg.refresh_seconds)
         self.provider = cfg.provider
-        self._sinopac_auto_login = bool(
-            getattr(cfg, "auto_login", True) and getattr(cfg, "sinopac_auto_login", True)
-        )
+        self._auto_login = self._auto_login_flags(cfg)
 
         # 由 main.py 注入的重新登入函式
         self._login: dict[str, LoginFn] = {}
         self._last_attempt: dict[str, float] = {}
         self._relogins: dict[str, int] = {}
+
+    @staticmethod
+    def _auto_login_flags(cfg: settings.Settings) -> dict[str, bool]:
+        """各券商「能不能自己發起登入」：總開關 auto_login 與該券商的開關都要開。"""
+        enabled = bool(getattr(cfg, "auto_login", True))
+        return {
+            settings.PROVIDER_SINOPAC: enabled and bool(getattr(cfg, "sinopac_auto_login", True)),
+            settings.PROVIDER_FUBON: enabled and bool(getattr(cfg, "fubon_auto_login", True)),
+        }
 
     def set_login_handlers(self, **handlers: LoginFn) -> None:
         self._login.update(handlers)
@@ -55,8 +62,9 @@ class MarketDataHub:
 
     def _try_relogin(self, name: str) -> bool:
         """視情況重新登入。冷卻期內不重試，避免連續打券商。"""
-        # 設定關閉自動登入時，行情輪詢與帳務查詢也不可偷偷發起永豐登入。
-        if name == settings.PROVIDER_SINOPAC and not self._sinopac_auto_login:
+        # 設定關閉自動登入時，行情輪詢與帳務查詢（庫存、交割戶同步）也不可偷偷發起登入；
+        # 使用者要先在設定手動登入。
+        if not self._auto_login.get(name, False):
             return False
         # SDK 原生連線逾時後，不再由行情輪詢反覆啟動登入。
         # 使用者仍可從設定手動登入；成功後 client 會解除封鎖。
@@ -94,9 +102,7 @@ class MarketDataHub:
             except AttributeError:
                 pass
             self.provider = cfg.provider
-            self._sinopac_auto_login = bool(
-                getattr(cfg, "auto_login", True) and getattr(cfg, "sinopac_auto_login", True)
-            )
+            self._auto_login = self._auto_login_flags(cfg)
 
     def set_provider(self, provider: str) -> str:
         with self._lock:

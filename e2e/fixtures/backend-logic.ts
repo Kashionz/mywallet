@@ -170,7 +170,7 @@ const BROKER_ALIASES: Record<string, string> = {
 const BROKER_LABELS: Record<string, string> = {
   fubon: '富邦', sinopac: '永豐', cathay: '國泰', yuanta: '元大', kgi: '凱基',
 };
-const API_PROVIDERS = ['sinopac'];
+const API_PROVIDERS = ['fubon', 'sinopac'];
 const BROKER_SUGGESTIONS = ['sinopac', 'yuanta', 'cathay', 'fubon', 'kgi'];
 
 export function normalizeBroker(value: unknown): string {

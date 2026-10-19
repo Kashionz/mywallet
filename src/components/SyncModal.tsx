@@ -15,9 +15,11 @@ import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
 import Badge from './wb/Badge';
-import InventorySyncSources, { type InventorySyncSource } from './InventorySyncSources';
+import InventorySyncSources, { ACCOUNT_PROVIDER_LABELS, type InventorySyncSource } from './InventorySyncSources';
 
 interface Props {
+  /** 要同步哪一家券商的台股庫存；切換來源由 onSourceChange 重開視窗 */
+  provider?: AccountProvider;
   connection?: Connection;
   /**
    * 遠端模式：這台機器沒有券商連線，改成下指令請本機執行（指令佇列）。
@@ -41,9 +43,14 @@ const ACTION: Record<SyncAction, { label: string; hint: string }> = {
   'local-only': { label: '已無部位', hint: '這裡標了這家券商，但券商查不到，可能已賣出' },
 };
 
-export default function SyncModal({ connection, remote = false, onSourceChange, onClose, onApplied }: Props) {
-  // 股票庫存同步目前只支援永豐；幣安切換到現貨同步流程。
-  const provider: AccountProvider = 'sinopac';
+export default function SyncModal({
+  provider = 'sinopac',
+  connection,
+  remote = false,
+  onSourceChange,
+  onClose,
+  onApplied,
+}: Props) {
   const [plan, setPlan] = useState<SyncPlan | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toRemove, setToRemove] = useState<Set<string>>(new Set());
@@ -112,7 +119,7 @@ export default function SyncModal({ connection, remote = false, onSourceChange, 
   }, [connection, provider]);
 
   // 選單上選的那一家的名字（plan 回來之前、重新比對的空檔也要講得出來）
-  const providerLabel = '永豐';
+  const providerLabel = ACCOUNT_PROVIDER_LABELS[provider];
 
   const removalRows = useMemo(
     () => (plan?.items ?? []).filter((i) => i.action === 'local-only' && toRemove.has(i.symbol)),
@@ -220,14 +227,16 @@ export default function SyncModal({ connection, remote = false, onSourceChange, 
       >
         <div className="mf-stack">
           <InventorySyncSources
-            source="sinopac"
+            source={provider}
             connection={connection}
             disabled={busy}
-            onChange={remote ? undefined : onSourceChange}
+            onChange={onSourceChange}
+            // 遠端只在券商之間切；幣安有自己的視窗
+            brokersOnly={remote}
             hint={
               <>
                 {providerNote ? `${providerNote}　·　` : ''}
-                股票庫存目前支援永豐。富邦、元大、國泰、凱基等批次靠手動維護，永遠不會被動到。
+                股票庫存支援永豐、富邦（台股現股與融資；複委託不在券商 API 裡）。元大、國泰、凱基等批次靠手動維護，永遠不會被動到。
               </>
             }
           />
@@ -245,6 +254,22 @@ export default function SyncModal({ connection, remote = false, onSourceChange, 
           {msg && (
             <div className={`notice ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
               {msg.text}
+            </div>
+          )}
+
+          {/* 券商整份回 0 筆、本地卻有這家的批次：多半是查詢異常（SDK、帳戶選錯），
+              不是全部賣光。移除本來就不預設勾選，這裡再講一次為什麼要小心 */}
+          {plan?.brokerEmpty && (
+            <div className="notice err" role="alert">
+              {plan.providerLabel ?? providerLabel}回傳 0 筆庫存，但這裡還記著這家的部位。請先到券商 App 確認，
+              再決定要不要移除。
+            </div>
+          )}
+
+          {plan?.unmapped && plan.unmapped.length > 0 && (
+            <div className="notice info">
+              不會同步：
+              {plan.unmapped.map((u) => `${u.symbol}（${u.reason}）`).join('、')}
             </div>
           )}
 

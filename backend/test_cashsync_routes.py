@@ -279,5 +279,47 @@ class ApplyCloudTest(_Base):
         write.assert_not_called()
 
 
+class BrokerCashSourceTest(unittest.TestCase):
+    """券商交割戶（永豐、富邦）走同一條：要登入、失敗就 raise，絕不回 0。"""
+
+    def _accounts(self, name: str, balance: dict, logged_in: bool = True):
+        client = mock.Mock()
+        client.bank_balance.return_value = balance
+        with mock.patch.object(runtime, "ensure_account_login", return_value=logged_in), mock.patch.object(
+            runtime, "account_client", return_value=client
+        ):
+            return runtime.cash_source_accounts(name)
+
+    def test_fubon_settlement_account(self) -> None:
+        rows = self._accounts("fubon", {"ok": True, "currency": "TWD", "amount": 153000.0, "available": 150000.0})
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["key"], "fubon:settlement:TWD")
+        self.assertEqual(row["label"], "富邦證券交割戶")
+        self.assertEqual((row["balance"], row["available"], row["currency"]), (153000.0, 150000.0, "TWD"))
+
+    def test_sinopac_key_is_unchanged(self) -> None:
+        rows = self._accounts("sinopac", {"ok": True, "currency": "TWD", "amount": 1.0})
+        self.assertEqual(rows[0]["key"], KEY)
+        self.assertIsNone(rows[0]["available"])
+
+    def test_not_logged_in_raises(self) -> None:
+        with self.assertRaises(runtime.CashSourceError) as ctx:
+            self._accounts("fubon", {"ok": True, "amount": 1.0}, logged_in=False)
+        self.assertIn("富邦尚未登入", str(ctx.exception))
+
+    def test_failed_balance_raises_instead_of_zero(self) -> None:
+        with self.assertRaises(runtime.CashSourceError) as ctx:
+            self._accounts("fubon", {"ok": False, "error": "富邦回報：系統維護中"})
+        self.assertEqual(str(ctx.exception), "富邦回報：系統維護中")
+
+    def test_one_shared_list_with_the_remote_contract(self) -> None:
+        import remote_sync_contract
+
+        self.assertIs(runtime.CASH_SOURCES, remote_sync_contract.CASH_SOURCES)
+        self.assertIn("fubon", runtime.CASH_SOURCES)
+        self.assertEqual(set(runtime.CASH_SOURCE_LABELS), set(runtime.CASH_SOURCES))
+
+
 if __name__ == "__main__":
     unittest.main()

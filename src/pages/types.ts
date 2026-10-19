@@ -1,4 +1,5 @@
 import type {
+  AccountProvider,
   CashRow,
   DividendRewardsResponse,
   DividendsResponse,
@@ -73,7 +74,7 @@ export type Pending =
   /** `view`：直接開在某個鑽入檢視（「尚未連上行情」橫幅的前往設定 → 券商連線） */
   | { kind: 'settings'; view?: SettingsView }
   | { kind: 'targets' }
-  | { kind: 'sync'; source?: 'sinopac' | 'binance' }
+  | { kind: 'sync'; source?: AccountProvider | 'binance' }
   /**
    * 從券商／銀行更新現金帳戶餘額（資金 › 帳戶的「同步帳戶」）。只有本機後端有。
    * `target: 'liabilities'`：負債頁的「同步負債」—— 只列有信用卡的銀行、只套用卡片

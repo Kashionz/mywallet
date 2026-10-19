@@ -156,7 +156,7 @@ export default function ConnectionView({
         <TabPanel idBase={ID_BASE} value="fubon" active={tab === 'fubon'} className="st-conn-panel">
           {statusRows('fubon')}
           {autoLoginRow('fubon', '富邦')}
-          <div className="notice info st-notice">富邦僅作行情備援（永豐 snapshots 有每日上限）。庫存同步只走永豐。</div>
+          <div className="notice info st-notice">富邦可同步台股庫存（現股與融資）與交割戶餘額，也是行情備援（永豐 snapshots 有每日上限）。複委託不在富邦 API 裡，海外持股請手動維護。</div>
           <div className="st-grid-2">
             <Field label="身分證字號 / 登入 ID" hint="留空則沿用已存的帳號">
               <TextInput

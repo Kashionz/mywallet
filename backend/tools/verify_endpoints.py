@@ -800,8 +800,8 @@ try:
         post("/api/sync/nope/apply", {"symbols": ["x"]}).status_code == 404,
     )
     check(
-        "POST 富邦 apply → 404（富邦只行情、不同步）",
-        post("/api/sync/fubon/apply", {"symbols": ["x"]}).status_code == 404,
+        "GET /api/sync/fubon/plan 回 ok=false（沒登入，不替使用者登入）",
+        get("/api/sync/fubon/plan").json()["ok"] is False,
     )
     check(
         "POST apply 沒選項目 → 400",
@@ -812,12 +812,16 @@ try:
         "GET /api/sync/sinopac/plan 回 ok=false（沒登入）",
         get("/api/sync/sinopac/plan").json()["ok"] is False,
     )
+    check(
+        "GET /api/debug/fubon/positions 沒登入 → 409（不替使用者登入）",
+        get("/api/debug/fubon/positions").status_code == 409,
+    )
     check("POST /api/logout（舊路徑）", post("/api/logout").json()["ok"] is True)
 
     # 券商登入端點**只驗有沒有掛上，不實際呼叫**。
     #
     # 富邦與永豐：這台機器若沒有憑證，戳它們只是在測「沒有憑證會怎樣」，
-    # 那已經有單元測試了。元大 API 已移除；富邦帳務 debug 端點也已移除。
+    # 那已經有單元測試了。元大 API 已移除。
     LOGIN_ROUTES = [
         ("/api/providers/fubon/login", "post"),
         ("/api/providers/sinopac/login", "post"),
@@ -833,9 +837,9 @@ try:
     # 分類 +2、固定收入規則／每月處理 +10、固定支出規則／每月處理 +8 → 75；
     # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84；庫存對帳 +2 → 86；直連銀行（query / card unlink / forget / status，當初為中信加的）+4 → 90；
     # 資料匯出 +1 → 91；刷卡明細 +1 → 92；刷卡匯入收支 +1 → 93；幣安唯讀同步 +4 → 97；永豐成交 +2 → 99；
-    # 券商自動登入開關 +1 → 100。
+    # 券商自動登入開關 +1 → 100；富邦帳務原始回傳 /api/debug/fubon/positions +1 → 101。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 100", _n_ops == 100, str(_n_ops))
+    check("端點總數 101", _n_ops == 101, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(
