@@ -19,6 +19,7 @@ MIN_CACHE_SECONDS = 15
 # SDK 例外可能含金鑰與帳號；僅依明確的錯誤細節分類，回傳不含機密的提示。
 NOT_SIGNED_HINT = "永豐帳號未通過 API 簽署或測試，相關查詢尚未開放"
 AUTH_EXPIRED_HINT = "永豐登入狀態已失效，請在設定中手動重新登入"
+SESSION_LOST_MESSAGE = "永豐連線已失效（報價查詢遭拒），已暫停自動登入；請在設定中手動重新登入"
 DEAL_PERMISSION_HINT = "永豐拒絕委託成交查詢；請確認 API Key 的「交易」權限與證券帳戶綁定"
 
 
@@ -72,6 +73,14 @@ def _friendly_error(exc: Exception, *, deal_query: bool = False) -> str:
     return "券商連線或查詢失敗，請檢查永豐設定與服務狀態"
 
 
+def _is_auth_failure(exc: Exception) -> bool:
+    """查詢被永豐以認證理由拒絕：連線已不能用，不是暫時的網路問題。"""
+    lower = str(exc).lower()
+    return "401" in lower or any(marker in lower for marker in (
+        "token is expired", "not provided authenticated token", "could not validate credentials",
+    ))
+
+
 class SinopacClient:
     """Thread-safe 的 Shioaji 包裝，含批次報價快取。"""
 
@@ -91,6 +100,8 @@ class SinopacClient:
         self._message = PAUSED_MESSAGE if self._retry_blocked else "尚未登入"
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._contract_cache: dict[str, Any] = {}
+        # 上一次印出的非認證報價錯誤，避免每次輪詢都洗版
+        self._quote_error = ""
         self._cache_seconds = max(MIN_CACHE_SECONDS, cache_seconds)
 
     # ---------- 設定 ----------
@@ -435,7 +446,8 @@ class SinopacClient:
         try:
             # 單次請求上限 500 檔，個人持股不會超過，直接一次送出
             snapshots = api.snapshots(contracts)
-        except Exception:
+        except Exception as exc:
+            self._on_quote_error(api, exc)
             return result
 
         by_code = {}
@@ -453,6 +465,36 @@ class SinopacClient:
                     result[s] = parsed
 
         return result
+
+    def _on_quote_error(self, api: Any, exc: Exception) -> None:
+        """報價查詢失敗。認證遭拒代表 session 已被永豐收掉（例如夜間 401 斷線），
+        不能再回報「已登入」—— 否則畫面亮綠燈、價格卻靜靜退回昨天收盤。
+        只在本機標記斷線並暫停自動登入，不自動重登（券商會鎖帳號）。"""
+        friendly = _friendly_error(exc)
+        if not _is_auth_failure(exc):
+            # SDK 原文可能含金鑰，只印例外類別與過濾後的訊息；同一種錯誤只印一次
+            note = f"{type(exc).__name__}：{friendly}"
+            with self._lock:
+                if note == self._quote_error:
+                    return
+                self._quote_error = note
+            print(f"[mywallet] 永豐報價查詢失敗（{note}）")
+            return
+
+        with self._lock:
+            if self._api is not api:
+                # 查詢途中使用者已重新登入或登出，這個錯誤屬於舊連線
+                return
+            self._generation += 1
+            self._api = None
+            self._accounts = []
+            self._logged_in = False
+            self._retry_blocked = True
+            self._cache.clear()
+            self._contract_cache.clear()
+            self._message = SESSION_LOST_MESSAGE
+        print(f"[mywallet] 永豐報價遭拒，已標記斷線：{type(exc).__name__}：{friendly}")
+        _logout_quietly(api)
 
     def daily_closes(
         self, symbols: list[str], days: int = 7, max_lookback: int = 14
