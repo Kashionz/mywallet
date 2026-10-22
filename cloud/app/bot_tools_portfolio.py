@@ -1,24 +1,38 @@
-"""bot 的持倉工具：現金、持股、交易紀錄、股息、換匯、負債與還款。
+"""bot 的持倉工具：現金、持股、交易紀錄、股息、待領股息、換匯、負債與還款、待辦帳單、券商成交明細。
 
-只做記帳，沒有任何下單路徑。工具清單與規則見 `docs/bot-api-design.md`。
+只做記帳與查詢，沒有任何下單路徑。工具清單與規則見 `docs/bot-api-design.md`。
 
 - 驗證與試算都走既有 store 的 preview／record 與共用的 `*_logic`；這裡只把
   參數白名單化、補上台灣的今天、把例外轉成 `BotToolError`。
-- 寫入工具一律帶 `version`。流水帳的刪除在 store 層不比 version（也不 bump），
-  所以這裡自己先鎖再比。
+- 寫入工具一律帶 `version`。流水帳的刪除與待領股息的新增／捨棄在 store 層不比
+  version（也不 bump），所以這裡自己先鎖再比。
 - **刻意沒有**移除持股／現金帳戶、配置目標、整包替換、同步、指令佇列的工具。
   更新持股時 lot 也只能新增或修改，不能拿掉 —— 要減少持有請記一筆賣出。
-- 回傳一律是挑過欄位的小物件，不把整份 snapshot 轉出去（裡面有行情連線狀態）。
+- 回傳一律是挑過欄位的小物件，不把整份 snapshot 轉出去（裡面有行情連線狀態與私人備註）。
 """
 
 from __future__ import annotations
 
 import math
+from datetime import date
 from typing import Any, Awaitable, Callable
 
+import dividend_logic
 import portfolio
+import trade_logic
 
-from . import bot_registry, dividend_store, fx_store, liability_store, trade_store, write_store
+from . import (
+    bot_registry,
+    broker_deal_store,
+    dividend_store,
+    fx_store,
+    income_store,
+    liability_store,
+    recurring_expense_store,
+    reward_store,
+    trade_store,
+    write_store,
+)
 from . import snapshot as snapshot_api
 from .bot_registry import BotContext, BotToolError, Handler, tool
 from .version_lock import VersionConflict, lock_portfolio, parse_version
@@ -29,6 +43,7 @@ _NOT_FOUND = (
     write_store.NotFound,
     trade_store.TradeNotFound,
     dividend_store.DividendNotFound,
+    reward_store.RewardNotFound,
     fx_store.FxNotFound,
     liability_store.LiabilityNotFound,
 )
@@ -36,16 +51,19 @@ _NOT_FOUND = (
 LIST_LIMIT_DEFAULT = 50
 LIST_LIMIT_MAX = 200
 
-# get_portfolio 與各寫入工具回傳的欄位。snapshot 多了欄位也不會自動流出去。
+# get_portfolio 與各寫入工具回傳的欄位。snapshot 多了欄位也不會自動流出去；
+# 刻意不含 note（避免使用者寫在帳戶／持股備註裡的私人資訊外流）。
 _STOCK_FIELDS = (
-    "id", "symbol", "name", "market", "category", "currency", "shares", "avgCost",
-    "costValue", "price", "hasLivePrice", "marketValue", "unrealized", "dividends",
+    "id", "symbol", "name", "market", "category", "currency", "fxRate", "shares", "avgCost",
+    "costValue", "price", "hasLivePrice", "change", "changePercent", "marketValue",
+    "unrealized", "unrealizedPct", "netProceeds", "netUnrealized", "netUnrealizedPct",
+    "dividends", "totalPl", "totalPlPct", "dayPl", "assetPct",
 )
 _LOT_FIELDS = ("id", "shares", "cost", "broker")
-_CASH_FIELDS = ("id", "institution", "currency", "amount", "twdValue")
+_CASH_FIELDS = ("id", "institution", "currency", "amount", "rate", "twdValue")
 _LIABILITY_FIELDS = (
     "id", "kind", "institution", "currency", "balance", "rate", "monthlyPayment",
-    "termMonths", "dueDay", "cashId", "twdValue",
+    "termMonths", "dueDay", "cashId", "fxRate", "twdValue", "due",
 )
 
 # ── 參數的 JSON Schema 片段 ─────────────────────────────────────────────
@@ -64,6 +82,19 @@ _LIMIT = {
     "description": f"最多回傳幾筆（新的在前），預設 {LIST_LIMIT_DEFAULT}，上限 {LIST_LIMIT_MAX}。",
 }
 _SYMBOL_FILTER = {"type": "string", "description": "只看這個股票代碼（選填），例如 2330。"}
+_YEAR_FILTER = {
+    "type": "integer",
+    "minimum": 1900,
+    "maximum": 9999,
+    "description": "只看這個西元年（選填），例如 2026。",
+}
+_START_DATE = {"type": "string", "description": "起始日期 YYYY-MM-DD（含，選填）。"}
+_END_DATE = {"type": "string", "description": "結束日期 YYYY-MM-DD（含，選填）。"}
+_DATE_FILTERS: dict[str, Any] = {
+    "year": _YEAR_FILTER,
+    "startDate": _START_DATE,
+    "endDate": _END_DATE,
+}
 
 _TRADE_PROPS: dict[str, Any] = {
     "side": {"type": "string", "enum": ["buy", "sell"], "description": "buy = 買進，sell = 賣出。"},
@@ -115,6 +146,14 @@ _DIVIDEND_PROPS: dict[str, Any] = {
     "note": _NOTE,
 }
 _DIVIDEND_KEYS = tuple(_DIVIDEND_PROPS)
+
+_REWARD_PROPS: dict[str, Any] = {
+    "stockId": {"type": "string", "description": "持股 id（get_portfolio 的 stocks[].id）。與 symbol 擇一。"},
+    "symbol": {"type": "string", "description": "股票代碼。與 stockId 擇一，必須是目前持有的股票。"},
+    "amount": {"type": "number", "exclusiveMinimum": 0, "description": "待領股息金額（台幣）。"},
+    "note": _NOTE,
+}
+_REWARD_KEYS = tuple(_REWARD_PROPS)
 
 _FX_PROPS: dict[str, Any] = {
     "fromCashId": {"type": "string", "minLength": 1, "description": "轉出的現金帳戶 id。"},
@@ -281,7 +320,7 @@ def _dated(args: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
 
 
 async def _check_version(ctx: BotContext, args: dict[str, Any]) -> int:
-    """先鎖再比（同 store 的寫入）。流水帳刪除在 store 層沒有這一步。"""
+    """先鎖再比（同 store 的寫入）。流水帳刪除與待領股息新增／捨棄在 store 層沒有這一步。"""
     wanted = parse_version(args)
     row = await lock_portfolio(ctx.session, ctx.user_id)
     current = int(row.version)
@@ -311,6 +350,49 @@ def _find(rows: list[dict[str, Any]], record_id: str, missing: str) -> dict[str,
     raise BotToolError(missing, "not_found")
 
 
+def _parse_iso_date(raw: str, label: str) -> str:
+    text = str(raw or "").strip()
+    try:
+        parsed = date.fromisoformat(text)
+    except ValueError as exc:
+        raise BotToolError(f"{label} 必須是 YYYY-MM-DD 格式的合法日期") from exc
+    if parsed.isoformat() != text:
+        raise BotToolError(f"{label} 必須是 YYYY-MM-DD 格式的合法日期")
+    return text
+
+
+def _filter_by_date(rows: list[dict[str, Any]], args: dict[str, Any]) -> list[dict[str, Any]]:
+    year = int(args.get("year") or 0)
+    start_date = _parse_iso_date(args["startDate"], "startDate") if "startDate" in args else ""
+    end_date = _parse_iso_date(args["endDate"], "endDate") if "endDate" in args else ""
+    if start_date and end_date and start_date > end_date:
+        raise BotToolError("startDate 不可晚於 endDate")
+    if not (year or start_date or end_date):
+        return rows
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        d = str(row.get("date") or "")
+        if year and not d.startswith(f"{year:04d}-"):
+            continue
+        if start_date and d < start_date:
+            continue
+        if end_date and d > end_date:
+            continue
+        out.append(row)
+    return out
+
+
+async def _attach_editable(
+    ctx: BotContext, kind: str, rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        item["editable"] = await ctx.owns(kind, str(row.get("id") or ""))
+        out.append(item)
+    return out
+
+
 # ── 讀取 ────────────────────────────────────────────────────────────────
 
 
@@ -318,7 +400,9 @@ def _find(rows: list[dict[str, Any]], record_id: str, missing: str) -> dict[str,
     "get_portfolio",
     scope="portfolio:read",
     description=(
-        "讀取目前的持倉：version、持股（含每一批 lot 的 id、股數、成本）、現金帳戶、負債。"
+        "讀取目前的持倉：version、持股（含每一批 lot 的 id、股數、成本，以及報酬率 unrealizedPct、"
+        "扣稅費後淨損益 netUnrealized、含息總損益 totalPl、今日損益 dayPl、佔總資產百分比 assetPct）、"
+        "現金帳戶、負債（含 due 待繳狀態）、目前匯率（fx）與目標配置再平衡試算（rebalance）。"
         "所有寫入工具都要帶這裡回傳的 version；寫入成功後 version 會變，下一次寫入要用新的值。"
         "各項的 editable = true 代表是這個 bot 建立的，才能用 update_* 修改。"
         "金額欄位：amount／balance 是原幣，twdValue、marketValue、costValue 是換算後的台幣。"
@@ -326,7 +410,24 @@ def _find(rows: list[dict[str, Any]], record_id: str, missing: str) -> dict[str,
 )
 async def get_portfolio(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
     snap = await snapshot_api.build(ctx.session, ctx.user_id)
-    out: dict[str, Any] = {"version": snap["version"], "stocks": [], "cash": [], "liabilities": []}
+    fx = snap.get("fx") or {}
+    reb = snap.get("rebalance") or {}
+    out: dict[str, Any] = {
+        "version": snap["version"],
+        "stocks": [],
+        "cash": [],
+        "liabilities": [],
+        "fx": {
+            "rates": dict(fx.get("rates") or {"TWD": 1.0}),
+            "source": fx.get("source") or "fallback",
+        },
+        "rebalance": {
+            "enabled": bool(reb.get("enabled")),
+            "band": reb.get("band"),
+            "balanced": bool(reb.get("balanced")),
+            "rows": list(reb.get("rows") or []),
+        },
+    }
     for key, kind, view in (
         ("stocks", "stock", _stock_view),
         ("cash", "cash", lambda row: _only(row, _CASH_FIELDS)),
@@ -343,47 +444,309 @@ async def get_portfolio(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]
     "list_trades",
     scope="portfolio:read",
     description=(
-        "列出交易紀錄（買進／賣出的記帳），新的在前。summary 是篩選後、截斷前的統計。"
-        "每筆有 id、date、side、symbol、shares、price、fee、tax、net，賣出另有 realized（實現損益）。"
+        "列出交易紀錄（買進／賣出的記帳），新的在前。支援依 symbol、side（buy／sell）、"
+        "year、startDate、endDate 篩選；summary 是篩選後、截斷前的統計。"
+        "每筆有 id、date、side、symbol、shares、price、fee、tax、net、editable，賣出另有 realized（實現損益）。"
     ),
-    properties={"limit": _LIMIT, "symbol": _SYMBOL_FILTER},
+    properties={
+        "limit": _LIMIT,
+        "symbol": _SYMBOL_FILTER,
+        "side": {"type": "string", "enum": ["buy", "sell"], "description": "只看買進（buy）或賣出（sell）（選填）。"},
+        "cashId": {"type": "string", "description": "只看扣款／入帳於這個現金帳戶的交易（選填）。"},
+        **_DATE_FILTERS,
+    },
 )
 async def list_trades(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    return await trade_store.load(
-        ctx.session, ctx.user_id, limit=_limit(args), symbol=args.get("symbol") or ""
+    loaded = await trade_store.load(
+        ctx.session, ctx.user_id, limit=0, symbol=args.get("symbol") or ""
     )
+    rows = _filter_by_date(loaded["trades"], args)
+    if "side" in args:
+        rows = [r for r in rows if r.get("side") == args["side"]]
+    if "cashId" in args:
+        cid = args["cashId"].strip()
+        rows = [r for r in rows if r.get("cashId") == cid]
+    limit = _limit(args)
+    page = await _attach_editable(ctx, "trade", rows[:limit])
+    return {
+        "trades": page,
+        "count": len(rows),
+        "truncated": len(rows) > limit,
+        "summary": trade_logic.summarize(rows),
+    }
 
 
 @_register(
     "list_dividends",
     scope="portfolio:read",
-    description="列出已領股息紀錄，新的在前。summary 是篩選後、截斷前的統計。",
-    properties={"limit": _LIMIT, "symbol": _SYMBOL_FILTER},
+    description=(
+        "列出已領股息紀錄，新的在前。支援依 symbol、cashId、year、startDate、endDate 篩選；"
+        "summary 是篩選後、截斷前的統計。"
+    ),
+    properties={
+        "limit": _LIMIT,
+        "symbol": _SYMBOL_FILTER,
+        "cashId": {"type": "string", "description": "只看入帳於這個現金帳戶的股息（選填）。"},
+        **_DATE_FILTERS,
+    },
 )
 async def list_dividends(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    return await dividend_store.load(
-        ctx.session, ctx.user_id, limit=_limit(args), symbol=args.get("symbol") or ""
+    loaded = await dividend_store.load(
+        ctx.session, ctx.user_id, limit=0, symbol=args.get("symbol") or ""
     )
+    rows = _filter_by_date(loaded["dividends"], args)
+    if "cashId" in args:
+        cid = args["cashId"].strip()
+        rows = [r for r in rows if r.get("cashId") == cid]
+    limit = _limit(args)
+    page = await _attach_editable(ctx, "dividend", rows[:limit])
+    return {
+        "dividends": page,
+        "count": len(rows),
+        "truncated": len(rows) > limit,
+        "summary": dividend_logic.summarize(rows),
+    }
 
 
 @_register(
     "list_fx_transfers",
     scope="portfolio:read",
-    description="列出換匯與帳戶間轉帳紀錄，新的在前。isFx = true 是換匯，false 是同幣別轉帳。",
-    properties={"limit": _LIMIT},
+    description=(
+        "列出換匯與帳戶間轉帳紀錄，新的在前。isFx = true 是換匯，false 是同幣別轉帳。"
+        "支援依 cashId（轉出或轉入帳戶）、isFx、year、startDate、endDate 篩選。"
+    ),
+    properties={
+        "limit": _LIMIT,
+        "cashId": {"type": "string", "description": "只看涉及這個現金帳戶（轉出或轉入）的紀錄（選填）。"},
+        "isFx": {"type": "boolean", "description": "true 只看換匯，false 只看同幣別轉帳（選填）。"},
+        **_DATE_FILTERS,
+    },
 )
 async def list_fx_transfers(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    return await fx_store.load(ctx.session, ctx.user_id, limit=_limit(args))
+    loaded = await fx_store.load(ctx.session, ctx.user_id, limit=0)
+    rows = _filter_by_date(loaded["transfers"], args)
+    if "cashId" in args:
+        cid = args["cashId"].strip()
+        rows = [r for r in rows if r.get("fromCashId") == cid or r.get("toCashId") == cid]
+    if "isFx" in args:
+        rows = [r for r in rows if bool(r.get("isFx")) is args["isFx"]]
+    limit = _limit(args)
+    page = await _attach_editable(ctx, "fx_transfer", rows[:limit])
+    return {
+        "transfers": page,
+        "count": len(rows),
+        "truncated": len(rows) > limit,
+        "summary": {
+            "count": len(rows),
+            "fxCount": sum(1 for r in rows if r.get("isFx")),
+            "transferCount": sum(1 for r in rows if not r.get("isFx")),
+        },
+    }
 
 
 @_register(
     "list_repayments",
     scope="portfolio:read",
-    description="列出負債的還款紀錄，新的在前。amount 是實付金額，其中 interest 是利息、principal 是減少的本金。",
-    properties={"limit": _LIMIT},
+    description=(
+        "列出負債的還款紀錄，新的在前。amount 是實付金額，其中 interest 是利息、principal 是減少的本金。"
+        "支援依 liabilityId、year、startDate、endDate 篩選。"
+    ),
+    properties={
+        "limit": _LIMIT,
+        "liabilityId": {"type": "string", "description": "只看這筆負債的還款紀錄（選填）。"},
+        "cashId": {"type": "string", "description": "只看從這個現金帳戶扣款的還款紀錄（選填）。"},
+        **_DATE_FILTERS,
+    },
 )
 async def list_repayments(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    return await liability_store.load(ctx.session, ctx.user_id, limit=_limit(args))
+    loaded = await liability_store.load(ctx.session, ctx.user_id, limit=0)
+    rows = _filter_by_date(loaded["repayments"], args)
+    if "liabilityId" in args:
+        lid = args["liabilityId"].strip()
+        rows = [r for r in rows if r.get("liabilityId") == lid]
+    if "cashId" in args:
+        cid = args["cashId"].strip()
+        rows = [r for r in rows if r.get("cashId") == cid]
+    limit = _limit(args)
+    page = await _attach_editable(ctx, "repayment", rows[:limit])
+    return {
+        "repayments": page,
+        "count": len(rows),
+        "truncated": len(rows) > limit,
+        "summary": {
+            "count": len(rows),
+            "totalAmount": round(sum(float(r.get("amount") or 0) for r in rows), 4),
+            "totalPrincipal": round(sum(float(r.get("principal") or 0) for r in rows), 4),
+            "totalInterest": round(sum(float(r.get("interest") or 0) for r in rows), 4),
+        },
+    }
+
+
+# ── 待領股息、待辦總覽與唯讀券商成交 ────────────────────────────────────
+
+
+@_register(
+    "list_dividend_rewards",
+    scope="portfolio:read",
+    description=(
+        "列出尚未領取入帳的「待領股息」清單與總額統計（summary）。"
+        "每筆有 id、stockId、symbol、name、amount、note 與 editable（是否為這個 bot 建立）。"
+        "實際入帳時請用 claim_dividend_reward。"
+    ),
+)
+async def list_dividend_rewards(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
+    loaded = await reward_store.load(ctx.session, ctx.user_id)
+    rewards = await _attach_editable(ctx, "dividend_reward", loaded["rewards"])
+    return {
+        "rewards": rewards,
+        "count": len(rewards),
+        "summary": loaded["summary"],
+    }
+
+
+@_register(
+    "create_dividend_reward",
+    scope="portfolio:write",
+    description=(
+        "登記一筆「待領股息」（收到配息通知但還沒入帳時先記下來，不會變動現金與持股累計股息）。"
+        "stockId 與 symbol 擇一必填，且必須是目前持有的股票；amount 是待領台幣金額。"
+        "要帶 get_portfolio 的 version。之後實際領到錢時用 claim_dividend_reward 入帳。"
+    ),
+    properties=_REWARD_PROPS,
+    required=("amount",),
+    write=True,
+)
+async def create_dividend_reward(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
+    version = await _check_version(ctx, args)
+    out = await reward_store.create(ctx.session, ctx.user_id, _pick(args, _REWARD_KEYS))
+    reward = out["reward"]
+    ctx.mark_created("dividend_reward", reward["id"])
+    return {"version": version, "reward": reward}
+
+
+@_register(
+    "claim_dividend_reward",
+    scope="portfolio:write",
+    description=(
+        "把一筆待領股息（list_dividend_rewards 的 id）領取入帳：轉成正式的已領股息紀錄，"
+        "累加該持股的股息並把金額加進 cashId 指定的台幣現金帳戶，同時移除該筆待領項目。"
+        "任何待領股息都可以領取入帳（含使用者在 App 建立的）；產生的股息紀錄歸這個 bot 所有。"
+        "要帶 get_portfolio 的 version。回傳新的 version 與建立的 dividend 紀錄。"
+    ),
+    properties={
+        "id": {**_ID, "description": "待領股息 id（dvr- 開頭）。"},
+        "cashId": {**_ID, "description": "股息入帳的台幣現金帳戶 id（get_portfolio 的 cash[].id）。"},
+    },
+    required=("id", "cashId"),
+    write=True,
+)
+async def claim_dividend_reward(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
+    reward_id = args["id"]
+    snap = await reward_store.claim(
+        ctx.session,
+        ctx.user_id,
+        reward_id,
+        {"cashId": args["cashId"], "version": args["version"]},
+    )
+    div = snap["dividendResult"]["dividend"]
+    await ctx.forget("dividend_reward", reward_id)
+    ctx.mark_created("dividend", div["id"])
+    return {"version": snap["version"], "dividend": div, "rewardId": reward_id}
+
+
+@_register(
+    "discard_dividend_reward",
+    scope="portfolio:write",
+    description=(
+        "捨棄一筆待領股息（不入帳，直接刪除待領項目）。只能捨棄這個 bot 自己用 "
+        "create_dividend_reward 建立的待領股息，其他的會回 not_owned。"
+        "要帶 get_portfolio 的 version。"
+    ),
+    properties={"id": {**_ID, "description": "待領股息 id（rew- 開頭）。"}},
+    required=("id",),
+    write=True,
+)
+async def discard_dividend_reward(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
+    reward_id = args["id"]
+    await ctx.require_owned("dividend_reward", reward_id)
+    version = await _check_version(ctx, args)
+    await reward_store.discard(ctx.session, ctx.user_id, reward_id)
+    await ctx.forget("dividend_reward", reward_id)
+    return {"ok": True, "removed": reward_id, "version": version}
+
+
+@_register(
+    "get_upcoming_dues",
+    scope="portfolio:read",
+    description=(
+        "一次查詢近期應繳帳單與待辦事項總覽："
+        "1. pendingLiabilities：本期尚未繳款且餘額 > 0 的貸款與信用卡（含 dueDate、suggested 建議應繳金額、overduePeriods 逾期期數）；"
+        "2. upcomingLiabilities：有設定繳款日、本期已處理完畢的負債與下次繳款日（nextDueDate）；"
+        "3. dividendRewards：尚未領取入帳的待領股息清單；"
+        "4. 若這把 token 同時有 ledger:read 權限，一併附上 recurringIncomeDue（待收固定收入）與 recurringExpenseDue（待付固定支出）。"
+        "使用者問「我最近有哪些帳單要繳」、「有什麼待辦帳務」時優先用這個。"
+    ),
+)
+async def get_upcoming_dues(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
+    snap = await snapshot_api.build(ctx.session, ctx.user_id)
+    rewards = await reward_store.load(ctx.session, ctx.user_id)
+
+    pending_liabilities: list[dict[str, Any]] = []
+    upcoming_liabilities: list[dict[str, Any]] = []
+    for row in snap.get("liabilities") or []:
+        due = row.get("due") or {}
+        if not due.get("tracked"):
+            continue
+        item = _only(row, _LIABILITY_FIELDS)
+        if due.get("pending"):
+            pending_liabilities.append(item)
+        else:
+            upcoming_liabilities.append(item)
+
+    out: dict[str, Any] = {
+        "today": bot_registry.today().isoformat(),
+        "pendingLiabilities": pending_liabilities,
+        "upcomingLiabilities": upcoming_liabilities,
+        "dividendRewards": rewards["rewards"],
+        "dividendRewardsSummary": rewards["summary"],
+    }
+    if "ledger:read" in ctx.scopes:
+        inc = await income_store.load(ctx.session, ctx.user_id)
+        exp = await recurring_expense_store.load(ctx.session, ctx.user_id)
+        out["recurringIncomeDue"] = inc["due"]
+        out["recurringExpenseDue"] = exp["due"]
+    return out
+
+
+@_register(
+    "list_broker_deals",
+    scope="portfolio:read",
+    description=(
+        "列出從使用者本機券商 SDK 同步匯入的「券商成交明細」（唯讀，與手動記帳的 list_trades 分開）。"
+        "支援依 symbol、side（buy／sell）、year、startDate、endDate 與 limit 篩選。"
+    ),
+    properties={
+        "limit": _LIMIT,
+        "symbol": _SYMBOL_FILTER,
+        "side": {"type": "string", "enum": ["buy", "sell"], "description": "只看買進（buy）或賣出（sell）（選填）。"},
+        **_DATE_FILTERS,
+    },
+)
+async def list_broker_deals(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
+    loaded = await broker_deal_store.load(ctx.session, ctx.user_id)
+    rows = _filter_by_date(loaded["deals"], args)
+    if "symbol" in args:
+        want = args["symbol"].strip()
+        if want:
+            rows = [r for r in rows if r.get("symbol") == want]
+    if "side" in args:
+        rows = [r for r in rows if r.get("side") == args["side"]]
+    limit = _limit(args)
+    return {
+        "deals": rows[:limit],
+        "count": len(rows),
+        "truncated": len(rows) > limit,
+    }
 
 
 # ── 試算（不寫入）───────────────────────────────────────────────────────

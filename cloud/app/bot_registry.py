@@ -39,6 +39,7 @@ KINDS = (
     "expense_occurrence",
     "trade",
     "dividend",
+    "dividend_reward",
     "fx_transfer",
     "liability",
     "repayment",

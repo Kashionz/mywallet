@@ -48,8 +48,9 @@
 | 14 | 遷移匯入的 version 樂觀鎖、iOS 登入碼與 PKCE；遠端行情、銀行快照、信用卡明細、集保對帳、幣安與成交同步 |
 | 15 | 對外 bot API（`api_token`／`bot_action`／`bot_record` 表、獨立的 `bot_app`）。桌面版用不到，`REQUIRED_CLOUD_SCHEMA` 不跟 |
 | 16 | 英股：持股 `market=UK`（倫敦 USD 交易線）歸海外股 `usStock`、以 USD 計價。美股、英股的成本含買進手續費、賣出試算扣費（英股 0.15%；美股個股 0.08%、ETF 每筆 3 美元、證管會徵費；共用 `portfolio.py`／`fees.py`），ETF 靠 agent 推的報價 `instrumentType` 判斷；`POST /api/holdings/preview`；bot 的市場選項多 `UK` |
+| 17 | 對外 bot API 擴充：批次記帳、現金流總結、淨值歷史走勢、待領股息、近期應繳總覽、流水帳日期篩選、唯讀成交與 AI 健檢報告 |
 """
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17

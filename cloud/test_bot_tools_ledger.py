@@ -1,4 +1,4 @@
-"""bot 的收支工具：直接呼叫 handler，不經傳輸層與 dispatcher。"""
+"""bot 的收支與總覽工具：直接呼叫 handler，不經傳輸層與 dispatcher。"""
 
 from __future__ import annotations
 
@@ -12,16 +12,17 @@ from _testenv import run
 
 from _bottest import call, fresh_db, issue
 
-from app import bot_registry, bot_store, bot_tools_ledger, db, expense_store  # noqa: F401
+from app import ai_store, bot_registry, bot_store, bot_tools_ledger, db, expense_store  # noqa: F401
 from app import income_store, recurring_expense_store
 from app.bot_registry import TOOLS, BotToolError
-from app.models import CashAccount, Liability, Lot, MarketState, Stock
+from app.models import CashAccount, HistoryPoint, Liability, Lot, MarketState, Stock
 
 LEDGER_TOOLS = {
     "list_categories": ("ledger:read", False),
     "add_category": ("ledger:write", True),
     "list_ledger_entries": ("ledger:read", False),
     "add_ledger_entry": ("ledger:write", True),
+    "add_ledger_entries": ("ledger:write", True),
     "update_ledger_entry": ("ledger:write", True),
     "delete_ledger_entry": ("ledger:write", True),
     "list_recurring": ("ledger:read", False),
@@ -31,7 +32,10 @@ LEDGER_TOOLS = {
     "resolve_recurring_period": ("ledger:write", True),
     "update_recurring_occurrence": ("ledger:write", True),
     "delete_recurring_occurrence": ("ledger:write", True),
+    "get_cashflow_summary": ("ledger:read", False),
     "get_summary": ("summary:read", False),
+    "get_history": ("summary:read", False),
+    "list_ai_analyses": ("summary:read", False),
 }
 
 # 固定收入與固定支出兩套工具形狀相同，測試跑兩遍
@@ -92,7 +96,7 @@ class LedgerToolCase(unittest.TestCase):
 
 
 class RegistrationTest(unittest.TestCase):
-    def test_all_fourteen_tools_are_registered_with_scope_and_write_flag(self) -> None:
+    def test_all_eighteen_tools_are_registered_with_scope_and_write_flag(self) -> None:
         for name, (scope, write) in LEDGER_TOOLS.items():
             spec = TOOLS[name]
             self.assertEqual((spec.scope, spec.write), (scope, write), name)
@@ -160,6 +164,34 @@ class LedgerEntryTest(LedgerToolCase):
         self.assertEqual(income["kind"], "income")
         json.dumps(entry)
 
+    def test_batch_add_ledger_entries_and_atomic_validation(self) -> None:
+        with mock.patch.object(bot_registry, "today", return_value=date(2026, 10, 5)):
+            out = self.call(
+                "add_ledger_entries",
+                {
+                    "entries": [
+                        {"title": "早餐", "amount": 65, "category": "餐飲聚會"},
+                        {"title": "咖啡", "amount": 120, "date": "2026-10-04"},
+                        {"kind": "income", "title": "發票中獎", "amount": 200},
+                    ]
+                },
+            )
+        self.assertEqual(out["count"], 3)
+        self.assertEqual([e["title"] for e in out["entries"]], ["早餐", "咖啡", "發票中獎"])
+        self.assertEqual(out["entries"][0]["date"], "2026-10-05")
+        for row in out["entries"]:
+            self.assertTrue(self.owns("expense", row["id"]))
+
+        # 其中一筆不合法時整批拒絕，不會寫入半套資料
+        for bad_batch in (
+            {"entries": []},
+            {"entries": [{"title": "x", "amount": 10}] * 21},
+            {"entries": [{"title": "合法", "amount": 50}, {"title": "不合法", "amount": 0}]},
+            {"entries": [{"title": "合法", "amount": 50}, {"title": "拼錯", "ammount": 50, "amount": 50}]},
+        ):
+            self.fails("invalid_request", "add_ledger_entries", bad_batch)
+        self.assertEqual(self.call("list_ledger_entries")["count"], 3)
+
     def test_add_without_date_uses_taiwan_today(self) -> None:
         with mock.patch.object(bot_registry, "today", return_value=date(2031, 5, 6)):
             entry = self.call("add_ledger_entry", {"title": "宵夜", "amount": 90})["entry"]
@@ -204,28 +236,46 @@ class LedgerEntryTest(LedgerToolCase):
         self.assertEqual(everything["count"], 4)
         self.assertFalse(everything["truncated"])
         self.assertEqual([row["title"] for row in everything["entries"]], ["晚餐", "午餐", "賣舊手機", "高鐵"])
-        # 支出合計不含單筆收入
+        self.assertTrue(all(row["editable"] for row in everything["entries"]))
+        # 支出合計不含單筆收入；單筆收入另列在 incomeSummary
         self.assertEqual(everything["expenseSummary"]["count"], 3)
         self.assertEqual(everything["expenseSummary"]["byCurrency"][0]["amount"], 1910.0)
+        self.assertEqual(everything["incomeSummary"]["count"], 1)
+        self.assertEqual(everything["incomeSummary"]["byCurrency"][0]["amount"], 8000.0)
 
         self.assertEqual(self.call("list_ledger_entries", {"year": 2025})["count"], 1)
+        self.assertEqual(self.call("list_ledger_entries", {"month": "2026-09"})["count"], 3)
+        self.assertEqual(
+            [r["title"] for r in self.call("list_ledger_entries", {"startDate": "2026-09-21", "endDate": "2026-09-22"})["entries"]],
+            ["晚餐", "午餐"],
+        )
         self.assertEqual(self.call("list_ledger_entries", {"category": "餐飲聚會"})["count"], 2)
         self.assertEqual(self.call("list_ledger_entries", {"query": "居酒屋"})["entries"][0]["title"], "晚餐")
         incomes = self.call("list_ledger_entries", {"kind": "income"})
         self.assertEqual([row["title"] for row in incomes["entries"]], ["賣舊手機"])
         self.assertNotIn("expenseSummary", incomes)
-        self.assertEqual(self.call("list_ledger_entries", {"kind": "expense"})["count"], 3)
+        self.assertEqual(incomes["incomeSummary"]["byCurrency"][0]["amount"], 8000.0)
+        expenses = self.call("list_ledger_entries", {"kind": "expense"})
+        self.assertEqual(expenses["count"], 3)
+        self.assertNotIn("incomeSummary", expenses)
 
         limited = self.call("list_ledger_entries", {"limit": 2})
         self.assertEqual((len(limited["entries"]), limited["count"], limited["truncated"]), (2, 4, True))
         self.assertEqual(self.call("list_ledger_entries", {"year": 2001}), {
             "entries": [], "count": 0, "truncated": False,
             "expenseSummary": {"count": 0, "byCurrency": [], "byCategory": []},
+            "incomeSummary": {"count": 0, "byCurrency": [], "byCategory": []},
         })
 
     def test_list_rejects_invalid_filters(self) -> None:
-        for args in ({"limit": 0}, {"limit": 201}, {"limit": 1.5}, {"year": 26}, {"year": "2026"},
-                     {"kind": "both"}, {"month": "2026-09"}):
+        for args in (
+            {"limit": 0}, {"limit": 201}, {"limit": 1.5}, {"year": 26}, {"year": "2026"},
+            {"kind": "both"}, {"month": "2026-9"}, {"month": "2026-13"},
+            {"year": 2025, "month": "2026-09"},
+            {"startDate": "2026/09/01"}, {"endDate": "2026-02-30"},
+            {"startDate": "2026-09-22", "endDate": "2026-09-20"},
+            {"unknownFilter": 1},
+        ):
             self.fails("invalid_request", "list_ledger_entries", args)
 
     def test_update_merges_only_given_fields(self) -> None:
@@ -270,7 +320,7 @@ class LedgerEntryTest(LedgerToolCase):
         self.fails("not_owned", "delete_ledger_entry", {"id": mine["id"]})
         self.fails("not_owned", "delete_ledger_entry", {"id": "exp-missing"})
         listed = self.call("list_ledger_entries")
-        self.assertEqual([(row["id"], row["amount"]) for row in listed["entries"]], [(mine["id"], 18000.0)])
+        self.assertEqual([(row["id"], row["amount"], row["editable"]) for row in listed["entries"]], [(mine["id"], 18000.0, False)])
 
     def test_owned_but_already_gone_is_not_found(self) -> None:
         entry = self.add()
@@ -519,13 +569,72 @@ class RecurringTest(LedgerToolCase):
                 self.fails("not_found", "delete_recurring_occurrence", base)
 
 
+class CashflowSummaryTest(LedgerToolCase):
+    def test_monthly_and_yearly_cashflow_combines_one_off_and_recurring(self) -> None:
+        self.call(
+            "add_ledger_entries",
+            {
+                "entries": [
+                    {"title": "聚餐", "amount": 1000, "date": "2026-03-10", "category": "餐飲聚會"},
+                    {"kind": "income", "title": "獎金", "amount": 5000, "date": "2026-03-15", "category": "其他"},
+                    {"title": "二月消費", "amount": 500, "date": "2026-02-10", "category": "餐飲聚會"},
+                ]
+            },
+        )
+        inc_rule = self.call(
+            "create_recurring_rule",
+            {"kind": "income", "name": "薪水", "expectedAmount": 60000, "dayOfMonth": 5, "startMonth": "2026-02"},
+        )["rule"]
+        exp_rule = self.call(
+            "create_recurring_rule",
+            {
+                "kind": "expense", "name": "房租", "expectedAmount": 19000, "dayOfMonth": 5,
+                "startMonth": "2026-02", "category": "房租居住",
+            },
+        )["rule"]
+        self.call(
+            "resolve_recurring_period",
+            {"kind": "income", "ruleId": inc_rule["id"], "period": "2026-03", "status": "received", "amount": 60000},
+        )
+        self.call(
+            "resolve_recurring_period",
+            {"kind": "expense", "ruleId": exp_rule["id"], "period": "2026-03", "status": "paid", "amount": 19000},
+        )
+
+        march = self.call("get_cashflow_summary", {"period": "2026-03"})
+        self.assertEqual((march["period"], march["year"]), ("2026-03", None))
+        (twd,) = march["byCurrency"]
+        self.assertEqual(twd["oneOffIncome"], 5000.0)
+        self.assertEqual(twd["recurringIncomeReceived"], 60000.0)
+        self.assertEqual(twd["totalIncome"], 65000.0)
+        self.assertEqual(twd["oneOffExpense"], 1000.0)
+        self.assertEqual(twd["recurringExpensePaid"], 19000.0)
+        self.assertEqual(twd["totalExpense"], 20000.0)
+        self.assertEqual(twd["netCashflow"], 45000.0)
+
+        cats = {c["category"]: (c["amount"], c["percent"]) for c in march["expenseByCategory"]}
+        self.assertEqual(cats, {"房租居住": (19000.0, 95.0), "餐飲聚會": (1000.0, 5.0)})
+        self.assertEqual(march["pendingRecurring"], {"income": [], "expense": []})
+
+        # 整年查詢包含二月與三月，且二月尚未處理的固定收支列在 pendingRecurring
+        yearly = self.call("get_cashflow_summary", {"year": 2026})
+        self.assertEqual((yearly["period"], yearly["year"]), (None, 2026))
+        self.assertEqual(yearly["byCurrency"][0]["totalExpense"], 20500.0)
+        self.assertIn("2026-02", {d["period"] for d in yearly["pendingRecurring"]["income"]})
+        self.assertIn("2026-02", {d["period"] for d in yearly["pendingRecurring"]["expense"]})
+
+        self.fails("invalid_request", "get_cashflow_summary", {"period": "2026-03", "year": 2026})
+        self.fails("invalid_request", "get_cashflow_summary", {"period": "2026-3"})
+        self.fails("invalid_request", "get_cashflow_summary", {"year": 99})
+
+
 class SummaryTest(LedgerToolCase):
     SECRETS = ("2330", "台積電", "stk-1", "lot-1", "sinopac", "永豐", "玉山銀行", "cash-1",
                "國泰世華", "liab-1", "0123456789", "薪轉戶")
 
     def seed(self, *, with_market: bool = True) -> None:
         async def _go(session):
-            session.add(Stock(id="stk-1", user_id=self.user_id, symbol="2330", name="台積電", market="TSE"))
+            session.add(Stock(id="stk-1", user_id=self.user_id, symbol="2330", name="台積電", market="TSE", dividends=5000))
             session.add(Lot(id="lot-1", stock_id="stk-1", shares=1000, cost=500, broker="sinopac", note="0123456789"))
             session.add(CashAccount(id="cash-1", user_id=self.user_id, institution="玉山銀行", currency="TWD",
                                     amount=200000, note="薪轉戶"))
@@ -534,7 +643,7 @@ class SummaryTest(LedgerToolCase):
             if with_market:
                 session.add(MarketState(
                     user_id=self.user_id,
-                    quotes={"2330": {"price": 600, "prevClose": 590}},
+                    quotes={"2330": {"price": 600, "previousClose": 590}},
                     envelope={"fx": {"rates": {"TWD": 1.0}, "source": "online", "updatedAt": 1},
                               "connection": {"activeProvider": "sinopac", "logged_in": True}},
                     ts=datetime.now(timezone.utc),
@@ -549,12 +658,22 @@ class SummaryTest(LedgerToolCase):
         summary = self.call("get_summary")
         self.assertEqual(
             set(summary),
-            {"currency", "netWorth", "totalAssets", "totalLiabilities", "allocation", "freshness", "notes"},
+            {
+                "currency", "netWorth", "totalAssets", "totalLiabilities",
+                "stockMarketValue", "stockCostValue", "cashTwd",
+                "unrealized", "unrealizedPct", "netUnrealized", "netUnrealizedPct",
+                "dividends", "totalPl", "totalPlPct", "dayPl", "dayPlPct",
+                "allocation", "freshness", "notes",
+            },
         )
         self.assertEqual(summary["currency"], "TWD")
         self.assertEqual(summary["totalLiabilities"], 300000.0)
         self.assertEqual(summary["totalAssets"], 800000.0)
         self.assertEqual(summary["netWorth"], 500000.0)
+        self.assertEqual((summary["stockMarketValue"], summary["stockCostValue"], summary["cashTwd"]), (600000.0, 500000.0, 200000.0))
+        self.assertEqual((summary["unrealized"], summary["unrealizedPct"]), (100000.0, 20.0))
+        self.assertEqual((summary["dividends"], summary["totalPl"], summary["totalPlPct"]), (5000.0, 105000.0, 21.0))
+        self.assertEqual(summary["dayPl"], 10000.0)
         allocation = {row["key"]: row for row in summary["allocation"]}
         self.assertEqual(set(allocation), {"stock", "cash"})
         self.assertEqual((allocation["stock"]["value"], allocation["stock"]["percent"]), (600000.0, 75.0))
@@ -593,6 +712,65 @@ class SummaryTest(LedgerToolCase):
         error = self.fails("unavailable", "get_summary")
         self.assertNotIn("0", error.message)
         self.fails("invalid_request", "get_summary", {"detail": True})
+
+
+class HistoryAndAiTest(LedgerToolCase):
+    def seed_history(self) -> None:
+        async def _go(session):
+            for day, total, nw in (
+                (date(2026, 8, 1), 1000000, 700000),
+                (date(2026, 8, 15), 1100000, 800000),
+                (date(2026, 9, 1), 1050000, 760000),
+                (date(2026, 9, 20), 1200000, 910000),
+            ):
+                session.add(
+                    HistoryPoint(
+                        user_id=self.user_id,
+                        date=day,
+                        ts=datetime(day.year, day.month, day.day, tzinfo=timezone.utc),
+                        source="test",
+                        total=total,
+                        stock_market_value=total - 200000,
+                        stock_cost_value=700000,
+                        cash_twd=200000,
+                        liabilities=total - nw,
+                        net_worth=nw,
+                    )
+                )
+            await session.commit()
+
+        in_session(_go)
+
+    def test_get_history_daily_and_downsampled(self) -> None:
+        self.fails("unavailable", "get_history")
+        self.seed_history()
+
+        out = self.call("get_history", {"days": 0})
+        self.assertEqual((out["firstDate"], out["lastDate"], out["count"]), ("2026-08-01", "2026-09-20", 4))
+        self.assertEqual((out["totalChange"], out["totalChangePct"]), (200000.0, 20.0))
+        self.assertEqual((out["netWorthChange"], out["netWorthChangePct"]), (210000.0, 30.0))
+        self.assertEqual(out["highPoint"]["date"], "2026-09-20")
+        self.assertEqual(out["lowPoint"]["date"], "2026-08-01")
+
+        monthly = self.call("get_history", {"days": 0, "granularity": "monthly"})
+        self.assertEqual([pt["date"] for pt in monthly["points"]], ["2026-08-01", "2026-08-15", "2026-09-20"])
+        self.assertEqual(monthly["totalPoints"], 4)
+
+        self.fails("invalid_request", "get_history", {"days": -1})
+        self.fails("invalid_request", "get_history", {"days": 9999})
+        self.fails("invalid_request", "get_history", {"granularity": "hourly"})
+
+    def test_list_ai_analyses(self) -> None:
+        self.assertEqual(self.call("list_ai_analyses"), {"analyses": [], "count": 0})
+        in_session(lambda s: ai_store.save(s, self.user_id, {"summary": "配置穩健", "score": 85}))
+        in_session(lambda s: ai_store.save(s, self.user_id, {"summary": "現金略高", "score": 80}))
+
+        listed = self.call("list_ai_analyses", {"limit": 1})
+        self.assertEqual(listed["count"], 1)
+        self.assertEqual(listed["analyses"][0]["summary"], "現金略高")
+
+        self.fails("invalid_request", "list_ai_analyses", {"limit": 0})
+        self.fails("invalid_request", "list_ai_analyses", {"limit": 99})
 
 
 if __name__ == "__main__":
