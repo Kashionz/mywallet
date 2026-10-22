@@ -1,5 +1,5 @@
 /**
- * 設計稿（`design_handoff_workbench_refactor/README.md` 畫面 1–13）的資料集，
+ * 設計稿（`design_handoff_workbench_refactor/README.md` 畫面 1–13；已移除，見 `git show 7b71ef0:design_handoff_workbench_refactor/README.md`）的資料集，
  * 整理成**後端真的會回傳的形狀**。
  *
  * 規則：
