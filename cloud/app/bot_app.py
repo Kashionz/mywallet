@@ -69,6 +69,23 @@ STATUS = {
 }
 
 
+def _setup_call_log() -> None:
+    """讓 `mywallet.bot.calls` 的 INFO 真的印出來。
+
+    沒有設定時 root logger 只放 WARNING 以上，uvicorn 也只管它自己的 logger。
+    這裡只掛這一個 logger，不動 root；已經有 handler（重複啟動、測試）就不再加。
+    """
+    calls = bot_dispatch.call_log
+    calls.setLevel(logging.INFO)
+    if calls.handlers:
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(levelname)s:     [bot] %(message)s"))
+    calls.addHandler(handler)
+    # 不往上傳：`mywallet.bot` 若被別處掛了 handler，同一行不會印兩次。
+    calls.propagate = False
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     cfg = get_settings()
@@ -84,6 +101,7 @@ async def lifespan(_app: FastAPI):
 
     # 比照 app.main：`api_token` 等表要在第一個請求之前就存在。
     await db.create_all()
+    _setup_call_log()
     print("[bot] 啟動完成")
     yield
     await db.dispose()
