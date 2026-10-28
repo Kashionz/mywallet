@@ -3,7 +3,8 @@
 券商即時報價（`MarketDataHub`）沒給出正價格時才用這裡。來源是交易所公布的
 **最新一個交易日**整市場收盤，各打一次、不需帳號：
 
-- 上市：證交所 OpenAPI `STOCK_DAY_ALL`
+- 上市：證交所網站 `STOCK_DAY_ALL`（CSV），失敗才退到證交所 OpenAPI 的同名端點。
+  OpenAPI 版更新很慢，到隔天凌晨還停在前一個交易日，不能當主來源。
 - 上櫃：櫃買 `tpex_mainboard_daily_close_quotes`（上市檔都對到就不打）
 
 報告日是台北今天，就是當日收盤；今天還沒收盤、或今天休市，同一份資料就是
@@ -20,7 +21,8 @@ import time
 from datetime import date
 from typing import Any
 
-TSE_URL = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
+TSE_URL = "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?response=csv"
+TSE_OPENAPI_URL = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
 TPEX_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"
 HEADERS = {"User-Agent": "Mozilla/5.0 (mywallet)"}
 
@@ -125,12 +127,69 @@ def parse_rows(payload: Any, source: str) -> dict[str, dict[str, Any]] | None:
     return out or None
 
 
+# 證交所網站 CSV 的中文表頭 → OpenAPI 的欄位名，之後共用 `_quote`。
+TSE_CSV_FIELDS = {
+    "日期": "Date",
+    "證券代號": "Code",
+    "證券名稱": "Name",
+    "開盤價": "OpeningPrice",
+    "最高價": "HighestPrice",
+    "最低價": "LowestPrice",
+    "收盤價": "ClosingPrice",
+    "漲跌價差": "Change",
+}
+
+
+def csv_rows(text: Any) -> list[dict[str, str]] | None:
+    """證交所網站的 CSV → OpenAPI 形狀的列。表頭對不上（錯誤頁、改版）回 None。"""
+    import csv
+    import io
+
+    if not isinstance(text, str) or not text.strip():
+        return None
+    reader = csv.reader(io.StringIO(text.lstrip("\ufeff")))
+    header = next(reader, None)
+    if not header:
+        return None
+    names = [TSE_CSV_FIELDS.get(h.strip()) for h in header]
+    if not {"Date", "Code", "ClosingPrice"} <= set(names):
+        return None
+    rows: list[dict[str, str]] = []
+    for line in reader:
+        if len(line) < len(names):
+            continue
+        rows.append({name: value for name, value in zip(names, line) if name})
+    return rows
+
+
 def _get(url: str) -> Any:
     import requests
 
     resp = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
     resp.raise_for_status()
     return resp.json()
+
+
+def _get_text(url: str) -> str:
+    import requests
+
+    resp = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+    resp.raise_for_status()
+    return resp.content.decode("utf-8")
+
+
+def _fetch(market: str) -> dict[str, dict[str, Any]] | None:
+    """抓一次整表。上市先抓網站 CSV，壞掉或空的才退到 OpenAPI。"""
+    if market == "tpex":
+        return parse_rows(_get(TPEX_URL), market)
+    try:
+        rows = parse_rows(csv_rows(_get_text(TSE_URL)), market)
+    except Exception as exc:
+        print(f"[mywallet] 證交所網站收盤價取價失敗，改用 OpenAPI：{exc}")
+        rows = None
+    if rows is not None:
+        return rows
+    return parse_rows(_get(TSE_OPENAPI_URL), market)
 
 
 def _load(market: str) -> dict[str, dict[str, Any]]:
@@ -142,11 +201,10 @@ def _load(market: str) -> dict[str, dict[str, Any]]:
                 return dict(entry.get("rows") or {})
             return {}
 
-    url = TSE_URL if market == "twse" else TPEX_URL
     label = "上市" if market == "twse" else "上櫃"
     fetched: dict[str, dict[str, Any]] | None
     try:
-        fetched = parse_rows(_get(url), market)
+        fetched = _fetch(market)
     except Exception as exc:  # 網路、HTTP、JSON 壞掉都一樣：這次沒有新收盤
         print(f"[mywallet] {label}收盤價取價失敗：{exc}")
         fetched = None

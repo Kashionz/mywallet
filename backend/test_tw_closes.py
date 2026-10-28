@@ -44,6 +44,13 @@ TSE_ROWS = [
     },
 ]
 
+TSE_CSV = (
+    "日期,證券代號,證券名稱,成交股數,成交金額,開盤價,最高價,最低價,收盤價,漲跌價差,成交筆數\n"
+    '"1151008","2345","智邦","3176284","5729393175","1990.00","2100.00","1970.00","2070.00","55.0000","7726"\n'
+    '"1151008","009816","凱基台灣TOP50","1","1","16.95","16.96","16.87","16.87","-0.1700","1"\n'
+    '"1151008","00625K","富邦上証+R","0","0","--","--","--","--","0.0000","0"\n'
+)
+
 TPEX_ROWS = [
     {
         "Date": "1151008",
@@ -91,6 +98,22 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(quote["previousClose"], 500.0)
         self.assertEqual(quote["sourceLabel"], "櫃買收盤價")
 
+    def test_website_csv_matches_openapi_rows(self) -> None:
+        from_csv = tw_closes.parse_rows(tw_closes.csv_rows(TSE_CSV), "twse")
+        from_api = tw_closes.parse_rows(TSE_ROWS, "twse")
+        assert from_csv is not None and from_api is not None
+        self.assertEqual(sorted(from_csv), sorted(from_api))
+        for symbol, quote in from_api.items():
+            self.assertEqual(
+                {k: v for k, v in from_csv[symbol].items() if k != "updatedAt"},
+                {k: v for k, v in quote.items() if k != "updatedAt"},
+            )
+
+    def test_csv_with_unknown_header_is_not_rows(self) -> None:
+        self.assertIsNone(tw_closes.csv_rows("<html>維護中</html>"))
+        self.assertIsNone(tw_closes.csv_rows(""))
+        self.assertIsNone(tw_closes.csv_rows(None))
+
     def test_empty_or_broken_payload_is_not_a_successful_fetch(self) -> None:
         self.assertIsNone(tw_closes.parse_rows([], "twse"))
         self.assertIsNone(tw_closes.parse_rows({"message": "err"}, "twse"))
@@ -106,43 +129,72 @@ class FetchTest(unittest.TestCase):
         tw_closes.clear_cache()
 
     def test_listed_hit_does_not_ask_the_otc_market(self) -> None:
-        def fake(url: str) -> list:
-            self.assertIn("openapi.twse.com.tw", url)
-            return TSE_ROWS
+        def fake_text(url: str) -> str:
+            self.assertIn("www.twse.com.tw", url)
+            return TSE_CSV
 
-        with mock.patch.object(tw_closes, "_get", side_effect=fake) as get:
+        with (
+            mock.patch.object(tw_closes, "_get_text", side_effect=fake_text) as get_text,
+            mock.patch.object(tw_closes, "_get") as get,
+        ):
             out = tw_closes.quotes(["2345", "009816", "2345"])
-        self.assertEqual(get.call_count, 1)
+        self.assertEqual(get_text.call_count, 1)
+        get.assert_not_called()
         self.assertEqual(out["2345"]["price"], 2070.0)
         self.assertEqual(out["009816"]["price"], 16.87)
         self.assertIsNone(out.get("00625K"))
 
     def test_symbol_missing_from_twse_falls_through_to_tpex(self) -> None:
         def fake(url: str) -> list:
-            if "twse" in url:
-                return TSE_ROWS
+            self.assertIn("tpex", url)
             return TPEX_ROWS
 
-        with mock.patch.object(tw_closes, "_get", side_effect=fake) as get:
+        with (
+            mock.patch.object(tw_closes, "_get_text", return_value=TSE_CSV),
+            mock.patch.object(tw_closes, "_get", side_effect=fake) as get,
+        ):
             out = tw_closes.quotes(["2345", "6488"])
-        self.assertEqual(get.call_count, 2)
+        self.assertEqual(get.call_count, 1)
         self.assertEqual(out["2345"]["source"], "twse")
         self.assertEqual(out["6488"]["source"], "tpex")
 
+    def test_broken_website_csv_falls_back_to_openapi(self) -> None:
+        def fake(url: str) -> list:
+            self.assertIn("openapi.twse.com.tw", url)
+            return TSE_ROWS
+
+        for broken in (mock.DEFAULT, "<html>維護中</html>"):
+            tw_closes.clear_cache()
+            effect = RuntimeError("down") if broken is mock.DEFAULT else None
+            with (
+                mock.patch.object(tw_closes, "_get_text", side_effect=effect, return_value=broken),
+                mock.patch.object(tw_closes, "_get", side_effect=fake),
+            ):
+                self.assertEqual(tw_closes.quotes(["2345"])["2345"]["price"], 2070.0)
+
     def test_unknown_symbol_is_none_not_zero(self) -> None:
-        with mock.patch.object(tw_closes, "_get", return_value=TSE_ROWS):
+        with (
+            mock.patch.object(tw_closes, "_get_text", return_value=TSE_CSV),
+            mock.patch.object(tw_closes, "_get", return_value=[]),
+        ):
             out = tw_closes.quotes(["9999"])
         self.assertIsNone(out["9999"])
 
     def test_failed_fetch_keeps_the_last_good_close(self) -> None:
         with mock.patch.object(tw_closes, "CACHE_SECONDS", 0):
-            with mock.patch.object(tw_closes, "_get", return_value=TSE_ROWS):
+            with mock.patch.object(tw_closes, "_get_text", return_value=TSE_CSV):
                 self.assertEqual(tw_closes.quotes(["2345"])["2345"]["price"], 2070.0)
-            with mock.patch.object(tw_closes, "_get", side_effect=RuntimeError("down")):
+            with (
+                mock.patch.object(tw_closes, "_get_text", side_effect=RuntimeError("down")),
+                mock.patch.object(tw_closes, "_get", side_effect=RuntimeError("down")),
+            ):
                 self.assertEqual(tw_closes.quotes(["2345"])["2345"]["price"], 2070.0)
 
     def test_failed_fetch_with_nothing_cached_is_none(self) -> None:
-        with mock.patch.object(tw_closes, "_get", side_effect=RuntimeError("down")):
+        with (
+            mock.patch.object(tw_closes, "_get_text", side_effect=RuntimeError("down")),
+            mock.patch.object(tw_closes, "_get", side_effect=RuntimeError("down")),
+        ):
             self.assertIsNone(tw_closes.quotes(["2345"])["2345"])
 
 
