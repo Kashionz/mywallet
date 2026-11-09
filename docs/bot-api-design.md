@@ -49,6 +49,7 @@
 5. token 所屬使用者的 email 不等於 `ALLOWED_EMAIL` 時同樣 401。
 6. 未預期的例外只寫進伺服器 log，對外一律回固定訊息的 `unavailable`。
 7. 請求大小（256 KiB）與並行沿用 `body_limit.BodyLimit`。
+8. 每次 `call()`（MCP 與 REST）都在 `mywallet.bot.calls` 記一行 INFO：工具名稱（截到 64 字）、token id、結果碼（`ok` 或錯誤碼）。MCP 的工具層錯誤是 HTTP 200，access log 看不出成敗，只能靠這行。**不記參數與回傳內容**（有金額、備註，請求來自公網）。handler 由 `bot_app` 啟動時掛在這個 logger 上，不動 root logger。
 
 錯誤碼與 REST 狀態：`invalid_request` 400、`forbidden`／`not_owned` 403、`not_found` 404、`conflict` 409、`rate_limited` 429、`unavailable` 503。MCP 一律回 `isError: true`，內容是 `{"error": {"code", "message"}}`。
 

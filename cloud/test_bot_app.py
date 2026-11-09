@@ -17,6 +17,7 @@ import dataclasses
 import hashlib
 import io
 import json
+import logging
 import re
 import unittest
 from unittest.mock import patch
@@ -537,6 +538,63 @@ class AuditTest(BotAppCase):
             self.assertEqual(self.rest(raw, "x_boom").status_code, 503)
         self.assertEqual(self.rows(BotAction), [])
         self.assertEqual(self.rows(BotRecord), [])
+
+
+class CallLogTest(BotAppCase):
+    """MCP 的工具層錯誤是 200 ＋ `isError`，只有這行 log 看得出成敗。"""
+
+    SECRET_NOTE = "note-value-that-must-not-be-logged"
+
+    def test_logs_tool_token_and_result_code_but_never_arguments(self) -> None:
+        raw, token_id, _ = issue(scopes=LEDGER)
+        note = {"note": self.SECRET_NOTE}
+        with self.assertLogs("mywallet.bot.calls", level="INFO") as logs:
+            self.assertEqual(self.mcp_call(raw, "x_read", note)[0], False)
+            self.assertEqual(self.mcp_call(raw, "x_write", {**note, "reject": True})[0], True)
+            self.assertEqual(self.mcp_call(raw, "x_summary", note)[0], True)
+            self.assertEqual(self.mcp_call(raw, "x_missing", note)[0], True)
+            self.assertEqual(self.rest(raw, "x_fail", {"code": "conflict"}).status_code, 409)
+        self.assertEqual(
+            [line.split(":", 2)[2] for line in logs.output],
+            [
+                f"tools/call tool='x_read' token={token_id} result=ok",
+                f"tools/call tool='x_write' token={token_id} result=invalid_request",
+                f"tools/call tool='x_summary' token={token_id} result=forbidden",
+                f"tools/call tool='x_missing' token={token_id} result=not_found",
+                f"tools/call tool='x_fail' token={token_id} result=conflict",
+            ],
+        )
+        self.assertNotIn(self.SECRET_NOTE, "\n".join(logs.output))
+        self.assertNotIn(raw, "\n".join(logs.output))
+
+    def test_unexpected_error_is_logged_as_unavailable(self) -> None:
+        raw, token_id, _ = issue(scopes=LEDGER)
+        with self.assertLogs("mywallet.bot", level="ERROR"):
+            with self.assertLogs("mywallet.bot.calls", level="INFO") as logs:
+                self.mcp_call(raw, "x_boom")
+        self.assertEqual(
+            logs.output,
+            [f"INFO:mywallet.bot.calls:tools/call tool='x_boom' token={token_id} result=unavailable"],
+        )
+        self.assertNotIn(LEAK, "\n".join(logs.output))
+
+    def test_client_supplied_tool_name_is_truncated(self) -> None:
+        raw, _, _ = issue(scopes=LEDGER)
+        with self.assertLogs("mywallet.bot.calls", level="INFO") as logs:
+            self.mcp_call(raw, "y" * 5000)
+        self.assertIn("y" * bot_dispatch.MAX_LOGGED_NAME + "'", logs.output[0])
+        self.assertNotIn("y" * (bot_dispatch.MAX_LOGGED_NAME + 1), logs.output[0])
+
+    def test_lifespan_enables_info_once_without_touching_root(self) -> None:
+        calls = bot_dispatch.call_log
+        root_level = logging.getLogger().level
+        # setUp 已經跑過一次 lifespan；再啟動一次也不能多掛一個 handler
+        with TestClient(bot_app.app):
+            pass
+        self.assertEqual(calls.level, logging.INFO)
+        self.assertEqual(len(calls.handlers), 1)
+        self.assertFalse(calls.propagate)
+        self.assertEqual(logging.getLogger().level, root_level)
 
 
 class UnexpectedErrorTest(BotAppCase):

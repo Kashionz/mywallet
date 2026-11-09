@@ -32,6 +32,11 @@ from .config import get_settings
 from .models import ApiToken, User
 
 log = logging.getLogger("mywallet.bot")
+# 每次工具呼叫一行：工具名稱、token id、結果碼。**不記參數與回傳內容** ——
+# 那裡有金額、備註，而且 bot 的請求來自公網。handler 由 `bot_app` 啟動時掛上。
+call_log = logging.getLogger("mywallet.bot.calls")
+# 工具名稱是 client 送來的字串，記之前截斷，避免一個超長名稱灌爆 log。
+MAX_LOGGED_NAME = 64
 
 # 每把 token 每分鐘的寫入次數。行程內計數就夠：bot 服務只有一個容器、一個
 # worker；重啟會歸零，最壞情況是多放行一分鐘的量。
@@ -203,7 +208,29 @@ async def call(
 
     `idempotency_key` 是 REST 的 `Idempotency-Key` 標頭；MCP 把鍵放在參數的
     `idempotencyKey` 裡，這裡會自己取出來。
+
+    MCP 的工具層錯誤是 HTTP 200 ＋ `isError`，access log 看不出成敗，所以每次
+    呼叫都在 `call_log` 留一行結果碼。
     """
+    logged_name = name[:MAX_LOGGED_NAME] if isinstance(name, str) else repr(name)[:MAX_LOGGED_NAME]
+    try:
+        result = await _call(session, caller, name, args, idempotency_key)
+    except BotToolError as exc:
+        call_log.info(
+            "tools/call tool=%r token=%s result=%s", logged_name, caller.token_id, exc.code
+        )
+        raise
+    call_log.info("tools/call tool=%r token=%s result=ok", logged_name, caller.token_id)
+    return result
+
+
+async def _call(
+    session: AsyncSession,
+    caller: Caller,
+    name: str,
+    args: Any,
+    idempotency_key: str | None,
+) -> dict[str, Any]:
     spec = TOOLS.get(name)
     if spec is None:
         raise BotToolError("沒有這個工具", "not_found")
