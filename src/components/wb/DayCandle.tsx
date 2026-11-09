@@ -5,7 +5,8 @@ import type { StockRow } from '../../types';
 /** 持股表的單日 K 棒：影線是當日高低，實體是開盤到現價；顏色與單日漲幅都依昨收。 */
 export default function DayCandle({ row }: { row: StockRow }) {
   const candle = dailyCandle(row);
-  if (!candle) return <span className="day-candle empty">—</span>;
+  // 不用 .empty：那是整段空狀態，上下各 34px，套在儲存格會把這一列撐高。
+  if (!candle) return <span className="day-candle is-missing">—</span>;
 
   const range = candle.high - candle.low;
   const y = (price: number) => range === 0 ? 11 : 2 + ((candle.high - price) / range) * 18;

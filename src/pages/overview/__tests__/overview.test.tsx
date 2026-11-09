@@ -681,6 +681,10 @@ describe('HoldingsTable variant', () => {
     const { container } = render(<HoldingsTable {...base} snap={noQuote} views={v} />);
     expect(container.querySelector('.ht-total .t-pl')).toHaveTextContent('—');
     expect(container.querySelector('.ht-total .t-pl')).not.toHaveClass('up');
+    // 缺報價的「—」不能用全站 .empty，否則 34px 留白會把列高撐開
+    const missing = container.querySelectorAll('.day-candle.is-missing');
+    expect(missing).toHaveLength(noQuote.stocks.length);
+    for (const el of missing) expect(el).not.toHaveClass('empty');
   });
 
   it('ARIA：未報價的說明列與全部賣出試算是一整格（aria-colspan），不會把「手續費」對到「股數」欄', () => {
