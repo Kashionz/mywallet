@@ -6,7 +6,7 @@
 
 - **雲端服務需求**：iOS 版不啟動 Python 後端（無本機 `8756`），而是透過 Tailscale 私人網路直連家用雲端服務（Schema 13 以上，需支援 `/auth/mobile/login`、`/auth/mobile/callback` 與 `/auth/mobile/exchange`）。
 - **Google OAuth 設定**：請確認 Google Cloud Console 已登記重新導向 URI `https://<服務網址>/auth/mobile/callback`（詳見 [`cloud/README.md`](../cloud/README.md)）。
-- **服務網址綁定**：App 連線的服務網址定義於 `src-tauri/src/lib.rs` 的 `CLOUD_URL_DEFAULT` 以及 `src-tauri/tauri.ios.conf.json` 的 CSP 設定中（預設指向家用主機的私人網址，見 [`selfhost-macos.md`](selfhost-macos.md)）。若私人網址變更，這兩處必須同步修改後重新建置。
+- **服務網址**：程式碼裡不寫死網址，建置時用 `--url`（或環境變數 `MYWALLET_CLOUD_URL`）指定。`scripts/build-ios.mjs` 會把它編進 App，並加進 CSP 的 `connect-src`。私人網址變更時，帶新網址重新建置即可。
 - **PKCE 行動登入與裝置驗證**：系統瀏覽器完成 Google 登入後，透過自訂 scheme（`mywallet://auth/callback`）回傳 2 分鐘有效的一次性登入碼，App 再以本次 PKCE S256 verifier 與 state 兌換 Session Bearer。冷啟動若已有儲存的權杖，必須先通過 Face ID／裝置密碼驗證才會發出資料請求；若取消、鎖定或驗證失敗，系統會清除權杖並要求重新登入。
 
 ---
@@ -43,10 +43,13 @@ npx tauri ios init
 
 ```bash
 # 在 iOS 模擬器中啟動開發模式
-npm run app:ios
+npm run app:ios -- --url https://<服務網址>
 
 # 安裝並啟動於實體 iPhone（需接上傳輸線並在手機上選擇「信任這部電腦」）
-npx tauri ios dev --device
+npm run app:ios -- --url https://<服務網址> --device
+
+# 建置正式版
+npm run app:ios:build -- --url https://<服務網址>
 ```
 
 > **個人佈建有效期提醒**：個人免費／開發者佈建描述檔（Provisioning Profile）不送交 App Store 審核；憑證到期時只需接上 Mac 透過 Xcode 重新簽章安裝即可。

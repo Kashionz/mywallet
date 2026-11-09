@@ -35,7 +35,8 @@ export async function cloudApiBase(): Promise<string> {
           const { invoke } = await import('@tauri-apps/api/core');
           return (await invoke<string>('backend_base_url')).replace(/\/$/, '');
         } catch {
-          return 'https://kashionzmac-mini.tail46e601.ts.net';
+          // 網址在建置時指定（scripts/build-ios.mjs），取不到就是建置設定有問題，不猜一個退回值
+          throw new Error('無法取得雲端服務網址，請用 npm run app:ios -- --url 重新建置');
         }
       }
       return '';

@@ -37,6 +37,7 @@ jobs:
       - run: npm run test:run
       - run: node --test scripts/stage-backend.test.mjs
       - run: node --test scripts/build-remote-client.test.mjs
+      - run: node --test scripts/build-ios.test.mjs
       - run: npm run build
 
   frontend-visual:
