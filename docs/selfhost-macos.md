@@ -15,8 +15,8 @@
 ## 目前的正式部署環境
 
 - **自架服務目錄**：Mac 的 `~/mywallet-home`（僅放明列的原始檔與私有設定，不含券商設定、憑證、資產快取或 Git 歷史）。Mac 遠端桌面版的建置目錄為 `~/mywallet-desktop`。
-- **私人網址**：`https://kashionzmac-mini.tail46e601.ts.net`，由 Tailscale Serve（443）轉發至 `127.0.0.1:18756`。容器環境為 OrbStack，資料庫為 PostgreSQL 18。
-- **對外 Bot API**：`https://kashionzmac-mini.tail46e601.ts.net:8443`，由 Tailscale Funnel（8443）轉發至 `127.0.0.1:18757`（見第 8 節）。`.env` 已設定 `BOT_BASE_URL` 啟用 OAuth 端點供 Grok 連接器使用。
+- **私人網址**：`https://<主機名稱>.<私人網路名稱>.ts.net`（實際值見 `cloud/selfhost/.env` 的 `BASE_URL`），由 Tailscale Serve（443）轉發至 `127.0.0.1:18756`。容器環境為 OrbStack，資料庫為 PostgreSQL 18。
+- **對外 Bot API**：`https://<主機名稱>.<私人網路名稱>.ts.net:8443`，由 Tailscale Funnel（8443）轉發至 `127.0.0.1:18757`（見第 8 節）。`.env` 已設定 `BOT_BASE_URL` 啟用 OAuth 端點供 Grok 連接器使用。
 - **備份位置**：資料庫備份於 `~/mywallet-home/cloud/selfhost/backups/`（目錄 `0700`、檔案 `0600`）；更新前另存的程式碼備份於 `~/mywallet-home-code-backups/`（置於專案目錄外，避免進入 Docker build context）。
 - **Windows 同步端**：Windows 桌面版的兩份 `config.ini`（`backend/config.ini` 與 Tauri AppData）`[cloud] base_url` 均指向此私人網址。
 
@@ -154,7 +154,7 @@ Mac 遠端桌面版內嵌同一份前端，透過原生 HTTPS 客戶端直連家
 
 ```bash
 npm ci
-npm run app:build:remote -- --url https://kashionzmac-mini.tail46e601.ts.net
+npm run app:build:remote -- --url https://<主機名稱>.<私人網路名稱>.ts.net
 ```
 
 - 產出 `.app` 與 `.dmg`（ad-hoc 簽章）。開啟後點擊「使用 Google 登入」，透過系統瀏覽器與 PKCE S256 完成驗證；Session Bearer 僅留存於記憶體，完全結束 App 後會自動清除。

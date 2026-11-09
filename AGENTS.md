@@ -59,7 +59,7 @@ cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snap
 
 ## 參考文件
 
-- 正式服務部署與跨裝置遠端同步：先讀 `docs/selfhost-macos.md`；目前是 Mac 的 `~/mywallet-home`，私人網址 `https://kashionzmac-mini.tail46e601.ts.net`。更新前備份，再重建 App 容器，保留私有設定與資料庫。部署是對外動作，需使用者授權。
+- 正式服務部署與跨裝置遠端同步：先讀 `docs/selfhost-macos.md`；目前是 Mac 的 `~/mywallet-home`，私人網址見那台 Mac 上 `cloud/selfhost/.env` 的 `BASE_URL`。更新前備份，再重建 App 容器，保留私有設定與資料庫。部署是對外動作，需使用者授權。
 - 雲端服務與對外 bot API（`cloud/app/bot_*.py`、Compose 的 `bot` 服務）：動之前先讀 `cloud/README.md` 與 `docs/bot-api-design.md`（工具、權限與錯誤碼的規則）。公網入口只能指到 bot 的連接埠（8443 → 18757），主服務（443 → 18756）不得 Funnel；bot 工具只做記帳。
 - 現金／銀行／集保同步：動 `cash_sync_logic.py`、`source_links.py`、`routers/cashsync.py`、`tdcc*.py`、`esun*.py`、`cathay*.py`、`bank_*.py` 前先讀 `docs/bank-sync.md`。
 - iOS 建置與個人佈建：`docs/ios-build.md`。

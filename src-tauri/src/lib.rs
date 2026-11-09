@@ -19,11 +19,9 @@ use tauri_plugin_autostart::ManagerExt;
 
 const BACKEND_PORT: u16 = 8756;
 
-#[cfg(feature = "remote-client")]
+// iOS 也用它：服務網址一律在建置時由 MYWALLET_CLOUD_URL 指定，程式碼裡不寫死
+#[cfg(any(feature = "remote-client", target_os = "ios"))]
 mod remote_client;
-
-#[cfg(target_os = "ios")]
-const CLOUD_URL_DEFAULT: &str = "https://kashionzmac-mini.tail46e601.ts.net";
 
 /// 保存後端行程，App 結束時一併關閉（桌面）。iOS 不 spawn Python。
 struct BackendProcess(Mutex<Option<Child>>);
@@ -53,7 +51,7 @@ async fn backend_base_url(app: AppHandle) -> Result<String, String> {
     }
     #[cfg(all(target_os = "ios", not(feature = "remote-client")))]
     {
-        return Ok(std::env::var("MYWALLET_CLOUD_URL").unwrap_or_else(|_| CLOUD_URL_DEFAULT.into()));
+        return remote_client::configured_base();
     }
     #[cfg(all(not(target_os = "ios"), not(feature = "remote-client")))]
     {

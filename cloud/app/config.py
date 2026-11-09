@@ -65,7 +65,7 @@ class Settings:
     # OAuth 的 redirect URI 與 CORS 都綁在這個位址上，要跟 Google Cloud
     # Console 裡登記的完全一致（含 https 與結尾不加斜線）。
     base_url: str = field(
-        default_factory=lambda: _env("BASE_URL", "https://kashionzmac-mini.tail46e601.ts.net").rstrip("/")
+        default_factory=lambda: _env("BASE_URL").rstrip("/")
     )
 
     # ── 資料庫 ────────────────────────────────────────────────────────
@@ -176,6 +176,8 @@ class Settings:
         """啟動前檢查：少了哪些必要設定。"""
         required = {
             "ALLOWED_EMAIL": self.allowed_email,
+            # OAuth 導回與 CORS 都綁在它上面；沒有預設值，避免把別人的網址當成自己的
+            "BASE_URL": self.base_url,
             "GOOGLE_CLIENT_ID": self.google_client_id,
             "GOOGLE_CLIENT_SECRET": self.google_client_secret,
             "SESSION_SECRET": self.session_secret,
