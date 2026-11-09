@@ -217,6 +217,22 @@ button {
   display: block;
 }
 
+.brand-logo-tile {
+  fill: color-mix(in srgb, var(--accent) 12%, var(--surface-solid));
+}
+
+.brand-logo-border {
+  stroke: rgb(var(--ink-rgb) / 0.08);
+}
+
+:root[data-mode='dark'] .brand-logo-tile {
+  fill: color-mix(in srgb, var(--accent) 18%, var(--surface-solid));
+}
+
+:root[data-mode='dark'] .brand-logo-border {
+  stroke: rgb(255 255 255 / 0.1);
+}
+
 /* ---------- 小元件 ---------- */
 
 .btn {

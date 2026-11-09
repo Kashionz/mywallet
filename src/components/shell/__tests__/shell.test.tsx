@@ -147,5 +147,7 @@ describe('連線燈在第二欄底部，跟來源名稱放在一起', () => {
     cleanup();
     const rail = render(<Rail {...railProps} />);
     expect(rail.container.querySelector('.rail-foot .conn-dot, .rail-foot .rail-dot')).toBeNull();
+    expect(rail.container.querySelector('.brand-logo .brand-logo-tile')).not.toBeNull();
+    expect(rail.container.querySelector('.brand-logo .brand-logo-border')).not.toBeNull();
   });
 });

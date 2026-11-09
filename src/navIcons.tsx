@@ -173,12 +173,13 @@ export function GearGlyph({ className = 'ico' }: { className?: string }) {
 
 /**
  * 品牌標記。跟 src-tauri/icons/icon-source.svg 的 App 圖示同一個錢包造型，
- * 但錢包本體改用主題色，所以會跟著主題走、也不會在高解析度下模糊。
+ * 但錢包本體與方塊底色跟著主題與深淺色走、也不會在高解析度下模糊。
  */
 export function BrandMark({ className = 'brand-logo' }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="14" fill="#eef2ff" />
+      <rect className="brand-logo-tile" width="64" height="64" rx="14" fill="#eef2ff" />
+      <rect className="brand-logo-border" x="1" y="1" width="62" height="62" rx="13" fill="none" strokeWidth="2" />
       <rect x="14" y="11" width="26" height="14" rx="3" fill="#3cc4a2" transform="rotate(-10 27 18)" />
       <rect x="23" y="12" width="26" height="14" rx="3" fill="#f2b950" transform="rotate(7 36 19)" />
       <rect x="10" y="21" width="44" height="30" rx="8" fill="var(--accent)" />
