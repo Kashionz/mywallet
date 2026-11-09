@@ -43,7 +43,7 @@ def preview_holding(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
         if symbol and portfolio.category_of(market) == "usStock"
         else None
     )
-    return portfolio.preview_holding(body, instrument_type=kind)
+    return portfolio.preview_holding(body, instrument_type=kind, fee_table=runtime.CFG.fee_table)
 
 
 @router.post("/api/stocks")

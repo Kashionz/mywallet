@@ -138,6 +138,9 @@ class Lot(Base):
     cost: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False)
     broker: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
     note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    # 定期定額買進的批次（美股的買進手續費照定期定額費率）。既有表靠 db.py 的
+    # `_ADDED_COLUMNS` 補欄位
+    dca: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False)
 
     stock: Mapped[Stock] = relationship(back_populates="lots")
 
@@ -285,6 +288,8 @@ class Trade(Base):
     lot_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
     # 可選：記帳時有連動加減的台幣現金帳戶 id（空字串 = 當下沒調現金）
     cash_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    # 定期定額買進（手續費照券商的定期定額費率算）
+    dca: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False)
     cost_basis: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
     realized: Mapped[float | None] = mapped_column(sa.Numeric(18, 4))
 

@@ -115,17 +115,15 @@ def replace_all(rows: list[dict[str, Any]]) -> None:
 
 def preview(
     payload: dict[str, Any],
-    fee_discount: float = 1.0,
-    min_fee: float = 20.0,
+    fee_table: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """表單即時試算。**不寫入任何東西。**"""
-    return trade_logic.preview_from_data(portfolio.load(), payload, fee_discount, min_fee)
+    return trade_logic.preview_from_data(portfolio.load(), payload, fee_table)
 
 
 def record(
     payload: dict[str, Any],
-    fee_discount: float = 1.0,
-    min_fee: float = 20.0,
+    fee_table: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """記一筆交易，並把持倉一起改掉。
 
@@ -147,8 +145,7 @@ def record(
                 trade_logic.apply_to_data(
                     data,
                     payload,
-                    fee_discount,
-                    min_fee,
+                    fee_table,
                     new_id=portfolio.new_id,
                 )
             )
@@ -181,8 +178,7 @@ def record(
 def update(
     trade_id: str,
     payload: dict[str, Any],
-    fee_discount: float = 1.0,
-    min_fee: float = 20.0,
+    fee_table: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """編輯一筆：反轉舊影響 → 套用新內容 → 覆寫同一 id 的 JSONL 列。
 
@@ -215,8 +211,7 @@ def update(
                 draft,
                 existing,
                 payload,
-                fee_discount,
-                min_fee,
+                fee_table,
                 new_id=portfolio.new_id,
             )
             data["stocks"] = draft.get("stocks") or []

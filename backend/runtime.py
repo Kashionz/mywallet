@@ -43,6 +43,7 @@ import cathay
 import brokers
 import esun
 import expenses
+import fees
 import fx
 import global_quotes
 import history
@@ -477,6 +478,7 @@ def apply_cache_from_cloud_snapshot(cloud_response: dict[str, Any]) -> None:
                     "cost": float(lot.get("cost") or 0),
                     "broker": brokers.normalize(lot.get("broker")),
                     "note": str(lot.get("note") or ""),
+                    "dca": bool(lot.get("dca")),
                 }
             )
         stocks.append(
@@ -824,8 +826,7 @@ def snapshot() -> dict[str, Any]:
         data,
         quotes,
         rate_info["rates"],
-        fee_discount=CFG.fee_discount,
-        min_fee=CFG.min_fee,
+        fee_table=CFG.fee_table,
         day_trades=[t for t in trades.load()["trades"] if t.get("date") == today],
     )
     # 待繳判定掛在這一層而不是 compute() 裡 —— portfolio.py 不 import
@@ -838,7 +839,7 @@ def snapshot() -> dict[str, Any]:
         date.today(),
     )
     result["fx"] = rate_info
-    result["fees"] = {"discount": CFG.fee_discount, "minFee": CFG.min_fee}
+    result["fees"] = fees.to_json(CFG.fee_table)
     result["connection"] = conn
     result["refreshSeconds"] = effective
     # 能力由後端宣告，前端據此決定要不要顯示同步／券商登入的入口。

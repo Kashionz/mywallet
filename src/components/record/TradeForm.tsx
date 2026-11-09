@@ -71,6 +71,8 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
   const [priceText, setPriceText] = useState('');
   const [broker, setBroker] = useState('');
   const [manualBroker, setManualBroker] = useState(false);
+  /** 定期定額買進：手續費照券商的定期定額費率（例如每筆 1 元） */
+  const [dca, setDca] = useState(false);
   // 手續費／證交稅：預設是後端試算的唯讀值，「修改」之後才是手填（留空 = 仍用試算）
   const [feeManual, setFeeManual] = useState(false);
   const [feeText, setFeeText] = useState('');
@@ -190,13 +192,16 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
       fee: feeValue,
       tax: taxValue,
       shares,
+      // 手續費照券商費率算；賣出不帶，後端看賣的是哪家的批次
+      broker: sell ? '' : broker.trim(),
+      dca: !sell && dca,
     };
     if (multiSell) {
       if (activeAllocs.length === 0 || allocationMismatch) return null;
       return { ...base, lotAllocations: activeAllocs.map((a) => ({ lotId: a.lotId, shares: a.shares })) };
     }
     return { ...base, lotId };
-  }, [side, sell, stock, symbol, shares, priceText, feeValue, taxValue, multiSell, activeAllocs, allocationMismatch, lotId]);
+  }, [side, sell, stock, symbol, shares, priceText, feeValue, taxValue, broker, dca, multiSell, activeAllocs, allocationMismatch, lotId]);
 
   // `usePreview` 把結果跟「產生它的那份 body」綁在一起：body 一變（例如剛按下賣出、
   // 批次還沒分配）畫面就先回到「試算中…」，不會出現買進的數字配上賣出的正負號與 0 稅。
@@ -256,6 +261,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
         cashId: cashId || undefined,
         // 賣出不帶券商：後端用那一批自己的券商（多批時每一列各自的）
         broker: sell ? '' : broker.trim(),
+        dca: !sell && dca,
         note: note.trim(),
         fee: feeValue,
         tax: taxValue,
@@ -301,6 +307,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
     <>
       成交 <span className="num">{twdMoney(pv.amount)}</span> · 含費 <span className="num">{twdMoney(pv.fee)}</span>
       <span className="num"> ({pv.feeRate.toFixed(3)}%)</span>
+      {pv.feeBroker ? ` · ${brokerLabel(pv.feeBroker)}${pv.dca ? '定期定額' : ''}費率` : pv.dca ? ' · 定期定額' : ''}
       {sell && (
         <>
           {' '}· 稅 <span className="num">{twdMoney(pv.tax)}</span>
@@ -650,6 +657,18 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
               />
             )}
           </Chips>
+        </Field>
+      )}
+      {!sell && (
+        <Field label="下單方式" kind="group">
+          <Chips
+            options={[
+              { value: 'normal', label: '一般' },
+              { value: 'dca', label: '定期定額', title: '手續費照這家券商的定期定額費率（設定 › 費率）' },
+            ]}
+            value={dca ? 'dca' : 'normal'}
+            onChange={(v) => setDca(v === 'dca')}
+          />
         </Field>
       )}
       <datalist id={`${formId}-brokers`}>

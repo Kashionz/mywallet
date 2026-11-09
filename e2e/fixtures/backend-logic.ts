@@ -7,9 +7,9 @@
  * 一致性就是保證的，不是靠細心。
  *
  * 對照來源（改後端公式時這裡要跟著改）：
- * - `backend/fees.py`            sellCosts / ukSellCosts / usTradeFee / usSecFee / buyFee / isEtf
+ * - `backend/fees.py`            sellCosts / ukFee / usTradeFee / usSecFee / buyFee / isEtf / feeTable / profileFor
  * - `backend/brokers.py`         normalizeBroker / brokerLabel / brokerHasApi
- * - `backend/portfolio.py`       compute / preview_holding / quote_is_etf / buy_fee_native / fee_note / _rebalance / _rebalance_holdings / _pct / category_of / quote_key
+ * - `backend/portfolio.py`       compute / preview_holding / quote_is_etf / buy_fee_native / fee_note / sell_costs_twd / _rebalance / _rebalance_holdings / _pct / category_of / quote_key
  * - `backend/liability_logic.py` dueStatus / attachDue
  * - `backend/trade_logic.py`     summarizeTrades
  * - `backend/expense_logic.py`   summarizeExpenses / filterExpenses
@@ -134,20 +134,75 @@ const TAX_RATE_ETF = 0.001;
 export const isEtf = (symbol: string): boolean => String(symbol).trim().startsWith('00');
 
 const UK_FEE_RATE = 0.0015;
-
-export function ukSellCosts(amount: number): { fee: number; tax: number; total: number; net: number } {
-  if (amount <= 0) return { fee: 0, tax: 0, total: 0, net: 0 };
-  const fee = amount * UK_FEE_RATE;
-  return { fee: pyRound(fee, 2), tax: 0, total: pyRound(fee, 2), net: pyRound(amount - fee, 2) };
-}
-
 const US_STOCK_FEE_RATE = 0.0008;
 const US_ETF_FEE = 3.0;
 const US_SEC_FEE_RATE = 0.0000206;
 
-export function usTradeFee(amount: number, etf: boolean): number {
+/** `fees.profile`：一家券商的費率（`src/types.ts` 的 FeeProfile） */
+export interface FeeProfileLike {
+  twDiscount: number;
+  twMinFee: number;
+  usRate: number;
+  usEtfFee: number | null;
+  usMinFee: number;
+  ukRate: number;
+  ukMinFee: number;
+  twDcaFee: number | null;
+  usDcaRate: number | null;
+  usDcaFee: number | null;
+}
+
+export interface FeeTableLike {
+  default: FeeProfileLike;
+  brokers: Record<string, FeeProfileLike>;
+}
+
+const DEFAULT_PROFILE: FeeProfileLike = {
+  twDiscount: 1,
+  twMinFee: 20,
+  usRate: US_STOCK_FEE_RATE,
+  usEtfFee: US_ETF_FEE,
+  usMinFee: 0,
+  ukRate: UK_FEE_RATE,
+  ukMinFee: 0,
+  twDcaFee: null,
+  usDcaRate: null,
+  usDcaFee: null,
+};
+
+/**
+ * `fees.table` 的簡化版：fixture 只用「未指定券商」那份（跟舊 agent 推的
+ * `{discount, minFee}` 讀回來一樣），所以不帶 `BROKER_PRESETS`，也不夾值。
+ */
+export function feeTable(
+  def: Partial<FeeProfileLike> = {},
+  brokers: Record<string, Partial<FeeProfileLike>> = {},
+): FeeTableLike {
+  const base = { ...DEFAULT_PROFILE, ...def };
+  return {
+    default: base,
+    brokers: Object.fromEntries(Object.entries(brokers).map(([k, v]) => [k, { ...base, ...v }])),
+  };
+}
+
+/** `fees.profile_for` */
+const profileFor = (table: FeeTableLike, broker: string): FeeProfileLike => table.brokers[broker] ?? table.default;
+
+export function ukFee(amount: number, rate = UK_FEE_RATE, minFee = 0): number {
   if (amount <= 0) return 0;
-  return etf ? US_ETF_FEE : amount * US_STOCK_FEE_RATE;
+  return Math.max(minFee, amount * rate);
+}
+
+export function usTradeFee(
+  amount: number,
+  etf: boolean,
+  rate = US_STOCK_FEE_RATE,
+  etfFee: number | null = US_ETF_FEE,
+  minFee = 0,
+): number {
+  if (amount <= 0) return 0;
+  if (etf && etfFee !== null) return etfFee;
+  return Math.max(minFee, amount * rate);
 }
 
 export function usSecFee(amount: number): number {
@@ -161,35 +216,128 @@ function quoteIsEtf(q: { instrumentType?: string | null } | null): boolean | nul
   return kind ? kind === 'ETF' : null;
 }
 
-/** `portfolio.buy_fee_native`：持股成本裡的買進手續費（原幣） */
-function buyFeeNative(market: string, lots: readonly { shares: number; cost: number }[], etf: boolean | null): number {
-  const amounts = lots.filter((l) => l.shares > 0).map((l) => l.shares * l.cost);
-  if (market === 'UK') return sum(amounts) * UK_FEE_RATE;
-  if (market === 'US') return sum(amounts.map((a) => usTradeFee(a, Boolean(etf))));
-  return 0;
+type FeeLot = { shares: number; cost: number; broker?: string | null; dca?: boolean };
+
+/** `fees.us_dca_fee`：美股定期定額一次扣款的手續費 */
+function usDcaFee(amount: number, etf: boolean, p: FeeProfileLike): number {
+  if (amount <= 0) return 0;
+  if (p.usDcaFee !== null) return p.usDcaFee;
+  if (p.usDcaRate !== null) return amount * p.usDcaRate;
+  return usTradeFee(amount, etf, p.usRate, p.usEtfFee, p.usMinFee);
 }
 
-/** `portfolio.fee_note` */
-function feeNote(market: string, etf: boolean | null): string | null {
-  if (market === 'UK') return '0.15%';
-  if (market === 'US') return etf ? 'ETF 每筆 US$3' : etf === false ? '0.08%' : '0.08%（未確認是否為 ETF）';
-  return null;
+/** `portfolio._broker_groups`：依券商加總股數 */
+function brokerGroups(lots: readonly FeeLot[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const l of lots) {
+    if (!(l.shares > 0)) continue;
+    const code = normalizeBroker(l.broker);
+    out.set(code, (out.get(code) ?? 0) + l.shares);
+  }
+  return out;
+}
+
+/** `portfolio.buy_fee_native`：持股成本裡的買進手續費（原幣），每一批照它的券商費率 */
+function buyFeeNative(market: string, lots: readonly FeeLot[], etf: boolean | null, table: FeeTableLike): number {
+  if (market !== 'UK' && market !== 'US') return 0;
+  let total = 0;
+  for (const l of lots) {
+    if (!(l.shares > 0)) continue;
+    const amount = l.shares * l.cost;
+    const p = profileFor(table, normalizeBroker(l.broker));
+    total +=
+      market === 'UK'
+        ? ukFee(amount, p.ukRate, p.ukMinFee)
+        : l.dca
+          ? usDcaFee(amount, Boolean(etf), p)
+          : usTradeFee(amount, Boolean(etf), p.usRate, p.usEtfFee, p.usMinFee);
+  }
+  return total;
+}
+
+const pctText = (rate: number) => `${pyRound(rate * 100, 4)}%`;
+
+/** `fees.us_fee_note` / `fees.uk_fee_note` / `portfolio.fee_note` */
+function feeNote(market: string, etf: boolean | null, table: FeeTableLike, lots: readonly FeeLot[] = []): string | null {
+  if (market !== 'UK' && market !== 'US') return null;
+  const kinds = [
+    ...new Set(
+      lots.filter((l) => l.shares > 0).map((l) => `${normalizeBroker(l.broker)}|${market === 'US' && l.dca ? 1 : 0}`),
+    ),
+  ];
+  const notes = new Set(
+    (kinds.length ? kinds : ['|0']).map((k) => {
+      const [c, dca] = k.split('|');
+      const p = profileFor(table, c!);
+      if (market === 'UK') return pctText(p.ukRate);
+      if (dca === '1') {
+        if (p.usDcaFee !== null) return `定期定額每筆 US$${p.usDcaFee}`;
+        if (p.usDcaRate !== null) return `定期定額 ${pctText(p.usDcaRate)}`;
+      }
+      const rate = pctText(p.usRate);
+      if (p.usEtfFee === null) return rate;
+      if (etf) return `ETF 每筆 US$${p.usEtfFee}`;
+      return etf === false ? rate : `${rate}（未確認是否為 ETF）`;
+    }),
+  );
+  return notes.size === 1 ? [...notes][0]! : '依券商費率';
+}
+
+/** `portfolio.sell_costs_twd`：全部賣出的費稅（台幣），每家券商各算一筆 */
+function sellCostsTwd(
+  symbol: string,
+  market: string,
+  category: Category,
+  lots: readonly FeeLot[],
+  effective: number,
+  fxRate: number,
+  etf: boolean | null,
+  table: FeeTableLike,
+  marketValue: number,
+): { fee: number; tax: number; total: number; net: number } {
+  let fee = 0;
+  let tax = 0;
+  if (category === 'stock' || market === 'UK' || market === 'US') {
+    for (const [code, shares] of brokerGroups(lots)) {
+      const p = profileFor(table, code);
+      const native = shares * effective;
+      if (category === 'stock') {
+        const c = sellCosts(native * fxRate, symbol, p.twDiscount, p.twMinFee);
+        fee += c.fee;
+        tax += c.tax;
+      } else if (market === 'UK') {
+        fee += ukFee(native, p.ukRate, p.ukMinFee) * fxRate;
+      } else {
+        fee += usTradeFee(native, Boolean(etf), p.usRate, p.usEtfFee, p.usMinFee) * fxRate;
+        tax += usSecFee(native) * fxRate;
+      }
+    }
+  }
+  return {
+    fee: pyRound(fee, 2),
+    tax: pyRound(tax, 2),
+    total: pyRound(fee + tax, 2),
+    net: pyRound(marketValue - fee - tax, 2),
+  };
 }
 
 /** `portfolio.preview_holding`：持股視窗的試算（原幣）。mock 沒有 Yahoo，美股的類型一律未知 */
-export function previewHolding(body: { market?: string; lots?: { shares?: number; cost?: number }[] }) {
+export function previewHolding(
+  body: { market?: string; lots?: { shares?: number; cost?: number; broker?: string | null }[] },
+  table: FeeTableLike = feeTable(),
+) {
   const market = String(body.market || 'TSE').trim().toUpperCase() || 'TSE';
   const lots = (body.lots ?? [])
-    .map((l) => ({ shares: Number(l.shares || 0), cost: Number(l.cost || 0) }))
+    .map((l) => ({ shares: Number(l.shares || 0), cost: Number(l.cost || 0), broker: l.broker ?? '' }))
     .filter((l) => l.shares > 0);
   const shares = sum(lots.map((l) => l.shares));
   const amount = sum(lots.map((l) => l.shares * l.cost));
-  const fee = buyFeeNative(market, lots, null);
+  const fee = buyFeeNative(market, lots, null, table);
   return {
     market,
     currency: quoteCurrency(market),
     isEtf: null,
-    feeNote: feeNote(market, null),
+    feeNote: feeNote(market, null, table, lots),
     shares,
     amount: pyRound(amount, 2),
     fee: pyRound(fee, 2),
@@ -267,7 +415,7 @@ export interface RawStockData {
   name: string;
   market: string;
   dividends: number;
-  lots: Required<Lot>[];
+  lots: (Required<Omit<Lot, 'dca'>> & Pick<Lot, 'dca'>)[];
 }
 
 export interface RawCashData {
@@ -492,8 +640,7 @@ export function compute(
   data: RawPortfolio,
   quotes: Record<string, Quote | null>,
   rates: Record<string, number>,
-  feeDiscount = 1,
-  minFee = 20,
+  fees: FeeTableLike = feeTable(),
   dayTrades: readonly { stockId: string; lotId: string; side: string; shares: number; price: number }[] = [],
 ) {
   let stockMarketValue = 0;
@@ -517,7 +664,7 @@ export function compute(
     const q = quotes[quoteKey(s.symbol, market)] ?? null;
     // 美股的手續費分 ETF／個股；美股、英股的成本含買進手續費
     const etf = category === 'usStock' ? quoteIsEtf(q) : null;
-    costNative += buyFeeNative(market, lots, etf);
+    costNative += buyFeeNative(market, lots, etf, fees);
     const avgCost = shares ? costNative / shares : 0;
     const hasPrice = q !== null && q.price !== null && q.price !== undefined;
     const effective = hasPrice ? q!.price : avgCost;
@@ -526,24 +673,8 @@ export function compute(
     const costValue = costNative * fxRate;
     const unrealized = marketValue - costValue;
     const dividends = s.dividends;
-    const costs =
-      category === 'stock'
-        ? sellCosts(marketValue, s.symbol, feeDiscount, minFee)
-        : market === 'UK'
-          ? ukSellCosts(marketValue)
-          : market === 'US'
-            ? (() => {
-                const native = shares * effective;
-                const feeUsd = usTradeFee(native, Boolean(etf));
-                const secUsd = usSecFee(native);
-                return {
-                  fee: pyRound(feeUsd * fxRate, 2),
-                  tax: pyRound(secUsd * fxRate, 2),
-                  total: pyRound((feeUsd + secUsd) * fxRate, 2),
-                  net: pyRound(marketValue - (feeUsd + secUsd) * fxRate, 2),
-                };
-              })()
-            : { fee: 0, tax: 0, total: 0, net: pyRound(marketValue, 2) };
+    // 全部賣出的費稅：每家券商各算一筆、各套自己的費率
+    const costs = sellCostsTwd(s.symbol, market, category, lots, effective, fxRate, etf, fees, marketValue);
 
     stockMarketValue += marketValue;
     stockCostValue += costValue;
@@ -600,7 +731,7 @@ export function compute(
       netUnrealizedPct: pct(costs.net - costValue, costValue),
       isEtf: (category === 'stock' && isEtf(s.symbol)) || Boolean(etf),
       instrumentType: q?.instrumentType ?? null,
-      feeNote: feeNote(market, etf),
+      feeNote: feeNote(market, etf, fees, lots),
       unrealized: pyRound(unrealized, 2),
       unrealizedPct: pct(unrealized, costValue),
       dividends: pyRound(dividends, 2),

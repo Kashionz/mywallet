@@ -95,6 +95,7 @@ def local_export() -> dict[str, Any]:
                         "cost": float(lot.get("cost") or 0),
                         "broker": str(lot.get("broker") or ""),
                         "note": str(lot.get("note") or ""),
+                        "dca": bool(lot.get("dca")),
                     }
                     for lot in (s.get("lots") or [])
                 ],

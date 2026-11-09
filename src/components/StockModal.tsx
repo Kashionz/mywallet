@@ -16,6 +16,8 @@ interface DraftLot {
   shares: string;
   cost: string;
   broker: string;
+  /** 定期定額買進的批次（美股的買進手續費照定期定額費率） */
+  dca: boolean;
 }
 
 /**
@@ -41,7 +43,13 @@ const kindOf = (market: string | undefined): Kind => {
   return m === 'US' || m === 'UK' || m === 'CRYPTO' ? m : 'TW';
 };
 
-const newLot = (): DraftLot => ({ key: Math.random().toString(36).slice(2, 9), shares: '', cost: '', broker: '' });
+const newLot = (): DraftLot => ({
+  key: Math.random().toString(36).slice(2, 9),
+  shares: '',
+  cost: '',
+  broker: '',
+  dca: false,
+});
 
 // 千分位跟這個視窗裡其他數字欄一樣（累積已領股利、下面的彙總塊）
 const toDraft = (lots: Lot[]): DraftLot[] =>
@@ -51,6 +59,7 @@ const toDraft = (lots: Lot[]): DraftLot[] =>
         shares: l.shares ? groupDigits(String(l.shares)) : '',
         cost: l.cost == null ? '' : groupDigits(String(l.cost)),
         broker: l.broker ?? '',
+        dca: Boolean(l.dca),
       }))
     : [newLot()];
 
@@ -108,14 +117,16 @@ export default function StockModal({ row, onClose, onSave }: Props) {
     );
   }, [options]);
 
-  const patch = (key: string, field: keyof DraftLot, value: string) =>
+  const patch = <K extends keyof DraftLot>(key: string, field: K, value: DraftLot[K]) =>
     setLots((prev) => prev.map((l) => (l.key === key ? { ...l, [field]: value } : l)));
 
-  // 美股、英股的買進手續費。body 只放代碼（美股要分 ETF）、股數與成本價：改券商不重送
+  // 美股、英股的買進手續費。body 放代碼（美股要分 ETF）、股數、成本價與券商（費率依券商）
   const feeSymbol = symbol.trim().toUpperCase();
   const previewBody = useMemo(() => {
     if (!feed) return null;
-    const priced = lots.map((l) => ({ shares: num(l.shares), cost: num(l.cost) })).filter((l) => l.shares > 0);
+    const priced = lots
+      .map((l) => ({ shares: num(l.shares), cost: num(l.cost), broker: l.broker.trim(), dca: l.dca }))
+      .filter((l) => l.shares > 0);
     return priced.length ? { market: kind, symbol: feeSymbol, lots: priced } : null;
   }, [feed, kind, feeSymbol, lots]);
   const { pv, pvErr } = usePreview<HoldingPreview>(previewBody, (body, signal) => api.previewHolding(body, signal));
@@ -144,6 +155,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
           shares: num(l.shares),
           cost: num(l.cost),
           broker: l.broker.trim(),
+          dca: l.dca,
         }))
         .filter((l) => l.shares > 0),
     };
@@ -263,6 +275,19 @@ export default function StockModal({ row, onClose, onSave }: Props) {
                   title={lots.length <= 1 ? '至少要留一批' : undefined}
                   onClick={() => setLots((p) => (p.length > 1 ? p.filter((x) => x.key !== l.key) : p))}
                 />
+                {/* 只有美股有定期定額的費率（英股沒有；台股成本不含手續費） */}
+                {kind === 'US' && (
+                  <label className="mf-check" style={{ gridColumn: '1 / -1' }}>
+                    <input
+                      type="checkbox"
+                      className="mf-checkbox"
+                      checked={l.dca}
+                      onChange={(e) => patch(l.key, 'dca', e.target.checked)}
+                      aria-label={`${n} 定期定額`}
+                    />
+                    <span>定期定額買進（手續費照券商的定期定額費率）</span>
+                  </label>
+                )}
               </div>
             );
           })}

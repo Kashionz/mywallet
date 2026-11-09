@@ -32,6 +32,7 @@ from _testenv import OWNER, forget_google, reset_db, run, use_google
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+import fees  # noqa: E402
 import portfolio  # noqa: E402  ← 共用模組，_testenv 已把 backend/ 加進 sys.path
 
 from app import db  # noqa: E402
@@ -182,8 +183,8 @@ class SnapshotShapeTest(unittest.TestCase):
         本機那側直接用 portfolio.compute()，也就是實際跑在使用者機器上的路徑。
         """
         cloud_data = run(self._data())
-        local = portfolio.compute(EXAMPLE, QUOTES, RATES, fee_discount=0.35, min_fee=20)
-        cloud = portfolio.compute(cloud_data, QUOTES, RATES, fee_discount=0.35, min_fee=20)
+        local = portfolio.compute(EXAMPLE, QUOTES, RATES, fee_table=fees.table({"twDiscount": 0.35, "twMinFee": 20}))
+        cloud = portfolio.compute(cloud_data, QUOTES, RATES, fee_table=fees.table({"twDiscount": 0.35, "twMinFee": 20}))
 
         self.assertEqual(cloud["totals"], local["totals"])
         self.assertEqual(
@@ -281,8 +282,7 @@ class SnapshotShapeTest(unittest.TestCase):
             {**EXAMPLE, "targets": {"stock": 80, "cash": 20}},
             QUOTES,
             RATES,
-            fee_discount=0.35,
-            min_fee=20,
+            fee_table=fees.table({"twDiscount": 0.35, "twMinFee": 20}),
         )
         self.assertEqual(reb, local["rebalance"])
 

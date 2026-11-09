@@ -42,7 +42,7 @@ export type RecordTab = 'trade' | 'expense';
  * 設定 Modal 的檢視：`main` 是設計稿那一頁（主題／漲跌色／密度／行情與帳務／費率），
  * 其餘是從它鑽進去的舊設定（‹ 返回）。
  */
-export type SettingsView = 'main' | 'connection' | 'tdcc' | 'binance' | 'updates' | 'cloud' | 'export';
+export type SettingsView = 'main' | 'connection' | 'tdcc' | 'binance' | 'updates' | 'cloud' | 'export' | 'fees';
 
 /**
  * 目前開著哪一個 modal。`null` = 沒有。

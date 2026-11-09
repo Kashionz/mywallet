@@ -189,10 +189,12 @@ test.describe('桌機', () => {
     await expect(dlg).toBeVisible();
     await expect(dlg.getByRole('heading', { level: 4 })).toHaveText(['主題色系', '外觀模式', '漲跌色', '表格密度', '行情與帳務', '費率', '資料']);
     expect((await dlg.boundingBox())!.width).toBe(620);
-    // 費率：snapshot.fees 講成人話，證交稅是法定稅率的字
+    // 費率：每家券商一列（snapshot.fees 講成人話），證交稅是法定稅率的字
     const fees = dlg.getByRole('group', { name: '費率' });
-    await expect(fees.locator('.st-fee-value')).toHaveText(['2.8 折', 'NT$20', '0.30%ETF 0.10%']);
-    await expect(fees.locator('.st-fee-value').first()).toHaveCSS('font-family', /SF Mono|ui-monospace|Cascadia|Consolas/);
+    await expect(fees.locator('.st-row-name')).toHaveText(['國泰', '永豐', '富邦', '其他券商', '證交稅']);
+    await expect(fees.locator('.st-row-value')).toHaveText(Array(4).fill('2.8 折 · 低收 20 元'));
+    await expect(fees.locator('.st-row-kv')).toHaveText('0.30% · ETF 0.10%');
+    await expect(fees.locator('.st-row-value').first()).toHaveCSS('font-family', /SF Mono|ui-monospace|Cascadia|Consolas/);
     // 操作列只有一顆完成（設定一按就生效，沒有「儲存」）
     await expect(dlg.locator('.modal-actions').getByRole('button')).toHaveText(['完成']);
     expect(await dlg.ariaSnapshot()).not.toMatch(unnamed);
@@ -589,7 +591,7 @@ test.describe('桌機', () => {
     await gear(page).click();
     const dlg = settingsDialog(page);
     await dlg.getByRole('heading', { name: '費率' }).click();
-    await dlg.locator('.st-fees').click({ position: { x: 190, y: 30 } });
+    await dlg.locator('.st-row--kv', { hasText: '證交稅' }).click();
     await expect(dlg).toBeVisible();
     await page.mouse.click(40, 450);
     await expect(dlg).toHaveCount(0);
@@ -684,7 +686,9 @@ test.describe('桌機', () => {
     await gear(page).click();
     const dlg = settingsDialog(page);
     await expect(dlg.getByRole('heading', { level: 4 })).toHaveText(['主題色系', '外觀模式', '漲跌色', '表格密度', '費率', '資料']);
-    await expect(dlg.getByRole('button', { name: /雲端同步|永豐金|富邦|更新間隔/ })).toHaveCount(0);
+    await expect(dlg.getByRole('button', { name: /雲端同步|永豐金|富邦新一代|更新間隔/ })).toHaveCount(0);
+    // 費率在瀏覽器版照樣看得到（唯讀）
+    await expect(dlg.getByRole('group', { name: '費率' }).getByRole('button')).toHaveCount(4);
     await dlg.getByRole('button', { name: /^資料匯出/ }).click();
     await expect(settingsDialog(page, '資料匯出')).toBeVisible();
     expect(await settled(statusCalls)).toBe(before);

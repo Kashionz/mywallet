@@ -378,13 +378,13 @@ def list_trades(limit: int = 0, symbol: str = "") -> dict[str, Any]:
 
 @router.post("/api/trades/preview")
 def preview_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    """表單的即時試算。費率取自 config.ini，所以計算只實作在後端一次。
+    """表單的即時試算。各券商費率取自 config.ini，所以計算只實作在後端一次。
 
     cloud 模式下也走本機（本機持倉快取 + CFG 費率），延遲較低；真正寫入才 proxy。
     """
     try:
         return trades.preview(
-            body, fee_discount=runtime.CFG.fee_discount, min_fee=runtime.CFG.min_fee
+            body, fee_table=runtime.CFG.fee_table
         )
     except trades.TradeError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -402,7 +402,7 @@ def create_trade(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
     try:
         outcome = trades.record(
-            body, fee_discount=runtime.CFG.fee_discount, min_fee=runtime.CFG.min_fee
+            body, fee_table=runtime.CFG.fee_table
         )
     except trades.TradeError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -424,7 +424,7 @@ def update_trade(trade_id: str, body: dict[str, Any] = Body(...)) -> dict[str, A
 
     try:
         outcome = trades.update(
-            trade_id, body, fee_discount=runtime.CFG.fee_discount, min_fee=runtime.CFG.min_fee
+            trade_id, body, fee_table=runtime.CFG.fee_table
         )
     except trades.TradeError as exc:
         # 找不到 → 404；反轉失敗等 → 400

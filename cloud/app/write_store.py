@@ -299,6 +299,7 @@ async def sync_stocks(
             lot.cost = float(raw_lot.get("cost") or 0)
             lot.broker = str(raw_lot.get("broker") or "")
             lot.note = str(raw_lot.get("note") or "")
+            lot.dca = bool(raw_lot.get("dca"))
 
 
 async def sync_cash(
