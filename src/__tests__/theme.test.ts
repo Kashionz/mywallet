@@ -171,6 +171,8 @@ describe('外觀模式（深色）', () => {
     const block = css.slice(start, css.indexOf('\n}', start));
     for (const name of ['--ink', '--surface-rgb', '--surface-solid', '--ink-rgb', '--shadow-rgb']) {
       expect(block).toMatch(new RegExp(`\\n\\s*${name}:`));
+      expect(css).toContain(":root[data-mode='dark'] .brand-logo-tile");
+      expect(css).toContain(":root[data-mode='dark'] .brand-logo-border");
     }
   });
 });
