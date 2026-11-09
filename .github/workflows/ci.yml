@@ -73,6 +73,16 @@ jobs:
             echo "::error::@playwright/test 是 $locked，但 CI 映像是 v$PLAYWRIGHT_IMAGE_VERSION —— 請同步更新 ci.yml 的 container.image 與 PLAYWRIGHT_IMAGE_VERSION"
             exit 1
           fi
+      # 映像沒有 DejaVu：sans-serif／monospace 會退到「文泉驛正黑」，數字變寬，
+      # 持股表的間距、toast 位置等版面量測就差幾 px。ubuntu-latest runner 原本
+      # 退到 DejaVu，測試門檻是照那個量的。只裝這一包（約 1 MB），不是整套 --with-deps。
+      - name: 安裝 DejaVu 字型（對齊 runner 的 fallback 字型）
+        timeout-minutes: 5
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends fonts-dejavu-core
+          fc-match sans-serif
+          fc-match monospace
       # API 全部由 e2e fixture 攔截，測的是前端本身的版面、互動與錯誤狀態，
       # 不需要啟動券商後端，也不會碰到使用者資料。
       - name: 執行 desktop / tablet / mobile smoke
