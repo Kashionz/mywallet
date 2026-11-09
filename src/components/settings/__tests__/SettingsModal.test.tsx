@@ -95,7 +95,19 @@ beforeEach(() => {
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.trend;
   delete document.documentElement.dataset.density;
+  // 沒 mock 到的請求會真的打 127.0.0.1:8756（開發機上常常正開著後端）。
+  // 擋在 fetch：立刻失敗、不碰網路，也不會因為後端忙就慢到超過 waitFor 的時限。
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: unknown) => {
+      throw new TypeError(`測試不打真的網路：${String(url)}`);
+    }),
+  );
   vi.spyOn(api, 'status').mockResolvedValue(status());
+  // reload() 每次都在 status 之後 await 集保狀態，訊息要等它回來才會出現；
+  // 沒 mock 時它走真的網路，全套平行跑時偶爾超過 1 秒 → 抓不到 role="status"。
+  // 這裡照舊後端沒有這支端點的情況：丟錯 → 那一列顯示「—」。
+  vi.spyOn(api, 'tdccStatus').mockRejectedValue(new ApiError('404 Not Found'));
   vi.spyOn(api, 'binanceStatus').mockResolvedValue({ configured: true });
   vi.spyOn(api, 'expenses').mockResolvedValue({ expenses: [], categories: [], summary: {} } as never);
   vi.spyOn(api, 'incomes').mockResolvedValue({ rules: [], occurrences: [] } as never);
@@ -105,6 +117,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   mockViewport('desktop');
+  vi.unstubAllGlobals();
 });
 
 describe('設定：主畫面（設計稿 Modal 2）', () => {
