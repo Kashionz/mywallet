@@ -53,7 +53,6 @@ backend/log/
 # 容器只建 src/ 的前端、跑 cloud/app 與幾個 backend 共用模組；測試、e2e 與
 # Tauri 殼都不需要（src 裡的單元測試不會被 vite build 打包，也不在 tsc 以外被引用）
 **/.superpowers/
-**/design_handoff_workbench_refactor/
 e2e/
 test-results/
 playwright-report/
