@@ -82,6 +82,22 @@ def set_refresh(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     return runtime.snapshot()
 
 
+@router.post("/api/settings/fees")
+def set_fees(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """存各券商的手續費率（config.ini 的 [fees] 與 [fees.<券商>]）。
+
+    雲端沒有 config.ini：費率跟著 snapshot 的 envelope 推上去，所以這支只有本機有。
+    """
+    try:
+        settings.save_fees(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    runtime.reload_config()
+    runtime.HUB.clear_cache()
+    # snapshot() 會把新的 envelope（含 fees）交給雲端 agent，遠端的估算跟著換
+    return runtime.snapshot()
+
+
 @router.post("/api/provider")
 def set_provider(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     provider = settings.save_provider(str(body.get("provider") or ""))

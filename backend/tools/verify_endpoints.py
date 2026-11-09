@@ -842,8 +842,9 @@ try:
     # 資料匯出 +1 → 91；刷卡明細 +1 → 92；刷卡匯入收支 +1 → 93；幣安唯讀同步 +4 → 97；永豐成交 +2 → 99；
     # 券商自動登入開關 +1 → 100；富邦帳務原始回傳 /api/debug/fubon/positions +1 → 101；
     # 持股視窗試算 /api/holdings/preview +1 → 102。
+    # 各券商手續費率 /api/settings/fees +1 → 103。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 102", _n_ops == 102, str(_n_ops))
+    check("端點總數 103", _n_ops == 103, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(
@@ -853,6 +854,17 @@ try:
     check(
         "POST /api/settings/refresh 非數字 → 400",
         post("/api/settings/refresh", {"seconds": "abc"}).status_code == 400,
+    )
+    check(
+        "POST /api/settings/fees 富邦",
+        post("/api/settings/fees", {"brokers": {"fubon": {"twDiscount": 0.18}}}).json()["fees"]["brokers"]["fubon"][
+            "twDiscount"
+        ]
+        == 0.18,
+    )
+    check(
+        "POST /api/settings/fees 不支援的券商 → 400",
+        post("/api/settings/fees", {"brokers": {"yuanta": {"twDiscount": 0.5}}}).status_code == 400,
     )
     # 沙盒沒有券商金鑰，就算開關打開也不會真的登入
     check(

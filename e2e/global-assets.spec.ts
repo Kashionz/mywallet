@@ -10,7 +10,7 @@
  */
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { compute, quoteKey, type Quote, type RawPortfolio } from './fixtures/backend-logic';
+import { compute, feeTable, quoteKey, type Quote, type RawPortfolio } from './fixtures/backend-logic';
 import { DESIGN_NOW, DESIGN_TIMEZONE, DESIGN_TODAY, designData } from './fixtures/design-data';
 import { collectPageErrors, fulfillJson, mockApi, type MockApi } from './fixtures/mock-api';
 import type { Snapshot } from '../src/types';
@@ -86,7 +86,7 @@ function globalSnapshot(): Snapshot {
   quotes[quoteKey('BTC', 'CRYPTO')] = quote('BTC', 83_718, -1200, 'binance', 'Binance');
 
   const rates = { ...base.fx.rates, USD };
-  const core = compute(raw, quotes, rates, base.fees.discount, base.fees.minFee);
+  const core = compute(raw, quotes, rates, feeTable({ twDiscount: base.fees.discount, twMinFee: base.fees.minFee }));
   return {
     ...base,
     ...core,

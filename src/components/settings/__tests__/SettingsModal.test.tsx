@@ -46,6 +46,29 @@ const snapshot = {
   cash: [],
 } as unknown as Snapshot;
 
+const fubon = {
+  twDiscount: 0.28,
+  twMinFee: 1,
+  usRate: 0.0025,
+  usEtfFee: null,
+  usMinFee: 0,
+  ukRate: 0.0015,
+  ukMinFee: 0,
+  twDcaFee: 1,
+  usDcaRate: 0.001,
+  usDcaFee: null,
+};
+const feeTable = {
+  discount: 0.6,
+  minFee: 20,
+  default: { twDiscount: 0.6, twMinFee: 20, usRate: 0.0008, usEtfFee: 3, usMinFee: 0, ukRate: 0.0015, ukMinFee: 0 },
+  brokers: {
+    cathay: { twDiscount: 0.28, twMinFee: 1, usRate: 0.0008, usEtfFee: 3, usMinFee: 0, ukRate: 0.0015, ukMinFee: 0 },
+    sinopac: { twDiscount: 0.2, twMinFee: 1, usRate: 0.0008, usEtfFee: null, usMinFee: 0, ukRate: 0.0015, ukMinFee: 0 },
+    fubon,
+  },
+};
+
 const status = (over: Partial<StatusResponse['settings']> = {}): StatusResponse => ({
   ...connection,
   settings: {
@@ -152,13 +175,70 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     await waitFor(() => expect(api.status).toHaveBeenCalled());
   });
 
-  it('費率：三張唯讀小卡（2.8 折、20、0.30% ＋ ETF 0.10%），數字等寬', () => {
+  it('費率：每家券商一列（折扣 · 低收），舊 snapshot 只有 discount／minFee 也照樣顯示；證交稅是法定的字', () => {
     renderModal();
     const fees = screen.getByRole('group', { name: '費率' });
-    const values = Array.from(fees.querySelectorAll('.st-fee-value')).map((v) => v.textContent);
-    expect(values).toEqual(['2.8 折', 'NT$20', '0.30%ETF 0.10%']);
+    const rows = within(fees).getAllByRole('button');
+    expect(rows.map((b) => b.querySelector('.st-row-name')?.textContent)).toEqual(['國泰', '永豐', '富邦', '其他券商']);
+    // 舊 snapshot 沒有各券商：全部都是 default（2.8 折、20 元）
+    expect(rows.map((b) => b.querySelector('.st-row-value')?.textContent)).toEqual(
+      Array(4).fill('2.8 折 · 低收 20 元'),
+    );
+    expect(within(fees).getByText('0.30% · ETF 0.10%')).toBeInTheDocument();
     expect(within(fees).queryByRole('textbox')).toBeNull();
     expect(screen.queryByText(/config\.ini/)).not.toBeInTheDocument();
+  });
+
+  it('費率：鑽進富邦改折扣 → 送出換回小數，只送那一家', async () => {
+    const user = userEvent.setup();
+    const saved = { ...snapshot, fees: { ...feeTable, brokers: { ...feeTable.brokers, fubon: { ...fubon, twDiscount: 0.18 } } } };
+    const setFees = vi.spyOn(api, 'setFees').mockResolvedValue(saved as Snapshot);
+    const { onChanged } = renderModal({ snapshot: { ...snapshot, fees: feeTable } as Snapshot });
+    const fees = screen.getByRole('group', { name: '費率' });
+    expect(within(fees).getByRole('button', { name: /^富邦/ }).querySelector('.st-row-value')).toHaveTextContent(
+      '2.8 折 · 低收 1 元',
+    );
+    await user.click(within(fees).getByRole('button', { name: /^富邦/ }));
+    expect(screen.getByRole('heading', { level: 3, name: '富邦手續費率' })).toBeInTheDocument();
+    const discount = screen.getByLabelText('手續費折扣（折）');
+    expect(discount).toHaveValue('2.8');
+    // 定期定額：台股每筆 1 元、美股 0.1%（沒有固定費 = 空白）
+    expect(screen.getByLabelText('台股每筆手續費（元）')).toHaveValue('1');
+    expect(screen.getByLabelText('美股手續費率（%）')).toHaveValue('0.1');
+    expect(screen.getByLabelText('美股每筆手續費（US$）')).toHaveValue('');
+    const save = screen.getByRole('button', { name: '儲存' });
+    expect(save).toBeDisabled();
+    await user.clear(discount);
+    await user.type(discount, '1.8');
+    expect(save).toBeEnabled();
+    await user.click(save);
+    await waitFor(() => expect(setFees).toHaveBeenCalledTimes(1));
+    expect(setFees).toHaveBeenCalledWith({ brokers: { fubon: { ...fubon, twDiscount: 0.18 } } });
+    expect(onChanged).toHaveBeenCalled();
+    expect(await screen.findByText(/已儲存/)).toBeInTheDocument();
+  });
+
+  it('費率：亂填的值不送出，欄位下面說要填多少', async () => {
+    const user = userEvent.setup();
+    const setFees = vi.spyOn(api, 'setFees');
+    renderModal({ snapshot: { ...snapshot, fees: feeTable } as Snapshot });
+    await user.click(within(screen.getByRole('group', { name: '費率' })).getByRole('button', { name: /^國泰/ }));
+    const discount = screen.getByLabelText('手續費折扣（折）');
+    await user.clear(discount);
+    await user.type(discount, '30');
+    await user.click(screen.getByRole('button', { name: '儲存' }));
+    expect(await screen.findByText('請填 0.1～10 折（10 = 無折扣）')).toBeInTheDocument();
+    expect(setFees).not.toHaveBeenCalled();
+  });
+
+  it('費率：瀏覽器版看得到但不能改', async () => {
+    const user = userEvent.setup();
+    renderModal({ showBrokerSettings: false, snapshot: { ...snapshot, fees: feeTable } as Snapshot });
+    await user.click(within(screen.getByRole('group', { name: '費率' })).getByRole('button', { name: /^永豐/ }));
+    expect(screen.getByLabelText('手續費折扣（折）')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('手續費折扣（折）')).toHaveValue('2');
+    expect(screen.queryByRole('button', { name: '儲存' })).toBeNull();
+    expect(screen.getByText(/要修改請到桌面版/)).toBeInTheDocument();
   });
 
   it('瀏覽器版（不能直接連券商）：沒有行情與帳務、雲端同步，也不去問 /api/status；密度、費率、匯出還在', () => {

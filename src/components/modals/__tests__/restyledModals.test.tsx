@@ -172,8 +172,8 @@ describe('StockModal（批次編輯器）', () => {
       market: row.market,
       dividends: row.dividends,
       lots: [
-        ...row.lots.map((l) => ({ shares: l.shares, cost: l.cost, broker: l.broker ?? '' })),
-        { shares: 2050, cost: 1000, broker: '元大' },
+        ...row.lots.map((l) => ({ shares: l.shares, cost: l.cost, broker: l.broker ?? '', dca: false })),
+        { shares: 2050, cost: 1000, broker: '元大', dca: false },
       ],
     });
   });
@@ -203,7 +203,7 @@ describe('StockModal（批次編輯器）', () => {
       name: '2317',
       market: 'TSE',
       dividends: 0,
-      lots: [{ shares: 1500, cost: 200, broker: '' }],
+      lots: [{ shares: 1500, cost: 200, broker: '', dca: false }],
     });
   });
 
@@ -221,7 +221,7 @@ describe('StockModal（批次編輯器）', () => {
     await u.type(screen.getByLabelText('第 1 批 數量'), '0.25');
     await u.click(screen.getByRole('button', { name: '儲存' }));
     expect(onSave).toHaveBeenLastCalledWith(
-      expect.objectContaining({ symbol: 'BTC', market: 'CRYPTO', lots: [{ shares: 0.25, cost: 0, broker: '' }] }),
+      expect.objectContaining({ symbol: 'BTC', market: 'CRYPTO', lots: [{ shares: 0.25, cost: 0, broker: '', dca: false }] }),
     );
     unmount();
 
@@ -236,7 +236,7 @@ describe('StockModal（批次編輯器）', () => {
     await u.type(screen.getByLabelText('第 1 批 成本價'), '4.5');
     await waitFor(() =>
       expect(previewHolding).toHaveBeenLastCalledWith(
-        { market: 'UK', symbol: 'VALU', lots: [{ shares: 100, cost: 4.5 }] },
+        { market: 'UK', symbol: 'VALU', lots: [{ shares: 100, cost: 4.5, broker: '', dca: false }] },
         expect.anything(),
       ),
     );
@@ -246,7 +246,7 @@ describe('StockModal（批次編輯器）', () => {
     await u.click(screen.getByRole('button', { name: '儲存' }));
     // lot.cost 存成交價，不含手續費
     expect(onSave).toHaveBeenLastCalledWith(
-      expect.objectContaining({ symbol: 'VALU', market: 'UK', lots: [{ shares: 100, cost: 4.5, broker: '' }] }),
+      expect.objectContaining({ symbol: 'VALU', market: 'UK', lots: [{ shares: 100, cost: 4.5, broker: '', dca: false }] }),
     );
     ukView.unmount();
     previewHolding.mockRestore();

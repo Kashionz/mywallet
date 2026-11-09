@@ -231,6 +231,35 @@ describe('記一筆 › 交易', () => {
     );
   });
 
+  it('定期定額：買進才有「下單方式」，選了送 dca 給試算與儲存，摘要標出定期定額費率', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.previewTrade).mockResolvedValue(
+      preview({ side: 'buy', symbol: '2330', shares: 10, price: 1180, amount: 11_800, fee: 1, net: 11_801, feeRate: 0.0085, feeBroker: 'sinopac', dca: true }),
+    );
+    const { onSaveTrade } = renderModal();
+    const combo = screen.getByRole('combobox', { name: '股票' });
+    await user.type(combo, '23');
+    await user.click(screen.getByRole('option', { name: /2330/ }));
+    await user.type(shares(), '10');
+    await user.click(screen.getByRole('radio', { name: '永豐' }));
+    const mode = screen.getByRole('radiogroup', { name: '下單方式' });
+    expect(within(mode).getByRole('radio', { name: '一般' })).toBeChecked();
+    await user.click(within(mode).getByRole('radio', { name: '定期定額' }));
+    await waitFor(() =>
+      expect(api.previewTrade).toHaveBeenLastCalledWith(
+        expect.objectContaining({ broker: 'sinopac', dca: true }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(await within(dialog()).findByText(/永豐定期定額費率/)).toBeInTheDocument();
+    await user.click(save());
+    await waitFor(() => expect(onSaveTrade).toHaveBeenCalledWith(expect.objectContaining({ dca: true })));
+
+    // 賣出沒有定期定額
+    await user.click(screen.getByRole('radio', { name: '賣出' }));
+    expect(screen.queryByRole('radiogroup', { name: '下單方式' })).toBeNull();
+  });
+
   it('股票欄內的名稱與現價掛在 combobox 的 aria-describedby（螢幕閱讀器念得到）', async () => {
     const user = userEvent.setup();
     renderModal();

@@ -36,6 +36,7 @@ import {
   type RawPortfolio,
   brokerSuggestions,
   compute,
+  feeTable,
   dayNumber,
   dueStatus,
   filterExpenses,
@@ -749,7 +750,7 @@ const connection: Connection & { relogins: Record<string, number> } = {
   relogins: {},
 };
 
-const core = compute(portfolioData, QUOTES, FX_RATES, FEE_DISCOUNT, MIN_FEE);
+const core = compute(portfolioData, QUOTES, FX_RATES, feeTable({ twDiscount: FEE_DISCOUNT, twMinFee: MIN_FEE }));
 
 const snapshot: Snapshot = {
   ...core,

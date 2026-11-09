@@ -16,6 +16,7 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Any
 
+import fees
 import trade_logic
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,6 +68,7 @@ def trade_to_dict(row: Trade) -> dict[str, Any]:
         "stockId": row.stock_id or "",
         "lotId": row.lot_id or "",
         "cashId": row.cash_id or "",
+        "dca": bool(row.dca),
         "costBasis": _f(row.cost_basis) if row.cost_basis is not None else None,
         "realized": _f(row.realized) if row.realized is not None else None,
     }
@@ -115,14 +117,15 @@ async def delete(
 # ── 費率 ─────────────────────────────────────────────────────────────────
 
 
-async def _fee_params(session: AsyncSession, user_id: int) -> tuple[float, float]:
-    """從 market_state.envelope['fees'] 取；沒有就用本機預設 1.0 / 20。"""
+async def fee_table(session: AsyncSession, user_id: int) -> dict[str, Any]:
+    """各券商費率表，從 market_state.envelope['fees'] 取（本機 agent 推的）。
+
+    舊 agent 只推 `discount` / `minFee`：那就全部券商都套它；什麼都沒推過就是
+    `fees.DEFAULT_PROFILE`（無折扣、最低 20 元）。
+    """
     state = await session.get(MarketState, user_id)
     env = (state.envelope if state else None) or {}
-    fees = env.get("fees") or {}
-    discount = float(fees.get("discount") if fees.get("discount") is not None else 1.0)
-    min_fee = float(fees.get("minFee") if fees.get("minFee") is not None else 20.0)
-    return discount, min_fee
+    return fees.from_json(env.get("fees"))
 
 
 # ── 試算 ─────────────────────────────────────────────────────────────────
@@ -135,8 +138,8 @@ async def preview(
 ) -> dict[str, Any]:
     """表單即時試算。**不寫入任何東西。**"""
     data = await snapshot_api.load_data(session, user_id)
-    discount, min_fee = await _fee_params(session, user_id)
-    return trade_logic.preview_from_data(data, body, discount, min_fee)
+    table = await fee_table(session, user_id)
+    return trade_logic.preview_from_data(data, body, table)
 
 
 # ── 記帳 ─────────────────────────────────────────────────────────────────
@@ -162,13 +165,12 @@ async def record(
         raise VersionConflict("資料已被另一台裝置更新，請重新整理")
 
     data = await snapshot_api.load_data(session, user_id)
-    discount, min_fee = await _fee_params(session, user_id)
+    table = await fee_table(session, user_id)
 
     outcome = trade_logic.apply_to_data(
         data,
         body,
-        discount,
-        min_fee,
+        table,
         new_id=_new_id,
     )
 
@@ -222,7 +224,7 @@ async def update(
 
     existing = trade_to_dict(existing_row)
     data = await snapshot_api.load_data(session, user_id)
-    discount, min_fee = await _fee_params(session, user_id)
+    table = await fee_table(session, user_id)
 
     import copy
 
@@ -231,8 +233,7 @@ async def update(
         draft,
         existing,
         body,
-        discount,
-        min_fee,
+        table,
         new_id=_new_id,
     )
     data["stocks"] = draft.get("stocks") or []
@@ -316,6 +317,7 @@ async def _insert_trade(
             stock_id=str(trade.get("stockId") or ""),
             lot_id=str(trade.get("lotId") or ""),
             cash_id=str(trade.get("cashId") or ""),
+            dca=bool(trade.get("dca")),
             cost_basis=(
                 float(trade["costBasis"]) if trade.get("costBasis") is not None else None
             ),

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import fees
 import portfolio
 
 # 本機產生的其他流水、狀態、SDK log 也採私有預設；不影響 Windows ACL。
@@ -174,9 +175,8 @@ class Settings:
     refresh_seconds: int
     provider: str
     auto_login: bool
-    # 交易成本
-    fee_discount: float
-    min_fee: float
+    # 交易成本：各券商的費率表（`fees.table()`），未指定券商用 default
+    fee_table: dict[str, Any]
     # 匯率
     fallback_jpy_twd: float
     fallback_usd_twd: float
@@ -259,8 +259,7 @@ def load() -> Settings:
         refresh_seconds=max(3, int(_as_num(a.get("refresh_seconds", "10"), 10))),
         provider=provider,
         auto_login=_as_bool(a.get("auto_login", "true")),
-        fee_discount=max(0.1, min(1.0, _as_num(c.get("discount", "0.6"), 0.6))),
-        min_fee=max(0.0, _as_num(c.get("min_fee", "20"), 20.0)),
+        fee_table=_fee_table(cp),
         fallback_jpy_twd=_as_num(x.get("jpy_twd", "0.213"), 0.213),
         fallback_usd_twd=_as_num(x.get("usd_twd", "32.0"), 32.0),
         fx_cache_minutes=int(_as_num(x.get("cache_minutes", "30"), 30)),
@@ -274,17 +273,89 @@ def load() -> Settings:
     )
 
 
+# --------------------------------------------------------------------------
+# 各券商費率
+#
+# [fees] 是未指定券商（或不在設定頁上的券商）的費率；[fees.cathay] 這類區塊是各券商的。
+# 券商區塊沒寫的欄位用 `fees.BROKER_PRESETS` 的預設值。費率存小數（0.0008 = 0.08%），
+# 折扣存乘數（0.28 = 2.8 折），`us_etf_fee` 留空 = ETF 也照費率。
+# --------------------------------------------------------------------------
+
+FEE_SECTION = "fees"
+# config.ini 的欄位 ↔ profile 欄位
+FEE_INI_KEYS: dict[str, str] = {
+    "discount": "twDiscount",
+    "min_fee": "twMinFee",
+    "us_rate": "usRate",
+    "us_etf_fee": "usEtfFee",
+    "us_min_fee": "usMinFee",
+    "uk_rate": "ukRate",
+    "uk_min_fee": "ukMinFee",
+    # 定期定額：留空 = 照一般費率
+    "tw_dca_fee": "twDcaFee",
+    "us_dca_rate": "usDcaRate",
+    "us_dca_fee": "usDcaFee",
+}
+
+
+def fee_section(broker: str) -> str:
+    return f"{FEE_SECTION}.{broker}" if broker else FEE_SECTION
+
+
+def _fee_raw(cp: configparser.ConfigParser, section: str) -> dict[str, Any]:
+    if section not in cp:
+        return {}
+    sec = cp[section]
+    return {prof: sec.get(ini) for ini, prof in FEE_INI_KEYS.items() if ini in sec}
+
+
+def _fee_table(cp: configparser.ConfigParser) -> dict[str, Any]:
+    return fees.table(
+        _fee_raw(cp, FEE_SECTION),
+        {code: _fee_raw(cp, fee_section(code)) for code in fees.FEE_BROKERS},
+    )
+
+
+def _fee_ini(p: dict[str, Any]) -> dict[str, str]:
+    return {ini: ("" if p[prof] is None else f"{p[prof]:g}") for ini, prof in FEE_INI_KEYS.items()}
+
+
+def save_fees(payload: dict[str, Any]) -> dict[str, Any]:
+    """存各券商費率。`payload` 跟 snapshot 的 `fees` 同形狀（`default` ＋ `brokers`）；
+    沒送的券商維持原值。回傳整理（夾值）後的整張表。"""
+    current = load().fee_table
+    default = payload.get("default") if isinstance(payload.get("default"), dict) else None
+    sent = payload.get("brokers") if isinstance(payload.get("brokers"), dict) else {}
+    unknown = [code for code in sent if code not in fees.FEE_BROKERS]
+    if unknown:
+        raise ValueError(f"不支援的券商：{', '.join(map(str, unknown))}")
+    table = fees.table(
+        {**current["default"], **(default or {})},
+        {code: {**current["brokers"][code], **(sent.get(code) or {})} for code in fees.FEE_BROKERS},
+    )
+    sections = {FEE_SECTION: _fee_ini(table["default"])}
+    sections.update({fee_section(code): _fee_ini(p) for code, p in table["brokers"].items()})
+    save_sections(sections)
+    return table
+
+
 def save_section(section: str, values: dict[str, Any]) -> None:
     """只更新指定區塊的指定欄位，其餘設定原樣保留。"""
+    save_sections({section: values})
+
+
+def save_sections(sections: dict[str, dict[str, Any]]) -> None:
+    """一次更新好幾個區塊（寫一次檔）。只動指定的欄位，其餘設定原樣保留。"""
     cp = _parser()
-    if section not in cp:
-        cp.add_section(section)
-    for key, value in values.items():
-        if value is None:
-            continue
-        if isinstance(value, bool):
-            value = "true" if value else "false"
-        cp[section][key] = str(value)
+    for section, values in sections.items():
+        if section not in cp:
+            cp.add_section(section)
+        for key, value in values.items():
+            if value is None:
+                continue
+            if isinstance(value, bool):
+                value = "true" if value else "false"
+            cp[section][key] = str(value)
     buffer = io.StringIO()
     cp.write(buffer)
     portfolio.private_write(CONFIG_PATH, buffer.getvalue())

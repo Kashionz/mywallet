@@ -5,6 +5,8 @@ export interface Lot {
   /** 這批在哪家券商。空字串代表未指定，同步時會被保護不動。 */
   broker?: string;
   note?: string;
+  /** 定期定額買進的批次：美股的買進手續費照券商的定期定額費率 */
+  dca?: boolean;
 }
 
 export interface BrokerOption {
@@ -420,7 +422,7 @@ export interface Snapshot {
   brokerAllocation: (Slice & { hasApi: boolean })[];
   rebalance: Rebalance;
   totals: Totals;
-  fees: { discount: number; minFee: number };
+  fees: FeeTable;
   fx: { rates: Record<string, number>; source: 'online' | 'fallback'; updatedAt: number };
   connection: Connection;
   refreshSeconds: number;
@@ -1105,6 +1107,8 @@ export interface Trade {
   lotId: string;
   /** 記帳時有連動的台幣現金帳戶；空字串 = 當下沒調現金 */
   cashId?: string;
+  /** 定期定額買進 */
+  dca?: boolean;
   costBasis: number | null;
   realized: number | null;
 }
@@ -1168,6 +1172,40 @@ export interface HoldingPreview {
   avgCost: number;
 }
 
+/**
+ * 一家券商的手續費率（後端 `fees.py` 的 profile）。費率是小數（0.0008 = 0.08%），
+ * 折扣是乘數（0.28 = 2.8 折）。
+ */
+export interface FeeProfile {
+  twDiscount: number;
+  /** 台股每筆最低手續費（台幣） */
+  twMinFee: number;
+  usRate: number;
+  /** 美股 ETF 每筆均一價（USD）；null = ETF 也照費率 */
+  usEtfFee: number | null;
+  usMinFee: number;
+  ukRate: number;
+  ukMinFee: number;
+  /** 台股定期定額每筆扣款的固定手續費（台幣）；null = 照一般台股費率 */
+  twDcaFee?: number | null;
+  /** 美股定期定額費率（無最低收費）；null = 照一般美股費率 */
+  usDcaRate?: number | null;
+  /** 美股定期定額每筆固定手續費（USD），有填就優先；null = 看 usDcaRate */
+  usDcaFee?: number | null;
+}
+
+/** 設定頁上可以各自設定費率的券商（順序 = 畫面順序），其他券商用 default */
+export type FeeBroker = 'cathay' | 'sinopac' | 'fubon';
+
+/** snapshot 的 `fees`：各券商費率表。`discount` / `minFee` 是舊欄位（default 的台股） */
+export interface FeeTable {
+  discount: number;
+  minFee: number;
+  /** 舊後端／舊雲端沒有這兩欄 */
+  default?: FeeProfile;
+  brokers?: Partial<Record<FeeBroker, FeeProfile>>;
+}
+
 export interface TradePreview {
   side: TradeSide;
   symbol: string;
@@ -1178,8 +1216,12 @@ export interface TradePreview {
   tax: number;
   net: number;
   isEtf: boolean;
-  /** 手續費佔成交金額的百分比。小額會被最低收費 20 元吃掉 */
+  /** 手續費佔成交金額的百分比。小額會被最低收費吃掉 */
   feeRate: number;
+  /** 照哪一家券商的費率算的（空字串 = 預設費率）；舊後端沒有 */
+  feeBroker?: string;
+  /** 這筆是不是照定期定額費率算的 */
+  dca?: boolean;
   costBasis: number | null;
   realized: number | null;
   realizedPct: number | null;

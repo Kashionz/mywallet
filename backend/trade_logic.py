@@ -133,22 +133,30 @@ def parse(payload: dict[str, Any]) -> dict[str, Any]:
         # None 代表「請後端照費率算」，0 是使用者真的要填 0（例如券商優惠）
         "fee": None if payload.get("fee") in (None, "") else _num(payload.get("fee")),
         "tax": None if payload.get("tax") in (None, "") else _num(payload.get("tax")),
+        # 定期定額只有買進；手續費照券商的定期定額費率（`fees.tw_dca_fee`）
+        "dca": side == "buy" and bool(payload.get("dca")),
     }
 
 
 def costs(
     parsed: dict[str, Any],
-    fee_discount: float,
-    min_fee: float,
+    profile: dict[str, Any] | None = None,
 ) -> dict[str, float]:
-    """成交金額與費稅。使用者有填就用使用者的，沒填才照費率算。
+    """成交金額與費稅。使用者有填就用使用者的，沒填才照券商費率（`fees.profile()`）算。
 
     買進不收證交稅，所以 `tax` 恆為 0 —— 就算前端傳了值也一樣，這是法規不是偏好。
     """
+    p = profile or fees.DEFAULT_PROFILE
+    fee_discount, min_fee = p["twDiscount"], p["twMinFee"]
     amount = parsed["shares"] * parsed["price"]
 
     if parsed["side"] == "buy":
-        fee = fees.buy_fee(amount, fee_discount, min_fee) if parsed["fee"] is None else parsed["fee"]
+        if parsed["fee"] is not None:
+            fee = parsed["fee"]
+        elif parsed.get("dca"):
+            fee = fees.tw_dca_fee(amount, p)
+        else:
+            fee = fees.buy_fee(amount, fee_discount, min_fee)
         fee = max(0.0, round(fee, 2))
         # 買進的 net 是「實際付出去多少」
         return {"amount": round(amount, 2), "fee": fee, "tax": 0.0, "net": round(amount + fee, 2)}
@@ -158,6 +166,31 @@ def costs(
     tax = max(0.0, round(auto["tax"] if parsed["tax"] is None else parsed["tax"], 2))
     # 賣出的 net 是「實際拿回來多少」
     return {"amount": round(amount, 2), "fee": fee, "tax": tax, "net": round(amount - fee - tax, 2)}
+
+
+def fee_broker(data: dict[str, Any], parsed: dict[str, Any]) -> str:
+    """這筆交易照哪一家券商的費率算。表單有選券商就用它；賣出沒選時看賣的是哪家的
+    批次（跨好幾家的話不猜，用預設費率）。買進沒選 = 預設費率。"""
+    if parsed["broker"]:
+        return parsed["broker"]
+    if parsed["side"] != "sell":
+        return ""
+    stock = _find_stock(data, parsed["symbol"])
+    if stock is None:
+        return ""
+    try:
+        plan = _sell_plan(stock, parsed)
+    except TradeError:
+        return ""
+    codes = {p["broker"] for p in plan}
+    return codes.pop() if len(codes) == 1 else ""
+
+
+def _fee_costs(
+    data: dict[str, Any], parsed: dict[str, Any], fee_table: dict[str, Any] | None
+) -> tuple[str, dict[str, float]]:
+    broker = fee_broker(data, parsed)
+    return broker, costs(parsed, fees.profile_for(fee_table, broker))
 
 
 def _find_stock(data: dict[str, Any], symbol: str) -> dict[str, Any] | None:
@@ -299,16 +332,16 @@ def _split_fee_tax(
 def preview_from_data(
     data: dict[str, Any],
     payload: dict[str, Any],
-    fee_discount: float = 1.0,
-    min_fee: float = 20.0,
+    fee_table: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """表單即時試算。**不寫入任何東西，也不改 data。**
 
-    賣出時如果指定得出批次，順便把成本基礎與實現損益算出來。
+    賣出時如果指定得出批次，順便把成本基礎與實現損益算出來。`fee_table` 是
+    `fees.table()` 的費率表，None = 預設費率。
     """
     parsed = parse(payload)
     _reject_foreign(data, parsed)
-    c = costs(parsed, fee_discount, min_fee)
+    fee_code, c = _fee_costs(data, parsed, fee_table)
 
     out: dict[str, Any] = {
         "side": parsed["side"],
@@ -317,7 +350,10 @@ def preview_from_data(
         "price": parsed["price"],
         **c,
         "isEtf": fees.is_etf(parsed["symbol"]),
-        # 手續費佔成交金額的比率。小額交易會被 20 元最低收費吃掉，值得看見
+        "dca": parsed["dca"],
+        # 照哪一家的費率算的（空字串 = 預設費率），畫面上標出來免得以為算錯
+        "feeBroker": fee_code,
+        # 手續費佔成交金額的比率。小額交易會被最低收費吃掉，值得看見
         "feeRate": round(c["fee"] / c["amount"] * 100, 4) if c["amount"] else 0.0,
         "costBasis": None,
         "realized": None,
@@ -371,8 +407,7 @@ def preview_from_data(
 def apply_to_data(
     data: dict[str, Any],
     payload: dict[str, Any],
-    fee_discount: float,
-    min_fee: float,
+    fee_table: dict[str, Any] | None,
     *,
     new_id: NewId,
 ) -> dict[str, Any]:
@@ -385,7 +420,7 @@ def apply_to_data(
     """
     parsed = parse(payload)
     _reject_foreign(data, parsed)
-    c = costs(parsed, fee_discount, min_fee)
+    _, c = _fee_costs(data, parsed, fee_table)
 
     stock_id = ""
     lot_id = ""
@@ -428,6 +463,7 @@ def apply_to_data(
             "broker": parsed["broker"],
             # 不要寫「日期 買進」—— 會出現在持股批次明細的券商名稱底下
             "note": "",
+            "dca": parsed["dca"],
         }
         if stock is None:
             stock = {
@@ -467,6 +503,7 @@ def apply_to_data(
                 "cashId": cash_id,
                 "costBasis": None,
                 "realized": None,
+                "dca": parsed["dca"],
             }
         )
     else:
@@ -528,6 +565,7 @@ def apply_to_data(
                     "cashId": cash_id,
                     "costBasis": basis,
                     "realized": realized_i,
+                    "dca": False,
                 }
             )
 
@@ -697,8 +735,7 @@ def replace_trade(
     data: dict[str, Any],
     existing: dict[str, Any],
     payload: dict[str, Any],
-    fee_discount: float,
-    min_fee: float,
+    fee_table: dict[str, Any] | None,
     *,
     new_id: NewId,
 ) -> dict[str, Any]:
@@ -707,9 +744,7 @@ def replace_trade(
         raise TradeError("找不到要編輯的交易紀錄")
 
     reverse_trade(data, existing)
-    outcome = apply_to_data(
-        data, payload, fee_discount, min_fee, new_id=new_id
-    )
+    outcome = apply_to_data(data, payload, fee_table, new_id=new_id)
     # 保持同一筆流水帳 id；ts 更新為這次修改時間
     outcome["trade"]["id"] = str(existing["id"])
     return outcome

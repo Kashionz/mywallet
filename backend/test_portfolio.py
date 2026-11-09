@@ -183,7 +183,9 @@ class TestSellCosts(unittest.TestCase):
 
     def test_snapshot_carries_net_figures(self) -> None:
         quotes = {"3231": {"price": 150.0, "source": "fubon", "sourceLabel": "富邦"}}
-        out = portfolio.compute(SAMPLE, quotes, {"TWD": 1.0, "JPY": 0.2}, 0.6, 20)
+        out = portfolio.compute(
+            SAMPLE, quotes, {"TWD": 1.0, "JPY": 0.2}, fees.table({"twDiscount": 0.6, "twMinFee": 20})
+        )
         s = out["stocks"][0]
 
         # 市值 750,000 → 手續費 641.25、證交稅 2,250

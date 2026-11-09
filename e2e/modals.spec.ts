@@ -296,8 +296,9 @@ for (const size of ['desktop', 'mobile'] as const) {
             shares: l.shares,
             cost: i === 1 ? 1160 : l.cost,
             broker: l.broker === 'sinopac' ? '永豐' : (l.broker ?? ''),
+            dca: false,
           })),
-          { shares: 1000, cost: 1200, broker: '元大' },
+          { shares: 1000, cost: 1200, broker: '元大', dca: false },
         ],
         version: VERSION,
       });

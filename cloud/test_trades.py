@@ -223,6 +223,69 @@ class TradesEndpointTest(unittest.TestCase):
         # 持倉也不該被改
         self.assertEqual(self.client.get("/api/snapshot").json()["stocks"], [])
 
+    def test_preview_uses_broker_fee_from_envelope(self) -> None:
+        """本機推上來的各券商費率表，雲端試算照交易的券商套；沒選券商用 default。"""
+        r = self.client.post(
+            "/api/agent/state",
+            headers=AGENT_HEADERS,
+            json={
+                "quotes": {},
+                "envelope": {
+                    "fees": {
+                        "discount": 0.6,
+                        "minFee": 20,
+                        "default": {"twDiscount": 0.6, "twMinFee": 20},
+                        "brokers": {"fubon": {"twDiscount": 0.28, "twMinFee": 1}},
+                    }
+                },
+                "ts": "2026-08-02T13:30:00+08:00",
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        self.login()
+        body = {"side": "buy", "symbol": "2330", "shares": 1000, "price": 100, "date": "2026-08-01"}
+        fubon = self.client.post("/api/trades/preview", json={**body, "broker": "富邦"}).json()
+        self.assertEqual(fubon["feeBroker"], "fubon")
+        self.assertAlmostEqual(fubon["fee"], round(100000 * 0.001425 * 0.28, 2), places=2)
+        plain = self.client.post("/api/trades/preview", json=body).json()
+        self.assertAlmostEqual(plain["fee"], round(100000 * 0.001425 * 0.6, 2), places=2)
+
+    def test_dca_buy_persists_flag_on_trade_and_lot(self) -> None:
+        """定期定額買進：手續費照券商的定期定額費，trade 與新批次都記住 dca。"""
+        # 本機推的費率表只寫了富邦有哪些欄位改過；沒寫的（定期定額 1 元）用內建預設
+        r = self.client.post(
+            "/api/agent/state",
+            headers=AGENT_HEADERS,
+            json={
+                "quotes": {},
+                "envelope": {"fees": {"default": {"twDiscount": 0.6, "twMinFee": 20}, "brokers": {"fubon": {}}}},
+                "ts": "2026-08-02T13:30:00+08:00",
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        self.login()
+        ver = self.client.get("/api/snapshot").json()["version"]
+        r = self.client.post(
+            "/api/trades",
+            json={
+                "version": ver,
+                "side": "buy",
+                "symbol": "0050",
+                "shares": 50,
+                "price": 200,
+                "date": "2026-08-01",
+                "broker": "fubon",
+                "dca": True,
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual(body["tradeResult"]["trade"]["fee"], 1.0)
+        stock = next(s for s in body["stocks"] if s["symbol"] == "0050")
+        self.assertTrue(stock["lots"][-1]["dca"])
+        listed = self.client.get("/api/trades").json()
+        self.assertTrue(listed["trades"][0]["dca"])
+
     def test_delete_does_not_revert_holdings(self) -> None:
         """刪紀錄只刪列：持倉股數與 version 都不動。"""
         self.login()

@@ -9,6 +9,7 @@ import copy
 import unittest
 from typing import Any
 
+import fees
 from trade_logic import (
     TradeError,
     apply_to_data,
@@ -63,8 +64,7 @@ class TestApplyBuy(unittest.TestCase):
                 "price": 100,
                 "date": "2026-08-01",
             },
-            fee_discount=0.3,
-            min_fee=20,
+            fee_table=fees.table({"twDiscount": 0.3, "twMinFee": 20}),
             new_id=_id,
         )
         lot = data["stocks"][0]["lots"][0]
@@ -96,8 +96,7 @@ class TestApplyBuy(unittest.TestCase):
                 "broker": "sinopac",
                 "date": "2026-08-03",
             },
-            1.0,
-            20,
+            fees.table({"twDiscount": 1.0, "twMinFee": 20}),
             new_id=_id,
         )
         lots = data["stocks"][0]["lots"]
@@ -118,8 +117,7 @@ class TestApplyBuy(unittest.TestCase):
                 "shares": 500,
                 "price": 200.0,
             },
-            1.0,
-            20,
+            fees.table({"twDiscount": 1.0, "twMinFee": 20}),
             new_id=_id,
         )
         self.assertEqual(len(data["stocks"]), 1)
@@ -160,8 +158,7 @@ class TestApplySell(unittest.TestCase):
                     "price": 100,
                     "date": "2026-08-01",
                 },
-                1.0,
-                20,
+                fees.table({"twDiscount": 1.0, "twMinFee": 20}),
                 new_id=_id,
             )
 
@@ -194,8 +191,7 @@ class TestApplySell(unittest.TestCase):
                 "price": 1000.0,
                 "lotId": "lot-a",
             },
-            1.0,
-            20,
+            fees.table({"twDiscount": 1.0, "twMinFee": 20}),
             new_id=_id,
         )
         lots = {lot["id"]: lot for lot in data["stocks"][0]["lots"]}
@@ -232,8 +228,7 @@ class TestApplySell(unittest.TestCase):
                 "price": 1000.0,
                 "lotId": "lot-a",
             },
-            1.0,
-            20,
+            fees.table({"twDiscount": 1.0, "twMinFee": 20}),
             new_id=_id,
         )
         self.assertEqual([lot["id"] for lot in data["stocks"][0]["lots"]], ["lot-b"])
@@ -261,8 +256,7 @@ class TestApplySell(unittest.TestCase):
                 "price": 1000.0,
                 "lotId": "lot-a",
             },
-            1.0,
-            20,
+            fees.table({"twDiscount": 1.0, "twMinFee": 20}),
             new_id=_id,
         )
         self.assertEqual(data["stocks"], [])
@@ -283,8 +277,7 @@ class TestApplySell(unittest.TestCase):
         out = apply_to_data(
             data,
             {"side": "sell", "symbol": "2330", "shares": 500, "price": 1000.0},
-            1.0,
-            20,
+            fees.table({"twDiscount": 1.0, "twMinFee": 20}),
             new_id=_id,
         )
         self.assertEqual(out["trade"]["lotId"], "lot-a")
@@ -312,8 +305,7 @@ class TestApplySell(unittest.TestCase):
                     "price": 1000.0,
                     "lotId": "lot-a",
                 },
-                1.0,
-                20,
+                fees.table({"twDiscount": 1.0, "twMinFee": 20}),
                 new_id=_id,
             )
         self.assertEqual(data, before)
@@ -353,8 +345,7 @@ class TestApplySell(unittest.TestCase):
                     {"lotId": "lot-b", "shares": 500},
                 ],
             },
-            1.0,
-            20,
+            fees.table({"twDiscount": 1.0, "twMinFee": 20}),
             new_id=_id,
         )
         lots = {lot["id"]: lot for lot in data["stocks"][0]["lots"]}
@@ -399,8 +390,7 @@ class TestPreview(unittest.TestCase):
                 "price": 1000.0,
                 "lotId": "lot-a",
             },
-            1.0,
-            20,
+            fees.table({"twDiscount": 1.0, "twMinFee": 20}),
         )
         self.assertAlmostEqual(out["realized"], 195_575.0, places=2)
         self.assertEqual(out["costBasis"], 800.0)
@@ -428,8 +418,7 @@ class TestPreview(unittest.TestCase):
                 "price": 1000.0,
                 "lotId": "lot-a",
             },
-            1.0,
-            20,
+            fees.table({"twDiscount": 1.0, "twMinFee": 20}),
         )
         self.assertIn("不夠賣", out["warning"])
 
@@ -444,7 +433,7 @@ class TestForeignMarkets(unittest.TestCase):
         for fn in (
             lambda: preview_from_data(data, {"side": "sell", "symbol": "AAPL", "shares": 1, "price": 200}),
             lambda: apply_to_data(
-                data, {"side": "sell", "symbol": "AAPL", "shares": 1, "price": 200}, 1.0, 20, new_id=_id
+                data, {"side": "sell", "symbol": "AAPL", "shares": 1, "price": 200}, fees.table({"twDiscount": 1.0, "twMinFee": 20}), new_id=_id
             ),
         ):
             with self.assertRaises(TradeError):
@@ -456,8 +445,7 @@ class TestForeignMarkets(unittest.TestCase):
             apply_to_data(
                 _empty(),
                 {"side": "buy", "symbol": "BTC", "market": "CRYPTO", "shares": 1, "price": 60000},
-                1.0,
-                20,
+                fees.table({"twDiscount": 1.0, "twMinFee": 20}),
                 new_id=_id,
             )
 
@@ -471,7 +459,7 @@ class TestParseAndCosts(unittest.TestCase):
         parsed = parse(
             {"side": "buy", "symbol": "2330", "shares": 1000, "price": 1000.0, "tax": 999}
         )
-        c = costs(parsed, 1.0, 20)
+        c = costs(parsed, fees.profile({"twDiscount": 1.0, "twMinFee": 20}))
         self.assertEqual(c["tax"], 0.0)
         self.assertAlmostEqual(c["fee"], 1425.0, places=2)
 
@@ -520,8 +508,7 @@ class TestCashSettlement(unittest.TestCase):
                 "lotId": "lot-a",
                 "cashId": "cash-twd",
             },
-            fee_discount=0.3,
-            min_fee=20,
+            fee_table=fees.table({"twDiscount": 0.3, "twMinFee": 20}),
             new_id=_id,
         )
         net = out["trade"]["net"]
@@ -545,8 +532,7 @@ class TestCashSettlement(unittest.TestCase):
                 "date": "2026-08-03",
                 "cashId": "cash-twd",
             },
-            fee_discount=0.3,
-            min_fee=20,
+            fee_table=fees.table({"twDiscount": 0.3, "twMinFee": 20}),
             new_id=_id,
         )
         net = out["trade"]["net"]
@@ -568,8 +554,7 @@ class TestCashSettlement(unittest.TestCase):
                     "date": "2026-08-03",
                     "cashId": "cash-twd",
                 },
-                1.0,
-                20,
+                fees.table({"twDiscount": 1.0, "twMinFee": 20}),
                 new_id=_id,
             )
         self.assertIn("現金不足", str(ctx.exception))
@@ -589,8 +574,7 @@ class TestCashSettlement(unittest.TestCase):
                     "lotId": "lot-a",
                     "cashId": "cash-jpy",
                 },
-                1.0,
-                20,
+                fees.table({"twDiscount": 1.0, "twMinFee": 20}),
                 new_id=_id,
             )
         self.assertIn("台幣", str(ctx.exception))
@@ -607,8 +591,7 @@ class TestCashSettlement(unittest.TestCase):
                 "date": "2026-08-03",
                 "lotId": "lot-a",
             },
-            1.0,
-            20,
+            fees.table({"twDiscount": 1.0, "twMinFee": 20}),
             new_id=_id,
         )
         cash = next(c for c in data["cash"] if c["id"] == "cash-twd")
@@ -649,8 +632,7 @@ class TestReplaceTrade(unittest.TestCase):
                 "lotId": "lot-a",
                 "cashId": "cash-twd",
             },
-            fee_discount=0.3,
-            min_fee=20,
+            fee_table=fees.table({"twDiscount": 0.3, "twMinFee": 20}),
             new_id=_id,
         )
         old_id = first["trade"]["id"]
@@ -668,8 +650,7 @@ class TestReplaceTrade(unittest.TestCase):
                 "lotId": "lot-a",
                 "cashId": "cash-twd",
             },
-            fee_discount=0.3,
-            min_fee=20,
+            fee_table=fees.table({"twDiscount": 0.3, "twMinFee": 20}),
             new_id=_id,
         )
         self.assertEqual(out["trade"]["id"], old_id)

@@ -4,7 +4,7 @@ import { api, TIMEOUT_MESSAGE } from '../../api';
 import { restartLocalBackend } from '../../backendRestart';
 import type { ProviderMode, ProviderName, Snapshot, StatusResponse, TdccStatus } from '../../types';
 import type { SettingsView } from '../../pages/types';
-import { intervalLabel, twdMoney } from '../../format';
+import { intervalLabel } from '../../format';
 import {
   THEMES,
   TREND_PALETTES,
@@ -32,8 +32,18 @@ import UpdatesView from './UpdatesView';
 import CloudView from './CloudView';
 import TdccView from './TdccView';
 import BinanceView, { type BinanceFormState } from './BinanceView';
-import { DrillRow, List, Notice, Section, type Msg } from './parts';
-import { PROVIDERS, TAX_TEXT, cloudSummary, discountLabel, providerStatusText } from './settingsText';
+import FeesView, { type FeesFormState } from './FeesView';
+import { DrillRow, KvRow, List, Notice, Section, type Msg } from './parts';
+import {
+  FEE_ROWS,
+  PROVIDERS,
+  TAX_TEXT,
+  cloudSummary,
+  feeProfileOf,
+  feeSummary,
+  providerStatusText,
+  type FeeCode,
+} from './settingsText';
 
 interface Props {
   onClose: () => void;
@@ -59,11 +69,17 @@ const VIEWS: Record<DrillView, { title: string; local: boolean }> = {
   updates: { title: '更新與背景', local: true },
   cloud: { title: '雲端同步', local: true },
   export: { title: '資料匯出', local: false },
+  // 瀏覽器版也看得到（唯讀）：費率存在本機，跟著 snapshot 推上雲
+  fees: { title: '手續費率', local: false },
 };
 
 /** 主畫面上可以按的列 → 它鑽進哪一頁。返回時焦點回到按下去的那一列 */
-type RowKey = ProviderName | 'tdcc' | 'binance' | 'interval' | 'cloud' | 'export';
+type RowKey = ProviderName | 'tdcc' | 'binance' | 'interval' | 'cloud' | 'export' | `fee-${FeeCode}`;
 const ROW_VIEW: Record<RowKey, DrillView> = {
+  'fee-cathay': 'fees',
+  'fee-sinopac': 'fees',
+  'fee-fubon': 'fees',
+  'fee-default': 'fees',
   sinopac: 'connection',
   fubon: 'connection',
   tdcc: 'tdcc',
@@ -150,7 +166,9 @@ export default function SettingsModal({
       ? 'interval'
       : initialView === 'cloud' || initialView === 'export' || initialView === 'tdcc' || initialView === 'binance'
         ? initialView
-        : 'sinopac',
+        : initialView === 'fees'
+          ? 'fee-default'
+          : 'sinopac',
   );
   const focusNext = useRef<'back' | RowKey | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -161,6 +179,13 @@ export default function SettingsModal({
   const [binanceLoading, setBinanceLoading] = useState(true);
   const binanceFormId = `st-binance-${useId().replace(/:/g, '')}`;
   const [binanceFormState, setBinanceFormState] = useState<BinanceFormState>({ busy: false, canSubmit: false });
+  const feesFormId = `st-fees-${useId().replace(/:/g, '')}`;
+  const [feesFormState, setFeesFormState] = useState<FeesFormState>({ busy: false, canSubmit: false });
+  // 費率頁顯示哪一家；儲存後的 snapshot 先放這裡，不等父層重拉就能看到新值
+  const [feeCode, setFeeCode] = useState<FeeCode>('default');
+  const [savedFees, setSavedFees] = useState<Snapshot['fees'] | null>(null);
+  // 父層的 snapshot 換新（含剛存的費率）就以它為準
+  useEffect(() => setSavedFees(null), [snapshot?.fees]);
   const [tab, setTab] = useState<ProviderName>('sinopac');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
@@ -230,6 +255,7 @@ export default function SettingsModal({
 
   const drill = (row: RowKey) => {
     if (row === 'sinopac' || row === 'fubon') setTab(row);
+    if (row.startsWith('fee-')) setFeeCode(row.slice(4) as FeeCode);
     setOrigin(row);
     setMsg(null);
     focusNext.current = 'back';
@@ -405,7 +431,7 @@ export default function SettingsModal({
   const conn = status ?? snapshot?.connection ?? null;
   const mode: ProviderMode = pendingMode ?? conn?.provider ?? 'auto';
   const shownInterval = interval ?? snapshot?.refreshSeconds ?? null;
-  const fees = snapshot?.fees;
+  const fees = savedFees ?? snapshot?.fees;
   const cloud = cloudSummary(status?.cloud);
   const autoLogin: Partial<Record<ProviderName, boolean>> = {
     sinopac: pendingAutoLogin.sinopac ?? status?.settings.sinopac.autoLogin,
@@ -431,6 +457,12 @@ export default function SettingsModal({
     // 匯出、集保頁各自有操作按鈕，底下不重複放「完成」；
     // 關閉用標題的 ×、返回用 ‹
     footer = undefined;
+  } else if (view === 'fees' && showBrokerSettings) {
+    footer = (
+      <button type="submit" form={feesFormId} className="btn primary" disabled={!feesFormState.canSubmit}>
+        {feesFormState.busy ? '儲存中…' : '儲存'}
+      </button>
+    );
   } else if (view === 'binance') {
     footer = (
       <button type="submit" form={binanceFormId} className="btn primary" disabled={!binanceFormState.canSubmit}>
@@ -574,25 +606,21 @@ export default function SettingsModal({
 
       <Section label="費率">
         {(id) => (
-          <>
-            <div className="st-fees" role="group" aria-labelledby={id}>
-              <div className="st-fee">
-                <span className="st-fee-label">手續費折扣</span>
-                <span className="st-fee-value">{discountLabel(fees?.discount)}</span>
-              </div>
-              <div className="st-fee">
-                <span className="st-fee-label">最低手續費</span>
-                <span className="st-fee-value">{fees ? twdMoney(fees.minFee) : '—'}</span>
-              </div>
-              <div className="st-fee">
-                <span className="st-fee-label">證交稅</span>
-                <span className="st-fee-value">
-                  {TAX_TEXT.stock}
-                  <span className="st-fee-cap">{TAX_TEXT.etf}</span>
-                </span>
-              </div>
-            </div>
-          </>
+          <List labelledBy={id}>
+            {FEE_ROWS.map((r) => (
+              <DrillRow
+                key={r.code}
+                rowKey={`fee-${r.code}`}
+                name={r.name}
+                muted={r.code === 'default'}
+                value={fees ? feeSummary(feeProfileOf(fees, r.code)) : '—'}
+                onClick={() => drill(`fee-${r.code}`)}
+              />
+            ))}
+            <KvRow name="證交稅" mono>
+              {TAX_TEXT.stock} · {TAX_TEXT.etf}
+            </KvRow>
+          </List>
         )}
       </Section>
 
@@ -631,6 +659,20 @@ export default function SettingsModal({
         onAutoLogin={toggleAutoLogin}
       />
     );
+  } else if (view === 'fees') {
+    body = (
+      <FeesView
+        code={feeCode}
+        fees={fees ?? undefined}
+        editable={showBrokerSettings}
+        formId={feesFormId}
+        onState={setFeesFormState}
+        onSaved={(snap) => {
+          setSavedFees(snap.fees);
+          onChanged();
+        }}
+      />
+    );
   } else if (view === 'binance') {
     body = <BinanceView formId={binanceFormId} onState={setBinanceFormState} onChanged={setBinanceConfigured} />;
   } else if (view === 'tdcc') {
@@ -662,7 +704,13 @@ export default function SettingsModal({
 
   return (
     <Modal
-      title={view === 'main' ? '設定' : VIEWS[view].title}
+      title={
+        view === 'main'
+          ? '設定'
+          : view === 'fees'
+            ? `${FEE_ROWS.find((r) => r.code === feeCode)?.name ?? ''}手續費率`
+            : VIEWS[view].title
+      }
       maxWidth={620}
       className={cx('st-modal', `st-modal--${view}`)}
       onBack={view === 'main' ? undefined : back}

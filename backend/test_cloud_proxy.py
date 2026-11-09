@@ -21,6 +21,7 @@ from unittest import mock
 from fastapi import HTTPException
 
 import cloud_agent
+import fees
 import portfolio
 import runtime
 from routers import cash as cash_api
@@ -373,8 +374,7 @@ class ProxyEndpointTest(unittest.TestCase):
             cloud_base_url = "https://cloud.example"
             cloud_agent_token = "tok"
             cloud_enabled = True
-            fee_discount = 0.6
-            min_fee = 20.0
+            fee_table = fees.table({"twDiscount": 0.6, "twMinFee": 20})
 
         runtime.CFG = Ready()  # type: ignore[assignment]
 
@@ -492,8 +492,7 @@ class CloudOffRegressionTest(unittest.TestCase):
             cloud_enabled = False
             cloud_base_url = ""
             cloud_agent_token = ""
-            fee_discount = 0.6
-            min_fee = 20.0
+            fee_table = fees.table({"twDiscount": 0.6, "twMinFee": 20})
 
         runtime.CFG = Off()  # type: ignore[assignment]
 
