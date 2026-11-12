@@ -898,7 +898,8 @@ async def preview_holding(
     quotes = (state.quotes if state else None) or {}
     q = quotes.get(portfolio.quote_key(body.get("symbol"), body.get("market")))
     kind = q.get("instrumentType") if isinstance(q, dict) else None
-    return portfolio.preview_holding(body, instrument_type=kind)
+    table = await trade_store.fee_table(session, user.id)
+    return portfolio.preview_holding(body, instrument_type=kind, fee_table=table)
 
 
 @app.post("/api/stocks")

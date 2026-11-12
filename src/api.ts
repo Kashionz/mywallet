@@ -19,6 +19,8 @@ import type {
   BinanceSyncPlan,
   TargetKey,
   TradePreview,
+  FeeBroker,
+  FeeProfile,
   HoldingPreview,
   TradesResponse,
   BrokerDealsResponse,
@@ -305,6 +307,10 @@ export const api = {
 
   setRefreshSeconds: (seconds: number) =>
     request<Snapshot>('/api/settings/refresh', json({ seconds }, 'POST')),
+
+  /** 只有本機有（存 config.ini）；雲端的費率跟著本機推上去的 snapshot 走 */
+  setFees: (body: { default?: Partial<FeeProfile>; brokers?: Partial<Record<FeeBroker, Partial<FeeProfile>>> }) =>
+    request<Snapshot>('/api/settings/fees', json(body, 'POST')),
 
   /** 四類都送（沒設的送 0）：雲端整份替換，少送一個鍵等於把它清掉 */
   setTargets: (targets: Record<TargetKey, number>, version?: number) =>

@@ -1,5 +1,5 @@
 /**
- * 設計稿（`design_handoff_workbench_refactor/README.md` 畫面 1–13）的資料集，
+ * 設計稿（`design_handoff_workbench_refactor/README.md` 畫面 1–13；已移除，見 `git show 7b71ef0:design_handoff_workbench_refactor/README.md`）的資料集，
  * 整理成**後端真的會回傳的形狀**。
  *
  * 規則：
@@ -36,6 +36,7 @@ import {
   type RawPortfolio,
   brokerSuggestions,
   compute,
+  feeTable,
   dayNumber,
   dueStatus,
   filterExpenses,
@@ -749,7 +750,7 @@ const connection: Connection & { relogins: Record<string, number> } = {
   relogins: {},
 };
 
-const core = compute(portfolioData, QUOTES, FX_RATES, FEE_DISCOUNT, MIN_FEE);
+const core = compute(portfolioData, QUOTES, FX_RATES, feeTable({ twDiscount: FEE_DISCOUNT, twMinFee: MIN_FEE }));
 
 const snapshot: Snapshot = {
   ...core,

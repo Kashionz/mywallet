@@ -30,7 +30,7 @@ const SECTION_OPTIONS: { key: keyof ExportSections; label: string; hint: string;
   { key: 'dividends', label: '已領股息', hint: '日期、金額與入帳帳戶', source: 'dividends' },
   { key: 'repayments', label: '還款紀錄', hint: '還款金額、本金與利息', source: 'repayments' },
   { key: 'fxTransfers', label: '換匯／轉帳', hint: '轉出轉入帳戶、金額與匯率', source: 'fxTransfers' },
-  { key: 'cashflow', label: '收支流水', hint: '收入、一般支出、固定支出項目與處理紀錄', source: 'cashflow' },
+  { key: 'cashflow', label: '收支流水', hint: '一般收支、固定收入與固定支出項目及處理紀錄', source: 'cashflow' },
 ];
 
 const PRIVACY_OPTIONS: { key: keyof ExportPrivacy; label: string; hint: string }[] = [
@@ -51,6 +51,7 @@ const SOURCE_LABEL: Record<Source, string> = {
 
 const EMPTY_LEDGERS: Required<ExportLedgers> = {
   incomes: [],
+  recurringIncomeRules: [],
   expenses: [],
   recurringExpenseRules: [],
   recurringExpenseOccurrences: [],
@@ -125,6 +126,7 @@ export default function DataExportPanel({ snapshot }: Props) {
       Promise.all([api.expenses(0, {}, signal), api.incomes(0, '', signal), api.recurringExpenses(0, '', signal)]),
       ([expense, income, recurring]) => ({
         incomes: income.occurrences,
+        recurringIncomeRules: income.rules,
         expenses: expense.expenses,
         recurringExpenseRules: recurring.rules,
         recurringExpenseOccurrences: recurring.occurrences,

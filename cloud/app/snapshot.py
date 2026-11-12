@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 import liability_logic  # /srv/shared/liability_logic.py，與本機同一份
+import fees as fee_logic  # /srv/shared/fees.py，與本機同一份
 import portfolio  # /srv/shared/portfolio.py，與本機同一份
 
 from .agent_store import HISTORY_FIELDS
@@ -140,6 +141,7 @@ async def load_data(session, user_id: int) -> dict[str, Any]:
                         "cost": _f(lot.cost),
                         "broker": lot.broker,
                         "note": lot.note,
+                        "dca": bool(lot.dca),
                     }
                     for lot in s.lots
                 ],
@@ -250,8 +252,7 @@ async def build(session, user_id: int, now: datetime | None = None) -> dict[str,
         data,
         (state.quotes if state else None) or {},
         fx.get("rates") or {"TWD": 1.0},
-        fee_discount=float(fees.get("discount") or 1.0),
-        min_fee=float(fees.get("minFee") or 20.0),
+        fee_table=fee_logic.from_json(fees),
         day_trades=[
             {"stockId": t.stock_id, "lotId": t.lot_id, "side": t.side,
              "shares": float(t.shares), "price": float(t.price)}

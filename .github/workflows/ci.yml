@@ -37,11 +37,27 @@ jobs:
       - run: npm run test:run
       - run: node --test scripts/stage-backend.test.mjs
       - run: node --test scripts/build-remote-client.test.mjs
+      - run: node --test scripts/build-ios.test.mjs
       - run: npm run build
 
   frontend-visual:
-    name: 前端手機視覺驗證
+    name: 前端手機視覺驗證 (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    # 私有 repo 的 runner 只有 2 vCPU，Playwright 預設 worker = CPU 一半 = 1，
+    # 451 個測試單線跑要 27 分鐘。切成 4 個平行 job，每份約 7 分鐘。
+    # fullyParallel 讓 shard 依「測試」平均切，不會整個 sheets.spec 落在同一份。
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    # 官方映像已含 Chromium、ffmpeg 與 CJK 字型。原本的 `--with-deps` 每次都要
+    # apt 裝字型（fonts-wqy-zenhei 等，版面量測需要），azure 鏡像慢時曾卡 13 分鐘。
+    # tag 必須跟 package-lock 的 @playwright/test 版本一致 —— 下面有一步會檢查。
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      options: --ipc=host
+    env:
+      PLAYWRIGHT_IMAGE_VERSION: 1.62.1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,17 +67,32 @@ jobs:
       - run: npm ci
         env:
           NODE_ENV: development
-      - name: 安裝 Playwright Chromium
-        run: npx playwright install --with-deps chromium
+      - name: 確認 Playwright 映像版本與 lockfile 一致
+        run: |
+          locked=$(node -p "require('@playwright/test/package.json').version")
+          if [ "$locked" != "$PLAYWRIGHT_IMAGE_VERSION" ]; then
+            echo "::error::@playwright/test 是 $locked，但 CI 映像是 v$PLAYWRIGHT_IMAGE_VERSION —— 請同步更新 ci.yml 的 container.image 與 PLAYWRIGHT_IMAGE_VERSION"
+            exit 1
+          fi
+      # 映像沒有 DejaVu：sans-serif／monospace 會退到「文泉驛正黑」，數字變寬，
+      # 持股表的間距、toast 位置等版面量測就差幾 px。ubuntu-latest runner 原本
+      # 退到 DejaVu，測試門檻是照那個量的。只裝這一包（約 1 MB），不是整套 --with-deps。
+      - name: 安裝 DejaVu 字型（對齊 runner 的 fallback 字型）
+        timeout-minutes: 5
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends fonts-dejavu-core
+          fc-match sans-serif
+          fc-match monospace
       # API 全部由 e2e fixture 攔截，測的是前端本身的版面、互動與錯誤狀態，
       # 不需要啟動券商後端，也不會碰到使用者資料。
       - name: 執行 desktop / tablet / mobile smoke
-        run: npm run test:visual
+        run: npm run test:visual -- --shard=${{ matrix.shard }}/4
       - name: 上傳視覺驗證 artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: frontend-visual-artifacts
+          name: frontend-visual-artifacts-${{ matrix.shard }}
           path: |
             test-results/
             playwright-report/
@@ -96,7 +127,7 @@ jobs:
             test_tdcc_session test_secret_store test_tdcc_reconcile \
             test_bank_routes \
             test_esun test_cathay test_export_route test_global_quotes test_tw_closes test_binance test_dev_reload \
-            test_sinopac_client test_fubon_client test_private_storage test_auto_login_setting
+            test_sinopac_client test_fubon_client test_private_storage test_auto_login_setting test_broker_fees
       # 單元測試直接呼叫 handler 函式，繞過了路由註冊與序列化 ——「拆 router
       # 之後某個端點沒掛上」只有真的發 HTTP 才抓得到。沙盒設定，不連券商。
       - name: 端點冒煙測試

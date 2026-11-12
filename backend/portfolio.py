@@ -115,32 +115,110 @@ def quote_is_etf(quote: dict[str, Any] | None) -> bool | None:
     return (kind == "ETF") if kind else None
 
 
-def buy_fee_native(market: Any, lots: list[dict[str, Any]], etf: bool | None) -> float:
-    """持股成本裡的買進手續費（原幣）。英股 0.15%；美股每一批當一筆（ETF 3 美元、
-    個股 0.08%；不知道是不是 ETF 時以個股估）。台股與加密貨幣的成本不含手續費。"""
-    m = str(market or "").strip().upper()
-    amounts = [
-        float(l.get("shares") or 0) * float(l.get("cost") or 0)
-        for l in lots
-        if float(l.get("shares") or 0) > 0
-    ]
-    if m == MARKET_UK:
-        return sum(amounts) * fees.UK_FEE_RATE
-    if m == MARKET_US:
-        return sum(fees.us_trade_fee(a, bool(etf)) for a in amounts)
-    return 0.0
+def _priced_lots(lots: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [l for l in lots if float(l.get("shares") or 0) > 0]
 
 
-def fee_note(market: Any, etf: bool | None) -> str | None:
-    """手續費的說明（畫面上接在「手續費 · 」後面）。台股與加密貨幣是 None。"""
+def _broker_groups(lots: list[dict[str, Any]]) -> dict[str, float]:
+    """依券商加總股數（未標記的歸到空字串）。全部賣出時每家券商各算一筆。"""
+    out: dict[str, float] = {}
+    for l in _priced_lots(lots):
+        code = brokers.normalize(l.get("broker"))
+        out[code] = out.get(code, 0.0) + float(l.get("shares") or 0)
+    return out
+
+
+def buy_fee_native(
+    market: Any,
+    lots: list[dict[str, Any]],
+    etf: bool | None,
+    fee_table: dict[str, Any] | None = None,
+) -> float:
+    """持股成本裡的買進手續費（原幣），每一批照它的券商費率算、每批當一筆。
+    英股照費率；美股 ETF 有均一價就用均一價（不知道是不是 ETF 時以個股估）；
+    標了定期定額（`lot.dca`）的美股批次照定期定額費率。
+    台股與加密貨幣的成本不含手續費。"""
     m = str(market or "").strip().upper()
-    if m == MARKET_UK:
-        return "0.15%"
-    if m == MARKET_US:
-        if etf:
-            return "ETF 每筆 US$3"
-        return "0.08%" if etf is False else "0.08%（未確認是否為 ETF）"
-    return None
+    if m not in (MARKET_UK, MARKET_US):
+        return 0.0
+    total = 0.0
+    for l in _priced_lots(lots):
+        amount = float(l.get("shares") or 0) * float(l.get("cost") or 0)
+        p = fees.profile_for(fee_table, brokers.normalize(l.get("broker")))
+        if m == MARKET_UK:
+            total += fees.uk_fee(amount, p["ukRate"], p["ukMinFee"])
+        elif l.get("dca"):
+            total += fees.us_dca_fee(amount, bool(etf), p)
+        else:
+            total += fees.us_trade_fee(amount, bool(etf), p["usRate"], p["usEtfFee"], p["usMinFee"])
+    return total
+
+
+def fee_note(
+    market: Any,
+    etf: bool | None,
+    fee_table: dict[str, Any] | None = None,
+    lots: list[dict[str, Any]] | None = None,
+) -> str | None:
+    """手續費的說明（畫面上接在「手續費 · 」後面）。台股與加密貨幣是 None。
+    持股跨好幾家券商、說明又不一樣時回「依券商費率」。"""
+    m = str(market or "").strip().upper()
+    if m not in (MARKET_UK, MARKET_US):
+        return None
+    # (券商, 是否定期定額)；英股沒有定期定額
+    kinds = sorted(
+        {
+            (brokers.normalize(l.get("broker")), m == MARKET_US and bool(l.get("dca")))
+            for l in _priced_lots(lots or [])
+        }
+    ) or [("", False)]
+    notes = set()
+    for code, dca in kinds:
+        p = fees.profile_for(fee_table, code)
+        if m == MARKET_UK:
+            notes.add(fees.uk_fee_note(p))
+        else:
+            notes.add(fees.us_dca_note(p, etf) if dca else fees.us_fee_note(p, etf))
+    return notes.pop() if len(notes) == 1 else "依券商費率"
+
+
+def sell_costs_twd(
+    s: dict[str, Any],
+    market: str,
+    category: str,
+    lots: list[dict[str, Any]],
+    effective: float,
+    fx_rate: float,
+    etf: bool | None,
+    fee_table: dict[str, Any] | None,
+    market_value: float,
+) -> dict[str, float]:
+    """若現在全部賣出要付的費稅（台幣）：每家券商的批次各算一筆、各套自己的費率。
+
+    台股：手續費＋證交稅；英股：手續費；美股：手續費＋證管會徵費（`tax` 欄，USD
+    算完再換台幣）。加密貨幣的費用各平台不同，不猜，當 0。
+    """
+    fee = tax = 0.0
+    if category == "stock" or market in (MARKET_UK, MARKET_US):
+        for code, shares in _broker_groups(lots).items():
+            p = fees.profile_for(fee_table, code)
+            native = shares * effective
+            if category == "stock":
+                c = fees.sell_costs(native * fx_rate, str(s.get("symbol") or ""), p["twDiscount"], p["twMinFee"])
+                fee += c["fee"]
+                tax += c["tax"]
+            elif market == MARKET_UK:
+                fee += fees.uk_fee(native, p["ukRate"], p["ukMinFee"]) * fx_rate
+            else:
+                fee += fees.us_trade_fee(native, bool(etf), p["usRate"], p["usEtfFee"], p["usMinFee"]) * fx_rate
+                tax += fees.us_sec_fee(native) * fx_rate
+    return {
+        "fee": round(fee, 2),
+        "tax": round(tax, 2),
+        "total": round(fee + tax, 2),
+        "net": round(market_value - fee - tax, 2),
+    }
+
 
 _lock = threading.RLock()
 
@@ -254,6 +332,8 @@ def normalize_stock(payload: dict[str, Any], existing_id: str | None = None) -> 
                 # 這批在哪家券商。空字串代表未指定，同步時會被保護不動。
                 "broker": brokers.normalize(raw.get("broker")),
                 "note": str(raw.get("note") or ""),
+                # 定期定額買進的批次：美股的買進手續費照定期定額費率算
+                "dca": bool(raw.get("dca")),
             }
         )
     market = str(payload.get("market") or "TSE").strip().upper() or "TSE"
@@ -274,11 +354,15 @@ def normalize_stock(payload: dict[str, Any], existing_id: str | None = None) -> 
     }
 
 
-def preview_holding(payload: dict[str, Any], instrument_type: Any = None) -> dict[str, Any]:
+def preview_holding(
+    payload: dict[str, Any],
+    instrument_type: Any = None,
+    fee_table: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """新增／編輯持股視窗的試算（原幣）：成交金額、買進手續費、總成本、含費均價。
 
-    手續費跟 compute() 的成本同一條算法（`buy_fee_native`）：英股 0.15%、美股依
-    ETF／個股；台股與加密貨幣的持股成本不含手續費，fee 是 0。`instrument_type`
+    手續費跟 compute() 的成本同一條算法（`buy_fee_native`）：英股、美股照每一批的
+    券商費率；台股與加密貨幣的持股成本不含手續費，fee 是 0。`instrument_type`
     是呼叫端查到的 Yahoo 類型（ETF／EQUITY），查不到給 None。
     """
     stock = normalize_stock(payload)
@@ -288,12 +372,12 @@ def preview_holding(payload: dict[str, Any], instrument_type: Any = None) -> dic
     etf = (kind == "ETF") if kind and category_of(market) == "usStock" else None
     shares = sum(l["shares"] for l in lots)
     amount = sum(l["shares"] * l["cost"] for l in lots)
-    fee = buy_fee_native(market, lots, etf)
+    fee = buy_fee_native(market, lots, etf, fee_table)
     return {
         "market": market,
         "currency": quote_currency(market),
         "isEtf": etf,
-        "feeNote": fee_note(market, etf),
+        "feeNote": fee_note(market, etf, fee_table, lots),
         "shares": shares,
         "amount": round(amount, 2),
         "fee": round(fee, 2),
@@ -637,11 +721,13 @@ def compute(
     data: dict[str, Any],
     quotes: dict[str, dict[str, Any] | None],
     rates: dict[str, float],
-    fee_discount: float = 1.0,
-    min_fee: float = 20.0,
+    fee_table: dict[str, Any] | None = None,
     day_trades: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """把持倉、報價、匯率算成快照；day_trades 由呼叫端篩出今日交易。"""
+    """把持倉、報價、匯率算成快照；day_trades 由呼叫端篩出今日交易。
+
+    `fee_table` 是 `fees.table()` 的費率表（各券商的手續費），None = 全部用預設。
+    """
 
     stocks: list[dict[str, Any]] = []
     stock_market_value = 0.0
@@ -680,7 +766,7 @@ def compute(
         # 美股的手續費分 ETF／個股；沒有報價時不知道，以個股估
         etf = quote_is_etf(q) if category == "usStock" else None
         # 美股、英股的成本含買進手續費（lot.cost 仍是成交價）；均價、損益都跟著含
-        cost_native += buy_fee_native(market, lots, etf)
+        cost_native += buy_fee_native(market, lots, etf, fee_table)
         avg_cost = cost_native / shares if shares else 0.0
 
         price = float(q["price"]) if q and q.get("price") is not None else None
@@ -695,25 +781,8 @@ def compute(
         unrealized = market_value - cost_value
         dividends = float(s.get("dividends") or 0)
 
-        # 若現在全部賣出，扣掉手續費與稅費之後實際能拿回多少。台股：手續費＋證交稅；
-        # 英股：0.15%；美股：手續費＋證管會徵費（`tax` 欄，USD 算完再換台幣）。
-        # 加密貨幣的費用各平台不同，不猜，當 0。
-        if category == "stock":
-            costs = fees.sell_costs(market_value, str(s.get("symbol") or ""), fee_discount, min_fee)
-        elif market == MARKET_UK:
-            costs = fees.uk_sell_costs(market_value)
-        elif market == MARKET_US:
-            native = shares * effective
-            fee_usd = fees.us_trade_fee(native, bool(etf))
-            sec_usd = fees.us_sec_fee(native)
-            costs = {
-                "fee": round(fee_usd * fx_rate, 2),
-                "tax": round(sec_usd * fx_rate, 2),
-                "total": round((fee_usd + sec_usd) * fx_rate, 2),
-                "net": round(market_value - (fee_usd + sec_usd) * fx_rate, 2),
-            }
-        else:
-            costs = {"fee": 0.0, "tax": 0.0, "total": 0.0, "net": round(market_value, 2)}
+        # 若現在全部賣出，扣掉手續費與稅費之後實際能拿回多少（每家券商各套自己的費率）
+        costs = sell_costs_twd(s, market, category, lots, effective, fx_rate, etf, fee_table, market_value)
 
         stock_market_value += market_value
         stock_cost_value += cost_value
@@ -780,7 +849,7 @@ def compute(
                 "isEtf": (category == "stock" and fees.is_etf(str(s.get("symbol") or ""))) or bool(etf),
                 # Yahoo 的類型（ETF／EQUITY）。cloud_agent 跟著報價推上去，雲端才分得出 ETF
                 "instrumentType": (q.get("instrumentType") if q else None),
-                "feeNote": fee_note(market, etf),
+                "feeNote": fee_note(market, etf, fee_table, lots),
                 "unrealized": round(unrealized, 2),
                 "unrealizedPct": _pct(unrealized, cost_value),
                 "dividends": round(dividends, 2),

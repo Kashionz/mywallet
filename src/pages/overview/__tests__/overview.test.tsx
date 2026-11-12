@@ -303,8 +303,12 @@ describe('TrendChart', () => {
     const { container } = render(
       <TrendChart variant="full" trend={trendState({ range: 'ALL', seriesRange: 'ALL', series: all })} />,
     );
-    fireEvent.keyDown(container.querySelector('.ov-plot')!, { key: 'ArrowLeft' });
-    for (let i = 0; i < all.dates.length; i++) fireEvent.keyDown(container.querySelector('.ov-plot')!, { key: 'ArrowLeft' });
+    // 「全部」有近千個交易日：一鍵一鍵按回第一天，每一下都重 render 整張圖（全套平行跑時會逾時）。
+    // 直接滑到最左邊就是第一天；再按一次左鍵確認停在第一天、不會越界。
+    const plot = container.querySelector('.ov-plot') as HTMLElement;
+    plot.getBoundingClientRect = () => ({ left: 100, width: 1000, top: 0, height: 300, right: 1100, bottom: 300, x: 100, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerMove(plot, { clientX: 100, pointerType: 'mouse' });
+    fireEvent.keyDown(plot, { key: 'ArrowLeft' });
     const tip = screen.getByRole('status');
     expect(tip).toHaveTextContent(all.dates[0]!);
     expect(tip).toHaveTextContent('總資產');
@@ -677,6 +681,10 @@ describe('HoldingsTable variant', () => {
     const { container } = render(<HoldingsTable {...base} snap={noQuote} views={v} />);
     expect(container.querySelector('.ht-total .t-pl')).toHaveTextContent('—');
     expect(container.querySelector('.ht-total .t-pl')).not.toHaveClass('up');
+    // 缺報價的「—」不能用全站 .empty，否則 34px 留白會把列高撐開
+    const missing = container.querySelectorAll('.day-candle.is-missing');
+    expect(missing).toHaveLength(noQuote.stocks.length);
+    for (const el of missing) expect(el).not.toHaveClass('empty');
   });
 
   it('ARIA：未報價的說明列與全部賣出試算是一整格（aria-colspan），不會把「手續費」對到「股數」欄', () => {

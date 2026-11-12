@@ -61,6 +61,9 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 # 語法要同時吃 SQLite 與 Postgres（`NUMERIC(18,4)` / `TEXT` / `INTEGER` 都可以）。
 _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("trade", "cash_id", "TEXT DEFAULT ''"),
+    # 定期定額（費率依券商）。舊列都不是定期定額
+    ("trade", "dca", "BOOLEAN NOT NULL DEFAULT FALSE"),
+    ("lot", "dca", "BOOLEAN NOT NULL DEFAULT FALSE"),
     ("liability", "due_ack_date", "TEXT DEFAULT ''"),
     ("liability", "term_months", "INTEGER DEFAULT 0"),
     # 走勢圖的負債／淨資產。**刻意沒有 DEFAULT 0** —— 舊的每一天本來就沒有

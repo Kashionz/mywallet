@@ -1,4 +1,4 @@
-import type { CloudStatus, ProviderMode, ProviderName, ProviderStatus } from '../../types';
+import type { CloudStatus, FeeBroker, FeeProfile, FeeTable, ProviderMode, ProviderName, ProviderStatus } from '../../types';
 
 /**
  * 設定畫面上「怎麼講」的純函式：券商列的狀態字、費率卡、雲端同步列、更新間隔選項。
@@ -59,6 +59,42 @@ export function discountLabel(discount: number | null | undefined): string {
   if (discount == null || !Number.isFinite(discount) || discount <= 0) return '—';
   if (discount >= 1) return '無折扣';
   return `${Number((discount * 10).toFixed(2))} 折`;
+}
+
+/** 費率表裡的一列：三家券商各一份，其他券商（含未標記）用 default */
+export type FeeCode = FeeBroker | 'default';
+
+/** 設定 → 費率那張卡的順序與名稱 */
+export const FEE_ROWS: readonly { code: FeeCode; name: string }[] = [
+  { code: 'cathay', name: '國泰' },
+  { code: 'sinopac', name: '永豐' },
+  { code: 'fubon', name: '富邦' },
+  { code: 'default', name: '其他券商' },
+];
+
+/**
+ * 某一列的費率。舊後端（或還沒更新的雲端）的 snapshot 只有 `discount` / `minFee`：
+ * 那就只有台股兩欄看得到，複委託用後端當時寫死的國泰費率（0.08%、ETF 3 美元、英股 0.15%）。
+ */
+export function feeProfileOf(fees: FeeTable | null | undefined, code: FeeCode): FeeProfile | null {
+  if (!fees) return null;
+  const legacy: FeeProfile = {
+    twDiscount: fees.discount,
+    twMinFee: fees.minFee,
+    usRate: 0.0008,
+    usEtfFee: 3,
+    usMinFee: 0,
+    ukRate: 0.0015,
+    ukMinFee: 0,
+  };
+  const base = fees.default ?? legacy;
+  return code === 'default' ? base : (fees.brokers?.[code] ?? base);
+}
+
+/** 費率列右邊的一句話：「2.8 折 · 低收 1 元」 */
+export function feeSummary(p: FeeProfile | null | undefined): string {
+  if (!p) return '—';
+  return `${discountLabel(p.twDiscount)} · 低收 ${Number(p.twMinFee.toFixed(2))} 元`;
 }
 
 /**

@@ -20,8 +20,8 @@
     "app:fresh": "npm run app:stop && npm run app",
     "app:build": "tauri build",
     "app:build:remote": "node scripts/build-remote-client.mjs",
-    "app:ios": "tauri ios dev",
-    "app:ios:build": "tauri ios build"
+    "app:ios": "node scripts/build-ios.mjs dev",
+    "app:ios:build": "node scripts/build-ios.mjs build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",

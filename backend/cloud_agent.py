@@ -2,7 +2,7 @@
 
 雲端沒有券商連線（也永遠不會有），所以它顯示的每一個即時數字都來自這裡。
 持倉與各流水帳則以**雲端為 SoT**：本機 `portfolio.json` / `*.jsonl` 只是快取。
-完整資料流與不變條件見 `docs/cloud-sync-design.md`。
+完整資料流與不變條件見 `cloud/README.md` 與 `docs/selfhost-macos.md`。
 
 ## 一、分兩層推送，因為它們回答不同的問題
 

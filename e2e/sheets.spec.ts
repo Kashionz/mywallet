@@ -171,9 +171,10 @@ const SHEETS: SheetCase[] = [
   },
   // 設定的四個鑽入頁也是彈出，也要裝得進手機。只驗「回得來」不夠：資料匯出
   // 的選項清單本來整份溢出到容器外（橫向捲 43px），從第一天就是壞的。
-  ...settingsDrill('券商連線', /永豐/),
+  ...settingsDrill('券商連線', /^永豐金/),
   ...settingsDrill('更新與背景', /更新間隔/),
   ...settingsDrill('雲端同步', /雲端同步/),
+  ...settingsDrill('富邦手續費率', /^富邦，/),
   ...settingsDrill('資料匯出', /資料匯出/),
 ];
 
@@ -830,7 +831,7 @@ test.describe('設計稿的三張彈出', () => {
 
   test('設定的鑽入頁：‹ 返回、標題換掉，回得來', async ({ page }) => {
     const dlg = await openSheet(page, sheet('設定'));
-    await dlg.getByRole('button', { name: /永豐/ }).click();
+    await dlg.getByRole('button', { name: /^永豐金/ }).click();
     const conn = page.getByRole('dialog', { name: '券商連線' });
     await expect(conn.getByRole('button', { name: '返回設定' })).toBeVisible();
     await conn.getByRole('button', { name: '返回設定' }).click();

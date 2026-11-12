@@ -3,7 +3,7 @@ import css from '../styles.css?raw';
 import { THEMES, TREND_PALETTES, applyAppearance, applyTheme, applyTrendPalette, loadAppearance, saveAppearance } from '../theme';
 
 /**
- * 設計稿（design_handoff_workbench_refactor/README.md「Design Tokens」）的色值是規格，
+ * 設計稿（design_handoff_workbench_refactor/README.md「Design Tokens」；已移除，見 `git show 7b71ef0:design_handoff_workbench_refactor/README.md`）的色值是規格，
  * 六套主題與漲跌色偏好**照用、不改**。這裡把它們釘住：之後誰為了對比、撞色之類的
  * 理由想調色，會先在這裡被擋下來，變成一個要跟使用者確認的決定，而不是順手改掉。
  */
@@ -171,6 +171,8 @@ describe('外觀模式（深色）', () => {
     const block = css.slice(start, css.indexOf('\n}', start));
     for (const name of ['--ink', '--surface-rgb', '--surface-solid', '--ink-rgb', '--shadow-rgb']) {
       expect(block).toMatch(new RegExp(`\\n\\s*${name}:`));
+      expect(css).toContain(":root[data-mode='dark'] .brand-logo-tile");
+      expect(css).toContain(":root[data-mode='dark'] .brand-logo-border");
     }
   });
 });

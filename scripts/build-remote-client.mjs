@@ -5,13 +5,18 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
-export function remoteConfig(value) {
+/** 驗證家用服務網址，回傳 origin。iOS 建置（build-ios.mjs）共用這一份規則。 */
+export function serviceOrigin(value) {
   const url = new URL(value);
   if (url.protocol !== 'https:' || !/^[a-z0-9.-]+$/i.test(url.hostname)
     || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
     throw new Error('請提供沒有帳密、路徑與查詢參數的 HTTPS 服務網址');
   }
-  const origin = url.origin;
+  return url.origin;
+}
+
+export function remoteConfig(value) {
+  const origin = serviceOrigin(value);
   return {
     origin,
     config: {

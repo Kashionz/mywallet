@@ -300,19 +300,19 @@ class ConfigTest(unittest.TestCase):
 
         s = Settings(
             allowed_email="", google_client_id="", google_client_secret="",
-            session_secret="", database_url="", agent_token_hash="",
+            session_secret="", database_url="", agent_token_hash="", base_url="",
         )
         self.assertEqual(
             set(s.missing()),
-            {"ALLOWED_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
+            {"ALLOWED_EMAIL", "BASE_URL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
              "SESSION_SECRET", "DATABASE_URL", "AGENT_TOKEN_HASH"},
         )
 
     def test_redirect_uri_has_no_double_slash(self) -> None:
         from app.config import Settings
 
-        s = Settings(base_url="https://kashionzmac-mini.tail46e601.ts.net/")
-        self.assertEqual(s.redirect_uri, "https://kashionzmac-mini.tail46e601.ts.net/auth/callback")
+        s = Settings(base_url="https://home.example.ts.net/")
+        self.assertEqual(s.redirect_uri, "https://home.example.ts.net/auth/callback")
 
 
 if __name__ == "__main__":

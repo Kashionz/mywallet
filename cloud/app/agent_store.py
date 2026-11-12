@@ -490,6 +490,7 @@ async def import_all(
             # broker 空字串＝未指定，同步時會被保護不動（見本機 sync.py）
             lot.broker = str(raw_lot.get("broker") or "")
             lot.note = str(raw_lot.get("note") or "")
+            lot.dca = bool(raw_lot.get("dca"))
 
     for raw in incoming_cash:
         if not isinstance(raw, dict):
@@ -766,6 +767,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
                         "cost": float(lot.cost or 0),
                         "broker": lot.broker,
                         "note": lot.note,
+                        "dca": bool(lot.dca),
                     }
                     for lot in s.lots
                 ],

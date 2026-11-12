@@ -183,7 +183,9 @@ class TestSellCosts(unittest.TestCase):
 
     def test_snapshot_carries_net_figures(self) -> None:
         quotes = {"3231": {"price": 150.0, "source": "fubon", "sourceLabel": "富邦"}}
-        out = portfolio.compute(SAMPLE, quotes, {"TWD": 1.0, "JPY": 0.2}, 0.6, 20)
+        out = portfolio.compute(
+            SAMPLE, quotes, {"TWD": 1.0, "JPY": 0.2}, fees.table({"twDiscount": 0.6, "twMinFee": 20})
+        )
         s = out["stocks"][0]
 
         # 市值 750,000 → 手續費 641.25、證交稅 2,250
@@ -253,7 +255,7 @@ class TestRebalance(unittest.TestCase):
         self.assertEqual(t2, {"stock": 0.0, "usStock": 0.0, "crypto": 0.0, "cash": 0.0})
 
 
-# 設計稿（design_handoff README 畫面 6）的七檔持股：代號、名稱、股數、成本、現價
+# 設計稿（design_handoff README 畫面 6；已移除，見 `git show 7b71ef0:design_handoff_workbench_refactor/README.md`）的七檔持股：代號、名稱、股數、成本、現價
 DESIGN_STOCKS = [
     ("2330", "台積電", 500, 540_000, 1180.0),
     ("2603", "長榮", 1000, 236_000, 205.0),
