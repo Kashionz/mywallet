@@ -5,6 +5,7 @@ import type {
   FxTransfer,
   IncomeOccurrence,
   RecurringExpense,
+  RecurringIncome,
   Repayment,
   Snapshot,
   Trade,
@@ -24,6 +25,7 @@ export interface ExportSections {
 
 export interface CashflowExportData {
   incomes: IncomeOccurrence[];
+  recurringIncomeRules: RecurringIncome[];
   expenses: Expense[];
   recurringExpenseRules: RecurringExpense[];
   recurringExpenseOccurrences: ExpenseOccurrence[];
@@ -183,11 +185,23 @@ export function buildDataExport(
 
   const manualIncomeCount = ledgers.expenses.filter((row) => row.kind === 'income').length;
   const incomeCount = ledgers.incomes.length + manualIncomeCount;
+  const recurringIncomeCount = ledgers.recurringIncomeRules.length;
   const recurringExpenseCount = ledgers.recurringExpenseRules.length;
   const expenseCount =
     ledgers.expenses.length - manualIncomeCount + ledgers.recurringExpenseOccurrences.length;
 
   if (sections.cashflow) {
+    data.recurringIncomes = ledgers.recurringIncomeRules.map((row) => ({
+      category: row.category,
+      currency: row.currency,
+      active: row.active,
+      startMonth: row.startMonth,
+      ...(row.endMonth ? { endMonth: row.endMonth } : { openEnded: true }),
+      ...(!privacy.monthOnly ? { dayOfMonth: row.dayOfMonth } : {}),
+      ...(!privacy.hideAmounts ? { expectedAmount: rounded(row.expectedAmount) } : {}),
+      ...(!privacy.hideDescriptions ? { name: row.name, ...(row.note ? { note: row.note } : {}) } : {}),
+    }));
+
     data.recurringExpenses = ledgers.recurringExpenseRules.map((row) => ({
       category: row.category,
       currency: row.currency,
@@ -332,7 +346,7 @@ export function buildDataExport(
 
   return {
     exportType: 'mywallet-data-export',
-    schemaVersion: 4,
+    schemaVersion: 5,
     generatedAt,
     language: 'zh-TW',
     valuationCurrency: 'TWD',
@@ -346,6 +360,7 @@ export function buildDataExport(
             cashflowEntriesCount: incomeCount + expenseCount,
             incomeEntriesCount: incomeCount,
             expenseEntriesCount: expenseCount,
+            recurringIncomesCount: recurringIncomeCount,
             recurringExpensesCount: recurringExpenseCount,
           }
         : {}),
@@ -385,6 +400,7 @@ const CSV_FILES: readonly (readonly [key: string, file: string])[] = [
   ['repayments', 'repayments.csv'],
   ['fxTransfers', 'fx_transfers.csv'],
   ['cashflow', 'cashflow.csv'],
+  ['recurringIncomes', 'recurring_incomes.csv'],
   ['recurringExpenses', 'recurring_expenses.csv'],
 ];
 
@@ -458,7 +474,12 @@ const HEADERS: Record<string, string> = {
 const VALUES: Record<string, Record<string, string>> = {
   side: { buy: '買進', sell: '賣出' },
   kind: { income: '收入', expense: '支出', loan: '貸款', card: '信用卡', fx: '換匯', transfer: '轉帳' },
-  source: { 'recurring-income': '固定收入', 'manual-expense': '一般支出', 'recurring-expense': '固定支出' },
+  source: {
+    'recurring-income': '固定收入',
+    'manual-income': '一般收入',
+    'manual-expense': '一般支出',
+    'recurring-expense': '固定支出',
+  },
   status: { received: '已入帳', paid: '已付', pending: '未處理', skipped: '略過' },
 };
 
@@ -469,6 +490,7 @@ const OVERVIEW_LABELS: Record<string, string> = {
   cashflowEntriesCount: '收支流水筆數',
   incomeEntriesCount: '收入筆數',
   expenseEntriesCount: '支出筆數',
+  recurringIncomesCount: '固定收入項目數',
   recurringExpensesCount: '固定支出項目數',
   tradesCount: '交易筆數',
   dividendsCount: '股息筆數',
