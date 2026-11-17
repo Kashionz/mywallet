@@ -91,6 +91,14 @@ describe('KPI 卡（設計稿畫面 1 右側）', () => {
     expect(monthNet!.title).toBe('收入 NT$68,000 − 支出 NT$41,280 − 還款 NT$6,500');
   });
 
+  it('設定「持股只看 %」：損益兩列改顯示 %，說明也不帶金額；其他列照舊', () => {
+    const [unrealized, totalPl, cost] = overviewKpis(snap, SEPT, true);
+    expect([unrealized!.value, unrealized!.tone]).toEqual([`+${snap.totals.unrealizedPct.toFixed(2)}%`, 'up']);
+    expect(totalPl!.value).toBe(`+${snap.totals.totalPlPct.toFixed(2)}%`);
+    expect(`${unrealized!.title} ${totalPl!.title}`).not.toContain('NT$');
+    expect(cost!.value).toBe('NT$1,372,400');
+  });
+
   it('收支帳還沒回來：本月淨流入「—」', () => {
     expect(overviewKpis(snap, null)[3]).toMatchObject({ value: '—', tone: 'flat' });
   });

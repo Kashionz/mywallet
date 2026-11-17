@@ -9,6 +9,7 @@ import {
 } from '../../selectors/history';
 import { toneClass, trendOf } from '../../selectors/holdings';
 import RangeTabs from './parts/RangeTabs';
+import { HoldingMasked } from '../../components/TotalsPrivacy';
 import type { TrendState } from './useTrend';
 
 /**
@@ -209,7 +210,9 @@ export default function TrendChart({ variant, trend }: Props) {
             {point.unrealized !== null && (
               <div className="r">
                 <span>未實現</span>
-                <b className={`num${toneClass(trendOf(point.unrealized))}`}>{twdSigned(point.unrealized)}</b>
+                <b className={`num${toneClass(trendOf(point.unrealized))}`}>
+                  <HoldingMasked>{twdSigned(point.unrealized)}</HoldingMasked>
+                </b>
               </div>
             )}
             {/* 負債是中性資訊，不套漲跌色；那天沒有負債欄位就整行不出現（不寫 0） */}

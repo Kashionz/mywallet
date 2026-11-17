@@ -1,5 +1,5 @@
 import AnimatedNumber from '../../components/AnimatedNumber';
-import { Masked } from '../../components/TotalsPrivacy';
+import { HoldingMasked, Masked } from '../../components/TotalsPrivacy';
 import MoreMenu, { type MoreItem } from '../../components/wb/MoreMenu';
 import { twdMoney } from '../../format';
 import type { MonthFlow } from '../../selectors/cashflow';
@@ -7,6 +7,7 @@ import type { RangeId, TrendSeries } from '../../selectors/history';
 import { toneClass } from '../../selectors/holdings';
 import { dayKpi, overviewKpis, rangeKpi, structureSplit, type HeroKpi } from '../../selectors/overview';
 import { TARGET_COLORS, TARGET_LABELS } from '../../selectors/rebalance';
+import { useHoldingAmountsHidden } from '../../privacy';
 import type { Snapshot } from '../../types';
 import StructureBar from './parts/StructureBar';
 
@@ -45,7 +46,7 @@ function Kpi({ k, name }: { k: HeroKpi; name: string }) {
 export default function OverviewHero({ snap, month, series, seriesRange, menu }: Props) {
   const t = snap.totals;
   const split = structureSplit(t);
-  const kpis = overviewKpis(snap, month);
+  const kpis = overviewKpis(snap, month, useHoldingAmountsHidden());
   // 總資產是 0 時沒有 split，圖例照舊列台股／現金（都是 0、不寫比例）
   const legend = split?.segments ?? [
     { key: 'stock' as const, label: TARGET_LABELS.stock, value: t.stockMarketValue, text: '' },
@@ -80,7 +81,14 @@ export default function OverviewHero({ snap, month, series, seriesRange, menu }:
                   <i className="sw" style={{ background: TARGET_COLORS[s.key] }} aria-hidden="true" />
                   <span className="k">{s.label}</span>
                   {s.text && <span className="p">{s.text}</span>}
-                  <Masked>{twdMoney(s.value)}</Masked>
+                  {/* 現金以外的類別就是持股市值：「持股只看 %」時一起遮 */}
+                  {s.key === 'cash' ? (
+                    <Masked>{twdMoney(s.value)}</Masked>
+                  ) : (
+                    <HoldingMasked>
+                      <Masked>{twdMoney(s.value)}</Masked>
+                    </HoldingMasked>
+                  )}
                 </span>
               ))}
             </span>

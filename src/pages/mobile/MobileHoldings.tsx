@@ -1,6 +1,8 @@
 import { holdingTwdMoney, holdingTwdSigned, pct, signed, twdMoney } from '../../format';
 import { holdingCostPl, sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
 import type { PageProps } from '../types';
+import { HoldingMasked } from '../../components/TotalsPrivacy';
+import { useHoldingAmountsHidden } from '../../privacy';
 
 interface Props extends PageProps {
   sort: HoldSort;
@@ -11,6 +13,7 @@ interface Props extends PageProps {
  * 其餘欄位（股數、均價、現價、7 日、批次）點一列開底部的個股明細。
  */
 export default function MobileHoldings({ snap, open, sort }: Props) {
+  const hideAmounts = useHoldingAmountsHidden();
   if (!snap) return null;
   const rows = sortHoldings(snap.stocks, sort);
 
@@ -34,16 +37,20 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
               className="mh-row"
               data-focus-key={`stock:${r.id}`}
               onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
-              aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現損益 ${holdingTwdSigned(pl.amount)}${pl.amount === null ? '' : `（${pct(pl.pct)}）`}`}
+              aria-label={
+                hideAmounts
+                  ? `${r.symbol} ${r.name} 明細：未實現損益 ${pl.amount === null ? '—' : pct(pl.pct)}`
+                  : `${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現損益 ${holdingTwdSigned(pl.amount)}${pl.amount === null ? '' : `（${pct(pl.pct)}）`}`
+              }
             >
               <span className="mh-freeze">
                 <span className="code">{r.symbol}</span>
                 <span className="name">{r.name}</span>
               </span>
               <span className="mh-cols">
-                <span className="mv">{twdMoney(r.marketValue)}</span>
+                <span className="mv"><HoldingMasked>{twdMoney(r.marketValue)}</HoldingMasked></span>
                 <span className={`pl ${trendOf(pl.amount)}`}>
-                  {pl.amount === null ? '—' : <><span className="unit" aria-hidden="true">NT$</span><span aria-hidden="true">{signed(pl.amount)}</span><span className="pp" aria-hidden="true">{pct(pl.pct)}</span></>}
+                  {pl.amount === null ? '—' : hideAmounts ? <span aria-hidden="true">{pct(pl.pct)}</span> : <><span className="unit" aria-hidden="true">NT$</span><span aria-hidden="true">{signed(pl.amount)}</span><span className="pp" aria-hidden="true">{pct(pl.pct)}</span></>}
                 </span>
               </span>
             </button>
@@ -52,7 +59,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
       </div>
       <div className="m-card-foot">
         <span className="hint">點一列看股數、均價、現價與 7 日走勢</span>
-        <span className="v">{twdMoney(snap.totals.stockMarketValue)}</span>
+        <span className="v"><HoldingMasked>{twdMoney(snap.totals.stockMarketValue)}</HoldingMasked></span>
       </div>
     </section>
   );

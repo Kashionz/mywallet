@@ -1,12 +1,38 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { resetTotalsHiddenForTests } from '../../privacy';
-import { Masked, TotalsToggle } from '../TotalsPrivacy';
+import { resetHoldingAmountsHiddenForTests, resetTotalsHiddenForTests, setHoldingAmountsHidden } from '../../privacy';
+import { HoldingMasked, Masked, TotalsToggle } from '../TotalsPrivacy';
 
 afterEach(() => {
   cleanup();
   resetTotalsHiddenForTests();
+  resetHoldingAmountsHiddenForTests();
+});
+
+describe('持股只看 %', () => {
+  it('跟「隱藏總資產」各自獨立；開著時持股金額換成 ••••••，狀態存在這台電腦', () => {
+    render(
+      <>
+        <TotalsToggle />
+        <span data-testid="mv">
+          <HoldingMasked>NT$18,950</HoldingMasked>
+        </span>
+        <span data-testid="total">
+          <Masked>1,856,643</Masked>
+        </span>
+      </>,
+    );
+    expect(screen.getByTestId('mv')).toHaveTextContent('NT$18,950');
+    act(() => setHoldingAmountsHidden(true));
+    expect(screen.getByTestId('mv')).toHaveTextContent('••••••已隱藏');
+    expect(screen.getByTestId('total')).toHaveTextContent('1,856,643');
+    expect(screen.getByRole('button', { name: '隱藏總資產' })).toHaveAttribute('aria-pressed', 'false');
+    expect(localStorage.getItem('mywallet.hideHoldingAmounts')).toBe('1');
+    act(() => setHoldingAmountsHidden(false));
+    expect(screen.getByTestId('mv')).toHaveTextContent('NT$18,950');
+    expect(localStorage.getItem('mywallet.hideHoldingAmounts')).toBeNull();
+  });
 });
 
 describe('隱藏總資產', () => {

@@ -1,11 +1,13 @@
 import type { Snapshot, StockRow } from '../types';
-import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pctParen, ratioPct } from '../format';
+import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pct, pctParen, ratioPct } from '../format';
 import { useBrokerLabel } from '../brokers';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { holdingCostPl, holdingViews, investWeight, trendOf } from '../selectors/holdings';
 import Modal from './Modal';
 import { Disclosure } from './form';
 import StockDetail, { SellEstimateList } from './StockDetail';
+import { HoldingMasked } from './TotalsPrivacy';
+import { useHoldingAmountsHidden } from '../privacy';
 
 interface Props {
   row: StockRow;
@@ -29,6 +31,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
   const view = holdingViews(snap, [row])[0]!;
   const pl = holdingCostPl(row);
   const plTone = trendOf(pl.amount);
+  const hideAmounts = useHoldingAmountsHidden();
 
   return (
     <Modal
@@ -65,10 +68,10 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
     >
       <div className="sd">
         <div className="sd-num">
-          <span className="mv">{holdingTwdMoney(row.marketValue)}</span>
+          <span className="mv"><HoldingMasked>{holdingTwdMoney(row.marketValue)}</HoldingMasked></span>
           <span className="side">
             <span className={`pl ${plTone}`}>
-              未實現損益 {holdingTwdSigned(pl.amount)} {pctParen(pl.pct)}
+              未實現損益 {hideAmounts ? pct(pl.pct) : `${holdingTwdSigned(pl.amount)} ${pctParen(pl.pct)}`}
             </span>
           </span>
         </div>
@@ -102,7 +105,10 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
               label="全部賣出試算"
               summary={
                 <>
-                  實收 <span className="num">{twdMoney(row.netProceeds)}</span>
+                  實收{' '}
+                  <span className="num">
+                    <HoldingMasked>{twdMoney(row.netProceeds)}</HoldingMasked>
+                  </span>
                 </>
               }
               className="sd-sell"

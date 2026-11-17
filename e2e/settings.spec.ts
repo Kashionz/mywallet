@@ -187,7 +187,7 @@ test.describe('桌機', () => {
     await gear(page).click();
     const dlg = settingsDialog(page);
     await expect(dlg).toBeVisible();
-    await expect(dlg.getByRole('heading', { level: 4 })).toHaveText(['主題色系', '外觀模式', '漲跌色', '表格密度', '行情與帳務', '費率', '資料']);
+    await expect(dlg.getByRole('heading', { level: 4 })).toHaveText(['主題色系', '外觀模式', '漲跌色', '持股金額', '表格密度', '行情與帳務', '費率', '資料']);
     expect((await dlg.boundingBox())!.width).toBe(620);
     // 費率：每家券商一列（snapshot.fees 講成人話），證交稅是法定稅率的字
     const fees = dlg.getByRole('group', { name: '費率' });
@@ -685,7 +685,7 @@ test.describe('桌機', () => {
     const before = await settled(statusCalls);
     await gear(page).click();
     const dlg = settingsDialog(page);
-    await expect(dlg.getByRole('heading', { level: 4 })).toHaveText(['主題色系', '外觀模式', '漲跌色', '表格密度', '費率', '資料']);
+    await expect(dlg.getByRole('heading', { level: 4 })).toHaveText(['主題色系', '外觀模式', '漲跌色', '持股金額', '表格密度', '費率', '資料']);
     await expect(dlg.getByRole('button', { name: /雲端同步|永豐金|富邦新一代|更新間隔/ })).toHaveCount(0);
     // 費率在瀏覽器版照樣看得到（唯讀）
     await expect(dlg.getByRole('group', { name: '費率' }).getByRole('button')).toHaveCount(4);

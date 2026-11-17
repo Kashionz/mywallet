@@ -126,7 +126,7 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     const labels = within(dialog())
       .getAllByRole('heading', { level: 4 })
       .map((h) => h.textContent);
-    expect(labels).toEqual(['主題色系', '外觀模式', '漲跌色', '表格密度', '行情與帳務', '費率', '資料']);
+    expect(labels).toEqual(['主題色系', '外觀模式', '漲跌色', '持股金額', '表格密度', '行情與帳務', '費率', '資料']);
     expect(screen.getByRole('heading', { level: 3, name: '設定' })).toBeInTheDocument();
     expect(dialog()).toHaveStyle({ width: '620px' });
     const footer = dialog().querySelector('.modal-actions')!;
@@ -158,6 +158,19 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     expect(document.documentElement.dataset.trend).toBe('green-up');
     expect(document.documentElement.style.getPropertyValue('--up')).toBe('#0f9d58');
     expect(localStorage.getItem('mywallet.trendPalette')).toBe('green-up');
+  });
+
+  it('持股金額：預設顯示；選「只看 %」就打開共用的持股遮罩並記住', () => {
+    renderModal();
+    const group = screen.getByRole('radiogroup', { name: '持股金額' });
+    const opts = within(group).getAllByRole('radio');
+    expect(opts.map((o) => o.textContent)).toEqual(['顯示金額市值與損益照常顯示', '只看 %遮住市值與損益金額']);
+    expect(opts[0]).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(opts[1]!);
+    expect(opts[1]).toHaveAttribute('aria-checked', 'true');
+    expect(localStorage.getItem('mywallet.hideHoldingAmounts')).toBe('1');
+    fireEvent.click(opts[0]!);
+    expect(localStorage.getItem('mywallet.hideHoldingAmounts')).toBeNull();
   });
 
   it('表格密度：寬鬆／標準／緊密，按了寫 <html data-density> 並記住', () => {
