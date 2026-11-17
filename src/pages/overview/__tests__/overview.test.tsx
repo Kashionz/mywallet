@@ -703,7 +703,7 @@ describe('HoldingsTable variant', () => {
     expect(sell).toHaveTextContent(`手續費 −NT$${Math.round(fee).toLocaleString('zh-TW')}`);
   });
 
-  it('設定「持股只看 %」：市值與損益金額遮起來，損益格只剩 %；賣出試算也不露金額', () => {
+  it('設定「持股只看 %」：市值、股數與損益金額遮起來，損益格只剩 %；賣出試算也不露金額', () => {
     setHoldingAmountsHidden(true);
     try {
       const row = { ...snap.stocks[0]!, marketValue: 18950, unrealized: -27, unrealizedPct: -0.14, hasLivePrice: true };
@@ -712,6 +712,7 @@ describe('HoldingsTable variant', () => {
         <HoldingsTable {...base} snap={fixture} views={holdingViews(fixture, [row])} showSell />,
       );
       expect(container.querySelector('.c-mv')).toHaveTextContent('••••••已隱藏');
+      expect(container.querySelector('.c-qty')).toHaveTextContent('••••••已隱藏');
       expect(container.querySelector('.c-pl')).toHaveTextContent(/^−0\.14%$/);
       expect(container.querySelector('.c-pl')).toHaveClass('down');
       expect(container.querySelector('.t-mv')).toHaveTextContent('••••••已隱藏');

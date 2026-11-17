@@ -79,7 +79,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
         <dl className="sd-list sd-facts">
           <div>
             <dt>{row.category === 'crypto' ? '數量' : '股數'}</dt>
-            <dd>{holdingQty(row.shares, row)}</dd>
+            <dd><HoldingMasked>{holdingQty(row.shares, row)}</HoldingMasked></dd>
           </div>
           <div>
             <dt>均價</dt>
@@ -125,7 +125,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
                       {brokerLabel(l.broker)}
                       {!l.broker?.trim() && <span className="tag warn">不同步</span>}
                     </span>
-                    <span className="num">{lotQty(l.shares, row)}</span>
+                    <span className="num"><HoldingMasked>{lotQty(l.shares, row)}</HoldingMasked></span>
                     <span className="num muted">@ {holdingCurrencyPrice(l.cost, row)}</span>
                   </div>
                 ))}

@@ -117,7 +117,7 @@ export default function StockDetail({
                     <div className="note">{l.note}</div>
                   )}
                 </td>
-                <td className="num">{lotQty(l.shares, r)}</td>
+                <td className="num"><HoldingMasked>{lotQty(l.shares, r)}</HoldingMasked></td>
                 {/* 跟持股表的均價／現價同一個精度（台股跳動單位），不是一律兩位 */}
                 <td className="num">{holdingCurrencyPrice(l.cost, r)}</td>
                 <td className="num">{ccyAmount(l.shares * l.cost, r.currency)}</td>

@@ -128,7 +128,8 @@ function Today(props: ScreenProps) {
                   <span className="code num">{r.symbol}</span> <span className="n">{r.name}</span>
                 </span>
                 <span className="s num">
-                  {ratioPct(v.weight)} · {qtyLabel(r.shares, r)}
+                  {ratioPct(v.weight)}
+                  {!hideAmounts && <> · {qtyLabel(r.shares, r)}</>}
                 </span>
                 <span className="avg num">均價 {holdingCurrencyPrice(r.avgCost, r, true)}</span>
               </span>
