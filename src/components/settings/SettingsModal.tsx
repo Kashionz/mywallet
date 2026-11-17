@@ -551,7 +551,7 @@ export default function SettingsModal({
             aria-labelledby={id}
             options={[
               { value: 'show', label: '顯示金額', sub: '市值與損益照常顯示' },
-              { value: 'pct', label: '只看 %', sub: '遮住市值與損益金額' },
+              { value: 'pct', label: '只看 %', sub: '遮住市值、損益金額與股數' },
             ]}
             value={holdingAmountsHidden ? 'pct' : 'show'}
             onChange={(v) => setHoldingAmountsHidden(v === 'pct')}

@@ -23,7 +23,7 @@ function MaskDots() {
 }
 
 /**
- * 持股金額（市值、未實現損益金額、賣出試算）的遮罩：設定 › 持股金額選「只看 %」
+ * 持股金額（市值、股數、未實現損益金額、賣出試算）的遮罩：設定 › 持股金額選「只看 %」
  * 時畫「••••••」。報酬率不包在裡面，照常顯示。
  */
 export function HoldingMasked({ children }: { children: ReactNode }) {

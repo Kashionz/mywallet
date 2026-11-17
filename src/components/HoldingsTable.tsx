@@ -175,7 +175,7 @@ export default function HoldingsTable({
                   {r.name}
                 </span>
               </span>
-              <span role="cell" className="c-qty">{holdingQty(r.shares, r)}</span>
+              <span role="cell" className="c-qty"><HoldingMasked>{holdingQty(r.shares, r)}</HoldingMasked></span>
               {has('avg') && <span role="cell" className="c-avg">{holdingCurrencyPrice(r.avgCost, r, true)}</span>}
               <span
                 role="cell"

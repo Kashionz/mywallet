@@ -164,7 +164,7 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     renderModal();
     const group = screen.getByRole('radiogroup', { name: '持股金額' });
     const opts = within(group).getAllByRole('radio');
-    expect(opts.map((o) => o.textContent)).toEqual(['顯示金額市值與損益照常顯示', '只看 %遮住市值與損益金額']);
+    expect(opts.map((o) => o.textContent)).toEqual(['顯示金額市值與損益照常顯示', '只看 %遮住市值、損益金額與股數']);
     expect(opts[0]).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(opts[1]!);
     expect(opts[1]).toHaveAttribute('aria-checked', 'true');
