@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { EyeGlyph, EyeOffGlyph } from '../navIcons';
-import { setTotalsHidden, useTotalsHidden } from '../privacy';
+import { setTotalsHidden, useHoldingAmountsHidden, useTotalsHidden } from '../privacy';
 import { cx } from './form';
 
 /**
@@ -10,12 +10,26 @@ import { cx } from './form';
 export function Masked({ children }: { children: ReactNode }) {
   const hidden = useTotalsHidden();
   if (!hidden) return <>{children}</>;
+  return <MaskDots />;
+}
+
+function MaskDots() {
   return (
     <span className="masked">
       <span aria-hidden="true">••••••</span>
       <span className="visually-hidden">已隱藏</span>
     </span>
   );
+}
+
+/**
+ * 持股金額（市值、未實現損益金額、賣出試算）的遮罩：設定 › 持股金額選「只看 %」
+ * 時畫「••••••」。報酬率不包在裡面，照常顯示。
+ */
+export function HoldingMasked({ children }: { children: ReactNode }) {
+  const hidden = useHoldingAmountsHidden();
+  if (!hidden) return <>{children}</>;
+  return <MaskDots />;
 }
 
 /**

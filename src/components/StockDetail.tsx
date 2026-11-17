@@ -1,6 +1,8 @@
 import type { StockRow } from '../types';
-import { ccyAmount, holdingCurrencyPrice, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pctParen, ratioPct } from '../format';
+import { ccyAmount, holdingCurrencyPrice, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pct, pctParen, ratioPct } from '../format';
 import { trendOf } from '../selectors/holdings';
+import { useHoldingAmountsHidden } from '../privacy';
+import { HoldingMasked } from './TotalsPrivacy';
 
 /** 報價時間戳。券商回的格式不一，能當日期解析就格式化，不行就原樣顯示。 */
 function quoteTime(raw: string | null): string {
@@ -27,12 +29,13 @@ export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; cl
   // 海外股的費用說明由後端給（`feeNote`：英股 0.15%、美股 0.08%／ETF 每筆 US$3）；
   // 沒有說明的（加密貨幣、舊後端）不估算 —— 列出 0 會像是真的免費
   const foreign = r.currency === 'USD';
+  const hideAmounts = useHoldingAmountsHidden();
   if (foreign && !r.feeNote) {
     return (
       <dl className={className}>
         <div>
           <dt>市值</dt>
-          <dd className="num">{holdingTwdMoney(r.marketValue)}</dd>
+          <dd className="num"><HoldingMasked>{holdingTwdMoney(r.marketValue)}</HoldingMasked></dd>
         </div>
         <div>
           <dt>手續費、稅</dt>
@@ -45,7 +48,7 @@ export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; cl
     <dl className={className}>
       <div>
         <dt>市值</dt>
-        <dd className="num">{holdingTwdMoney(r.marketValue)}</dd>
+        <dd className="num"><HoldingMasked>{holdingTwdMoney(r.marketValue)}</HoldingMasked></dd>
       </div>
       <div>
         <dt>手續費{r.feeNote && ` · ${r.feeNote}`}</dt>
@@ -65,12 +68,18 @@ export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; cl
       )}
       <div className="strong">
         <dt>實收淨額</dt>
-        <dd className="num">{twdMoney(r.netProceeds)}</dd>
+        <dd className="num"><HoldingMasked>{twdMoney(r.netProceeds)}</HoldingMasked></dd>
       </div>
       <div>
         <dt>實收損益</dt>
         <dd className={`num ${trendOf(r.netUnrealized)}`}>
-          {holdingTwdSigned(r.netUnrealized)} <span className="pct-in">{pctParen(r.netUnrealizedPct)}</span>
+          {hideAmounts ? (
+            pct(r.netUnrealizedPct)
+          ) : (
+            <>
+              {holdingTwdSigned(r.netUnrealized)} <span className="pct-in">{pctParen(r.netUnrealizedPct)}</span>
+            </>
+          )}
         </dd>
       </div>
     </dl>

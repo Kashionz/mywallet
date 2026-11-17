@@ -6,7 +6,7 @@ import Modal from '../../../components/Modal';
 import { Field } from '../../../components/form';
 import { UnitAmount } from '../../../components/modals/parts';
 import Badge from '../../../components/wb/Badge';
-import { isEtfSymbol, twdMoney, pctParen, ratioPct, signed, twdSigned } from '../../../format';
+import { isEtfSymbol, twdMoney, pct, pctParen, ratioPct, signed, twdSigned } from '../../../format';
 import type { Ledger } from '../../../hooks/useLedger';
 import {
   dividendFacts,
@@ -39,6 +39,8 @@ import { askVia } from '../../pageActions';
 import type { Pending } from '../../types';
 import { deleteDividend, deleteTrade, discardReward } from '../actions';
 import { FactList } from './Facts';
+import { HoldingMasked } from '../../../components/TotalsPrivacy';
+import { useHoldingAmountsHidden } from '../../../privacy';
 import { movableKeys, parseAmount, simMessage, simulate, suggestedMoves, type Moves } from './rebalanceSim';
 import type { InvestSheetModal } from './sheetKinds';
 
@@ -429,6 +431,7 @@ function RebalanceSimSheet({ snap, close }: Props) {
 /* ---------- 全部賣出試算（手機；桌機是持股表 TOTAL 列展開的那一條） ---------- */
 
 function SellEstimateSheet({ snap, close }: Props) {
+  const hideAmounts = useHoldingAmountsHidden();
   if (!snap) return null;
   const s = sellTotals(snap);
   return (
@@ -450,7 +453,7 @@ function SellEstimateSheet({ snap, close }: Props) {
         <dl className="sd-list iv-factlist">
           <div>
             <dt>市值</dt>
-            <dd className="num">{twdMoney(snap.totals.stockMarketValue)}</dd>
+            <dd className="num"><HoldingMasked>{twdMoney(snap.totals.stockMarketValue)}</HoldingMasked></dd>
           </div>
           <div>
             <dt>手續費</dt>
@@ -462,12 +465,12 @@ function SellEstimateSheet({ snap, close }: Props) {
           </div>
           <div>
             <dt>實收淨額</dt>
-            <dd className="num">{twdMoney(s.netProceeds)}</dd>
+            <dd className="num"><HoldingMasked>{twdMoney(s.netProceeds)}</HoldingMasked></dd>
           </div>
           <div>
             <dt>實收損益</dt>
             <dd className={`num ${trendOf(s.netUnrealized)}`}>
-              {twdSigned(s.netUnrealized)} {pctParen(s.netUnrealizedPct)}
+              {hideAmounts ? pct(s.netUnrealizedPct) : `${twdSigned(s.netUnrealized)} ${pctParen(s.netUnrealizedPct)}`}
             </dd>
           </div>
         </dl>

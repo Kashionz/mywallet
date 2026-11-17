@@ -1,4 +1,4 @@
-import { startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, AuthError, ConflictError, exchangeMobileCode } from './api';
 import type { Snapshot } from './types';
 import { isoStamp } from './format';
@@ -28,6 +28,8 @@ import SubNav, { type ConnState } from './components/shell/SubNav';
 import MobileHero from './components/shell/MobileHero';
 import MobileTabBar from './components/shell/MobileTabBar';
 import AnimatedNumber from './components/AnimatedNumber';
+import { HoldingMasked } from './components/TotalsPrivacy';
+import { useHoldingAmountsHidden } from './privacy';
 import ModalHost from './components/ModalHost';
 import PageTransition from './components/PageTransition';
 import { useIsMobile } from './hooks/useMediaQuery';
@@ -468,6 +470,7 @@ export default function App() {
   // 只在總覽群組抓：historyRevision 每次報價更新都會換，不擋的話在別的群組
   // 也會每 15 秒多打一次 /api/history。離開時保留上一份，回來再重抓。
   const history90 = useHistory(90, historyRevision, hasSnap && shown.group === 'overview');
+  const hideHoldingAmounts = useHoldingAmountsHidden();
   const trend90 = useMemo(
     () => (history90.data ? trendSeries(history90.data.points, '90D') : null),
     [history90.data],
@@ -558,6 +561,7 @@ export default function App() {
     },
     now,
     brokerInfo,
+    { hideHoldingAmounts },
   );
 
   // 選中的帳戶被刪掉（或還沒選過）時退回第一個
@@ -747,7 +751,11 @@ export default function App() {
     trend90,
     flow,
     flowMonth: shown.sub === 'recurring' ? undefined : flowMonth,
+    hideHoldingAmounts,
   });
+  // 投資群組的總額就是持股市值：設定「持股只看 %」時跟著遮
+  const maskGroupTotal = (node: ReactNode) =>
+    shown.group === 'invest' ? <HoldingMasked>{node}</HoldingMasked> : node;
   // 手機沒有 hero 右上的動作鈕列，設計稿沒畫的既有入口收在 ⋯
   const mobileMore = groupMenu(shown.group, screenProps);
   const skipLink = (
@@ -765,11 +773,13 @@ export default function App() {
             '—'
           ) : (
             // key：換群組／換月份是「另一個數字」，直接顯示；同一個數字被輪詢更新才 count-up
-            <AnimatedNumber
-              key={mobileHeroData.eyebrow}
-              value={mobileHeroData.big}
-              signed={mobileHeroData.bigSigned}
-            />
+            maskGroupTotal(
+              <AnimatedNumber
+                key={mobileHeroData.eyebrow}
+                value={mobileHeroData.big}
+                signed={mobileHeroData.bigSigned}
+              />,
+            )
           )
         }
         kpis={mobileHeroData.kpis}
@@ -820,7 +830,7 @@ export default function App() {
               '—'
             ) : (
               // key：換群組時是另一個總額（淨資產 → 市值 → 可動用…），不要從上一個數字滾過去
-              <AnimatedNumber key={shown.group} value={shell.total} signed={shell.totalSigned} />
+              maskGroupTotal(<AnimatedNumber key={shown.group} value={shell.total} signed={shell.totalSigned} />)
             )
           }
           subs={subsFor(shown.group, false).map((s) => ({ ...s, count: shell.counts[s.id] }))}

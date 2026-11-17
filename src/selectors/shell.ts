@@ -121,7 +121,7 @@ function moversEmpty(snap: Snapshot): string {
  * 投資：券商分佈（依批次 × 現價，佔股票市值）。未標記券商的批次同步時被保護、
  * 不會動，要讓人看得到它的存在。
  */
-function brokerSplit(snap: Snapshot, info: BrokerInfo): AsideDatum[] {
+function brokerSplit(snap: Snapshot, info: BrokerInfo, hideAmounts = false): AsideDatum[] {
   const byBroker = new Map<string, number>();
   for (const r of snap.stocks) {
     for (const l of r.lots) {
@@ -139,11 +139,12 @@ function brokerSplit(snap: Snapshot, info: BrokerInfo): AsideDatum[] {
     return {
       key: `broker-${code || 'none'}`,
       name: code ? (b.hasApi || code === 'binance' ? b.label : `${b.label} · 手動`) : '未指定券商',
-      amount: twdMoney(value),
+      // 設定「持股只看 %」：這裡的金額就是各券商的市值，改成只寫佔比
+      amount: hideAmounts ? ratioPct(value / total) : twdMoney(value),
       tone: code ? 'default' : 'warn',
       barColor: code ? 'var(--accent)' : 'var(--warn)',
       ratio: value / max,
-      sub: ratioPct(value / total),
+      sub: hideAmounts ? '' : ratioPct(value / total),
       title: code ? undefined : '沒有標記券商的批次，跟券商同步時一律不動',
     };
   });
@@ -189,6 +190,7 @@ export function groupShell(
   ledgers: ShellLedgers,
   now: Date,
   brokerInfo: BrokerInfo,
+  opts: { hideHoldingAmounts?: boolean } = {},
 ): GroupShell {
   const t = snap?.totals;
   switch (group) {
@@ -237,7 +239,7 @@ export function groupShell(
             items: snap ? topMovers(snap) : [],
             empty: snap ? moversEmpty(snap) : undefined,
           },
-          { title: '券商分佈', items: snap ? brokerSplit(snap, brokerInfo) : [] },
+          { title: '券商分佈', items: snap ? brokerSplit(snap, brokerInfo, opts.hideHoldingAmounts) : [] },
         ],
       };
     }
@@ -301,6 +303,8 @@ export interface HeroContext {
    * 等於畫面上方跟下方各說各話。
    */
   flowMonth?: string;
+  /** 設定「持股只看 %」：未實現損益只給 %，不給金額 */
+  hideHoldingAmounts?: boolean;
 }
 
 /**
@@ -348,12 +352,19 @@ export function mobileHero(group: Group, snap: Snapshot | null, now: Date, ctx: 
         bigSigned: false,
         kpis: t
           ? [
-              {
-                key: 'pl',
-                value: twdSigned(costPl.amount),
-                caption: costPl.pct === null ? '未實現損益' : `未實現損益 ${pct(costPl.pct)}`,
-                tone: trendOf(costPl.amount),
-              },
+              ctx.hideHoldingAmounts
+                ? {
+                    key: 'pl',
+                    value: costPl.pct === null ? '—' : pct(costPl.pct),
+                    caption: '未實現損益',
+                    tone: trendOf(costPl.pct),
+                  }
+                : {
+                    key: 'pl',
+                    value: twdSigned(costPl.amount),
+                    caption: costPl.pct === null ? '未實現損益' : `未實現損益 ${pct(costPl.pct)}`,
+                    tone: trendOf(costPl.amount),
+                  },
             ]
           : [
               { key: 'pl', value: '—', caption: '未實現損益' },

@@ -113,24 +113,41 @@ export interface OverviewKpi {
  * 右側 KPI 卡的五列。本月淨流入是收支（不是漲跌），不上色；
  * 四本收支帳任一本還沒回來（`month` 是 null）就顯示「—」。
  */
-export function overviewKpis(snap: Snapshot, month: MonthFlow | null): OverviewKpi[] {
+export function overviewKpis(snap: Snapshot, month: MonthFlow | null, hideHoldingAmounts = false): OverviewKpi[] {
   const t = snap.totals;
   const drift = driftKpi(snap.rebalance);
   return [
-    {
-      key: 'unrealized',
-      label: '未實現損益',
-      value: twdSigned(t.unrealized),
-      tone: trendOf(t.unrealized),
-      title: `未實現 ${pct(t.unrealizedPct)} · 扣除賣出手續費與證交稅後 ${twdSigned(t.netUnrealized)}`,
-    },
-    {
-      key: 'totalPl',
-      label: '含息報酬',
-      value: twdSigned(t.totalPl),
-      tone: trendOf(t.totalPl),
-      title: `未實現 ${twdSigned(t.unrealized)} ＋ 已領股利 ${twdMoney(t.dividends)}（${pct(t.totalPlPct)}）`,
-    },
+    // 設定「持股只看 %」：損益兩列改顯示報酬率，滑過的說明也不帶金額
+    hideHoldingAmounts
+      ? {
+          key: 'unrealized',
+          label: '未實現損益',
+          value: pct(t.unrealizedPct),
+          tone: trendOf(t.unrealizedPct),
+          title: `扣除賣出手續費與證交稅後 ${pct(t.netUnrealizedPct)}`,
+        }
+      : {
+          key: 'unrealized',
+          label: '未實現損益',
+          value: twdSigned(t.unrealized),
+          tone: trendOf(t.unrealized),
+          title: `未實現 ${pct(t.unrealizedPct)} · 扣除賣出手續費與證交稅後 ${twdSigned(t.netUnrealized)}`,
+        },
+    hideHoldingAmounts
+      ? {
+          key: 'totalPl',
+          label: '含息報酬',
+          value: pct(t.totalPlPct),
+          tone: trendOf(t.totalPlPct),
+          title: '未實現損益 ＋ 已領股利',
+        }
+      : {
+          key: 'totalPl',
+          label: '含息報酬',
+          value: twdSigned(t.totalPl),
+          tone: trendOf(t.totalPl),
+          title: `未實現 ${twdSigned(t.unrealized)} ＋ 已領股利 ${twdMoney(t.dividends)}（${pct(t.totalPlPct)}）`,
+        },
     {
       key: 'cost',
       label: '投入成本',

@@ -12,6 +12,7 @@ import { holdingViews, sortHoldings } from '../../../selectors/holdings';
 import { rangeDef, trendSeries, type RangeId } from '../../../selectors/history';
 import type { History } from '../../../types';
 import type { Ledgers, ScreenProps } from '../../types';
+import { resetHoldingAmountsHiddenForTests, setHoldingAmountsHidden } from '../../../privacy';
 import { overviewActions } from '../actions';
 import OverviewScreen, { overviewMenu } from '../routes';
 import TrendChart from '../TrendChart';
@@ -700,6 +701,26 @@ describe('HoldingsTable variant', () => {
     // 手續費、證交稅是後端逐檔算好的加總
     const fee = one.stocks.reduce((a, r) => a + r.sellFee, 0);
     expect(sell).toHaveTextContent(`手續費 −NT$${Math.round(fee).toLocaleString('zh-TW')}`);
+  });
+
+  it('設定「持股只看 %」：市值與損益金額遮起來，損益格只剩 %；賣出試算也不露金額', () => {
+    setHoldingAmountsHidden(true);
+    try {
+      const row = { ...snap.stocks[0]!, marketValue: 18950, unrealized: -27, unrealizedPct: -0.14, hasLivePrice: true };
+      const fixture = { ...snap, stocks: [row] };
+      const { container } = render(
+        <HoldingsTable {...base} snap={fixture} views={holdingViews(fixture, [row])} showSell />,
+      );
+      expect(container.querySelector('.c-mv')).toHaveTextContent('••••••已隱藏');
+      expect(container.querySelector('.c-pl')).toHaveTextContent(/^−0\.14%$/);
+      expect(container.querySelector('.c-pl')).toHaveClass('down');
+      expect(container.querySelector('.t-mv')).toHaveTextContent('••••••已隱藏');
+      expect(container.querySelector('.t-pl')).not.toHaveTextContent('NT$');
+      expect(container.querySelector('.ht-sell')).toHaveTextContent('實收淨額 ••••••已隱藏');
+      expect(container.querySelector('.ht-sell')).not.toHaveTextContent(/實收損益 [+−]?NT\$/);
+    } finally {
+      resetHoldingAmountsHiddenForTests();
+    }
   });
 
   it('點持股列或按 Enter 交由彈窗開啟，不在表格內展開', () => {

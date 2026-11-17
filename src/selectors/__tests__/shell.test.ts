@@ -139,6 +139,10 @@ describe('groupShell', () => {
     const items = groupShell('invest', snap({ stocks: [crypto] }), NO_LEDGERS, NOW, info).asides[1]!.items;
     expect(items[0]!.name).toBe('幣安');
     expect(items[0]!.amount).toBe('NT$1,600');
+    // 設定「持股只看 %」：券商分佈的金額就是市值，改成只寫佔比
+    const pctOnly = groupShell('invest', snap({ stocks: [crypto] }), NO_LEDGERS, NOW, info, { hideHoldingAmounts: true })
+      .asides[1]!.items[0]!;
+    expect([pctOnly.amount, pctOnly.sub]).toEqual(['100.0%', '']);
   });
 
   it('投資：今日變動最大是空的時候說原因（沒有報價 ≠ 今天沒動）', () => {
@@ -350,6 +354,10 @@ describe('mobileHero', () => {
     // 有報價時照舊
     const quoted = snap({ stocks: [{ ...stock('a', '2330', 4000, 0.68), hasLivePrice: true, unrealized: 23_200, unrealizedPct: 1.69 }] });
     expect(mobileHero('invest', quoted, NOW).kpis[0]).toMatchObject({ value: '+NT$23,200', tone: 'up' });
+    // 設定「持股只看 %」：大字放報酬率，任何地方都不帶金額
+    const pctOnly = mobileHero('invest', quoted, NOW, { hideHoldingAmounts: true }).kpis[0]!;
+    expect(pctOnly).toMatchObject({ value: '+1.69%', caption: '未實現損益', tone: 'up' });
+    expect(JSON.stringify(pctOnly)).not.toContain('NT$');
   });
 
   it('收支：主數字是本月淨流入，KPI 收入／支出', () => {

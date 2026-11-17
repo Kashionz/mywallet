@@ -14,6 +14,7 @@ import {
 } from '../../selectors/allocation';
 import { toneClass, trendOf } from '../../selectors/holdings';
 import type { Snapshot } from '../../types';
+import { useHoldingAmountsHidden } from '../../privacy';
 
 interface Props {
   snap: Snapshot;
@@ -158,6 +159,7 @@ function ShareBar({ share, color }: { share: number; color: string }) {
 
 function HoldingItem({ item, color }: { item: AllocHoldingItem; color: string }) {
   const tone = item.hasLivePrice ? toneClass(trendOf(item.unrealized)) : '';
+  const hideAmounts = useHoldingAmountsHidden();
   return (
     <li className="alloc-item">
       <div className="alloc-i-top">
@@ -178,10 +180,14 @@ function HoldingItem({ item, color }: { item: AllocHoldingItem; color: string })
           <dt>未實現損益</dt>
           <dd className={`num${tone}`}>
             {item.hasLivePrice ? (
-              <>
-                {twdSigned(item.unrealized)}
-                <span className="pct-in"> ({pct(item.unrealizedPct)})</span>
-              </>
+              hideAmounts ? (
+                pct(item.unrealizedPct)
+              ) : (
+                <>
+                  {twdSigned(item.unrealized)}
+                  <span className="pct-in"> ({pct(item.unrealizedPct)})</span>
+                </>
+              )
             ) : (
               '—'
             )}

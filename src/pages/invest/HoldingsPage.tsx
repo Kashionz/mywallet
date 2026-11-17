@@ -7,7 +7,8 @@ import { holdingCostTotals, holdingViews, sortHoldings, trendOf, type HoldSort, 
 import { holdingsMenu, syncState } from '../pageActions';
 import type { PageProps } from '../types';
 import AnimatedNumber from '../../components/AnimatedNumber';
-import { Masked } from '../../components/TotalsPrivacy';
+import { HoldingMasked, Masked } from '../../components/TotalsPrivacy';
+import { useHoldingAmountsHidden } from '../../privacy';
 import { PlusGlyph } from '../../navIcons';
 
 interface Props extends PageProps {
@@ -55,6 +56,7 @@ export default function HoldingsPage({
   onSort,
 }: Props) {
   const [showSell, setShowSell] = useState(false);
+  const hideAmounts = useHoldingAmountsHidden();
   if (!snap) return null;
 
   const t = snap.totals;
@@ -80,20 +82,25 @@ export default function HoldingsPage({
         maskValue
         eyebrow="投資 › 持股 · 市值"
         value={
-          <Masked>
-            <AnimatedNumber value={t.stockMarketValue} />
-          </Masked>
+          <HoldingMasked>
+            <Masked>
+              <AnimatedNumber value={t.stockMarketValue} />
+            </Masked>
+          </HoldingMasked>
         }
         kpis={[
           {
             key: 'pl',
-            value: twdSigned(pl.amount),
-            caption: (
+            // 設定「持股只看 %」：大字改放報酬率，說明不再重複一次 %
+            value: hideAmounts ? pct(pl.pct) : twdSigned(pl.amount),
+            caption: hideAmounts ? (
+              '未實現損益'
+            ) : (
               <>
                 未實現損益 <span className="num">{pct(pl.pct)}</span>
               </>
             ),
-            tone: trendOf(pl.amount),
+            tone: trendOf(hideAmounts ? pl.pct : pl.amount),
           },
         ]}
         actions={

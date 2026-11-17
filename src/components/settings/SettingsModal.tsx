@@ -22,6 +22,7 @@ import {
   type TrendPalette,
 } from '../../theme';
 import { DENSITIES, applyDensity, loadDensity, saveDensity, type Density } from '../../density';
+import { setHoldingAmountsHidden, useHoldingAmountsHidden } from '../../privacy';
 import { getAutostart, setAutostart } from '../../tauri';
 import { useIsMobile } from '../../hooks/useMediaQuery';
 import Modal from '../Modal';
@@ -192,6 +193,7 @@ export default function SettingsModal({
   const [theme, setTheme] = useState(loadTheme);
   const [appearance, setAppearance] = useState<Appearance>(loadAppearance);
   const [trend, setTrend] = useState<TrendPalette>(loadTrendPalette);
+  const holdingAmountsHidden = useHoldingAmountsHidden();
   const [density, setDensity] = useState<Density>(loadDensity);
   const [interval, setIntervalSeconds] = useState<number | null>(null);
   // 行情來源按下去就換，不等 status 重讀回來（送出中不停用那排鈕，見 useLatest）
@@ -537,6 +539,22 @@ export default function SettingsModal({
             options={TREND_PALETTES.map((p) => ({ value: p.id, label: p.label, sub: p.hint }))}
             value={trend}
             onChange={pickTrend}
+            className="st-seg"
+          />
+        )}
+      </Section>
+
+      {/* 持股的市值與未實現損益金額遮起來，損益只留 %（只是畫面遮罩，跟「隱藏總資產」的眼睛各自獨立） */}
+      <Section label="持股金額">
+        {(id) => (
+          <FormSegmented<'show' | 'pct'>
+            aria-labelledby={id}
+            options={[
+              { value: 'show', label: '顯示金額', sub: '市值與損益照常顯示' },
+              { value: 'pct', label: '只看 %', sub: '遮住市值與損益金額' },
+            ]}
+            value={holdingAmountsHidden ? 'pct' : 'show'}
+            onChange={(v) => setHoldingAmountsHidden(v === 'pct')}
             className="st-seg"
           />
         )}

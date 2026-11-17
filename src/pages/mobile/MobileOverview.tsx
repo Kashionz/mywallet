@@ -15,6 +15,8 @@ import StructureBar from '../overview/parts/StructureBar';
 import TrendChart from '../overview/TrendChart';
 import { useTrend } from '../overview/useTrend';
 import type { ScreenProps } from '../types';
+import { HoldingMasked } from '../../components/TotalsPrivacy';
+import { useHoldingAmountsHidden } from '../../privacy';
 
 const AiInsightsPanel = lazy(() => import('../../components/AiInsightsPanel'));
 
@@ -46,6 +48,7 @@ const TOP = 4;
 
 function Today(props: ScreenProps) {
   const { snap, ledgers, flow, canEdit, open, goto, holdSort } = props;
+  const hideAmounts = useHoldingAmountsHidden();
   if (!snap) return null;
   const now = new Date();
   const month = flow ? monthFlow(flow, isoMonth(now)) : null;
@@ -114,7 +117,11 @@ function Today(props: ScreenProps) {
               type="button"
               className="ov-mh-row"
               onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
-              aria-label={`${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現 ${holdingTwdSigned(r.unrealized)}`}
+              aria-label={
+                hideAmounts
+                  ? `${r.symbol} ${r.name} 明細：未實現 ${r.hasLivePrice ? pct(r.unrealizedPct) : '—'}`
+                  : `${r.symbol} ${r.name} 明細：市值 ${holdingTwdMoney(r.marketValue)}，未實現 ${holdingTwdSigned(r.unrealized)}`
+              }
             >
               <span className="who">
                 <span className="t">
@@ -127,8 +134,10 @@ function Today(props: ScreenProps) {
               </span>
               <DayCandle row={r} />
               <span className="amt num">
-                <span className="mv">{twdMoney(r.marketValue)}</span>
-                <span className={`pl ${trendOf(r.unrealized)}`}>{twdSigned(r.unrealized)}</span>
+                <span className="mv"><HoldingMasked>{twdMoney(r.marketValue)}</HoldingMasked></span>
+                <span className={`pl ${trendOf(r.unrealized)}`}>
+                  {hideAmounts ? (r.hasLivePrice ? pct(r.unrealizedPct) : '—') : twdSigned(r.unrealized)}
+                </span>
               </span>
             </button>
           );
@@ -160,7 +169,9 @@ function Structure({ snap, goto, onCashId, ledgers }: ScreenProps) {
             <div key={s.key} className="lr">
               <i className={`sw ${s.key}`} style={{ background: TARGET_COLORS[s.key] }} aria-hidden="true" />
               <span className="k">{s.label}</span>
-              <span className="v num">{twdMoney(s.value)}</span>
+              <span className="v num">
+                {s.key === 'cash' ? twdMoney(s.value) : <HoldingMasked>{twdMoney(s.value)}</HoldingMasked>}
+              </span>
             </div>
           ))}
           <div className="sep" />

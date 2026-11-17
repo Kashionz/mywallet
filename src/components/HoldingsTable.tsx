@@ -1,7 +1,9 @@
 import { type KeyboardEvent, type ReactNode } from 'react';
 import type { Snapshot } from '../types';
-import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, twdMoney, pctParen, ratioPct, twdSigned } from '../format';
+import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, twdMoney, pct, pctParen, ratioPct, twdSigned } from '../format';
+import { useHoldingAmountsHidden } from '../privacy';
 import { holdingCostPl, holdingCostTotals, sellTotals, trendOf, type HoldSort, type HoldSortKey, type HoldingView } from '../selectors/holdings';
+import { HoldingMasked } from './TotalsPrivacy';
 import DayCandle from './wb/DayCandle';
 import { EmptyRow } from './wb/Table';
 
@@ -69,6 +71,21 @@ interface Props {
   onOpenRow: (id: string) => void;
 }
 
+/**
+ * 未實現損益格：金額 ＋（%）。設定「持股只看 %」時金額拿掉，% 放進金額的位置
+ * （字級與對齊跟金額一樣，不會變成一格空白加一個小括號）。
+ */
+function PlCell({ amount, pct: p }: { amount: number | null; pct: number | null }) {
+  const hidden = useHoldingAmountsHidden();
+  if (hidden) return <span className="value">{pct(p)}</span>;
+  return (
+    <>
+      <span className="value">{holdingTwdSigned(amount)}</span>
+      <span className="pp">{pctParen(p)}</span>
+    </>
+  );
+}
+
 export default function HoldingsTable({
   snap,
   views,
@@ -88,6 +105,7 @@ export default function HoldingsTable({
   const t = snap.totals;
   const estimated = views.filter((v) => !v.row.hasLivePrice).map((v) => v.row.symbol);
   const sell = sellTotals(snap);
+  const hideAmounts = useHoldingAmountsHidden();
   const totalPl = holdingCostTotals(snap);
   // 全部持股合計佔總資產（剩下的是現金）
   const totalShare = t.total > 0 ? ratioPct(t.stockMarketValue / t.total) : '—';
@@ -175,11 +193,10 @@ export default function HoldingsTable({
                 {holdingCurrencyPrice(r.price, r)}
               </span>
               <span role="cell" className="c-candle"><DayCandle row={r} /></span>
-              <span role="cell" className="c-mv">{holdingTwdMoney(r.marketValue)}</span>
+              <span role="cell" className="c-mv"><HoldingMasked>{holdingTwdMoney(r.marketValue)}</HoldingMasked></span>
               <span role="cell" className="c-share">{ratioPct(v.weight)}</span>
               <span role="cell" className={`c-pl ${trendOf(pl.amount)}`}>
-                <span className="value">{holdingTwdSigned(pl.amount)}</span>
-                <span className="pp">{pctParen(pl.pct)}</span>
+                <PlCell amount={pl.amount} pct={pl.pct} />
               </span>
               {has('div') && <span role="cell" className="c-div">{r.dividends ? twdMoney(r.dividends) : '—'}</span>}
             </div>
@@ -213,11 +230,10 @@ export default function HoldingsTable({
           <span role="cell" className="t-label">合計 {snap.stocks.length} 檔</span>
           <span role="cell" />
           <span role="cell" aria-colspan={3} className="t-cost">投入成本 {holdingTwdMoney(t.stockCostValue)}</span>
-          <span role="cell" className="t-mv">{holdingTwdMoney(t.stockMarketValue)}</span>
+          <span role="cell" className="t-mv"><HoldingMasked>{holdingTwdMoney(t.stockMarketValue)}</HoldingMasked></span>
           <span role="cell" className="t-share">{totalShare}</span>
           <span role="cell" className={`t-pl ${trendOf(totalPl.amount)}`}>
-            <span className="value">{holdingTwdSigned(totalPl.amount)}</span>
-            <span className="pp">{pctParen(totalPl.pct)}</span>
+            <PlCell amount={totalPl.amount} pct={totalPl.pct} />
           </span>
           <span role="cell" className="t-div">{twdMoney(t.dividends)}</span>
         </div>
@@ -229,11 +245,10 @@ export default function HoldingsTable({
           <span role="cell" className="t-label">合計</span>
           <span role="cell" />
           <span role="cell" aria-colspan={3} className="t-cost">成本 {holdingTwdMoney(t.stockCostValue)}</span>
-          <span role="cell" className="t-mv">{holdingTwdMoney(t.stockMarketValue)}</span>
+          <span role="cell" className="t-mv"><HoldingMasked>{holdingTwdMoney(t.stockMarketValue)}</HoldingMasked></span>
           <span role="cell" className="t-share">{totalShare}</span>
           <span role="cell" className={`t-pl ${trendOf(totalPl.amount)}`}>
-            <span className="value">{holdingTwdSigned(totalPl.amount)}</span>
-            <span className="pp">{pctParen(totalPl.pct)}</span>
+            <PlCell amount={totalPl.amount} pct={totalPl.pct} />
           </span>
         </div>
       )}
@@ -251,12 +266,12 @@ export default function HoldingsTable({
               證交稅 <b>−{twdMoney(sell.tax)}</b>
             </span>
             <span>
-              實收淨額 <b>{twdMoney(sell.netProceeds)}</b>
+              實收淨額 <b><HoldingMasked>{twdMoney(sell.netProceeds)}</HoldingMasked></b>
             </span>
             <span>
               實收損益{' '}
               <b className={trendOf(sell.netUnrealized)}>
-                {twdSigned(sell.netUnrealized)} {pctParen(sell.netUnrealizedPct)}
+                {hideAmounts ? pct(sell.netUnrealizedPct) : `${twdSigned(sell.netUnrealized)} ${pctParen(sell.netUnrealizedPct)}`}
               </b>
             </span>
           </span>
