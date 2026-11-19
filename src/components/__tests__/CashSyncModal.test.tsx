@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CashSyncModal from '../CashSyncModal';
 import { api } from '../../api';
 import * as remoteSync from '../../remoteSync';
-import type { CashSyncPlan, Snapshot } from '../../types';
+import type { CashSyncPlan, Snapshot, TdccStatus } from '../../types';
 
 const plan: CashSyncPlan = {
   ok: true,
@@ -138,6 +138,28 @@ describe('CashSyncModal', () => {
     render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
     await user.click(await screen.findByRole('radio', { name: '富邦證券交割戶' }));
     await waitFor(() => expect(planFor).toHaveBeenCalledWith('fubon'));
+  });
+
+  it('集保登入失效：就地輸入密碼重新登入，登入後直接重查', async () => {
+    const user = userEvent.setup();
+    const needLogin: CashSyncPlan = { ...plan, source: 'tdcc', ok: false, error: '集保的登入已失效：請輸入集保密碼重新登入', errorCode: 'TDCC_NEEDS_VERIFICATION', items: [], candidates: {} };
+    const planFor = vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'tdcc' && planFor.mock.calls.filter(([s]) => s === 'tdcc').length === 1 ? needLogin : plan));
+    const status: TdccStatus = {
+      status: 'needs_action', configured: true, hasSession: false, secretStoreAvailable: true, cryptoAvailable: true,
+      awaitingOtp: false, otpChannel: null, otpExpiresAt: null, otpResendAvailableAt: null,
+      lastSyncAt: null, lastErrorCode: null, lastError: null, lastErrorAt: null,
+    };
+    vi.spyOn(api, 'tdccStatus').mockResolvedValue(status);
+    const connect = vi.spyOn(api, 'tdccConnect').mockResolvedValue({ ...status, status: 'healthy', hasSession: true });
+    render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
+    await user.click(await screen.findByRole('radio', { name: '集保 e 存摺' }));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('登入已失效'));
+    await user.type(await screen.findByLabelText(/集保 e 存摺密碼/), 'secret');
+    await user.click(screen.getByRole('button', { name: '登入集保' }));
+    await waitFor(() => expect(connect).toHaveBeenCalledWith('', 'secret'));
+    await waitFor(() => expect(planFor.mock.calls.filter(([s]) => s === 'tdcc')).toHaveLength(2));
+    expect(screen.queryByLabelText(/集保 e 存摺密碼/)).toBeNull();
   });
 
   it('shows the source error instead of a plan when the query fails', async () => {
@@ -330,14 +352,28 @@ describe('CashSyncModal · 國泰（驗證碼）', () => {
     candidates: {},
   };
 
+  it('國泰畫面讀不到前四碼：只要輸入 6 位數字，不出現英文欄位', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'cathay' ? step('CATHAY_OTP_REQUIRED', '國泰Email驗證碼已寄出，請輸入驗證碼的 6 位數字', { otpChannel: 'email', otpPrefix: null }) : plan));
+    const query = vi.spyOn(api, 'cashSyncQuery').mockResolvedValue(done);
+    render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
+    await user.click(await screen.findByRole('radio', { name: '國泰世華' }));
+    const digits = await screen.findByRole('textbox', { name: '驗證碼後六碼數字' });
+    expect(screen.queryByRole('textbox', { name: '國泰畫面上的前四碼' })).toBeNull();
+    expect(screen.getByText(/前面的英文不用輸入/)).toBeInTheDocument();
+    await user.type(digits, '123456');
+    await user.click(screen.getByRole('button', { name: '送出驗證碼' }));
+    expect(query.mock.calls[0][1]).toEqual({ otp: '123456', trustDevice: false });
+  });
+
   it('password → pick SMS → wrong code → right code with trust; no password resent', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'cathay' ? needIdentity : plan));
     const query = vi
       .spyOn(api, 'cashSyncQuery')
       .mockResolvedValueOnce(step('CATHAY_OTP_CHANNEL', '國泰要求驗證這台電腦：選擇要把驗證碼寄到 Email 還是手機簡訊'))
-      .mockResolvedValueOnce(step('CATHAY_OTP_REQUIRED', '國泰簡訊驗證碼已寄出，請輸入驗證碼', { otpChannel: 'sms' }))
-      .mockResolvedValueOnce(step('CATHAY_OTP_INVALID', '驗證碼錯誤；可以再輸入一次', { otpChannel: 'sms' }))
+      .mockResolvedValueOnce(step('CATHAY_OTP_REQUIRED', '國泰簡訊驗證碼已寄出：核對開頭是 ABCD，輸入後面 6 位數字', { otpChannel: 'sms', otpPrefix: 'ABCD' }))
+      .mockResolvedValueOnce(step('CATHAY_OTP_INVALID', '驗證碼錯誤；可以再輸入一次', { otpChannel: 'sms', otpPrefix: 'ABCD' }))
       .mockResolvedValueOnce(done);
     render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
 
@@ -359,7 +395,10 @@ describe('CashSyncModal · 國泰（驗證碼）', () => {
     // 輸入驗證碼：信任裝置預設不勾
     const trust = await screen.findByRole('checkbox', { name: /加入國泰的信任裝置/ });
     expect(trust).not.toBeChecked();
-    expect(screen.getByRole('textbox', { name: '驗證碼前四碼英文' })).toHaveAttribute('placeholder', 'ABCD');
+    // 前四碼是國泰畫面上讀出來的，唯讀，只給你核對
+    const shown = screen.getByRole('textbox', { name: '國泰畫面上的前四碼' });
+    expect(shown).toHaveValue('ABCD');
+    expect(shown).toHaveAttribute('readonly');
     expect(screen.getAllByTestId('cathay-otp-digit')).toHaveLength(6);
     await user.type(screen.getByRole('textbox', { name: '驗證碼後六碼數字' }), '111111');
     await user.click(screen.getByRole('button', { name: '送出驗證碼' }));
@@ -370,11 +409,16 @@ describe('CashSyncModal · 國泰（驗證碼）', () => {
     const digits = screen.getByRole('textbox', { name: '驗證碼後六碼數字' });
     await user.clear(digits);
     await user.click(digits);
+    // 貼上舊的那封（前四碼不同）：擋下來並說明
+    await user.paste('ZZZZ-999999');
+    expect(screen.getByText(/可能是之前寄的舊驗證碼/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '送出驗證碼' })).toBeDisabled();
+    await user.clear(digits);
     await user.paste('ABCD-222222');
-    expect(screen.getByRole('textbox', { name: '驗證碼前四碼英文' })).toHaveValue('ABCD');
+    expect(digits).toHaveValue('222222');
     await user.click(screen.getByRole('checkbox', { name: /加入國泰的信任裝置/ }));
     await user.click(screen.getByRole('button', { name: '送出驗證碼' }));
-    expect(query.mock.calls[3][1]).toEqual({ otp: 'ABCD-222222', trustDevice: true });
+    expect(query.mock.calls[3][1]).toEqual({ otp: '222222', trustDevice: true });
     expect((await screen.findAllByText(/國泰世華 活期儲蓄存款/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole('textbox', { name: '驗證碼後六碼數字' })).toBeNull();
     expect(screen.getByRole('button', { name: /套用 \d+ 個項目/ })).toBeInTheDocument();

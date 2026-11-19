@@ -33,7 +33,10 @@ import bank_browser
 from bank_browser import PlaywrightError, PlaywrightTimeout, available, edge_path, mask, sync_playwright
 
 # 協定版本：改版（網址、欄位、選擇器變了）就 +1，狀態檔的 broken 會因此解除
-PROTOCOL_REV = 1
+# 2：登入頁載入逾時／維護中不再算「改版」，舊版誤判留下的暫停一併解除
+# 3：寄驗證碼後改成「任一個輸入欄可見」就算數（Playwright 預設只看第一個符合的元素，
+#    國泰的簡訊／Email 兩組輸入欄同在頁面上，排前面的那組是隱藏的 → 一定逾時）
+PROTOCOL_REV = 3
 
 ORIGIN = "https://www.cathaybk.com.tw"
 LOGIN_URL = ORIGIN + "/MyBank/"
@@ -57,18 +60,28 @@ DEVICE_COOKIE = "CUB.eBank.DeviceId"
 TRUSTED_DEVICE_NAME = "mywallet 資產配置"
 
 NAV_TIMEOUT = 45_000
+# 網銀首頁掛著分析／客服的長連線，networkidle 常常等不到；只當作「多等一下」，等不到不算錯
+SETTLE_TIMEOUT = 10_000
+STEP_LOGIN_PAGE = "開啟登入頁"
 LOGIN_TIMEOUT = 45_000
 OTP_TIMEOUT = 45_000
 
 
 class PortalError(Exception):
-    """`code`：SITE_CHANGED／TIMEOUT／BROWSER／NO_DEPOSITS／DIRTY_SESSION…"""
+    diag: dict[str, Any] | None = None
 
-    def __init__(self, code: str, detail: str = "", step: str = "") -> None:
+    """`code`：SITE_CHANGED／TIMEOUT／MAINTENANCE／BROWSER／NO_DEPOSITS／DIRTY_SESSION…
+
+    只有「頁面確實載入了、但長得跟預期不同」才是 SITE_CHANGED；載入逾時、維護公告
+    是暫時的，不能讓 connector 因此暫停。"""
+
+    def __init__(self, code: str, detail: str = "", step: str = "", diag: dict[str, Any] | None = None) -> None:
         super().__init__(f"[{code}] {mask(detail)}" if detail else code)
         self.code = code
         self.detail = mask(detail)
         self.step = step
+        # 除錯用的頁面形狀（只有標籤、id、class、可見與否、遮過的短字），不含任何輸入值
+        self.diag = diag
 
 
 class LoginRejected(PortalError):
@@ -164,6 +177,13 @@ _SUBMIT_LOGIN = """() => {
   return '';
 }"""
 
+# 登入頁等不到欄位時，判斷是不是維護／忙碌公告（暫時的），而不是改版
+_PAGE_NOTICE = """() => {
+  const text = (document.body ? document.body.innerText : '').replace(/\\s+/g, '');
+  if (/系統維護|維護時間|暫停服務|暫停使用網路銀行|系統忙碌|請稍後再試|服務暫停/.test(text)) return 'maintenance';
+  return text.length < 40 ? 'blank' : '';
+}"""
+
 _DISMISS_DIRTY = """() => {
   const b = [...document.querySelectorAll('a, button')].find(e => (e.textContent || '').includes('回登入頁'));
   if (b) b.click();
@@ -181,6 +201,52 @@ _OTP_OPEN_CHANNEL = """(channel) => {
   return !!t;
 }"""
 
+# 寄驗證碼後：符合的元素裡**任一個**可見就算數（`wait_for_selector` 只看第一個）
+_ANY_VISIBLE = """(sel) => [...document.querySelectorAll(sel)].some(e => {
+  const r = e.getBoundingClientRect(); const st = getComputedStyle(e);
+  return !e.hidden && r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && !e.disabled && !e.readOnly;
+})"""
+
+# 驗證碼頁的形狀（壞掉時記下來好修）：沒有任何輸入值；字裡的數字與 Email 都遮掉
+_OTP_DIAG = """() => {
+  const hide = t => (t || '').replace(/[\\w.+-]+@[\\w.-]+/g, 'x@x').replace(/\\d/g, '9').replace(/\\s+/g, ' ').trim().slice(0, 40);
+  const vis = e => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e); return !e.hidden && r.width > 0 && r.height > 0 && st.visibility !== 'hidden'; };
+  const brief = e => ({tag: e.tagName.toLowerCase(), id: e.id || undefined, cls: (e.className && e.className.baseVal === undefined ? String(e.className) : '').slice(0, 60) || undefined,
+    type: e.getAttribute('type') || undefined, name: e.getAttribute('name') || undefined, inputmode: e.getAttribute('inputmode') || undefined,
+    maxlength: e.getAttribute('maxlength') || undefined, placeholder: hide(e.getAttribute('placeholder')) || undefined, vis: vis(e),
+    readonly: e.readOnly || undefined, disabled: e.disabled || undefined,
+    text: e.tagName === 'INPUT' ? undefined : hide(e.innerText || e.getAttribute('value'))});
+  const otp = [...document.querySelectorAll('[id*="otp" i], [class*="otp" i]')].slice(0, 25).map(brief);
+  const inputs = [...document.querySelectorAll('input:not([type="hidden"])')].slice(0, 20).map(brief);
+  const buttons = [...document.querySelectorAll('button, a.btn, input[type="button"], input[type="submit"], [role="button"]')].filter(vis).slice(0, 20).map(brief);
+  return {path: location.pathname, otp, inputs, buttons};
+}"""
+
+# 驗證碼的「前四碼英文」：國泰只顯示在網銀畫面上（給你核對信裡那組是不是同一封），
+# 背景瀏覽器的畫面使用者看不到，所以讀出來交給 UI 顯示。依序找：「前置碼／前四碼：ABCD」
+# 這種標籤、輸入欄旁邊只有 4 個大寫英文的元素、輸入欄附近的「ABCD -」。找不到回 null。
+_OTP_PREFIX = """({inputSel, channel}) => {
+  const vis = e => { if (!e || e.hidden) return false; const r = e.getBoundingClientRect(); const st = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none'; };
+  const skip = /^(CUBE|OTP|SMS|EMAIL|VISA|JCB|ATM|APP)$/;
+  const ok = t => t && !skip.test(t) ? t : null;
+  const body = (document.body ? document.body.innerText : '');
+  const labelled = /前[置四]碼\\s*[:：]?\\s*([A-Z]{4})(?![A-Z])/.exec(body);
+  if (labelled && ok(labelled[1])) return labelled[1];
+  const send = document.querySelector(channel === 'sms' ? '#js-otp-send' : '#js-otp-email-send');
+  const inputs = [...document.querySelectorAll(inputSel)].filter(i => vis(i) && !i.readOnly && !i.disabled);
+  let input = null;
+  for (let el = send && send.parentElement, n = 0; el && !input && n < 8; el = el.parentElement, n++) input = inputs.find(x => el.contains(x)) || null;
+  input = input || inputs[0] || null;
+  for (let el = input && input.parentElement, n = 0; el && n < 4; el = el.parentElement, n++) {
+    const exact = [...el.querySelectorAll('*')].find(e => vis(e) && e.children.length === 0 && /^[A-Z]{4}$/.test((e.innerText || '').trim()) && ok((e.innerText || '').trim()));
+    if (exact) return exact.innerText.trim();
+    const dash = /(?:^|[^A-Z])([A-Z]{4})\\s*[-–－]/.exec(el.innerText || '');
+    if (dash && ok(dash[1])) return dash[1];
+  }
+  return null;
+}"""
+
 _OTP_INPUT_SEL = (
     '.js-otp-view input:not([type="hidden"]), .login-otp input:not([type="hidden"]), '
     'input[autocomplete="one-time-code"], input[inputmode="numeric"], input[name*="otp" i], '
@@ -188,16 +254,37 @@ _OTP_INPUT_SEL = (
 )
 
 # 標出 OTP 輸入欄、送出鈕；照使用者的選擇設定「加入信任裝置」勾選框（有的話）
-_OTP_MARK = """({trust, inputSel}) => {
-  const vis = e => { const r = e.getBoundingClientRect(); return !e.hidden && r.width > 0 && r.height > 0; };
-  const inputs = [...document.querySelectorAll(inputSel)];
-  const input = inputs.find(i => vis(i) && /後\\s*6\\s*位數字/.test(i.placeholder))
-    || inputs.find(i => vis(i) && i.maxLength >= 4 && i.maxLength <= 8)
-    || inputs.find(vis);
+# 標出 OTP 輸入欄、送出鈕；照使用者的選擇設定「加入信任裝置」勾選框（有的話）。
+# 簡訊與 Email 兩組欄位同在頁面上：只挑「真的看得到、可以輸入」的（另一組常是
+# visibility:hidden 或唯讀，Playwright 填不進去會等到逾時），先在剛按下的寄送鈕附近找。
+# 送出鈕從輸入欄往外找，排除「寄送／重新寄送」那顆（它的字也有「驗證碼」）。
+_OTP_MARK = """({trust, inputSel, channel}) => {
+  const vis = e => {
+    if (!e || e.hidden) return false;
+    const r = e.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return false;
+    if (typeof e.checkVisibility === 'function' && !e.checkVisibility({visibilityProperty: true, opacityProperty: true})) return false;
+    const st = getComputedStyle(e);
+    return st.visibility !== 'hidden' && st.display !== 'none';
+  };
+  const editable = i => !i.disabled && !i.readOnly && i.getAttribute('aria-disabled') !== 'true';
+  const usable = i => vis(i) && editable(i);
+  const score = i => (/後\\s*6\\s*位數字/.test(i.placeholder || '') ? 2 : 0) + (i.maxLength >= 4 && i.maxLength <= 8 ? 1 : 0);
+  const best = list => list.filter(usable).sort((a, b) => score(b) - score(a))[0] || null;
+  const all = [...document.querySelectorAll(inputSel)];
+  document.querySelectorAll('[data-mw-otp], [data-mw-otp-submit]').forEach(e => { delete e.dataset.mwOtp; delete e.dataset.mwOtpSubmit; });
+  const send = document.querySelector(channel === 'sms' ? '#js-otp-send' : '#js-otp-email-send');
+  let input = null;
+  for (let el = send && send.parentElement, n = 0; el && !input && n < 8; el = el.parentElement, n++) input = best(all.filter(x => el.contains(x)));
+  input = input || best(all);
   if (input) input.dataset.mwOtp = '1';
-  const root = (input && input.closest('form, [role="dialog"], main, section')) || document;
-  const submit = [...root.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]')]
-    .find(c => vis(c) && /驗證|確認|確定|送出|登入/.test((c.textContent || '') + ' ' + (c.getAttribute('value') || '')));
+  const label = c => ((c.textContent || '') + ' ' + (c.getAttribute('value') || '')).replace(/\\s+/g, '');
+  const isSubmit = c => vis(c) && !c.disabled && !/^js-otp(-email)?-send$/.test(c.id || '')
+    && !/寄送|發送|重新|重寄|取得|再次|秒/.test(label(c)) && /驗證|確認|確定|送出|登入|下一步/.test(label(c));
+  const controls = root => [...root.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"], a.btn')];
+  let submit = null;
+  for (let el = input && input.parentElement, n = 0; el && !submit && n < 10; el = el.parentElement, n++) submit = controls(el).find(isSubmit) || null;
+  submit = submit || controls(document).find(isSubmit) || null;
   if (submit) submit.dataset.mwOtpSubmit = '1';
   const box = [...document.querySelectorAll('input[type="checkbox"]')].find(c => {
     const lab = c.id ? (document.querySelector('label[for="' + CSS.escape(c.id) + '"]') || {}).innerText : '';
@@ -205,7 +292,7 @@ _OTP_MARK = """({trust, inputSel}) => {
     return /加入.*信任|信任.*裝置|常用.*裝置|記住.*裝置/.test(ctx) && !/不要|取消|移除/.test(ctx);
   });
   if (box && box.checked !== trust) box.click();
-  return {input: !!input, submit: !!submit, trustBox: !!box};
+  return {input: !!input, submit: !!submit, trustBox: !!box, candidates: all.length, usable: all.filter(usable).length};
 }"""
 
 _OTP_RESULT = """() => {
@@ -298,6 +385,10 @@ class PortalSession:
         self._context: Any = None
         self.page: Any = None
         self.logged_in = False
+        # 上一次按的是哪個寄送鈕：送出驗證碼時在它附近找輸入欄
+        self.otp_channel: str | None = None
+        # 國泰畫面上這組驗證碼的前四碼英文（讀不到是 None）
+        self.otp_prefix: str | None = None
 
     # ---- 生命週期 ----
 
@@ -329,21 +420,43 @@ class PortalSession:
                     cookie["expires"] = float(device_cookie["expires"])
                 self._context.add_cookies([cookie])
             self.page = self._context.new_page()
-            self.page.goto(LOGIN_URL, wait_until="networkidle", timeout=NAV_TIMEOUT)
+            self.page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=NAV_TIMEOUT)
+        except PlaywrightTimeout as exc:
+            self.close()
+            raise PortalError("TIMEOUT", "國泰網銀登入頁載入逾時，請稍後再試", STEP_LOGIN_PAGE) from exc
+        except PlaywrightError as exc:
+            self.close()
+            raise PortalError("BROWSER", f"無法開啟 Edge：{str(exc)[:120]}", STEP_LOGIN_PAGE) from exc
+        try:
+            try:
+                self.page.wait_for_load_state("networkidle", timeout=SETTLE_TIMEOUT)
+            except PlaywrightTimeout:
+                pass
             self._dismiss_notices()
             self.page.wait_for_selector(SEL_ID, timeout=NAV_TIMEOUT)
         except PlaywrightTimeout as exc:
+            notice = self._page_notice()
             self.close()
-            raise PortalError("SITE_CHANGED", "國泰網銀登入頁沒有出現預期的欄位", "開啟登入頁") from exc
+            if notice == "maintenance":
+                raise PortalError("MAINTENANCE", "國泰網銀目前在維護或忙碌中，請稍後再試", STEP_LOGIN_PAGE) from exc
+            if notice == "blank":
+                raise PortalError("TIMEOUT", "國泰網銀登入頁沒有載入完成，請稍後再試", STEP_LOGIN_PAGE) from exc
+            raise PortalError("SITE_CHANGED", "國泰網銀登入頁沒有出現預期的欄位", STEP_LOGIN_PAGE) from exc
         except PlaywrightError as exc:
             self.close()
-            raise PortalError("BROWSER", f"無法開啟 Edge：{str(exc)[:120]}", "開啟登入頁") from exc
+            raise PortalError("BROWSER", f"Edge 在國泰登入頁出錯：{str(exc)[:120]}", STEP_LOGIN_PAGE) from exc
         missing = [s for s in (SEL_ID, SEL_USER, SEL_PASSWORD) if self.page.locator(s).count() == 0]
         handler = self.page.evaluate("typeof window.NormalDataCheck === 'function' || !!document.querySelector('.js-login')")
         if missing or not handler:
             self.close()
-            raise PortalError("SITE_CHANGED", f"國泰網銀登入頁跟預期不同（缺 {', '.join(missing) or '登入鈕'}）", "開啟登入頁")
+            raise PortalError("SITE_CHANGED", f"國泰網銀登入頁跟預期不同（缺 {', '.join(missing) or '登入鈕'}）", STEP_LOGIN_PAGE)
         return {"finalUrl": self.page.url, "missing": missing}
+
+    def _page_notice(self) -> str:
+        try:
+            return str(self.page.evaluate(_PAGE_NOTICE) or "")
+        except Exception:  # noqa: BLE001
+            return ""
 
     def _dismiss_notices(self) -> None:
         """登入前的公告視窗、上一次沒登出的提示。這時還沒輸入任何東西，按掉無妨。"""
@@ -451,18 +564,47 @@ class PortalSession:
 
     # ---- OTP ----
 
-    def send_otp(self, channel: str) -> None:
+    def otp_diag(self) -> dict[str, Any] | None:
+        try:
+            return dict(self.page.evaluate(_OTP_DIAG) or {})
+        except Exception:  # noqa: BLE001
+            return None
+
+    def send_otp(self, channel: str) -> dict[str, Any]:
+        """按「寄到 Email／簡訊」。回 `{inputSeen}`：寄出後有沒有看到輸入欄。
+
+        按下去之後就不再報錯：驗證碼多半已經寄出，關掉瀏覽器只會讓那封信作廢。
+        沒看到輸入欄時照樣等使用者輸入，送出時再找一次（`submit_otp`）。
+        """
         if channel not in ("email", "sms"):
             raise PortalError("BAD_CHANNEL", "驗證碼只能寄 Email 或簡訊")
         page = self.page
         sel = "#js-otp-email-send" if channel == "email" else "#js-otp-send"
+        label = "Email" if channel == "email" else "手機簡訊"
+        self.otp_channel = channel
         try:
             page.evaluate(_OTP_OPEN_CHANNEL, channel)
             page.wait_for_selector(sel, state="visible", timeout=15_000)
-            page.click(sel)
-            page.wait_for_selector(_OTP_INPUT_SEL, timeout=15_000)
         except PlaywrightTimeout as exc:
-            raise PortalError("SITE_CHANGED", "國泰的驗證碼頁面跟預期不同（找不到寄送按鈕或輸入欄）", "寄驗證碼") from exc
+            raise PortalError("SITE_CHANGED", f"找不到「寄到{label}」的按鈕", "寄驗證碼", self.otp_diag()) from exc
+        page.click(sel)
+        self.otp_prefix = None
+        try:
+            page.wait_for_function(_ANY_VISIBLE, arg=_OTP_INPUT_SEL, timeout=15_000)
+            seen, diag = True, None
+        except PlaywrightTimeout:
+            # 上游（Puppeteer）只要求輸入欄存在；存在就當作看到了
+            seen = page.locator(_OTP_INPUT_SEL).count() > 0
+            diag = None if seen else self.otp_diag()
+        self.otp_prefix = self.read_otp_prefix(channel)
+        return {"inputSeen": seen, "diag": diag, "prefix": self.otp_prefix}
+
+    def read_otp_prefix(self, channel: str) -> str | None:
+        try:
+            value = self.page.evaluate(_OTP_PREFIX, {"inputSel": _OTP_INPUT_SEL, "channel": channel})
+        except Exception:  # noqa: BLE001
+            return None
+        return value if isinstance(value, str) and re.fullmatch(r"[A-Z]{4}", value) else None
 
     def submit_otp(self, code: str, trust: bool) -> dict[str, Any]:
         """送出驗證碼。`trust`：使用者有沒有勾「加入信任裝置」。回 `{deviceCookie}`（有加入才有）。"""
@@ -470,12 +612,17 @@ class PortalSession:
         if otp is None:
             raise OtpInvalid("FORMAT", "請輸入驗證碼的 4 到 8 位數字（英文前綴可以省略）", "驗證碼")
         page = self.page
-        marks = page.evaluate(_OTP_MARK, {"trust": trust, "inputSel": _OTP_INPUT_SEL})
+        marks = page.evaluate(_OTP_MARK, {"trust": trust, "inputSel": _OTP_INPUT_SEL, "channel": self.otp_channel or "email"})
         if not marks.get("input") or not marks.get("submit"):
-            raise PortalError("SITE_CHANGED", "國泰的驗證碼頁面跟預期不同（找不到輸入欄或確定鈕）", "驗證碼")
-        page.fill('[data-mw-otp="1"]', "")
-        page.locator('[data-mw-otp="1"]').press_sequentially(otp, delay=40)
-        page.click('[data-mw-otp-submit="1"]')
+            missing = "可以輸入的驗證碼欄位" if not marks.get("input") else "確定鈕"
+            raise PortalError("SITE_CHANGED", f"驗證碼頁找不到{missing}", "驗證碼", self.otp_diag())
+        box = page.locator('[data-mw-otp="1"]')
+        try:
+            box.fill("", timeout=5_000)
+            box.press_sequentially(otp, delay=40, timeout=10_000)
+            page.click('[data-mw-otp-submit="1"]', timeout=5_000)
+        except PlaywrightError as exc:
+            raise PortalError("SITE_CHANGED", "驗證碼頁的欄位沒辦法輸入或按下", "驗證碼", self.otp_diag()) from exc
         deadline = time.monotonic() + OTP_TIMEOUT / 1000
         result = ""
         while time.monotonic() < deadline:

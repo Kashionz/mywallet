@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TdccReconcileModal from '../TdccReconcileModal';
 import { api } from '../../api';
-import type { TdccReconcile } from '../../types';
+import * as remoteSync from '../../remoteSync';
+import type { TdccReconcile, TdccStatus } from '../../types';
 
 const report: TdccReconcile = {
   ok: true,
@@ -45,7 +46,7 @@ describe('TdccReconcileModal', () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'tdccReconcile').mockResolvedValue(report);
     const save = vi.spyOn(api, 'tdccBrokerMap').mockResolvedValue({ ok: true, map: { '9A92': 'sinopac', '8880': 'cathay' } });
-    render(<TdccReconcileModal onClose={vi.fn()} onOpenTdccSettings={vi.fn()} />);
+    render(<TdccReconcileModal onClose={vi.fn()} />);
 
     const select = (await screen.findByLabelText('8880 對應的券商')) as HTMLSelectElement;
     expect(select.value).toBe('cathay'); // 後端用名稱猜的建議先帶入
@@ -55,13 +56,33 @@ describe('TdccReconcileModal', () => {
     expect(screen.queryByRole('button', { name: /套用/ })).toBeNull();
   });
 
-  it('offers the settings link when TDCC is not connected', async () => {
+  it('expired TDCC login: re-login with just the password right here, then re-runs the comparison', async () => {
     const user = userEvent.setup();
-    vi.spyOn(api, 'tdccReconcile').mockRejectedValue(new Error('集保尚未連線，請到設定 › 集保 e 存摺 完成驗證'));
-    const openSettings = vi.fn();
-    render(<TdccReconcileModal onClose={vi.fn()} onOpenTdccSettings={openSettings} />);
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('集保尚未連線'));
-    await user.click(screen.getByRole('button', { name: '前往設定' }));
-    expect(openSettings).toHaveBeenCalled();
+    const status: TdccStatus = {
+      status: 'needs_action', configured: true, hasSession: false, secretStoreAvailable: true, cryptoAvailable: true,
+      awaitingOtp: false, otpChannel: null, otpExpiresAt: null, otpResendAvailableAt: null,
+      lastSyncAt: null, lastErrorCode: 'T8000', lastError: null, lastErrorAt: null,
+    };
+    const reconcile = vi.spyOn(api, 'tdccReconcile')
+      .mockRejectedValueOnce(new Error('集保的登入已失效（閒置一段時間或在手機 App 登入都會被登出）：請輸入集保密碼重新登入'))
+      .mockResolvedValueOnce(report);
+    vi.spyOn(api, 'tdccStatus').mockResolvedValue(status);
+    const connect = vi.spyOn(api, 'tdccConnect').mockResolvedValue({ ...status, status: 'healthy', hasSession: true, snapshotAt: Date.now() / 1000 });
+    render(<TdccReconcileModal onClose={vi.fn()} />);
+
+    const pw = await screen.findByLabelText(/集保 e 存摺密碼/);
+    expect(screen.queryByLabelText('身分證字號')).toBeNull(); // 存著的身分證字號不必再打
+    await user.type(pw, 'secret');
+    await user.click(screen.getByRole('button', { name: '登入集保' }));
+    await waitFor(() => expect(connect).toHaveBeenCalledWith('', 'secret'));
+    await waitFor(() => expect(reconcile).toHaveBeenCalledTimes(2));
+    expect(await screen.findByLabelText('8880 對應的券商')).toBeInTheDocument();
+  });
+
+  it('remote clients never get a login form', async () => {
+    vi.spyOn(remoteSync, 'remoteJob').mockRejectedValue(new Error('集保尚未連線：請輸入集保 e 存摺密碼登入'));
+    render(<TdccReconcileModal remote onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('集保尚未連線'));
+    expect(screen.queryByLabelText(/集保 e 存摺密碼/)).toBeNull();
   });
 });

@@ -64,7 +64,7 @@ class EsunConnector:
                 "snapshotFresh": snap is not None,
                 "snapshotAt": snap["fetchedAt"] if snap else None,
                 "pendingConfirm": "duplicate-login" if self._pending_alive() else None,
-                "broken": bool(st.get("broken")),
+                "broken": self.state.latched() is not None,
                 "lastSyncAt": st.get("lastSyncAt"),
                 "lastError": st.get("lastError"),
                 "lastErrorCode": st.get("lastErrorCode"),
@@ -91,8 +91,15 @@ class EsunConnector:
             return self.status()
 
     def _raise_if_broken(self) -> None:
-        if self.state.load().get("broken"):
-            raise BankUserError("玉山網銀的頁面或協定跟這個版本預期的不同，已暫停連線；請等待更新", 503, "BROKEN")
+        # 登入頁壞掉不擋（開頁時會再檢查欄位、不輸入任何東西）；登入後壞掉才暫停一段時間
+        st = self.state.latched()
+        if st is not None:
+            why = f"（{st['lastError']}）" if st.get("lastError") else ""
+            raise BankUserError(
+                f"玉山網銀的頁面或協定跟這個版本預期的不同{why}，已暫停連線；{bank_common.resume_hint(st)}，或等待更新",
+                503,
+                "BROKEN",
+            )
 
     # ---------- 重複登入等確認 ----------
 
@@ -184,6 +191,7 @@ class EsunConnector:
                         RUN(session.confirm)
                     else:
                         RUN(session.open)
+                        self.state.clear_broken()  # 登入頁欄位都在：之前登入頁的「改版」只是暫時的
                         RUN(lambda: session.login(identity["userId"], identity["account"], password))
                 except ConfirmRequired as exc:
                     keep_open = True
@@ -207,11 +215,14 @@ class EsunConnector:
                 ) from exc
             except PortalError as exc:
                 changed = exc.code == "SITE_CHANGED"
-                self.state.record_error(exc.code, exc.detail, broken=changed)
+                stage = bank_common.STAGE_LOGIN_PAGE if exc.step == "開啟登入頁" else exc.step or None
+                self.state.record_error(exc.code, exc.detail, broken=changed, stage=stage)
                 raise BankUserError(self._human(exc), 503 if changed else 502, exc.code) from exc
             except esun_logic.EsunProtocolError as exc:
-                self.state.record_error("BROKEN", str(exc), broken=True)
-                raise BankUserError(f"玉山回應格式與預期不同（{exc}），已暫停連線直到更新", 502, "BROKEN") from exc
+                self.state.record_error("BROKEN", str(exc), broken=True, stage="資料")
+                raise BankUserError(
+                    f"玉山回應格式與預期不同（{exc}），已暫停連線；{bank_common.resume_hint(self.state.load())}，或等待更新", 502, "BROKEN"
+                ) from exc
             finally:
                 if not keep_open:
                     try:
@@ -307,7 +318,9 @@ class EsunConnector:
     @staticmethod
     def _human(exc: PortalError) -> str:
         if exc.code == "SITE_CHANGED":
-            return f"玉山網銀的頁面跟預期不同（{exc.detail}），可能又改版了；已暫停連線，沒有送出你的帳號密碼"
+            if exc.step == "開啟登入頁":
+                return f"玉山網銀的登入頁跟預期不同（{exc.detail}），可能又改版了；沒有送出你的帳號密碼，下次查詢會再檢查一次"
+            return f"玉山網銀{exc.step or '登入後'}的頁面跟預期不同（{exc.detail}），已暫停連線；{bank_common.BROKEN_COOLDOWN // 3600} 小時後會自動再試"
         if exc.code == "BROWSER":
             return f"無法用 Edge 開啟玉山網銀（{exc.detail}）"
         if exc.code == "TIMEOUT":

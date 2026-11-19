@@ -13,6 +13,7 @@ import type {
   Snapshot,
 } from '../types';
 import Modal from './Modal';
+import TdccLoginPanel from './TdccLoginPanel';
 import Badge from './wb/Badge';
 import { Chips, Field, Select, TextInput } from './form';
 
@@ -25,14 +26,12 @@ interface Props {
   liabilityLinks?: Record<string, CashLinkInfo>;
   onClose: () => void;
   onApplied: (snap: Snapshot) => void;
-  /** 集保還沒驗證時的「前往設定」 */
-  onOpenTdccSettings?: () => void;
 }
 
 const SOURCES: { code: CashSource; label: string; hint: string; cards?: boolean }[] = [
   { code: 'sinopac', label: '永豐證券交割戶', hint: '台幣交割戶' },
   { code: 'fubon', label: '富邦證券交割戶', hint: '台幣交割戶；交割銀行是台北富邦或 LINE Bank 才查得到' },
-  { code: 'tdcc', label: '集保 e 存摺', hint: '交割戶的銀行帳戶，含外幣；需先在設定完成驗證' },
+  { code: 'tdcc', label: '集保 e 存摺', hint: '交割戶的銀行帳戶，含外幣；集保登入失效時在這裡輸入密碼重新登入' },
   {
     code: 'esun',
     cards: true,
@@ -99,7 +98,7 @@ const BADGE: Record<CashSyncItem['action'] | CardSyncItem['action'], { label: st
  * 玉山這種每次都要密碼的來源：先在這裡輸入密碼查一次（後端登入一次、抓回活存與
  * 信用卡快照），比對與套用都用那份快照，不會登入第二次。密碼送出後就從畫面清掉。
  */
-export default function CashSyncModal({ remote = false, version, target = 'cash', cashLinks, liabilityLinks, onClose, onApplied, onOpenTdccSettings }: Props) {
+export default function CashSyncModal({ remote = false, version, target = 'cash', cashLinks, liabilityLinks, onClose, onApplied }: Props) {
   const cardsOnly = target === 'liabilities';
   const sources = cardsOnly ? SOURCES.filter((s) => s.cards) : SOURCES;
   // 同步負債：預設停在已經綁過卡片的那一家銀行
@@ -125,7 +124,9 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
   // 國泰的 OTP：選寄送方式（channel）→ 輸入驗證碼（code）。這兩步用同一個背景瀏覽器，不用再輸入密碼
   const [otpStage, setOtpStage] = useState<'channel' | 'code' | null>(null);
   const [otpChannel, setOtpChannel] = useState<'sms' | 'email' | null>(null);
+  // 貼上整組「ABCD-123456」時的前四碼，只拿來跟國泰畫面上的（pagePrefix）核對，不送出
   const [otpPrefix, setOtpPrefix] = useState('');
+  const [pagePrefix, setPagePrefix] = useState<string | null>(null);
   const [otp, setOtp] = useState('');
   const otpDigitsRef = useRef<HTMLInputElement>(null);
   const [trustDevice, setTrustDevice] = useState(false);
@@ -142,7 +143,10 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
       const code = result.errorCode ?? '';
       const stage = codeEnds(code, 'OTP_CHANNEL') ? 'channel' : codeEnds(code, 'OTP_REQUIRED', 'OTP_INVALID') ? 'code' : null;
       setOtpStage(remote ? null : stage);
-      if (stage === 'code') setOtpChannel(result.errorExtra?.otpChannel ?? null);
+      if (stage === 'code') {
+        setOtpChannel(result.errorExtra?.otpChannel ?? null);
+        setPagePrefix(result.errorExtra?.otpPrefix ?? null);
+      }
       if (stage) {
         setOtpPrefix('');
         setOtp('');
@@ -153,12 +157,13 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
       setNeedIdentity(codeEnds(code, 'NEEDS_IDENTITY'));
       if (!remote && codeEnds(code, 'CONFIRM_REQUIRED')) setConfirmKind('confirm');
       // 要使用者輸入東西（第一次的身分、每次的密碼、驗證碼）是提示，不是錯誤：不用紅字
-      const info = codeEnds(code, 'NEEDS_QUERY', 'NEEDS_IDENTITY', 'OTP_CHANNEL', 'OTP_REQUIRED');
+      const info = codeEnds(code, 'NEEDS_QUERY', 'NEEDS_IDENTITY', 'NEEDS_VERIFICATION', 'OTP_CHANNEL', 'OTP_REQUIRED');
       setMsg({ kind: info ? 'info' : 'err', text: result.error || '查詢失敗' });
       return;
     }
     setOtpStage(null);
     setOtpPrefix('');
+    setPagePrefix(null);
     setOtp('');
     setNeedCreds(false);
     setNeedIdentity(false);
@@ -241,23 +246,19 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     }
   };
 
-  const updateOtp = (raw: string, part: 'prefix' | 'digits') => {
-    // 簡訊／Email 的整組代碼可以直接貼在任一欄，畫面拆開顯示。
+  const updateOtp = (raw: string) => {
+    // 信裡的整組代碼（ABCD-123456）可以直接貼進來：只留數字，前四碼拿去核對
     const complete = /^([A-Z]{4})[\s-]?(\d{6})$/.exec(raw.trim().toUpperCase());
     if (complete) {
       setOtpPrefix(complete[1]);
       setOtp(complete[2]);
-      otpDigitsRef.current?.focus();
       return;
     }
-    if (part === 'prefix') {
-      const letters = raw.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-      setOtpPrefix(letters);
-      if (letters.length === 4) otpDigitsRef.current?.focus();
-    } else {
-      setOtp(raw.replace(/\D/g, '').slice(0, 6));
-    }
+    setOtpPrefix('');
+    setOtp(raw.replace(/\D/g, '').slice(0, 6));
   };
+  // 貼上的前四碼跟國泰畫面上的不同：多半是之前寄的舊驗證碼
+  const prefixMismatch = Boolean(pagePrefix && otpPrefix && otpPrefix !== pagePrefix);
 
   useEffect(() => {
     setNeedCreds(false);
@@ -266,6 +267,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     setPassword('');
     setOtpStage(null);
     setOtpPrefix('');
+    setPagePrefix(null);
     setOtp('');
     setTrustDevice(false);
     void load(source);
@@ -557,14 +559,6 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
         {msg && (
           <div className={`notice ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
             {msg.text}
-            {plan?.errorCode === 'TDCC_NEEDS_VERIFICATION' && onOpenTdccSettings && (
-              <>
-                {' '}
-                <button type="button" className="m-link" onClick={onOpenTdccSettings}>
-                  前往設定
-                </button>
-              </>
-            )}
             {confirmKind && (
               <>
                 {' '}
@@ -574,6 +568,11 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
               </>
             )}
           </div>
+        )}
+
+        {/* 集保登入失效：就地輸入密碼（＋驗證碼）重新登入，成功後後端已抓好餘額，直接重查 */}
+        {!remote && source === 'tdcc' && plan?.errorCode === 'TDCC_NEEDS_VERIFICATION' && (
+          <TdccLoginPanel variant="inline" onConnected={() => void load('tdcc')} />
         )}
 
         {needCreds && (
@@ -622,36 +621,32 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
         )}
 
         {otpStage === 'code' && (
-          <form className="mf-stack" onSubmit={(e) => void otpStep({ otp: otpPrefix ? `${otpPrefix}-${otp}` : otp, trustDevice }, e)} noValidate aria-label="輸入驗證碼">
+          <form className="mf-stack" onSubmit={(e) => void otpStep({ otp, trustDevice }, e)} noValidate aria-label="輸入驗證碼">
             <Field
               label="驗證碼"
               kind="group"
-              hint={`前四碼英文供核對，右側輸入後六碼數字。${otpChannel === 'email' ? '驗證碼已寄到你在國泰登記的 Email。' : otpChannel === 'sms' ? '驗證碼已寄到你在國泰登記的手機。' : ''}`}
+              hint={`${pagePrefix ? `核對信裡的驗證碼開頭是 ${pagePrefix}，輸入後面 6 位數字。` : '輸入驗證碼的 6 位數字（前面的英文不用輸入）。'}${otpChannel === 'email' ? '驗證碼已寄到你在國泰登記的 Email。' : otpChannel === 'sms' ? '驗證碼已寄到你在國泰登記的手機。' : ''}`}
+              error={prefixMismatch ? `這組驗證碼開頭是 ${otpPrefix}，國泰畫面上是 ${pagePrefix}：可能是之前寄的舊驗證碼，請用最新那封` : undefined}
             >
               <div className="csm-code" role="group">
-                <TextInput
-                  className="csm-code-prefix"
-                  aria-label="驗證碼前四碼英文"
-                  value={otpPrefix}
-                  onChange={(e) => updateOtp(e.target.value, 'prefix')}
-                  placeholder="ABCD"
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  spellCheck={false}
-                  mono
-                  autoFocus
-                />
-                <span className="csm-code-separator" aria-hidden="true">–</span>
+                {pagePrefix && (
+                  <>
+                    {/* 國泰畫面上的前四碼（唯讀）：背景瀏覽器的畫面看不到，讀出來給你核對 */}
+                    <TextInput className="csm-code-prefix" aria-label="國泰畫面上的前四碼" value={pagePrefix} readOnly tabIndex={-1} mono />
+                    <span className="csm-code-separator" aria-hidden="true">–</span>
+                  </>
+                )}
                 <div className="csm-code-digits">
                   <TextInput
                     ref={otpDigitsRef}
                     className="csm-code-input"
                     aria-label="驗證碼後六碼數字"
                     value={otp}
-                    onChange={(e) => updateOtp(e.target.value, 'digits')}
+                    onChange={(e) => updateOtp(e.target.value)}
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     spellCheck={false}
+                    autoFocus
                   />
                   <div className="csm-code-slots" aria-hidden="true">
                     {Array.from({ length: 6 }, (_, index) => (
@@ -680,7 +675,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
                 {otpChannel === 'email' ? '改寄到手機簡訊' : '改寄到 Email'}
               </button>
               <span className="grow" />
-              <button type="submit" className="btn primary" disabled={busy || otp.length !== 6 || (otpPrefix.length > 0 && otpPrefix.length !== 4)}>
+              <button type="submit" className="btn primary" disabled={busy || otp.length !== 6 || prefixMismatch}>
                 {busy ? '驗證中…' : '送出驗證碼'}
               </button>
             </div>

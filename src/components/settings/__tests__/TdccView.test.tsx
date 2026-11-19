@@ -60,6 +60,27 @@ describe('TdccView', () => {
     expect((pw as HTMLInputElement).value).toBe('');
   });
 
+  it('reconnect with a stored identity asks only for the password', async () => {
+    const user = userEvent.setup();
+    const connect = vi.spyOn(api, 'tdccConnect').mockResolvedValue({ ...base, status: 'healthy', configured: true, hasSession: true });
+    render(<TdccView status={{ ...base, status: 'needs_action', configured: true }} onChanged={vi.fn()} />);
+    expect(screen.queryByLabelText('身分證字號')).toBeNull();
+    await user.type(screen.getByLabelText(/集保 e 存摺密碼/), 'secret');
+    await user.click(screen.getByRole('button', { name: '登入集保' }));
+    await waitFor(() => expect(connect).toHaveBeenCalledWith('', 'secret'));
+  });
+
+  it('can switch to a different ID number', async () => {
+    const user = userEvent.setup();
+    const connect = vi.spyOn(api, 'tdccConnect').mockResolvedValue({ ...base, status: 'healthy', configured: true, hasSession: true });
+    render(<TdccView status={{ ...base, status: 'needs_action', configured: true }} onChanged={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: '更換身分證字號' }));
+    await user.type(screen.getByLabelText('身分證字號'), 'b123456789');
+    await user.type(screen.getByLabelText(/集保 e 存摺密碼/), 'secret');
+    await user.click(screen.getByRole('button', { name: '登入集保' }));
+    await waitFor(() => expect(connect).toHaveBeenCalledWith('B123456789', 'secret'));
+  });
+
   it('otp step: resend is disabled during cooldown and submit sends the code', async () => {
     const user = userEvent.setup();
     const awaiting: TdccStatus = { ...base, status: 'awaiting_otp', configured: true, awaitingOtp: true, otpChannel: 'email', otpExpiresAt: Date.now() / 1000 + 300, otpResendAvailableAt: Date.now() / 1000 + 45 };

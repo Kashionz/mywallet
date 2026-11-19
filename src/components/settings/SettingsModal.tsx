@@ -125,7 +125,7 @@ function tdccStatusText(t: TdccStatus): string {
     case 'awaiting_otp':
       return '等待驗證碼';
     case 'needs_action':
-      return '需要重新連線';
+      return '需要重新登入';
     case 'broken':
       return '暫時無法使用';
     default:

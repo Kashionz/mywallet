@@ -534,7 +534,6 @@ export default function ModalHost({
             liabilityLinks={snap?.liabilityLinks}
             onClose={close}
             onApplied={(next) => apply(next)}
-            onOpenTdccSettings={canBroker ? () => open({ kind: 'settings', view: 'tdcc' }) : undefined}
           />
         ))}
 
@@ -553,7 +552,7 @@ export default function ModalHost({
         ))}
 
       {modal.kind === 'tdccReconcile' &&
-        (!canBroker && !snap?.capabilities?.remoteSyncTools ? <CloseNow close={close} /> : <TdccReconcileModal remote={!canBroker} onClose={close} onOpenTdccSettings={canBroker ? () => open({ kind: 'settings', view: 'tdcc' }) : undefined} />)}
+        (!canBroker && !snap?.capabilities?.remoteSyncTools ? <CloseNow close={close} /> : <TdccReconcileModal remote={!canBroker} onClose={close} />)}
 
       {modal.kind === 'settings' && (
         <SettingsModal

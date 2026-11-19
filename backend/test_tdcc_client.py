@@ -104,6 +104,15 @@ class GuardTest(unittest.TestCase):
                 self.assertEqual(ctx.exception.code, code)
                 self.assertFalse(ctx.exception.is_protocol)
 
+    def test_server_busy_is_transient_not_protocol(self) -> None:
+        for status in (500, 502, 503, 429):
+            with self.subTest(status=status):
+                t = FakeTransport([(status, {})])
+                with self.assertRaises(tc.TdccError) as ctx:
+                    tc.TdccClient("dev", transport=t).bank_balances()
+                self.assertTrue(ctx.exception.is_transient)
+                self.assertFalse(ctx.exception.is_protocol)
+
     def test_endpoint_whitelist_has_no_write_or_history_endpoints(self) -> None:
         for ep in tc.ENDPOINTS:
             self.assertIsNone(re.search(r"transfer|payment|pay|remit|TSP007|TR002|TR087", ep, re.I), ep)
@@ -149,7 +158,7 @@ class GuardTest(unittest.TestCase):
         self.assertTrue(ctx.exception.session_expired)
 
     def test_http_error_and_bad_json_are_protocol_errors(self) -> None:
-        t = FakeTransport([(500, {})])
+        t = FakeTransport([(404, {})])
         with self.assertRaises(tc.TdccError) as ctx:
             tc.TdccClient("dev", transport=t).bank_balances()
         self.assertTrue(ctx.exception.is_protocol)
