@@ -654,7 +654,8 @@ export interface CashSyncPlan {
    * 錯誤的附加資訊。國泰的 OTP：`CATHAY_OTP_REQUIRED`／`CATHAY_OTP_INVALID` 時是
    * `{ otpChannel: 'sms' | 'email' }`（驗證碼寄到哪）
    */
-  errorExtra?: { otpChannel?: 'sms' | 'email' | null };
+  /** `otpPrefix`：國泰畫面上這組驗證碼的前四碼英文（背景瀏覽器的畫面看不到，後端讀出來給你核對；讀不到是 null） */
+  errorExtra?: { otpChannel?: 'sms' | 'email' | null; otpPrefix?: string | null };
   /** 信用卡帳單 → 卡片負債。只有能回報帳單的來源（玉山、國泰）才有 */
   cards?: CardSyncPlan;
   /**

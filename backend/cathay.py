@@ -41,6 +41,8 @@ DEVICE_KEY = "cathay.device"
 OTP_TTL = 300
 OTP_VERIFY_MAX = 3
 OTP_VERIFY_COOLDOWN = 15 * 60
+# 驗證碼的兩個步驟（cathay_portal 的 step 名稱）：頁面不對也不暫停，每次都是使用者按的
+OTP_STEPS = ("寄驗證碼", "驗證碼")
 
 # 測試換掉這兩個：不開瀏覽器、不走專屬執行緒
 SESSION_FACTORY: Callable[[], Any] = cathay_portal.PortalSession
@@ -238,15 +240,21 @@ class CathayConnector:
                             secret_store.put(DEVICE_KEY, cookie)
                     else:
                         wanted = otp_channel or channel or ""
-                        RUN(lambda: session.send_otp(wanted))
+                        sent = RUN(lambda: session.send_otp(wanted)) or {}
                         keep_open = True
                         self._keep_pending(session, "code", wanted)
-                        raise BankUserError(
-                            "國泰 Email 驗證碼已寄出，請輸入驗證碼" if wanted == "email" else "國泰簡訊驗證碼已寄出，請輸入驗證碼",
-                            428,
-                            "CATHAY_OTP_REQUIRED",
-                            {"otpChannel": wanted},
+                        where = "Email" if wanted == "email" else "簡訊"
+                        prefix = sent.get("prefix")
+                        text = (
+                            f"國泰{where}驗證碼已寄出：核對開頭是 {prefix}，輸入後面 6 位數字"
+                            if prefix
+                            else f"國泰{where}驗證碼已寄出，請輸入驗證碼的 6 位數字"
                         )
+                        if sent.get("inputSeen") is False:
+                            if sent.get("diag"):
+                                self.state.record_diag({"step": "寄驗證碼後沒有輸入欄", **sent["diag"]})
+                            text = f"已按下國泰的「寄到{where}」，但畫面沒有出現預期的輸入欄；收到驗證碼的話照樣輸入，沒收到請重新查詢"
+                        raise BankUserError(text, 428, "CATHAY_OTP_REQUIRED", {"otpChannel": wanted, "otpPrefix": prefix})
                 except OtpRequired as exc:
                     keep_open = True
                     self._keep_pending(session, "channel", None)
@@ -265,7 +273,12 @@ class CathayConnector:
                     self.state.save(st)
                     keep_open = True
                     self._keep_pending(session, "code", channel if otp_round else None)
-                    raise BankUserError(f"{exc.detail}；可以再輸入一次", 428, "CATHAY_OTP_INVALID", {"otpChannel": channel}) from exc
+                    raise BankUserError(
+                        f"{exc.detail}；可以再輸入一次",
+                        428,
+                        "CATHAY_OTP_INVALID",
+                        {"otpChannel": channel, "otpPrefix": getattr(session, "otp_prefix", None)},
+                    ) from exc
                 finally:
                     password = ""  # noqa: F841
                 snap = self._collect(session, salt)
@@ -282,9 +295,14 @@ class CathayConnector:
                 self.state.record_error(exc.code, exc.detail)
                 raise BankUserError(f"{exc.detail}", 428, "CATHAY_VERIFICATION") from exc
             except PortalError as exc:
+                if exc.diag:
+                    self.state.record_diag({"step": exc.step, **exc.diag})
+                # 只有讀資料那幾步壞掉才暫停：登入頁還沒輸入任何東西；驗證碼那幾步每次都是
+                # 使用者自己按的（重試只是再登入一次、再寄一封），暫停只會把人擋在外面
                 changed = exc.code == "SITE_CHANGED"
+                pause = changed and exc.step not in (cathay_portal.STEP_LOGIN_PAGE, *OTP_STEPS)
                 stage = bank_common.STAGE_LOGIN_PAGE if exc.step == cathay_portal.STEP_LOGIN_PAGE else exc.step or None
-                self.state.record_error(exc.code, exc.detail, broken=changed, stage=stage)
+                self.state.record_error(exc.code, exc.detail, broken=pause, stage=stage)
                 raise BankUserError(self._human(exc), 503 if changed else 502, exc.code) from exc
             except cathay_logic.CathayProtocolError as exc:
                 self.state.record_error("BROKEN", str(exc), broken=True, stage="資料")
@@ -292,6 +310,11 @@ class CathayConnector:
                 raise BankUserError(
                     f"國泰的頁面格式與預期不同（{exc}），已暫停連線；{bank_common.resume_hint(st)}，或等待更新", 502, "BROKEN"
                 ) from exc
+            except Exception as exc:  # noqa: BLE001 — Playwright 自己的逾時／錯誤不能以「未預期的錯誤」冒出去
+                first = (str(exc).splitlines() or [""])[0][:120]
+                detail = bank_browser.mask(f"{type(exc).__name__}: {first}")
+                self.state.record_error("BROWSER", detail)
+                raise BankUserError(f"國泰網銀的自動操作出錯（{detail}），請重新查詢", 502, "BROWSER") from exc
             finally:
                 if not keep_open:
                     try:
@@ -346,8 +369,10 @@ class CathayConnector:
     def _human(exc: PortalError) -> str:
         if exc.code == "SITE_CHANGED" and exc.step == cathay_portal.STEP_LOGIN_PAGE:
             return f"國泰網銀的登入頁跟這個版本預期的不同（{exc.detail}）。沒有送出你的帳號密碼；下次查詢會先重新檢查登入頁，頁面恢復就能用"
+        if exc.code == "SITE_CHANGED" and exc.step in OTP_STEPS:
+            return f"國泰{exc.step}時{exc.detail}，這個版本還不認得這個畫面；已記下畫面結構（不含你的資料）。可以重新查詢再試一次，或等待更新"
         if exc.code == "SITE_CHANGED":
-            return f"國泰網銀{exc.step or '登入後'}的頁面跟這個版本預期的不同（{exc.detail}），已暫停連線；{bank_common.BROKEN_COOLDOWN // 3600} 小時後會自動再試，或等待更新"
+            return f"國泰{exc.step or '登入後'}時{exc.detail}，跟這個版本預期的不同；已暫停連線，{bank_common.BROKEN_COOLDOWN // 3600} 小時後會自動再試，或等待更新"
         if exc.code in ("TIMEOUT", "MAINTENANCE"):
             return f"{exc.detail}（{exc.step}）" if exc.step and exc.step not in exc.detail else exc.detail or "國泰網銀沒有回應，請稍後再試"
         step = f"{exc.step}時" if exc.step else ""
