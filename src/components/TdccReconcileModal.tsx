@@ -8,11 +8,11 @@ import type { TdccReconcile, TdccReconcileRow, TdccReconcileStatus } from '../ty
 import Modal from './Modal';
 import Badge from './wb/Badge';
 import { Select } from './form';
+import TdccLoginPanel from './TdccLoginPanel';
 
 interface Props {
   remote?: boolean;
   onClose: () => void;
-  onOpenTdccSettings?: () => void;
 }
 
 const STATUS: Record<TdccReconcileStatus, { label: string; tone: 'neutral' | 'warn'; hint: string }> = {
@@ -34,11 +34,11 @@ const STATUS: Record<TdccReconcileStatus, { label: string; tone: 'neutral' | 'wa
  * 集保用自己的券商代號（例如 9A92），第一次要由使用者確認它對應到哪家券商；
  * 對照表存在本機，之後不用再選。
  */
-export default function TdccReconcileModal({ remote = false, onClose, onOpenTdccSettings }: Props) {
+export default function TdccReconcileModal({ remote = false, onClose }: Props) {
   const [report, setReport] = useState<TdccReconcile | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string; needsSetup?: boolean } | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string; needsLogin?: boolean } | null>(null);
   const narrow = useIsMobile();
 
   const load = async () => {
@@ -62,7 +62,9 @@ export default function TdccReconcileModal({ remote = false, onClose, onOpenTdcc
       );
     } catch (e) {
       const text = e instanceof Error ? e.message : '查詢失敗';
-      setMsg({ kind: 'err', text, needsSetup: /集保尚未連線|重新連線/.test(text) });
+      // 後端用 428 回「集保沒登入／登入失效」；文字由 tdcc.NEEDS_LOGIN／SESSION_EXPIRED 決定
+      const needsLogin = /集保尚未連線|登入已失效|重新登入/.test(text);
+      setMsg({ kind: needsLogin ? 'info' : 'err', text, needsLogin });
     } finally {
       setBusy(false);
     }
@@ -116,16 +118,9 @@ export default function TdccReconcileModal({ remote = false, onClose, onOpenTdcc
         {msg && (
           <div className={`notice ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
             {msg.text}
-            {msg.needsSetup && onOpenTdccSettings && (
-              <>
-                {' '}
-                <button type="button" className="m-link" onClick={onOpenTdccSettings}>
-                  前往設定
-                </button>
-              </>
-            )}
           </div>
         )}
+        {!remote && msg?.needsLogin && <TdccLoginPanel variant="inline" onConnected={() => void load()} />}
 
         {report && report.brokers.length > 0 && (
           <div className="mf-facts" role="group" aria-label="券商對應">

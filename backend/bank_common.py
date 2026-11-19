@@ -13,6 +13,11 @@ from pathlib import Path
 from typing import Any
 
 SNAPSHOT_TTL = 10 * 60
+# 「頁面跟預期不同」的暫停多久後自動解除、再試一次。只用在登入**之後**的步驟壞掉時；
+# 登入頁本身壞掉不暫停（見 `StateFile.latched`）。
+BROKEN_COOLDOWN = 6 * 60 * 60
+# 登入頁的那一步：這時還沒輸入任何東西，壞掉也不必暫停 —— 下次開頁會再檢查一次欄位
+STAGE_LOGIN_PAGE = "login-page"
 
 # 這些錯誤碼代表「要使用者先去做一件事」，不是連線壞了：回 428／ok:false，不是 502
 NEEDS_USER_SUFFIXES = (
@@ -52,7 +57,18 @@ class StateFile:
         self.protocol_rev = protocol_rev
 
     def load(self) -> dict[str, Any]:
-        base: dict[str, Any] = {"lastSyncAt": None, "lastError": None, "lastErrorCode": None, "lastErrorAt": None, "broken": False, "protocolRev": self.protocol_rev, "diag": None, "diagAt": None}
+        base: dict[str, Any] = {
+            "lastSyncAt": None,
+            "lastError": None,
+            "lastErrorCode": None,
+            "lastErrorAt": None,
+            "broken": False,
+            "brokenAt": None,
+            "brokenStage": None,
+            "protocolRev": self.protocol_rev,
+            "diag": None,
+            "diagAt": None,
+        }
         if not self.path.exists():
             return base
         try:
@@ -65,7 +81,32 @@ class StateFile:
         # 協定改版後解除 broken
         if base["broken"] and base.get("protocolRev") != self.protocol_rev:
             base["broken"] = False
+        # 舊版狀態檔沒有 brokenAt：當成現在才壞，至少不會永遠卡住
+        if base["broken"] and not base.get("brokenAt"):
+            base["brokenAt"] = base.get("lastErrorAt") or time.time()
+        if base["broken"] and time.time() - float(base["brokenAt"]) >= BROKEN_COOLDOWN:
+            base["broken"] = False
+        if not base["broken"]:
+            base["brokenAt"] = None
+            base["brokenStage"] = None
         return base
+
+    def latched(self) -> dict[str, Any] | None:
+        """要擋下新查詢的暫停：登入之後的步驟壞掉、還在冷卻期內才算。
+
+        登入頁的欄位不對（`STAGE_LOGIN_PAGE`）不擋：開頁檢查本身不輸入任何東西，
+        下次查詢再檢查一次就好；網銀只是暫時維護或慢，恢復後自動就能用。
+        """
+        st = self.load()
+        if not st["broken"] or st.get("brokenStage") == STAGE_LOGIN_PAGE:
+            return None
+        return st
+
+    def clear_broken(self) -> None:
+        st = self.load()
+        if st["broken"]:
+            st.update(broken=False, brokenAt=None, brokenStage=None)
+            self.save(st)
 
     def save(self, state: dict[str, Any]) -> None:
         state["protocolRev"] = self.protocol_rev
@@ -74,13 +115,13 @@ class StateFile:
         tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(self.path)
 
-    def record_error(self, code: str, detail: str, *, broken: bool = False) -> None:
+    def record_error(self, code: str, detail: str, *, broken: bool = False, stage: str | None = None) -> None:
         st = self.load()
         st["lastError"] = detail or code
         st["lastErrorCode"] = code
         st["lastErrorAt"] = time.time()
         if broken:
-            st["broken"] = True
+            st.update(broken=True, brokenAt=time.time(), brokenStage=stage)
         self.save(st)
 
     def record_diag(self, diag: dict[str, Any]) -> None:
@@ -95,7 +136,15 @@ class StateFile:
         st["lastSyncAt"] = time.time()
         st["lastError"] = None
         st["lastErrorCode"] = None
+        st.update(broken=False, brokenAt=None, brokenStage=None)
         self.save(st)
+
+
+def resume_hint(st: dict[str, Any]) -> str:
+    """暫停什麼時候自動解除，一句話（「約 5 小時後」）。"""
+    left = BROKEN_COOLDOWN - (time.time() - float(st.get("brokenAt") or time.time()))
+    hours = max(1, round(left / 3600))
+    return f"約 {hours} 小時後會自動再試" if left > 3600 else "1 小時內會自動再試"
 
 
 def fresh(snapshot: dict[str, Any] | None) -> dict[str, Any] | None:

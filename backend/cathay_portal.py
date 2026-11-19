@@ -33,7 +33,8 @@ import bank_browser
 from bank_browser import PlaywrightError, PlaywrightTimeout, available, edge_path, mask, sync_playwright
 
 # 協定版本：改版（網址、欄位、選擇器變了）就 +1，狀態檔的 broken 會因此解除
-PROTOCOL_REV = 1
+# 2：登入頁載入逾時／維護中不再算「改版」，舊版誤判留下的暫停一併解除
+PROTOCOL_REV = 2
 
 ORIGIN = "https://www.cathaybk.com.tw"
 LOGIN_URL = ORIGIN + "/MyBank/"
@@ -57,12 +58,18 @@ DEVICE_COOKIE = "CUB.eBank.DeviceId"
 TRUSTED_DEVICE_NAME = "mywallet 資產配置"
 
 NAV_TIMEOUT = 45_000
+# 網銀首頁掛著分析／客服的長連線，networkidle 常常等不到；只當作「多等一下」，等不到不算錯
+SETTLE_TIMEOUT = 10_000
+STEP_LOGIN_PAGE = "開啟登入頁"
 LOGIN_TIMEOUT = 45_000
 OTP_TIMEOUT = 45_000
 
 
 class PortalError(Exception):
-    """`code`：SITE_CHANGED／TIMEOUT／BROWSER／NO_DEPOSITS／DIRTY_SESSION…"""
+    """`code`：SITE_CHANGED／TIMEOUT／MAINTENANCE／BROWSER／NO_DEPOSITS／DIRTY_SESSION…
+
+    只有「頁面確實載入了、但長得跟預期不同」才是 SITE_CHANGED；載入逾時、維護公告
+    是暫時的，不能讓 connector 因此暫停。"""
 
     def __init__(self, code: str, detail: str = "", step: str = "") -> None:
         super().__init__(f"[{code}] {mask(detail)}" if detail else code)
@@ -162,6 +169,13 @@ _SUBMIT_LOGIN = """() => {
   const b = document.querySelector('.js-login');
   if (b) { b.click(); return 'button'; }
   return '';
+}"""
+
+# 登入頁等不到欄位時，判斷是不是維護／忙碌公告（暫時的），而不是改版
+_PAGE_NOTICE = """() => {
+  const text = (document.body ? document.body.innerText : '').replace(/\\s+/g, '');
+  if (/系統維護|維護時間|暫停服務|暫停使用網路銀行|系統忙碌|請稍後再試|服務暫停/.test(text)) return 'maintenance';
+  return text.length < 40 ? 'blank' : '';
 }"""
 
 _DISMISS_DIRTY = """() => {
@@ -329,21 +343,43 @@ class PortalSession:
                     cookie["expires"] = float(device_cookie["expires"])
                 self._context.add_cookies([cookie])
             self.page = self._context.new_page()
-            self.page.goto(LOGIN_URL, wait_until="networkidle", timeout=NAV_TIMEOUT)
+            self.page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=NAV_TIMEOUT)
+        except PlaywrightTimeout as exc:
+            self.close()
+            raise PortalError("TIMEOUT", "國泰網銀登入頁載入逾時，請稍後再試", STEP_LOGIN_PAGE) from exc
+        except PlaywrightError as exc:
+            self.close()
+            raise PortalError("BROWSER", f"無法開啟 Edge：{str(exc)[:120]}", STEP_LOGIN_PAGE) from exc
+        try:
+            try:
+                self.page.wait_for_load_state("networkidle", timeout=SETTLE_TIMEOUT)
+            except PlaywrightTimeout:
+                pass
             self._dismiss_notices()
             self.page.wait_for_selector(SEL_ID, timeout=NAV_TIMEOUT)
         except PlaywrightTimeout as exc:
+            notice = self._page_notice()
             self.close()
-            raise PortalError("SITE_CHANGED", "國泰網銀登入頁沒有出現預期的欄位", "開啟登入頁") from exc
+            if notice == "maintenance":
+                raise PortalError("MAINTENANCE", "國泰網銀目前在維護或忙碌中，請稍後再試", STEP_LOGIN_PAGE) from exc
+            if notice == "blank":
+                raise PortalError("TIMEOUT", "國泰網銀登入頁沒有載入完成，請稍後再試", STEP_LOGIN_PAGE) from exc
+            raise PortalError("SITE_CHANGED", "國泰網銀登入頁沒有出現預期的欄位", STEP_LOGIN_PAGE) from exc
         except PlaywrightError as exc:
             self.close()
-            raise PortalError("BROWSER", f"無法開啟 Edge：{str(exc)[:120]}", "開啟登入頁") from exc
+            raise PortalError("BROWSER", f"Edge 在國泰登入頁出錯：{str(exc)[:120]}", STEP_LOGIN_PAGE) from exc
         missing = [s for s in (SEL_ID, SEL_USER, SEL_PASSWORD) if self.page.locator(s).count() == 0]
         handler = self.page.evaluate("typeof window.NormalDataCheck === 'function' || !!document.querySelector('.js-login')")
         if missing or not handler:
             self.close()
-            raise PortalError("SITE_CHANGED", f"國泰網銀登入頁跟預期不同（缺 {', '.join(missing) or '登入鈕'}）", "開啟登入頁")
+            raise PortalError("SITE_CHANGED", f"國泰網銀登入頁跟預期不同（缺 {', '.join(missing) or '登入鈕'}）", STEP_LOGIN_PAGE)
         return {"finalUrl": self.page.url, "missing": missing}
+
+    def _page_notice(self) -> str:
+        try:
+            return str(self.page.evaluate(_PAGE_NOTICE) or "")
+        except Exception:  # noqa: BLE001
+            return ""
 
     def _dismiss_notices(self) -> None:
         """登入前的公告視窗、上一次沒登出的提示。這時還沒輸入任何東西，按掉無妨。"""

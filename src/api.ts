@@ -649,6 +649,7 @@ export const api = {
 
   /** 集保 e 存摺。密碼只在 connect 的 body 裡走一次 loopback，後端不落地 */
   tdccStatus: () => request<TdccStatus>('/api/tdcc/status'),
+  /** `userId` 空字串：沿用後端存著的身分證字號（重新登入只要密碼） */
   tdccConnect: (userId: string, password: string) =>
     request<TdccStatus>('/api/tdcc/connect', json({ userId, password }, 'POST'), TDCC_CONNECT_TIMEOUT_MS),
   tdccOtp: (otp: string) => request<TdccStatus>('/api/tdcc/otp', json({ otp }, 'POST')),

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CashSyncModal from '../CashSyncModal';
 import { api } from '../../api';
 import * as remoteSync from '../../remoteSync';
-import type { CashSyncPlan, Snapshot } from '../../types';
+import type { CashSyncPlan, Snapshot, TdccStatus } from '../../types';
 
 const plan: CashSyncPlan = {
   ok: true,
@@ -138,6 +138,28 @@ describe('CashSyncModal', () => {
     render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
     await user.click(await screen.findByRole('radio', { name: '富邦證券交割戶' }));
     await waitFor(() => expect(planFor).toHaveBeenCalledWith('fubon'));
+  });
+
+  it('集保登入失效：就地輸入密碼重新登入，登入後直接重查', async () => {
+    const user = userEvent.setup();
+    const needLogin: CashSyncPlan = { ...plan, source: 'tdcc', ok: false, error: '集保的登入已失效：請輸入集保密碼重新登入', errorCode: 'TDCC_NEEDS_VERIFICATION', items: [], candidates: {} };
+    const planFor = vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'tdcc' && planFor.mock.calls.filter(([s]) => s === 'tdcc').length === 1 ? needLogin : plan));
+    const status: TdccStatus = {
+      status: 'needs_action', configured: true, hasSession: false, secretStoreAvailable: true, cryptoAvailable: true,
+      awaitingOtp: false, otpChannel: null, otpExpiresAt: null, otpResendAvailableAt: null,
+      lastSyncAt: null, lastErrorCode: null, lastError: null, lastErrorAt: null,
+    };
+    vi.spyOn(api, 'tdccStatus').mockResolvedValue(status);
+    const connect = vi.spyOn(api, 'tdccConnect').mockResolvedValue({ ...status, status: 'healthy', hasSession: true });
+    render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
+    await user.click(await screen.findByRole('radio', { name: '集保 e 存摺' }));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('登入已失效'));
+    await user.type(await screen.findByLabelText(/集保 e 存摺密碼/), 'secret');
+    await user.click(screen.getByRole('button', { name: '登入集保' }));
+    await waitFor(() => expect(connect).toHaveBeenCalledWith('', 'secret'));
+    await waitFor(() => expect(planFor.mock.calls.filter(([s]) => s === 'tdcc')).toHaveLength(2));
+    expect(screen.queryByLabelText(/集保 e 存摺密碼/)).toBeNull();
   });
 
   it('shows the source error instead of a plan when the query fails', async () => {

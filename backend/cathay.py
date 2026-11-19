@@ -11,6 +11,9 @@
 - **信任裝置只在使用者勾了才加**；加了才把國泰給的 `CUB.eBank.DeviceId` cookie 存進
   `secret_store`（`cathay.device`），下次登入前放回去就不必再 OTP。`forget()` 一起清掉。
 - 登入被拒一律原樣回報、**絕不重送**。
+- 「頁面跟預期不同」分兩種：登入頁（還沒輸入任何東西）不暫停，下次查詢開頁時再檢查一次，
+  頁面恢復就自動解除；登入**之後**的步驟壞掉才暫停，`bank_common.BROKEN_COOLDOWN` 後
+  自動再試一次。載入逾時、維護公告是暫時的，從來不算改版。
 - 存款查不到 → 整次失敗（不當 0）；信用卡查不到 → 存款照常，卡片那段講原因。
 - 國泰沒有未入帳消費的端點：刷卡明細只有已出帳的（UI 會講）。
 """
@@ -78,7 +81,7 @@ class CathayConnector:
                 "snapshotFresh": snap is not None,
                 "snapshotAt": snap["fetchedAt"] if snap else None,
                 "pendingOtp": self._pending[2] if self._pending_alive() else None,
-                "broken": bool(st.get("broken")),
+                "broken": self.state.latched() is not None,
                 "lastSyncAt": st.get("lastSyncAt"),
                 "lastError": st.get("lastError"),
                 "lastErrorCode": st.get("lastErrorCode"),
@@ -104,11 +107,18 @@ class CathayConnector:
             secret_store.delete(DEVICE_KEY)
             self._snapshot = None
             self._drop_pending()
+            self.state.clear_broken()
             return self.status()
 
     def _raise_if_broken(self) -> None:
-        if self.state.load().get("broken"):
-            raise BankUserError("國泰網銀的頁面跟這個版本預期的不同，已暫停連線；請等待更新", 503, "BROKEN")
+        st = self.state.latched()
+        if st is not None:
+            why = f"（{st['lastError']}）" if st.get("lastError") else ""
+            raise BankUserError(
+                f"國泰網銀登入後的頁面跟這個版本預期的不同{why}，已暫停連線；{bank_common.resume_hint(st)}，或等待更新",
+                503,
+                "BROKEN",
+            )
 
     # ---------- 等 OTP 的瀏覽器 ----------
 
@@ -215,6 +225,8 @@ class CathayConnector:
                     if not otp_round:
                         device = secret_store.get(DEVICE_KEY) or None
                         RUN(lambda: session.open(device))
+                        # 登入頁欄位都在：之前登入頁的「改版」只是暫時的，解除
+                        self.state.clear_broken()
                         RUN(lambda: session.login(identity["userId"], identity["account"], password))
                     elif otp and phase == "code":
                         result = RUN(lambda: session.submit_otp(otp, trust_device))
@@ -271,11 +283,15 @@ class CathayConnector:
                 raise BankUserError(f"{exc.detail}", 428, "CATHAY_VERIFICATION") from exc
             except PortalError as exc:
                 changed = exc.code == "SITE_CHANGED"
-                self.state.record_error(exc.code, exc.detail, broken=changed)
+                stage = bank_common.STAGE_LOGIN_PAGE if exc.step == cathay_portal.STEP_LOGIN_PAGE else exc.step or None
+                self.state.record_error(exc.code, exc.detail, broken=changed, stage=stage)
                 raise BankUserError(self._human(exc), 503 if changed else 502, exc.code) from exc
             except cathay_logic.CathayProtocolError as exc:
-                self.state.record_error("BROKEN", str(exc), broken=True)
-                raise BankUserError(f"國泰的頁面格式與預期不同（{exc}），已暫停連線直到更新", 502, "BROKEN") from exc
+                self.state.record_error("BROKEN", str(exc), broken=True, stage="資料")
+                st = self.state.load()
+                raise BankUserError(
+                    f"國泰的頁面格式與預期不同（{exc}），已暫停連線；{bank_common.resume_hint(st)}，或等待更新", 502, "BROKEN"
+                ) from exc
             finally:
                 if not keep_open:
                     try:
@@ -328,8 +344,12 @@ class CathayConnector:
 
     @staticmethod
     def _human(exc: PortalError) -> str:
+        if exc.code == "SITE_CHANGED" and exc.step == cathay_portal.STEP_LOGIN_PAGE:
+            return f"國泰網銀的登入頁跟這個版本預期的不同（{exc.detail}）。沒有送出你的帳號密碼；下次查詢會先重新檢查登入頁，頁面恢復就能用"
         if exc.code == "SITE_CHANGED":
-            return f"國泰網銀的頁面跟這個版本預期的不同（{exc.detail}）。沒有送出你的帳號密碼；已暫停連線，請等待更新"
+            return f"國泰網銀{exc.step or '登入後'}的頁面跟這個版本預期的不同（{exc.detail}），已暫停連線；{bank_common.BROKEN_COOLDOWN // 3600} 小時後會自動再試，或等待更新"
+        if exc.code in ("TIMEOUT", "MAINTENANCE"):
+            return f"{exc.detail}（{exc.step}）" if exc.step and exc.step not in exc.detail else exc.detail or "國泰網銀沒有回應，請稍後再試"
         step = f"{exc.step}時" if exc.step else ""
         return f"國泰{step}失敗（{exc.code}：{exc.detail}）" if exc.detail else f"國泰{step}失敗（{exc.code}）"
 

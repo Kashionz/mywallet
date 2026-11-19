@@ -280,17 +280,18 @@ class ConnectorTest(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "ESUN_VERIFICATION")
         self.assertIn("簡訊驗證碼", str(ctx.exception))
 
-    def test_login_page_changed_stops_before_typing_and_pauses(self) -> None:
+    def test_login_page_changed_stops_before_typing_without_pausing(self) -> None:
         self.next = {"open_error": ep.PortalError("SITE_CHANGED", "缺 input[name=\"id\"]", "開啟登入頁")}
         with self.assertRaises(BankUserError) as ctx:
             self.fetch()
         self.assertEqual(ctx.exception.code, "SITE_CHANGED")
         self.assertIn("沒有送出你的帳號密碼", str(ctx.exception))
         self.assertIsNone(self.sessions[0].typed_password)
-        self.assertTrue(self.conn.status()["broken"])
+        # 登入頁壞掉不暫停：沒輸入任何東西，下次查詢開頁時再檢查一次
+        self.assertFalse(self.conn.status()["broken"])
         with self.assertRaises(BankUserError) as again:
             self.conn.snapshot()
-        self.assertEqual(again.exception.code, "BROKEN")
+        self.assertEqual(again.exception.code, "ESUN_NEEDS_QUERY")
 
     def test_missing_overview_is_explained(self) -> None:
         self.next = {"cards": {"overview": None, "overviewError": "9999：系統忙碌", "bill": BILL, "period": "202609", "cardNos": []}}

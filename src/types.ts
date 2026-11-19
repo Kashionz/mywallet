@@ -642,7 +642,7 @@ export interface CashSyncPlan {
   sourceLabel?: string;
   error?: string;
   /**
-   * `TDCC_NEEDS_VERIFICATION`：要先到設定 › 集保 e 存摺 完成驗證。
+   * `TDCC_NEEDS_VERIFICATION`：集保沒登入或登入失效，在同步視窗輸入集保密碼重新登入。
    * `<BANK>_NEEDS_QUERY`／`<BANK>_NEEDS_IDENTITY`：要輸入密碼（第一次還要身分證與使用者代號）查詢。
    * `<BANK>_CONFIRM_REQUIRED`：銀行問「另一處已登入／新裝置，要繼續嗎？」，帶 `confirm` 重送。
    * `<BANK>_VERIFICATION`：要到官方 App 完成驗證，這裡做不到。前端只看後綴，不看是哪家。
@@ -806,6 +806,8 @@ export interface TdccStatus {
   otpExpiresAt: number | null;
   /** epoch 秒；null = 現在就可以重寄 */
   otpResendAvailableAt: number | null;
+  /** epoch 秒；登入當下抓回來、還新鮮的餘額與庫存快照（10 分鐘內同步／對帳都用它） */
+  snapshotAt?: number | null;
   lastSyncAt: number | null;
   lastErrorCode: string | null;
   lastError: string | null;

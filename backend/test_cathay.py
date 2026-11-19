@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+import bank_common
 import cathay
 import cathay_logic as cl
 import cathay_portal as cp
@@ -313,13 +314,56 @@ class ConnectorTest(unittest.TestCase):
         self.assertIn("close", self.sessions[0].calls)
         self.assertFalse(self.conn.status()["broken"])  # 不是改版，完成設定後直接可以再查
 
-    def test_changed_login_page_pauses_without_typing(self) -> None:
-        self.next = {"open_error": cp.PortalError("SITE_CHANGED", "缺 #CustID", "開啟登入頁")}
+    def test_changed_login_page_stops_without_typing_but_does_not_pause(self) -> None:
+        self.next = {"open_error": cp.PortalError("SITE_CHANGED", "缺 #CustID", cp.STEP_LOGIN_PAGE)}
         with self.assertRaises(BankUserError) as ctx:
             self.fetch()
         self.assertIn("沒有送出你的帳號密碼", str(ctx.exception))
         self.assertIsNone(self.sessions[0].typed_password)
+        # 登入頁還沒輸入任何東西：不暫停，下次查詢再檢查一次
+        self.assertFalse(self.conn.status()["broken"])
+        self.next = {}
+        snap = self.fetch()
+        self.assertEqual(len(snap["accounts"]), 2)
+        self.assertFalse(self.conn.state.load()["broken"])
+
+    def test_login_page_timeout_is_not_a_site_change(self) -> None:
+        self.next = {"open_error": cp.PortalError("TIMEOUT", "國泰網銀登入頁載入逾時，請稍後再試", cp.STEP_LOGIN_PAGE)}
+        with self.assertRaises(BankUserError) as ctx:
+            self.fetch()
+        self.assertEqual(ctx.exception.code, "TIMEOUT")
+        self.assertNotIn("暫停", str(ctx.exception))
+        self.assertFalse(self.conn.state.load()["broken"])
+
+    def test_changed_page_after_login_pauses_then_retries_after_cooldown(self) -> None:
+        self.next = {"login": cp.OtpRequired("OTP", "要驗證碼", "登入")}
+        with self.assertRaises(BankUserError):
+            self.fetch()
+        with mock.patch.object(FakeSession, "send_otp", side_effect=cp.PortalError("SITE_CHANGED", "找不到寄送按鈕", "寄驗證碼")):
+            with self.assertRaises(BankUserError) as ctx:
+                self.step(otp_channel="sms")
+        self.assertIn("已暫停連線", str(ctx.exception))
         self.assertTrue(self.conn.status()["broken"])
+        self.next = {}
+        with self.assertRaises(BankUserError) as again:
+            self.fetch()
+        self.assertEqual(again.exception.code, "BROKEN")
+        self.assertIn("找不到寄送按鈕", str(again.exception))  # 講得出當初是哪裡不對
+        self.assertEqual(len(self.sessions), 1)  # 暫停期間不開瀏覽器、不送帳密
+        st = self.conn.state.load()
+        st["brokenAt"] = time.time() - bank_common.BROKEN_COOLDOWN - 1
+        self.conn.state.save(st)
+        self.assertFalse(self.conn.status()["broken"])
+        self.assertEqual(len(self.fetch()["accounts"]), 2)
+
+    def test_forget_clears_pause(self) -> None:
+        self.conn.state.record_error("SITE_CHANGED", "x", broken=True, stage="驗證碼")
+        self.assertTrue(self.conn.status()["broken"])
+        self.assertFalse(self.conn.forget()["broken"])
+
+    def test_old_state_file_pause_is_lifted_by_protocol_bump(self) -> None:
+        self.conn.state.path.write_text(json.dumps({"broken": True, "protocolRev": 1, "lastErrorAt": time.time()}), encoding="utf-8")
+        self.assertFalse(self.conn.status()["broken"])
 
     def test_deposit_failure_fails_the_query(self) -> None:
         self.next = {"deposits": cp.PortalError("NO_DEPOSITS", "存款總覽頁找不到任何帳號", "查存款")}

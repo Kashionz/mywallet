@@ -60,8 +60,12 @@ class SessionTest(unittest.TestCase):
                 super().__init__(*a, **kw)
 
         tdcc.TdccClient = PatchedClient  # type: ignore[assignment]
+        # 既有的測試只看 token 路徑；登入後抓快照另外測（PrefetchTest）
+        self._prefetch = mock.patch.object(tdcc, "PREFETCH_AFTER_LOGIN", False)
+        self._prefetch.start()
 
     def tearDown(self) -> None:
+        self._prefetch.stop()
         tdcc.TdccClient = self._orig_client  # type: ignore[assignment]
         tdcc.STATE_PATH = self._state
         tdcc.SESSION = tdcc.TdccSession()
@@ -310,6 +314,44 @@ class SessionTest(unittest.TestCase):
         with mock.patch.object(tc, "PROTOCOL_REV", tc.PROTOCOL_REV + 1):
             self.assertEqual(self.session.status()["status"], "needs_action")
 
+    def test_broken_pause_lifts_after_cooldown(self) -> None:
+        self._script({"CM001": [ok()], "AU001": [ok({}, token="t1")], "tsp/TSP006": [ok({"unexpected": 1})]})
+        self.session.connect("A123456789", "pw")
+        with self.assertRaises(tdcc.TdccUserError):
+            self.session.settlement_accounts("salt")
+        state = json.loads(tdcc.STATE_PATH.read_text(encoding="utf-8"))
+        self.assertIsNotNone(state["brokenAt"])
+        state["brokenAt"] = time.time() - tdcc.bank_common.BROKEN_COOLDOWN - 1
+        tdcc.STATE_PATH.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(self.session.status()["status"], "needs_action")
+
+    def test_server_busy_does_not_mark_broken_or_drop_token(self) -> None:
+        self._script({"CM001": [ok()], "AU001": [ok({}, token="t1")], "tsp/TSP006": [(503, b""), ok(TSP006)]})
+        self.session.connect("A123456789", "pw")
+        with self.assertRaises(tdcc.TdccUserError) as ctx:
+            self.session.settlement_accounts("salt")
+        self.assertIn("稍後再試", str(ctx.exception))
+        st = self.session.status()
+        self.assertEqual(st["status"], "healthy")
+        self.assertTrue(st["hasSession"])
+        self.assertEqual(st["lastErrorCode"], "HTTP_503")
+        self.assertEqual(self.session.settlement_accounts("salt")[0]["balance"], 100.0)
+
+    def test_reconnect_needs_only_password(self) -> None:
+        t = self._script({"CM001": [ok(), ok()], "AU001": [ok({}, token="t1"), ok({}, token="t2")]})
+        self.session.connect("A123456789", "pw")
+        dev = json.loads(self.store.items["tdcc.identity"])["deviceId"]
+        st = self.session.connect("", "pw")
+        self.assertEqual(st["status"], "healthy")
+        self.assertEqual(json.loads(self.store.items["tdcc.identity"])["deviceId"], dev)
+        self.assertEqual(t.calls.count("AU001"), 2)
+
+    def test_first_connect_without_id_asks_for_identity(self) -> None:
+        self._script({})
+        with self.assertRaises(tdcc.TdccUserError) as ctx:
+            self.session.connect(None, "pw")
+        self.assertEqual(ctx.exception.code, "TDCC_NEEDS_IDENTITY")
+
     def test_disconnect_and_forget(self) -> None:
         self._script({"CM001": [ok()], "AU001": [ok({}, token="t1")]})
         self.session.connect("A123456789", "pw")
@@ -328,6 +370,82 @@ class SessionTest(unittest.TestCase):
         dumped = json.dumps(self.session.status())
         self.assertNotIn("A123456789", dumped)
         self.assertNotIn("t1", dumped)
+
+
+@unittest.skipUnless(tc.available(), "cryptography 未安裝")
+class PrefetchTest(unittest.TestCase):
+    """登入成功當下就抓快照：之後 token 死了，這次同步照樣用得到。"""
+
+    _script = SessionTest._script
+    tearDown = SessionTest.tearDown
+
+    def setUp(self) -> None:
+        SessionTest.setUp(self)  # type: ignore[arg-type]
+        self._prefetch.stop()
+        self._prefetch = mock.patch.object(tdcc, "PREFETCH_AFTER_LOGIN", True)
+        self._prefetch.start()
+
+    def test_login_fetches_balances_and_positions_once(self) -> None:
+        t = self._script(
+            {
+                "CM001": [ok()],
+                "AU001": [ok({"isDiffDevice": "N"}, token="t1")],
+                "tsp/TSP006": [ok(TSP006, token="t2")],
+                "TR001": [ok({"accountList": []})],
+            }
+        )
+        st = self.session.connect("A123456789", "pw")
+        self.assertIsNotNone(st["snapshotAt"])
+        self.assertEqual(t.calls, ["CM001", "AU001", "tsp/TSP006", "TR001"])
+        self.assertEqual(json.loads(self.store.items["tdcc.session"])["tokenId"], "t2")
+        # 比對與套用都用快照，不再打集保
+        self.assertEqual(self.session.settlement_accounts("salt")[0]["balance"], 100.0)
+        self.session.settlement_accounts("salt")
+        self.assertEqual(t.calls.count("tsp/TSP006"), 1)
+
+    def test_snapshot_survives_dead_token(self) -> None:
+        self._script({"CM001": [ok()], "AU001": [ok({}, token="t1")], "tsp/TSP006": [ok(TSP006)], "TR001": [ok({"accountList": []})]})
+        self.session.connect("A123456789", "pw")
+        secret_store.delete("tdcc.session")  # 集保閒置登出：token 沒了
+        self.assertEqual(self.session.settlement_accounts("salt")[0]["balance"], 100.0)
+
+    def test_expired_snapshot_falls_back_to_token(self) -> None:
+        t = self._script({"CM001": [ok()], "AU001": [ok({}, token="t1")], "tsp/TSP006": [ok(TSP006), ok(code="T8000")], "TR001": [ok({"accountList": []})]})
+        self.session.connect("A123456789", "pw")
+        self.session._snapshot["at"] -= tdcc.bank_common.SNAPSHOT_TTL + 1  # type: ignore[index]
+        with self.assertRaises(tdcc.TdccUserError) as ctx:
+            self.session.settlement_accounts("salt")
+        self.assertEqual(ctx.exception.code, "TDCC_NEEDS_VERIFICATION")
+        self.assertIn("重新登入", str(ctx.exception))
+        self.assertEqual(t.calls.count("AU001"), 1)  # 絕不自動重登
+
+    def test_prefetch_failure_does_not_fail_login(self) -> None:
+        self._script({"CM001": [ok()], "AU001": [ok({}, token="t1")], "tsp/TSP006": [(503, b"")]})
+        st = self.session.connect("A123456789", "pw")
+        self.assertEqual(st["status"], "healthy")
+        self.assertIsNone(st["snapshotAt"])
+
+    def test_otp_login_also_prefetches(self) -> None:
+        self._script(
+            {
+                "CM001": [ok()],
+                "AU001": [ok({"isDiffDevice": "Y"}, token="t1")],
+                "AU013": [ok()],
+                "AU015": [ok({"isMobileValid": "Y"}, token="t2")],
+                "tsp/TSP006": [ok(TSP006)],
+                "TR001": [ok({"accountList": []})],
+            }
+        )
+        self.session.connect("A123456789", "pw")
+        st = self.session.submit_otp("123456")
+        self.assertIsNotNone(st["snapshotAt"])
+
+    def test_disconnect_drops_snapshot(self) -> None:
+        self._script({"CM001": [ok()], "AU001": [ok({}, token="t1")], "tsp/TSP006": [ok(TSP006)], "TR001": [ok({"accountList": []})]})
+        self.session.connect("A123456789", "pw")
+        self.session.disconnect()
+        with self.assertRaises(tdcc.TdccUserError):
+            self.session.settlement_accounts("salt")
 
 
 if __name__ == "__main__":

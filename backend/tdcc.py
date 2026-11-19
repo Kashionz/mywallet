@@ -3,8 +3,15 @@
 狀態機：
     unconfigured ─connect→ awaiting_otp ─otp→ healthy
                  └────────────────────────→ healthy（已受信任的裝置）
-    healthy ─session 過期／查詢失敗→ needs_action ─connect→ …
-    任何一步協定形狀不符 → broken（直到 tdcc_client.PROTOCOL_REV 變更）
+    healthy ─session 過期／帳密錯→ needs_action ─connect（只要密碼）→ …
+    回應形狀不符 → broken（`bank_common.BROKEN_COOLDOWN` 後或 PROTOCOL_REV 變更時解除）
+    集保忙碌／維護／網路斷線（`TdccError.is_transient`）→ 狀態不變，只記錯誤
+
+集保的 token 閒置一下就會被登出（T8000：「閒置時間過久或您已於其它裝置登入」），
+存著的 token 下次多半已經死了。所以登入成功的當下就把交割戶餘額（TSP006）與庫存
+（TR001）一起抓回來，在記憶體放 `bank_common.SNAPSHOT_TTL`：接著的比對、套用、
+對帳都用這份快照，不必賭 token 還活著。快照過期才用 token 重查；token 死了就請使用者
+在當下的視窗輸入密碼（身分證字號與 deviceId 記在 `secret_store`，不必重打）。
 
 三條規則（類比 CLAUDE.md 規則 4「不要拿密碼去試登入」的精神）：
 1. **密碼不落地。** 使用者選了「不記住」：connect() 用完就丟，之後只靠 tokenId。
@@ -24,8 +31,9 @@ import secrets
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
+import bank_common
 import portfolio
 import secret_store
 import tdcc_client
@@ -42,6 +50,11 @@ OTP_RESEND_WINDOW = 15 * 60
 OTP_RESEND_MAX = 3
 OTP_VERIFY_MAX = 3
 OTP_VERIFY_COOLDOWN = 15 * 60
+# 登入成功後順手抓快照（測試換成 False，只測 token 路徑）
+PREFETCH_AFTER_LOGIN = True
+
+NEEDS_LOGIN = "集保尚未連線：請輸入集保 e 存摺密碼登入"
+SESSION_EXPIRED = "集保的登入已失效（閒置一段時間或在手機 App 登入都會被登出）：請輸入集保密碼重新登入"
 
 STATUSES = ("unconfigured", "awaiting_otp", "healthy", "needs_action", "broken")
 
@@ -65,6 +78,7 @@ def _empty_state() -> dict[str, Any]:
         "otpSentAt": [],
         "otpFailures": 0,
         "otpBlockedUntil": 0,
+        "brokenAt": None,
         "protocolRev": tdcc_client.PROTOCOL_REV,
     }
 
@@ -76,6 +90,8 @@ class TdccSession:
         self._lock = threading.RLock()
         self._connect_gate = threading.Lock()
         self._challenge: dict[str, Any] | None = None
+        # 登入當下抓回來的原始回應：{"at", "balances", "positions"}；只放記憶體
+        self._snapshot: dict[str, Any] | None = None
 
     # ---------- 狀態檔 ----------
 
@@ -91,9 +107,12 @@ class TdccSession:
             base.update({k: data.get(k, v) for k, v in base.items()})
         if base["status"] not in STATUSES:
             base["status"] = "unconfigured"
-        # 協定改版後解除 broken
-        if base["status"] == "broken" and base.get("protocolRev") != tdcc_client.PROTOCOL_REV:
-            base["status"] = "needs_action"
+        # 協定改版後、或暫停夠久了，解除 broken（舊狀態檔沒有 brokenAt：從最後一次錯誤算）
+        if base["status"] == "broken":
+            since = float(base.get("brokenAt") or base.get("lastErrorAt") or 0)
+            if base.get("protocolRev") != tdcc_client.PROTOCOL_REV or time.time() - since >= bank_common.BROKEN_COOLDOWN:
+                base["status"] = "needs_action"
+                base["brokenAt"] = None
         return base
 
     def _save_state(self, state: dict[str, Any]) -> None:
@@ -105,6 +124,10 @@ class TdccSession:
 
     def _set(self, status: str, *, error: TdccError | str | None = None, synced: bool = False) -> None:
         state = self._load_state()
+        if status == "broken" and state["status"] != "broken":
+            state["brokenAt"] = time.time()
+        elif status != "broken":
+            state["brokenAt"] = None
         state["status"] = status
         if error is not None:
             state["lastErrorCode"] = error.code if isinstance(error, TdccError) else "ERR"
@@ -127,6 +150,7 @@ class TdccSession:
             identity = secret_store.get(IDENTITY_KEY) or {}
             session = secret_store.get(SESSION_KEY) or {}
             challenge = self._challenge if self._challenge and self._challenge["expiresAt"] > time.time() else None
+            snap = self._fresh_snapshot()
             if challenge is None and state["status"] == "awaiting_otp":
                 # 重啟後端或逾時：challenge 沒了，回到需要重新連線
                 state["status"] = "needs_action"
@@ -141,6 +165,7 @@ class TdccSession:
                 "otpChannel": challenge["channel"] if challenge else None,
                 "otpExpiresAt": challenge["expiresAt"] if challenge else None,
                 "otpResendAvailableAt": self._resend_available_at(state),
+                "snapshotAt": snap["at"] if snap else None,
                 "lastSyncAt": state.get("lastSyncAt"),
                 "lastErrorCode": state.get("lastErrorCode"),
                 "lastError": state.get("lastError"),
@@ -161,6 +186,7 @@ class TdccSession:
             }
             secret_store.put(IDENTITY_KEY, identity)
             secret_store.delete(SESSION_KEY)
+            self._snapshot = None
         return identity
 
     def _client(self, identity: dict[str, Any], token_id: str | None) -> TdccClient:
@@ -169,6 +195,37 @@ class TdccSession:
     def _save_session(self, client: TdccClient) -> None:
         if client.token_id:
             secret_store.put(SESSION_KEY, {"tokenId": client.token_id})
+
+    # ---------- 快照 ----------
+
+    def _fresh_snapshot(self) -> dict[str, Any] | None:
+        snap = self._snapshot
+        if snap and time.time() - float(snap["at"]) < bank_common.SNAPSHOT_TTL:
+            return snap
+        return None
+
+    def _prefetch(self, client: TdccClient) -> None:
+        """登入（或 OTP）成功的當下抓交割戶餘額與庫存。失敗不影響登入：之後再用 token 查。"""
+        self._snapshot = None
+        if not PREFETCH_AFTER_LOGIN:
+            return
+        snap: dict[str, Any] = {"at": time.time(), "balances": None, "positions": None}
+        for key, call in (("balances", client.bank_balances), ("positions", client.positions)):
+            try:
+                snap[key] = call()
+            except TdccError as exc:
+                if exc.is_transient or exc.session_expired:
+                    break  # 網路斷了或 token 一拿到就死：後面那支也不用試
+        if snap["balances"] is not None or snap["positions"] is not None:
+            self._snapshot = snap
+        self._save_session(client)  # token 可能被輪替
+
+    def _logged_in(self, client: TdccClient) -> dict[str, Any]:
+        self._challenge = None
+        self._save_session(client)
+        self._prefetch(client)
+        self._set("healthy")
+        return self.status()
 
     # ---------- OTP 寄送節流 ----------
 
@@ -216,14 +273,16 @@ class TdccSession:
         if not secret_store.available():
             raise TdccUserError("這個平台沒有可用的機密存放（DPAPI／鑰匙圈），無法保存集保裝置身分", 503, "NO_SECRET_STORE")
 
-    def connect(self, user_id: str, password: str) -> dict[str, Any]:
+    def connect(self, user_id: str | None, password: str) -> dict[str, Any]:
         """使用者按下「連線」：CM001 → AU001；需要驗證就寄 email OTP 並停在 awaiting_otp。
 
-        密碼只活在這個函式裡。
+        `user_id` 留空就用上次存下的身分證字號（重新連線只要密碼）。密碼只活在這個函式裡。
         """
-        user_id = user_id.strip().upper()
-        if not user_id or not password:
-            raise TdccUserError("請輸入身分證字號與集保密碼")
+        user_id = (user_id or "").strip().upper() or str((secret_store.get(IDENTITY_KEY) or {}).get("userId") or "")
+        if not user_id:
+            raise TdccUserError("第一次連線請輸入身分證字號與集保密碼", 400, "TDCC_NEEDS_IDENTITY")
+        if not password:
+            raise TdccUserError("請輸入集保 e 存摺密碼")
         # 瀏覽器等待逾時後，原請求仍可能在後端執行。不要把第二次登入排隊，
         # 否則第一次成功寄出的 OTP 會被後續登入覆蓋，且可能多試一次帳密。
         if not self._connect_gate.acquire(blocking=False):
@@ -237,9 +296,7 @@ class TdccSession:
         with self._lock:
             self._require_ready()
             self._guard_otp_verification()
-            state = self._load_state()
-            if state["status"] == "broken":
-                raise TdccUserError("集保協定已變更，這個版本無法連線；請等待更新", 503, "BROKEN")
+            self._raise_if_broken()
             identity = self._identity_for(user_id)
             client = self._client(identity, None)
             client.max_login_attempts = 1  # 帳密只試一次
@@ -256,10 +313,7 @@ class TdccSession:
             finally:
                 password = ""  # noqa: F841 — 明確丟掉
             if not needs_otp:
-                self._challenge = None
-                self._save_session(client)
-                self._set("healthy", synced=False)
-                return self.status()
+                return self._logged_in(client)
             # 要驗證：寄 email OTP（這是使用者按鈕觸發的請求）
             self._guard_resend()
             try:
@@ -321,13 +375,10 @@ class TdccSession:
                 ch["expiresAt"] = time.time() + OTP_TTL_SECONDS
                 self._set("awaiting_otp")
                 return self.status()
-            self._challenge = None
             state = self._load_state()
             state.update(otpFailures=0, otpBlockedUntil=0)
             self._save_state(state)
-            self._save_session(client)
-            self._set("healthy")
-            return self.status()
+            return self._logged_in(client)
 
     def resend_otp(self) -> dict[str, Any]:
         with self._lock:
@@ -353,6 +404,7 @@ class TdccSession:
     def disconnect(self, *, forget_device: bool = False) -> dict[str, Any]:
         with self._lock:
             self._challenge = None
+            self._snapshot = None
             secret_store.delete(SESSION_KEY)
             if forget_device:
                 secret_store.delete(IDENTITY_KEY)
@@ -366,69 +418,79 @@ class TdccSession:
     # ---------- 查詢（背景／同步路徑用；絕不寄 OTP、絕不重登） ----------
 
     def settlement_accounts(self, salt: str) -> list[dict[str, Any]]:
-        """用存著的 tokenId 查交割戶餘額。沒有 session 或 session 死了就 raise。"""
+        """交割戶餘額：還新鮮的快照優先，否則用存著的 tokenId 查。沒有 session 或 session 死了就 raise。"""
         with self._lock:
-            identity = secret_store.get(IDENTITY_KEY) or {}
-            session = secret_store.get(SESSION_KEY) or {}
-            if not identity.get("deviceId") or not session.get("tokenId"):
-                raise TdccUserError("集保尚未連線，請到設定 › 集保 e 存摺 完成驗證", 409, "TDCC_NEEDS_VERIFICATION")
-            state = self._load_state()
-            if state["status"] == "broken":
-                raise TdccUserError("集保協定已變更，這個版本無法連線；請等待更新", 503, "BROKEN")
-            client = self._client(identity, session["tokenId"])
-            client.max_login_attempts = 0  # 這條路徑不允許任何登入
-            try:
-                payload = client.bank_balances()
-            except TdccError as exc:
-                if exc.session_expired:
-                    secret_store.delete(SESSION_KEY)
-                    self._set("needs_action", error=exc)
-                    raise TdccUserError("集保登入已過期，請到設定 › 集保 e 存摺 重新連線", 409, "TDCC_NEEDS_VERIFICATION") from exc
-                self._fail(exc)
-                raise TdccUserError(self._human(exc), 502, exc.code) from exc
+            payload = self._query("balances", lambda c: c.bank_balances())
             try:
                 accounts = tdcc_logic.settlement_accounts(payload, salt, _now_iso())
             except tdcc_logic.TdccProtocolError as exc:
-                self._set("broken", error=str(exc))
-                raise TdccUserError(f"集保回應格式與預期不同（{exc}），已停用直到更新", 502, "BROKEN") from exc
-            # token 可能被輪替
-            self._save_session(client)
+                raise self._broken(exc) from exc
             self._set("healthy", synced=True)
             return accounts
 
     def stock_holdings(self) -> list[dict[str, Any]]:
         """TR001：各券商的集保庫存。跟 settlement_accounts 同一套守則（不登入、不寄 OTP）。"""
         with self._lock:
-            identity = secret_store.get(IDENTITY_KEY) or {}
-            session = secret_store.get(SESSION_KEY) or {}
-            if not identity.get("deviceId") or not session.get("tokenId"):
-                raise TdccUserError("集保尚未連線，請到設定 › 集保 e 存摺 完成驗證", 409, "TDCC_NEEDS_VERIFICATION")
-            state = self._load_state()
-            if state["status"] == "broken":
-                raise TdccUserError("集保協定已變更，這個版本無法連線；請等待更新", 503, "BROKEN")
-            client = self._client(identity, session["tokenId"])
-            client.max_login_attempts = 0
-            try:
-                payload = client.positions()
-            except TdccError as exc:
-                if exc.session_expired:
-                    secret_store.delete(SESSION_KEY)
-                    self._set("needs_action", error=exc)
-                    raise TdccUserError("集保登入已過期，請到設定 › 集保 e 存摺 重新連線", 409, "TDCC_NEEDS_VERIFICATION") from exc
-                self._fail(exc)
-                raise TdccUserError(self._human(exc), 502, exc.code) from exc
+            payload = self._query("positions", lambda c: c.positions())
             try:
                 holdings = tdcc_logic.stock_holdings(payload)
             except tdcc_logic.TdccProtocolError as exc:
-                self._set("broken", error=str(exc))
-                raise TdccUserError(f"集保回應格式與預期不同（{exc}），已停用直到更新", 502, "BROKEN") from exc
-            self._save_session(client)
+                raise self._broken(exc) from exc
             self._set("healthy", synced=True)
             return holdings
+
+    def _query(self, key: str, call: Callable[[TdccClient], dict[str, Any]]) -> dict[str, Any]:
+        snap = self._fresh_snapshot()
+        if snap is not None and snap.get(key) is not None:
+            return snap[key]
+        identity = secret_store.get(IDENTITY_KEY) or {}
+        session = secret_store.get(SESSION_KEY) or {}
+        if not identity.get("deviceId") or not session.get("tokenId"):
+            raise TdccUserError(NEEDS_LOGIN, 409, "TDCC_NEEDS_VERIFICATION")
+        self._raise_if_broken()
+        client = self._client(identity, session["tokenId"])
+        client.max_login_attempts = 0  # 這條路徑不允許任何登入
+        try:
+            payload = call(client)
+        except TdccError as exc:
+            if exc.session_expired:
+                secret_store.delete(SESSION_KEY)
+                self._snapshot = None
+                self._set("needs_action", error=exc)
+                raise TdccUserError(SESSION_EXPIRED, 409, "TDCC_NEEDS_VERIFICATION") from exc
+            self._fail(exc)
+            raise TdccUserError(self._human(exc), 502, exc.code) from exc
+        # token 可能被輪替；查到的也放進快照，同一次同步的套用不必再打一次
+        self._save_session(client)
+        if snap is None:
+            self._snapshot = snap = {"at": time.time(), "balances": None, "positions": None}
+        snap[key] = payload
+        return payload
+
+    def _raise_if_broken(self) -> None:
+        state = self._load_state()
+        if state["status"] != "broken":
+            return
+        why = f"（{state['lastError']}）" if state.get("lastError") else ""
+        hint = bank_common.resume_hint({"brokenAt": state.get("brokenAt") or state.get("lastErrorAt")})
+        raise TdccUserError(f"集保的回應格式跟這個版本預期的不同{why}，已暫停連線；{hint}，或等待更新", 503, "BROKEN")
+
+    def _broken(self, exc: Exception) -> TdccUserError:
+        self._snapshot = None
+        self._set("broken", error=str(exc))
+        return TdccUserError(
+            f"集保回應格式與預期不同（{exc}），已暫停連線；{bank_common.BROKEN_COOLDOWN // 3600} 小時後會自動再試，或等待更新",
+            502,
+            "BROKEN",
+        )
 
     # ---------- 錯誤 ----------
 
     def _fail(self, exc: TdccError) -> None:
+        if exc.is_transient:
+            # 集保忙碌或網路斷線：token 可能還活著，狀態不動，只記下錯誤
+            self._set(self._load_state()["status"], error=exc)
+            return
         self._set("broken" if exc.is_protocol else "needs_action", error=exc)
 
     @staticmethod
@@ -437,6 +499,10 @@ class TdccSession:
             return "集保連線逾時，請確認網路後稍後再試"
         if exc.code == "NETWORK_ERROR":
             return "無法連線到集保，請確認網路後稍後再試"
+        if exc.code == "HTTP_429":
+            return "集保說請求太頻繁，請過幾分鐘再試"
+        if exc.is_transient:
+            return f"集保暫時沒有回應（{exc.code.replace('_', ' ')}），可能在維護，請稍後再試"
         if exc.is_protocol:
             return f"集保連線失敗（{exc.code}），可能是網路問題或集保改版"
         if exc.code == "LOGIN_ATTEMPTS":

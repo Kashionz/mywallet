@@ -91,7 +91,16 @@ class TdccError(Exception):
         return self.code in OTP_EXPIRED_CODES
 
     @property
+    def is_transient(self) -> bool:
+        """集保忙碌、維護、限流或網路斷線：稍後再試就會好，不能當成協定改版。"""
+        if self.code in ("NETWORK_TIMEOUT", "NETWORK_ERROR", "HTTP_429"):
+            return True
+        return self.code.startswith("HTTP_5")
+
+    @property
     def is_protocol(self) -> bool:
+        if self.is_transient:
+            return False
         return self.code.startswith("HTTP_") or self.code in ("BAD_JSON", "BAD_SHAPE", "TOO_LARGE", "REDIRECT")
 
 

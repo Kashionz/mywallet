@@ -58,7 +58,7 @@
 1. **只動綁定到該來源的列**：未綁定的 `cash`／`liability` 一個位元組都不碰。寫入前由 `only_targets_changed()` 再次比對 before／after，若動到其他列則整筆中止。
 2. **沒有刪除路徑**：來源查不到的帳戶（`source-missing`）只能解除綁定，餘額**絕不歸零**。
 3. **ID 永遠不換**：`cash.id` 被交易、換匯、股息與還款紀錄以 `cashId` 引用；新列的 ID 由後端事先產生並保留。
-4. **金額由後端決定，不信任前端**：`apply` 請求只傳遞意圖（勾選哪些 key、綁到哪一列、是否新增）；永豐／富邦／集保在 `apply` 當下重查，玉山／國泰則使用 `query` 時取得的後端 10 分鐘記憶體快照。
+4. **金額由後端決定，不信任前端**：`apply` 請求只傳遞意圖（勾選哪些 key、綁到哪一列、是否新增）；永豐／富邦在 `apply` 當下重查；玉山／國泰使用 `query` 時取得的後端 10 分鐘記憶體快照；集保使用登入當下（或上一次 token 查詢）抓回的 10 分鐘快照，過期才用 token 重查。
 5. **T+2 在途流水保護（`recentLedger`）**：交易、換匯、股息、還款是以增減量修改 `cash.amount`，而銀行回傳的是絕對餘額。若近 3 天內該帳戶有流水帳變動（例如剛記了一筆 T+2 交割的股票買進，銀行尚未扣款），`plan` 會標記 `recentLedger` 並**排除於預設勾選（`recommended`）之外**，避免套用後覆蓋待交割金額。
 
 ### 2.2 Plan 狀態碼
@@ -109,6 +109,11 @@
 - **協定與版本號（`APP_INFO`）**：
   - 使用逆向自 Android App 的 JSON REST API（`epassbooksys.tdcc.com.tw/MPSBKV2/rest/`），以 `AES-256-CBC` 混淆 `userID`／`loginCode`／`otp`（預期值由 `backend/fixtures/tdcc_golden.json` 測試鎖定）。
   - **重要踩坑紀錄（D9993 / D9998）**：集保 App 強制檢查 `APP_INFO` 版本（目前已更新至 `3.3.8`）。當集保強制升版時，舊版連線會回傳 `D9993` 或 `D9998`；系統已將這兩個代碼列為 session 過期碼（清除舊 token、標記 `needs_action`，請使用者重新連線，**絕不自動重登**）。
+- **登入與快照（為什麼不只靠 token）**：
+  - 集保的 token 閒置一下就被登出（`T8000`「閒置時間過久或您已於其它裝置登入」），存著的 token 下次多半已經失效。所以 `connect()`／OTP 驗證成功的**當下**就把 `TSP006` 與 `TR001` 一起抓回來，放在記憶體 10 分鐘（`bank_common.SNAPSHOT_TTL`）；同一次的比對、套用、對帳都用這份快照。預抓失敗不影響登入結果。
+  - 快照過期才用存著的 token 查；token 失效回 `TDCC_NEEDS_VERIFICATION`，前端在**當下的視窗**（同步帳戶、集保對帳、設定頁共用 `TdccLoginPanel`）就地請使用者輸入密碼，不必跳到設定頁。
+  - 身分證字號與 `deviceId` 存在 `secret_store`，重新登入只要密碼（`connect(user_id="")` 沿用存著的身分）；同一個 `deviceId` 通常不必再收 OTP。**密碼仍然不記住、背景路徑仍然絕不登入或寄 OTP。**
+- **錯誤分類**：`HTTP 5xx`／`429`、網路逾時（`TdccError.is_transient`）是集保忙碌或維護，**狀態不變、token 不清**，只記錯誤；回應形狀不符（`BAD_JSON`／`BAD_SHAPE`、解析失敗）才標 `broken`，並在 `BROKEN_COOLDOWN`（6 小時）後自動解除、再試一次。
 - **OTP 節流與防鎖定**：
   - 帳密錯誤最多只送一次 `AU001`（`max_login_attempts = 1`）。
   - 寄送 OTP 僅限使用者按鈕觸發（60 秒最多 1 次、15 分鐘最多 3 次）。
@@ -133,6 +138,10 @@
 - **協定與瀏覽器自動化**：
   - 與玉山共用 `bank_browser`（本機 Edge），於 `/MyBank/` 登入頁填入身分證、用戶代號與密碼後呼叫頁面原生的 `NormalDataCheck()` 執行 RSA 加密登入。
   - 若出現「未完成正常的登出程序」，**絕不自動重送帳密**（避免鎖帳），而是提示使用者稍後再試。
+  - **「頁面跟預期不同」分兩種**（玉山同一套規則，見 `bank_common.StateFile.latched`）：
+    - 登入頁（`STEP_LOGIN_PAGE`）：欄位不對就中止、一個字都不輸入，但**不暫停**；下次查詢開頁時再檢查一次，欄位恢復就自動解除。登入頁載入逾時（`TIMEOUT`）、維護公告（`MAINTENANCE`）是暫時的，從來不算改版。登入頁的 `goto` 只等 `domcontentloaded`，`networkidle` 最多多等 10 秒（國泰首頁掛著長連線，常等不到）。
+    - 登入之後的步驟（寄驗證碼、驗證碼頁、資料解析）：會送出帳密或寄出 OTP，才暫停 `BROKEN_COOLDOWN`（6 小時），之後自動再試一次；暫停訊息附上當初是哪一步、哪個欄位不對。`forget()` 與任何一次成功都會解除。
+    - 2026-11：舊版把「登入頁 networkidle 逾時」當成 `SITE_CHANGED`，一次暫時性的慢就永久鎖死（只能等改版號）。`PROTOCOL_REV` 已 +1，舊的誤判會自動解除。
 - **OTP 與信任裝置**：
   - 新裝置需經三階段驗證（選擇 Email／簡訊 → 寄送 → 輸入驗證碼）。同樣受 **OTP 3 次失敗即關閉瀏覽器並冷卻 15 分鐘** 的保護（持久化於 `cathay_state.json`）。
   - **信任裝置由使用者決定**：唯有使用者在 UI 明確勾選「加入國泰信任裝置」，程式才會勾選並命名為 `mywallet 資產配置` 並保存 `CUB.eBank.DeviceId`（上游專案為強制自動加入）。
