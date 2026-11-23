@@ -2457,6 +2457,13 @@ button.wb-aside-item[aria-pressed='true'] {
   font-size: 12px;
 }
 
+/* 提示是卡片的第一樣東西（固定收支、負債、還款紀錄、股息）：上面沒有卡片標題列墊著，
+   不留白的話提示框會貼齊卡片上緣，圓角與上邊被卡片的邊框與 overflow 吃掉，看起來像被裁掉 */
+.wb-card > .wb-inline-notice:first-child,
+.wb-card > .visually-hidden:first-child + .wb-inline-notice {
+  margin-top: 12px;
+}
+
 .wb-inline-notice.err {
   background: color-mix(in srgb, var(--danger) 9%, transparent);
   color: var(--danger);
