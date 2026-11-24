@@ -71,6 +71,7 @@ const PLAN: SyncPlan = {
 /** 所有寫入端點與試算。回應只要「合法」就好 —— 這支 spec 斷言的是送出去的內容 */
 const WRITES: Record<string, RouteHandler> = {
   'PUT /api/stocks/:id': capture(() => snap),
+  'POST /api/stocks/:id/split': capture(() => snap),
   'POST /api/stocks': capture(() => snap),
   'POST /api/cash': capture(() => snap),
   'POST /api/targets': capture(() => snap),
@@ -302,6 +303,37 @@ for (const size of ['desktop', 'mobile'] as const) {
         ],
         version: VERSION,
       });
+    });
+
+    test('持股：拆股 → POST /api/stocks/:id/split（只送比例、version），回到個股明細', async ({ page }) => {
+      await start(page, 'invest/holdings', size);
+      const row = snap.stocks.find((s) => s.symbol === '2330')!;
+      const detail = page.getByRole('dialog', { name: '2330 台積電' });
+      await page.locator(mobile ? '.mh-row' : '.ht-row', { hasText: '2330' }).click();
+      await detail.getByRole('button', { name: '拆股／合股' }).click();
+      const dlg = page.getByRole('dialog', { name: '拆股／合股 · 2330' });
+      await expectShell(page, dlg, size, 440);
+      await expectNamedControls(dlg);
+      await expect(dlg.getByLabel('拆股前（股）')).toHaveValue('1');
+      await expect(dlg.getByLabel('拆股後（股）')).toBeFocused();
+
+      // 比例相同：前端擋下，不送出
+      await dlg.getByLabel('拆股後（股）').fill('1');
+      await dlg.getByRole('button', { name: '套用' }).click();
+      await expect(dlg.getByRole('alert')).toHaveText('拆股前後股數相同，不需要調整');
+      expect(writes).toHaveLength(0);
+
+      await dlg.getByLabel('拆股後（股）').fill('8');
+      await shoot(page, `${size}-split`);
+      await dlg.getByRole('button', { name: '套用' }).click();
+      const body = await saved(dlg, `POST /api/stocks/${row.id}/split`);
+      expect(body).toEqual({ ratioFrom: 1, ratioTo: 8, version: VERSION });
+      // 套用後回到同一檔的個股明細
+      await expect(detail).toBeVisible();
+      // 殼層提示在 modal 開著時暫緩，關掉明細才出現
+      await detail.getByRole('button', { name: '關閉' }).click();
+      await expect(detail).toHaveCount(0);
+      await expect(page.getByText('2330 已依 1 → 8 調整', { exact: false })).toBeVisible();
     });
 
     test('現金帳戶：⋯ 新增帳戶 → POST /api/cash', async ({ page }) => {

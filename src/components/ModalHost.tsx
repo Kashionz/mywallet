@@ -1,6 +1,6 @@
 import { lazy, Suspense, useRef } from 'react';
 import { api } from '../api';
-import { twdMoney } from '../format';
+import { qtyLabel, twdMoney } from '../format';
 import type { Ledger } from '../hooks/useLedger';
 import type { Pending } from '../pages/types';
 import { isInvestSheet } from '../pages/invest/parts/sheetKinds';
@@ -36,6 +36,7 @@ const RepaymentModal = lazy(() => import('./RepaymentModal'));
 const SettingsModal = lazy(() => import('./settings/SettingsModal'));
 const StockDetailSheet = lazy(() => import('./StockDetailSheet'));
 const StockModal = lazy(() => import('./StockModal'));
+const SplitModal = lazy(() => import('./SplitModal'));
 const SyncModal = lazy(() => import('./SyncModal'));
 const BinanceSyncModal = lazy(() => import('./BinanceSyncModal'));
 const TargetsModal = lazy(() => import('./TargetsModal'));
@@ -48,6 +49,7 @@ const InvestSheet = lazy(() => import('../pages/invest/parts/InvestSheet'));
  */
 const WRITE_KINDS: ReadonlySet<NonNullable<Pending>['kind']> = new Set([
   'stock',
+  'split',
   'cash',
   'targets',
   'fx',
@@ -164,6 +166,7 @@ export default function ModalHost({
               onTrade={(side) => open({ kind: 'record', tab: 'trade', preset: { side, symbol: row.symbol } })}
               // 編輯／刪除取代這張明細；按「取消」要回到明細，不是整個關掉
               onEdit={() => open({ kind: 'stock', row, back: { kind: 'stockDetail', stockId: row.id } })}
+              onSplit={() => open({ kind: 'split', row, back: { kind: 'stockDetail', stockId: row.id } })}
               onDelete={() =>
                 open({
                   kind: 'confirm',
@@ -196,6 +199,32 @@ export default function ModalHost({
                 : await api.createStock(payload, ver);
               apply(next);
               close();
+            } catch (e) {
+              await writeFailed(e);
+            }
+          }}
+        />
+      )}
+
+      {modal.kind === 'split' && (
+        <SplitModal
+          row={modal.row}
+          onClose={modal.back ? () => open(modal.back!) : close}
+          onSave={async (ratio) => {
+            try {
+              const before = modal.row;
+              const next = await api.splitStock(before.id, ratio, snap?.version);
+              apply(next);
+              // 換算結果以後端回的快照為準，前端只負責講出來
+              const after = next.stocks.find((s) => s.id === before.id);
+              notify(
+                after
+                  ? `${before.symbol} 已依 ${ratio.ratioFrom} → ${ratio.ratioTo} 調整：${qtyLabel(before.shares, before)} → ${qtyLabel(after.shares, after)}`
+                  : `${before.symbol} 已依 ${ratio.ratioFrom} → ${ratio.ratioTo} 調整`,
+              );
+              // 回到個股明細看調整後的批次
+              if (modal.back) open(modal.back);
+              else close();
             } catch (e) {
               await writeFailed(e);
             }

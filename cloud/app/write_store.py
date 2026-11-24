@@ -64,6 +64,25 @@ async def update_stock(
     return await _mutate(session, user_id, body, apply)
 
 
+async def split_stock(
+    session: AsyncSession, user_id: int, stock_id: str, body: dict[str, Any]
+) -> dict[str, Any]:
+    """拆股／反向分割：這檔所有 lot 的股數 × to/from、每股成本 × from/to。"""
+    try:
+        ratio_from, ratio_to = portfolio.parse_split_ratio(body)
+    except ValueError as exc:
+        raise WriteError(str(exc)) from exc
+
+    def apply(data: dict[str, Any]) -> None:
+        for s in data["stocks"]:
+            if s.get("id") == stock_id:
+                portfolio.split_stock(s, ratio_from, ratio_to)
+                return
+        raise NotFound("找不到該持股")
+
+    return await _mutate(session, user_id, body, apply)
+
+
 async def delete_stock(
     session: AsyncSession, user_id: int, stock_id: str, body: dict[str, Any]
 ) -> dict[str, Any]:

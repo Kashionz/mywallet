@@ -17,6 +17,8 @@ interface Props {
   /** 加碼／賣出：轉開記一筆（交易），預先帶好這一檔 */
   onTrade: (side: 'buy' | 'sell') => void;
   onEdit: () => void;
+  /** 拆股／反向分割 */
+  onSplit: () => void;
   onDelete: () => void;
 }
 
@@ -25,7 +27,7 @@ interface Props {
  *
  * 桌機保留原表格展開區的批次、報價與試算資訊；手機用較窄的清單呈現。
  */
-export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade, onEdit, onDelete }: Props) {
+export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade, onEdit, onSplit, onDelete }: Props) {
   const brokerLabel = useBrokerLabel();
   const isMobile = useIsMobile();
   const view = holdingViews(snap, [row])[0]!;
@@ -140,6 +142,9 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
           <div className="sd-more">
             <button type="button" className="m-link" onClick={onEdit}>
               編輯持股
+            </button>
+            <button type="button" className="m-link" onClick={onSplit}>
+              拆股／合股
             </button>
             <button type="button" className="m-link danger" onClick={onDelete}>
               刪除
