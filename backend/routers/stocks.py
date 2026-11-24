@@ -86,6 +86,33 @@ def update_stock(stock_id: str, body: dict[str, Any] = Body(...)) -> dict[str, A
     return runtime.snapshot()
 
 
+@router.post("/api/stocks/{stock_id}/split")
+def split_stock(stock_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """拆股／反向分割：依比例調整這檔所有 lot 的股數與每股成本（總成本不變）。"""
+    try:
+        ratio_from, ratio_to = portfolio.parse_split_ratio(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    proxied = runtime.proxy_write(f"/api/stocks/{stock_id}/split", "POST", body)
+    if proxied is not None:
+        return proxied
+
+    found = {"hit": False}
+
+    def apply(d: dict[str, Any]) -> None:
+        for s in d["stocks"]:
+            if s.get("id") == stock_id:
+                portfolio.split_stock(s, ratio_from, ratio_to)
+                found["hit"] = True
+                return
+
+    portfolio.mutate(apply)
+    if not found["hit"]:
+        raise HTTPException(status_code=404, detail="找不到該持股")
+    return runtime.snapshot()
+
+
 @router.delete("/api/stocks/{stock_id}")
 def delete_stock(stock_id: str, body: dict[str, Any] | None = Body(None)) -> dict[str, Any]:
     proxied = runtime.proxy_write(

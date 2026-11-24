@@ -371,6 +371,21 @@ try:
     check("PUT 不存在的持股 → 404", put("/api/stocks/stk-nope", {"symbol": "X"}).status_code == 404)
     check("POST /api/stocks 空代碼 → 400", post("/api/stocks", {"symbol": ""}).status_code == 400)
 
+    # 拆股 1 拆 2 再 2 併 1：股數回到 2000、成本回到 500
+    snap = post(f"/api/stocks/{stock_id}/split", {"ratioFrom": 1, "ratioTo": 2}).json()
+    lot = snap["stocks"][0]["lots"][0]
+    check("POST /api/stocks/{id}/split", (lot["shares"], lot["cost"]) == (4000, 250), str(lot))
+    snap = post(f"/api/stocks/{stock_id}/split", {"ratioFrom": 2, "ratioTo": 1}).json()
+    check("拆股反向還原", snap["stocks"][0]["shares"] == 2000)
+    check(
+        "拆股比例相同 → 400",
+        post(f"/api/stocks/{stock_id}/split", {"ratioFrom": 1, "ratioTo": 1}).status_code == 400,
+    )
+    check(
+        "拆股不存在的持股 → 404",
+        post("/api/stocks/stk-nope/split", {"ratioFrom": 1, "ratioTo": 2}).status_code == 404,
+    )
+
     # ── 目標配置 ────────────────────────────────────────────────────────────
     check(
         "POST /api/targets",
@@ -843,8 +858,9 @@ try:
     # 券商自動登入開關 +1 → 100；富邦帳務原始回傳 /api/debug/fubon/positions +1 → 101；
     # 持股視窗試算 /api/holdings/preview +1 → 102。
     # 各券商手續費率 /api/settings/fees +1 → 103。
+    # 拆股 /api/stocks/{id}/split +1 → 104。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 103", _n_ops == 103, str(_n_ops))
+    check("端點總數 104", _n_ops == 104, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

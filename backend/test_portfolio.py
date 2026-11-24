@@ -153,6 +153,56 @@ class TestCompute(unittest.TestCase):
         self.assertEqual(out["totals"]["unrealizedPct"], 0.0)
 
 
+class TestSplit(unittest.TestCase):
+    def _stock(self) -> dict[str, Any]:
+        return {
+            "id": "s",
+            "symbol": "SNDK",
+            "market": "US",
+            "sortOrder": 4,
+            "lots": [
+                {"id": "a", "shares": 2, "cost": 1345, "broker": "cathay"},
+                {"id": "b", "shares": 3, "cost": 1000, "broker": ""},
+            ],
+        }
+
+    def test_forward_split_multiplies_shares_and_keeps_total_cost(self) -> None:
+        s = self._stock()
+        portfolio.split_stock(s, 1, 8)
+        a, b = s["lots"]
+        self.assertEqual((a["shares"], a["cost"]), (16, 168.125))
+        # 未標記券商的 lot 一樣要調：拆股不分券商
+        self.assertEqual((b["shares"], b["cost"]), (24, 125))
+        self.assertEqual(a["broker"], "cathay")
+        self.assertEqual(s["sortOrder"], 4)
+
+    def test_reverse_split(self) -> None:
+        s = self._stock()
+        portfolio.split_stock(s, 10, 1)
+        self.assertEqual(s["lots"][0]["shares"], 0.2)
+        self.assertEqual(s["lots"][0]["cost"], 13450)
+
+    def test_rounds_to_cloud_column_precision(self) -> None:
+        s = {"lots": [{"shares": 1000, "cost": 100}]}
+        portfolio.split_stock(s, 3, 1)
+        self.assertEqual(s["lots"][0]["shares"], 333.33333333)
+        self.assertEqual(s["lots"][0]["cost"], 300)
+
+    def test_parse_ratio(self) -> None:
+        self.assertEqual(portfolio.parse_split_ratio({"ratioFrom": "1", "ratioTo": 8}), (1, 8))
+        for bad in (
+            {},
+            {"ratioFrom": 1},
+            {"ratioFrom": "x", "ratioTo": 2},
+            {"ratioFrom": 0, "ratioTo": 2},
+            {"ratioFrom": -1, "ratioTo": 2},
+            {"ratioFrom": 2, "ratioTo": 2},
+            {"ratioFrom": "inf", "ratioTo": 2},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                portfolio.parse_split_ratio(bad)
+
+
 class TestSellCosts(unittest.TestCase):
     def test_stock_vs_etf_tax(self) -> None:
         import fees

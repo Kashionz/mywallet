@@ -79,7 +79,7 @@ class SharedModuleTest(unittest.TestCase):
 
     # 共用模組在容器裡能用到的東西：標準函式庫 + 彼此
     ALLOWED = {
-        "json", "os", "shutil", "threading", "time", "uuid", "pathlib", "typing",
+        "json", "math", "os", "shutil", "threading", "time", "uuid", "pathlib", "typing",
         "datetime", "calendar", "__future__", "brokers", "fees", "trade_logic",
         "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "income_logic",
         "recurring_expense_logic", "remote_sync_contract",

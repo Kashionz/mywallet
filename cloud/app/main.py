@@ -937,6 +937,24 @@ async def update_stock(
         raise _write_errors(exc) from exc
 
 
+@app.post("/api/stocks/{stock_id}/split")
+async def split_stock(
+    stock_id: str,
+    body: dict[str, Any] = Body(...),
+    user: User = Depends(agent_auth.require_session_or_agent),
+    session: AsyncSession = Depends(db.get_session),
+) -> dict[str, Any]:
+    try:
+        return await write_store.split_stock(session, user.id, stock_id, body)
+    except (
+        write_store.VersionConflict,
+        write_store.MissingVersion,
+        write_store.WriteError,
+        write_store.NotFound,
+    ) as exc:
+        raise _write_errors(exc) from exc
+
+
 @app.delete("/api/stocks/{stock_id}")
 async def delete_stock(
     stock_id: str,

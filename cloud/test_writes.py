@@ -184,6 +184,48 @@ class WritesEndpointTest(unittest.TestCase):
         )
         self.assertEqual(r.status_code, 404)
 
+    def test_split_stock(self) -> None:
+        self.login()
+        created = self._create_stock()
+        stock_id = created["stocks"][0]["id"]
+        ver = created["version"]
+
+        r = self.client.post(
+            f"/api/stocks/{stock_id}/split",
+            json={"version": ver, "ratioFrom": 1, "ratioTo": 8},
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual(body["version"], ver + 1)
+        lot = body["stocks"][0]["lots"][0]
+        self.assertEqual(lot["shares"], 8000)
+        self.assertEqual(lot["cost"], 62.5)
+        self.assertEqual(lot["broker"], "fubon")
+
+    def test_split_stock_errors(self) -> None:
+        self.login()
+        created = self._create_stock()
+        stock_id = created["stocks"][0]["id"]
+        ver = created["version"]
+
+        bad = self.client.post(
+            f"/api/stocks/{stock_id}/split",
+            json={"version": ver, "ratioFrom": 2, "ratioTo": 2},
+        )
+        self.assertEqual(bad.status_code, 400)
+        missing = self.client.post(
+            "/api/stocks/stk-nope/split",
+            json={"version": ver, "ratioFrom": 1, "ratioTo": 2},
+        )
+        self.assertEqual(missing.status_code, 404)
+        stale = self.client.post(
+            f"/api/stocks/{stock_id}/split",
+            json={"version": ver - 1, "ratioFrom": 1, "ratioTo": 2},
+        )
+        self.assertEqual(stale.status_code, 409)
+        # 失敗的請求都沒動到資料
+        self.assertEqual(self.version(), ver)
+
     def test_delete_stock(self) -> None:
         self.login()
         created = self._create_stock()
