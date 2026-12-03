@@ -695,7 +695,7 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
         <header className="stp-mhead">
           <button
             type="button"
-            className="stp-back"
+            className="pill icon stp-back"
             aria-label={current ? '返回設定' : '離開設定'}
             onClick={current ? backToList : onExit}
           >

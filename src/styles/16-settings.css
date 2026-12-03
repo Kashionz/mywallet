@@ -51,8 +51,7 @@
   font-weight: 600;
 }
 
-.stp-nav-item:focus-visible,
-.stp-back:focus-visible {
+.stp-nav-item:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
@@ -248,7 +247,8 @@
   gap: 8px;
 }
 
-/* ---------- 操作列（登入、儲存）：內容最下面，不是浮動的頁腳 ---------- */
+/* ---------- 操作列（登入、儲存）：內容最下面，不是浮動的頁腳。
+   鈕一律用共用的 .btn／.pill（＋ .primary／.danger…），這裡只排版，不寫鈕的樣式 ---------- */
 
 .stp-actions {
   display: flex;
@@ -261,16 +261,6 @@
 
 .stp-actions .grow {
   flex: 1;
-}
-
-.stp-actions .pill[aria-disabled='true'],
-.stp-actions .pill:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.stp-actions .pill.danger {
-  color: var(--danger);
 }
 
 /* ---------- 資料匯出（舊元件）---------- */
@@ -326,30 +316,6 @@
   border-top: 1px solid var(--line);
 }
 
-.stp-body--export .data-export-actions .btn {
-  height: auto;
-  padding: 7px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-btn);
-  background: var(--surface-solid);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
-  box-shadow: none;
-}
-
-.stp-body--export .data-export-actions .btn.primary {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 550;
-}
-
-.stp-body--export .data-export-actions .btn.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
 /* ---------- 手機 ---------- */
 
 .m-app--settings .stp-m-main {
@@ -388,23 +354,10 @@
   background: var(--canvas);
 }
 
-.stp-back {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-btn);
-  background: transparent;
-  color: var(--ink);
-}
-
+/* 返回鈕本身是共用的 .pill.icon；這裡只把 › 轉成 ‹ */
 .stp-back .st-chev {
-  width: 20px;
-  height: 20px;
   margin: 0;
-  stroke: var(--ink);
+  stroke: currentColor;
   transform: rotate(180deg);
 }
 
@@ -453,8 +406,4 @@
 
 .stp--mobile .st-grid-2 {
   grid-template-columns: minmax(0, 1fr);
-}
-
-.stp--mobile .stp-actions .pill {
-  min-height: 40px;
 }
