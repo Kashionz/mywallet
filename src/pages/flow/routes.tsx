@@ -7,8 +7,10 @@ const LedgerPage = lazy(() => import('./LedgerPage'));
 const FixedPage = lazy(() => import('./FixedPage'));
 const MobileFlowLedger = lazy(() => import('../mobile/MobileFlowLedger'));
 const MobileFlowRecurring = lazy(() => import('../mobile/MobileFlowRecurring'));
+const CategoriesPage = lazy(() => import('./CategoriesPage'));
+const CashflowPage = lazy(() => import('./CashflowPage'));
 const MobileFlowCategories = lazy(() => import('../mobile/MobileFlowCategories'));
-const CashflowCards = lazy(() => import('../overview/parts/CashflowCards'));
+const MobileFlowCashflow = lazy(() => import('../mobile/MobileFlowCashflow'));
 
 /** 收支群組的子分頁：流水／固定收支／分類／現金流（桌機手機同一份） */
 export default function FlowScreen(props: ScreenProps) {
@@ -33,16 +35,16 @@ export default function FlowScreen(props: ScreenProps) {
         <FixedPage {...props} ledgers={flowLedgers} />
       );
     case 'categories':
-      return <MobileFlowCategories {...props} flow={flow} />;
+      return isMobile ? (
+        <MobileFlowCategories {...props} flow={flow} ledgers={flowLedgers} />
+      ) : (
+        <CategoriesPage {...props} flow={flow} ledgers={flowLedgers} />
+      );
     case 'cashflow':
-      return (
-        <div className="wb-page flow-cashflow">
-          <CashflowCards
-            flow={flow}
-            books={[ledgers.expenses, ledgers.incomes, ledgers.recurringExpenses, ledgers.repayments]}
-            now={new Date()}
-          />
-        </div>
+      return isMobile ? (
+        <MobileFlowCashflow {...props} flow={flow} ledgers={flowLedgers} />
+      ) : (
+        <CashflowPage {...props} flow={flow} ledgers={flowLedgers} />
       );
     default:
       return null;

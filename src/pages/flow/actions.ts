@@ -72,6 +72,8 @@ export function mobileFlowMenu(ctx: Ctx, sub: string): MoreItem[] {
       return [...ruleItems(ctx), recordItem(ctx)];
     case 'categories':
       return [categoriesItem(ctx), recordItem(ctx)];
+    case 'cashflow':
+      return [recordItem(ctx), categoriesItem(ctx)];
     default:
       return [];
   }

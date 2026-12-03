@@ -1,1 +1,1404 @@
-/* 2026-12 改版 — 收支群組的頁面排版（只放這個群組自己的規則；共用元件在 11-app-shell.css） */
+/* 2026-12 改版 — 收支群組的頁面排版（只放這個群組自己的規則；共用元件在 11-app-shell.css）
+   舊版的規則還在 07-flow.css；這裡在它後面載入，只覆寫需要變的地方。 */
+
+/* ==========================================================================
+   共用：頁面、區塊、區塊標題列
+   ========================================================================== */
+
+.fl-page {
+  gap: 28px;
+}
+
+/* 區塊：不用外框卡片，靠留白與標題下的一條髮絲線分開 */
+.fl-sec {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fl-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.fl-h {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.fl-h .cnt {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+/* 標題列右邊的一段說明（相較上月、啟用幾條） */
+.fl-sec-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.fl-sec-meta .v {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.fl-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.fl-link:hover {
+  text-decoration: underline;
+}
+
+/* 月份切換放在摘要列右側：‹ 9 月 › */
+.ps-actions .fl-month {
+  margin-right: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.fl-month .wb-step {
+  width: 28px;
+  height: 28px;
+  font-size: 16px;
+}
+
+/* 整頁往下捲的頁面（固定收支、分類、現金流）：跟 投資 › 配置 同一個做法 */
+.wb-main > .page-motion:has(> .fl-scroll) {
+  flex: 1 0 auto;
+}
+
+.fl-page.fl-scroll {
+  flex: none;
+  height: auto;
+  min-height: 0;
+}
+
+/* 表尾：一行字，靠髮絲線跟表格分開 */
+.fl-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex: none;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.fl-foot .k {
+  color: var(--ink-3);
+}
+
+.fl-foot .v {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* 篩選用的 segmented：跟參考稿的範圍切換同一種（方角、12px、選中用主色字） */
+.fl-page .wb-seg {
+  border-radius: 8px;
+  background: var(--fill-2);
+}
+
+.fl-page .wb-seg button {
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.fl-page .wb-seg button[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.fl-page .wb-seg .seg-thumb {
+  border-radius: 6px;
+}
+
+/* 表尾的金額跟表格的金額欄對齊（金額欄右邊還有一欄 64px 的列工具 ＋ 16px 間距） */
+.fl-ledger .fl-foot .v {
+  padding-right: 80px;
+}
+
+/* ==========================================================================
+   流水
+   ========================================================================== */
+
+/* 1440×900 不捲整頁：流水表在自己的區塊裡捲（摘要、分類、篩選列一直看得到） */
+.fl-ledger-page {
+  overflow: hidden;
+}
+
+.fl-ledger {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- 支出分類：一條堆疊佔比條 ＋ 可以點的圖例 ---------- */
+
+.fl-cats {
+  flex: none;
+  gap: 12px;
+}
+
+/* 舊版的「相較上月」在卡片底部、有一條分隔線；現在在標題列右邊 */
+.fl-cats .fl-cats-foot {
+  padding: 0;
+  border: 0;
+}
+
+.fl-cats .fl-cats-foot .k {
+  font-size: 13px;
+}
+
+.fl-cats .fl-cats-foot .v {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fl-cats .fl-sec-head .fl-link {
+  margin-left: 4px;
+}
+
+.fl-share {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fl-share-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+
+.fl-share-bar i {
+  flex-basis: 0;
+  min-width: 3px;
+  border-radius: 2px;
+  transition: opacity 0.15s ease;
+}
+
+.fl-share-bar i.dim {
+  opacity: 0.25;
+}
+
+.fl-share-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 -8px;
+}
+
+.fl-share-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.fl-share-item:hover {
+  background: var(--fill-1);
+}
+
+.fl-share-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+
+.fl-share-item s {
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.fl-share-item b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.fl-share-item .v {
+  color: var(--ink-3);
+}
+
+.fl-share.picking .fl-share-item:not([aria-pressed='true']) {
+  opacity: 0.45;
+}
+
+.fl-share-item[aria-pressed='true'] {
+  background: var(--fill-2);
+}
+
+.fl-share-item[aria-pressed='true'] .n {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.fl-share-empty {
+  padding: 4px 0;
+}
+
+/* ---------- 流水表：篩選列 ＋ 整寬的表 ---------- */
+
+.fl-ledger .fl-sec-head {
+  gap: 16px;
+}
+
+.fl-search {
+  width: 240px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0 10px;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-solid);
+  color: var(--ink-4);
+}
+
+.fl-search svg {
+  width: 14px;
+  height: 14px;
+}
+
+.fl-search input {
+  font-size: 13px;
+}
+
+.fl-search input::placeholder {
+  color: var(--ink-4);
+}
+
+.fl-cat-chip {
+  padding: 4px 8px 4px 10px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fl-ledger .fl-head,
+.fl-ledger .fl-row {
+  grid-template-columns: 64px minmax(0, 1fr) 120px minmax(0, 180px) 148px 64px;
+  gap: 16px;
+}
+
+.fl-ledger .fl-head {
+  padding: 12px 0 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
+.fl-ledger .fl-row {
+  min-height: calc(var(--rpy) * 2 + 28px);
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font);
+}
+
+.fl-ledger .fl-row:last-child {
+  border-bottom: 0;
+}
+
+.fl-ledger .fl-row:hover {
+  background: var(--fill-1);
+}
+
+.fl-ledger .fl-row .d {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.fl-ledger .fl-row .t {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* 分類：跟其他欄一樣是文字，不再是灰膠囊 */
+.fl-ledger .fl-row .chip {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.fl-ledger .fl-row .acc {
+  font-size: 13px;
+}
+
+.fl-ledger .fl-row .amt {
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fl-ledger .fl-row.skipped .amt {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* 列工具：最後一欄，滑過或 focus 才出現；不再浮在項目欄上 */
+.fl-ledger .fl-row .row-tools {
+  position: static;
+  translate: none;
+  justify-content: flex-end;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.fl-ledger .wb-empty .pill {
+  margin-left: 12px;
+}
+
+.fl-ledger .wb-inline-notice {
+  margin: 12px 0 0;
+}
+
+/* ==========================================================================
+   固定收支
+   ========================================================================== */
+
+/* 本期、規則、已停用三張表同一組欄寬：金額、日期、狀態上下對得齊 */
+.fl-fixed-page .fl-fhead,
+.fl-fixed-page .fl-frow,
+.fl-prow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 148px 120px 120px 168px;
+  gap: 16px;
+  align-items: center;
+}
+
+.fl-fixed-page .fl-fhead {
+  padding: 12px 0 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
+.fl-fixed-page .fl-fbody {
+  overflow: visible;
+}
+
+.fl-fixed-page .fl-frow,
+.fl-prow {
+  min-height: calc(var(--rpy) * 2 + 30px);
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font);
+}
+
+.fl-fixed-page .fl-fbody .fl-frow:last-child {
+  border-bottom: 0;
+}
+
+.fl-fixed-page .fl-frow:hover {
+  background: var(--fill-1);
+}
+
+.fl-fixed-page .fl-frow .n,
+.fl-prow .n {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fl-fixed-page .fl-frow .a,
+.fl-prow .a {
+  font-size: 14px;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fl-fixed-page .fl-frow .c,
+.fl-fixed-page .fl-frow .x,
+.fl-prow .c,
+.fl-prow .x {
+  font-size: 13px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.fl-fixed-page .fl-frow .x.overdue,
+.fl-prow .x.overdue,
+.fl-prow .x.due {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.fl-fixed-page .fl-frow .wb-badge,
+.fl-prow .wb-badge {
+  padding: 2px 8px;
+}
+
+.fl-prow .kd {
+  display: flex;
+  align-items: center;
+}
+
+
+/* ---------- 本期：待確認上一層淡主色底（要你動手的地方），已處理的接在下面 ---------- */
+
+.fl-period .fl-sec-meta {
+  font-size: 12px;
+}
+
+.fl-ptable {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 底色往外多 12px，列本身不縮：欄位跟下面的規則表對齊 */
+.fl-due {
+  margin: 12px -12px 0;
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+
+.fl-due-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.fl-due .fl-prow {
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.fl-due .fl-prow:last-child {
+  border-bottom: 0;
+}
+
+.fl-due-row .n,
+.fl-done-row .n {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fl-prow .n .p {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.fl-prow .acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.fl-due-row .pill.sm {
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+.fl-due-row .pill.sm:not(.primary) {
+  background: var(--surface-solid);
+}
+
+.fl-done {
+  margin-top: 4px;
+}
+
+.fl-done-row .x.done {
+  color: var(--ink-2);
+}
+
+.fl-done-row.skipped .n,
+.fl-done-row.skipped .a,
+.fl-done-row.skipped .x {
+  color: var(--ink-3);
+}
+
+.fl-done .fl-prow:last-child {
+  border-bottom: 0;
+}
+
+/* 已停用：整列已經淡掉（.off），標題列的說明用小一號字 */
+.fl-archived .fl-sec-meta {
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   分類
+   ========================================================================== */
+
+.fl-chead,
+.fl-crow {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(160px, 1.4fr) 64px 132px 132px 132px;
+  gap: 16px;
+  align-items: center;
+}
+
+.fl-chead {
+  padding: 12px 0 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.fl-chead .r,
+.fl-crow .k,
+.fl-crow .a,
+.fl-crow .pv,
+.fl-crow .dl {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fl-crow {
+  min-height: calc(var(--rpy) * 2 + 30px);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.fl-cbody .fl-crow:last-child {
+  border-bottom: 0;
+}
+
+.fl-crow.click {
+  cursor: pointer;
+}
+
+.fl-crow.click:hover {
+  background: var(--fill-1);
+}
+
+.fl-crow.click:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.fl-crow .n {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.fl-crow .n s {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.fl-crow .sh {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fl-crow .track {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--fill-2);
+  overflow: hidden;
+}
+
+.fl-crow .fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+
+.fl-crow .p {
+  flex: none;
+  width: 48px;
+  font-size: 13px;
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.fl-crow .k,
+.fl-crow .pv {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.fl-crow .a {
+  font-weight: 500;
+}
+
+.fl-crow .dl {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* 上個月有、這個月沒有的分類：淡掉，不能點 */
+.fl-crow.gone .n,
+.fl-crow.gone .a,
+.fl-crow.gone .k {
+  color: var(--ink-4);
+}
+
+/* ==========================================================================
+   現金流（CashflowCards：總覽與 收支 › 現金流 共用）
+   ========================================================================== */
+
+.ov-flow {
+  gap: 48px;
+}
+
+.ov-flow-card,
+.ov-cat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.ov-fbar .k {
+  width: 40px;
+  font-size: 13px;
+}
+
+.ov-fbar .track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--fill-2);
+}
+
+.ov-fbar .fill {
+  border-radius: 4px;
+}
+
+.ov-fbar .v {
+  min-width: 96px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ov-flow-foot {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.ov-flow-foot .k {
+  font-size: 13px;
+}
+
+.ov-flow-foot .v {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ov-flow-foot.big .k {
+  font-size: 13px;
+}
+
+.ov-flow-foot.big .v {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ov-cat-card .wb-cat .n,
+.ov-cat-card .wb-cat .v {
+  font-size: 13px;
+}
+
+.ov-cat-card .wb-cat .v {
+  font-family: inherit;
+  font-weight: 500;
+}
+
+.ov-cat-card .wb-cat .p {
+  font-size: 12px;
+}
+
+/* 收支 › 現金流：兩欄跟著頁面高度走，不在區塊裡捲 */
+.fl-cf-page .ov-flow {
+  flex: none;
+}
+
+.fl-cf-page .ov-cat-body {
+  overflow: visible;
+}
+
+/* ---------- 近 6 個月：兩根一組的柱（收入｜支出＋還款）＋ 同一份數字的表 ---------- */
+
+.fl-legend {
+  display: inline-flex;
+  gap: 16px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.fl-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fl-legend s {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.fl-legend s.in,
+.fl-mbar .col.in {
+  background: var(--accent-2);
+}
+
+.fl-legend s.exp,
+.fl-mbar .seg.exp {
+  background: var(--ink-4);
+}
+
+.fl-legend s.rep,
+.fl-mbar .seg.rep {
+  background: var(--ink-5);
+}
+
+.fl-mbars {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  height: 196px;
+  padding-top: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.fl-mbar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.fl-mbar .cols {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  gap: 2px;
+  width: 100%;
+  max-width: 64px;
+}
+
+.fl-mbar .col {
+  flex: 1;
+  min-height: 0;
+  border-radius: 4px 4px 0 0;
+}
+
+.fl-mbar .col.out {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  height: 100%;
+  background: none;
+}
+
+.fl-mbar .seg {
+  flex: none;
+}
+
+.fl-mbar .seg.rep {
+  border-radius: 4px 4px 0 0;
+}
+
+.fl-mbar .seg.rep[style*='height: 0'] + .seg.exp {
+  border-radius: 4px 4px 0 0;
+}
+
+.fl-mbar .lbl {
+  padding: 8px 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.fl-mbar.on .lbl {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.fl-trend-body {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 48px;
+  align-items: start;
+}
+
+.fl-thead,
+.fl-trow {
+  display: grid;
+  grid-template-columns: minmax(56px, 0.8fr) repeat(4, minmax(0, 1.2fr)) minmax(0, 0.8fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.fl-thead {
+  padding: 16px 0 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.fl-thead .r,
+.fl-trow .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fl-trow {
+  min-height: calc(var(--rpy) * 2 + 22px);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.fl-trow:last-child {
+  border-bottom: 0;
+}
+
+.fl-trow .net {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.fl-trow.on .mo {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* 收支 › 現金流：兩欄各自從上排，淨流入緊接在三條下面（不推到欄底） */
+.fl-cf-page .ov-flow {
+  align-items: start;
+}
+
+.fl-cf-page .ov-flow-foot {
+  margin-top: 0;
+}
+
+/* ==========================================================================
+   手機（流水・固定收支・分類・現金流）：同樣的內容順序、單欄；區塊靠標題下
+   的髮絲線分開，不再是一張張圓角卡片。主數字在上面的 hero（App 的）。
+   ========================================================================== */
+
+.fl-m-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-bottom: 8px;
+}
+
+/* 月份列：‹ 9 月 ›（＋ 搜尋／管理分類） */
+.fl-m-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+
+.fl-m-bar .fl-m-month {
+  gap: 4px;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.fl-m-bar .fl-m-month .wb-step {
+  width: 32px;
+  height: 32px;
+  font-size: 18px;
+}
+
+.fl-m-bar .fl-m-find {
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+}
+
+.fl-m-bar .fl-m-find svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fl-m-bar .m-link {
+  font-size: 13px;
+}
+
+.fl-m-sec {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fl-m-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.fl-m-h {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.fl-m-sec-head .wb-seg {
+  margin-left: auto;
+  border-radius: 8px;
+}
+
+.fl-m-sec-head .wb-seg button {
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.fl-m-sec-head .wb-seg button[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.fl-m-sec-head .wb-seg .seg-thumb {
+  border-radius: 6px;
+}
+
+.fl-m-note {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.fl-m-sec .wb-empty {
+  padding: 16px 0;
+}
+
+/* 表尾：一行字，靠髮絲線分開（不再是灰底條） */
+.fl-m-sec .fl-m-foot,
+.fl-m-sec .fl-m-cats-foot {
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  font-family: inherit;
+}
+
+.fl-m-sec .fl-m-foot .k,
+.fl-m-sec .fl-m-cats-foot .k {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
+.fl-m-sec .fl-m-foot .v,
+.fl-m-sec .fl-m-cats-foot .v {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---------- 手機 流水 ---------- */
+
+.fl-m-share .fl-share {
+  padding-top: 12px;
+}
+
+/* 圖例一排橫滑，不要把流水清單擠到第二屏 */
+.fl-m-share .fl-share-legend {
+  flex-wrap: nowrap;
+  margin: 0 -16px;
+  padding: 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.fl-m-share .fl-share-legend::-webkit-scrollbar {
+  display: none;
+}
+
+.fl-m-chip {
+  align-self: flex-start;
+  margin-top: 12px;
+}
+
+.fl-search.fl-m-search {
+  height: 36px;
+  margin: 12px 0 0;
+}
+
+.fl-m-search input {
+  font-size: 14px;
+}
+
+.fl-m-sec .wb-inline-notice {
+  margin: 12px 0 0;
+}
+
+.fl-m-sec .fl-m-row {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fl-m-sec .fl-m-row .d {
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.fl-m-sec .fl-m-row .t {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fl-m-sec .fl-m-row .s {
+  font-size: 12px;
+}
+
+.fl-m-sec .fl-m-row .amt {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fl-m-sec .fl-m-item.open {
+  background: none;
+}
+
+.fl-m-sec .fl-m-item.open .fl-m-row {
+  border-bottom: 0;
+}
+
+.fl-m-sec .fl-m-more {
+  padding: 0 0 12px 56px;
+  border-bottom: 1px solid var(--line);
+}
+
+.fl-m-sec .fl-m-more .note {
+  font-size: 12px;
+}
+
+/* ---------- 手機 固定收支 ---------- */
+
+.fl-m-sec .fl-m-rrow {
+  min-height: 60px;
+  padding: 10px 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fl-m-sec .fl-m-rrow .t {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fl-m-sec .fl-m-rrow .s {
+  font-size: 12px;
+}
+
+.fl-m-sec .fl-m-rrow .amt {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fl-m-sec .fl-m-rrow .wb-badge {
+  font-size: 11px;
+}
+
+.fl-m-sec .fl-m-due {
+  margin: 12px 0 4px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+
+.fl-m-sec .fl-m-due-title {
+  padding: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--accent);
+}
+
+.fl-m-sec .fl-m-due-row {
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.fl-m-sec .fl-m-due-row .t,
+.fl-m-done-row .t {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fl-m-sec .fl-m-due-row .t .p,
+.fl-m-done-row .t .p {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.fl-m-sec .fl-m-due-row .s {
+  font-size: 12px;
+}
+
+.fl-m-sec .fl-m-due-row .pill.sm {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.fl-m-sec .fl-m-due-row .pill.sm:not(.primary) {
+  background: var(--surface-solid);
+}
+
+.fl-m-done-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fl-m-done-row:last-child {
+  border-bottom: 0;
+}
+
+.fl-m-done-row .who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fl-m-done-row .s {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.fl-m-done-row .amt {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.fl-m-done-row.skipped .t,
+.fl-m-done-row.skipped .amt {
+  color: var(--ink-3);
+}
+
+.fl-m-done-row .m-link {
+  font-size: 13px;
+}
+
+/* ---------- 手機 分類 ---------- */
+
+.fl-m-cat-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.fl-m-cat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.fl-m-cat:last-child {
+  border-bottom: 0;
+}
+
+.fl-m-cat:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.fl-m-cat .row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fl-m-cat .n {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.fl-m-cat .n s {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.fl-m-cat .v {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fl-m-cat .track {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--fill-2);
+  overflow: hidden;
+}
+
+.fl-m-cat .fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+
+.fl-m-cat .s {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.fl-m-cat.gone .n,
+.fl-m-cat.gone .v {
+  color: var(--ink-4);
+}
+
+.fl-m-cats .fl-m-foot {
+  padding-top: 8px;
+  border-top: 0;
+}
+
+/* ---------- 手機 現金流 ---------- */
+
+.fl-m-cf .ov-fbars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+}
+
+.fl-m-cf .ov-fbar .v {
+  min-width: 88px;
+}
+
+.fl-m-cf .wb-cats {
+  padding: 12px 0 16px;
+}
+
+.fl-m-cf .wb-cat .n,
+.fl-m-cf .wb-cat .v {
+  font-size: 13px;
+}
+
+.fl-m-cf .wb-cat .v {
+  font-family: inherit;
+  font-weight: 500;
+}
+
+.fl-m-trow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fl-m-trow:last-child {
+  border-bottom: 0;
+}
+
+.fl-m-trow .who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fl-m-trow .t {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fl-m-trow.on .t {
+  font-weight: 600;
+}
+
+.fl-m-trow .s {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.fl-m-trow .amt {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
