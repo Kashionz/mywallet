@@ -208,16 +208,17 @@ test.describe('桌機', () => {
 
   test('目標配置：四條目標條、多類的建議句子、依類別分段的逐檔建議', async ({ page }) => {
     await openView(page, 'invest/targets', DESKTOP);
-    // 主數字是偏離最大的加密貨幣，eyebrow 講出來
-    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 目標配置 · 加密貨幣超配');
-    await expect(page.locator('.wb-kpi').first()).toContainText('建議賣出加密貨幣');
-    await expect(page.locator('.wb-kpi').nth(1)).toContainText('50 / 20 / 5 / 25');
-    await expect(page.locator('.wb-kpi').nth(1)).toContainText('台股 / 海外股 / 加密貨幣 / 現金 目標');
+    // 主數字是偏離最大的加密貨幣，摘要列的標籤講出來
+    await expect(page.locator('.ps-label')).toHaveText('加密貨幣超配');
+    await expect(page.locator('.ps-stat').first()).toContainText('建議賣出加密貨幣');
+    await expect(page.locator('.ps-stat').nth(1)).toContainText('50 / 20 / 5 / 25');
+    await expect(page.locator('.ps-stat').nth(1)).toContainText('台股 / 海外股 / 加密貨幣 / 現金 目標');
     // 四類都有了：沒有「加入類別」
     await expect(page.locator('.tgb-add')).toHaveCount(0);
     const bars = page.locator('.tgb-name');
     await expect(bars).toHaveText(['台股', '海外股', '加密貨幣', '現金']);
-    await expect(page.locator('.tg-hint')).toContainText('照右邊的建議調整即可回到 50 / 20 / 5 / 25');
+    // 每一類的差額寫在各自那一列；不再有重複金額的建議句
+    await expect(page.getByRole('group', { name: '加密貨幣' })).toContainText('建議賣出');
 
     const list = page.getByRole('region', { name: '再平衡建議' });
     await expect(list.locator('.rb-group')).not.toHaveCount(0);
@@ -233,7 +234,7 @@ test.describe('桌機', () => {
         await fulfillJson(route, globalSnapshot());
       },
     });
-    await page.locator('.wb-hero').getByRole('button', { name: '調整目標' }).click();
+    await page.locator('.ps-actions').getByRole('button', { name: '調整目標' }).click();
     const dlg = page.getByRole('dialog', { name: '目標配置' });
     await expect(dlg.getByLabel('海外股（%）')).toHaveValue('20');
     await expect(dlg.getByLabel('加密貨幣（%）')).toHaveValue('5');
@@ -256,7 +257,7 @@ test.describe('桌機', () => {
         await fulfillJson(route, globalSnapshot());
       },
     });
-    await page.locator('.wb-hero-actions').getByRole('button', { name: '新增持股' }).click();
+    await page.locator('.ps-actions').getByRole('button', { name: '新增持股' }).click();
     const dlg = page.getByRole('dialog', { name: '新增持股' });
     await dlg.getByRole('radiogroup', { name: '市場' }).getByRole('radio', { name: '美股' }).click();
     await dlg.getByLabel('股票代碼').fill('nvda');

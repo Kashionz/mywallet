@@ -259,6 +259,8 @@
    ========================================================================== */
 
 .ht.iv-ht {
+  /* 跟舊版同樣九欄，市值欄收窄一點：單日漲跌的 % 與市值之間不要空出一大段 */
+  --ht-data-cols: minmax(110px, 1.2fr) minmax(56px, 0.65fr) minmax(82px, 0.95fr) minmax(82px, 0.95fr) minmax(86px, 0.95fr) minmax(104px, 0.95fr) minmax(56px, 0.65fr) minmax(126px, 1.3fr);
   display: flex;
   flex-direction: column;
   flex: 0 1 auto;
@@ -461,6 +463,14 @@
   margin-left: 4px;
   font-weight: 600;
   color: var(--ink);
+}
+
+.ht.iv-ht .ht-sell b.up {
+  color: var(--up);
+}
+
+.ht.iv-ht .ht-sell b.down {
+  color: var(--down);
 }
 
 /* ==========================================================================
