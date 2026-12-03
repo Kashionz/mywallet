@@ -53,12 +53,13 @@ function withDue() {
 }
 
 describe('收支 › 固定收支（桌機）', () => {
-  it('hero：每月固定淨額 +49,610，固定收入 68,000、固定支出 18,390（不含學貸月付）', () => {
+  it('摘要列：每月固定淨額 +49,610，固定收入 68,000、固定支出 18,390（不含學貸月付）、待確認筆數', () => {
     setup();
-    expect(screen.getByText('收支 › 固定收支 · 每月淨額')).toBeInTheDocument();
-    expect(document.querySelector('.wb-big')).toHaveTextContent('+NT$49,610');
-    const kpis = [...document.querySelectorAll('.wb-kpi')].map((k) => k.textContent);
-    expect(kpis).toEqual(['NT$68,000固定收入', 'NT$18,390固定支出']);
+    expect(screen.getByRole('region', { name: '每月固定淨額' })).toBeInTheDocument();
+    expect(screen.queryByText(/收支 › 固定收支/)).toBeNull();
+    expect(document.querySelector('.ps-value')).toHaveTextContent('+NT$49,610');
+    const stats = [...document.querySelectorAll('.ps-stat')].map((k) => k.textContent);
+    expect(stats).toEqual(['固定收入NT$68,000', '固定支出NT$18,390', '待確認0 筆']);
   });
 
   it('表格：名稱／類型／金額／週期／下次／狀態，順序與設計稿一致', () => {
@@ -73,9 +74,28 @@ describe('收支 › 固定收支（桌機）', () => {
     expect(rowOf('健身房')).toHaveClass('off');
     expect(within(rowOf('學貸')).getByText('還款')).toHaveClass('wb-badge', 'warn');
     expect(within(rowOf('薪資')).getByText('收入')).toHaveClass('accent2');
-    const foot = document.querySelector('.fl-fixed .wb-card-foot')!;
+    const foot = document.querySelector('.fl-fixed .fl-foot')!;
     expect(foot).toHaveTextContent('啟用中 4 條 · 停用 1 條');
     expect(foot).toHaveTextContent('+NT$49,610 / 月');
+    // 停用的規則在自己的「已停用」區塊（不能刪除，只能看）
+    const archived = screen.getByRole('region', { name: '已停用' });
+    expect(within(archived).getByText('健身房')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: '固定收支' })).queryByText('健身房')).toBeNull();
+    expect(screen.queryByRole('button', { name: /刪除/ })).toBeNull();
+  });
+
+  it('本期：這個月已經收到／付了的期別，修改開跟流水同一個視窗', async () => {
+    const user = userEvent.setup();
+    const props = setup();
+    const done = screen.getByRole('rowgroup', { name: '本期已處理' });
+    const rows = within(done).getAllByRole('row');
+    expect(rows.map((r) => r.querySelector('.n')!.firstChild!.textContent)).toEqual(['薪資', '健身房', '房租', 'Netflix']);
+    expect(rows[0]).toHaveTextContent('已收到 09/05');
+    expect(rows[2]).toHaveTextContent('已支付 09/18');
+    await user.click(within(rows[0]!).getByRole('button', { name: '修改' }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'incomeReceive', row: expect.objectContaining({ period: '2026-09' }) });
+    await user.click(within(rows[2]!).getByRole('button', { name: '修改' }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'expensePay', row: expect.objectContaining({ itemName: '房租' }) });
   });
 
   it('開關 on → off：先確認，說清楚停用後不能再開；確定才打停用端點', async () => {
@@ -135,6 +155,9 @@ describe('收支 › 固定收支（桌機）', () => {
     const props = setup({ ledgers });
     const strip = screen.getByRole('rowgroup', { name: '待確認' });
     expect(strip).toHaveTextContent('待確認 · 2 筆');
+    const dueStat = document.querySelectorAll('.ps-stat')[2]!;
+    expect(dueStat).toHaveTextContent('待確認2 筆');
+    expect(dueStat.querySelector('dd')).toHaveClass('warn');
     const [rent, salary] = within(strip).getAllByRole('row');
     expect(rent).toHaveTextContent('房租');
     expect(rent).toHaveTextContent('逾期');
@@ -173,6 +196,7 @@ describe('收支 › 固定收支（桌機）', () => {
     const props = setup({ canEdit: false, ledgers: withDue() });
     expect(screen.getByRole('switch', { name: '房租 啟用狀態' })).toHaveAttribute('data-readonly');
     expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '修改' })).toBeNull();
     expect(screen.queryByRole('button', { name: '新增規則' })).toBeNull();
     await user.click(rowOf('房租').querySelector('.n')!);
     expect(props.open).not.toHaveBeenCalled();
@@ -180,10 +204,10 @@ describe('收支 › 固定收支（桌機）', () => {
     expect(props.goto).toHaveBeenCalled();
   });
 
-  it('規則還沒載入：hero 與合計是「—」，不先列出一半的規則', () => {
+  it('規則還沒載入：摘要與合計是「—」，不先列出一半的規則', () => {
     setup({ ledgers: designLedgers({ incomes: null }) });
-    expect(document.querySelector('.wb-big')).toHaveTextContent('—');
-    expect(document.querySelector('.fl-fixed .wb-card-foot')).toHaveTextContent('啟用中 — 條 · 停用 — 條');
+    expect(document.querySelector('.ps-value')).toHaveTextContent('—');
+    expect(document.querySelector('.fl-fixed .fl-foot')).toHaveTextContent('啟用中 — 條 · 停用 — 條');
     expect(ruleRows()).toHaveLength(0);
     expect(screen.getByText('讀取中…')).toBeInTheDocument();
   });
