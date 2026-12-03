@@ -164,53 +164,83 @@
   background: var(--danger);
 }
 
+/* 底部：一條分隔線，下面是行情狀態卡 */
 .sb-foot {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
   margin-top: auto;
-  padding-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
 }
 
+/* 行情狀態卡：第一行燈號＋來源、第二行多久前更新；右側重新整理圖示跨兩行置中 */
 .sb-sync {
   display: grid;
-  flex: 1;
+  width: 100%;
   min-width: 0;
-  grid-template-columns: 7px minmax(0, 1fr) auto 15px;
+  grid-template-columns: 8px minmax(0, 1fr) 16px;
+  grid-template-areas:
+    'dot src ico'
+    '.   ago ico';
   align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 10px;
-  border: 0;
+  column-gap: 10px;
+  row-gap: 1px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--line-soft);
   border-radius: var(--r-list);
-  background: transparent;
+  background: var(--surface-solid);
   color: var(--ink-3);
-  font-size: 12.5px;
   text-align: left;
+  transition:
+    border-color 120ms ease-out,
+    background-color 120ms ease-out;
 }
 
 .sb-sync:hover {
-  background: var(--fill-2);
-  color: var(--ink-2);
+  border-color: var(--line);
+}
+
+.sb-sync .conn-dot {
+  grid-area: dot;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-4);
 }
 
 .sb-sync .src {
+  grid-area: src;
   overflow: hidden;
-  color: var(--ink-2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 18px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.sb-sync .ico {
-  width: 15px;
-  height: 15px;
+.sb-sync .ago {
+  grid-area: ago;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
-.sb-sync .conn-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ink-4);
+.sb-sync .ico {
+  grid-area: ico;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-4);
+  transition: color 120ms ease-out;
+}
+
+.sb-sync:hover .ico {
+  color: var(--accent);
 }
 
 .sb-sync.conn-live .conn-dot {
@@ -632,51 +662,55 @@
 }
 
 
-/* ---------- 側欄底部的齒輪（設定） ---------- */
+/* ---------- 「設定」列：接在群組下面，跟群組列同款 ---------- */
 
 .sb-gear {
   position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
   height: 34px;
-  padding: 0;
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-list);
   background: transparent;
-  color: var(--ink-3);
+  color: var(--ink-2);
+  font-size: 14px;
+  text-align: left;
   transition:
-    background-color 0.15s ease-out,
-    color 0.15s ease-out;
+    background-color 120ms ease-out,
+    color 120ms ease-out;
 }
 
 .sb-gear .ico {
   display: block;
-  width: 18px;
-  height: 18px;
+  flex: none;
+  color: var(--ink-3);
 }
 
 .sb-gear:hover {
-  background: var(--btn-neutral);
+  background: var(--fill-2);
   color: var(--ink);
 }
 
 .sb-gear[aria-current='page'] {
-  background: var(--btn-tint);
-  color: var(--btn-tint-ink);
+  background: var(--side-active);
+  color: var(--ink);
+  font-weight: 600;
 }
 
+.sb-gear[aria-current='page'] .ico {
+  color: var(--accent);
+}
+
+/* 展開時紅點靠右（跟群組的待辦數字同位置）；窄軌時改疊在圖示右上角 */
 .sb-gear .alert-dot {
-  position: absolute;
-  top: 6px;
-  right: 6px;
   width: 7px;
   height: 7px;
-  margin: 0;
+  margin: 0 0 0 auto;
   border-radius: 50%;
   background: var(--danger);
-  box-shadow: 0 0 0 2px var(--side);
 }
 
 /* ---------- 側欄右緣：拖曳調寬 ---------- */
@@ -777,25 +811,39 @@
 }
 
 .sb.is-compact .sb-foot {
-  flex-direction: column;
+  align-items: center;
+  align-self: stretch;
   gap: 6px;
 }
 
 .sb.is-compact .sb-sync {
   display: grid;
   place-items: center;
-  flex: none;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
+  margin: 0;
   padding: 0;
-  /* 只剩燈號：單欄置中（原本 7px 一欄會把燈擠到左邊） */
+  /* 只剩燈號：單欄置中 */
   grid-template-columns: 1fr;
+  grid-template-areas: 'dot';
   justify-items: center;
 }
 
-.sb.is-compact .sb-sync .conn-dot {
-  width: 8px;
-  height: 8px;
+.sb.is-compact .sb-gear .t {
+  display: none;
+}
+
+.sb.is-compact .sb-gear {
+  justify-content: center;
+  width: 40px;
+  padding: 0;
+}
+
+.sb.is-compact .sb-gear .alert-dot {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  box-shadow: 0 0 0 2px var(--side);
 }
 
 
@@ -805,7 +853,8 @@
 .sb .sb-record span,
 .sb .sb-record kbd,
 .sb .sb-sync .src,
-.sb .sb-sync .ago {
+.sb .sb-sync .ago,
+.sb .sb-gear .t {
   white-space: nowrap;
   animation: sb-label-in 0.28s ease-out;
 }
@@ -826,25 +875,12 @@
   .sb .sb-record span,
   .sb .sb-record kbd,
   .sb .sb-sync .src,
-  .sb .sb-sync .ago {
+  .sb .sb-sync .ago,
+  .sb .sb-gear .t {
     animation: none;
   }
 }
 
-/* 側欄窄（內容寬 ≤ 186px，約側欄 210px 以下）：底部那行放不下「永豐行情＋多久前」，先收掉多久前（滑過整行仍看得到完整說明） */
-.sb {
-  container: sidebar / inline-size;
-}
-
-@container sidebar (max-width: 186px) {
-  .sb-sync .ago {
-    display: none;
-  }
-
-  .sb-sync {
-    grid-template-columns: 7px minmax(0, 1fr) 15px;
-  }
-}
 
 
 /* 側欄所有圖示同一個尺寸（群組、記一筆、設定、窄軌），並排時大小一致 */
