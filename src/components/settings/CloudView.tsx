@@ -1,6 +1,7 @@
 import { timeAgo } from '../../format';
 import type { CloudStatus } from '../../types';
-import { KvRow, List } from './parts';
+import { EmptyState, KvRow, List, StatusCard } from './parts';
+import { SectionIcon } from './icons';
 
 /**
  * 雲端同步：舊設定的「雲端同步」整頁。
@@ -21,19 +22,37 @@ export default function CloudView({ cloud }: { cloud: CloudStatus | undefined })
       </p>
 
       {!cloud?.enabled ? (
-        <div className="notice info st-notice">
-          尚未啟用。在 <code>backend／config.ini</code> 的 <code>[cloud]</code> 段設定{' '}
-          <code>enabled</code>、<code>base_url</code> 與 <code>agent_token</code>，
-          重啟後端後生效。服務端的建置見 <code>cloud／README.md</code>。
-        </div>
+        <EmptyState icon={<SectionIcon id="cloud" />} title="雲端同步尚未啟用">
+          <p>
+            在 <code>backend／config.ini</code> 的 <code>[cloud]</code> 段設定這三項，重啟後端後生效：
+          </p>
+          <ul className="stp-codes">
+            <li>
+              <code>enabled</code>
+            </li>
+            <li>
+              <code>base_url</code>
+            </li>
+            <li>
+              <code>agent_token</code>
+            </li>
+          </ul>
+          <p>
+            服務端的建置見 <code>cloud／README.md</code>。
+          </p>
+        </EmptyState>
       ) : (
         <>
+          <StatusCard
+            icon={<SectionIcon id="cloud" />}
+            title="雲端同步"
+            status={cloud.alert ? '連續推送失敗' : cloud.lastError ? '最近有失敗' : '運作中'}
+            tone={cloud.alert || cloud.schemaDrift ? 'err' : cloud.lastError ? 'warn' : 'ok'}
+            sub={`最後一次成功推送 ${cloud.lastPushAt ? timeAgo(cloud.lastPushAt) : '從未成功'}`}
+          />
           <List>
             <KvRow name="雲端位址" mono>
               {cloud.baseUrl || '—'}
-            </KvRow>
-            <KvRow name="最後一次成功推送" mono={Boolean(cloud.lastPushAt)}>
-              {cloud.lastPushAt ? timeAgo(cloud.lastPushAt) : '從未成功'}
             </KvRow>
             <KvRow name="最近一次錯誤">{cloud.lastError || '無'}</KvRow>
             {/* schema 版本：雲端與本機是分開部署的，落後時新欄位會被靜靜丟掉。

@@ -3,13 +3,22 @@ import { api } from '../../api';
 import { timeAgo } from '../../format';
 import type { TdccStatus } from '../../types';
 import TdccLoginPanel from '../TdccLoginPanel';
-import { KvRow, List, Notice, type Msg } from './parts';
+import { Notice, type Msg, StatusCard, type StatusTone } from './parts';
+import { BrandIcon } from './brandIcons';
 
 interface Props {
   status: TdccStatus | null;
   /** 狀態變了（連線、驗證、中斷）之後由 SettingsPage 重讀 */
   onChanged: (next: TdccStatus) => void;
 }
+
+const STATUS_TONE: Record<TdccStatus['status'], StatusTone> = {
+  unconfigured: 'off',
+  awaiting_otp: 'warn',
+  healthy: 'ok',
+  needs_action: 'warn',
+  broken: 'err',
+};
 
 const STATUS_TEXT: Record<TdccStatus['status'], string> = {
   unconfigured: '尚未連線',
@@ -50,13 +59,18 @@ export default function TdccView({ status, onChanged }: Props) {
     <div className="st-view">
       {msg && <Notice msg={msg} />}
 
-      <List>
-        <KvRow name="狀態">{STATUS_TEXT[status.status]}</KvRow>
-        <KvRow name="上次查詢" mono={Boolean(status.lastSyncAt)}>
-          {status.lastSyncAt ? timeAgo(status.lastSyncAt) : '—'}
-        </KvRow>
-        {status.lastError && <KvRow name="最近一次錯誤">{status.lastError}</KvRow>}
-      </List>
+      <StatusCard
+        icon={<BrandIcon brand="tdcc" />}
+        title="集保 e 存摺"
+        status={STATUS_TEXT[status.status]}
+        tone={STATUS_TONE[status.status]}
+        sub={`上次查詢 ${status.lastSyncAt ? timeAgo(status.lastSyncAt) : '—'}`}
+      />
+      {status.lastError && (
+        <div className="notice err st-notice" role="alert">
+          最近一次錯誤：{status.lastError}
+        </div>
+      )}
 
       {!status.cryptoAvailable && (
         <div className="notice err st-notice" role="alert">

@@ -105,22 +105,11 @@ const pane = (page: Page) => page.locator('.stp-body');
 /** 桌機：點左邊的分類 */
 const goTo = (page: Page, name: string) =>
   sectionNav(page).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+const unnamed = /^\s*- (textbox|combobox|radio|radiogroup|button|tab|tablist|group|region|checkbox|switch)(?=\s*(:|\[|$))/m;
 /** 手機：分類清單 */
 const mobileList = (page: Page) => page.getByRole('group', { name: '設定分類' });
 const rootVar = (page: Page, name: string) =>
   page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
-/** token 的值可能是 color-mix()，要掛到元素上才解得出 rgb() */
-const rootVarColor = (page: Page, name: string) =>
-  page.evaluate((n) => {
-    const el = document.createElement('span');
-    el.style.color = `var(${n})`;
-    document.body.append(el);
-    const v = getComputedStyle(el).color;
-    el.remove();
-    return v;
-  }, name);
-const unnamed = /^\s*- (textbox|combobox|radio|radiogroup|button|tab|tablist|group|region|checkbox|switch)(?=\s*(:|\[|$))/m;
-
 /** 讀到連續兩次一樣為止（殼層開場的請求都落地了） */
 async function settled(read: () => number): Promise<number> {
   let prev = read();
@@ -246,20 +235,20 @@ test.describe('桌機', () => {
     await gear(page).click();
     const swatches = pane(page).getByRole('group', { name: '主題色系' });
     await expect(swatches.getByRole('button')).toHaveCount(6);
-    await expect(swatches.getByRole('button', { name: '靛藍' })).toHaveAttribute('aria-pressed', 'true');
-    await swatches.getByRole('button', { name: '琥珀' }).click();
-    await expect(swatches.getByRole('button', { name: '琥珀' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(swatches.getByRole('button', { name: '琥珀' })).toHaveCSS(
+    await expect(swatches.getByRole('button', { name: '晴藍' })).toHaveAttribute('aria-pressed', 'true');
+    await swatches.getByRole('button', { name: '杏桃' }).click();
+    await expect(swatches.getByRole('button', { name: '杏桃' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatches.getByRole('button', { name: '杏桃' })).toHaveCSS(
       'box-shadow',
-      'rgb(255, 255, 255) 0px 0px 0px 2px, rgb(180, 83, 9) 0px 0px 0px 4px',
+      'rgb(255, 255, 255) 0px 0px 0px 2px, rgb(183, 91, 23) 0px 0px 0px 4px',
     );
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'amber');
-    expect(await rootVar(page, '--accent')).toBe('#b45309');
+    expect(await rootVar(page, '--accent')).toBe('#b75b17');
 
     await page.reload({ waitUntil: 'networkidle' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'amber');
     await gear(page).click();
-    await expect(pane(page).getByRole('group', { name: '主題色系' }).getByRole('button', { name: '琥珀' })).toHaveAttribute(
+    await expect(pane(page).getByRole('group', { name: '主題色系' }).getByRole('button', { name: '杏桃' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -270,13 +259,13 @@ test.describe('桌機', () => {
     await gear(page).click();
     const trend = pane(page).getByRole('radiogroup', { name: '漲跌色' });
     await expect(trend.getByRole('radio')).toHaveText(['紅漲綠跌台股慣例', '綠漲紅跌國際慣例']);
-    expect(await rootVar(page, '--up')).toBe('#d7263d');
+    expect(await rootVar(page, '--up')).toBe('#cc3c1d');
     await trend.getByRole('radio', { name: /綠漲紅跌/ }).click();
     await expect(trend.getByRole('radio', { name: /綠漲紅跌/ })).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('html')).toHaveAttribute('data-trend', 'green-up');
-    expect(await rootVar(page, '--up')).toBe('#0f9d58');
+    expect(await rootVar(page, '--up')).toBe('#147d50');
     await page.reload({ waitUntil: 'networkidle' });
-    expect(await rootVar(page, '--up')).toBe('#0f9d58');
+    expect(await rootVar(page, '--up')).toBe('#147d50');
   });
 
   test('表格密度：寬鬆 → <html data-density> 與 --rpy 13px，回到總覽持股表的列真的變高；重新整理後還在', async ({ page }) => {
@@ -329,7 +318,7 @@ test.describe('桌機', () => {
     await expect(pane(page).getByRole('tab', { name: /富邦新一代/ }).locator('.st-dot')).toHaveClass(/is-live/);
     await expect(pane(page).getByRole('tab', { name: /富邦新一代/ }).locator('.st-dot')).toHaveCSS(
       'background-color',
-      'rgb(22, 163, 74)',
+      'rgb(31, 157, 104)',
     );
     await expect(pane(page).getByRole('tab', { name: /永豐金 Shioaji/ }).locator('.st-dot')).not.toHaveClass(/is-live/);
     await expect(pane(page).getByRole('tabpanel').locator('.st-row--kv', { hasText: '套件安裝狀態' })).toContainText('未安裝');
@@ -419,17 +408,16 @@ test.describe('桌機', () => {
     expect(writes.filter((w) => w.key.endsWith('/logout')).length).toBe(1);
   });
 
-  test('雲端同步與資料匯出：各自一類；匯出的「選擇資料」「隱私處理」是組名＋髮絲線，不是外框', async ({ page }) => {
+  test('雲端同步與資料匯出：各自一類；匯出的「選擇資料」「隱私處理」是卡片上方的組名，選項本身是分組卡', async ({ page }) => {
     await start(page, DESKTOP);
     await gear(page).click();
     await goTo(page, '雲端同步');
     const cloud = pane(page);
-    await expect(cloud.getByText(/尚未啟用。在/)).toBeVisible();
-    // JSX 會把「文字 ↵ <code>」之間的換行吃掉 —— 沒有 {' '} 就會黏成「段設定enabled」
-    await expect(cloud.locator('.notice.info')).toContainText('段設定 enabled');
-    // 提示塊的顏色走 token，跟著主題色系換（不是寫死的靛藍）
-    const info = await cloud.locator('.notice.info').evaluate((el) => getComputedStyle(el).color);
-    expect(info).toBe(await rootVarColor(page, '--accent-ink'));
+    // 還沒啟用：空狀態講清楚怎麼開
+    await expect(cloud.getByText('雲端同步尚未啟用')).toBeVisible();
+    // JSX 會把「文字 ↵ <code>」之間的換行吃掉 —— 沒有 {' '} 就會黏成「段設定這三項」前少一格
+    await expect(cloud.locator('.stp-empty-body')).toContainText('[cloud] 段設定這三項');
+    await expect(cloud.locator('.stp-codes code')).toHaveText(['enabled', 'base_url', 'agent_token']);
 
     await goTo(page, '資料匯出');
     const exp = pane(page);
@@ -441,7 +429,10 @@ test.describe('桌機', () => {
       const box = getComputedStyle(el.parentElement!);
       return { fontSize: cs.fontSize, fontWeight: cs.fontWeight, line: cs.borderBottomWidth, border: box.borderTopWidth };
     });
-    expect(legend).toEqual({ fontSize: '15px', fontWeight: '600', line: '1px', border: '0px' });
+    expect(legend).toEqual({ fontSize: '13px', fontWeight: '600', line: '0px', border: '0px' });
+    // 隱私處理：一張圓角分組卡（語意仍是 checkbox）
+    await expect(exp.locator('.export-privacy-list')).toHaveCSS('border-top-left-radius', '16px');
+    await expect(exp.getByRole('checkbox', { name: /匿名金融機構/ })).toBeVisible();
   });
 
   test('資料匯出：CSV 打包成 zip 存到「下載」，畫面講出完整路徑', async ({ page }) => {
@@ -669,12 +660,12 @@ test.describe('手機', () => {
     await expect(pane(page).getByRole('group', { name: '主題色系' }).getByRole('button')).toHaveCount(6);
     await expect(pane(page).getByRole('radiogroup', { name: '漲跌色' })).toBeVisible();
     await expect(pane(page).getByRole('radiogroup', { name: '表格密度' })).toHaveCount(0);
-    // segmented 換到名稱底下、撐滿
-    const [seg, body] = [
+    // 圖示卡換到名稱底下、撐滿分組卡的內容寬（卡片左右各 16px 內距）
+    const [seg, card] = [
       await pane(page).getByRole('radiogroup', { name: '漲跌色' }).boundingBox(),
-      await pane(page).boundingBox(),
+      await pane(page).locator('.stp-rows').first().boundingBox(),
     ];
-    expect(seg!.width).toBeGreaterThan(body!.width - 2);
+    expect(seg!.width).toBeGreaterThan(card!.width - 32 - 2);
     expect(await page.locator('#main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
     await page.getByRole('button', { name: '返回設定' }).click();

@@ -34,6 +34,8 @@ import BinanceView, { type BinanceFormState } from './BinanceView';
 import FeesView, { type FeesFormState } from './FeesView';
 import { Chevron, DrillRow, Notice, SettingGroup, SettingRow, type Msg } from './parts';
 import { FEE_ROWS, cloudSummary, type FeeCode } from './settingsText';
+import ChoiceCards, { AppearanceArt, DensityArt, TrendArt } from './ChoiceCards';
+import { SectionIcon } from './icons';
 
 interface Props {
   /**
@@ -474,25 +476,35 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
         </SettingRow>
         <SettingRow label="外觀模式" desc="跟著系統，或固定淺色、深色">
           {(id, desc) => (
-            <FormSegmented
+            <ChoiceCards
               aria-labelledby={id}
               aria-describedby={desc}
-              options={APPEARANCES.map((a) => ({ value: a.id, label: a.label }))}
+              options={APPEARANCES.map((a) => ({ value: a.id, label: a.label, icon: <AppearanceArt mode={a.id} /> }))}
               value={appearance}
               onChange={pickAppearance}
-              className="st-seg"
             />
           )}
         </SettingRow>
         <SettingRow label="漲跌色" desc="損益與漲跌用的紅綠">
           {(id, desc) => (
-            <FormSegmented
+            <ChoiceCards
               aria-labelledby={id}
               aria-describedby={desc}
-              options={TREND_PALETTES.map((p) => ({ value: p.id, label: p.label, sub: p.hint }))}
+              options={TREND_PALETTES.map((p) => ({
+                value: p.id,
+                label: p.label,
+                sub: p.hint,
+                icon: <TrendArt />,
+                // 卡片上的 K 棒用這個選項自己的紅綠（深色模式換亮版，見 16-settings.css）
+                style: {
+                  '--tu-l': p.up,
+                  '--td-l': p.down,
+                  '--tu-d': p.darkUp,
+                  '--td-d': p.darkDown,
+                } as CSSProperties,
+              }))}
               value={trend}
               onChange={pickTrend}
-              className="st-seg"
             />
           )}
         </SettingRow>
@@ -503,13 +515,16 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
         <SettingGroup title="表格">
           <SettingRow label="表格密度" desc="桌機表格的列高">
             {(id, desc) => (
-              <FormSegmented
+              <ChoiceCards
                 aria-labelledby={id}
                 aria-describedby={desc}
-                options={DENSITIES.map((d) => ({ value: d.id, label: d.label }))}
+                options={DENSITIES.map((d) => ({
+                  value: d.id,
+                  label: d.label,
+                  icon: <DensityArt gap={d.id === 'comfortable' ? 4 : d.id === 'compact' ? 0 : 2} />,
+                }))}
                 value={density}
                 onChange={pickDensity}
-                className="st-seg"
               />
             )}
           </SettingRow>
@@ -518,14 +533,14 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
 
       {/* 持股的市值與未實現損益金額遮起來，損益只留 %（只是畫面遮罩，跟「隱藏總資產」的眼睛各自獨立） */}
       <SettingGroup title="隱私">
-        <SettingRow label="持股金額" desc="跟頁首隱藏總資產的眼睛各自獨立">
+        <SettingRow label="持股金額">
           {(id, desc) => (
             <FormSegmented<'show' | 'pct'>
               aria-labelledby={id}
               aria-describedby={desc}
               options={[
-                { value: 'show', label: '顯示金額', sub: '市值與損益照常顯示' },
-                { value: 'pct', label: '只看 %', sub: '遮住市值、損益金額與股數' },
+                { value: 'show', label: '顯示金額' },
+                { value: 'pct', label: '只看 %' },
               ]}
               value={holdingAmountsHidden ? 'pct' : 'show'}
               onChange={(v) => setHoldingAmountsHidden(v === 'pct')}
@@ -675,7 +690,7 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
 
   const desc = current ? SECTION_DESC[current] : undefined;
   const content = meta && (
-    <div className={cx('stp-body', `stp-body--${meta.id}`)}>
+    <div key={meta.id} className={cx('stp-body', `stp-body--${meta.id}`)}>
       {!isMobile && (
         <header className="stp-head">
           <h2 className="stp-title">{meta.title}</h2>
@@ -743,6 +758,7 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
               aria-label={tone ? `${s.nav}（${tone === 'err' ? '異常' : '需要注意'}）` : undefined}
               onClick={() => select(s.id)}
             >
+              <SectionIcon id={s.id} />
               <span className="t">{s.nav}</span>
               {tone && <span className={`stp-nav-dot is-${tone}`} aria-hidden="true" />}
             </button>

@@ -1,8 +1,9 @@
 import type { ProviderMode, ProviderName, StatusResponse } from '../../types';
 import { Field, FormSegmented, TabPanel, Tabs, TextInput } from '../form';
 import Switch from '../wb/Switch';
-import { ConnDot, ControlRow, KvRow, List, SettingGroup, SettingRow } from './parts';
+import { ConnDot, ControlRow, KvRow, List, SettingGroup, SettingRow, StatusCard, type StatusTone } from './parts';
 import { MODES, PROVIDERS } from './settingsText';
+import { BrandIcon } from './brandIcons';
 
 /** 富邦／永豐的登入欄位（狀態住在 SettingsPage：切去別類再回來不會掉） */
 export interface Credentials {
@@ -61,17 +62,24 @@ export default function ConnectionView({
 
   const statusRows = (code: ProviderName) => {
     const p = status?.providers[code];
+    const tone: StatusTone = !p ? 'off' : p.logged_in ? 'ok' : p.sdk_installed ? 'warn' : 'off';
+    const text = !p ? '讀取中…' : p.logged_in ? '已連線' : p.sdk_installed ? '未連線' : '未安裝套件';
+    // 連線狀態與帳戶已經在狀態卡上，清單只留卡片沒說的（套件、後端訊息）
+    const accounts = p?.accounts?.length ? `帳戶 ${p.accounts.join('、')}` : undefined;
     return (
-      <List>
-        <KvRow name="套件安裝狀態">{p ? (p.sdk_installed ? '已安裝' : '未安裝') : '—'}</KvRow>
-        <KvRow name="登入狀態">{p ? (p.logged_in ? '已連線' : '未連線') : '—'}</KvRow>
-        {p?.accounts?.length ? (
-          <KvRow name="帳戶" mono>
-            {p.accounts.join('、')}
-          </KvRow>
-        ) : null}
-        <KvRow name="訊息">{p?.message || '—'}</KvRow>
-      </List>
+      <>
+        <StatusCard
+          icon={<BrandIcon brand={code} />}
+          title={p?.label || (code === 'sinopac' ? '永豐金' : '富邦')}
+          status={text}
+          tone={tone}
+          sub={accounts}
+        />
+        <List>
+          <KvRow name="套件安裝狀態">{p ? (p.sdk_installed ? '已安裝' : '未安裝') : '—'}</KvRow>
+          <KvRow name="訊息">{p?.message || '—'}</KvRow>
+        </List>
+      </>
     );
   };
 
@@ -121,8 +129,9 @@ export default function ConnectionView({
               value: p.code,
               label: (
                 <>
-                  <ConnDot live={Boolean(st?.logged_in)} />
+                  <BrandIcon brand={p.code} />
                   {p.code === 'fubon' ? `${p.name}（行情）` : p.name}
+                  <ConnDot live={Boolean(st?.logged_in)} />
                 </>
               ),
             };

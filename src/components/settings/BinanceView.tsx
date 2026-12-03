@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../api';
 import { Field, TextInput } from '../form';
-import { KvRow, List, Notice, type Msg } from './parts';
+import { Notice, type Msg, StatusCard } from './parts';
+import { BrandIcon } from './brandIcons';
 
 export interface BinanceFormState {
   busy: boolean;
@@ -62,9 +63,13 @@ export default function BinanceView({ formId, onState, onChanged }: Props) {
   return (
     <div className="mf-stack">
       {msg && <Notice msg={msg} />}
-      <List>
-        <KvRow name="API Key 狀態">{loading ? '讀取中…' : configured === null ? '—' : configured ? '已設定' : '尚未設定'}</KvRow>
-      </List>
+      <StatusCard
+        icon={<BrandIcon brand="binance" />}
+        title="幣安現貨"
+        status={loading ? '讀取中…' : configured === null ? '—' : configured ? '已設定' : '尚未設定'}
+        tone={configured ? 'ok' : 'off'}
+        sub={configured ? '金鑰已存在這台電腦，同步庫存時使用' : '填入兩組金鑰並儲存後開始同步'}
+      />
       <p className="notice info">請使用只有讀取權限的 API Key，不啟用交易、提領或合約權限。金鑰只儲存在本機；更換時請重新填入兩組金鑰。</p>
       <form id={formId} className="mf-stack" onSubmit={save}>
         <Field label="API Key"><TextInput type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} autoComplete="off" spellCheck={false} disabled={busy} /></Field>

@@ -2,9 +2,26 @@
    2026-12 改版 — 設定頁（SettingsPage，class 一律 `stp-`）
    桌機：頁首「設定」底下，左 200px 分類清單、右邊那一類的內容（最寬 720px）。
    手機：分類清單一整頁，點進去是那一類，左上 ‹ 返回。
-   內容是平鋪的髮絲線列（左名稱＋說明、右控制項），不是外框卡片；舊零件（st-*，
-   基本樣式在 08-modals.css 的 phase4:settings）在這裡改成同一套平鋪的樣子。
+   內容是「分組卡」：灰藍淡底、圓角 16、沒有陰影也沒有外框，組名在卡片上方（像 iOS／
+   Copilot 的設定）；卡裡一列一列用髮絲線分開（左名稱＋說明、右控制項）。
+   連線類分類最上面是一張狀態卡（圖示＋名稱＋狀態膠囊）——這一頁唯一比較顯眼的東西。
+   舊零件（st-*，基本樣式在 08-modals.css 的 phase4:settings）在這裡套進同一套卡片。
    ========================================================================== */
+
+.stp,
+.stp--mobile {
+  /* 分組卡的底與卡內分隔線：深色模式 ink-rgb 是淺色，同一個比例自動變成淡淡的亮底 */
+  --set-card: rgb(var(--ink-rgb) / 0.032);
+  --set-sep: rgb(var(--ink-rgb) / 0.075);
+  --set-radius: 16px;
+  --set-pad: 18px;
+}
+
+:root[data-mode='dark'] .stp,
+:root[data-mode='dark'] .stp--mobile {
+  --set-card: rgb(var(--ink-rgb) / 0.05);
+  --set-sep: rgb(var(--ink-rgb) / 0.09);
+}
 
 /* ---------- 桌機版面 ---------- */
 
@@ -27,17 +44,25 @@
 .stp-nav-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  height: 34px;
+  height: 36px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--r-list);
+  border-radius: 10px;
   background: transparent;
   color: var(--ink-2);
   font-size: 14px;
   text-align: left;
   transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+
+.stp-nav-item .stp-ico {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+  transition: color 120ms ease-out;
 }
 
 .stp-nav-item:hover {
@@ -46,9 +71,13 @@
 }
 
 .stp-nav-item[aria-current='page'] {
-  background: var(--fill-2);
-  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-ink);
   font-weight: 600;
+}
+
+.stp-nav-item[aria-current='page'] .stp-ico {
+  color: var(--accent-ink);
 }
 
 .stp-nav-item:focus-visible {
@@ -129,22 +158,26 @@
   min-width: 0;
 }
 
+/* 組名：卡片上方的小標，跟卡片內文對齊 */
 .stp-group-title,
 .stp .st-sec-label {
   margin: 0;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 15px;
+  padding: 0 var(--set-pad) 8px;
+  border: 0;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0;
-  line-height: 20px;
-  color: var(--ink);
+  line-height: 18px;
+  color: var(--ink-3);
 }
 
 .stp-rows {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  padding: 0 var(--set-pad);
+  border-radius: var(--set-radius);
+  background: var(--set-card);
 }
 
 .stp-row {
@@ -153,11 +186,17 @@
   gap: 24px;
   min-width: 0;
   padding: 16px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--set-sep);
 }
 
 .stp-rows > :last-child {
   border-bottom: 0;
+}
+
+/* 卡裡的鍵值列（更新頁的「資料位置」）沿用 st-row，左右內距交給卡片 */
+.stp .stp-rows > .st-row {
+  padding-inline: 0;
+  border-bottom-color: var(--set-sep);
 }
 
 .stp-row-text {
@@ -196,35 +235,52 @@
 }
 
 .stp-note {
-  padding: 16px 0 0;
+  padding: 16px 0;
 }
 
-/* ---------- 舊零件改成平鋪 ---------- */
+/* ---------- 舊零件套進分組卡 ---------- */
 
 .stp .st-sec {
-  gap: 16px;
+  gap: 0;
 }
 
 .stp .st-note {
+  margin: 0;
+  padding: 0;
   font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-3);
+}
+
+.stp .stp-rows > .st-note.stp-note {
+  padding: 16px 0;
 }
 
 .stp .st-list {
-  overflow: visible;
+  overflow: hidden;
   border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
+  border-radius: var(--set-radius);
+  background: var(--set-card);
 }
 
 .stp .st-row {
   gap: 16px;
-  padding: 12px 0;
-  border-bottom-color: var(--line);
+  padding: 13px var(--set-pad);
+  border-bottom-color: var(--set-sep);
+}
+
+.stp .st-row--drill {
+  transition: background-color 120ms ease-out;
 }
 
 .stp .st-row--drill:hover {
   background: var(--fill-1);
+}
+
+.stp .st-row--kv .st-row-kv {
+  margin-left: auto;
+  text-align: right;
+  color: var(--ink-2);
 }
 
 .stp .st-row-name {
@@ -283,7 +339,7 @@
   color: var(--ink-3);
 }
 
-/* fieldset／legend 留著（一組 checkbox 的正確語意），外觀換成組名＋髮絲線 */
+/* fieldset／legend 留著（一組 checkbox 的正確語意），外觀換成組名 */
 .stp-body--export .export-fieldset {
   display: flow-root;
   margin: 0;
@@ -296,13 +352,13 @@
 .stp-body--export .export-fieldset legend {
   float: left;
   width: 100%;
-  margin-bottom: 12px;
-  padding: 0 0 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 15px;
+  margin: 0;
+  padding: 0 var(--set-pad) 8px;
+  border: 0;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 20px;
-  color: var(--ink);
+  line-height: 18px;
+  color: var(--ink-3);
 }
 
 /* 選項清單要清掉上面浮動的 legend，不然會被擠進 0px 寬的縫（見 08-modals.css 同一段） */
@@ -311,9 +367,494 @@
   clear: both;
 }
 
+/* 選擇資料：兩欄可勾選的卡（勾了＝主色框＋淡底，跟外觀的圖示卡同一套語言） */
+.stp-body--export .export-option-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stp-body--export .export-option-grid .export-option {
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+  background: var(--set-card);
+  transition:
+    border-color 0.15s ease-out,
+    background-color 0.15s ease-out;
+}
+
+.stp-body--export .export-option-grid .export-option:hover {
+  border-color: rgb(var(--ink-rgb) / 0.12);
+  background: var(--set-card);
+}
+
+/* 勾了：淡淡的主色底＋淡框；八張全勾也不會變成一整片藍框 */
+.stp-body--export .export-option-grid .export-option:has(input:checked) {
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface-solid));
+}
+
+.stp-body--export .export-option strong {
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 20px;
+}
+
+.stp-body--export .export-option small {
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+/* 自己畫的勾選框：圓角方塊，勾了填主色＋白勾。
+   勾用背景圖畫（不用 ::after —— input 的偽元素在各家 WebView 位置不一致，會歪） */
+.stp-body--export .export-option-grid input[type='checkbox'] {
+  appearance: none;
+  box-sizing: border-box;
+  flex: none;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--ink-5);
+  border-radius: 6px;
+  background: var(--surface-solid) var(--set-check-img) center / 0 no-repeat;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease-out,
+    border-color 0.15s ease-out,
+    background-size 0.25s var(--btn-ease);
+}
+
+.stp-body--export .export-option-grid input[type='checkbox']:checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-size: 12px;
+}
+
+/* 隱私處理：一張分組卡，每列右邊一個開關（checkbox 換成 switch 的樣子，語意不變） */
+.stp-body--export .export-privacy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 var(--set-pad);
+  border-radius: var(--set-radius);
+  background: var(--set-card);
+}
+
+.stp-body--export .export-privacy-list .export-option {
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--set-sep);
+  border-radius: 0;
+}
+
+.stp-body--export .export-privacy-list .export-option:last-child {
+  border-bottom: 0;
+}
+
+.stp-body--export .export-privacy-list .export-option:hover {
+  background: none;
+}
+
+.stp-body--export .export-privacy-list input[type='checkbox'] {
+  appearance: none;
+  box-sizing: border-box;
+  flex: none;
+  width: 38px;
+  min-width: 38px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  /* 圓鈕畫在背景上（不用 ::after：input 的偽元素位置在各家 WebView 不一致，會歪）。
+     兩層：白色圓鈕＋底下一圈很淡的影子 */
+  background:
+    radial-gradient(circle closest-side, #fff 94%, transparent) 2px 50% / 18px 18px no-repeat,
+    radial-gradient(circle closest-side, rgb(15 23 38 / 0.18), transparent) 2px calc(50% + 1px) / 20px 20px no-repeat,
+    rgb(var(--ink-rgb) / 0.16);
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease-out,
+    background-position 0.28s var(--btn-ease);
+}
+
+.stp-body--export .export-privacy-list input[type='checkbox']:checked {
+  background-color: var(--accent);
+  background-position:
+    18px 50%,
+    17px calc(50% + 1px);
+}
+
+.stp-body--export .export-option input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.stp-body--export .data-export-summary {
+  padding: 0 var(--set-pad);
+  font-size: 13px;
+  line-height: 20px;
+}
+
 .stp-body--export .data-export-actions {
   padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+
+/* ---------- 手續費：每個市場一張卡，卡名在卡裡 ---------- */
+
+.stp-body--fees form.mf-stack {
+  gap: 12px;
+}
+
+.stp-body--fees .st-sec {
+  gap: 14px;
+  padding: 16px var(--set-pad) var(--set-pad);
+  border-radius: var(--set-radius);
+  background: var(--set-card);
+}
+
+.stp-body--fees .st-sec .st-sec-label {
+  padding: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink);
+}
+
+.stp-body--fees .st-sec .st-grid-2 + .st-grid-2 {
+  margin-top: -2px;
+}
+
+/* 欄位說明在淡底卡上要再深一點才讀得到 */
+.stp-body--fees .st-sec .fm-hint {
+  color: var(--ink-3);
+}
+
+/* 淡底卡上的輸入框：一律白底；唯讀（讀取中、瀏覽器版）只留框線，不再疊一層灰 */
+.stp-body--fees .st-sec .fm-input {
+  background: var(--surface-solid);
+}
+
+.stp-body--fees .st-sec .fm-input.is-readonly {
+  border-color: var(--set-sep);
+  background: transparent;
+}
+
+/* ---------- 連線類：狀態卡、狀態清單、自動連線那一列接成同一張卡 ---------- */
+
+.stp .stp-status:has(+ .st-list),
+.stp .st-list:has(+ .st-list) {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.stp .stp-status + .st-list,
+.stp .st-list + .st-list {
+  margin-top: -14px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  box-shadow: inset 0 1px 0 var(--set-sep);
+}
+
+/* 雲端（.st-view 的 gap 是 32px）同一件事 */
+.stp .st-view > .stp-status + .st-list {
+  margin-top: -32px;
+}
+
+/* ---------- 券商連線：分頁、狀態卡底下的表單 ---------- */
+
+.stp .fm-tabs.st-conn-tabs {
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.stp .st-conn {
+  gap: 16px;
+}
+
+.stp .st-conn-panel {
+  gap: 14px;
+}
+
+.stp .check.st-check {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+/* ==========================================================================
+   狀態卡（parts.tsx 的 StatusCard）：券商、集保、幣安、雲端最上面那一張
+   ========================================================================== */
+
+.stp-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px var(--set-pad);
+  border-radius: var(--set-radius);
+  background: var(--set-card);
+}
+
+/* 圖示方塊：主色淡底；狀態不對時換成狀態色，一眼就知道這頁要處理 */
+.stp-status-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 13%, var(--surface-solid));
+  color: var(--tone-ink);
+  transition:
+    background-color 0.3s ease-out,
+    color 0.3s ease-out;
+}
+
+.stp-status-ico .stp-ico {
+  width: 22px;
+  height: 22px;
+}
+
+.stp-status {
+  --tone: var(--accent);
+  --tone-ink: var(--accent-ink);
+}
+
+.stp-status.is-warn {
+  --tone: var(--warn);
+  --tone-ink: var(--warn);
+}
+
+.stp-status.is-err {
+  --tone: var(--danger);
+  --tone-ink: var(--danger);
+}
+
+.stp-status.is-off {
+  --tone: var(--ink-4);
+  --tone-ink: var(--ink-3);
+}
+
+.stp-status-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.stp-status-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--ink);
+}
+
+.stp-status-sub {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+
+.stp-status-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+/* 狀態膠囊：小圓點＋字；顏色只用在點和淡底，字保持可讀 */
+.stp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pill) 12%, transparent);
+  color: var(--pill-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  --pill: var(--ok);
+  --pill-ink: var(--ok-ink);
+}
+
+.stp-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pill);
+}
+
+.stp-pill.is-warn {
+  --pill: var(--warn);
+  --pill-ink: var(--warn);
+}
+
+.stp-pill.is-err {
+  --pill: var(--danger);
+  --pill-ink: var(--danger);
+}
+
+.stp-pill.is-off {
+  --pill: var(--ink-4);
+  --pill-ink: var(--ink-3);
+}
+
+/* 連線正常：點會慢慢呼吸一下（只有 ok，提醒「它在跑」；減少動態效果時不動） */
+@media (prefers-reduced-motion: no-preference) {
+  .stp-pill.is-ok i {
+    animation: stp-breathe 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes stp-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 0%, transparent);
+  }
+}
+
+/* ==========================================================================
+   空狀態（parts.tsx 的 EmptyState）：雲端同步還沒啟用
+   ========================================================================== */
+
+.stp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 36px 24px 32px;
+  border-radius: var(--set-radius);
+  background: var(--set-card);
+  text-align: center;
+}
+
+.stp-empty-ico {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 6px;
+  border-radius: 16px;
+  background: var(--surface-solid);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.stp-empty-ico .stp-ico {
+  width: 24px;
+  height: 24px;
+}
+
+.stp-empty-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--ink);
+}
+
+.stp-empty-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 440px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-3);
+}
+
+.stp-empty-body p {
+  margin: 0;
+}
+
+.stp-codes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stp-codes code,
+.stp-empty-body code {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-solid);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   提示（Notice、.notice）在設定頁：前面加一個小圖示，字級跟內文一樣
+   ========================================================================== */
+
+.stp .notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  --notice-ico: var(--set-info);
+}
+
+.stp .notice::before {
+  content: '';
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  background: currentColor;
+  -webkit-mask: var(--notice-ico) center / contain no-repeat;
+  mask: var(--notice-ico) center / contain no-repeat;
+}
+
+.stp .notice.ok {
+  --notice-ico: var(--set-ok);
+}
+
+.stp .notice.err,
+.stp .notice.warn {
+  --notice-ico: var(--set-alert);
+}
+
+/* 存好的提示：字＋右邊的連結，圖示之後那段要能撐開 */
+.stp .notice.data-export-saved > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+:root {
+  --set-check-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --set-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5.5'/%3E%3Ccircle cx='12' cy='7.6' r='.6' fill='%23000'/%3E%3C/svg%3E");
+  --set-ok: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8.2 12.4 2.6 2.6 5-5.4'/%3E%3C/svg%3E");
+  --set-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5V13'/%3E%3Ccircle cx='12' cy='16.4' r='.6' fill='%23000'/%3E%3C/svg%3E");
 }
 
 /* ---------- 手機 ---------- */
@@ -385,7 +926,24 @@
 
 .stp-index .st-row {
   min-height: 52px;
-  padding: 14px 0;
+  padding: 14px var(--set-pad);
+}
+
+.stp--mobile {
+  --set-pad: 16px;
+}
+
+/* 手機：狀態卡的動作換到下一行、撐滿 */
+.stp--mobile .stp-status {
+  flex-wrap: wrap;
+}
+
+.stp--mobile .stp-status-actions {
+  flex-basis: 100%;
+}
+
+.stp--mobile .stp-body--export .export-option-grid {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* 手機寬度放不下「名稱 ＋ segmented」並排：segmented 換到名稱底下、撐滿 */
@@ -394,7 +952,8 @@
   padding: 14px 0;
 }
 
-.stp--mobile .stp-row:has(.fm-seg) {
+/* 圖示卡、色圓也一樣：放不下並排，換到名稱底下 */
+.stp--mobile .stp-row:has(.fm-seg, .st-cards, .st-swatches) {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
@@ -404,6 +963,238 @@
   width: 100%;
 }
 
+.stp--mobile .st-cards {
+  max-width: none;
+  grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+}
+
 .stp--mobile .st-grid-2 {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* ==========================================================================
+   設定的圖示選項卡（settings/ChoiceCards.tsx）：外觀模式、漲跌色、表格密度
+   ========================================================================== */
+
+.st-cards {
+  display: grid;
+  /* 一個選項一欄（--n 由 ChoiceCards 給），整組靠右對齊控制項那一側 */
+  grid-template-columns: repeat(var(--n, 3), minmax(0, 133px));
+  justify-content: end;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.st-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 8px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-solid);
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease-out,
+    background-color 0.15s ease-out,
+    transform 0.3s var(--btn-ease);
+  /* 漲跌色的示意圖顏色（淺色版；深色模式在下面換） */
+  --tu: var(--tu-l, var(--up));
+  --td: var(--td-l, var(--down));
+}
+
+:root[data-mode='dark'] .st-card {
+  --tu: var(--tu-d, var(--up));
+  --td: var(--td-d, var(--down));
+}
+
+.st-card:hover {
+  border-color: rgb(var(--ink-rgb) / 0.2);
+}
+
+.st-card:active {
+  transition-duration: 0.12s;
+  transform: scale(0.98);
+}
+
+.st-card.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface-solid));
+}
+
+.st-card-art {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  border-radius: 9px;
+  background: rgb(var(--ink-rgb) / 0.035);
+  color: var(--ink-3);
+  overflow: hidden;
+}
+
+.st-card-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* 外觀模式的迷你視窗自己有底色，不需要灰底 */
+.st-card-art:has(.st-art-win) {
+  padding: 6px;
+}
+
+.st-card-label {
+  padding: 0 4px;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.st-card-sub {
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.st-card-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity 0.18s ease-out,
+    scale 0.3s var(--btn-ease);
+}
+
+.st-card.is-on .st-card-check {
+  opacity: 1;
+  scale: 1;
+}
+
+.st-card-check svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-card,
+  .st-card-check {
+    transition: none;
+  }
+}
+
+/* 深色模式的主色是亮藍、上面的字是深藍：勾也跟著用深藍 */
+:root[data-mode='dark'] {
+  --set-check-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f1726' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+
+/* ==========================================================================
+   品牌圖示（settings/brandIcons.tsx）：永豐、富邦、幣安、集保
+   照各家標誌重畫的扁平版，實色、不用漸層；放在狀態卡時底下是該品牌色的淡底方塊
+   ========================================================================== */
+
+.brand-ico {
+  display: block;
+  flex: none;
+}
+
+.brand-ico--sinopac {
+  --bi-a: #cf3339;
+}
+
+.brand-ico--fubon {
+  --bi-a: #0a93b8;
+  --bi-b: #05a39b;
+}
+
+.brand-ico--binance {
+  --bi-a: #f0b90b;
+}
+
+.brand-ico--tdcc {
+  --bi-a: #2a62b0;
+  --bi-b: #18a39c;
+}
+
+/* 深色底上：藍、綠調亮一階，不然會沉進深藍底 */
+:root[data-mode='dark'] .brand-ico--fubon {
+  --bi-a: #2eb2d6;
+  --bi-b: #22c2b4;
+}
+
+:root[data-mode='dark'] .brand-ico--tdcc {
+  --bi-a: #5a8fe0;
+  --bi-b: #2fc0b5;
+}
+
+.brand-ico .bi-a {
+  fill: var(--bi-a);
+}
+
+.brand-ico g.bi-a {
+  stroke: var(--bi-a);
+}
+
+.brand-ico .bi-b {
+  fill: var(--bi-b);
+}
+
+.brand-ico .bi-w {
+  fill: #fff;
+  stroke: #fff;
+}
+
+/* 狀態卡的圖示方塊：換成品牌色的淡底（取代狀態色；狀態看旁邊的膠囊） */
+.stp-status-ico:has(.brand-ico) {
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface-solid));
+}
+
+:root[data-mode='dark'] .stp-status-ico:has(.brand-ico) {
+  background: color-mix(in srgb, var(--brand) 20%, var(--surface-solid));
+}
+
+.stp-status-ico:has(.brand-ico--sinopac) {
+  --brand: #cf3339;
+}
+
+.stp-status-ico:has(.brand-ico--fubon) {
+  --brand: #0a93b8;
+}
+
+.stp-status-ico:has(.brand-ico--binance) {
+  --brand: #f0b90b;
+}
+
+.stp-status-ico:has(.brand-ico--tdcc) {
+  --brand: #2a62b0;
+}
+
+.stp-status-ico .brand-ico {
+  width: 26px;
+  height: 26px;
+}
+
+/* 券商分頁：名稱前一個小圖示 */
+.st-conn-tabs .brand-ico {
+  width: 16px;
+  height: 16px;
 }

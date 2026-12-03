@@ -173,7 +173,7 @@ describe('設定頁：外觀（舊主畫面）', () => {
     expect(opts[0]).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(opts[1]!);
     expect(document.documentElement.dataset.trend).toBe('green-up');
-    expect(document.documentElement.style.getPropertyValue('--up')).toBe('#0f9d58');
+    expect(document.documentElement.style.getPropertyValue('--up')).toBe('#147d50');
     expect(localStorage.getItem('mywallet.trendPalette')).toBe('green-up');
   });
 
@@ -181,7 +181,7 @@ describe('設定頁：外觀（舊主畫面）', () => {
     renderPage();
     const group = screen.getByRole('radiogroup', { name: '持股金額' });
     const opts = within(group).getAllByRole('radio');
-    expect(opts.map((o) => o.textContent)).toEqual(['顯示金額市值與損益照常顯示', '只看 %遮住市值、損益金額與股數']);
+    expect(opts.map((o) => o.textContent)).toEqual(['顯示金額', '只看 %']);
     expect(opts[0]).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(opts[1]!);
     expect(opts[1]).toHaveAttribute('aria-checked', 'true');

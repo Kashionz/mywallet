@@ -193,3 +193,54 @@ export function Notice({ msg }: { msg: NonNullable<Msg> }) {
     </div>
   );
 }
+
+/** 狀態卡的語氣：ok 綠、warn 琥珀、err 紅、off 灰 */
+export type StatusTone = 'ok' | 'warn' | 'err' | 'off';
+
+/**
+ * 連線類設定（券商、集保、幣安、雲端）最上面的狀態卡：圖示＋名稱＋狀態膠囊＋一行補充，
+ * 右邊放這一頁最重要的動作。操作結果由頁面上方的 Notice（role=status）唸，膠囊不重複。
+ */
+export function StatusCard({
+  icon,
+  title,
+  status,
+  tone,
+  sub,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  status: string;
+  tone: StatusTone;
+  sub?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={cx('stp-status', `is-${tone}`)}>
+      <span className="stp-status-ico">{icon}</span>
+      <div className="stp-status-text">
+        <span className="stp-status-title">
+          {title}
+          <span className={cx('stp-pill', `is-${tone}`)}>
+            <i aria-hidden="true" />
+            {status}
+          </span>
+        </span>
+        {sub && <span className="stp-status-sub">{sub}</span>}
+      </div>
+      {children && <div className="stp-status-actions">{children}</div>}
+    </div>
+  );
+}
+
+/** 還沒啟用的功能：圖示＋一句話＋怎麼開（雲端同步） */
+export function EmptyState({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <div className="stp-empty">
+      <span className="stp-empty-ico">{icon}</span>
+      <b className="stp-empty-title">{title}</b>
+      <div className="stp-empty-body">{children}</div>
+    </div>
+  );
+}
