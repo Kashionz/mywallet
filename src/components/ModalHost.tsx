@@ -33,7 +33,6 @@ const RecurringExpenseModal = lazy(() => import('./RecurringExpenseModal'));
 const FxModal = lazy(() => import('./FxModal'));
 const LiabilityModal = lazy(() => import('./LiabilityModal'));
 const RepaymentModal = lazy(() => import('./RepaymentModal'));
-const SettingsModal = lazy(() => import('./settings/SettingsModal'));
 const StockDetailSheet = lazy(() => import('./StockDetailSheet'));
 const StockModal = lazy(() => import('./StockModal'));
 const SyncModal = lazy(() => import('./SyncModal'));
@@ -553,16 +552,6 @@ export default function ModalHost({
 
       {modal.kind === 'tdccReconcile' &&
         (!canBroker && !snap?.capabilities?.remoteSyncTools ? <CloseNow close={close} /> : <TdccReconcileModal remote={!canBroker} onClose={close} />)}
-
-      {modal.kind === 'settings' && (
-        <SettingsModal
-          onClose={close}
-          onChanged={() => void reloadSnapshot(true)}
-          showBrokerSettings={canBroker}
-          snapshot={snap}
-          initialView={modal.view}
-        />
-      )}
 
       {isInvestSheet(modal) && (
         <InvestSheet

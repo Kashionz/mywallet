@@ -2,11 +2,54 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { cx } from '../form';
 
 /**
- * 設定畫面的小零件（樣式在 styles.css 的 `phase4:settings` 區塊，class 一律 `st-` 開頭）。
+ * 設定頁的小零件。舊零件（`st-`）的基本樣式在 08-modals.css 的 `phase4:settings`；
+ * 全頁設定（`stp-`，2026-12 改版）在 16-settings.css，把它們改成平鋪的髮絲線列。
  *
- * 設計稿的設定是「一段一段」：11px/700 的段名 ＋ 內容（色圓、segmented、清單卡、
- * 小卡），段與段之間 18px。清單卡是白底髮絲框、圓角 12，每列 11px 14px。
+ * 全頁的版面：一個分類 → 幾組（`SettingGroup`：15px 組名＋髮絲線）→ 每組幾列
+ * （`SettingRow`：左邊名稱＋一行說明，右邊控制項）。
  */
+
+/** 一組設定：組名（h3）＋ 一列一列 */
+export function SettingGroup({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <div className="stp-group">
+      {title && <h3 className="stp-group-title">{title}</h3>}
+      <div className="stp-rows">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * 一列設定：左邊名稱＋說明，右邊控制項。名稱的 id 交給控制項當無障礙名稱
+ * （色圓群組、segmented）；說明的 id 當 aria-describedby 用。
+ */
+export function SettingRow({
+  label,
+  desc,
+  children,
+}: {
+  label: string;
+  desc?: ReactNode;
+  children: (labelId: string, descId: string | undefined) => ReactNode;
+}) {
+  const base = `stp-row-${useId().replace(/:/g, '')}`;
+  const descId = desc ? `${base}-desc` : undefined;
+  return (
+    <div className="stp-row">
+      <div className="stp-row-text">
+        <span id={`${base}-label`} className="stp-row-label">
+          {label}
+        </span>
+        {desc && (
+          <span id={descId} className="stp-row-desc">
+            {desc}
+          </span>
+        )}
+      </div>
+      <div className="stp-row-ctrl">{children(`${base}-label`, descId)}</div>
+    </div>
+  );
+}
 
 /**
  * 一段：段名（h4）在上，內容在下。段名的 id 交給內容當無障礙名稱（色圓群組、
@@ -32,7 +75,7 @@ export function Section({
   );
 }
 
-/** 清單卡（行情與帳務、資料、鑽入頁裡的狀態表） */
+/** 清單（各類裡的狀態表、手機的分類清單）；全頁設定裡是平鋪的髮絲線列 */
 export function List({ labelledBy, children }: { labelledBy?: string; children: ReactNode }) {
   return (
     <div className="st-list" role={labelledBy ? 'group' : undefined} aria-labelledby={labelledBy}>
@@ -102,7 +145,7 @@ export function ConnDot({ live }: { live: boolean }) {
   return <span className={cx('st-dot', live && 'is-live')} aria-hidden="true" />;
 }
 
-/** 清單卡的一列，只是顯示（鑽入頁的「套件安裝狀態」「雲端位址」…） */
+/** 清單卡的一列，只是顯示（「套件安裝狀態」「雲端位址」…） */
 export function KvRow({ name, children, mono }: { name: string; children: ReactNode; mono?: boolean }) {
   return (
     <div className="st-row st-row--kv">

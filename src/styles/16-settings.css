@@ -1,0 +1,460 @@
+/* ==========================================================================
+   2026-12 改版 — 設定頁（SettingsPage，class 一律 `stp-`）
+   桌機：頁首「設定」底下，左 200px 分類清單、右邊那一類的內容（最寬 720px）。
+   手機：分類清單一整頁，點進去是那一類，左上 ‹ 返回。
+   內容是平鋪的髮絲線列（左名稱＋說明、右控制項），不是外框卡片；舊零件（st-*，
+   基本樣式在 08-modals.css 的 phase4:settings）在這裡改成同一套平鋪的樣子。
+   ========================================================================== */
+
+/* ---------- 桌機版面 ---------- */
+
+.stp {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 720px);
+  gap: 48px;
+  align-items: start;
+  flex: 1 0 auto;
+}
+
+.stp-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stp-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-list);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 14px;
+  text-align: left;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+
+.stp-nav-item:hover {
+  background: var(--fill-1);
+  color: var(--ink);
+}
+
+.stp-nav-item[aria-current='page'] {
+  background: var(--fill-2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stp-nav-item:focus-visible,
+.stp-back:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.stp-nav-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.stp-nav-dot.is-err {
+  background: var(--danger);
+}
+
+.stp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  padding-bottom: 48px;
+}
+
+.stp-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stp-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 28px;
+  color: var(--ink);
+}
+
+.stp-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-3);
+}
+
+.stp-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+}
+
+.stp .st-view {
+  gap: 32px;
+}
+
+/* 手續費：上面的券商選擇跟底下那一家的表單是同一件事，不用拉開一整段 */
+.stp-body--fees .stp-pane {
+  gap: 8px;
+}
+
+.stp .mf-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---------- 一組、一列 ---------- */
+
+.stp-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stp-group-title,
+.stp .st-sec-label {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 20px;
+  color: var(--ink);
+}
+
+.stp-rows {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stp-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-width: 0;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stp-rows > :last-child {
+  border-bottom: 0;
+}
+
+.stp-row-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stp-row-label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--ink);
+}
+
+.stp-row-desc {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-3);
+}
+
+.stp-row-ctrl {
+  flex: none;
+  min-width: 0;
+}
+
+.stp-row-ctrl .fm-seg.st-seg {
+  width: 320px;
+  max-width: 100%;
+}
+
+.stp-row-ctrl .fm-seg.stp-fee-seg {
+  width: 380px;
+}
+
+.stp-note {
+  padding: 16px 0 0;
+}
+
+/* ---------- 舊零件改成平鋪 ---------- */
+
+.stp .st-sec {
+  gap: 16px;
+}
+
+.stp .st-note {
+  font-size: 13px;
+}
+
+.stp .st-list {
+  overflow: visible;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.stp .st-row {
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom-color: var(--line);
+}
+
+.stp .st-row--drill:hover {
+  background: var(--fill-1);
+}
+
+.stp .st-row-name {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.stp .st-row-kv,
+.stp .st-row-status,
+.stp .st-row-value {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* 集保頁自己的兩顆鈕（沿用 modal-actions 的 class） */
+.stp .modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- 操作列（登入、儲存）：內容最下面，不是浮動的頁腳 ---------- */
+
+.stp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.stp-actions .grow {
+  flex: 1;
+}
+
+.stp-actions .pill[aria-disabled='true'],
+.stp-actions .pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.stp-actions .pill.danger {
+  color: var(--danger);
+}
+
+/* ---------- 資料匯出（舊元件）---------- */
+
+.stp-body--export .data-export {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* 分類標題已經寫了「資料匯出」 */
+.stp-body--export .data-export-intro h4 {
+  display: none;
+}
+
+.stp-body--export .data-export-intro .pane-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-3);
+}
+
+/* fieldset／legend 留著（一組 checkbox 的正確語意），外觀換成組名＋髮絲線 */
+.stp-body--export .export-fieldset {
+  display: flow-root;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* WebKit 不吃 legend 的 display，要用 float 才排得成一行 */
+.stp-body--export .export-fieldset legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--ink);
+}
+
+/* 選項清單要清掉上面浮動的 legend，不然會被擠進 0px 寬的縫（見 08-modals.css 同一段） */
+.stp-body--export .export-fieldset .export-option-grid,
+.stp-body--export .export-fieldset .export-privacy-list {
+  clear: both;
+}
+
+.stp-body--export .data-export-actions {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.stp-body--export .data-export-actions .btn {
+  height: auto;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  box-shadow: none;
+}
+
+.stp-body--export .data-export-actions .btn.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 550;
+}
+
+.stp-body--export .data-export-actions .btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+/* ---------- 手機 ---------- */
+
+.m-app--settings .stp-m-main {
+  gap: 0;
+  padding: 0 16px calc(32px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 這裡沒有 gap 要吃掉（.m-content 的空橫幅用負外距抵 gap） */
+.m-app--settings .stp-m-main > .wb-live:empty {
+  margin-bottom: 0;
+}
+
+.m-app--settings .stp-m-main > .wb-live:not(:empty) {
+  padding-top: 12px;
+}
+
+.stp--mobile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  flex: none;
+}
+
+.stp-mhead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  min-height: 52px;
+  margin: 0 -16px;
+  padding: env(safe-area-inset-top, 0px) 6px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--canvas);
+}
+
+.stp-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--ink);
+}
+
+.stp-back .st-chev {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  stroke: var(--ink);
+  transform: rotate(180deg);
+}
+
+.stp-mtitle {
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.stp--mobile .stp-body {
+  gap: 20px;
+  padding-top: 16px;
+  padding-bottom: 0;
+}
+
+.stp-index.st-list {
+  margin-top: 8px;
+}
+
+.stp-index .st-row {
+  min-height: 52px;
+  padding: 14px 0;
+}
+
+/* 手機寬度放不下「名稱 ＋ segmented」並排：segmented 換到名稱底下、撐滿 */
+.stp--mobile .stp-row {
+  gap: 16px;
+  padding: 14px 0;
+}
+
+.stp--mobile .stp-row:has(.fm-seg) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.stp--mobile .stp-row:has(.fm-seg) .stp-row-ctrl .fm-seg.st-seg {
+  width: 100%;
+}
+
+.stp--mobile .st-grid-2 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stp--mobile .stp-actions .pill {
+  min-height: 40px;
+}

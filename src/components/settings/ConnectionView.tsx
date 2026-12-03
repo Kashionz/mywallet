@@ -1,10 +1,10 @@
 import type { ProviderMode, ProviderName, StatusResponse } from '../../types';
 import { Field, FormSegmented, TabPanel, Tabs, TextInput } from '../form';
 import Switch from '../wb/Switch';
-import { ConnDot, ControlRow, KvRow, List } from './parts';
+import { ConnDot, ControlRow, KvRow, List, SettingGroup, SettingRow } from './parts';
 import { MODES, PROVIDERS } from './settingsText';
 
-/** 富邦／永豐的登入欄位（狀態住在 SettingsModal：切去別頁再回來不會掉） */
+/** 富邦／永豐的登入欄位（狀態住在 SettingsPage：切去別類再回來不會掉） */
 export interface Credentials {
   accountId: string;
   password: string;
@@ -33,10 +33,10 @@ interface Props {
 const ID_BASE = 'st-conn';
 
 /**
- * 券商連線（鑽入頁）：舊設定的「行情連線」整頁，行為不變。
+ * 券商連線：舊設定的「行情連線」整頁，行為不變。
  *
  * 行情來源（自動／只用永豐／只用富邦）→ 券商分頁（永豐／富邦）→ 該家的狀態表與
- * 登入欄位 → 寫回 config.ini。登入／登出在操作列（SettingsModal），對象是目前的分頁。
+ * 登入欄位 → 寫回 config.ini。登入／登出在下方的操作列（SettingsPage），對象是目前的分頁。
  *
  * 憑證密碼用本機驗證、不試登入是後端的事（CLAUDE.md 規則 4）；這裡只是把欄位送出去。
  */
@@ -97,15 +97,21 @@ export default function ConnectionView({
 
   return (
     <div className="st-view">
-      <Field label="行情來源" kind="group" hint={modeHint || undefined}>
-        <FormSegmented
-          options={MODES.map((m) => ({ value: m.value, label: m.label }))}
-          value={mode}
-          // 送出中不停用（停用會把焦點從剛按的那顆踢到 body）；連按由 SettingsModal 排隊、只送最後一次
-          onChange={onMode}
-          className="st-seg"
-        />
-      </Field>
+      <SettingGroup>
+        <SettingRow label="行情來源" desc={modeHint || undefined}>
+          {(id, desc) => (
+            <FormSegmented
+              aria-labelledby={id}
+              aria-describedby={desc}
+              options={MODES.map((m) => ({ value: m.value, label: m.label }))}
+              value={mode}
+              // 送出中不停用（停用會把焦點從剛按的那顆踢到 body）；連按由 SettingsPage 排隊、只送最後一次
+              onChange={onMode}
+              className="st-seg"
+            />
+          )}
+        </SettingRow>
+      </SettingGroup>
 
       <div className="st-conn">
         <Tabs

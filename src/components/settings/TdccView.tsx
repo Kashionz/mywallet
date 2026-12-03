@@ -7,7 +7,7 @@ import { KvRow, List, Notice, type Msg } from './parts';
 
 interface Props {
   status: TdccStatus | null;
-  /** 狀態變了（連線、驗證、中斷）之後由 SettingsModal 重讀 */
+  /** 狀態變了（連線、驗證、中斷）之後由 SettingsPage 重讀 */
   onChanged: (next: TdccStatus) => void;
 }
 
@@ -20,7 +20,7 @@ const STATUS_TEXT: Record<TdccStatus['status'], string> = {
 };
 
 /**
- * 集保 e 存摺（鑽入頁）。
+ * 集保 e 存摺。
  *
  * 一次登入就能拿到綁成證券交割戶的所有銀行帳戶餘額（含外幣）與各券商庫存。登入表單
  * 是共用的 `TdccLoginPanel`（同步帳戶、集保對帳視窗裡也用同一塊，token 失效時就地重登）；
