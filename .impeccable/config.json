@@ -8,6 +8,15 @@
         "value": "geist",
         "createdAt": "2026-12-03T03:46:44.137Z",
         "reason": "direction contract: user picked the canon-safer sketch (Copilot/Monarch/Apple bar) whose numerals are Geist; canon direction embraces category-standard faces"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "docs/redesign-2026-12-reference.html"
+        ],
+        "createdAt": "2026-12-03T04:00:40.728Z",
+        "reason": "reference sketch copied from the decision round for parallel sessions; not shipped UI, contrast is checked on the real pages"
       }
     ]
   }

@@ -1,0 +1,245 @@
+/* ==========================================================================
+   2026-12 改版 — 按鈕（參考 Copilot Money）
+   膠囊形；主要鈕＝實心主色＋光澤層＋1px 亮邊＋主色光暈；次要鈕＝白底＋淡邊＋
+   極淡陰影，滑過文字轉主色。滑過浮起 1px，按下縮到 97%（0.12 秒）。
+   數值在 01-tokens.css 的 --btn-*；這裡統一全站的 .btn / .pill / 側欄與手機的鈕。
+   ========================================================================== */
+
+.btn,
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--btn-h);
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-solid);
+  box-shadow: var(--btn-lift);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    transform 0.36s var(--btn-ease),
+    box-shadow 0.36s var(--btn-ease),
+    color 0.2s ease-out,
+    background-color 0.2s ease-out;
+}
+
+.btn svg,
+.pill svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.btn:hover,
+.pill:hover {
+  background: var(--surface-solid);
+  color: var(--accent);
+  box-shadow: var(--btn-tint-hover);
+  transform: translateY(-1px);
+}
+
+.btn:active,
+.pill:active {
+  transition-duration: 0.12s;
+  transform: translateY(0) scale(0.97);
+}
+
+.btn:disabled,
+.pill:disabled,
+.btn[aria-disabled='true'],
+.pill[aria-disabled='true'] {
+  opacity: 0.45;
+  box-shadow: none;
+  color: var(--ink-2);
+  cursor: default;
+  transform: none;
+}
+
+/* ---------- 主要 ---------- */
+
+.btn.primary,
+.pill.primary,
+.sb-record,
+.m-fab {
+  border-color: var(--btn-edge);
+  background-color: var(--accent);
+  background-image: var(--btn-sheen);
+  box-shadow: var(--btn-glow);
+  color: var(--on-accent);
+  font-weight: 550;
+}
+
+.btn.primary:hover,
+.pill.primary:hover,
+.sb-record:hover,
+.m-fab:hover {
+  /* 舊規則的 hover 用 background 簡寫，會把光澤層清掉：這裡要再設一次 */
+  background-color: var(--accent);
+  background-image: var(--btn-sheen);
+  box-shadow: var(--btn-glow-hover);
+  color: var(--on-accent);
+}
+
+.btn.primary:disabled,
+.pill.primary:disabled {
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+/* ---------- 危險 ---------- */
+
+.btn.danger,
+.pill.danger,
+.btn.danger:hover,
+.pill.danger:hover {
+  color: var(--danger);
+}
+
+.btn.danger:hover,
+.pill.danger:hover {
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--danger) 10%, transparent),
+    0 4px 12px color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+/* ---------- 輕量（列上的編輯、刪除） ---------- */
+
+.btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-3);
+}
+
+.btn.ghost:hover {
+  background: var(--fill-2);
+  box-shadow: none;
+  color: var(--ink);
+  transform: none;
+}
+
+.btn.ghost.danger,
+.btn.ghost.danger:hover {
+  color: var(--danger);
+}
+
+/* ---------- 尺寸 ---------- */
+
+.pill.sm,
+.mf-btn-sm {
+  height: var(--btn-h-sm);
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.pill.sm svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* 只有圖示：正圓 */
+.pill.icon,
+.ph-icon,
+.m-round-btn {
+  width: var(--btn-h);
+  height: var(--btn-h);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-solid);
+  box-shadow: var(--btn-lift);
+  color: var(--ink-2);
+  transition:
+    transform 0.36s var(--btn-ease),
+    box-shadow 0.36s var(--btn-ease),
+    color 0.2s ease-out;
+}
+
+.pill.icon:hover,
+.ph-icon:hover,
+.m-round-btn:hover {
+  background: var(--surface-solid);
+  box-shadow: var(--btn-tint-hover);
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.pill.icon:active,
+.ph-icon:active,
+.m-round-btn:active {
+  transition-duration: 0.12s;
+  transform: scale(0.94);
+}
+
+.m-round-btn {
+  width: 32px;
+  height: 32px;
+}
+
+/* ---------- 側欄「記一筆」與手機 FAB ---------- */
+
+.sb-record {
+  height: 36px;
+  padding: 0 10px 0 14px;
+  border-radius: var(--r-pill);
+  transition:
+    transform 0.36s var(--btn-ease),
+    box-shadow 0.36s var(--btn-ease);
+}
+
+.sb-record:hover {
+  transform: translateY(-1px);
+}
+
+.sb-record:active {
+  transition-duration: 0.12s;
+  transform: scale(0.97);
+}
+
+.sb-record.is-pending {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.m-fab {
+  transition:
+    transform 0.36s var(--btn-ease),
+    box-shadow 0.36s var(--btn-ease);
+}
+
+.m-fab:active {
+  transition-duration: 0.12s;
+  transform: scale(0.94);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .pill,
+  .ph-icon,
+  .m-round-btn,
+  .sb-record,
+  .m-fab {
+    transition: color 0.2s ease-out, background-color 0.2s ease-out;
+  }
+
+  .btn:hover,
+  .pill:hover,
+  .ph-icon:hover,
+  .m-round-btn:hover,
+  .sb-record:hover,
+  .btn:active,
+  .pill:active,
+  .ph-icon:active,
+  .m-round-btn:active,
+  .sb-record:active,
+  .m-fab:active {
+    transform: none;
+  }
+}

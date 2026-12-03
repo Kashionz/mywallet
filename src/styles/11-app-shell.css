@@ -495,32 +495,6 @@
   scroll-margin-top: 24px;
 }
 
-/* ---------- 共用元件的新基準（逐頁精修在後續階段） ---------- */
-
-.pill {
-  padding: 7px 12px;
-  border-color: var(--line);
-  border-radius: var(--r-btn);
-  background: var(--surface-solid);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.pill:hover {
-  background: var(--fill-1);
-  color: var(--ink);
-}
-
-.pill.primary {
-  color: var(--on-accent);
-  font-weight: 550;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 1px 2px rgb(var(--shadow-rgb) / 0.16);
-}
-
-.pill.icon {
-  padding: 7px 8px;
-}
-
 .wb-big,
 .ov-big {
   font-size: 54px;

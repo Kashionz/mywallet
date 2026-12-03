@@ -1,7 +1,7 @@
 /**
  * 主題色系與漲跌色偏好。
  *
- * 每一套主題只覆寫行動色與圖表色，其餘設計 token（底色、文字、髮絲線）全部共用。
+ * 每一套主題覆寫主色、圖表色與淺色模式的畫布／側欄色調；文字、髮絲線、深色底全部共用。
  *
  * 漲跌色（--up / --down）不隨主題色系變，但使用者可在設定裡在
  * 「紅漲綠跌」（台股慣例）與「綠漲紅跌」（國際慣例）之間切換。
@@ -15,9 +15,9 @@ export interface Theme {
   label: string;
   /** 設定面板色票用的代表色 */
   swatch: string;
-  /** 淺色模式的主色與圖表色 */
+  /** 淺色模式：主色、圖表色，以及帶主題色調的畫布／側欄 */
   vars: Record<string, string>;
-  /** 深色模式只換主色（深底上要用亮一點的版本才過對比）；畫布由 CSS 決定 */
+  /** 深色模式只換主色（深底上用亮的粉彩版本）；畫布由 CSS 的深色 token 決定 */
   darkVars: Record<string, string>;
 }
 
@@ -25,81 +25,105 @@ const chart = (...colors: string[]): Record<string, string> =>
   Object.fromEntries(colors.map((c, i) => [`--chart-${i + 1}`, c]));
 
 /**
- * 主題只換「行動色」與圖表色。底色、文字、髮絲線全站固定（暖灰白／近黑），
- * 所以換主題不會改變整體質感，只改按鈕、選取、連結與圖表的顏色。
+ * 只在淺色模式套用的變數：深色模式的畫布／側欄由 CSS 決定，這幾個要從 inline style 拿掉，
+ * 不然會壓過 `:root[data-mode='dark']`。
+ */
+const LIGHT_ONLY = new Set(['--canvas', '--side', '--side-active']);
+
+/**
+ * 淡色系（2026-12，參考 Copilot Money）：主色明亮但白字仍過 AA；畫布與側欄是很淡的
+ * 主題色調；文字是帶藍的深灰（在 CSS）。換主題就換整體色調，不只是按鈕顏色。
  */
 export const THEMES: Theme[] = [
   {
     id: 'indigo',
-    label: '靛藍',
-    swatch: '#4338ca',
+    label: '晴藍',
+    swatch: '#3b6ee6',
     vars: {
-      '--accent': '#4338ca',
-      '--accent-hover': '#3730a3',
-      '--accent-2': '#6366f1',
-      ...chart('#4338ca', '#0ea5e9', '#f59e0b', '#14b8a6', '#a855f7', '#ec4899', '#64748b', '#84cc16'),
+      '--accent': '#3b6ee6',
+      '--accent-hover': '#3061d6',
+      '--accent-2': '#6f95f5',
+      '--canvas': '#f6f8fd',
+      '--side': '#eef2fb',
+      '--side-active': '#e2e9f8',
+      ...chart('#3b6ee6', '#38bdf8', '#f5a524', '#2bb3a3', '#a78bfa', '#f472b6', '#94a3b8', '#a3c94a'),
     },
-    darkVars: { '--accent': '#818cf8', '--accent-hover': '#a5b4fc', '--accent-2': '#a5b4fc' },
+    darkVars: { '--accent': '#8fb0ff', '--accent-hover': '#a9c2ff', '--accent-2': '#a9c2ff' },
   },
   {
     id: 'violet',
     label: '紫羅蘭',
-    swatch: '#6d28d9',
+    swatch: '#7353e8',
     vars: {
-      '--accent': '#6d28d9',
-      '--accent-hover': '#5b21b6',
-      '--accent-2': '#8b5cf6',
-      ...chart('#6d28d9', '#0ea5e9', '#f59e0b', '#14b8a6', '#ec4899', '#6366f1', '#64748b', '#84cc16'),
+      '--accent': '#7353e8',
+      '--accent-hover': '#6443d9',
+      '--accent-2': '#9b84f5',
+      '--canvas': '#f8f6fd',
+      '--side': '#f1eefb',
+      '--side-active': '#e6e0f8',
+      ...chart('#7353e8', '#3b6ee6', '#38bdf8', '#f5a524', '#2bb3a3', '#f472b6', '#94a3b8', '#a3c94a'),
     },
-    darkVars: { '--accent': '#a78bfa', '--accent-hover': '#c4b5fd', '--accent-2': '#c4b5fd' },
+    darkVars: { '--accent': '#b9a3ff', '--accent-hover': '#cbbaff', '--accent-2': '#cbbaff' },
   },
   {
     id: 'teal',
     label: '青碧',
-    swatch: '#0f766e',
+    swatch: '#0e7f76',
     vars: {
-      '--accent': '#0f766e',
-      '--accent-hover': '#115e59',
-      '--accent-2': '#0891b2',
-      ...chart('#0f766e', '#0ea5e9', '#f59e0b', '#6366f1', '#a855f7', '#ec4899', '#64748b', '#84cc16'),
+      '--accent': '#0e7f76',
+      '--accent-hover': '#0b6e66',
+      '--accent-2': '#3fb3a6',
+      '--canvas': '#f4faf9',
+      '--side': '#eaf5f3',
+      '--side-active': '#dcefeb',
+      ...chart('#0e7f76', '#3b6ee6', '#38bdf8', '#f5a524', '#a78bfa', '#f472b6', '#94a3b8', '#a3c94a'),
     },
-    darkVars: { '--accent': '#2dd4bf', '--accent-hover': '#5eead4', '--accent-2': '#67e8f9' },
+    darkVars: { '--accent': '#5fd4c4', '--accent-hover': '#84e0d3', '--accent-2': '#84e0d3' },
   },
   {
     id: 'amber',
-    label: '琥珀',
-    swatch: '#b45309',
+    label: '杏桃',
+    swatch: '#b75b17',
     vars: {
-      '--accent': '#b45309',
-      '--accent-hover': '#92400e',
-      '--accent-2': '#d97706',
-      ...chart('#b45309', '#0ea5e9', '#14b8a6', '#6366f1', '#a855f7', '#ec4899', '#64748b', '#84cc16'),
+      '--accent': '#b75b17',
+      '--accent-hover': '#a14e12',
+      '--accent-2': '#e08a4a',
+      '--canvas': '#fdf8f4',
+      '--side': '#f9efe6',
+      '--side-active': '#f3e2d3',
+      ...chart('#b75b17', '#3b6ee6', '#38bdf8', '#2bb3a3', '#a78bfa', '#f472b6', '#94a3b8', '#a3c94a'),
     },
-    darkVars: { '--accent': '#fbbf24', '--accent-hover': '#fcd34d', '--accent-2': '#fcd34d' },
+    darkVars: { '--accent': '#ffb27a', '--accent-hover': '#ffc59b', '--accent-2': '#ffc59b' },
   },
   {
     id: 'rose',
-    label: '玫瑰',
-    swatch: '#be123c',
+    label: '櫻花粉',
+    swatch: '#cc3d77',
     vars: {
-      '--accent': '#be123c',
-      '--accent-hover': '#9f1239',
-      '--accent-2': '#e11d48',
-      ...chart('#be123c', '#0ea5e9', '#f59e0b', '#14b8a6', '#a855f7', '#6366f1', '#64748b', '#84cc16'),
+      '--accent': '#cc3d77',
+      '--accent-hover': '#b7326a',
+      '--accent-2': '#e77aa6',
+      '--canvas': '#fdf7f9',
+      '--side': '#faeef3',
+      '--side-active': '#f5dfe8',
+      ...chart('#cc3d77', '#3b6ee6', '#38bdf8', '#f5a524', '#2bb3a3', '#a78bfa', '#94a3b8', '#a3c94a'),
     },
-    darkVars: { '--accent': '#fb7185', '--accent-hover': '#fda4af', '--accent-2': '#fda4af' },
+    darkVars: { '--accent': '#ff9ec4', '--accent-hover': '#ffb8d4', '--accent-2': '#ffb8d4' },
   },
   {
     id: 'slate',
     label: '石墨',
-    swatch: '#334155',
+    swatch: '#4f5b73',
     vars: {
-      '--accent': '#334155',
-      '--accent-hover': '#1e293b',
-      '--accent-2': '#64748b',
-      ...chart('#334155', '#0ea5e9', '#f59e0b', '#14b8a6', '#a855f7', '#ec4899', '#94a3b8', '#84cc16'),
+      '--accent': '#4f5b73',
+      '--accent-hover': '#414b61',
+      '--accent-2': '#7d879c',
+      '--canvas': '#f7f8fa',
+      '--side': '#eff1f4',
+      '--side-active': '#e3e7ec',
+      ...chart('#4f5b73', '#3b6ee6', '#38bdf8', '#f5a524', '#2bb3a3', '#a78bfa', '#f472b6', '#a3c94a'),
     },
-    darkVars: { '--accent': '#cbd5e1', '--accent-hover': '#e2e8f0', '--accent-2': '#e2e8f0' },
+    darkVars: { '--accent': '#c3cbd9', '--accent-hover': '#d6dce6', '--accent-2': '#d6dce6' },
   },
 ];
 
@@ -154,11 +178,10 @@ export function applyTheme(id: string): void {
   const theme = getTheme(id);
   currentTheme = theme.id;
   const root = document.documentElement;
-  // 舊版把畫布寫成 inline style；現在畫布由 CSS 依深淺色決定，清掉才不會壓過去
-  root.style.removeProperty('--canvas');
   const dark = root.dataset.mode === 'dark';
   for (const [key, value] of Object.entries(theme.vars)) {
-    root.style.setProperty(key, dark && theme.darkVars[key] ? theme.darkVars[key]! : value);
+    if (dark && LIGHT_ONLY.has(key)) root.style.removeProperty(key);
+    else root.style.setProperty(key, dark && theme.darkVars[key] ? theme.darkVars[key]! : value);
   }
   root.dataset.theme = theme.id;
 }

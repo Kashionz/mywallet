@@ -12,6 +12,11 @@
 @import "./styles/09-widgets.css";
 @import "./styles/10-refinements.css";
 @import "./styles/11-app-shell.css";
+@import "./styles/11b-buttons.css";
+@import "./styles/11c-modal-base.css";
+@import "./styles/17-modals-record.css";
+@import "./styles/18-modals-ledger.css";
+@import "./styles/19-modals-sync.css";
 @import "./styles/12-overview.css";
 @import "./styles/13-invest.css";
 @import "./styles/14-funds.css";

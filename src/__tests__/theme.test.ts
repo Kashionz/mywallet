@@ -11,21 +11,24 @@ const css = `${tokensCss}\n${baseCss}`;
  * 之類的理由想調色，會先在這裡被擋下來，變成一個要跟使用者確認的決定。
  */
 
-/** 每套：[主色, hover, 次色, 深色模式主色] */
-const SPEC_THEMES: Record<string, [string, string, string, string]> = {
-  indigo: ['#4338ca', '#3730a3', '#6366f1', '#818cf8'],
-  violet: ['#6d28d9', '#5b21b6', '#8b5cf6', '#a78bfa'],
-  teal: ['#0f766e', '#115e59', '#0891b2', '#2dd4bf'],
-  amber: ['#b45309', '#92400e', '#d97706', '#fbbf24'],
-  rose: ['#be123c', '#9f1239', '#e11d48', '#fb7185'],
-  slate: ['#334155', '#1e293b', '#64748b', '#cbd5e1'],
+/** 淡色系（2026-12 第二版，參考 Copilot Money）。每套：[主色, hover, 次色, 深色模式主色, 畫布, 側欄] */
+const SPEC_THEMES: Record<string, [string, string, string, string, string, string]> = {
+  indigo: ['#3b6ee6', '#3061d6', '#6f95f5', '#8fb0ff', '#f6f8fd', '#eef2fb'],
+  violet: ['#7353e8', '#6443d9', '#9b84f5', '#b9a3ff', '#f8f6fd', '#f1eefb'],
+  teal: ['#0e7f76', '#0b6e66', '#3fb3a6', '#5fd4c4', '#f4faf9', '#eaf5f3'],
+  amber: ['#b75b17', '#a14e12', '#e08a4a', '#ffb27a', '#fdf8f4', '#f9efe6'],
+  rose: ['#cc3d77', '#b7326a', '#e77aa6', '#ff9ec4', '#fdf7f9', '#faeef3'],
+  slate: ['#4f5b73', '#414b61', '#7d879c', '#c3cbd9', '#f7f8fa', '#eff1f4'],
 };
 
-/** 主題只准覆寫行動色與圖表色；底色、文字、髮絲線全站固定 */
+/** 主題覆寫主色、圖表色與淺色模式的畫布／側欄色調；文字、髮絲線、深色底全站固定 */
 const THEME_KEYS = [
   '--accent',
   '--accent-hover',
   '--accent-2',
+  '--canvas',
+  '--side',
+  '--side-active',
   ...Array.from({ length: 8 }, (_, i) => `--chart-${i + 1}`),
 ].sort();
 
@@ -47,15 +50,16 @@ describe('主題色系照 2026-12 定稿', () => {
     expect(THEMES.map((t) => t.id)).toEqual(Object.keys(SPEC_THEMES));
   });
 
-  it.each(THEMES.map((t) => [t.id, t] as const))('%s：主色／hover／次色／深色主色與色票', (id, t) => {
-    const [ac, hover, ac2, darkAc] = SPEC_THEMES[id]!;
+  it.each(THEMES.map((t) => [t.id, t] as const))('%s：主色／hover／次色／深色主色／畫布／側欄與色票', (id, t) => {
+    const [ac, hover, ac2, darkAc, canvas, side] = SPEC_THEMES[id]!;
     expect([t.vars['--accent'], t.vars['--accent-hover'], t.vars['--accent-2']]).toEqual([ac, hover, ac2]);
+    expect([t.vars['--canvas'], t.vars['--side']]).toEqual([canvas, side]);
     expect(t.darkVars['--accent']).toBe(darkAc);
     expect(t.swatch).toBe(ac);
     expect(t.vars['--chart-1']).toBe(ac);
   });
 
-  it.each(THEMES.map((t) => [t.id, t] as const))('%s：只覆寫主色、hover、次色與 8 個圖表色', (_id, t) => {
+  it.each(THEMES.map((t) => [t.id, t] as const))('%s：只覆寫主色、hover、次色、畫布／側欄與 8 個圖表色', (_id, t) => {
     expect(Object.keys(t.vars).sort()).toEqual(THEME_KEYS);
   });
 
@@ -70,14 +74,14 @@ describe('主題色系照 2026-12 定稿', () => {
 
 describe('中性色與狀態色照定稿', () => {
   it.each([
-    ['--ink', '#18181b'],
-    ['--ink-2', '#3f3f46'],
-    ['--ink-3', '#71717a'],
-    ['--ink-4', '#a1a1aa'],
-    ['--ink-5', '#d4d4d8'],
-    ['--canvas', '#fbfbfa'],
-    ['--side', '#f6f6f4'],
-    ['--line', '#e7e5e4'],
+    ['--ink', '#1e2a40'],
+    ['--ink-2', '#45506a'],
+    ['--ink-3', '#626c86'],
+    ['--ink-4', '#9aa2b6'],
+    ['--ink-5', '#d0d6e2'],
+    ['--canvas', '#f6f8fd'],
+    ['--side', '#eef2fb'],
+    ['--line', '#e5e9f1'],
     ['--up', '#d7263d'],
     ['--down', '#0f9d58'],
     ['--warn', '#b45309'],
@@ -137,17 +141,19 @@ describe('外觀模式（深色）', () => {
     applyAppearance('dark');
     const root = document.documentElement;
     expect(root.dataset.mode).toBe('dark');
-    expect(root.style.getPropertyValue('--accent')).toBe('#2dd4bf');
+    expect(root.style.getPropertyValue('--accent')).toBe('#5fd4c4');
     expect(root.style.getPropertyValue('--canvas')).toBe('');
+    expect(root.style.getPropertyValue('--side')).toBe('');
     applyAppearance('light');
     expect(root.dataset.mode).toBe('light');
-    expect(root.style.getPropertyValue('--accent')).toBe('#0f766e');
+    expect(root.style.getPropertyValue('--accent')).toBe('#0e7f76');
+    expect(root.style.getPropertyValue('--canvas')).toBe('#f4faf9');
   });
 
   it('深色模式下換主題也用亮版主色', () => {
     applyAppearance('dark');
     applyTheme('rose');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#fb7185');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#ff9ec4');
   });
 
   it('偏好預設跟隨系統，存得回來', () => {

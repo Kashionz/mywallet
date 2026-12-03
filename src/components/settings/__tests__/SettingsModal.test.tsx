@@ -138,13 +138,13 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     renderModal();
     const group = screen.getByRole('group', { name: '主題色系' });
     const swatches = within(group).getAllByRole('button');
-    expect(swatches.map((b) => b.getAttribute('aria-label'))).toEqual(['靛藍', '紫羅蘭', '青碧', '琥珀', '玫瑰', '石墨']);
-    expect(within(group).getByRole('button', { name: '靛藍' })).toHaveAttribute('aria-pressed', 'true');
+    expect(swatches.map((b) => b.getAttribute('aria-label'))).toEqual(['晴藍', '紫羅蘭', '青碧', '杏桃', '櫻花粉', '石墨']);
+    expect(within(group).getByRole('button', { name: '晴藍' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(group).getByRole('button', { name: '青碧' }));
     expect(within(group).getByRole('button', { name: '青碧' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(group).getByRole('button', { name: '靛藍' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(group).getByRole('button', { name: '晴藍' })).toHaveAttribute('aria-pressed', 'false');
     expect(document.documentElement.dataset.theme).toBe('teal');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#0f766e');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#0e7f76');
     expect(localStorage.getItem('mywallet.theme')).toBe('teal');
   });
 

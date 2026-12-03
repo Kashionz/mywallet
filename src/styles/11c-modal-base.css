@@ -1,0 +1,560 @@
+/* ==========================================================================
+   2026-12 改版 — 彈窗框架與表單元件
+   所有彈窗共用：遮罩、卡片、標題列、分頁列、內容區、操作列、確認框，
+   以及 fm-* 表單元件（欄位、輸入框、chips、分段、彙總塊、「更多」）。
+   各類彈窗自己的版面放在 17～19 號檔（記帳／負債與收支／同步與投資）。
+   放在 08-modals.css 之後載入：這裡蓋掉舊的玻璃外殼與舊按鈕覆寫。
+   ========================================================================== */
+
+/* ---------- 遮罩 ---------- */
+
+.overlay {
+  background: rgb(var(--ink-rgb) / 0.26);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+:root[data-mode='dark'] .overlay {
+  background: rgb(0 0 0 / 0.5);
+}
+
+/* ---------- 卡片 ---------- */
+
+.modal {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface-solid);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--shadow-modal);
+}
+
+/* ---------- 標題列 ---------- */
+
+.modal-head {
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.modal--tabbed .modal-head {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.modal h3 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 32px;
+  color: var(--ink);
+}
+
+.modal .modal-head .hint {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.modal-close,
+.modal-back {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  color: var(--ink-3);
+  transition:
+    background-color 0.2s ease-out,
+    color 0.2s ease-out,
+    transform 0.36s var(--btn-ease);
+}
+
+.modal-close svg,
+.modal-back svg {
+  width: 15px;
+  height: 15px;
+}
+
+.modal-close:hover,
+.modal-back:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.modal-close:active,
+.modal-back:active {
+  transition-duration: 0.12s;
+  transform: scale(0.94);
+}
+
+/* ---------- 分頁列：膠囊分段 ---------- */
+
+.modal-tabs {
+  padding: 16px 24px 0;
+}
+
+.fm-tabs.fm-tabs--seg,
+.modal.modal--sheet .fm-tabs {
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  box-shadow: none;
+}
+
+.fm-tabs--seg .seg-thumb,
+.modal--sheet .fm-tabs--seg .seg-thumb {
+  border-radius: var(--r-pill);
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-seg);
+}
+
+.fm-tabs--seg .fm-tab,
+.modal.modal--sheet .fm-tab {
+  min-height: 34px;
+  padding: 0 14px;
+  border-bottom: 0;
+  border-radius: var(--r-pill);
+  color: var(--ink-3);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fm-tabs--seg .fm-tab:hover:not(.is-on):not(:disabled) {
+  background: transparent;
+  color: var(--ink);
+}
+
+.fm-tabs--seg .fm-tab.is-on,
+.modal.modal--sheet .fm-tab.is-on {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* 非分段的底線分頁 */
+.fm-tabs:not(.fm-tabs--seg) .fm-tab {
+  border-radius: 0;
+  font-size: 14px;
+}
+
+.fm-tabs:not(.fm-tabs--seg) .fm-tab.is-on {
+  border-bottom-color: var(--accent);
+  background: transparent;
+  font-weight: 600;
+}
+
+/* ---------- 內容區 ---------- */
+
+.modal-body {
+  padding: 20px 24px 24px;
+}
+
+.modal-body:not(:last-child) {
+  padding-bottom: 8px;
+}
+
+/* ---------- 操作列：用全站的 .btn（11b-buttons.css），蓋掉舊的覆寫 ---------- */
+
+.modal-actions {
+  gap: 10px;
+  padding: 16px 24px 20px;
+  border-top: 0;
+}
+
+.modal-actions .footer-note {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.modal-actions .btn:not(.ghost) {
+  height: var(--btn-h);
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-solid);
+  box-shadow: var(--btn-lift);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.modal-actions .btn:not(.ghost):hover {
+  background: var(--surface-solid);
+  box-shadow: var(--btn-tint-hover);
+  color: var(--accent);
+}
+
+.modal-actions .btn.primary,
+.modal-actions .btn.primary:hover {
+  padding: 0 20px;
+  border: 1px solid var(--btn-edge);
+  background-color: var(--accent);
+  background-image: var(--btn-sheen);
+  color: var(--on-accent);
+  font-weight: 550;
+}
+
+.modal-actions .btn.primary {
+  box-shadow: var(--btn-glow);
+}
+
+.modal-actions .btn.primary:hover {
+  box-shadow: var(--btn-glow-hover);
+}
+
+/* 確認框的危險動作：--danger 實心（不用 --up：綠漲紅跌時 --up 是綠的） */
+.modal-actions .btn.primary.danger-fill,
+.modal-actions .btn.primary.danger-fill:hover {
+  background-color: var(--danger);
+  color: #fff;
+}
+
+.modal-actions .btn.primary.danger-fill {
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--danger) 20%, transparent),
+    0 4px 12px color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
+.modal-actions .btn.danger:not(.primary),
+.modal-actions .btn.danger:not(.primary):hover {
+  color: var(--danger);
+}
+
+.modal-actions .btn[aria-disabled='true'],
+.modal-actions .btn[aria-disabled='true']:hover,
+.modal-actions .btn:disabled,
+.modal-actions .btn:disabled:hover {
+  opacity: 0.45;
+  box-shadow: none;
+  transform: none;
+}
+
+.modal-actions .btn:not(.primary)[aria-disabled='true']:hover {
+  background: var(--surface-solid);
+  color: var(--ink-2);
+}
+
+.modal-actions .btn.primary[aria-disabled='true']:hover {
+  color: var(--on-accent);
+}
+
+/* ---------- 確認框 ---------- */
+
+.modal--confirm .modal-head {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.modal--confirm .modal-body {
+  padding-top: 8px;
+}
+
+.confirm-body {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+/* ---------- 手機：底部彈出 ---------- */
+
+.modal.modal--sheet {
+  border: 0;
+  border-radius: 22px 22px 0 0;
+  box-shadow: var(--shadow-sheet);
+}
+
+.modal.modal--sheet .modal-head {
+  padding: 6px 20px 12px;
+}
+
+.modal.modal--sheet h3 {
+  font-size: 17px;
+  line-height: 30px;
+}
+
+.modal.modal--sheet .modal-close {
+  width: 30px;
+  height: 30px;
+  background: var(--fill-2);
+}
+
+.modal.modal--sheet .modal-tabs {
+  padding: 12px 20px 0;
+}
+
+.modal.modal--sheet .modal-body {
+  padding: 16px 20px 16px;
+}
+
+.modal.modal--sheet .modal-actions {
+  padding: 12px 20px max(20px, env(safe-area-inset-bottom, 0px));
+}
+
+/* 手機：主鈕撐滿，取消鈕固定寬（拇指好按） */
+.modal.modal--sheet .modal-actions .btn {
+  height: 44px;
+}
+
+.modal.modal--sheet .modal-actions .btn.primary {
+  flex: 1;
+}
+
+/* ---------- 表單：欄位 ---------- */
+
+.fm-field {
+  gap: 6px;
+}
+
+/* 欄名從 11px 放大到 12.5px：家人（含長輩）也會用，小灰字讀不到 */
+.fm-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--ink-2);
+}
+
+.fm-aside,
+.fm-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.fm-error {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.fm-link {
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 18px;
+}
+
+/* ---------- 表單：輸入框 ---------- */
+
+.fm-input {
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: 14px;
+  transition:
+    border-color 0.2s ease-out,
+    box-shadow 0.2s ease-out;
+}
+
+.fm-input:hover:not(:focus):not(.is-readonly):not(:disabled) {
+  border-color: var(--ink-5);
+}
+
+.fm-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.fm-input::placeholder {
+  color: var(--ink-4);
+}
+
+.fm-input.is-readonly {
+  border-color: var(--line-soft);
+  background: var(--fill-1);
+  color: var(--ink-2);
+}
+
+.fm-input.is-emphasis {
+  font-weight: 600;
+}
+
+.fm-select {
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23626c86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-position: right 11px center;
+  background-size: 15px;
+}
+
+:root[data-mode='dark'] .fm-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa3b6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+}
+
+.fm-textarea {
+  min-height: 72px;
+  padding: 10px 12px;
+}
+
+/* ---------- 表單：chips ---------- */
+
+.fm-chips,
+.fm-chips-line {
+  gap: 8px;
+}
+
+.fm-chip {
+  min-height: 30px;
+  padding: 0 13px;
+  background: var(--fill-2);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 30px;
+  transition:
+    background-color 0.2s ease-out,
+    color 0.2s ease-out,
+    transform 0.36s var(--btn-ease);
+}
+
+.fm-chip:hover:not(.is-on):not(:disabled) {
+  background: var(--fill-3);
+  color: var(--ink);
+}
+
+.fm-chip:active:not(:disabled) {
+  transition-duration: 0.12s;
+  transform: scale(0.96);
+}
+
+.fm-chip.is-on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.fm-chips.is-accent2 .fm-chip.is-on {
+  background: color-mix(in srgb, var(--accent-2) 14%, var(--surface-solid));
+  color: var(--accent-ink);
+}
+
+/* ---------- 表單：分段（買進／賣出） ---------- */
+
+.fm-seg,
+.fm-seg.is-two-line {
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+}
+
+.fm-seg-opt,
+.fm-seg.is-two-line .fm-seg-opt {
+  padding: 7px 0;
+  border-radius: var(--r-pill);
+  color: var(--ink-3);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.fm-seg.is-two-line {
+  border-radius: 16px;
+}
+
+.fm-seg.is-two-line .fm-seg-opt {
+  border-radius: 13px;
+}
+
+.fm-seg-opt:hover:not(.is-on):not(:disabled) {
+  color: var(--ink);
+}
+
+.fm-seg-opt.is-on {
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-seg);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.fm-seg-sub {
+  font-size: 11.5px;
+}
+
+/* ---------- 表單：彙總塊（預估總金額） ---------- */
+
+.fm-summary {
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface-solid));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.fm-summary-label {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.fm-summary-detail {
+  font-size: 12px;
+}
+
+.fm-summary-value {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.fm-summary-extra {
+  padding-top: 8px;
+  border-top-color: color-mix(in srgb, var(--accent) 14%, transparent);
+  font-size: 12.5px;
+}
+
+/* ---------- 表單：「更多」收合與小鈕 ---------- */
+
+.fm-more-toggle {
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.fm-more-toggle:hover {
+  color: var(--accent);
+}
+
+.fm-mini {
+  min-height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-solid);
+  font-size: 12.5px;
+  line-height: 26px;
+}
+
+.fm-mini:hover:not(:disabled) {
+  border-color: var(--ink-5);
+  background: var(--surface-solid);
+}
+
+.fm-mini.is-on {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-close:active,
+  .modal-back:active,
+  .fm-chip:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* 手機的 chip 點擊區維持 ≥ 40px（08-modals.css），行高不要再疊上桌機的 30px */
+.modal--sheet .fm-chip {
+  line-height: 20px;
+}
+
+/* 深色模式：選中片用比底稍亮的一層，不然跟卡片同色、看不出選了哪個 */
+:root[data-mode='dark'] .fm-tabs--seg .seg-thumb,
+:root[data-mode='dark'] .modal--sheet .fm-tabs--seg .seg-thumb,
+:root[data-mode='dark'] .fm-seg-opt.is-on,
+:root[data-mode='dark'] .fm-tabs--seg:not(.has-thumb) .fm-tab.is-on {
+  background: rgb(var(--ink-rgb) / 0.13);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.08);
+}

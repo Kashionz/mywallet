@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------
    MyWallet — 設計 token
    方向：業界標準做法做到最精緻（Copilot Money／Monarch／Apple 股市的完成度）。
-   暖灰白底、髮絲線分隔、單一靛藍行動色、Geist 表格數字＋系統中文字。
+   淡色系：帶主題色調的淡底、帶藍的深灰文字、明亮主色、髮絲線分隔、Geist 表格數字＋系統中文字。
    不用玻璃、不用模糊、不靠陰影分層。
    ------------------------------------------------------------------ */
 
@@ -28,11 +28,12 @@
 }
 
 :root {
-  --ink: #18181b;
-  --ink-2: #3f3f46;
-  --ink-3: #71717a;
-  --ink-4: #a1a1aa;
-  --ink-5: #d4d4d8;
+  /* 文字：帶藍的深灰，不用純黑（對比仍過 AA：ink 14.4、ink-2 8.0、ink-3 5.2 於白底） */
+  --ink: #1e2a40;
+  --ink-2: #45506a;
+  --ink-3: #626c86;
+  --ink-4: #9aa2b6;
+  --ink-5: #d0d6e2;
 
   --up: #d7263d;      /* 台股：漲紅（theme.ts 依「紅漲綠跌／綠漲紅跌」覆寫） */
   --down: #0f9d58;    /* 台股：跌綠 */
@@ -42,31 +43,32 @@
   --ok: #16a34a;
   --ok-ink: #15803d;
   /* 以下由 theme.ts 在執行期覆寫，這裡是預設的「靛藍」 */
-  --accent: #4338ca;
-  --accent-hover: #3730a3;
-  --accent-2: #6366f1;
+  --accent: #3b6ee6;
+  --accent-hover: #3061d6;
+  --accent-2: #6f95f5;
   /* 行動色的淡底：選取中的導覽、可處理的待辦列 */
-  --accent-soft: color-mix(in srgb, var(--accent) 7%, var(--surface-solid));
-  --accent-ink: var(--accent);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface-solid));
+  /* 小字連結：主色在淡底上只有 4.3～4.4，稍微壓深到過 AA */
+  --accent-ink: color-mix(in srgb, var(--accent) 84%, var(--ink));
   /* 行動色上的文字：淺色模式主色深 → 白字；深色模式主色亮 → 近黑字 */
   --on-accent: #fff;
   --focus-ring: var(--accent);
-  --canvas: #fbfbfa;
-  --side: #f6f6f4;
-  --side-active: #ebebe8;
+  --canvas: #f6f8fd;
+  --side: #eef2fb;
+  --side-active: #e2e9f8;
 
-  --chart-1: #4338ca;
-  --chart-2: #0ea5e9;
-  --chart-3: #f59e0b;
-  --chart-4: #14b8a6;
-  --chart-5: #a855f7;
-  --chart-6: #ec4899;
-  --chart-7: #64748b;
-  --chart-8: #84cc16;
+  --chart-1: #3b6ee6;
+  --chart-2: #38bdf8;
+  --chart-3: #f5a524;
+  --chart-4: #2bb3a3;
+  --chart-5: #a78bfa;
+  --chart-6: #f472b6;
+  --chart-7: #94a3b8;
+  --chart-8: #a3c94a;
 
   /* 舊的玻璃層 token 保留名稱，全部改成實色：分層靠底色差與髮絲線 */
-  --line: #e7e5e4;
-  --line-soft: #f0efed;
+  --line: #e5e9f1;
+  --line-soft: #eef1f6;
   --glass: var(--surface-solid);
   --glass-strong: var(--surface-solid);
   --hairline: var(--line);
@@ -116,39 +118,56 @@
   /* 表格列的上下 padding，由「設定 → 外觀 → 表格密度」切換（density.ts） */
   --rpy: 9px;
 
+  /* 按鈕（Copilot Money 式）：膠囊形、主要鈕有光澤層＋主色光暈、滑過浮起、按下縮小 */
+  --btn-h: 34px;
+  --btn-h-sm: 28px;
+  --btn-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --btn-sheen: linear-gradient(170deg, rgb(255 255 255 / 0.14) 15%, rgb(0 0 0 / 0.1) 85%);
+  --btn-edge: rgb(255 255 255 / 0.35);
+  --btn-lift: 0 1px 4px rgb(var(--shadow-rgb) / 0.04), 0 1px 1px -1px rgb(var(--shadow-rgb) / 0.12);
+  --btn-tint-hover: 0 1px 2px color-mix(in srgb, var(--accent) 8%, transparent),
+    0 4px 12px color-mix(in srgb, var(--accent) 11%, transparent);
+  --btn-glow: 0 1px 2px color-mix(in srgb, var(--accent) 20%, transparent),
+    0 4px 12px color-mix(in srgb, var(--accent) 18%, transparent);
+  --btn-glow-hover: 0 2px 6px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 8px 22px color-mix(in srgb, var(--accent) 24%, transparent);
+
   /* 刪除之類的危險動作。不用 --up：綠漲紅跌時 --up 是綠的 */
   --danger: #c81e3a;
 
   /* 深淺色共用的通道：`rgb(var(--…-rgb) / α)` */
   --surface-rgb: 255 255 255;
   --surface-solid: #fff;
-  --ink-rgb: 24 24 27;
-  --shadow-rgb: 24 24 27;
+  --ink-rgb: 30 42 64;
+  --shadow-rgb: 30 42 64;
   color-scheme: light;
 }
 
-/* 深色模式：使用情境是晚上在家看盤、記帳。近黑但不是純黑，分層一樣靠底色差＋髮絲線。
+/* 深色模式：使用情境是晚上在家看盤、記帳。藍灰色的深底（不是近黑），分層靠底色差＋髮絲線。
    主色由 theme.ts 換成各主題的亮版（深底上要過對比）。 */
 :root[data-mode='dark'] {
-  --ink: #f4f4f5;
-  --ink-2: #d4d4d8;
-  --ink-3: #a1a1aa;
-  --ink-4: #71717a;
-  --ink-5: #3f3f46;
+  --ink: #e9edf5;
+  --ink-2: #c7cdda;
+  --ink-3: #9aa3b6;
+  --ink-4: #6f7890;
+  --ink-5: #3b4356;
   --warn: #f59e0b;
   --ok: #22c55e;
   --ok-ink: #4ade80;
-  --canvas: #111113;
-  --side: #161618;
-  --side-active: #26262a;
-  --line: #2a2a2e;
-  --line-soft: #222225;
-  --surface-rgb: 28 28 31;
-  --surface-solid: #1c1c1f;
-  --ink-rgb: 244 244 245;
+  --canvas: #151922;
+  --side: #191e28;
+  --side-active: #262c3a;
+  --line: #2b3242;
+  --line-soft: #232937;
+  --surface-rgb: 29 34 48;
+  --surface-solid: #1d2230;
+  --ink-rgb: 233 237 245;
   --shadow-rgb: 0 0 0;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface-solid));
-  --on-accent: #111113;
+  --accent-ink: var(--accent);
+  --on-accent: #151922;
+  --btn-edge: rgb(255 255 255 / 0.22);
+  --btn-lift: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-modal: 0 24px 64px rgb(0 0 0 / 0.5), 0 0 0 1px var(--line);
   --danger: #f05a6e;
   color-scheme: dark;
