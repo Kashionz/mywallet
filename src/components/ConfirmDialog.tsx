@@ -92,7 +92,7 @@ export default function ConfirmDialog({
                   ]
                     .filter(Boolean)
                     .join(' ')}
-                  style={sheet ? undefined : { width: 400 }}
+                  style={sheet ? undefined : { width: 380 }}
                   variants={reduce ? (sheet ? calm.sheetSlide : calm.fadeScale) : sheet ? sheetSlide : fadeScale}
                   initial="initial"
                   animate="animate"

@@ -196,7 +196,7 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
     <Modal
       title="同步庫存"
       description="讀取現貨帳戶的可用量與鎖定量；先比對再套用，只替換幣安批次。"
-      maxWidth={640}
+      maxWidth={620}
       height={720}
       className="mf-modal sy-modal"
       onClose={onClose}

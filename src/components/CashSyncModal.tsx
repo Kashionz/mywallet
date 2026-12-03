@@ -573,7 +573,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     <Modal
       title={cardsOnly ? '同步負債' : '同步帳戶'}
       description={cardsOnly ? '查詢信用卡帳單後勾選要套用的項目。' : '查詢後勾選要套用的項目。'}
-      maxWidth={660}
+      maxWidth={640}
       // 跟著內容伸縮，最多 720：結果只有一兩列時底下不會空一大塊，帳戶多時在裡面捲動
       maxHeight={720}
       className="mf-modal sy-modal"

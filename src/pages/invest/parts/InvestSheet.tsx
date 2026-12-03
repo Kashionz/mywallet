@@ -119,7 +119,6 @@ function TradeDetailSheet({ tradeId, snap, canEdit, open, close, handleConflict,
           </div>
         </div>
       }
-      maxWidth={520}
       onClose={close}
       className="sd-modal sy-modal sy-detail"
       footer={
@@ -216,7 +215,6 @@ function DividendDetailSheet({
           <div className="sd-sub">{pending ? '待領 · 還沒入帳' : '已領 · 已入帳'}</div>
         </div>
       }
-      maxWidth={520}
       onClose={close}
       className="sd-modal sy-modal sy-detail"
       /* 跟個股明細同一個形狀：主要動作釘在操作列（次要的一次寬、主要的撐滿） */
@@ -298,7 +296,7 @@ function TradeStatsSheet({ close, trades }: Props) {
     <Modal
       title="交易統計"
       description="全部交易紀錄的累計數字（手動記錄的部分）"
-      maxWidth={600}
+      maxWidth={560}
       className="mf-modal sy-modal sy-detail"
       onClose={close}
     >
@@ -409,7 +407,7 @@ function RebalanceSimSheet({ snap, close }: Props) {
     <Modal
       title="再平衡試算"
       description="每一類輸入要買進（正數）或賣出（負數）多少，現金自動補差額，看配置會變成什麼樣。不含手續費與稅。"
-      maxWidth={520}
+      maxWidth={480}
       className="mf-modal sy-modal sy-detail sy-sim"
       onClose={close}
       footer={
@@ -520,7 +518,7 @@ function SellEstimateSheet({ snap, close }: Props) {
     <Modal
       title="全部賣出試算"
       description="以目前市價全部賣出，扣掉手續費與證交稅之後實際拿到多少。只是試算，不會送出任何委託。"
-      maxWidth={480}
+      maxWidth={440}
       className="mf-modal sy-modal sy-detail"
       onClose={close}
       footer={

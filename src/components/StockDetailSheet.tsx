@@ -38,7 +38,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
   return (
     <Modal
       title={`${row.symbol} ${row.name}`}
-      maxWidth={720}
+      maxWidth={760}
       head={
         <div className="sd-head">
           <div className="sd-title">

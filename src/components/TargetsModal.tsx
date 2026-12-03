@@ -91,7 +91,7 @@ export default function TargetsModal({ rebalance, total, onClose, onSave }: Prop
     <Modal
       title="目標配置"
       description="各類不必加起來 100，會自動換算成百分比。"
-      maxWidth={460}
+      maxWidth={440}
       className="mf-modal sy-modal sy-form"
       onClose={onClose}
       footer={

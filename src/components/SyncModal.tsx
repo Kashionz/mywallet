@@ -319,7 +319,7 @@ export default function SyncModal({
             ? '指令送到那台電腦執行，先比對再套用，只處理勾選的項目。'
             : '先比對再套用，只處理勾選的項目。'
         }
-        maxWidth={640}
+        maxWidth={620}
         height={720}
         className="mf-modal sy-modal"
         onClose={onClose}
