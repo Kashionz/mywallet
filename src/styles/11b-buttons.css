@@ -1,8 +1,11 @@
 /* ==========================================================================
-   2026-12 改版 — 按鈕（參考 Copilot Money）
-   膠囊形；主要鈕＝實心主色＋光澤層＋1px 亮邊＋主色光暈；次要鈕＝白底＋淡邊＋
-   極淡陰影，滑過文字轉主色。滑過浮起 1px，按下縮到 97%（0.12 秒）。
-   數值在 01-tokens.css 的 --btn-*；這裡統一全站的 .btn / .pill / 側欄與手機的鈕。
+   2026-12 改版 — 按鈕（照 Copilot Money App 內的按鈕）
+   平面、膠囊形、淡色，沒有光澤、亮邊、光暈，滑過不浮起：
+   - 一般（.btn / .pill：同步庫存、編輯…）：淡灰底、沒有邊框，字深灰、圖示主色
+   - 主要（.primary）：淡主色底＋主色字（壓深到過 AA）
+   - 取消、次要（.ghost、操作列的取消）：淡灰底＋灰字
+   - 危險（.danger）：淡紅底＋紅字；實心只給破壞性確認（.danger-fill）與手機 FAB
+   按下縮到 97%（0.12 秒）。數值在 01-tokens.css 的 --btn-*。
    ========================================================================== */
 
 .btn,
@@ -13,20 +16,21 @@
   gap: 6px;
   height: var(--btn-h);
   padding: 0 16px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--r-pill);
-  background: var(--surface-solid);
-  box-shadow: var(--btn-lift);
+  background: var(--btn-neutral);
+  background-image: none;
+  box-shadow: none;
   color: var(--ink-2);
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 550;
   line-height: 1;
   white-space: nowrap;
   transition:
-    transform 0.36s var(--btn-ease),
-    box-shadow 0.36s var(--btn-ease),
-    color 0.2s ease-out,
-    background-color 0.2s ease-out;
+    transform 0.3s var(--btn-ease),
+    color 0.15s ease-out,
+    background-color 0.15s ease-out,
+    border-color 0.15s ease-out;
 }
 
 .btn svg,
@@ -38,16 +42,21 @@
 
 .btn:hover,
 .pill:hover {
-  background: var(--surface-solid);
-  color: var(--accent);
-  box-shadow: var(--btn-tint-hover);
-  transform: translateY(-1px);
+  border-color: transparent;
+  background: var(--btn-neutral-hover);
+  color: var(--ink);
+}
+
+/* 一般鈕的圖示用主色：灰底灰字之外有一點精神，也讓「這是動作」更好認 */
+.btn:not(.primary):not(.danger):not(.ghost) svg,
+.pill:not(.primary):not(.danger):not(.icon) svg {
+  color: var(--btn-tint-ink);
 }
 
 .btn:active,
 .pill:active {
   transition-duration: 0.12s;
-  transform: translateY(0) scale(0.97);
+  transform: scale(0.97);
 }
 
 .btn:disabled,
@@ -55,60 +64,31 @@
 .btn[aria-disabled='true'],
 .pill[aria-disabled='true'] {
   opacity: 0.45;
-  box-shadow: none;
-  color: var(--ink-2);
   cursor: default;
   transform: none;
 }
 
-/* ---------- 主要 ---------- */
+/* ---------- 主要：淡主色底 ---------- */
 
 .btn.primary,
 .pill.primary,
-.sb-record,
-.m-fab {
-  border-color: var(--btn-edge);
-  background-color: var(--accent);
-  background-image: var(--btn-sheen);
-  box-shadow: var(--btn-glow);
-  color: var(--on-accent);
-  font-weight: 550;
+.sb-record {
+  border-color: transparent;
+  background: var(--btn-tint);
+  box-shadow: none;
+  color: var(--btn-tint-ink);
+  font-weight: 600;
 }
 
 .btn.primary:hover,
 .pill.primary:hover,
-.sb-record:hover,
-.m-fab:hover {
-  /* 舊規則的 hover 用 background 簡寫，會把光澤層清掉：這裡要再設一次 */
-  background-color: var(--accent);
-  background-image: var(--btn-sheen);
-  box-shadow: var(--btn-glow-hover);
-  color: var(--on-accent);
+.sb-record:hover {
+  border-color: transparent;
+  background: var(--btn-tint-hover);
+  color: var(--btn-tint-ink);
 }
 
-.btn.primary:disabled,
-.pill.primary:disabled {
-  color: var(--on-accent);
-  box-shadow: none;
-}
-
-/* ---------- 危險 ---------- */
-
-.btn.danger,
-.pill.danger,
-.btn.danger:hover,
-.pill.danger:hover {
-  color: var(--danger);
-}
-
-.btn.danger:hover,
-.pill.danger:hover {
-  box-shadow:
-    0 1px 2px color-mix(in srgb, var(--danger) 10%, transparent),
-    0 4px 12px color-mix(in srgb, var(--danger) 12%, transparent);
-}
-
-/* ---------- 輕量（列上的編輯、刪除） ---------- */
+/* ---------- 取消、次要：淡灰底 ---------- */
 
 .btn.ghost {
   border-color: transparent;
@@ -118,15 +98,35 @@
 }
 
 .btn.ghost:hover {
-  background: var(--fill-2);
-  box-shadow: none;
+  background: var(--btn-neutral);
   color: var(--ink);
-  transform: none;
+}
+
+/* ---------- 危險 ---------- */
+
+.btn.danger,
+.pill.danger {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--danger) 9%, var(--surface-solid));
+  box-shadow: none;
+  color: var(--danger);
+}
+
+.btn.danger:hover,
+.pill.danger:hover {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface-solid));
+  color: var(--danger);
 }
 
 .btn.ghost.danger,
 .btn.ghost.danger:hover {
+  background: transparent;
   color: var(--danger);
+}
+
+.btn.ghost.danger:hover {
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
 /* ---------- 尺寸 ---------- */
@@ -143,31 +143,30 @@
   height: 13px;
 }
 
-/* 只有圖示：正圓 */
+/* 只有圖示（⋯、隱藏總資產）：淡灰正圓，圖示灰、滑過轉主色 */
 .pill.icon,
 .ph-icon,
 .m-round-btn {
   width: var(--btn-h);
   height: var(--btn-h);
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--r-pill);
-  background: var(--surface-solid);
-  box-shadow: var(--btn-lift);
-  color: var(--ink-2);
+  background: var(--btn-neutral);
+  box-shadow: none;
+  color: var(--ink-3);
   transition:
-    transform 0.36s var(--btn-ease),
-    box-shadow 0.36s var(--btn-ease),
-    color 0.2s ease-out;
+    transform 0.3s var(--btn-ease),
+    color 0.15s ease-out,
+    border-color 0.15s ease-out;
 }
 
 .pill.icon:hover,
 .ph-icon:hover,
 .m-round-btn:hover {
-  background: var(--surface-solid);
-  box-shadow: var(--btn-tint-hover);
-  color: var(--accent);
-  transform: translateY(-1px);
+  border-color: transparent;
+  background: var(--btn-neutral-hover);
+  color: var(--accent-ink);
 }
 
 .pill.icon:active,
@@ -182,19 +181,15 @@
   height: 32px;
 }
 
-/* ---------- 側欄「記一筆」與手機 FAB ---------- */
+/* ---------- 側欄「記一筆」：主要（淡主色），膠囊 ---------- */
 
 .sb-record {
   height: 36px;
   padding: 0 10px 0 14px;
   border-radius: var(--r-pill);
   transition:
-    transform 0.36s var(--btn-ease),
-    box-shadow 0.36s var(--btn-ease);
-}
-
-.sb-record:hover {
-  transform: translateY(-1px);
+    transform 0.3s var(--btn-ease),
+    background-color 0.15s ease-out;
 }
 
 .sb-record:active {
@@ -202,16 +197,28 @@
   transform: scale(0.97);
 }
 
-.sb-record.is-pending {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
+.sb-record kbd {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--btn-tint-ink);
 }
 
+.sb-record.is-pending {
+  background: transparent;
+}
+
+/* ---------- 實心：只有手機 FAB（整個 App 最重要的一顆） ---------- */
+
 .m-fab {
-  transition:
-    transform 0.36s var(--btn-ease),
-    box-shadow 0.36s var(--btn-ease);
+  border: 0;
+  background: var(--accent);
+  background-image: none;
+  box-shadow: var(--btn-solid-shadow);
+  color: var(--on-accent);
+  transition: transform 0.3s var(--btn-ease);
+}
+
+.m-fab:hover {
+  background: var(--accent);
 }
 
 .m-fab:active {
@@ -226,14 +233,9 @@
   .m-round-btn,
   .sb-record,
   .m-fab {
-    transition: color 0.2s ease-out, background-color 0.2s ease-out;
+    transition: color 0.15s ease-out, background-color 0.15s ease-out;
   }
 
-  .btn:hover,
-  .pill:hover,
-  .ph-icon:hover,
-  .m-round-btn:hover,
-  .sb-record:hover,
   .btn:active,
   .pill:active,
   .ph-icon:active,

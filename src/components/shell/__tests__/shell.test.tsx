@@ -136,7 +136,9 @@ describe('連線燈在側欄底部，跟來源名稱放在一起', () => {
     const onRefresh = vi.fn();
     const { container, rerender } = render(<Rail {...railProps} onRefresh={onRefresh} />);
     const src = container.querySelector('.sb-sync')!;
-    expect(src).toHaveTextContent('永豐金行情');
+    // 側欄只顯示來源，「行情」兩字省掉；完整說明在 title／無障礙名稱
+    expect(src.querySelector('.src')).toHaveTextContent('永豐金');
+    expect(src.querySelector('.src')).not.toHaveTextContent('行情');
     expect(src).toHaveClass('conn-live');
     expect(src.getAttribute('title')).toContain('永豐金行情 · 券商訊息');
     expect(src.querySelector('.conn-dot')).not.toBeNull();

@@ -1,5 +1,7 @@
 import type { ComponentPropsWithRef } from 'react';
 import { cx } from './cx';
+import DateInput from './DateInput';
+import SelectInput from './SelectInput';
 
 export interface TextInputProps extends ComponentPropsWithRef<'input'> {
   /** 等寬字（日期、代號）。數字請用 NumberInput */
@@ -11,6 +13,8 @@ export interface TextInputProps extends ComponentPropsWithRef<'input'> {
  * 其餘屬性原樣傳給 `<input>`（React 19 的 ref 也是一般 prop）。
  */
 export function TextInput({ className, mono = false, type = 'text', ...rest }: TextInputProps) {
+  // 日期：原生輸入框＋自己畫的月曆（系統的月曆沒辦法改樣式）。呼叫端不用改
+  if (type === 'date') return <DateInput className={cx(mono && 'fm-mono', className)} {...rest} />;
   return <input type={type} className={cx('fm-input', mono && 'fm-mono', className)} {...rest} />;
 }
 
@@ -52,7 +56,8 @@ export interface SelectProps extends ComponentPropsWithRef<'select'> {
  * aria-invalid 才會一致地落在控制項上。
  */
 export function Select({ className, mono = false, ...rest }: SelectProps) {
-  return <select className={cx('fm-input', 'fm-select', mono && 'fm-mono', className)} {...rest} />;
+  // 原生 select ＋ 自己畫的清單（SelectInput）：系統的下拉清單沒辦法改樣式
+  return <SelectInput className={cx('fm-input', 'fm-select', mono && 'fm-mono', className)} wrapClassName="is-block" {...rest} />;
 }
 
 export type TextareaProps = ComponentPropsWithRef<'textarea'>;

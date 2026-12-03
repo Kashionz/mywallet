@@ -36,6 +36,7 @@ import LedgerNotices from '../../components/wb/LedgerNotices';
 import BrokerDeals, { BrokerDealsSync, useBrokerDeals } from '../../components/BrokerDeals';
 import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 import { PlusGlyph } from '../../navIcons';
+import Collapse from '../../components/Collapse';
 
 interface Props extends PageProps {
   trades: Ledger<TradesResponse>;
@@ -185,7 +186,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
                       <span role="cell" className="b broker-deal-source">永豐成交</span>
                       {canEdit && <span role="cell" className="row-tools" aria-label="券商成交僅供查看" />}
                     </div>
-                    {expanded && (
+                    <Collapse open={expanded}>
                       <div className="iv-tt-detail" role="row">
                         <div role="cell" aria-colspan={cols}>
                           <FactStrip facts={[
@@ -195,7 +196,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
                           ]} />
                         </div>
                       </div>
-                    )}
+                    </Collapse>
                   </Fragment>
                 );
               }
@@ -252,13 +253,13 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
                       </span>
                     )}
                   </div>
-                  {expanded && (
+                  <Collapse open={expanded}>
                     <div className="iv-tt-detail" role="row">
                       <div role="cell" aria-colspan={cols}>
                         <FactStrip facts={tradeFacts(t, cashName(t.cashId))} />
                       </div>
                     </div>
-                  )}
+                  </Collapse>
                 </Fragment>
               );
             })}

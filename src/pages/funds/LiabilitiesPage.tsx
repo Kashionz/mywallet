@@ -26,6 +26,7 @@ import {
 import RepaymentLog from './RepaymentLog';
 import { PlusGlyph } from '../../navIcons';
 import { canCashSync } from '../pageActions';
+import Collapse from '../../components/Collapse';
 
 /**
  * 帳戶 › 負債與還款（桌機）。一頁、一個摘要、兩段：
@@ -190,13 +191,13 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
                       <span className="cap">{prog.label}</span>
                     </span>
                   </div>
-                  {isOpen && (
+                  <Collapse open={isOpen}>
                     <div className="fd-open" role="row" ref={l.id === justOpened ? openedRef : undefined}>
                       <div role="cell" aria-colspan={6}>
                         <LiabilityDetail l={l} ctx={props} now={now} />
                       </div>
                     </div>
-                  )}
+                  </Collapse>
                 </Fragment>
               );
             })}

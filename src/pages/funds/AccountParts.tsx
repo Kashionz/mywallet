@@ -8,6 +8,7 @@ import type { CashRow, Snapshot, TdccStatus } from '../../types';
 import { canCashSync } from '../pageActions';
 import type { PageProps } from '../types';
 import { accountSync, syncAgo, syncSources, type SyncSourceRow } from './syncSources';
+import Collapse from '../../components/Collapse';
 
 /*
  * 帳戶與同步：桌機與手機共用的零件 —— 帳戶清單、同步來源清單、集保狀態。
@@ -207,7 +208,7 @@ export function SyncSources({ ctx, sources, tdcc, onTdcc, notify }: SourcesProps
                     </button>
                   )}
                 </div>
-                {open && (
+                <Collapse open={open}>
                   <div className="fd-src-login">
                     <TdccLoginPanel
                       variant="inline"
@@ -219,7 +220,7 @@ export function SyncSources({ ctx, sources, tdcc, onTdcc, notify }: SourcesProps
                       }}
                     />
                   </div>
-                )}
+                </Collapse>
               </li>
             );
           })}

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { SubDef, SubId } from '../../nav';
 
 /**
@@ -15,7 +15,28 @@ interface Props {
   actions?: ReactNode;
 }
 
+/** 選中標籤底下那條線的位置（滑過去，不是直接跳） */
+function useIndicator(sub: SubId, count: number) {
+  const navRef = useRef<HTMLElement | null>(null);
+  const [box, setBox] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const measure = () => {
+      const el = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+      setBox(el ? { left: el.offsetLeft + 12, width: Math.max(0, el.offsetWidth - 24) } : null);
+    };
+    measure();
+    // 字型載入完、側欄調寬之後標籤會變寬，跟著重量
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    if (nav && ro) ro.observe(nav);
+    void document.fonts?.ready.then(measure);
+    return () => ro?.disconnect();
+  }, [sub, count]);
+  return { navRef, box };
+}
+
 export default function PageHeader({ title, meta, subs, sub, onSub, actions }: Props) {
+  const { navRef, box } = useIndicator(sub, subs.length);
   return (
     <header className="ph">
       <div className="ph-top">
@@ -26,7 +47,7 @@ export default function PageHeader({ title, meta, subs, sub, onSub, actions }: P
         {actions && <div className="ph-actions">{actions}</div>}
       </div>
       {subs.length > 1 && (
-        <nav className="ph-tabs" aria-label={`${title}分頁`}>
+        <nav className="ph-tabs" aria-label={`${title}分頁`} ref={navRef}>
           {subs.map((s) => (
             <button
               key={s.id}
@@ -38,6 +59,13 @@ export default function PageHeader({ title, meta, subs, sub, onSub, actions }: P
               {s.label}
             </button>
           ))}
+          {box && (
+            <span
+              className="ph-indicator"
+              aria-hidden="true"
+              style={{ transform: `translateX(${box.left}px)`, width: box.width }}
+            />
+          )}
         </nav>
       )}
     </header>

@@ -21,6 +21,7 @@ import {
   type LiabilityScreenProps,
 } from '../funds/LiabilitiesParts';
 import { PlusGlyph } from '../../navIcons';
+import Collapse from '../../components/Collapse';
 
 /** 手機的還款紀錄先放最近 5 筆，其餘按「全部 N 筆」展開 */
 const RECENT = 5;
@@ -95,7 +96,7 @@ export default function MobileLiabilities(props: LiabilityScreenProps) {
                     <span className="cap">{prog.label}</span>
                   </span>
                 </button>
-                {isOpen && <LiabilityDetail l={l} ctx={props} now={now} compact />}
+                <Collapse open={isOpen}><LiabilityDetail l={l} ctx={props} now={now} compact /></Collapse>
               </section>
             );
           })}

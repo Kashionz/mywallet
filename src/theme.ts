@@ -31,8 +31,8 @@ const chart = (...colors: string[]): Record<string, string> =>
 const LIGHT_ONLY = new Set(['--canvas', '--side', '--side-active']);
 
 /**
- * 配色照 Copilot Money（2026-12 第三版）：淡色調畫布＋近白側欄、海軍藍文字、明亮主色，
- * 主色只壓深到白字過 AA。換主題就換整體色調，不只是按鈕顏色。
+ * 配色照 Copilot Money（2026-12 第三版）：內容區純白、側欄是主題的淡色調、海軍藍文字、
+ * 明亮主色（只壓深到白字過 AA）。換主題就換側欄與強調色的色調。
  */
 export const THEMES: Theme[] = [
   {
@@ -43,9 +43,9 @@ export const THEMES: Theme[] = [
       '--accent': '#3a70e3',
       '--accent-hover': '#2f62d1',
       '--accent-2': '#6d9af5',
-      '--canvas': '#f1f7fe',
-      '--side': '#fbfdff',
-      '--side-active': '#e6eefc',
+      '--canvas': '#ffffff',
+      '--side': '#f1f7fe',
+      '--side-active': '#e3edfc',
       ...chart('#3a70e3', '#6d5fe0', '#02afac', '#f58000', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
     },
     darkVars: { '--accent': '#7aa5ff', '--accent-hover': '#9dbcff', '--accent-2': '#9dbcff' },
@@ -58,9 +58,9 @@ export const THEMES: Theme[] = [
       '--accent': '#7353e8',
       '--accent-hover': '#6443d9',
       '--accent-2': '#9b84f5',
-      '--canvas': '#f5f2fe',
-      '--side': '#fcfbff',
-      '--side-active': '#ece6fd',
+      '--canvas': '#ffffff',
+      '--side': '#f5f2fe',
+      '--side-active': '#e9e3fd',
       ...chart('#7353e8', '#3a70e3', '#02afac', '#f58000', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
     },
     darkVars: { '--accent': '#b9a3ff', '--accent-hover': '#cbbaff', '--accent-2': '#cbbaff' },
@@ -73,9 +73,9 @@ export const THEMES: Theme[] = [
       '--accent': '#0e7f76',
       '--accent-hover': '#0b6e66',
       '--accent-2': '#3fb3a6',
-      '--canvas': '#eef9f7',
-      '--side': '#fbfefd',
-      '--side-active': '#ddf2ee',
+      '--canvas': '#ffffff',
+      '--side': '#eef9f7',
+      '--side-active': '#daf0eb',
       ...chart('#0e7f76', '#3a70e3', '#6d5fe0', '#f58000', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
     },
     darkVars: { '--accent': '#5fd4c4', '--accent-hover': '#84e0d3', '--accent-2': '#84e0d3' },
@@ -88,9 +88,9 @@ export const THEMES: Theme[] = [
       '--accent': '#b75b17',
       '--accent-hover': '#a14e12',
       '--accent-2': '#e08a4a',
-      '--canvas': '#fdf5ee',
-      '--side': '#fffcf9',
-      '--side-active': '#f8e6d6',
+      '--canvas': '#ffffff',
+      '--side': '#fdf5ee',
+      '--side-active': '#f7e4d3',
       ...chart('#b75b17', '#3a70e3', '#6d5fe0', '#02afac', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
     },
     darkVars: { '--accent': '#ffb27a', '--accent-hover': '#ffc59b', '--accent-2': '#ffc59b' },
@@ -103,9 +103,9 @@ export const THEMES: Theme[] = [
       '--accent': '#cc3d77',
       '--accent-hover': '#b7326a',
       '--accent-2': '#e77aa6',
-      '--canvas': '#fdf2f6',
-      '--side': '#fffbfc',
-      '--side-active': '#f9e1ea',
+      '--canvas': '#ffffff',
+      '--side': '#fdf2f6',
+      '--side-active': '#f8dfe9',
       ...chart('#cc3d77', '#3a70e3', '#6d5fe0', '#02afac', '#f58000', '#4a9fe8', '#8b95ac', '#e7b10a'),
     },
     darkVars: { '--accent': '#ff9ec4', '--accent-hover': '#ffb8d4', '--accent-2': '#ffb8d4' },
@@ -118,9 +118,9 @@ export const THEMES: Theme[] = [
       '--accent': '#4f5b73',
       '--accent-hover': '#414b61',
       '--accent-2': '#7d879c',
-      '--canvas': '#f3f5f8',
-      '--side': '#fcfcfd',
-      '--side-active': '#e4e8ee',
+      '--canvas': '#ffffff',
+      '--side': '#f3f5f8',
+      '--side-active': '#e3e7ed',
       ...chart('#4f5b73', '#3a70e3', '#6d5fe0', '#02afac', '#f58000', '#c4519f', '#4a9fe8', '#e7b10a'),
     },
     darkVars: { '--accent': '#c3cbd9', '--accent-hover': '#d6dce6', '--accent-2': '#d6dce6' },
@@ -183,8 +183,26 @@ export const getTheme = (id: string): Theme =>
 /** 目前套用中的主題與漲跌色：切換深淺色時要用同一組值重新套一次 */
 let currentTheme = DEFAULT_THEME;
 
+/**
+ * 使用者在設定裡換主題／深淺色／漲跌色時，整頁的底色與文字淡換（20-motion.css 的
+ * `:root[data-theme-switching]`）。第一次套用（開 App）不動畫。
+ */
+let themeBooted = false;
+let switchTimer: ReturnType<typeof setTimeout> | undefined;
+function markThemeSwitch(): void {
+  if (!themeBooted) {
+    themeBooted = true;
+    return;
+  }
+  const root = document.documentElement;
+  root.dataset.themeSwitching = '';
+  if (switchTimer) clearTimeout(switchTimer);
+  switchTimer = setTimeout(() => delete root.dataset.themeSwitching, 380);
+}
+
 /** 把主題寫進 :root 的 CSS 變數，畫面會即時反應 */
 export function applyTheme(id: string): void {
+  markThemeSwitch();
   const theme = getTheme(id);
   currentTheme = theme.id;
   const root = document.documentElement;

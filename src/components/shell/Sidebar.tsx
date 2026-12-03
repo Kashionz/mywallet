@@ -2,12 +2,13 @@ import type { Group } from '../../nav';
 import { GROUPS } from '../../nav';
 import { BrandMark, GearGlyph, GroupGlyph, PlusGlyph, RefreshGlyph } from '../../navIcons';
 import RelativeTime from '../RelativeTime';
+import { SIDEBAR_COMPACT, SIDEBAR_MAX, useSidebarWidth } from './useSidebarWidth';
 
 /**
- * 桌機唯一的導覽：232px 側欄（2026-12 改版，取代窄軌＋第二層清單）。
+ * 桌機唯一的導覽：側欄（預設 232px，右緣可拖曳調寬；拖到很窄收成只剩圖示的窄軌）。
  *
- * 由上到下：品牌、記一筆（快捷鍵 N）、四個群組、最下面是行情狀態（點一下立即更新）
- * 與設定。子分頁不在這裡，在頁首的分頁標籤（PageHeader）。
+ * 由上到下：品牌、記一筆（快捷鍵 N）、四個群組；最下面一行是行情狀態（點一下立即更新）
+ * ＋右側的齒輪（設定）。子分頁不在這裡，在頁首的分頁標籤（PageHeader）。
  */
 
 export type ConnState = 'live' | 'warn' | 'off';
@@ -54,8 +55,9 @@ export default function Sidebar({
   updatedAt,
   failed = false,
 }: Props) {
+  const { width, compact, dragging, handleProps } = useSidebarWidth();
   return (
-    <nav className="sb" aria-label="主導覽">
+    <nav className={`sb${compact ? ' is-compact' : ''}${dragging ? ' is-resizing' : ''}`} aria-label="主導覽">
       <div className="sb-brand">
         <BrandMark className="sb-logo" />
         <span className="sb-name">MyWallet</span>
@@ -79,6 +81,7 @@ export default function Sidebar({
               key={g.id}
               type="button"
               className="sb-item"
+              title={compact ? g.label : undefined}
               aria-current={!settingsActive && group === g.id ? 'page' : undefined}
               onClick={() => onGroup(g.id)}
             >
@@ -108,26 +111,40 @@ export default function Sidebar({
           }}
         >
           <span className="conn-dot" aria-hidden="true" />
-          <span className="src">{sourceLabel}</span>
+          {/* 側欄只寫來源（「永豐」），「行情」兩字省掉；完整說明在 title 與無障礙名稱 */}
+          <span className="src">{sourceLabel.replace(/行情$/, '')}</span>
           <RelativeTime timestamp={updatedAt} className="ago" prefix="" tickMs={5_000} failed={failed} />
           <RefreshGlyph className={`ico${busy ? ' spin' : ''}`} />
         </button>
         {onSettings && (
           <button
             type="button"
-            className="sb-item"
+            className="sb-gear"
             data-focus-key="settings"
             aria-current={settingsActive ? 'page' : undefined}
             aria-label={alert ? '設定（雲端同步異常）' : '設定'}
-            title={alert ? '設定（雲端同步已連續失敗超過 30 分鐘）' : undefined}
+            title={alert ? '設定（雲端同步已連續失敗超過 30 分鐘）' : '設定'}
             onClick={onSettings}
           >
             <GearGlyph className="ico" />
-            <span className="t">設定</span>
             {alert && <span className="alert-dot" aria-hidden="true" />}
           </button>
         )}
       </div>
+
+      {/* 右緣的分隔線：拖曳調寬、雙擊回預設，鍵盤 ←／→ */}
+      <div
+        className="sb-resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="調整側欄寬度"
+        aria-valuemin={SIDEBAR_COMPACT}
+        aria-valuemax={SIDEBAR_MAX}
+        aria-valuenow={width}
+        tabIndex={0}
+        title="拖曳調整寬度，雙擊恢復預設"
+        {...handleProps}
+      />
     </nav>
   );
 }

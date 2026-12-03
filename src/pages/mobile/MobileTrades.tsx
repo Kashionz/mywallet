@@ -25,6 +25,7 @@ import type { TradesResponse } from '../../types';
 import { YearStepper } from '../../components/wb/Stepper';
 import type { PageProps } from '../types';
 import BrokerDeals, { BrokerDealsSync, useBrokerDeals } from '../../components/BrokerDeals';
+import Collapse from '../../components/Collapse';
 
 interface Props extends PageProps {
   trades: Ledger<TradesResponse>;
@@ -109,14 +110,14 @@ export default function MobileTrades({ open, trades, snap }: Props) {
                   </span>
                   <span className="a">{twdSigned(brokerDealAmount(deal))}</span>
                 </button>
-                {expanded && (
+                <Collapse open={expanded}>
                   <div className="iv-mt-broker-detail">
                     <span>成交時間 <b>{deal.date} {brokerDealTime(deal.ts)}</b></span>
                     <span>交易單位 <b>{brokerLotLabel(deal.orderLot)}</b></span>
                     <span>費稅與淨額 <b>券商未提供</b></span>
                     <small>券商成交僅供查看，不調整持股或現金。</small>
                   </div>
-                )}
+                </Collapse>
               </div>
             );
           }

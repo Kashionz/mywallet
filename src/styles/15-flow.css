@@ -116,25 +116,7 @@
   color: var(--ink);
 }
 
-/* 篩選用的 segmented：跟參考稿的範圍切換同一種（方角、12px、選中用主色字） */
-.fl-page .wb-seg {
-  border-radius: 8px;
-  background: var(--fill-2);
-}
-
-.fl-page .wb-seg button {
-  padding: 4px 12px;
-  border-radius: 6px;
-  font-size: 12px;
-}
-
-.fl-page .wb-seg button[aria-pressed='true'] {
-  color: var(--accent);
-}
-
-.fl-page .wb-seg .seg-thumb {
-  border-radius: 6px;
-}
+/* 篩選用的 segmented：跟其他頁（資金 › 帳戶的近期流水）同一種藥丸，不另外改形狀 */
 
 /* 表尾的金額跟表格的金額欄對齊（金額欄右邊還有一欄 64px 的列工具 ＋ 16px 間距） */
 .fl-ledger .fl-foot .v {
@@ -1001,21 +983,6 @@
 
 .fl-m-sec-head .wb-seg {
   margin-left: auto;
-  border-radius: 8px;
-}
-
-.fl-m-sec-head .wb-seg button {
-  padding: 4px 12px;
-  border-radius: 6px;
-  font-size: 12px;
-}
-
-.fl-m-sec-head .wb-seg button[aria-pressed='true'] {
-  color: var(--accent);
-}
-
-.fl-m-sec-head .wb-seg .seg-thumb {
-  border-radius: 6px;
 }
 
 .fl-m-note {

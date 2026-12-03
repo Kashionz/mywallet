@@ -20,6 +20,7 @@ import { simDefaults } from '../../selectors/wealthSim';
 import { useMonitorConfig } from '../../state/rebalanceMonitor';
 import type { Snapshot } from '../../types';
 import type { ScreenProps } from '../types';
+import Collapse from '../../components/Collapse';
 
 interface Props {
   snap: Snapshot;
@@ -97,7 +98,7 @@ export default function RebalancingMonitor({
         </button>
       </div>
 
-      {editing && (
+      <Collapse open={editing}>
         <MonitorSettings
           cfg={cfg}
           autoFloor={autoFloor}
@@ -112,7 +113,7 @@ export default function RebalancingMonitor({
           onCancel={() => setEditing(false)}
           hasSaved={saved != null}
         />
-      )}
+      </Collapse>
 
       <div className="rbm-body">
         {alerts.length > 0 && (

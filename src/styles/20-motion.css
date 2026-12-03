@@ -1,0 +1,226 @@
+/* ==========================================================================
+   2026-12 改版 — 全站過渡動畫（最後載入）
+   原則：動畫回應使用者的動作、講出「哪裡變了」；同一條曲線（--btn-ease）；
+   不做每段都一樣的進場、不做裝飾性動畫。減少動態效果時全部關掉（檔尾）。
+   展開／收合的高度動畫在 Collapse.tsx（表格明細、待辦、設定區塊）與
+   form/Disclosure.tsx（「更多」）。
+   ========================================================================== */
+
+/* ---------- 頁首分頁：底線滑到新分頁 ---------- */
+
+.ph-tabs {
+  position: relative;
+}
+
+.ph-tab[aria-current='page']::after {
+  display: none;
+}
+
+.ph-indicator {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transition:
+    transform 0.34s var(--btn-ease),
+    width 0.34s var(--btn-ease);
+}
+
+/* ---------- 走勢區間（30D／90D…）：膠囊、選中的白底滑過去 ---------- */
+
+.oh-page .ov-ranges,
+.oh-m .ov-ranges,
+.ov-ranges {
+  position: relative;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--btn-neutral);
+}
+
+.oh-page .ov-ranges button,
+.oh-m .ov-ranges button,
+.ov-ranges button {
+  border-radius: var(--r-pill);
+  padding: 4px 12px;
+  transition: color 0.15s ease-out;
+}
+
+.ov-ranges .seg-thumb {
+  border-radius: var(--r-pill);
+}
+
+/* 滑片接手後，選中那顆自己不再畫白底（白底由滑片畫） */
+.oh-page .ov-ranges.has-thumb button[aria-pressed='true'],
+.oh-m .ov-ranges.has-thumb button[aria-pressed='true'],
+.ov-ranges.has-thumb button[aria-pressed='true'] {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ---------- ⋯ 選單（Radix）：開關都有動畫 ---------- */
+
+.wb-menu {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+}
+
+.wb-menu[data-state='open'] {
+  animation: fx-pop-in 0.2s var(--btn-ease);
+}
+
+.wb-menu[data-state='closed'] {
+  animation: fx-pop-out 0.14s ease-in forwards;
+}
+
+.wb-menu-item {
+  transition: background-color 0.12s ease-out, color 0.12s ease-out;
+}
+
+/* ---------- 月曆：關閉也有動畫 ---------- */
+
+.fm-cal[data-state='closed'] {
+  animation: fx-pop-out 0.14s ease-in forwards;
+}
+
+@keyframes fx-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+@keyframes fx-pop-out {
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+/* ---------- 換內容：設定分區、帳戶明細淡入（key 換了就重播） ---------- */
+
+.stp-body,
+.fd-detail {
+  animation: fx-content-in 0.26s var(--btn-ease);
+}
+
+@keyframes fx-content-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+/* ---------- 數值變化：進度條、配置條、佔比條的長度滑動 ---------- */
+
+:where(.fill, .track > span, .bar > i, .ov-struct > *, .oh-bar > *, .af-bar > *) {
+  transition:
+    width 0.5s var(--btn-ease),
+    flex-basis 0.5s var(--btn-ease),
+    background-color 0.2s ease-out;
+}
+
+/* ---------- 滑過：列、清單項目的底色淡入（不是瞬間跳色） ---------- */
+
+:where([role='row'], .td-row, .td-item, .wb-aside-item, .sb-item, .ph-tab, .m-tab, .fd-acct, .stp-nav-item, .st-row) {
+  transition:
+    background-color 0.15s ease-out,
+    color 0.15s ease-out,
+    border-color 0.15s ease-out;
+}
+
+/* 展開鈕的箭頭轉向（各處的 ⌄／› 圖示） */
+:where([aria-expanded]) > svg,
+:where([aria-expanded]) .chev {
+  transition: transform 0.3s var(--btn-ease);
+}
+
+/* 主題、深淺色切換：底色與文字一起淡換，不是整頁閃一下 */
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition:
+    background-color 0.3s ease-out,
+    border-color 0.3s ease-out,
+    color 0.3s ease-out,
+    fill 0.3s ease-out,
+    stroke 0.3s ease-out !important;
+}
+
+/* ---------- 焦點外框：滑鼠點完不留框，鍵盤操作才顯示 ----------
+   inputModality.ts 在 <html> 寫 data-input。輸入框、下拉、文字區不在清單裡：
+   點進去照樣有主色光圈。鍵盤焦點改成柔和的雙層光暈（不是生硬的實線框）。 */
+
+:root[data-input='pointer']
+  :is(button, a, summary, [role='button'], [role='tab'], [role='radio'], [role='option'], [role='separator'], [role='switch'], [role='menuitem'], [role='listbox'], [tabindex]):not(input, textarea, select):focus-visible {
+  outline: none;
+}
+
+/* ---------- 所有分段切換共用同一個 hover（預選）效果 ----------
+   藥丸篩選（wb-seg）、走勢區間（ov-ranges）、表單分段（fm-seg）、分段分頁
+   （fm-tabs--seg）、手機子頁（m-seg）：沒選中的滑過 → 淡灰膠囊底＋深色字；
+   選中的白片照舊滑過去。只在有滑鼠的裝置（手機點完不會卡在 hover）。
+   :root 開頭是為了蓋過各頁自己寫的 hover（有的只換字色）。 */
+
+:is(
+    .wb-seg button,
+    .ov-ranges button,
+    .fm-seg-opt,
+    .fm-tabs--seg .fm-tab,
+    .m-seg button
+  ) {
+  transition:
+    color 0.15s ease-out,
+    background-color 0.15s ease-out;
+}
+
+@media (hover: hover) {
+  :root
+    :is(
+      .wb-seg button:not([aria-pressed='true']),
+      .ov-ranges button:not([aria-pressed='true']),
+      .fm-seg-opt:not(.is-on),
+      .fm-tabs--seg .fm-tab:not(.is-on),
+      .m-seg button:not([aria-current='page'])
+    ):not(:disabled):hover {
+    background: rgb(var(--ink-rgb) / 0.06);
+    color: var(--ink);
+  }
+}
+
+/* 我們的下拉（form/SelectInput）選完會用程式把焦點還給 select，瀏覽器把那當成
+   focus-visible —— 滑鼠操作時不畫外框（欄位本身的主色邊框照舊） */
+:root[data-input='pointer'] .fm-selectbox > select:focus-visible {
+  outline: none;
+}
+
+:root[data-input='keyboard'] :focus-visible,
+:root:not([data-input]) :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+/* ---------- 減少動態效果：全部關掉 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-indicator,
+  :where(.fill, .track > span, .bar > i, .ov-struct > *, .oh-bar > *, .af-bar > *),
+  :where([aria-expanded]) > svg,
+  :where([aria-expanded]) .chev {
+    transition: none;
+  }
+
+  .wb-menu[data-state='open'],
+  .wb-menu[data-state='closed'],
+  .fm-cal[data-state='closed'],
+  .stp-body,
+  .fd-detail {
+    animation: none;
+  }
+
+  :root[data-theme-switching] *,
+  :root[data-theme-switching] *::before,
+  :root[data-theme-switching] *::after {
+    transition: none !important;
+  }
+}

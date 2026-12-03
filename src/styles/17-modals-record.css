@@ -327,10 +327,6 @@
 
 /* ---------- 「更多」與彙總塊 ---------- */
 
-:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-more {
-  gap: 16px;
-}
-
 :is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-more-toggle {
   min-height: 28px;
   font-size: 13px;
@@ -342,8 +338,6 @@
 
 :is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-more-body {
   gap: 16px;
-  padding-left: 18px;
-  border-left: 1px solid var(--line);
 }
 
 /* 彙總塊在操作列正上方：上面多留一點，讀起來是「結果」而不是又一個欄位 */
@@ -630,10 +624,6 @@
     padding: 8px 0;
   }
 
-  :is(.rec-modal, .rx-stock, .rx-cash, .rx-fx).modal--sheet .fm-more-body {
-    padding-left: 14px;
-  }
-
   /* 點擊區一律 ≥ 40px（交易／收支分頁：框架的膠囊分段在彈出裡只有 34px） */
   .rec-modal.modal--sheet .fm-tabs--seg .fm-tab {
     min-height: 40px;
@@ -721,4 +711,28 @@
   :is(.rec-modal, .rx-stock, .rx-cash, .rx-fx).modal--sheet .modal-body {
     scroll-padding-bottom: 120px;
   }
+}
+
+/* ---------- 幣別藥丸的箭頭：不用系統的（貼著右緣），換成自己畫的、右邊留 9px ----------
+   只寫跟箭頭有關的 longhand：各處（hover、focus、大字版、手機抽屜）用 `background`
+   簡寫換底色，會把 background-image 清掉，所以這裡的選擇器要比它們都高一階。 */
+:root .rec-amount select.rec-ccy,
+:root .rec-amount select.rec-ccy:hover,
+:root .rec-amount select.rec-ccy:focus,
+:root .modal--sheet .rec-amount select.rec-ccy,
+:root .modal--sheet .rec-amount select.rec-ccy:focus {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2356708a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px;
+}
+
+:root[data-mode='dark'] .rec-amount select.rec-ccy,
+:root[data-mode='dark'] .rec-amount select.rec-ccy:hover,
+:root[data-mode='dark'] .rec-amount select.rec-ccy:focus,
+:root[data-mode='dark'] .modal--sheet .rec-amount select.rec-ccy:focus {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a9b6cb' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
 }

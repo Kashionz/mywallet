@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------
    MyWallet — 設計 token
    方向：業界標準做法做到最精緻（Copilot Money／Monarch／Apple 股市的完成度）。
-   配色照 Copilot Money：淡藍畫布＋近白側欄、海軍藍文字（#143352）、明亮主色、
+   配色照 Copilot Money：純白內容區＋淡藍側欄、海軍藍文字（#143352）、明亮主色、
    海軍藍透明度的邊框與填色、髮絲線分隔、Geist 表格數字＋系統中文字。
    不用玻璃、不用模糊、不靠陰影分層。
    ------------------------------------------------------------------ */
@@ -55,9 +55,10 @@
   /* 行動色上的文字：淺色模式主色深 → 白字；深色模式主色亮 → 近黑字 */
   --on-accent: #fff;
   --focus-ring: var(--accent);
-  --canvas: #f1f7fe;
-  --side: #fbfdff;
-  --side-active: #e6eefc;
+  /* 內容區純白；淡色調在側欄（換主題時跟著換） */
+  --canvas: #ffffff;
+  --side: #f1f7fe;
+  --side-active: #e3edfc;
 
   --chart-1: #3a70e3;
   --chart-2: #6d5fe0;
@@ -121,19 +122,21 @@
   /* 表格列的上下 padding，由「設定 → 外觀 → 表格密度」切換（density.ts） */
   --rpy: 9px;
 
-  /* 按鈕（Copilot Money 式）：膠囊形、主要鈕有光澤層＋主色光暈、滑過浮起、按下縮小 */
+  /* 按鈕（照 Copilot Money App 內的按鈕）：平面、膠囊形、淡色。
+     主要＝淡主色底＋主色字；一般＝白底＋極淡邊框；取消＝淡灰底。沒有光澤、亮邊、光暈。
+     只有手機 FAB／破壞性確認用實心。 */
   --btn-h: 34px;
   --btn-h-sm: 28px;
   --btn-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --btn-sheen: linear-gradient(170deg, rgb(255 255 255 / 0.14) 15%, rgb(0 0 0 / 0.1) 85%);
-  --btn-edge: rgb(255 255 255 / 0.35);
-  --btn-lift: 0 1px 4px rgb(var(--shadow-rgb) / 0.04), 0 1px 1px -1px rgb(var(--shadow-rgb) / 0.12);
-  --btn-tint-hover: 0 1px 2px color-mix(in srgb, var(--accent) 8%, transparent),
-    0 4px 12px color-mix(in srgb, var(--accent) 11%, transparent);
-  --btn-glow: 0 1px 2px color-mix(in srgb, var(--accent) 20%, transparent),
-    0 4px 12px color-mix(in srgb, var(--accent) 18%, transparent);
-  --btn-glow-hover: 0 2px 6px color-mix(in srgb, var(--accent) 22%, transparent),
-    0 8px 22px color-mix(in srgb, var(--accent) 24%, transparent);
+  /* 內容區是白底：12% 就看得出是按鈕；字壓深到過 AA（4.7:1） */
+  --btn-tint: color-mix(in srgb, var(--accent) 12%, var(--surface-solid));
+  --btn-tint-hover: color-mix(in srgb, var(--accent) 17%, var(--surface-solid));
+  --btn-tint-ink: color-mix(in srgb, var(--accent) 75%, var(--ink));
+  --btn-neutral: rgb(var(--ink-rgb) / 0.06);
+  --btn-neutral-hover: rgb(var(--ink-rgb) / 0.09);
+  --btn-border: rgb(var(--ink-rgb) / 0.1);
+  --btn-shadow: 0 1px 2px rgb(var(--ink-rgb) / 0.04);
+  --btn-solid-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 22%, transparent);
 
   /* 刪除之類的危險動作。不用 --up：綠漲紅跌時 --up 是綠的 */
   --danger: #c8322b;
@@ -171,8 +174,12 @@
   --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface-solid));
   --accent-ink: var(--accent);
   --on-accent: #0f1726;
-  --btn-edge: rgb(255 255 255 / 0.22);
-  --btn-lift: 0 1px 2px rgb(0 0 0 / 0.3);
+  --btn-tint: color-mix(in srgb, var(--accent) 16%, var(--surface-solid));
+  --btn-tint-hover: color-mix(in srgb, var(--accent) 22%, var(--surface-solid));
+  --btn-tint-ink: var(--accent);
+  --btn-neutral: rgb(var(--ink-rgb) / 0.08);
+  --btn-neutral-hover: rgb(var(--ink-rgb) / 0.12);
+  --btn-shadow: none;
   --shadow-modal: 0 24px 64px rgb(0 0 0 / 0.5), 0 0 0 1px var(--line);
   --danger: #ff7a66;
   color-scheme: dark;

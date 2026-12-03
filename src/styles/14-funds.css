@@ -95,6 +95,8 @@
 .fd-accts {
   display: flex;
   flex-direction: column;
+  /* 每個帳戶是一塊獨立的圓角列，彼此留間隔（選中、滑過的底色不會黏在一起） */
+  gap: 4px;
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
@@ -107,9 +109,9 @@
   gap: 2px 12px;
   width: 100%;
   margin: 0;
-  padding: 11px 10px;
+  padding: 12px 12px;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -131,21 +133,9 @@
   outline-offset: -2px;
 }
 
-/* 相鄰兩列之間的髮絲線；選中或滑過的那列（有底色）上下都不畫 */
-.fd-accts li + li .fd-acct::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 10px;
-  left: 10px;
-  border-top: 1px solid var(--line-soft);
-}
-
-.fd-accts li:has(.fd-acct[aria-pressed='true']) + li .fd-acct::before,
-.fd-accts li + li .fd-acct[aria-pressed='true']::before,
-.fd-accts li + li .fd-acct:hover::before,
-.fd-accts li:has(.fd-acct:hover) + li .fd-acct::before {
-  border-top-color: transparent;
+/* 沒選中、沒滑過的列：極淡的底，讓「一列一塊」看得出來 */
+.fd-acct:not([aria-pressed='true']):not(:hover) {
+  background: rgb(var(--ink-rgb) / 0.025);
 }
 
 .fd-acct .who,
@@ -763,9 +753,22 @@
   padding: 12px 14px;
 }
 
+/* 手機：維持直角清單＋細線分隔（桌機才是一列一塊、留間隔） */
+.fd-m-panel .fd-accts {
+  gap: 0;
+}
+
+.fd-m-panel .fd-acct:not([aria-pressed='true']):not(:hover) {
+  background: transparent;
+}
+
 .fd-m-panel .fd-accts li + li .fd-acct::before {
+  content: '';
+  position: absolute;
+  top: 0;
   right: 0;
   left: 14px;
+  border-top: 1px solid var(--line-soft);
 }
 
 .fd-m-panel .fd-srclist {

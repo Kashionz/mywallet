@@ -148,6 +148,7 @@ export default function AccountsPage(props: Props) {
         </div>
 
         <AccountDetail
+          key={account.id}
           {...props}
           account={account}
           events={events}

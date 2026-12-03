@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { Chips, Field, NumberInput, Select, cx } from '../form';
 import { groupDigits } from '../record/recordUtils';
+import SelectInput from '../form/SelectInput';
 
 /*
  * 記一筆以外的 Modal 共用的幾個小零件（樣式在 styles.css 的
@@ -188,13 +189,13 @@ export function CurrencyAmount({
 }: AmountProps) {
   return (
     <div className={cx('rec-amount', big && 'rec-amount--big')}>
-      <select className="rec-ccy" aria-label="幣別" value={currency} onChange={(e) => onCurrency(e.target.value)}>
+      <SelectInput className="rec-ccy" aria-label="幣別" value={currency} onChange={(e) => onCurrency(e.target.value)}>
         {currencies.map((c) => (
           <option key={c} value={c}>
             {c}
           </option>
         ))}
-      </select>
+      </SelectInput>
       <NumberInput
         id={id}
         {...aria}

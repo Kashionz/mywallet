@@ -155,7 +155,7 @@
   padding-bottom: 8px;
 }
 
-/* ---------- 操作列：用全站的 .btn（11b-buttons.css），蓋掉舊的覆寫 ---------- */
+/* ---------- 操作列（照 Copilot 的 Dismiss／Fix both）：取消＝淡灰底，主要＝淡主色底 ---------- */
 
 .modal-actions {
   gap: 10px;
@@ -169,57 +169,47 @@
 }
 
 .modal-actions .btn:not(.ghost) {
-  height: var(--btn-h);
-  padding: 0 18px;
-  border: 1px solid var(--line);
+  height: 38px;
+  padding: 0 20px;
+  border: 0;
   border-radius: var(--r-pill);
-  background: var(--surface-solid);
-  box-shadow: var(--btn-lift);
+  background: var(--btn-neutral);
+  background-image: none;
+  box-shadow: none;
   color: var(--ink-2);
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 550;
   line-height: 1;
 }
 
 .modal-actions .btn:not(.ghost):hover {
-  background: var(--surface-solid);
-  box-shadow: var(--btn-tint-hover);
-  color: var(--accent);
+  background: var(--btn-neutral-hover);
+  box-shadow: none;
+  color: var(--ink);
 }
 
 .modal-actions .btn.primary,
 .modal-actions .btn.primary:hover {
-  padding: 0 20px;
-  border: 1px solid var(--btn-edge);
-  background-color: var(--accent);
-  background-image: var(--btn-sheen);
-  color: var(--on-accent);
-  font-weight: 550;
-}
-
-.modal-actions .btn.primary {
-  box-shadow: var(--btn-glow);
+  background: var(--btn-tint);
+  color: var(--btn-tint-ink);
+  font-weight: 600;
 }
 
 .modal-actions .btn.primary:hover {
-  box-shadow: var(--btn-glow-hover);
+  background: var(--btn-tint-hover);
 }
 
-/* 確認框的危險動作：--danger 實心（不用 --up：綠漲紅跌時 --up 是綠的） */
+/* 破壞性確認（刪除、清除）：唯一用實心的地方，一眼看得出後果比較重 */
 .modal-actions .btn.primary.danger-fill,
 .modal-actions .btn.primary.danger-fill:hover {
-  background-color: var(--danger);
+  background: var(--danger);
   color: #fff;
-}
-
-.modal-actions .btn.primary.danger-fill {
-  box-shadow:
-    0 1px 2px color-mix(in srgb, var(--danger) 20%, transparent),
-    0 4px 12px color-mix(in srgb, var(--danger) 18%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--danger) 22%, transparent);
 }
 
 .modal-actions .btn.danger:not(.primary),
 .modal-actions .btn.danger:not(.primary):hover {
+  background: color-mix(in srgb, var(--danger) 9%, var(--surface-solid));
   color: var(--danger);
 }
 
@@ -228,17 +218,17 @@
 .modal-actions .btn:disabled,
 .modal-actions .btn:disabled:hover {
   opacity: 0.45;
-  box-shadow: none;
   transform: none;
 }
 
 .modal-actions .btn:not(.primary)[aria-disabled='true']:hover {
-  background: var(--surface-solid);
+  background: var(--btn-neutral);
   color: var(--ink-2);
 }
 
 .modal-actions .btn.primary[aria-disabled='true']:hover {
-  color: var(--on-accent);
+  background: var(--btn-tint);
+  color: var(--btn-tint-ink);
 }
 
 /* ---------- 確認框 ---------- */
@@ -375,6 +365,8 @@
 
 .fm-select {
   padding-right: 32px;
+  /* .fm-input 用 background 簡寫會把 repeat 重設成 repeat：箭頭會鋪滿整格，這裡要再講一次 */
+  background-repeat: no-repeat;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23626c86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
   background-position: right 11px center;
   background-size: 15px;
@@ -458,6 +450,15 @@
   border-radius: 13px;
 }
 
+/* 滑動的選中片（FormSegmented 的 .seg-thumb）：舊樣式寫死 7px，跟膠囊外框對不上 */
+.fm-seg .seg-thumb {
+  border-radius: var(--r-pill);
+}
+
+.fm-seg.is-two-line .seg-thumb {
+  border-radius: 13px;
+}
+
 .fm-seg-opt:hover:not(.is-on):not(:disabled) {
   color: var(--ink);
 }
@@ -504,17 +505,113 @@
   font-size: 12.5px;
 }
 
-/* ---------- 表單：「更多」收合與小鈕 ---------- */
+/* ---------- 表單：「更多」收合 ----------
+   開關是淡主色的膠囊鈕（滑過才出底色），內容在淡灰圓角面板裡，展開／收合用
+   grid-template-rows 0fr → 1fr 過渡高度。邏輯在 form/Disclosure.tsx。 */
+
+.fm-more {
+  gap: 0;
+}
 
 .fm-more-toggle {
-  color: var(--accent-ink);
-  font-size: 13px;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 32px;
+  /* 不用負外距去對齊欄位：滑過的底色會凸出表單左緣、被內容區切掉一角 */
+  margin-left: 0;
+  padding: 0 12px 0 10px;
+  border-radius: var(--r-pill);
+  color: var(--btn-tint-ink);
+  font-size: 13.5px;
   font-weight: 550;
+  transition:
+    background-color 0.15s ease-out,
+    transform 0.3s var(--btn-ease);
+}
+
+/* 手機底部抽屜：舊樣式把內距歸零，滑過的底色會貼著字 */
+.modal.modal--sheet .fm-more-toggle {
+  padding: 0 14px 0 10px;
 }
 
 .fm-more-toggle:hover {
-  color: var(--accent);
+  background: var(--btn-tint);
+  color: var(--btn-tint-ink);
 }
+
+.fm-more-toggle:active {
+  transition-duration: 0.12s;
+  transform: scale(0.97);
+}
+
+.fm-more-toggle svg {
+  width: 13px;
+  height: 13px;
+  transition: transform 0.45s var(--btn-ease);
+}
+
+.fm-more.is-open .fm-more-toggle svg {
+  transform: rotate(90deg);
+}
+
+.fm-more-summary {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.fm-more-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  /* 高度長得慢一點、內容晚一點才淡入：看得出是「打開」而不是閃一下 */
+  transition:
+    grid-template-rows 0.5s var(--btn-ease),
+    opacity 0.3s ease-out;
+}
+
+.fm-more-wrap.is-expanded {
+  transition:
+    grid-template-rows 0.5s var(--btn-ease),
+    opacity 0.36s ease-out 0.08s;
+}
+
+.fm-more-wrap.is-expanded {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.fm-more-wrap[hidden] {
+  display: none;
+}
+
+/* 裁切層：高度可以縮到 0；面板的內距、圓角在裡面那層 */
+.fm-more-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fm-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgb(var(--ink-rgb) / 0.035);
+}
+
+:root[data-mode='dark'] .fm-more-body {
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-more-wrap,
+  .fm-more-toggle svg {
+    transition: none;
+  }
+}
+
+/* ---------- 小鈕（常用張數） ---------- */
 
 .fm-mini {
   min-height: 28px;
@@ -554,7 +651,413 @@
 :root[data-mode='dark'] .fm-tabs--seg .seg-thumb,
 :root[data-mode='dark'] .modal--sheet .fm-tabs--seg .seg-thumb,
 :root[data-mode='dark'] .fm-seg-opt.is-on,
+:root[data-mode='dark'] .fm-seg .seg-thumb,
 :root[data-mode='dark'] .fm-tabs--seg:not(.has-thumb) .fm-tab.is-on {
   background: rgb(var(--ink-rgb) / 0.13);
   box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.08);
+}
+
+
+/* AI 健檢的歷史紀錄下拉（不是表單欄位）：跟次要按鈕同一家族的淡灰膠囊 */
+.ai-history-select {
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+:root .ai-history-select select,
+:root .ov-ai .ai-history-select select,
+:root .ov-mai .ai-history-select select {
+  min-width: 150px;
+  height: var(--btn-h);
+  padding: 0 32px 0 14px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background-color: var(--btn-neutral);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2356708a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 14px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 0.15s ease-out;
+}
+
+:root .ai-history-select select:hover {
+  background-color: var(--btn-neutral-hover);
+}
+
+/* 這顆是按鈕不是表單欄位：滑鼠點完不留光圈（全站 select:focus 的 3.5px 光暈會
+   溢出膠囊外）；鍵盤焦點用往內縮的框，一樣不超出膠囊 */
+:root .ai-history-select select:focus {
+  box-shadow: none;
+}
+
+:root[data-input='keyboard'] .ai-history-select select:focus-visible,
+:root:not([data-input]) .ai-history-select select:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: -2px;
+}
+
+/* 窄的時候讓它縮（日期太長就省略），不要把標題列撐出卡片 */
+:root .ai-history-select {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+:root .ai-history-select .fm-selectbox,
+:root .ai-history-select select,
+:root .ov-ai .ai-history-select select,
+:root .ov-mai .ai-history-select select {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+
+
+/* ==========================================================================
+   日期欄位＋月曆（form/DateInput.tsx）
+   原生輸入框留著打字用，系統的月曆圖示藏起來，換成我們的月曆鈕與彈出層。
+   ========================================================================== */
+
+.fm-date {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.fm-date .fm-date-input {
+  width: 100%;
+  padding-right: 44px;
+}
+
+.fm-date .fm-date-input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.fm-date-btn {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-3);
+  translate: 0 -50%;
+  transition:
+    background-color 0.15s ease-out,
+    color 0.15s ease-out;
+}
+
+.fm-date-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fm-date-btn:hover,
+.fm-date.is-open .fm-date-btn {
+  background: var(--btn-tint);
+  color: var(--btn-tint-ink);
+}
+
+/* ---------- 月曆彈出層 ---------- */
+
+.fm-cal {
+  z-index: 200;
+  width: 300px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface-solid);
+  box-shadow:
+    0 16px 40px rgb(var(--shadow-rgb) / 0.16),
+    0 2px 6px rgb(var(--shadow-rgb) / 0.06);
+  color: var(--ink);
+  transform-origin: var(--radix-popover-content-transform-origin);
+  animation: fm-cal-in 0.22s var(--btn-ease);
+}
+
+@keyframes fm-cal-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+.fm-cal-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px 10px;
+}
+
+.fm-cal-title {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.fm-cal-nav {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-3);
+  transition: background-color 0.15s ease-out, color 0.15s ease-out;
+}
+
+.fm-cal-nav:hover {
+  background: var(--btn-neutral);
+  color: var(--ink);
+}
+
+.fm-cal-nav svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fm-cal-week,
+.fm-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.fm-cal-week span {
+  padding: 4px 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.fm-cal-day {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color 0.12s ease-out,
+    color 0.12s ease-out,
+    transform 0.25s var(--btn-ease);
+}
+
+.fm-cal-day:hover:not(:disabled):not(.is-selected) {
+  background: var(--btn-neutral);
+}
+
+.fm-cal-day:active:not(:disabled) {
+  transition-duration: 0.1s;
+  transform: scale(0.92);
+}
+
+.fm-cal-day.is-outside {
+  color: var(--ink-4);
+}
+
+/* 今天：主色字＋細圈 */
+.fm-cal-day.is-today {
+  color: var(--btn-tint-ink);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* 選中：實心主色（月曆裡唯一的實心，一眼找得到） */
+.fm-cal-day.is-selected {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.fm-cal-day:disabled {
+  color: var(--ink-5);
+  cursor: default;
+}
+
+.fm-cal-day:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.fm-cal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.fm-cal-link {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fm-cal-link:hover {
+  background: var(--btn-neutral);
+  color: var(--ink);
+}
+
+.fm-cal-today.btn {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-cal {
+    animation: none;
+  }
+
+  .fm-cal-day:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   下拉清單（form/SelectInput.tsx）：原生 select 留著，清單是我們畫的
+   ========================================================================== */
+
+.fm-selectbox {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.fm-selectbox.is-block {
+  display: flex;
+  width: 100%;
+}
+
+.fm-selectbox > select {
+  width: 100%;
+  cursor: pointer;
+}
+
+.fm-selectbox.is-open > .fm-select {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.fm-menu {
+  z-index: 210;
+  max-width: min(420px, calc(100vw - 24px));
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-solid);
+  box-shadow:
+    0 14px 34px rgb(var(--shadow-rgb) / 0.14),
+    0 2px 6px rgb(var(--shadow-rgb) / 0.06);
+  color: var(--ink);
+  transform-origin: var(--radix-popover-content-transform-origin);
+  animation: fx-pop-in 0.2s var(--btn-ease);
+}
+
+.fm-menu[data-state='closed'] {
+  animation: fx-pop-out 0.14s ease-in forwards;
+}
+
+.fm-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(340px, 50vh);
+  overflow-y: auto;
+  outline: none;
+  scrollbar-width: thin;
+}
+
+.fm-menu-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--ink-2);
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease-out, color 0.12s ease-out;
+}
+
+.fm-menu-opt .t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fm-menu-opt.is-active {
+  background: var(--btn-neutral);
+  color: var(--ink);
+}
+
+.fm-menu-opt.is-selected {
+  background: var(--btn-tint);
+  color: var(--btn-tint-ink);
+  font-weight: 600;
+}
+
+.fm-menu-opt svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fm-menu-opt[aria-disabled='true'] {
+  color: var(--ink-4);
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-menu,
+  .fm-menu[data-state='closed'] {
+    animation: none;
+  }
 }

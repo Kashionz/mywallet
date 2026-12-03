@@ -117,13 +117,13 @@
 
 .iv-sec .iv-table,
 .ht.iv-ht {
-  margin-inline: -8px;
+  margin-inline: -12px;
 }
 
 .iv-tt-head,
 .iv-dt-head,
 .ht.iv-ht .ht-head {
-  padding: 12px 8px 9px;
+  padding: 12px 12px 9px;
   border-bottom: 1px solid var(--line);
   font-family: var(--font);
   font-size: 12px;
@@ -135,7 +135,7 @@
 .iv-tt-row,
 .iv-dt-row,
 .ht.iv-ht .ht-row {
-  padding: calc(var(--rpy) + 4px) 8px;
+  padding: calc(var(--rpy) + 4px) 12px;
   border-bottom: 1px solid var(--line-soft);
   font-size: 13.5px;
 }
@@ -381,7 +381,7 @@
 }
 
 .ht.iv-ht .ht-total {
-  padding: 12px 8px;
+  padding: 12px 12px;
   border-top: 1px solid var(--line);
   background: none;
   font-size: 13.5px;

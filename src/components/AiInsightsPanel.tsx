@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, isAbortError } from '../api';
 import type { AiAnalysis, Snapshot } from '../types';
+import SelectInput from './form/SelectInput';
 
 const RISK_LABEL = {
   low: '較低',
@@ -114,7 +115,7 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
         {history.length > 1 && (
           <label className="ai-history-select">
             <span>歷史紀錄</span>
-            <select
+            <SelectInput
               value={analysis?.id ?? ''}
               onChange={(event) => {
                 const selected = history.find((item) => item.id === event.target.value);
@@ -131,7 +132,7 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
                   })}
                 </option>
               ))}
-            </select>
+            </SelectInput>
           </label>
         )}
         {/* 分析中不用 disabled：按下去之後鈕變 disabled，焦點會掉到 body（鍵盤使用者就迷路了）。

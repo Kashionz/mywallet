@@ -3,6 +3,7 @@ import { Masked } from '../../../components/TotalsPrivacy';
 import { ccyAmount } from '../../../format';
 import type { ScreenProps } from '../../types';
 import { featuredTodo, TODO_VISIBLE, type TodoIcon, type TodoItem, type TodoTarget } from '../todos';
+import Collapse from '../../../components/Collapse';
 
 const ICON_PATHS: Record<TodoIcon, string> = {
   sync: 'M13 8a5 5 0 1 1-1.5-3.5M13 2.5V5h-2.5',
@@ -46,7 +47,8 @@ export default function TodoList({ items, open, goto, all = false }: Props) {
   const featured = featuredTodo(items);
   const count = items.filter((i) => i.kind !== 'placeholder').length;
   const more = !all && items.length > TODO_VISIBLE;
-  const shown = more && !expanded ? items.slice(0, TODO_VISIBLE) : items;
+  const head = more ? items.slice(0, TODO_VISIBLE) : items;
+  const rest = more ? items.slice(TODO_VISIBLE) : [];
 
   const run = (t: TodoTarget | undefined) => {
     if (!t) return;
@@ -54,25 +56,8 @@ export default function TodoList({ items, open, goto, all = false }: Props) {
     else goto(t.goto);
   };
 
-  return (
-    <section className="td" aria-labelledby={titleId}>
-      <div className="oh-sec-head">
-        <h2 id={titleId} className="oh-h">
-          待辦
-          {count > 0 && <span className="td-count num">{count}</span>}
-        </h2>
-        {more && (
-          <button type="button" className="oh-link" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
-            {expanded ? '收起' : `全部 ${items.length}`}
-          </button>
-        )}
-      </div>
-
-      {items.length === 0 && <p className="td-empty">目前沒有待辦。帳單、股利與同步狀態有變化時會列在這裡。</p>}
-
-      <ul className="td-list">
-        {shown.map((item) =>
-          item === featured ? (
+  const renderItem = (item: (typeof items)[number]) =>
+    item === featured ? (
             <li key={item.key} className={`td-item is-act kind-${item.kind}`}>
               <span className="td-ic">
                 <Icon name={item.icon} />
@@ -122,9 +107,29 @@ export default function TodoList({ items, open, goto, all = false }: Props) {
                 </div>
               )}
             </li>
-          ),
+          );
+
+  return (
+    <section className="td" aria-labelledby={titleId}>
+      <div className="oh-sec-head">
+        <h2 id={titleId} className="oh-h">
+          待辦
+          {count > 0 && <span className="td-count num">{count}</span>}
+        </h2>
+        {more && (
+          <button type="button" className="oh-link" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+            {expanded ? '收起' : `全部 ${items.length}`}
+          </button>
         )}
-      </ul>
+      </div>
+
+      {items.length === 0 && <p className="td-empty">目前沒有待辦。帳單、股利與同步狀態有變化時會列在這裡。</p>}
+
+      <ul className="td-list">{head.map(renderItem)}</ul>
+      {/* 超過的幾項：「全部」展開時平滑長出來，「收起」時收回去 */}
+      <Collapse open={rest.length > 0 && (!more || expanded)}>
+        <ul className="td-list td-list--more">{rest.map(renderItem)}</ul>
+      </Collapse>
     </section>
   );
 }

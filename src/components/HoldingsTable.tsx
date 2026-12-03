@@ -6,6 +6,7 @@ import { holdingCostPl, holdingCostTotals, sellTotals, trendOf, type HoldSort, t
 import { HoldingMasked } from './TotalsPrivacy';
 import DayCandle from './wb/DayCandle';
 import { EmptyRow } from './wb/Table';
+import Collapse from './Collapse';
 
 /**
  * 持股表（投資 › 持股）。等寬數字、固定欄寬的 grid，不是 <table>：
@@ -272,7 +273,7 @@ export default function HoldingsTable({
 
       {/* 一整格（aria-colspan）：五段文字不對應上面九欄的表頭，拆成五格的話
           螢幕報讀器會把「手續費」唸成「股數」欄 */}
-      {invest && showSell && (
+      <Collapse open={invest && showSell}>
         <div className="ht-sell" role="row" aria-label="全部賣出試算">
           <span role="cell" aria-colspan={columns.length} className="ht-sell-cell">
             <span className="k">全部賣出試算</span>
@@ -293,7 +294,7 @@ export default function HoldingsTable({
             </span>
           </span>
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }

@@ -7,36 +7,37 @@ import type { Group } from './nav';
  * 只剩 4 個群組；子分頁沒有圖示（第二層清單是文字列）。
  */
 const GROUP_ICONS: Record<Group, JSX.Element> = {
-  // 四個圓角方塊
+  // 2026-12：四個圖示統一成同一個系列（同線寬、外框都約 18～20 格），並排時大小一致
+  // 總覽：四格
   overview: (
     <>
-      <rect x="3" y="3" width="7.5" height="7.5" rx="1.6" />
-      <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6" />
-      <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6" />
-      <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6" />
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" />
     </>
   ),
-  // 折線 + 右上箭頭
+  // 投資：上升折線（放在 4～20 的方框裡，跟其他三個一樣高）
   invest: (
     <>
-      <path d="M3 17.5 9 11l4 3.5L21 6" />
-      <path d="M15.5 6H21v5.5" />
+      <path d="M3.5 17.5 9 12l3.5 3.5L20.5 7.5" />
+      <path d="M14.5 7.5h6v6" />
+      <path d="M3.5 20.5h17" opacity="0.45" />
     </>
   ),
-  // 卡片外框 + 橫線 + 小圓點
+  // 帳戶：錢包
   funds: (
     <>
-      <rect x="2.5" y="5.5" width="19" height="13" rx="3" />
-      <path d="M2.5 10h19" />
-      <circle cx="17" cy="14.5" r="1.2" />
+      <path d="M18.5 7.5V5.5a2 2 0 0 0-2-2h-11a2 2 0 0 0 0 4h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-13" />
+      <path d="M20.5 11.5h-3a2 2 0 0 0 0 4h3" />
     </>
   ),
-  // 圓 + 貨幣符號
+  // 收支：圓＋上下箭頭（收入／支出）
   flow: (
     <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M8.5 9.5c0-1.4 1.4-2.4 3.5-2.4s3.5.9 3.5 2.3c0 3.6-7 1.5-7 5.1 0 1.4 1.4 2.4 3.5 2.4s3.5-1 3.5-2.4" />
-      <path d="M12 5.5v13" />
+      <circle cx="12" cy="12" r="8.75" />
+      <path d="M9.5 8.5v7M7.5 13.5l2 2 2-2" />
+      <path d="M14.5 15.5v-7M12.5 10.5l2-2 2 2" />
     </>
   ),
 };
@@ -160,7 +161,7 @@ export function GearGlyph({ className = 'ico' }: { className?: string }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

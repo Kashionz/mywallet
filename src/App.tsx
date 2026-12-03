@@ -27,7 +27,6 @@ import { todoCount, useTodos } from './pages/overview/todos';
 import NoticeToast from './components/shell/NoticeToast';
 import Sidebar, { type ConnState } from './components/shell/Sidebar';
 import PageHeader from './components/shell/PageHeader';
-import ContextAside from './components/shell/ContextAside';
 import { TotalsToggle } from './components/TotalsPrivacy';
 import MobileHero from './components/shell/MobileHero';
 import MobileTabBar from './components/shell/MobileTabBar';
@@ -43,7 +42,6 @@ import { LEDGER_LABELS } from './hooks/ledgerStatus';
 import { useHistory } from './hooks/useHistory';
 import { usePortfolioBootstrap } from './hooks/usePortfolioBootstrap';
 import { useFlowMonth } from './state/flowMonth';
-import { toggleFlowCategory, useFlowCategory } from './state/flowCategory';
 import { restartLocalBackend } from './backendRestart';
 import { remoteJob } from './remoteSync';
 import type { Ledgers, PageProps, Pending, ScreenProps } from './pages/types';
@@ -80,7 +78,6 @@ export default function App() {
   const isMobile = useIsMobile();
   // 收支群組正在看的月（流水與分類共用）。手機 hero 要講同一個月
   const [flowMonth] = useFlowMonth();
-  const [flowCategory] = useFlowCategory();
   const [modal, setModal] = useState<Pending>(null);
   /**
    * 設定頁（2026-12 起是整頁，不是 modal）。null = 沒開；`view: null` = 手機的分類清單
@@ -505,39 +502,6 @@ export default function App() {
   // 選中的帳戶被刪掉（或還沒選過）時退回第一個
   const selectedCashId =
     (cashId && snap?.cash.some((c) => c.id === cashId) ? cashId : snap?.cash[0]?.id) ?? null;
-  const asides = shell.asides.map((section) => ({
-    title: section.title,
-    empty: section.empty,
-    items: section.items.map((item) => {
-      if (item.cashId) {
-        return {
-          ...item,
-          selected: item.cashId === selectedCashId,
-          onClick: () => {
-            setCashId(item.cashId!);
-            if (shown.sub !== 'accounts') goto({ group: 'funds', sub: 'accounts' });
-          },
-        };
-      }
-      if (item.stockId) {
-        return {
-          ...item,
-          onClick: () => setModal({ kind: 'stockDetail', stockId: item.stockId! }),
-        };
-      }
-      if (item.category) {
-        return {
-          ...item,
-          selected: shown.group === 'flow' && flowCategory === item.category,
-          onClick: () => {
-            toggleFlowCategory(item.category!);
-            if (shown.sub !== 'ledger') goto({ group: 'flow', sub: 'ledger' });
-          },
-        };
-      }
-      return item;
-    }),
-  }));
 
   /*
    * 橫幅放在兩個**一直掛著**的 live region 裡（錯誤 assertive、其餘 polite）：
@@ -789,19 +753,6 @@ export default function App() {
     </div>
   );
 
-  /*
-   * 桌機的情境欄（原本第二層清單的下半部）：只在用得到的那一頁出現。
-   * 帳戶與同步＝帳戶清單（左，點了切換）。總覽首頁的「即將發生」併進頁面自己的待辦。
-   * 流水頁本身已有分類佔比卡（點了也能篩選），不再重複一欄。
-   */
-  const ctxSide = (shown.group === 'funds' && shown.sub === 'accounts' ? 'left' : null) as 'left' | 'right' | null;
-  const ctxPanel = ctxSide && asides.length > 0 && (
-    <div className={`app-ctx is-${ctxSide}`}>
-      {asides.map((a) => (
-        <ContextAside key={a.title} title={a.title} items={a.items} empty={a.empty} />
-      ))}
-    </div>
-  );
   const desktopShell = (
     <div className="wb">
       {skipLink}
@@ -842,15 +793,7 @@ export default function App() {
               actions={<TotalsToggle className="ph-icon" subject={MOBILE_TOTALS_SUBJECT[shown.group]} />}
             />
             {banners}
-            {ctxPanel ? (
-              <div className={`app-body has-ctx-${ctxSide}`}>
-                {ctxSide === 'left' && ctxPanel}
-                {page}
-                {ctxSide === 'right' && ctxPanel}
-              </div>
-            ) : (
-              page
-            )}
+            {page}
           </main>
         )}
       </div>

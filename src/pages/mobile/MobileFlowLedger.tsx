@@ -21,6 +21,7 @@ import FlowNotices from '../flow/parts/FlowNotices';
 import { useFlowMonth } from '../../state/flowMonth';
 import { useFlowCategory } from '../../state/flowCategory';
 import { pendingText } from '../../hooks/ledgerStatus';
+import Collapse from '../../components/Collapse';
 
 /**
  * 手機 收支 › 流水，跟桌機同樣的順序：月份 → 支出分類（圖例可以橫滑，點了只看
@@ -152,7 +153,7 @@ export default function MobileFlowLedger(props: FlowPageProps) {
                   </span>
                   <span className={`amt${row.kind === 'income' && !skipped ? ' in' : ''}`}>{flowAmountText(row)}</span>
                 </button>
-                {expanded && (
+                <Collapse open={expanded}>
                   <div className="fl-m-more">
                     {(row.note || row.account) && (
                       <span className="note">
@@ -186,7 +187,7 @@ export default function MobileFlowLedger(props: FlowPageProps) {
                       {!row.repayment && !target && !del && <span className="note">這一列不能修改。</span>}
                     </span>
                   </div>
-                )}
+                </Collapse>
               </div>
             );
           })}

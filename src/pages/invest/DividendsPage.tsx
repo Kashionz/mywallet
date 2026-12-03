@@ -18,6 +18,7 @@ import { YearStepper } from '../../components/wb/Stepper';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import type { PageProps } from '../types';
 import { PlusGlyph } from '../../navIcons';
+import Collapse from '../../components/Collapse';
 
 interface Props extends PageProps {
   dividends: Ledger<DividendsResponse>;
@@ -168,13 +169,13 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
                       </span>
                     )}
                   </div>
-                  {expanded && (
+                  <Collapse open={expanded}>
                     <div className="iv-dt-detail" role="row">
                       <div role="cell" aria-colspan={cols}>
                         <FactStrip facts={dividendFacts(d)} />
                       </div>
                     </div>
-                  )}
+                  </Collapse>
                 </Fragment>
               );
             })}

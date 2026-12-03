@@ -5,22 +5,33 @@
    ========================================================================== */
 
 .wb-shell {
-  grid-template-columns: 232px minmax(0, 1fr);
+  /* 側欄寬度可拖曳調整（useSidebarWidth 寫 --sb-w）。放手、雙擊、鍵盤、收合／展開
+     都平滑過渡；拖曳中（:root[data-sb-resizing]）要跟手，不過渡 */
+  grid-template-columns: var(--sb-w, 232px) minmax(0, 1fr);
   min-width: 1080px;
+  transition: grid-template-columns 0.32s var(--btn-ease);
+}
+
+:root[data-sb-resizing] .wb-shell {
+  transition: none;
 }
 
 @media (max-width: 1319px) {
   .wb-shell {
-    grid-template-columns: 216px minmax(0, 1fr);
+    grid-template-columns: var(--sb-w, 216px) minmax(0, 1fr);
   }
 }
 
 /* ---------- 側欄 ---------- */
 
 .sb {
+  position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  /* 只能直向捲：橫向溢出（拖曳把手、窄寬時的文字）不要變成底部捲軸 */
+  overflow-x: hidden;
   padding: calc(18px + var(--chrome-top-side, 0px)) 12px 12px;
   background: var(--side);
   border-right: 1px solid var(--line);
@@ -155,15 +166,16 @@
 
 .sb-foot {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 4px;
   margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  padding-top: 8px;
 }
 
 .sb-sync {
   display: grid;
+  flex: 1;
+  min-width: 0;
   grid-template-columns: 7px minmax(0, 1fr) auto 15px;
   align-items: center;
   gap: 8px;
@@ -617,4 +629,234 @@
   margin: 0;
   font-size: 12.5px;
   color: var(--ink-3);
+}
+
+
+/* ---------- 側欄底部的齒輪（設定） ---------- */
+
+.sb-gear {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-3);
+  transition:
+    background-color 0.15s ease-out,
+    color 0.15s ease-out;
+}
+
+.sb-gear .ico {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.sb-gear:hover {
+  background: var(--btn-neutral);
+  color: var(--ink);
+}
+
+.sb-gear[aria-current='page'] {
+  background: var(--btn-tint);
+  color: var(--btn-tint-ink);
+}
+
+.sb-gear .alert-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--side);
+}
+
+/* ---------- 側欄右緣：拖曳調寬 ---------- */
+
+.sb-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sb-resize::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -1px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+
+.sb-resize:hover::after,
+.sb-resize:focus-visible::after,
+.sb.is-resizing .sb-resize::after {
+  opacity: 0.55;
+}
+
+.sb-resize:focus-visible {
+  outline: none;
+}
+
+/* 拖曳中：全頁都是 col-resize、不選字 */
+.sb.is-resizing,
+.sb.is-resizing * {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* ---------- 窄軌（拖到很窄）：只剩圖示 ---------- */
+
+.sb.is-compact {
+  align-items: center;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.sb.is-compact .sb-brand {
+  padding: 0;
+}
+
+.sb.is-compact .sb-name,
+.sb.is-compact .sb-item .t,
+.sb.is-compact .sb-record span,
+.sb.is-compact .sb-record kbd,
+.sb.is-compact .sb-sync .src,
+.sb.is-compact .sb-sync .ago,
+.sb.is-compact .sb-sync .ico {
+  display: none;
+}
+
+.sb.is-compact .sb-record {
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+
+.sb.is-compact .sb-record .ico {
+  width: 18px;
+  height: 18px;
+}
+
+.sb.is-compact .sb-nav {
+  align-items: center;
+}
+
+.sb.is-compact .sb-item {
+  justify-content: center;
+  width: 40px;
+  padding: 0;
+}
+
+.sb.is-compact .sb-badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.sb.is-compact .sb-foot {
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sb.is-compact .sb-sync {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  /* 只剩燈號：單欄置中（原本 7px 一欄會把燈擠到左邊） */
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+
+.sb.is-compact .sb-sync .conn-dot {
+  width: 8px;
+  height: 8px;
+}
+
+
+/* 側欄文字：收成窄軌時淡出、展開時淡入（不是瞬間消失） */
+.sb .sb-name,
+.sb .sb-item .t,
+.sb .sb-record span,
+.sb .sb-record kbd,
+.sb .sb-sync .src,
+.sb .sb-sync .ago {
+  white-space: nowrap;
+  animation: sb-label-in 0.28s ease-out;
+}
+
+@keyframes sb-label-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-shell {
+    transition: none;
+  }
+
+  .sb .sb-name,
+  .sb .sb-item .t,
+  .sb .sb-record span,
+  .sb .sb-record kbd,
+  .sb .sb-sync .src,
+  .sb .sb-sync .ago {
+    animation: none;
+  }
+}
+
+/* 側欄窄（內容寬 ≤ 186px，約側欄 210px 以下）：底部那行放不下「永豐行情＋多久前」，先收掉多久前（滑過整行仍看得到完整說明） */
+.sb {
+  container: sidebar / inline-size;
+}
+
+@container sidebar (max-width: 186px) {
+  .sb-sync .ago {
+    display: none;
+  }
+
+  .sb-sync {
+    grid-template-columns: 7px minmax(0, 1fr) 15px;
+  }
+}
+
+
+/* 側欄所有圖示同一個尺寸（群組、記一筆、設定、窄軌），並排時大小一致 */
+.sb .sb-item .ico,
+.sb .sb-record .ico,
+.sb .sb-gear .ico,
+.sb.is-compact .sb-record .ico {
+  width: 20px;
+  height: 20px;
+}
+
+.sb .sb-sync .ico {
+  width: 16px;
+  height: 16px;
 }

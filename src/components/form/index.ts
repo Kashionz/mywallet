@@ -18,5 +18,7 @@ export { default as FormSegmented, type FormSegmentedProps, type SegmentOption }
 export { default as Tabs, TabPanel, tabId, panelId, type TabsProps, type TabItem, type TabPanelProps } from './Tabs';
 export { default as SummaryBlock, type SummaryBlockProps } from './SummaryBlock';
 export { default as Disclosure, type DisclosureProps } from './Disclosure';
+export { default as SelectInput, type SelectInputProps } from './SelectInput';
+export { default as DateInput, type DateInputProps } from './DateInput';
 export { useFieldError, type FieldError } from './useFieldError';
 export { cx } from './cx';
