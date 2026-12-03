@@ -13,13 +13,14 @@ interface MonthSelectsProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  invalid?: boolean;
 }
 
 /**
  * 年＋月兩個下拉。刻意不用 `<input type="month">`：Safari／Firefox 的月份選擇器
  * 長得不一樣（或根本沒有），而這裡只需要「哪一年哪個月」。
  */
-function MonthSelects({ id, label, value, onChange }: MonthSelectsProps) {
+function MonthSelects({ id, label, value, onChange, invalid }: MonthSelectsProps) {
   const [selectedYear, selectedMonth] = value.split('-');
   const thisYear = new Date().getFullYear();
   const valueYear = Number(selectedYear) || thisYear;
@@ -34,6 +35,7 @@ function MonthSelects({ id, label, value, onChange }: MonthSelectsProps) {
         mono
         id={`${id}-year`}
         aria-label={`${label}年份`}
+        aria-invalid={invalid || undefined}
         value={selectedYear}
         onChange={(event) => onChange(`${event.target.value}-${month}`)}
       >
@@ -46,6 +48,7 @@ function MonthSelects({ id, label, value, onChange }: MonthSelectsProps) {
       <Select
         mono
         aria-label={`${label}月份`}
+        aria-invalid={invalid || undefined}
         value={month}
         onChange={(event) => onChange(`${selectedYear}-${event.target.value}`)}
       >
@@ -65,14 +68,17 @@ interface PeriodProps {
   /** '' = 無期限 */
   endMonth: string;
   onEnd: (value: string) => void;
+  /** 期間的錯誤（結束早於開始）：畫在兩格下面，結束月份那組下拉標成 aria-invalid */
+  error?: string;
 }
 
 /** 執行期間：開始月份｜結束月份（「無期限」勾著時是一行說明，不是下拉） */
-export function PeriodFields({ startMonth, onStart, endMonth, onEnd }: PeriodProps) {
+export function PeriodFields({ startMonth, onStart, endMonth, onEnd, error }: PeriodProps) {
   const base = `mf-period-${useId().replace(/:/g, '')}`;
   const openEnded = !endMonth;
+  const errorId = error ? `${base}-error` : undefined;
   return (
-    <fieldset className="mf-period">
+    <fieldset className={error ? 'mf-period has-error' : 'mf-period'} aria-describedby={errorId}>
       <legend className="fm-label">執行期間</legend>
       <div className="rec-grid-2">
         <div className="fm-field">
@@ -106,10 +112,15 @@ export function PeriodFields({ startMonth, onStart, endMonth, onEnd }: PeriodPro
           {openEnded ? (
             <div className="mf-open-ended">持續執行，直到手動停用</div>
           ) : (
-            <MonthSelects id={`${base}-end`} label="結束月份" value={endMonth} onChange={onEnd} />
+            <MonthSelects id={`${base}-end`} label="結束月份" value={endMonth} onChange={onEnd} invalid={Boolean(error)} />
           )}
         </div>
       </div>
+      {error && (
+        <div id={errorId} className="fm-error" role="alert">
+          {error}
+        </div>
+      )}
     </fieldset>
   );
 }
