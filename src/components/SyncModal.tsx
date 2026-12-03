@@ -6,6 +6,7 @@ import type {
   Connection,
   Snapshot,
   SyncAction,
+  SyncItem,
   SyncPlan,
   SyncResult,
 } from '../types';
@@ -14,8 +15,8 @@ import { useIsMobile } from '../hooks/useMediaQuery';
 import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
-import Badge from './wb/Badge';
 import InventorySyncSources, { ACCOUNT_PROVIDER_LABELS, type InventorySyncSource } from './InventorySyncSources';
+import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
 
 interface Props {
   /** 要同步哪一家券商的台股庫存；切換來源由 onSourceChange 重開視窗 */
@@ -62,6 +63,8 @@ export default function SyncModal({
    */
   const [confirm, setConfirm] = useState<{ title: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 剛套用完（步驟列停在「完成」）；再勾一項或重新查詢就回到「勾選差異」 */
+  const [applied, setApplied] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const reqIdRef = useRef(0);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
@@ -74,7 +77,10 @@ export default function SyncModal({
     const reqId = ++reqIdRef.current;
     setBusy(true);
     setPlan(null);
-    if (!keepMsg) setMsg({ kind: 'info', text: '正在查詢券商庫存…' });
+    if (!keepMsg) {
+      setApplied(false);
+      setMsg({ kind: 'info', text: '正在查詢券商庫存…' });
+    }
     try {
       const result = remote
         ? await remoteSyncPlan(p, (text) => {
@@ -159,6 +165,7 @@ export default function SyncModal({
       if (r?.removedCount) parts.push(`移除 ${r.removedCount} 檔的部位`);
       if (r?.skipped?.length) parts.push(`略過 ${r.skipped.join('、')}（有未標記批次）`);
       const skipped = Boolean(r?.skipped?.length);
+      setApplied(true);
       setMsg({
         kind: skipped ? 'err' : 'ok',
         text: parts.length ? `已${parts.join('、')}` : '沒有任何變更',
@@ -202,6 +209,106 @@ export default function SyncModal({
   // 手機的比對表收成三欄（勾選／商品＋狀態／本地 → 券商）：五欄塞進 354px 會把
   // 商品名稱折成兩行，而折到的通常正好是分得出是哪一檔的那幾個字
   const narrow = useIsMobile();
+  const label = plan?.providerLabel ?? providerLabel;
+
+  const items = plan?.items ?? [];
+  const syncable = items.filter((i) => i.action === 'add' || i.action === 'update');
+  const gone = items.filter((i) => i.action === 'local-only');
+  const untagged = items.filter((i) => i.action === 'untagged');
+  const same = items.filter((i) => i.action === 'same');
+
+  // 步驟：查詢 → 勾選 → 套用；套用成功後停在「完成」，直到再勾一項
+  const step = applied ? 3 : !plan?.ok ? 0 : busy ? 2 : 1;
+  const stepError = !busy && !applied && (plan ? !plan.ok : msg?.kind === 'err');
+  const nextStep =
+    busy || applied || !plan?.ok
+      ? stepError
+        ? providerNote
+          ? `${providerNote}。先到設定登入${label}，再重新查詢。`
+          : '確認券商連線正常後再重新查詢。'
+        : undefined
+      : syncable.length > 0 || (gone.length > 0 && !remote)
+        ? `勾選要處理的項目後按「套用」${gone.length > 0 && !remote ? '；券商已無部位的不會預設勾選，勾了會再確認一次' : ''}。`
+        : undefined;
+
+  const selectedAdd = syncable.filter((i) => i.action === 'add' && selected.has(i.symbol)).length;
+  const selectedUpdate = syncable.filter((i) => i.action === 'update' && selected.has(i.symbol)).length;
+
+  const row = (it: SyncItem) => {
+    const actionable = it.action === 'add' || it.action === 'update';
+    // 遠端沒有移除路徑 —— 不給勾選框，也不假裝勾了會有事發生
+    const removable = it.action === 'local-only' && !remote;
+    const checked = removable ? toRemove.has(it.symbol) : selected.has(it.symbol);
+    const onChange = removable ? toggle(toRemove, setToRemove) : toggle(selected, setSelected);
+    // 更新的那一列：哪一個數字變了就把券商那一側標出來
+    const sharesChanged = it.action === 'update' && it.local?.shares !== it.broker?.shares;
+    const costChanged = it.action === 'update' && it.local?.avgCost !== it.broker?.avgCost;
+    return (
+      <tr key={it.symbol} className={removable && checked ? 'is-removing' : undefined}>
+        <td className="sy-check">
+          {(actionable || removable) && (
+            <input
+              type="checkbox"
+              className="sy-checkbox"
+              checked={checked}
+              onChange={() => {
+                setApplied(false);
+                onChange(it.symbol);
+              }}
+              aria-label={`${removable ? '移除' : '同步'} ${it.name}`}
+            />
+          )}
+        </td>
+        <td>
+          <div className="sy-name" title={ACTION[it.action].hint}>
+            <span className="c">{it.symbol}</span>
+            <span className="n">{it.name}</span>
+          </div>
+          {it.action === 'add' && <div className="sy-sub">這裡還沒記，會新增一批</div>}
+          {it.otherShares > 0 && (
+            <div className="sy-sub">
+              別家 <span className="num">{it.otherShares.toLocaleString('zh-TW')}</span> 股，不會動到
+            </div>
+          )}
+          {it.action === 'local-only' && (
+            <div className={removable && checked ? 'sy-sub is-danger' : 'sy-sub'}>
+              {remote
+                ? '要移除請到那台電腦操作'
+                : it.removesStock
+                  ? `勾選＝整檔移除${it.stockDividends ? `，累計股利 ${twdMoney(it.stockDividends)} 也會消失` : ''}`
+                  : '勾選＝只刪這家的批次，別家保留'}
+            </div>
+          )}
+          {it.action === 'untagged' && it.untaggedShares > 0 && (
+            <div className="sy-sub">
+              未標記 <span className="num">{sheetLabel(it.untaggedShares)}</span>
+            </div>
+          )}
+        </td>
+        <DiffCells
+          narrow={narrow}
+          local={it.local ? sheetLabel(it.local.shares) : '—'}
+          remote={
+            it.broker ? <span className={sharesChanged ? 'is-changed' : undefined}>{sheetLabel(it.broker.shares)}</span> : '—'
+          }
+          localSub={it.local ? twdPrice(it.local.avgCost) : narrow && it.broker ? '—' : undefined}
+          remoteSub={
+            it.broker ? (
+              <span className={costChanged ? 'is-changed' : undefined}>{twdPrice(it.broker.avgCost)}</span>
+            ) : narrow && it.local ? (
+              '—'
+            ) : undefined
+          }
+        />
+      </tr>
+    );
+  };
+
+  const table = (rows: SyncItem[]) => (
+    <DiffTable narrow={narrow} item="商品" local="這裡記的" remote="券商回報">
+      {rows.map(row)}
+    </DiffTable>
+  );
 
   return (
     <>
@@ -212,26 +319,40 @@ export default function SyncModal({
             ? '指令送到那台電腦執行，先比對再套用，只處理勾選的項目。'
             : '先比對再套用，只處理勾選的項目。'
         }
-        maxWidth={620}
-        height={620}
-        className="mf-modal"
+        maxWidth={640}
+        height={720}
+        className="mf-modal sy-modal"
         onClose={onClose}
         footer={
           <>
             {/* 重新比對時 plan 是 null：還是講得出是哪一家（選單上選的那一家） */}
-            <span className="footer-note">只替換 {plan?.providerLabel ?? providerLabel} 的批次</span>
+            <span className="footer-note sy-foot">
+              <span>只替換 {label} 的批次</span>
+              {plan?.ok && (
+                <ChangeSummary parts={[
+                    ['新增', selectedAdd],
+                    ['更新', selectedUpdate],
+                    ['移除', toRemove.size],
+                  ]} />
+              )}
+            </span>
             <Dialog.Close asChild>
               <button ref={cancelRef} type="button" className="btn" disabled={busy}>
                 取消
               </button>
             </Dialog.Close>
-            <button type="button" className="btn primary" onClick={apply} disabled={busy || total === 0}>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={apply}
+              disabled={busy || total === 0}
+            >
               {busy ? '處理中…' : `套用 ${total} 檔`}
             </button>
           </>
         }
       >
-        <div className="mf-stack">
+        <div className="sy-stack">
           <InventorySyncSources
             source={provider}
             connection={connection}
@@ -239,189 +360,116 @@ export default function SyncModal({
             onChange={onSourceChange}
             // 遠端只在券商之間切；幣安有自己的視窗
             brokersOnly={remote}
-            hint={
-              <>
-                {providerNote ? `${providerNote}　·　` : ''}
-                股票庫存支援永豐、富邦（台股現股與融資；複委託不在券商 API 裡）。元大、國泰、凱基等批次靠手動維護，永遠不會被動到。
-              </>
-            }
           />
+
+          <SyncSteps steps={remote ? ['送出指令', '勾選差異', '本機套用'] : ['查詢券商', '勾選差異', '套用']} current={step} error={stepError} />
 
           {/* 遠端模式的兩件事一次講完：為什麼會等、以及為什麼不能刪。
               擺在最上面而不是等使用者去找 —— 「勾不到移除」不解釋的話看起來像壞了。 */}
           {remote && (
-            <div className="notice info">
+            <SyncNote>
               券商憑證只在那台電腦上，所以這裡是<strong>下指令</strong>請它去查，
               本機每 30 秒領一次，要等一下。<strong>遠端不能移除持倉</strong>
               —— 移除是唯一會讓股數變少的路徑，只能在那台電腦上操作。
-            </div>
+            </SyncNote>
           )}
 
           {msg && (
-            <div className={`notice ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
+            <SyncStatus
+              kind={msg.kind}
+              busy={busy && msg.kind === 'info'}
+              next={nextStep}
+              action={
+                stepError ? (
+                  <button type="button" className="btn sm" onClick={() => void load(provider)}>
+                    重新查詢
+                  </button>
+                ) : undefined
+              }
+            >
               {msg.text}
-            </div>
+            </SyncStatus>
           )}
 
           {/* 券商整份回 0 筆、本地卻有這家的批次：多半是查詢異常（SDK、帳戶選錯），
               不是全部賣光。移除本來就不預設勾選，這裡再講一次為什麼要小心 */}
           {plan?.brokerEmpty && (
-            <div className="notice err" role="alert">
-              {plan.providerLabel ?? providerLabel}回傳 0 筆庫存，但這裡還記著這家的部位。請先到券商 App 確認，
-              再決定要不要移除。
-            </div>
-          )}
-
-          {plan?.unmapped && plan.unmapped.length > 0 && (
-            <div className="notice info">
-              不會同步：
-              {plan.unmapped.map((u) => `${u.symbol}（${u.reason}）`).join('、')}
-            </div>
+            <SyncNote tone="err" role="alert">
+              {label}回傳 0 筆庫存，但這裡還記著這家的部位。請先到券商 App 確認，再決定要不要移除。
+            </SyncNote>
           )}
 
           {plan?.needsTagging && plan.needsTagging.length > 0 && (
-            <div className="notice err">
+            <SyncNote tone="warn">
               {plan.needsTagging.join('、')} 有批次未指定券商，請先在編輯持股裡標上券商，否則會重複計算。
-            </div>
+            </SyncNote>
           )}
 
           {plan?.balance?.ok && typeof plan.balance.amount === 'number' && (
-            <dl className="mf-facts">
+            <dl className="sy-facts">
               <div>
                 <dt>該券商交割帳戶餘額</dt>
-                <dd>
-                  <span className="num">{ccyAmount(plan.balance.amount, plan.balance.currency)}</span>
-                </dd>
+                <dd className="num">{ccyAmount(plan.balance.amount, plan.balance.currency)}</dd>
               </div>
             </dl>
           )}
 
-          {plan && plan.items.length > 0 && (
-            <table className={narrow ? 'mf-table mf-table--narrow' : 'mf-table'}>
-              <thead>
-                <tr>
-                  <th className="mf-table-check">
-                    <span className="visually-hidden">勾選</span>
-                  </th>
-                  <th>商品</th>
-                  {!narrow && <th>狀態</th>}
-                  <th className="r">{narrow ? '這裡記的 → 券商回報' : '這裡記的'}</th>
-                  {!narrow && <th className="r">券商回報</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {plan.items.map((it) => {
-                  const actionable = it.action === 'add' || it.action === 'update';
-                  // 遠端沒有移除路徑 —— 不給勾選框，也不假裝勾了會有事發生
-                  const removable = it.action === 'local-only' && !remote;
-                  const checked = removable ? toRemove.has(it.symbol) : selected.has(it.symbol);
-                  const onChange = removable
-                    ? toggle(toRemove, setToRemove)
-                    : toggle(selected, setSelected);
-                  // 狀態（badge ＋ 補充說明）：桌機自己一欄，手機接在商品名稱下面
-                  const status = (
-                    <>
-                      <Badge
-                        tone={it.action === 'untagged' || removable ? 'warn' : 'neutral'}
-                        title={ACTION[it.action].hint}
-                      >
-                        {ACTION[it.action].label}
-                      </Badge>
-                      {it.otherShares > 0 && (
-                        <div className="mf-table-sub">
-                          別家 <span className="num">{it.otherShares.toLocaleString('zh-TW')}</span> 股
-                        </div>
-                      )}
-                      {removable && (
-                        <div className="mf-table-sub">
-                          勾選＝刪除這家的批次
-                          {it.removesStock ? '，整檔會一併移除' : ''}
-                        </div>
-                      )}
-                    </>
-                  );
-                  return (
-                    <tr key={it.symbol} className={removable && checked ? 'is-removing' : undefined}>
-                      <td className="mf-table-check">
-                        {(actionable || removable) && (
-                          <input
-                            type="checkbox"
-                            className="mf-checkbox"
-                            checked={checked}
-                            onChange={() => onChange(it.symbol)}
-                            aria-label={`${removable ? '移除' : '同步'} ${it.name}`}
-                          />
-                        )}
-                      </td>
-                      <td>
-                        <div className="mf-sym">
-                          <span className="c">{it.symbol}</span>
-                          <span className="n">{it.name}</span>
-                          {narrow && status}
-                        </div>
-                      </td>
-                      {!narrow && <td>{status}</td>}
-                      <td className="r num">
-                        {narrow ? (
-                          /* 手機：兩欄併一欄 —— 兩個 60px 的數字欄擠掉的是商品名稱，
-                             而「本地 → 券商」本來就是要一起讀的一件事 */
-                          <>
-                            <span className="mf-cmp">
-                              <span>{it.local ? sheetLabel(it.local.shares) : '—'}</span>
-                              <span className="mf-cmp-to" aria-hidden="true">
-                                →
-                              </span>
-                              <span>{it.broker ? sheetLabel(it.broker.shares) : '—'}</span>
-                            </span>
-                            {(it.local || it.broker) && (
-                              <div className="mf-table-sub">
-                                {it.local ? twdPrice(it.local.avgCost) : '—'}
-                                <span className="mf-cmp-to" aria-hidden="true">
-                                  {' → '}
-                                </span>
-                                {it.broker ? twdPrice(it.broker.avgCost) : '—'}
-                              </div>
-                            )}
-                          </>
-                        ) : it.local ? (
-                          <>
-                            {sheetLabel(it.local.shares)}
-                            <div className="mf-table-sub">{twdPrice(it.local.avgCost)}</div>
-                          </>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      {!narrow && (
-                        <td className="r num">
-                          {it.broker ? (
-                            <>
-                              {sheetLabel(it.broker.shares)}
-                              <div className="mf-table-sub">{twdPrice(it.broker.avgCost)}</div>
-                            </>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          {syncable.length > 0 && (
+            <DiffGroup title="可同步" count={syncable.length} note={`勾選的項目會用${label}回報的股數與均價取代這裡${label}的批次。`}>
+              {table(syncable)}
+            </DiffGroup>
+          )}
+
+          {gone.length > 0 && (
+            <DiffGroup
+              title="券商已無部位"
+              count={gone.length}
+              tone="warn"
+              note={
+                remote
+                  ? '這裡標了這家券商，但券商查不到，可能已賣出。'
+                  : '這裡標了這家券商，但券商查不到，可能已賣出。預設不移除；勾選後套用前會再請你確認，存檔前自動備份。'
+              }
+            >
+              {table(gone)}
+            </DiffGroup>
+          )}
+
+          {untagged.length > 0 && (
+            <DiffGroup title="要先標記券商" count={untagged.length} tone="warn" note={ACTION.untagged.hint}>
+              {table(untagged)}
+            </DiffGroup>
+          )}
+
+          {plan?.unmapped && plan.unmapped.length > 0 && (
+            <SyncNote>
+              不會同步：
+              {plan.unmapped.map((u) => `${u.symbol}（${u.reason}）`).join('、')}
+            </SyncNote>
+          )}
+
+          {same.length > 0 && (
+            <DiffGroup title="一致" count={same.length} folded>
+              {table(same)}
+            </DiffGroup>
           )}
 
           {plan?.items.some((i) => typeof i.dividends === 'number') && (
-            <label className="mf-check">
+            <label className="sy-check-line">
               <input
                 type="checkbox"
-                className="mf-checkbox"
+                className="sy-checkbox"
                 checked={importDividends}
                 onChange={(e) => setImportDividends(e.target.checked)}
               />
               <span>一併匯入券商的除息金額（會覆蓋手動填的股利）</span>
             </label>
           )}
+
+          {/* 範圍說明放最後：每次都一樣的字，不該把差異表擠到下面 */}
+          <p className="sy-footnote">
+            股票庫存支援永豐、富邦（台股現股與融資；複委託不在券商 API 裡）。元大、國泰、凱基等批次靠手動維護，永遠不會被動到。
+          </p>
         </div>
       </Modal>
 
