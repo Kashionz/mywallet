@@ -1,6 +1,9 @@
 /**
- * 工作台畫面的互動：投資 › 持股（排序、明細彈窗、賣出試算）、資金 › 帳戶
- * （側欄切換帳戶、篩選收支）、手機個股明細（點列 → 底部彈出 → 加碼帶入記一筆）。
+ * 工作台畫面的互動：投資 › 持股（排序、明細彈窗、賣出試算）、帳戶 › 帳戶與同步
+ * （帳戶清單切換帳戶、篩選收支）、手機個股明細（點列 → 底部彈出 → 加碼帶入記一筆）。
+ *
+ * 2026-12 改版：頁面主數字在摘要列（PageSummary 的 `.ps-value`），隱藏總額的眼睛在
+ * 頁首（PageHeader 右側），名稱跟著群組（投資「市值」、帳戶「可動用現金」、收支「本月淨流入」）。
  */
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -47,21 +50,23 @@ const MOBILE = { width: 390, height: 844 };
 const codesInTable = (page: Page) =>
   page.locator('.ht-row .c-sym .code').allInnerTexts();
 
+/** 頁首眼睛的名稱：「隱藏」＋這個群組的總額是什麼 */
+const EYE: Record<string, string> = { invest: '隱藏市值', funds: '隱藏可動用現金', flow: '隱藏本月淨流入' };
+
 test.describe('頁首金額隱私', () => {
-  for (const view of ['invest/holdings', 'funds/accounts', 'funds/liabilities', 'funds/repayments']) {
-    test(`${view}：右側主數字跟著眼睛隱藏，重載後維持設定，再按恢復`, async ({ page }) => {
+  for (const view of ['invest/holdings', 'funds/accounts', 'funds/liabilities', 'flow/ledger']) {
+    test(`${view}：摘要列主數字跟著眼睛隱藏，重載後維持設定，再按恢復`, async ({ page }) => {
       await openView(page, view, DESKTOP);
-      const big = page.locator('.wb-big');
+      const big = page.locator('.ps-value');
       await expect(big).toContainText('NT$');
       const amount = await big.innerText();
       const title = await big.getAttribute('title');
-      const eye = page.getByRole('button', { name: '隱藏總資產' });
+      const eye = page.locator('.ph-actions').getByRole('button', { name: EYE[view.split('/')[0]!]! });
 
       await eye.click();
       await expect(eye).toHaveAttribute('aria-pressed', 'true');
       await expect(big).toHaveText('••••••已隱藏');
       await expect(big).not.toHaveAttribute('title');
-      await expect(page.locator('.wb-list-total .v')).toHaveText('••••••已隱藏');
 
       await page.reload({ waitUntil: 'networkidle' });
       await expect(big).toHaveText('••••••已隱藏');
@@ -72,23 +77,26 @@ test.describe('頁首金額隱私', () => {
     });
   }
 
-  test('切換投資與資金、切換帳戶與子頁時，主數字維持隱藏', async ({ page }) => {
+  test('切換投資與帳戶、切換帳戶與子頁時，主數字維持隱藏', async ({ page }) => {
     await openView(page, 'invest/holdings', DESKTOP);
-    await page.getByRole('button', { name: '隱藏總資產' }).click();
-    await page.getByRole('button', { name: '資金', exact: true }).click();
-    await expect(page.locator('.wb-big')).toHaveText('••••••已隱藏');
+    await page.getByRole('button', { name: '隱藏市值' }).click();
+    await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '帳戶', exact: true }).click();
+    await expect(page.locator('.ps-value')).toHaveText('••••••已隱藏');
     await page.getByRole('button', { name: /永豐證券/ }).click();
-    await expect(page.locator('.wb-eyebrow')).toContainText('永豐證券');
-    await expect(page.locator('.wb-big')).toHaveText('••••••已隱藏');
-    await page.getByRole('navigation', { name: '資金分頁' }).getByRole('button', { name: /^負債(?: \d+)?$/ }).click();
-    await expect(page.locator('.wb-big')).toHaveText('••••••已隱藏');
-    await expect(page.locator('.wb-big')).not.toHaveAttribute('title');
+    const detail = page.getByRole('region', { name: '永豐證券 · 交割戶 3302' });
+    await expect(detail).toBeVisible();
+    await expect(page.locator('.ps-value')).toHaveText('••••••已隱藏');
+    // 選中帳戶的餘額也是總額類數字，一起遮
+    await expect(detail.locator('.fd-fig.main dd')).toHaveText('••••••已隱藏');
+    await page.getByRole('navigation', { name: '帳戶分頁' }).getByRole('button', { name: '負債與還款' }).click();
+    await expect(page.locator('.ps-value')).toHaveText('••••••已隱藏');
+    await expect(page.locator('.ps-value')).not.toHaveAttribute('title');
   });
 });
 
 test.describe('投資 › 持股', () => {
   for (const width of [1320, 1440, 1920]) {
-    for (const view of ['invest/holdings', 'overview/all']) {
+    for (const view of ['invest/holdings', 'overview/home']) {
       test(`${view}：${width} 寬移除今日損益後，欄寬均衡、沒有空欄且表頭對齊`, async ({ page }) => {
         await openView(page, view, { width, height: 900 });
         const table = page.getByRole('table', { name: '持股明細' });
@@ -117,11 +125,12 @@ test.describe('投資 › 持股', () => {
     }
   }
 
-  test('側邊眼睛可隱藏並重新顯示頁首市值', async ({ page }) => {
+  test('頁首的眼睛可隱藏並重新顯示摘要列市值', async ({ page }) => {
     await openView(page, 'invest/holdings', DESKTOP);
-    const value = page.locator('.wb-hero .wb-big');
-    const eye = page.locator('.wb-list-total').getByRole('button', { name: '隱藏總資產' });
-    await expect(page.locator('.wb-hero-actions .totals-eye')).toHaveCount(0);
+    const value = page.locator('.ps-value');
+    const eye = page.locator('.ph-actions').getByRole('button', { name: '隱藏市值' });
+    // 眼睛只有頁首那一顆，摘要列的動作列不重複放
+    await expect(page.locator('.ps-actions .totals-eye')).toHaveCount(0);
     await expect(value).toContainText('NT$');
     const visibleValue = await value.innerText();
 
@@ -177,9 +186,9 @@ test.describe('投資 › 持股', () => {
     await expect(page.locator('.ht-sell')).toContainText('實收淨額');
   });
 
-  test('hero 的「新增持股」鈕開新增視窗；⋯ 選單不重複放', async ({ page }) => {
+  test('摘要列的「新增持股」鈕開新增視窗；⋯ 選單不重複放', async ({ page }) => {
     await openView(page, 'invest/holdings', DESKTOP);
-    const actions = page.locator('.wb-hero-actions');
+    const actions = page.locator('.ps-actions');
     await expect(actions.getByRole('button', { name: '新增交易' })).toHaveCount(0);
     await page.getByRole('button', { name: '更多動作' }).click();
     await expect(page.getByRole('menuitem', { name: '新增持股' })).toHaveCount(0);
@@ -189,28 +198,30 @@ test.describe('投資 › 持股', () => {
   });
 });
 
-test.describe('資金 › 帳戶', () => {
-  test('側欄切換帳戶，hero 與近期流水跟著換；篩選收入', async ({ page }) => {
+test.describe('帳戶 › 帳戶與同步', () => {
+  test('帳戶清單切換帳戶，明細與近期流水跟著換；篩選收入', async ({ page }) => {
     await openView(page, 'funds/accounts', DESKTOP);
-    const accounts = page.getByRole('region', { name: '帳戶' }).locator('.wb-aside-item');
-    await expect(accounts.first().locator('.sub')).toHaveText('53.7%');
-    await expect(accounts.last().locator('.sub')).toHaveText('6.2%');
-    await expect(accounts.first().locator('.fill')).toHaveAttribute('style', /width: 53\.68/);
-    await expect(page.locator('.wb-eyebrow')).toHaveText('台新銀行 · 活存 0021');
+    const accounts = page.getByRole('list', { name: '帳戶' }).locator('.fd-acct');
+    // 台幣帳戶右下是佔現金的比例
+    await expect(accounts.first().locator('.amt .c')).toHaveText('53.7%');
+    await expect(accounts.last().locator('.amt .c')).toHaveText('6.2%');
+    await expect(accounts.first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#fd-detail-title')).toHaveText('台新銀行 · 活存 0021');
+    const rows = page.getByRole('table', { name: '近期流水' }).locator('.fd-tr');
     // 只列這個月（9/10、9/05 還款、9/03 轉出）；往前翻到 8 月
-    await expect(page.locator('.af-row')).toHaveCount(3);
+    await expect(rows).toHaveCount(3);
     await page.getByRole('button', { name: '上個月' }).click();
-    await expect(page.locator('.af-row')).toHaveCount(2);
+    await expect(rows).toHaveCount(2);
     await expect(page.getByRole('button', { name: '下個月' })).toBeEnabled();
     await page.getByRole('button', { name: '下個月' }).click();
     await expect(page.getByRole('button', { name: '下個月' })).toBeDisabled();
 
     await page.getByRole('button', { name: /永豐證券/ }).click();
-    await expect(page.locator('.wb-eyebrow')).toHaveText('永豐證券 · 交割戶 3302');
-    await expect(page.locator('.af-row').first()).toContainText('2330 台積電');
+    await expect(page.locator('#fd-detail-title')).toHaveText('永豐證券 · 交割戶 3302');
+    await expect(rows.first()).toContainText('2330 台積電');
 
     await page.getByRole('group', { name: '篩選收支' }).getByRole('button', { name: '收入' }).click();
-    const amounts = await page.locator('.af-row .amt').allInnerTexts();
+    const amounts = await rows.locator('.amt').allInnerTexts();
     expect(amounts.length).toBeGreaterThan(0);
     expect(amounts.every((a) => a.startsWith('+'))).toBe(true);
     await shoot(page, 'funds-accounts-sinopac-in');
@@ -247,6 +258,6 @@ test.describe('手機', () => {
     await openView(page, 'funds/accounts', MOBILE);
     await page.getByRole('button', { name: /國泰世華/ }).click();
     await expect(page.getByRole('button', { name: /國泰世華/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.mf .m-card-title')).toContainText('國泰世華');
+    await expect(page.getByRole('region', { name: /近期流水$/ })).toContainText('國泰世華 · 活存 8814');
   });
 });

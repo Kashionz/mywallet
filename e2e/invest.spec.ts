@@ -182,8 +182,16 @@ test.describe('桌機 投資 › 交易', () => {
     await expect(page.locator('.iv-tt .iv-foot')).toContainText('淨投入 NT$612,400');
     // 金額：買負賣正、中性墨色
     await expect(page.locator('.iv-tt-row').nth(1).locator('.a')).toHaveText('+NT$99,000');
-    const color = await page.locator('.iv-tt-row').nth(1).locator('.a').evaluate((el) => getComputedStyle(el).color);
-    expect(color).toBe('rgb(24, 24, 27)');
+    // 中性墨色 = 主文字色 token（不套漲跌色；跟著主題與深淺色換，不寫死色碼）
+    const { color, ink } = await page.locator('.iv-tt-row').nth(1).locator('.a').evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--ink)';
+      document.body.append(probe);
+      const ink = getComputedStyle(probe).color;
+      probe.remove();
+      return { color: getComputedStyle(el).color, ink };
+    });
+    expect(color).toBe(ink);
     await shoot(page, 'desktop-trades');
 
     const seg = page.getByRole('group', { name: '篩選買賣' });

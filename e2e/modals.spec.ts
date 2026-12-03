@@ -336,9 +336,11 @@ for (const size of ['desktop', 'mobile'] as const) {
       await expect(page.getByText('2330 已依 1 → 8 調整', { exact: false })).toBeVisible();
     });
 
-    test('現金帳戶：⋯ 新增帳戶 → POST /api/cash', async ({ page }) => {
+    test('現金帳戶：新增帳戶（桌機：摘要列主鈕；手機：⋯）→ POST /api/cash', async ({ page }) => {
       await start(page, 'funds/accounts', size);
-      await menu(page, '新增帳戶');
+      // 桌機：沒有可同步的銀行時，新增帳戶就是摘要列的主鈕（能同步時才收進 ⋯）
+      if (mobile) await menu(page, '新增帳戶');
+      else await page.getByRole('region', { name: '現金總額' }).getByRole('button', { name: '新增帳戶' }).click();
       const dlg = page.getByRole('dialog', { name: '新增帳戶' });
       await expectShell(page, dlg, size, 440);
       await expect(dlg.getByLabel('帳戶名稱')).toBeFocused();
@@ -644,6 +646,10 @@ for (const size of ['desktop', 'mobile'] as const) {
       const dlg = page.getByRole('dialog', { name: mobile ? '編輯固定支出紀錄' : '確認 2026-09 支出' });
       await expectShell(page, dlg, size, 440);
       await expect(dlg.getByLabel('收款對象')).toHaveValue(mobile ? 'Netflix' : rent.merchant);
+      // 收款對象收在「更多」裡；收合時摘要看得到帶進來的對象
+      const more = dlg.getByRole('button', { name: /更多/ });
+      await expect(more).toContainText(`收款對象 ${mobile ? 'Netflix' : rent.merchant}`);
+      await more.click();
       await dlg.getByLabel('收款對象').fill('新房東');
       await expectNamedControls(dlg);
       await shoot(page, `${size}-expense-pay`);
@@ -700,6 +706,8 @@ for (const size of ['desktop', 'mobile'] as const) {
       await expectShell(page, dlg, size, 560);
       await dlg.getByLabel('支出名稱').fill('管理費');
       await dlg.getByLabel('分類').fill('居住');
+      // 收款對象收在「更多」裡
+      await dlg.getByRole('button', { name: /更多/ }).click();
       await dlg.getByLabel('收款對象').fill('管委會');
       await dlg.getByLabel('每月預期金額').fill('2000');
       await dlg.getByLabel('每月付款日').fill('1');
@@ -742,20 +750,13 @@ for (const size of ['desktop', 'mobile'] as const) {
       await dlg.getByRole('button', { name: '新增', exact: true }).click();
       await expect.poll(() => writes).toEqual([{ key: 'POST /api/expense-categories', body: { name: '攝影器材' } }]);
       await expect(dlg.getByRole('textbox', { name: '新增分類' })).toHaveValue('');
-      // 視窗裡只有操作列的「完成」是 --accent 實底；內文的「新增」是次要樣式，
-      // 而且兩顆共用 .btn 的尺寸（不是頁面用的 .pill）
-      const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+      // 視窗裡只有操作列的「完成」是主要樣式（2026-12 改版：淡主色底 --btn-tint）；內文的「新增」
+      // 是次要樣式，而且兩顆共用 .btn 的尺寸（不是頁面用的 .pill）
+      await page.mouse.move(0, 0);
       const fills = await dlg.locator('.btn, .pill').evaluateAll((els) =>
         els.map((el) => ({ text: (el.textContent ?? '').trim(), bg: getComputedStyle(el).backgroundColor })),
       );
-      const rgb = await page.evaluate((hex: string) => {
-        const el = document.createElement('span');
-        el.style.color = hex;
-        document.body.append(el);
-        const v = getComputedStyle(el).color;
-        el.remove();
-        return v;
-      }, accent);
+      const rgb = await varColor(page, '--btn-tint');
       expect(fills.filter((f) => f.bg === rgb).map((f) => f.text)).toEqual(['完成']);
       await expect(dlg.locator('.pill')).toHaveCount(0);
       await dlg.getByRole('button', { name: '完成' }).click();
@@ -912,12 +913,14 @@ test.describe('階段 4 檢討修掉的坑', () => {
     // 提示塊的圓角照設計稿的「小卡／提示塊 12px」
     expect(await banner.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('12px');
 
-    // 「更多」那一列的灰要讀得到（--ink-4 在這個底色上連 3:1 都不到）
+    // 「更多」那一列的灰要讀得到：2026-12 改版用 --ink-3（白底約 5:1，過 AA）；
+    // 不能是 --ink-4（在這個底色上連 3:1 都不到）
     const summary = await dlg
       .locator('.fm-more-summary')
       .first()
       .evaluate((el) => getComputedStyle(el).color);
-    expect(summary).toBe(await varColor(page, '--ink-2'));
+    expect(summary).toBe(await varColor(page, '--ink-3'));
+    expect(summary).not.toBe(await varColor(page, '--ink-4'));
   });
 });
 

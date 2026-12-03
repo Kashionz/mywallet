@@ -221,13 +221,27 @@ test.describe('桌機 1440×900', () => {
     const act = todo(page).locator('.td-item.is-act');
     await expect(act).toHaveCount(1);
     await expect(act).toContainText('券商行情未登入');
-    await expect(act.locator('.td-btn')).toHaveCSS('background-color', 'rgb(67, 56, 202)');
+    // 按鈕是實心主色（跟著主題換色，不寫死色碼）
+    const { btn, accent } = await act.locator('.td-btn').evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--accent)';
+      document.body.append(probe);
+      const accent = getComputedStyle(probe).color;
+      probe.remove();
+      return { btn: getComputedStyle(el).backgroundColor, accent };
+    });
+    expect(btn).toBe(accent);
     await expect(todo(page).locator('.td-item')).toHaveCount(5);
     await todo(page).getByRole('button', { name: '全部 6' }).click();
     await expect(todo(page).locator('.td-item')).toHaveCount(6);
     await expect(todo(page).locator('.td-item').nth(1)).toContainText('信用卡 待繳');
+    // 設定是整頁（不是對話框）：直接停在券商連線
     await act.getByRole('button', { name: '前往登入' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    const settingsMain = page.getByRole('main', { name: '設定內容' });
+    await expect(settingsMain).toBeVisible();
+    await expect(
+      settingsMain.getByRole('navigation', { name: '設定分類' }).getByRole('button', { name: '券商連線' }),
+    ).toHaveAttribute('aria-current', 'page');
   });
 
   test('待辦：集保需要重新登入（有現金帳戶綁集保才問狀態）', async ({ page }) => {

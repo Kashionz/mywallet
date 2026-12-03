@@ -88,7 +88,8 @@ async function openModal(page: Page, size: { width: number; height: number }) {
   await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/liabilities'));
   await page.goto('/', { waitUntil: 'networkidle' });
   const card = designData.snapshot.liabilities.find((l) => l.id === DESIGN_IDS.card)!;
-  await page.locator('.lb-row, .lb-msum', { hasText: card.institution }).first().click();
+  // 桌機是負債表的一列、手機是負債清單的一張；點一下展開明細與動作
+  await page.locator('.fd-lrow, .fd-m-lia', { hasText: card.institution }).first().click();
   await page.getByRole('button', { name: '刷卡明細' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('region', { name: '2026 年 9 月' })).toBeVisible();

@@ -12,9 +12,11 @@ import {
 /**
  * 殼層 smoke：三種寬度下版面不破、兩層導覽走得到收支流水與設定。
  *
- * 768 與 1280 都比桌機殼層的 min-width 1320 窄 —— 設計上是**殼層自己橫向捲動**
- * （欄位不壓縮），所以檢查的是整份文件沒有被撐開，而不是 .wb 沒有溢出。
+ * 2026-12 改版：桌機殼層是側欄＋內容欄，min-width 1080px。1280 放得下（殼層貼齊視窗、
+ * 不橫捲）；768 比 1080 窄 —— 設計上是**殼層自己在 .wb 裡橫向捲動**（欄位不壓縮），
+ * 所以檢查的是整份文件沒有被撐開。
  */
+const SHELL_MIN = 1080;
 const viewports = [
   { name: 'mobile', width: 390, height: 844 },
   { name: 'tablet', width: 768, height: 1024 },
@@ -65,7 +67,8 @@ for (const viewport of viewports) {
 
     await page.goto('/', { waitUntil: 'networkidle' });
     await expect(page).toHaveTitle('MyWallet · 資產配置');
-    await expect(page.getByText('淨資產 · TWD', { exact: true })).toBeVisible();
+    // 桌機是首頁摘要的「淨資產」標題，手機是 hero 的「淨資產 · TWD」
+    await expect(page.getByRole('heading', { name: /^淨資產/ }).first()).toBeVisible();
 
     const metrics = await page.evaluate(() => {
       const rect = (element: Element | null) => {
@@ -81,8 +84,7 @@ for (const viewport of viewports) {
         mobileContentOverflow: content ? content.scrollWidth - content.clientWidth : 0,
         tabbar: rect(tabbar),
         tabbarButtons: tabbar ? tabbar.querySelectorAll('button').length : 0,
-        rail: rect(document.querySelector('.wb-rail')),
-        list: rect(document.querySelector('.wb-list')),
+        sidebar: rect(document.querySelector('.sb')),
         shellWidth: document.querySelector('.wb-shell')?.getBoundingClientRect().width ?? 0,
         wbScrolls: wb ? wb.scrollWidth > wb.clientWidth : false,
       };
@@ -104,12 +106,13 @@ for (const viewport of viewports) {
       // 4 個群組 tab ＋ 中間的記一筆
       expect(metrics.tabbarButtons).toBe(5);
     } else {
-      expect(metrics.rail?.left).toBe(0);
-      expect(metrics.rail?.width).toBeGreaterThanOrEqual(54);
-      expect(metrics.list?.width).toBeGreaterThanOrEqual(192);
-      // 721–1319 窄桌機改為自適應不裁切：殼層貼齊視窗寬度，不產生外層橫捲
-      expect(metrics.shellWidth).toBeLessThanOrEqual(viewport.width + 1);
-      expect(metrics.wbScrolls).toBe(false);
+      // 側欄貼左、預設寬度（可拖曳，最窄 180px）
+      expect(metrics.sidebar?.left).toBe(0);
+      expect(metrics.sidebar?.width, JSON.stringify(metrics)).toBeGreaterThanOrEqual(180);
+      // 放得下 1080 就貼齊視窗、不橫捲；放不下就在 .wb 裡橫捲，欄位不壓縮
+      const fits = viewport.width >= SHELL_MIN;
+      expect(metrics.shellWidth, JSON.stringify(metrics)).toBeCloseTo(Math.max(viewport.width, SHELL_MIN), 0);
+      expect(metrics.wbScrolls, JSON.stringify(metrics)).toBe(!fits);
     }
 
     // 收支 › 流水
@@ -126,7 +129,7 @@ for (const viewport of viewports) {
     );
 
     // 固定收支拆成另一個子分頁
-    await gotoView(page, viewport.width, '收支', isMobile(viewport.width) ? '固定' : '固定收支');
+    await gotoView(page, viewport.width, '收支', '固定收支');
     await expect(page.getByRole('region', { name: '固定收支', exact: true })).toBeVisible();
 
     await page.screenshot({
@@ -140,8 +143,9 @@ for (const viewport of viewports) {
       await expect(page.getByText('點一列看股數、均價、現價與 7 日走勢')).toBeVisible();
     }
 
+    // 設定是整頁（2026-12 起不是對話框）：桌機在內容欄，手機自己一整頁
     await page.getByRole('button', { name: '設定', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: '設定' })).toBeVisible();
+    await expect(page.getByRole('main', { name: /^設定/ })).toBeVisible();
 
     await page.screenshot({
       fullPage: false,

@@ -23,10 +23,9 @@ for (const [label, viewport] of [['桌面', { width: 1440, height: 900 }], ['手
     await page.setViewportSize(viewport);
     await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/liabilities'));
     await page.goto('/', { waitUntil: 'networkidle' });
-    if (label === '手機') {
-      await page.getByRole('button', { name: '更多動作', exact: true }).first().click();
-      await page.getByRole('menuitem', { name: '同步負債', exact: true }).click();
-    } else await page.getByRole('button', { name: '同步負債', exact: true }).click();
+    // 桌機與手機都收在 ⋯（桌機是摘要列右側、手機是頁首右上）
+    await page.getByRole('button', { name: '更多動作', exact: true }).first().click();
+    await page.getByRole('menuitem', { name: '同步負債', exact: true }).click();
     await page.getByRole('button', { name: '套用 1 個項目' }).click();
     await expect.poll(() => sent.find((j) => j.kind === 'cash.apply')?.payload).toEqual({
       source: 'esun', keys: [], cardKeys: ['fixture-card'], version: 4,
@@ -52,10 +51,9 @@ for (const [label, viewport] of [['桌面', { width: 1440, height: 900 }], ['手
     await page.setViewportSize(viewport);
     await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/liabilities'));
     await page.goto('/', { waitUntil: 'networkidle' });
-    if (label === '手機') {
-      await page.getByRole('button', { name: '更多動作', exact: true }).first().click();
-      await page.getByRole('menuitem', { name: '同步負債', exact: true }).click();
-    } else await page.getByRole('button', { name: '同步負債', exact: true }).click();
+    // 桌機與手機都收在 ⋯（桌機是摘要列右側、手機是頁首右上）
+    await page.getByRole('button', { name: '更多動作', exact: true }).first().click();
+    await page.getByRole('menuitem', { name: '同步負債', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByText('請在 Windows 登入並查詢銀行')).toBeVisible();
     await expect(page.getByLabel('網銀密碼')).toHaveCount(0);

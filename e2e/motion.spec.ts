@@ -106,13 +106,13 @@ test('子分頁切換：新頁立刻出現、只淡入加最多 4px 位移、不
   await openView(page, 'invest/holdings', DESKTOP, { realClock: true });
   const nav = page.getByRole('navigation', { name: '投資分頁' });
   // 先各點一次，lazy 的分頁 chunk 載好（第一次載入會先顯示「載入分頁中」）
-  for (const s of ['交易紀錄', '持股']) {
+  for (const s of ['交易', '持股']) {
     await nav.getByRole('button', { name: new RegExp(`^${s}`) }).click();
     await expect(page.getByText('載入分頁中')).toHaveCount(0);
   }
 
   await armSampler(page, '.wb-main > .page-motion', 700, true);
-  await nav.getByRole('button', { name: /^交易紀錄/ }).click();
+  await nav.getByRole('button', { name: /^交易/ }).click();
   await page.waitForTimeout(800);
   const s = await samples(page);
   const shown = s.filter((x) => x.present);
@@ -138,12 +138,13 @@ test('子分頁切換：新頁立刻出現、只淡入加最多 4px 位移、不
   expect(opaque.t - shown[0]!.t, trace).toBeLessThan(300);
 });
 
-test('換群組：側欄總額直接換成新群組的數字，不從上一個群組的總額滾過去', async ({ page }) => {
-  await openView(page, 'overview/all', DESKTOP);
-  const total = page.locator('.wb-list-total');
+// 2026-12 改版拿掉了桌機的第二層清單（側欄總額）；跨群組共用同一個主數字的是手機 hero
+test('換群組：手機 hero 主數字直接換成新群組的數字，不從上一個群組的總額滾過去', async ({ page }) => {
+  await openView(page, 'overview/home', MOBILE);
+  const total = page.locator('.m-big');
   await expect(total).toHaveText('NT$1,856,643');
-  await armSampler(page, '.wb-list-total', 900);
-  await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '投資' }).click();
+  await armSampler(page, '.m-big', 900);
+  await page.getByRole('navigation', { name: '主選單' }).getByRole('button', { name: '投資' }).click();
   await expect(total).toHaveText('NT$1,395,600');
   await page.waitForTimeout(900);
   // 每一格不是舊值就是新值（通常點下去那一格就已經換好了），沒有中間值
@@ -152,11 +153,11 @@ test('換群組：側欄總額直接換成新群組的數字，不從上一個�
   for (const t of texts) expect(['NT$1,395,600', 'NT$1,856,643']).toContain(t);
 });
 
-test('換帳戶：hero 餘額直接換，不從上一個帳戶的餘額滾過去', async ({ page }) => {
+test('換帳戶：帳戶明細的餘額直接換，不從上一個帳戶的餘額滾過去', async ({ page }) => {
   await openView(page, 'funds/accounts', DESKTOP);
-  const big = page.locator('.wb-big');
+  const big = page.locator('.fd-fig.main dd');
   await expect(big).toHaveText('NT$268,400');
-  await armSampler(page, '.wb-big', 900);
+  await armSampler(page, '.fd-fig.main dd', 900);
   await page.getByRole('button', { name: /國泰世華/ }).click();
   await expect(big).toHaveText('NT$142,000');
   await page.waitForTimeout(900);
@@ -166,7 +167,7 @@ test('換帳戶：hero 餘額直接換，不從上一個帳戶的餘額滾過去
 });
 
 test('同一個數字被更新（立即更新）：淨資產從舊值滾到新值', async ({ page }) => {
-  await openView(page, 'overview/all', DESKTOP);
+  await openView(page, 'overview/home', DESKTOP);
   const big = page.locator('.ov-big');
   await expect(big).toHaveText('NT$1,856,643');
   await armSampler(page, '.ov-big', 1500);
@@ -269,7 +270,7 @@ test.describe('系統「減少動態效果」', () => {
   test('子分頁切換與對話框都不位移、不縮放（淡入淡出可以留著）', async ({ page }) => {
     await openView(page, 'invest/holdings', DESKTOP);
     const nav = page.getByRole('navigation', { name: '投資分頁' });
-    await nav.getByRole('button', { name: /^交易紀錄/ }).click();
+    await nav.getByRole('button', { name: /^交易/ }).click();
     await expect(page.getByText('載入分頁中')).toHaveCount(0);
 
     await armSampler(page, '.wb-main > .page-motion', 500, true);
