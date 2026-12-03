@@ -130,11 +130,11 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
     <Modal
       title={`${name} 刷卡明細`}
       description={
-        data?.fetchedAt != null ? `${fetchedLabel(data.fetchedAt)}查詢，近一年＋還沒入帳的消費。勾選後可以匯入到收支。` : undefined
+        data?.fetchedAt != null ? '近一年＋還沒入帳的消費。勾選後可以匯入到收支，不會改任何餘額。' : undefined
       }
       maxWidth={660}
       height={680}
-      className="mf-modal ctx-modal"
+      className="mf-modal ctx-modal lg-modal lg-ctx"
       onClose={onClose}
       footer={
         picked.size > 0 ? (
@@ -201,6 +201,38 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
 
         {items.length > 0 && (
           <>
+            {/* 關鍵數字一列（同頁面摘要列的節奏），下面才是篩選與明細 */}
+            <dl className="lg-kpis">
+              {liability && (
+                <div>
+                  <dt>本期應繳</dt>
+                  <dd className="num">{ccyAmount(liability.balance, liability.currency)}</dd>
+                </div>
+              )}
+              <div>
+                <dt>未入帳</dt>
+                <dd>
+                  <span className="num">{twdMoney(unposted.total)}</span>
+                  <small>
+                    <span className="num">{unposted.count}</span> 筆
+                  </small>
+                </dd>
+              </div>
+              <div>
+                <dt>可匯入</dt>
+                <dd>
+                  <span className="num">{importable.length}</span>
+                  <small>筆</small>
+                </dd>
+              </div>
+              {data?.fetchedAt != null && (
+                <div>
+                  <dt>查詢時間</dt>
+                  <dd className="lg-kpi-text">{fetchedLabel(data.fetchedAt)}</dd>
+                </div>
+              )}
+            </dl>
+
             <div className="ctx-tools">
               <FormSegmented<CardTxFilter>
                 aria-label="顯示"

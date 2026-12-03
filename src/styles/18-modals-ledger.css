@@ -1,1 +1,362 @@
-/* 2026-12 改版 — 負債與收支類彈窗（負債、還款、固定收支規則、支付、入帳、信用卡明細）。共用框架在 11c-modal-base.css */
+/* 2026-12 改版 — 負債與收支類彈窗（負債、還款、固定收支規則、支付、入帳、信用卡明細）。共用框架在 11c-modal-base.css
+
+   全部限定在 `.lg-modal` 底下（這批彈窗卡片才有這個 class）：`.rec-*`／`.mf-*`／`.ctx-*` 是
+   08-modals.css 的共用 class，記帳類與同步類彈窗也在用，這裡蓋掉的只有這一批。 */
+
+/* ---------- 表單節奏：欄與欄之間 16px ---------- */
+
+.lg-modal .rec-form {
+  gap: 16px;
+}
+
+.lg-modal .fm-more-body {
+  gap: 16px;
+}
+
+/* 欄位錯誤跟輸入框貼近一點、字級同說明 */
+.lg-modal .fm-error {
+  font-size: 12px;
+}
+
+/* 框架的 `.fm-input { background: … }`（11c）是簡寫，把 08 給 `.fm-select` 的
+   `background-repeat: no-repeat` 蓋回 repeat，下拉箭頭會鋪滿整格。框架修好前先在這裡補 */
+.lg-modal .fm-select {
+  background-repeat: no-repeat;
+}
+
+/* ---------- 並排的兩格：金額寬、日子窄 ---------- */
+
+.lg-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+/* 金額｜日期（日期要放得下 yyyy-mm-dd 與選擇器圖示） */
+.lg-pair.lg-pair--even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---------- 金額欄（幣別在框內）：跟 40px 的 fm-input 同一個樣子 ---------- */
+
+.lg-modal .rec-amount {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-solid);
+  transition:
+    border-color 0.2s ease-out,
+    box-shadow 0.2s ease-out;
+}
+
+.lg-modal .rec-amount:hover:not(:focus-within) {
+  border-color: var(--ink-5);
+}
+
+.lg-modal .rec-amount:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.lg-modal .fm-field.has-error .rec-amount {
+  border-color: var(--danger);
+}
+
+.lg-modal .rec-amount .rec-ccy,
+.lg-modal .rec-amount .rec-ccy:focus {
+  padding: 0 4px 0 12px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lg-modal .rec-amount .fm-input.rec-amount-input,
+.lg-modal .rec-amount .fm-input.rec-amount-input:focus {
+  min-height: 38px;
+}
+
+/* ---------- 負債：種類分段不要撐滿整列 ---------- */
+
+.lg-liability .lg-kind .fm-seg {
+  max-width: 280px;
+}
+
+/* 互推三格底下的說明 */
+.lg-modal .lg-calc .mf-row-hint {
+  margin: 6px 0 0;
+}
+
+/* ---------- 彙總塊：數字後面的幣別小一號 ---------- */
+
+.lg-modal .lg-ccy {
+  margin-left: 2px;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.lg-modal .fm-summary-row {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.lg-modal .fm-summary-row .fm-summary-num {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* 確認支付／收到：最後一句「現金帳戶餘額不變」是說明，不是數字 */
+.lg-modal .lg-summary-effect {
+  color: var(--ink-3);
+}
+
+.lg-modal .fm-summary-warn {
+  font-size: 12.5px;
+}
+
+/* ---------- 固定收支：執行期間 ---------- */
+
+.lg-modal .mf-month {
+  gap: 8px;
+}
+
+/* 無期限：佔住下拉的位置，跟 40px 的輸入框一樣高 */
+.lg-modal .mf-open-ended {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: var(--fill-1);
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.lg-modal .mf-check.mf-check-sm {
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lg-modal .mf-check.mf-check-sm input.mf-checkbox {
+  width: 14px;
+  height: 14px;
+}
+
+/* 兩欄的欄名列一樣高（「結束月份」那欄多了「無期限」勾選），底下的下拉才會在同一條線上 */
+.lg-modal .mf-period .fm-label-row {
+  align-items: center;
+  min-height: 20px;
+}
+
+.lg-modal .mf-period > .fm-error {
+  margin-top: 6px;
+}
+
+.lg-modal .mf-period .fm-select[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/* ---------- 信用卡明細：關鍵數字一列 ---------- */
+
+.lg-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 12px 24px;
+  margin: 0;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lg-kpis > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lg-kpis dt {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lg-kpis dd {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.lg-kpis dd small {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.lg-kpis dd.lg-kpi-text {
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+/* ---------- 信用卡明細：篩選與列表 ---------- */
+
+.lg-ctx .ctx-count {
+  font-size: 12px;
+}
+
+.lg-ctx .ctx-bar {
+  margin-top: 0;
+  font-size: 12.5px;
+}
+
+.lg-ctx .ctx-none {
+  padding: 24px 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* 月份：細標題 ＋ 髮絲線分段，不用外框 */
+.lg-ctx .ctx-month + .ctx-month {
+  margin-top: 8px;
+}
+
+.lg-ctx .ctx-month-head {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lg-ctx .ctx-month-n {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.lg-ctx .ctx-month-head > .num {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.lg-ctx .ctx-list {
+  margin: 0;
+}
+
+.lg-ctx .ctx-row {
+  grid-template-columns: 16px 44px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  padding: max(var(--rpy), 9px) 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 14px;
+}
+
+.lg-ctx .ctx-list > .ctx-row:last-child {
+  border-bottom: 0;
+}
+
+.lg-ctx .ctx-row.is-on {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow:
+    -8px 0 0 color-mix(in srgb, var(--accent) 7%, transparent),
+    8px 0 0 color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.lg-ctx .ctx-date {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.lg-ctx .ctx-date small {
+  font-size: 11px;
+}
+
+.lg-ctx .ctx-merchant {
+  font-weight: 500;
+}
+
+.lg-ctx .ctx-sub {
+  font-size: 12px;
+}
+
+.lg-ctx .ctx-amt {
+  font-weight: 600;
+}
+
+.lg-ctx input.mf-checkbox {
+  width: 16px;
+  height: 16px;
+}
+
+/* 操作列的「分類」下拉（勾選後才出現） */
+.lg-ctx .ctx-cat {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.lg-ctx .ctx-cat .fm-input {
+  min-width: 140px;
+}
+
+/* ---------- 手機：底部彈出 ---------- */
+
+@media (max-width: 720px) {
+  .lg-liability .lg-kind .fm-seg {
+    max-width: none;
+  }
+
+  .lg-modal.modal--sheet .rec-form {
+    gap: 14px;
+  }
+
+  /* 手機的「無期限」勾選撐到 40px 點擊區（08-modals.css）：兩欄的欄名列一起 40px */
+  .lg-modal.modal--sheet .mf-period .fm-label-row {
+    min-height: 40px;
+  }
+
+  .lg-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+
+  .lg-kpis dd {
+    font-size: 18px;
+    line-height: 26px;
+  }
+
+  /* 勾選框 22px（08-modals.css）佔掉第一欄：跟著放寬 */
+  .lg-ctx .ctx-row {
+    grid-template-columns: 22px 40px minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+
+  .lg-ctx.modal--sheet input.mf-checkbox {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* 勾選後操作列三樣東西：分類下拉自己一列，兩顆鈕在下面 */
+  .lg-ctx.modal--sheet .modal-actions {
+    flex-wrap: wrap;
+  }
+
+  .lg-ctx.modal--sheet .ctx-cat {
+    flex: 0 0 100%;
+    margin-right: 0;
+  }
+
+  .lg-ctx.modal--sheet .ctx-cat .fm-input {
+    flex: 1;
+  }
+}

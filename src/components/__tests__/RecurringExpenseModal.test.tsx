@@ -38,6 +38,8 @@ describe('RecurringExpenseModal', () => {
     await user.type(screen.getByLabelText('支出名稱'), '每月房租');
     await user.clear(screen.getByLabelText('分類'));
     await user.type(screen.getByLabelText('分類'), '租屋');
+    // 收款對象是選填，收在「更多」
+    await user.click(screen.getByRole('button', { name: /更多/ }));
     await user.type(screen.getByLabelText('收款對象'), '房東');
     await user.type(screen.getByLabelText('每月預期金額'), '18000');
     await user.clear(screen.getByLabelText('每月付款日'));

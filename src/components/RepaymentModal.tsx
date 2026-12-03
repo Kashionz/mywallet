@@ -125,11 +125,11 @@ export default function RepaymentModal({
     e.preventDefault();
     if (busy || pv?.warning) return;
     if (!liabilityId) {
-      setErr({ field: 'liability', message: '請選擇要還款的負債' });
+      setErr({ field: 'liability', message: '還沒選負債：點上面要還的那一筆。' });
       return;
     }
     if (num(amount) <= 0) {
-      setErr({ field: 'amount', message: '實付金額要大於 0' });
+      setErr({ field: 'amount', message: '實付金額要大於 0：填這次實際繳出去的錢。' });
       return;
     }
     setBusy(true);
@@ -144,7 +144,7 @@ export default function RepaymentModal({
         note: note.trim(),
       });
     } catch (e2) {
-      setErr({ field: '', message: e2 instanceof Error ? e2.message : '儲存失敗' });
+      setErr({ field: '', message: e2 instanceof Error ? e2.message : '儲存失敗，請再按一次。' });
     } finally {
       setBusy(false);
     }
@@ -155,7 +155,7 @@ export default function RepaymentModal({
       title={isEdit ? '編輯還款紀錄' : '記一筆還款'}
       description="扣現金帳戶並減負債餘額。編輯會先還原舊影響再套用；刪除紀錄不還原任何一邊。"
       maxWidth={560}
-      className="mf-modal"
+      className="mf-modal lg-modal lg-repay"
       onClose={onClose}
       footer={
         <FormFooter
@@ -190,10 +190,8 @@ export default function RepaymentModal({
           }
         />
 
-        <div className="rec-grid-2">
-          <Field label="日期">
-            <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
-          </Field>
+        {/* 金額先（要想的那一格），日期後（多半就是今天） */}
+        <div className="lg-pair lg-pair--even">
           <Field
             label={`實付金額${liability ? `（${liability.currency}）` : ''}`}
             error={errorFor('amount')}
@@ -223,6 +221,9 @@ export default function RepaymentModal({
               }
             />
           </Field>
+          <Field label="日期">
+            <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
         </div>
 
         <PickField
@@ -240,28 +241,46 @@ export default function RepaymentModal({
           hint={
             liability && options.length === 0
               ? `沒有 ${liability.currency} 的現金帳戶；扣款帳戶必須跟負債同幣別。`
-              : undefined
+              : !cashId && liability
+                ? '只減負債餘額，不扣任何現金帳戶。'
+                : undefined
           }
         />
 
+        <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(editing?.note)}>
+          <Field label="備註">
+            <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
+          </Field>
+        </Disclosure>
+
         <SummaryBlock
           label="還款後負債餘額"
-          value={pv && !pv.warning ? amt(pv.balanceAfter, pv.currency) : '—'}
+          value={
+            pv && !pv.warning ? (
+              <>
+                {amt(pv.balanceAfter, pv.currency)} <span className="lg-ccy">{pv.currency}</span>
+              </>
+            ) : (
+              '—'
+            )
+          }
           detail={
-            pv
-              ? pv.currency
+            pv && !pv.warning
+              ? `目前 ${amt(pv.balanceBefore, pv.currency)}，這次減少 ${amt(pv.principal, pv.currency)}`
               : pvErr
-                ? `試算失敗：${pvErr}`
+                ? `試算失敗：${pvErr}。改一下金額或日期會再試一次。`
                 : pvPending
                   ? '試算中…'
-                  : '選好負債、填好金額後試算'
+                  : pv?.warning
+                    ? '這筆還款存不了，看下面的原因'
+                    : '選好負債、填好金額後試算'
           }
         >
-          {pv && !pv.warning && pv.cashId && (
+          {pv && !pv.warning && interest > 0 && (
             <div className="fm-summary-row">
-              <span>扣款後帳戶餘額</span>
+              <span>本金（減負債）</span>
               <span className="fm-summary-num">
-                <span className="num">{amt(pv.cashAfter, pv.currency)}</span> {pv.currency}
+                <span className="num">{amt(pv.principal, pv.currency)}</span> {pv.currency}
               </span>
             </div>
           )}
@@ -273,18 +292,20 @@ export default function RepaymentModal({
               </span>
             </div>
           )}
+          {pv && !pv.warning && pv.cashId && (
+            <div className="fm-summary-row">
+              <span>扣款後帳戶餘額</span>
+              <span className="fm-summary-num">
+                <span className="num">{amt(pv.cashAfter, pv.currency)}</span> {pv.currency}
+              </span>
+            </div>
+          )}
           {pv?.warning ? (
             <div className="fm-summary-warn" role="alert">
               {pv.warning}
             </div>
           ) : null}
         </SummaryBlock>
-
-        <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(editing?.note)}>
-          <Field label="備註">
-            <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
-          </Field>
-        </Disclosure>
 
         <FormError>{err && !err.field ? err.message : ''}</FormError>
       </form>

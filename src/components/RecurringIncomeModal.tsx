@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { RecurringIncome } from '../types';
 import Modal from './Modal';
-import { Disclosure, Field, NumberInput, Textarea, TextInput } from './form';
+import { Disclosure, Field, NumberInput, Textarea, TextInput, useFieldError } from './form';
 import { CURRENCIES, NOTE_MAX } from './modals/constants';
 import { CurrencyAmount, FormError, FormFooter } from './modals/parts';
 import { CategoryField, PeriodFields } from './modals/recurring';
@@ -14,9 +14,11 @@ interface Props {
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }
 
+type FieldKey = 'name' | 'amount' | 'day' | 'period';
+
 /**
- * 新增／編輯固定收入規則。560px：名稱 → 分類 chips → 每月預期金額（幣別在欄內）｜
- * 每月入帳日 → 執行期間 → 更多（備註）。
+ * 新增／編輯固定收入規則。照填寫順序一列一個問題：名稱 → 每月預期金額（幣別在欄內）｜
+ * 每月入帳日 → 分類 chips → 執行期間 → 更多（備註）。
  */
 export default function RecurringIncomeModal({ row, categories, onClose, onSave }: Props) {
   const formId = `income-rule-${useId().replace(/:/g, '')}`;
@@ -29,24 +31,27 @@ export default function RecurringIncomeModal({ row, categories, onClose, onSave 
   const [endMonth, setEndMonth] = useState(row?.endMonth ?? '');
   const [note, setNote] = useState(row?.note ?? '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { err, setErr, errorFor, clearErr } = useFieldError<FieldKey>();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
     const expectedAmount = Number(amount.replace(/,/g, ''));
     const dayOfMonth = Number(day);
-    if (!name.trim()) return setError('請輸入收入名稱');
-    if (!(expectedAmount > 0)) return setError('預期金額必須大於 0');
-    if (!Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31) return setError('每月入帳日必須是 1 到 31');
-    if (!startMonth) return setError('請選擇開始月份');
-    if (endMonth && endMonth < startMonth) return setError('結束月份不可早於開始月份');
+    if (!name.trim()) return setErr({ field: 'name', message: '還沒填名稱，例如「每月薪資」。' });
+    if (!(expectedAmount > 0))
+      return setErr({ field: 'amount', message: '每月預期金額要大於 0；每期實際收到多少，確認收到時可以再改。' });
+    if (!Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31)
+      return setErr({ field: 'day', message: '每月入帳日要填 1–31 的整數；小月會自動算到月底。' });
+    if (!startMonth) return setErr({ field: 'period', message: '請選開始月份。' });
+    if (endMonth && endMonth < startMonth)
+      return setErr({ field: 'period', message: '結束月份比開始月份早：把結束月份往後調，或勾「無期限」。' });
     setBusy(true);
-    setError('');
+    setErr(null);
     try {
       await onSave({ name: name.trim(), category, currency, expectedAmount, dayOfMonth, startMonth, endMonth, active: row?.active ?? true, note: note.trim() });
     } catch (e2) {
-      setError(e2 instanceof Error ? e2.message : '儲存失敗');
+      setErr({ field: '', message: e2 instanceof Error ? e2.message : '儲存失敗，請再按一次儲存。' });
     } finally {
       setBusy(false);
     }
@@ -57,46 +62,71 @@ export default function RecurringIncomeModal({ row, categories, onClose, onSave 
       title={row ? '編輯固定收入' : '新增固定收入'}
       description="只建立收入流水，不會增加現金或改變淨資產。"
       maxWidth={560}
-      className="mf-modal"
+      className="mf-modal lg-modal lg-rule"
       onClose={onClose}
       footer={<FormFooter formId={formId} busy={busy} label="儲存" />}
     >
       <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="固定收入">
-        <Field label="名稱">
-          <TextInput autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：每月薪資" />
+        <Field label="名稱" error={errorFor('name')}>
+          <TextInput
+            autoFocus
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              clearErr('name');
+            }}
+            placeholder="例如：每月薪資"
+          />
         </Field>
 
-        <CategoryField categories={categories} value={category} onChange={setCategory} />
-
-        <div className="rec-grid-2">
-          <Field label="每月預期金額">
+        <div className="lg-pair">
+          <Field label="每月預期金額" error={errorFor('amount')}>
             <CurrencyAmount
               amount={amount}
-              onAmount={setAmount}
+              onAmount={(text) => {
+                setAmount(text);
+                clearErr('amount');
+              }}
               currency={currency}
               onCurrency={setCurrency}
               currencies={CURRENCIES}
             />
           </Field>
-          <Field label="每月入帳日" hint="1–31，小月自動算月底">
-            <NumberInput inputMode="numeric" value={day} onChange={(e) => setDay(e.target.value)} />
+          <Field label="每月入帳日" hint="小月自動算月底" error={errorFor('day')}>
+            <NumberInput
+              inputMode="numeric"
+              value={day}
+              onChange={(e) => {
+                setDay(e.target.value);
+                clearErr('day');
+              }}
+            />
           </Field>
         </div>
 
-        <PeriodFields startMonth={startMonth} onStart={setStartMonth} endMonth={endMonth} onEnd={setEndMonth} />
+        <CategoryField categories={categories} value={category} onChange={setCategory} />
+
+        <PeriodFields
+          startMonth={startMonth}
+          onStart={(v) => {
+            setStartMonth(v);
+            clearErr('period');
+          }}
+          endMonth={endMonth}
+          onEnd={(v) => {
+            setEndMonth(v);
+            clearErr('period');
+          }}
+          error={errorFor('period')}
+        />
 
         <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(row?.note)}>
           <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>
-            <Textarea
-              rows={3}
-              maxLength={NOTE_MAX}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
+            <Textarea rows={3} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
         </Disclosure>
 
-        <FormError>{error}</FormError>
+        <FormError>{err && !err.field ? err.message : ''}</FormError>
       </form>
     </Modal>
   );
