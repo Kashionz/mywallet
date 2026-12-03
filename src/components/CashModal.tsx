@@ -2,9 +2,9 @@ import { useId, useState, type FormEvent } from 'react';
 import type { CashRow } from '../types';
 import { formatFxRateToTwd, twdMoney } from '../format';
 import Modal from './Modal';
-import { Field, NumberInput, Select, SummaryBlock, TextInput, useFieldError } from './form';
+import { Field, SummaryBlock, TextInput, useFieldError } from './form';
 import { CURRENCIES } from './modals/constants';
-import { FormError, FormFooter } from './modals/parts';
+import { CurrencyAmount, FormError, FormFooter } from './modals/parts';
 import { groupDigits } from './record/recordUtils';
 
 interface Props {
@@ -17,7 +17,8 @@ interface Props {
 /**
  * 新增／編輯帳戶（資金 › 帳戶的「編輯帳戶」與 ⋯「新增帳戶」）。
  *
- * 440px：帳戶名稱 → 幣別｜餘額 → 外幣時的台幣換算（彙總塊）→ 備註。
+ * 440px：帳戶名稱 → 餘額（幣別在金額欄左邊，跟記一筆收支同一個樣子）→ 備註 →
+ * 外幣時的台幣換算（彙總塊，在操作列正上方）。
  */
 export default function CashModal({ row, rates, onClose, onSave }: Props) {
   const formId = `cash-${useId().replace(/:/g, '')}`;
@@ -35,7 +36,7 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
     e.preventDefault();
     if (busy) return;
     if (!institution.trim()) {
-      setErr({ field: 'institution', message: '請填寫帳戶名稱' });
+      setErr({ field: 'institution', message: '請填寫帳戶名稱，例如 國泰、中信' });
       return;
     }
     setBusy(true);
@@ -60,7 +61,7 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
       title={row ? '編輯帳戶' : '新增帳戶'}
       description="外幣會依即時匯率換算成台幣計入總資產。"
       maxWidth={440}
-      className="mf-modal"
+      className="mf-modal rx-cash"
       onClose={onClose}
       footer={<FormFooter formId={formId} busy={busy} label="儲存" />}
     >
@@ -77,26 +78,15 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
           />
         </Field>
 
-        <div className="rec-grid-2">
-          <Field label="幣別">
-            <Select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-              {CURRENCIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="餘額">
-            <NumberInput
-              emphasis
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              onBlur={() => setAmount(groupDigits)}
-              placeholder="0"
-            />
-          </Field>
-        </div>
+        <Field label="餘額" hint={row ? '直接改成目前的實際餘額；不會留下流水紀錄。' : undefined}>
+          <CurrencyAmount
+            amount={amount}
+            onAmount={setAmount}
+            currency={currency}
+            onCurrency={setCurrency}
+            currencies={CURRENCIES}
+          />
+        </Field>
 
         {/* 備註不收進「更多」：帳戶頁把它當帳戶的副標（「活存 0021」），不是次要欄位 */}
         <Field label="備註（選填）">

@@ -80,7 +80,7 @@ export default function CategoriesModal({ expenses, onClose }: Props) {
       title="管理分類"
       description="新增常用的消費分類，或移除不需要的選項；既有紀錄的分類不會被改寫。"
       maxWidth={440}
-      className="mf-modal"
+      className="mf-modal rx-cats"
       onClose={onClose}
       footer={
         <Dialog.Close asChild>
