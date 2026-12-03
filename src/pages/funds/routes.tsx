@@ -8,9 +8,8 @@ const AccountsPage = lazy(() => import('./AccountsPage'));
 const MobileAccounts = lazy(() => import('../mobile/MobileAccounts'));
 const LiabilitiesPage = lazy(() => import('./LiabilitiesPage'));
 const MobileLiabilities = lazy(() => import('../mobile/MobileLiabilities'));
-const RepaymentsPage = lazy(() => import('./RepaymentsPage'));
 
-/** 帳戶群組的子分頁：帳戶與同步／負債與還款（桌機負債表下面接還款紀錄；手機本來就在負債頁下半） */
+/** 帳戶群組的子分頁：帳戶與同步（清單＋明細）／負債與還款（負債表下面接還款紀錄，桌機手機同一個順序） */
 export default function FundsScreen(props: ScreenProps) {
   const { sub, isMobile, ledgers, cashId } = props;
   const accountLedgers = {
@@ -30,12 +29,7 @@ export default function FundsScreen(props: ScreenProps) {
       return isMobile ? (
         <MobileLiabilities {...props} repayments={ledgers.repayments} />
       ) : (
-        <div className="lia-page">
-          <LiabilitiesPage {...props} repayments={ledgers.repayments} />
-          <div id="repayments" className="lia-repayments">
-            <RepaymentsPage {...props} repayments={ledgers.repayments} />
-          </div>
-        </div>
+        <LiabilitiesPage {...props} repayments={ledgers.repayments} />
       );
     default:
       return null;
