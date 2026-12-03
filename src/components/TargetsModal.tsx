@@ -65,6 +65,8 @@ export default function TargetsModal({ rebalance, total, onClose, onSave }: Prop
   const shown = TARGET_KEYS.filter((k) => k === 'stock' || k === 'cash' || values[k] > 0);
 
   const set = (k: TargetKey, v: string) => setRaw((cur) => ({ ...cur, [k]: v }));
+  // 每一類現在佔多少（欄名右邊的小字）：設目標時要知道離現況多遠
+  const nowPct = (k: TargetKey) => rebalance.rows.find((r) => r.key === k)?.currentPct;
 
   const save = async (targets: Targets) => {
     setBusy(true);
@@ -89,8 +91,8 @@ export default function TargetsModal({ rebalance, total, onClose, onSave }: Prop
     <Modal
       title="目標配置"
       description="各類不必加起來 100，會自動換算成百分比。"
-      maxWidth={440}
-      className="mf-modal"
+      maxWidth={460}
+      className="mf-modal sy-modal sy-form"
       onClose={onClose}
       footer={
         <FormFooter
@@ -128,7 +130,17 @@ export default function TargetsModal({ rebalance, total, onClose, onSave }: Prop
 
         <div className="rec-grid-2">
           {TARGET_KEYS.map((k) => (
-            <Field key={k} label={`${TARGET_LABELS[k]}（%）`}>
+            <Field
+              key={k}
+              label={`${TARGET_LABELS[k]}（%）`}
+              aside={
+                nowPct(k) != null ? (
+                  <>
+                    目前 <span className="num">{fixedNum(nowPct(k)!, 1)}</span>
+                  </>
+                ) : undefined
+              }
+            >
               <NumberInput inputMode="numeric" emphasis value={raw[k]} onChange={(e) => set(k, e.target.value)} />
             </Field>
           ))}

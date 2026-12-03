@@ -38,8 +38,8 @@ import type {
 import { askVia } from '../../pageActions';
 import type { Pending } from '../../types';
 import { deleteDividend, deleteTrade, discardReward } from '../actions';
-import { FactList } from './Facts';
 import { HoldingMasked } from '../../../components/TotalsPrivacy';
+import { DetailFigs, DetailHero, DetailRows, DetailSection, type Row } from '../../../components/detail/DetailKit';
 import { useHoldingAmountsHidden } from '../../../privacy';
 import { movableKeys, parseAmount, simMessage, simulate, suggestedMoves, type Moves } from './rebalanceSim';
 import type { InvestSheetModal } from './sheetKinds';
@@ -77,6 +77,20 @@ export default function InvestSheet(props: Props) {
   }
 }
 
+/* ---------- 明細共用：Fact（選擇器給的）→ 髮絲線列 ---------- */
+
+const factRow = (f: Fact): Row => ({
+  key: f.key,
+  label: f.label,
+  value: f.value,
+  text: f.text,
+  tone: f.tone && f.tone !== 'flat' ? f.tone : undefined,
+});
+
+/** 照 key 挑出一組（沒有的 key 略過），保留選擇器給的順序 */
+const pick = (facts: readonly Fact[], keys: readonly string[]): Row[] =>
+  facts.filter((f) => keys.includes(f.key)).map(factRow);
+
 /* ---------- 交易明細 ---------- */
 
 function TradeDetailSheet({ tradeId, snap, canEdit, open, close, handleConflict, trades }: Props & { tradeId: string }) {
@@ -86,10 +100,11 @@ function TradeDetailSheet({ tradeId, snap, canEdit, open, close, handleConflict,
   if (!t) return trades.data ? <CloseNow close={close} /> : null;
   const buy = t.side === 'buy';
   const cash = t.cashId ? (snap?.cash.find((c) => c.id === t.cashId)?.institution ?? '已刪除的帳戶') : '';
-  const facts: Fact[] = [
-    { key: 'qty', label: '股數 × 成交價', value: `${t.shares.toLocaleString('zh-TW')} × ${tradePrice(t.price, isEtfSymbol(t.symbol))}` },
-    ...tradeFacts(t, cash),
-  ];
+  const facts = tradeFacts(t, cash);
+  const realized = facts.find((f) => f.key === 'realized');
+  const money = pick(facts, ['amount', 'fee', 'tax', 'net']).map((r) => (r.key === 'net' ? { ...r, strong: true } : r));
+  const pnl = pick(facts, ['realized', 'cost']);
+  const record = pick(facts, ['cash', 'note']);
 
   return (
     <Modal
@@ -100,31 +115,67 @@ function TradeDetailSheet({ tradeId, snap, canEdit, open, close, handleConflict,
             <span className="code">{t.symbol}</span> <span className="name">{t.name}</span>
           </div>
           <div className="sd-sub">
-            {t.date} · {brokerLabel(t.broker)}
+            <span className="num">{t.date}</span> · {brokerLabel(t.broker)}
           </div>
         </div>
       }
+      maxWidth={520}
       onClose={close}
-      className="sd-modal"
-    >
-      <div className="sd">
-        <div className="sd-num iv-sheet-num">
-          <span className="mv">{twdSigned(signedAmount(t))}</span>
-          <Badge tone={buy ? 'up' : 'down'}>{buy ? '買進' : '賣出'}</Badge>
-        </div>
-        <FactList facts={facts} />
-        {canEdit && (
-          <div className="sd-more">
+      className="sd-modal sy-modal sy-detail"
+      footer={
+        canEdit ? (
+          <>
+            <span className="footer-note">刪除只移除紀錄，不會還原持股或現金。</span>
             <button
               type="button"
-              className="m-link danger"
+              className="btn danger"
               onClick={() => deleteTrade(askVia(open, { kind: 'tradeDetail', tradeId: t.id }), handleConflict, trades, t)}
             >
               刪除這筆紀錄
             </button>
-          </div>
-        )}
-        {canEdit && <p className="iv-sheet-hint">刪除只移除紀錄，不會還原持股或現金。</p>}
+          </>
+        ) : undefined
+      }
+    >
+      <div className="sd sy-detail-wrap">
+        <div className="sy-summary">
+          <DetailHero
+            className="sd-num iv-sheet-num"
+            label={buy ? '實付' : '實收'}
+            value={twdSigned(signedAmount(t))}
+            side={<Badge tone={buy ? 'up' : 'down'}>{buy ? '買進' : '賣出'}</Badge>}
+          />
+          <DetailFigs
+            figs={[
+              { key: 'qty', label: '股數', value: t.shares.toLocaleString('zh-TW') },
+              { key: 'price', label: '成交價', value: tradePrice(t.price, isEtfSymbol(t.symbol)) },
+              // 百分比在下面「損益」那一組；這裡只放金額，三格才排得下一行
+              ...(realized
+                ? [
+                    {
+                      key: 'realized',
+                      label: '已實現',
+                      value: t.realized === null ? '—' : twdSigned(t.realized),
+                      tone: realized.tone && realized.tone !== 'flat' ? realized.tone : undefined,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </div>
+        <div className="sy-detail-body">
+          <DetailSection title="金額">
+            <DetailRows rows={money} />
+          </DetailSection>
+          {pnl.length > 0 && (
+            <DetailSection title="損益">
+              <DetailRows rows={pnl} />
+            </DetailSection>
+          )}
+          <DetailSection title="紀錄">
+            <DetailRows rows={record} />
+          </DetailSection>
+        </div>
       </div>
     </Modal>
   );
@@ -152,12 +203,7 @@ function DividendDetailSheet({
   }
   if (!row) return source ? <CloseNow close={close} /> : null;
   const pending = row.status === 'pending';
-  const facts: Fact[] = [
-    { key: 'kind', label: '種類', value: row.kind, text: true },
-    { key: 'per', label: '每股', value: perShareText(row.perShare) },
-    { key: 'shares', label: '股數', value: row.shares === null ? '—' : row.shares.toLocaleString('zh-TW') },
-    ...dividendFacts(row),
-  ];
+  const facts = dividendFacts(row);
 
   return (
     <Modal
@@ -170,15 +216,17 @@ function DividendDetailSheet({
           <div className="sd-sub">{pending ? '待領 · 還沒入帳' : '已領 · 已入帳'}</div>
         </div>
       }
+      maxWidth={520}
       onClose={close}
-      className="sd-modal"
+      className="sd-modal sy-modal sy-detail"
       /* 跟個股明細同一個形狀：主要動作釘在操作列（次要的一次寬、主要的撐滿） */
       footer={
         canEdit && pending && row.reward ? (
           <>
+            <span className="footer-note">丟棄只從佇列移除，不動現金。</span>
             <button
               type="button"
-              className="btn"
+              className="btn danger"
               onClick={() => discardReward(askVia(open, { kind: 'dividendDetail', status, id }), rewards, row.reward!)}
             >
               丟棄
@@ -191,33 +239,47 @@ function DividendDetailSheet({
               領取
             </button>
           </>
-        ) : undefined
-      }
-    >
-      <div className="sd">
-        <div className="sd-num iv-sheet-num">
-          <span className="mv">{twdMoney(row.amount)}</span>
-          <Badge tone={pending ? 'warn' : 'neutral'}>{pending ? '待領' : '已領'}</Badge>
-        </div>
-        <FactList facts={facts} />
-        {canEdit && !pending && row.dividend && (
-          <div className="sd-more">
+        ) : canEdit && !pending && row.dividend ? (
+          <>
+            <span className="footer-note">刪除紀錄不會還原現金餘額與該檔累計已領股利。</span>
             <button
               type="button"
-              className="m-link danger"
+              className="btn danger"
               onClick={() => deleteDividend(askVia(open, { kind: 'dividendDetail', status, id }), dividends, row.dividend!)}
             >
               刪除這筆紀錄
             </button>
-          </div>
-        )}
-        {canEdit && (
-          <p className="iv-sheet-hint">
-            {pending
-              ? '領取時再選入帳的台幣帳戶；丟棄只從佇列移除，不動現金。'
-              : '刪除紀錄不會還原現金餘額與該檔累計已領股利。'}
-          </p>
-        )}
+          </>
+        ) : undefined
+      }
+    >
+      <div className="sd sy-detail-wrap">
+        <div className="sy-summary">
+          <DetailHero
+            className="sd-num iv-sheet-num"
+            label={pending ? '待領金額' : '入帳金額'}
+            value={twdMoney(row.amount)}
+            side={<Badge tone={pending ? 'warn' : 'neutral'}>{pending ? '待領' : '已領'}</Badge>}
+          />
+          <DetailFigs
+            figs={[
+              { key: 'per', label: '每股', value: perShareText(row.perShare) },
+              { key: 'shares', label: '股數', value: row.shares === null ? '—' : row.shares.toLocaleString('zh-TW') },
+              { key: 'date', label: pending ? '預計發放' : '入帳日', value: row.date ?? (pending ? '備註未寫' : '—') },
+            ]}
+          />
+        </div>
+        <div className="sy-detail-body">
+          <DetailSection title={pending ? '登記' : '入帳'}>
+            <DetailRows
+              rows={[
+                { key: 'kind', label: '種類', value: row.kind, text: true },
+                ...pick(facts, ['ts', 'cash', 'note']),
+              ]}
+            />
+          </DetailSection>
+          {canEdit && pending && <p className="sy-detail-hint">領取時再選入帳的台幣帳戶。</p>}
+        </div>
       </div>
     </Modal>
   );
@@ -233,69 +295,75 @@ function TradeStatsSheet({ close, trades }: Props) {
   const years = tradeYears(all, current);
 
   return (
-    <Modal title="交易統計" description="全部交易紀錄的累計數字（手動記錄的部分）" maxWidth={560} className="mf-modal" onClose={close}>
+    <Modal
+      title="交易統計"
+      description="全部交易紀錄的累計數字（手動記錄的部分）"
+      maxWidth={600}
+      className="mf-modal sy-modal sy-detail"
+      onClose={close}
+    >
       {!s ? (
         <div className="wb-empty">{trades.error || '讀取中…'}</div>
       ) : (
-        <div className="sd">
-          <dl className="sd-list iv-factlist">
-            <div>
-              <dt>已實現損益（累計）</dt>
-              <dd className={`num ${trendOf(s.realized)}`}>
-                {twdSigned(s.realized)} {pctParen(s.realizedPct)}
-              </dd>
-            </div>
-            <div>
-              <dt>{s.year} 年已實現</dt>
-              <dd className={`num ${trendOf(s.realizedYtd)}`}>
-                {twdSigned(s.realizedYtd)} {pctParen(s.realizedYtdPct)}
-              </dd>
-            </div>
-            <div>
-              <dt>買進 ／ 賣出</dt>
-              <dd className="num">
-                {s.buys} ／ {s.sells} 筆
-              </dd>
-            </div>
-            <div>
-              <dt>累計手續費</dt>
-              <dd className="num">{twdMoney(s.feeTotal)}</dd>
-            </div>
-            <div>
-              <dt>累計交易稅</dt>
-              <dd className="num">{twdMoney(s.taxTotal)}</dd>
-            </div>
-          </dl>
-
-          <div className="iv-years" role="table" aria-label="各年度">
-            <div className="iv-years-head" role="row">
-              <span role="columnheader">年度</span>
-              <span role="columnheader" className="r">筆數</span>
-              <span role="columnheader" className="r">淨投入</span>
-              <span role="columnheader" className="r">費用</span>
-              <span role="columnheader" className="r">已實現</span>
-            </div>
-            {years.map((y) => {
-              const ys = summarizeTrades(tradesInYear(all, y));
-              return (
-                <div key={y} className="iv-years-row" role="row">
-                  <span role="cell">{y}</span>
-                  <span role="cell" className="r">{ys.count}</span>
-                  <span role="cell" className="r">{twdMoney(ys.netInvested)}</span>
-                  <span role="cell" className="r">{twdMoney(ys.costs)}</span>
-                  <span role="cell" className={`r ${ys.realized === null ? '' : trendOf(ys.realized)}`}>
-                    {ys.realized === null ? '—' : twdSigned(ys.realized)}
-                  </span>
-                </div>
-              );
-            })}
+        <div className="sd sy-detail-wrap">
+          <div className="sy-summary">
+            <DetailHero
+              label="已實現損益（累計）"
+              value={<span className={trendOf(s.realized)}>{twdSigned(s.realized)}</span>}
+              side={<span className={`pl ${trendOf(s.realized)}`}>{pctParen(s.realizedPct)}</span>}
+            />
+            <DetailFigs
+              figs={[
+                {
+                  key: 'ytd',
+                  label: `${s.year} 年已實現`,
+                  value: (
+                    <>
+                      {twdSigned(s.realizedYtd)} <span className="pct-in">{pctParen(s.realizedYtdPct)}</span>
+                    </>
+                  ),
+                  tone: trendOf(s.realizedYtd),
+                },
+                { key: 'count', label: '買進 ／ 賣出', value: `${s.buys} ／ ${s.sells} 筆` },
+                { key: 'fee', label: '累計手續費', value: twdMoney(s.feeTotal) },
+                { key: 'tax', label: '累計交易稅', value: twdMoney(s.taxTotal) },
+              ]}
+            />
           </div>
 
-          {s.sells > 0 && (
-            <p className="iv-sheet-hint">
-              已實現損益只涵蓋這份清單裡的賣出；報酬率＝已實現 ÷ 賣出部位成本（股數 × 成本價）。已扣賣出手續費與交易稅，但不含當初買進手續費，也不含股利。
-            </p>
-          )}
+          <div className="sy-detail-body">
+            <DetailSection title="各年度">
+              <div className="iv-years sy-years" role="table" aria-label="各年度">
+                <div className="iv-years-head" role="row">
+                  <span role="columnheader">年度</span>
+                  <span role="columnheader" className="r">筆數</span>
+                  <span role="columnheader" className="r">淨投入</span>
+                  <span role="columnheader" className="r">費用</span>
+                  <span role="columnheader" className="r">已實現</span>
+                </div>
+                {years.map((y) => {
+                  const ys = summarizeTrades(tradesInYear(all, y));
+                  return (
+                    <div key={y} className="iv-years-row" role="row">
+                      <span role="cell" className="num">{y}</span>
+                      <span role="cell" className="r num">{ys.count}</span>
+                      <span role="cell" className="r num">{twdMoney(ys.netInvested)}</span>
+                      <span role="cell" className="r num">{twdMoney(ys.costs)}</span>
+                      <span role="cell" className={`r num ${ys.realized === null ? '' : trendOf(ys.realized)}`}>
+                        {ys.realized === null ? '—' : twdSigned(ys.realized)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </DetailSection>
+
+            {s.sells > 0 && (
+              <p className="sy-detail-hint">
+                已實現損益只涵蓋這份清單裡的賣出；報酬率＝已實現 ÷ 賣出部位成本（股數 × 成本價）。已扣賣出手續費與交易稅，但不含當初買進手續費，也不含股利。
+              </p>
+            )}
+          </div>
         </div>
       )}
     </Modal>
@@ -341,8 +409,8 @@ function RebalanceSimSheet({ snap, close }: Props) {
     <Modal
       title="再平衡試算"
       description="每一類輸入要買進（正數）或賣出（負數）多少，現金自動補差額，看配置會變成什麼樣。不含手續費與稅。"
-      maxWidth={480}
-      className="mf-modal"
+      maxWidth={520}
+      className="mf-modal sy-modal sy-detail sy-sim"
       onClose={close}
       footer={
         <Dialog.Close asChild>
@@ -355,15 +423,13 @@ function RebalanceSimSheet({ snap, close }: Props) {
       {!r.enabled ? (
         <div className="wb-empty">設定目標比例後，這裡可以試算要搬多少錢。</div>
       ) : (
-        <div className="sd">
+        <div className="sd sy-detail-wrap">
+          <DetailSection title="買賣金額" aside={hasSuggestion || sim.moved ? actions : undefined}>
           <div className="iv-sim-inputs">
-            {keys.map((k, i) => (
+            {keys.map((k) => (
               <Field
                 key={k}
                 label={`${TARGET_LABELS[k]}買賣金額`}
-                // 「套用建議／清除」作用在所有類別，放在第一格欄名那一行：自己佔一行時，
-                // 手機上它孤零零懸在輸入框上方，看不出是在操作這些格子
-                aside={i === 0 && (hasSuggestion || sim.moved) ? actions : undefined}
               >
                 <UnitAmount
                   unit="TWD"
@@ -382,6 +448,9 @@ function RebalanceSimSheet({ snap, close }: Props) {
               <b>{spent === 0 ? '0' : twdSigned(-spent)}</b>
             </div>
           )}
+          </DetailSection>
+
+          <DetailSection title="調整後配置">
 
           <div className="iv-sim-table" role="table" aria-label="試算結果">
             <div className="iv-sim-row head" role="row">
@@ -414,7 +483,18 @@ function RebalanceSimSheet({ snap, close }: Props) {
                   </span>
                   <span role="cell" className="r t" title={row.within ? '在容許範圍內' : `離目標 ${ppText(row.gap)}`}>
                     {targetPctText(row.targetPct)}
-                    <span className="st">{row.within ? '✓' : ppText(row.gap)}</span>
+                    <span className={row.within ? 'st is-ok' : 'st'}>
+                      {row.within ? (
+                        <>
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="m6 12.5 4 4 8-9" />
+                          </svg>
+                          <span className="visually-hidden">在範圍內</span>
+                        </>
+                      ) : (
+                        ppText(row.gap)
+                      )}
+                    </span>
                   </span>
                 </div>
               );
@@ -422,6 +502,7 @@ function RebalanceSimSheet({ snap, close }: Props) {
           </div>
 
           <div className={`wb-inline-notice iv-sim-notice${sim.invalid ? ' err' : ''}`}>{simMessage(r, sim)}</div>
+          </DetailSection>
         </div>
       )}
     </Modal>
@@ -434,12 +515,13 @@ function SellEstimateSheet({ snap, close }: Props) {
   const hideAmounts = useHoldingAmountsHidden();
   if (!snap) return null;
   const s = sellTotals(snap);
+  const plText = hideAmounts ? pct(s.netUnrealizedPct) : `${twdSigned(s.netUnrealized)} ${pctParen(s.netUnrealizedPct)}`;
   return (
     <Modal
       title="全部賣出試算"
       description="以目前市價全部賣出，扣掉手續費與證交稅之後實際拿到多少。只是試算，不會送出任何委託。"
-      maxWidth={440}
-      className="mf-modal"
+      maxWidth={480}
+      className="mf-modal sy-modal sy-detail"
       onClose={close}
       footer={
         <Dialog.Close asChild>
@@ -449,32 +531,28 @@ function SellEstimateSheet({ snap, close }: Props) {
         </Dialog.Close>
       }
     >
-      <div className="sd">
-        <dl className="sd-list iv-factlist">
-          <div>
-            <dt>市值</dt>
-            <dd className="num"><HoldingMasked>{twdMoney(snap.totals.stockMarketValue)}</HoldingMasked></dd>
-          </div>
-          <div>
-            <dt>手續費</dt>
-            <dd className="num">−{twdMoney(s.fee)}</dd>
-          </div>
-          <div>
-            <dt>證交稅</dt>
-            <dd className="num">−{twdMoney(s.tax)}</dd>
-          </div>
-          <div>
-            <dt>實收淨額</dt>
-            <dd className="num"><HoldingMasked>{twdMoney(s.netProceeds)}</HoldingMasked></dd>
-          </div>
-          <div>
-            <dt>實收損益</dt>
-            <dd className={`num ${trendOf(s.netUnrealized)}`}>
-              {hideAmounts ? pct(s.netUnrealizedPct) : `${twdSigned(s.netUnrealized)} ${pctParen(s.netUnrealizedPct)}`}
-            </dd>
-          </div>
-        </dl>
-        <p className="iv-sheet-hint">費率照設定裡的手續費折扣與證交稅（ETF 0.1%）；每一檔的明細在個股明細裡。</p>
+      <div className="sd sy-detail-wrap">
+        <div className="sy-summary">
+          <DetailHero
+            label="實收淨額"
+            value={<HoldingMasked>{twdMoney(s.netProceeds)}</HoldingMasked>}
+            side={<span className={`pl ${trendOf(s.netUnrealized)}`}>實收損益 {plText}</span>}
+          />
+        </div>
+        <div className="sy-detail-body">
+          <DetailSection title="怎麼算">
+            <DetailRows
+              rows={[
+                { key: 'mv', label: '市值', value: <HoldingMasked>{twdMoney(snap.totals.stockMarketValue)}</HoldingMasked> },
+                { key: 'fee', label: '手續費', value: `−${twdMoney(s.fee)}` },
+                { key: 'tax', label: '證交稅', value: `−${twdMoney(s.tax)}` },
+                { key: 'net', label: '實收淨額', value: <HoldingMasked>{twdMoney(s.netProceeds)}</HoldingMasked>, strong: true },
+                { key: 'pl', label: '實收損益', value: plText, tone: trendOf(s.netUnrealized) },
+              ]}
+            />
+          </DetailSection>
+          <p className="sy-detail-hint">費率照設定裡的手續費折扣與證交稅（ETF 0.1%）；每一檔的明細在個股明細裡。</p>
+        </div>
       </div>
     </Modal>
   );

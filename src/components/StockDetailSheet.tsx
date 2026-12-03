@@ -1,11 +1,11 @@
 import type { Snapshot, StockRow } from '../types';
-import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pct, pctParen, ratioPct } from '../format';
+import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, twdMoney, pct, pctParen, ratioPct } from '../format';
 import { useBrokerLabel } from '../brokers';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { holdingCostPl, holdingViews, investWeight, trendOf } from '../selectors/holdings';
 import Modal from './Modal';
-import { Disclosure } from './form';
-import StockDetail, { SellEstimateList } from './StockDetail';
+import StockDetail from './StockDetail';
+import { DetailFigs, DetailHero } from './detail/DetailKit';
 import { HoldingMasked } from './TotalsPrivacy';
 import { useHoldingAmountsHidden } from '../privacy';
 
@@ -23,7 +23,9 @@ interface Props {
 /**
  * 個股明細：桌機置中彈窗，手機底部彈出。
  *
- * 桌機保留原表格展開區的批次、報價與試算資訊；手機用較窄的清單呈現。
+ * 上面一列關鍵數字（市值＋未實現損益，股數／均價／現價／已領股息），下面是分組的
+ * 髮絲線列表（批次、報價、全部賣出試算）。桌機與手機同一份內容；手機的批次收成三欄、
+ * 試算收進可展開的一列。
  */
 export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade, onEdit, onDelete }: Props) {
   const brokerLabel = useBrokerLabel();
@@ -36,7 +38,7 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
   return (
     <Modal
       title={`${row.symbol} ${row.name}`}
-      maxWidth={760}
+      maxWidth={720}
       head={
         <div className="sd-head">
           <div className="sd-title">
@@ -49,99 +51,67 @@ export default function StockDetailSheet({ row, snap, canEdit, onClose, onTrade,
         </div>
       }
       onClose={onClose}
-      className="sd-modal"
-      /* 設計稿的「加碼／賣出」是釘在底部的操作列，不是內容的最後一段 ——
-         批次明細長起來的時候它們會被捲出畫面，而它們正是這張彈出的目的 */
+      className="sd-modal sy-modal sy-detail"
+      /* 「記錄加碼／記錄賣出」釘在底部的操作列，不是內容的最後一段 —— 批次明細長起來的
+         時候它們會被捲出畫面，而它們正是這張彈出的目的。這裡只轉開記一筆，不會下單 */
       footer={
         // 記帳只支援台股（USD 計價的持股直接編輯股數與成本）
         canEdit && row.currency !== 'USD' ? (
           <>
             <button type="button" className="btn" onClick={() => onTrade('buy')}>
-              加碼
+              記錄加碼
             </button>
             <button type="button" className="btn primary" onClick={() => onTrade('sell')}>
-              賣出
+              記錄賣出
             </button>
           </>
         ) : undefined
       }
     >
-      <div className="sd">
-        <div className="sd-num">
-          <span className="mv"><HoldingMasked>{holdingTwdMoney(row.marketValue)}</HoldingMasked></span>
-          <span className="side">
-            <span className={`pl ${plTone}`}>
-              未實現損益 {hideAmounts ? pct(pl.pct) : `${holdingTwdSigned(pl.amount)} ${pctParen(pl.pct)}`}
-            </span>
-          </span>
+      <div className="sd sy-detail-wrap">
+        <div className="sy-summary">
+          <DetailHero
+            className="sd-num"
+            label="市值"
+            value={<HoldingMasked>{holdingTwdMoney(row.marketValue)}</HoldingMasked>}
+            side={
+              <span className={`pl ${plTone}`}>
+                未實現損益 {hideAmounts ? pct(pl.pct) : `${holdingTwdSigned(pl.amount)} ${pctParen(pl.pct)}`}
+              </span>
+            }
+          />
+          <DetailFigs
+            className="sd-facts"
+            figs={[
+              {
+                key: 'qty',
+                label: row.category === 'crypto' ? '數量' : '股數',
+                value: <HoldingMasked>{holdingQty(row.shares, row)}</HoldingMasked>,
+              },
+              { key: 'avg', label: '均價', value: holdingCurrencyPrice(row.avgCost, row, true) },
+              {
+                key: 'price',
+                label: '現價',
+                value: (
+                  <>
+                    {holdingCurrencyPrice(row.price, row)}
+                    {!row.hasLivePrice && '（估）'}
+                  </>
+                ),
+              },
+              { key: 'div', label: '已領股息', value: row.dividends ? twdMoney(row.dividends) : '—' },
+            ]}
+          />
         </div>
 
-        <dl className="sd-list sd-facts">
-          <div>
-            <dt>{row.category === 'crypto' ? '數量' : '股數'}</dt>
-            <dd><HoldingMasked>{holdingQty(row.shares, row)}</HoldingMasked></dd>
-          </div>
-          <div>
-            <dt>均價</dt>
-            <dd>{holdingCurrencyPrice(row.avgCost, row, true)}</dd>
-          </div>
-          <div>
-            <dt>現價</dt>
-            <dd>
-              {holdingCurrencyPrice(row.price, row)}
-              {!row.hasLivePrice && '（估）'}
-            </dd>
-          </div>
-          <div>
-            <dt>已領股息</dt>
-            <dd>{row.dividends ? twdMoney(row.dividends) : '—'}</dd>
-          </div>
-        </dl>
-
-        {isMobile ? (
-          <>
-            {/* 唯讀也能看試算；費用是後端算好的逐檔數字 */}
-            <Disclosure
-              label="全部賣出試算"
-              summary={
-                <>
-                  實收{' '}
-                  <span className="num">
-                    <HoldingMasked>{twdMoney(row.netProceeds)}</HoldingMasked>
-                  </span>
-                </>
-              }
-              className="sd-sell"
-            >
-              <SellEstimateList r={row} className="sd-list" />
-            </Disclosure>
-
-            {row.lots.length > 0 && (
-              <section className="sd-lots" aria-label="批次明細">
-                <h4>批次明細</h4>
-                {row.lots.map((l, i) => (
-                  <div key={l.id ?? i} className="sd-lot">
-                    <span className="who">
-                      {brokerLabel(l.broker)}
-                      {!l.broker?.trim() && <span className="tag warn">不同步</span>}
-                    </span>
-                    <span className="num"><HoldingMasked>{lotQty(l.shares, row)}</HoldingMasked></span>
-                    <span className="num muted">@ {holdingCurrencyPrice(l.cost, row)}</span>
-                  </div>
-                ))}
-              </section>
-            )}
-          </>
-        ) : (
-          <StockDetail r={row} brokerLabel={brokerLabel} />
-        )}
+        <StockDetail r={row} brokerLabel={brokerLabel} compact={isMobile} />
 
         {canEdit && (
-          <div className="sd-more">
-            <button type="button" className="m-link" onClick={onEdit}>
+          <div className="sy-detail-more">
+            <button type="button" className="btn sm ghost" onClick={onEdit}>
               編輯持股
             </button>
-            <button type="button" className="m-link danger" onClick={onDelete}>
+            <button type="button" className="btn sm ghost danger" onClick={onDelete}>
               刪除
             </button>
           </div>
