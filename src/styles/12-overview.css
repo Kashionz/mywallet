@@ -1,1 +1,939 @@
-/* 2026-12 改版 — 總覽群組的頁面排版（只放這個群組自己的規則；共用元件在 11-app-shell.css） */
+/* 2026-12 改版 — 總覽群組的頁面排版（只放這個群組自己的規則；共用元件在 11-app-shell.css）
+   構圖照 docs/redesign-2026-12-reference.html：左欄淨資產 → 走勢 → 資產組成，右欄 336px
+   待辦 ＋ 三個數字，持股表在第一屏就開始。分區靠留白與髮絲線，不靠外框卡片。 */
+
+/* 首頁整頁往下捲（不是一屏塞滿）：內容多長頁面就多長 */
+.wb-main > .page-motion:has(> .oh-page) {
+  flex: 1 0 auto;
+}
+
+.oh-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding-bottom: 24px;
+}
+
+.oh-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  gap: 48px;
+  align-items: start;
+}
+
+.oh-main,
+.oh-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.oh-side {
+  gap: 4px;
+}
+
+/* 視窗窄（內容欄不到 960px）：右欄掉到下面，兩欄並排擠不下 */
+@container (max-width: 960px) {
+  .oh-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}
+
+/* ---------- 區塊標題（15px／600，下面一條髮絲線） ---------- */
+
+.oh-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.oh-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.oh-h-meta {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.oh-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.oh-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.oh-link:focus-visible,
+.td-row:focus-visible,
+.td-btn:focus-visible,
+.oh-page .ov-ranges button:focus-visible,
+.oh-m .ov-ranges button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.oh-empty {
+  margin: 0;
+  padding: 16px 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* ---------- 淨資產 ---------- */
+
+.oh-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  flex-wrap: wrap;
+}
+
+.oh-lbl {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.oh-big {
+  margin-top: 8px;
+  font-size: 54px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.oh-deltas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 14px;
+  font-size: 14px;
+}
+
+.oh-delta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.oh-delta .k {
+  color: var(--ink-3);
+}
+
+.oh-delta b {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.oh-delta b.up {
+  color: var(--up);
+}
+
+.oh-delta b.down {
+  color: var(--down);
+}
+
+.oh-delta em {
+  margin-left: 6px;
+  font-style: normal;
+  opacity: 0.8;
+}
+
+.oh-hero-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+
+/* 區間：segmented（淡底，選中的是白底＋主色字） */
+.oh-page .ov-ranges,
+.oh-m .ov-ranges {
+  display: flex;
+  gap: 0;
+  padding: 2px;
+  border-radius: var(--r-btn);
+  background: var(--fill-2);
+}
+
+.oh-page .ov-ranges button,
+.oh-m .ov-ranges button {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.oh-page .ov-ranges button:hover,
+.oh-m .ov-ranges button:hover {
+  color: var(--ink);
+}
+
+.oh-page .ov-ranges button[aria-pressed='true'],
+.oh-m .ov-ranges button[aria-pressed='true'] {
+  background: var(--surface-solid);
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-seg);
+}
+
+/* ---------- 走勢（TrendChart variant="hero"） ---------- */
+
+.ov-trend.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin-top: 20px;
+  padding-right: 48px;
+}
+
+.ov-trend.hero .ov-plot {
+  height: 168px;
+}
+
+.ov-trend.hero.compact {
+  margin-top: 12px;
+  padding-right: 40px;
+}
+
+.ov-trend.hero.compact .ov-plot {
+  height: 120px;
+}
+
+.ov-trend.hero .ov-plot .grid {
+  stroke: var(--line-soft);
+}
+
+.ov-trend.hero .ov-plot .grid.base {
+  stroke: var(--line);
+}
+
+.ov-trend.hero .ov-plot .main {
+  stroke-width: 1.75;
+}
+
+.ov-trend.hero .ov-plot .area {
+  fill-opacity: 0.08;
+}
+
+.ov-trend.hero .ov-plot .cost {
+  stroke: var(--ink-5);
+  stroke-width: 1.25;
+  stroke-dasharray: 2 4;
+}
+
+.ov-trend.hero .ov-plot .cross {
+  stroke: var(--ink-5);
+  stroke-dasharray: none;
+}
+
+.ov-yaxis {
+  position: absolute;
+  top: 0;
+  right: -48px;
+  bottom: 0;
+  width: 44px;
+  pointer-events: none;
+}
+
+.ov-trend.hero.compact .ov-yaxis {
+  right: -40px;
+  width: 36px;
+}
+
+.ov-yaxis span {
+  position: absolute;
+  right: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ink-4);
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.ov-trend.hero .ov-ticks {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--ink-4);
+}
+
+.ov-trend.hero .ov-tip {
+  padding: 8px 10px;
+  border-color: var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-solid);
+  box-shadow: 0 8px 24px rgb(var(--shadow-rgb) / 0.12);
+  font-size: 12px;
+}
+
+.ov-trend.hero .ov-tip .d {
+  font-size: 12px;
+}
+
+.ov-trend.hero .ov-tip b {
+  font-weight: 600;
+}
+
+.ov-trend.hero .ov-plot-msg {
+  font-size: 13px;
+}
+
+/* ---------- 資產組成 ---------- */
+
+.oh-comp {
+  margin-top: 28px;
+}
+
+.oh-comp-side {
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.oh-comp-side b {
+  margin-left: 4px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.oh-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin: 14px 0 12px;
+  border-radius: 2px;
+  background: var(--fill-2);
+  overflow: hidden;
+}
+
+.oh-bar i {
+  flex: none;
+  min-width: 2px;
+  border-radius: 2px;
+}
+
+.oh-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.oh-legend li {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.oh-legend .sw {
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 2px;
+}
+
+.oh-legend .p {
+  margin-left: 6px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.oh-legend .v {
+  margin-left: 8px;
+  color: var(--ink-3);
+}
+
+/* ---------- 待辦 ---------- */
+
+.td-count {
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--ink-3);
+}
+
+.td-empty {
+  margin: 0;
+  padding: 14px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.td-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.td-item + .td-item {
+  border-top: 1px solid var(--line);
+}
+
+.td-item.is-act,
+.td-item.is-act + .td-item {
+  border-top: 0;
+}
+
+.td-row,
+.td-item.is-act {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.td-row {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 12px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.td-row:hover {
+  background: var(--fill-1);
+}
+
+.td-row.is-static {
+  cursor: default;
+}
+
+.td-row.is-static:hover {
+  background: none;
+}
+
+.td-item.is-act {
+  margin: 12px 0 4px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+
+.td-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-sm);
+  background: var(--fill-2);
+  color: var(--ink-2);
+}
+
+.td-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.td-item.is-act .td-ic {
+  background: var(--surface-solid);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.td-t {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.td-t b,
+.td-t small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.td-t b {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.td-item.is-act .td-t b {
+  font-weight: 600;
+}
+
+.td-t small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.kind-placeholder .td-t b {
+  color: var(--ink-3);
+}
+
+.td-v {
+  flex: none;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.td-v.warn {
+  color: var(--warn);
+}
+
+.td-btn {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.td-btn:hover {
+  background: var(--accent-hover);
+}
+
+/* ---------- 三個關鍵數字 ---------- */
+
+.oh-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 12px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.oh-stat {
+  padding-top: 14px;
+  min-width: 0;
+}
+
+.oh-stat + .oh-stat {
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+
+.oh-stat:not(:last-child) {
+  padding-right: 12px;
+}
+
+.oh-stat dt {
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.oh-stat dd {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.oh-stat dd.up {
+  color: var(--up);
+}
+
+.oh-stat dd.down {
+  color: var(--down);
+}
+
+/* ---------- 持股（投資群組的 HoldingsTable，這裡只拿掉卡片外框） ---------- */
+
+.oh-hold .wb-card.ht {
+  flex: none;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.oh-hold .ov-ht-head {
+  padding: 0 0 10px;
+}
+
+.oh-hold .ht-head,
+.oh-hold .ht-row,
+.oh-hold .ht-total {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.oh-hold .ht-head {
+  padding-top: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.oh-hold .ht-body {
+  flex: none;
+  overflow: visible;
+}
+
+.oh-hold .ht-row:hover {
+  background: var(--fill-1);
+}
+
+/* ---------- AI 健檢：不是卡片，內容直接從頁面開始 ---------- */
+
+.ov-ai .ai-insights,
+.ov-mai .ai-insights {
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.ov-ai .ai-insights-head,
+.ov-mai .ai-insights-head {
+  gap: 12px;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ov-ai .ai-eyebrow,
+.ov-mai .ai-eyebrow {
+  display: none;
+}
+
+.ov-ai .ai-insights-head h2,
+.ov-mai .ai-insights-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.ov-ai .ai-insights-head .sub,
+.ov-mai .ai-insights-head .sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.ov-ai .ai-history-select,
+.ov-mai .ai-history-select {
+  font-size: 12px;
+}
+
+.ov-ai .ai-history-select select,
+.ov-mai .ai-history-select select {
+  border-color: var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface-solid);
+}
+
+.ov-ai .ai-privacy,
+.ov-ai .ai-loading,
+.ov-ai .ai-empty,
+.ov-mai .ai-privacy,
+.ov-mai .ai-loading,
+.ov-mai .ai-empty {
+  padding: 12px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+}
+
+.ov-ai .ai-summary,
+.ov-mai .ai-summary {
+  max-width: 760px;
+  margin-bottom: 24px;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink);
+}
+
+.ov-ai .ai-highlights {
+  gap: 0 48px;
+  margin-bottom: 32px;
+}
+
+.ov-ai .ai-highlight,
+.ov-mai .ai-highlight {
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+
+.ov-ai .ai-highlight h3,
+.ov-mai .ai-highlight h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ov-ai .ai-highlight p,
+.ov-mai .ai-highlight p,
+.ov-ai .ai-suggestion p,
+.ov-mai .ai-suggestion p,
+.ov-ai .ai-suggestion strong,
+.ov-mai .ai-suggestion strong {
+  font-size: 13px;
+}
+
+.ov-ai .ai-suggestions > h3,
+.ov-mai .ai-suggestions > h3 {
+  margin-bottom: 0;
+  padding-bottom: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ov-ai .ai-suggestion,
+.ov-mai .ai-suggestion {
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 0;
+  border-top-color: var(--line);
+}
+
+.ov-ai .ai-suggestion-number,
+.ov-mai .ai-suggestion-number {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ov-ai .ai-suggestion h4,
+.ov-mai .ai-suggestion h4 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ov-ai .ai-suggestion strong,
+.ov-mai .ai-suggestion strong {
+  font-weight: 500;
+}
+
+.ov-ai .ai-priority,
+.ov-mai .ai-priority {
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+.ov-ai .ai-footnote,
+.ov-mai .ai-footnote {
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top-color: var(--line);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---------- 手機（≤720px）：同一份內容順序，單欄 ---------- */
+
+.oh-m {
+  gap: 32px;
+  padding-top: 8px;
+}
+
+.oh-m .oh-comp {
+  margin-top: 0;
+}
+
+.oh-m .oh-sec-head {
+  align-items: center;
+}
+
+.oh-m .oh-comp-side .tot {
+  display: none;
+}
+
+.oh-m .oh-legend {
+  gap: 8px 20px;
+}
+
+/* 手機的區間鈕：點擊範圍上下撐到 40px（本體 26px） */
+.oh-m .ov-ranges button::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+
+.oh-m .td-item.is-act {
+  flex-wrap: wrap;
+}
+
+.oh-m .td-item.is-act .td-t {
+  flex-basis: calc(100% - 44px);
+}
+
+.oh-m .td-item.is-act .td-btn {
+  width: 100%;
+  height: 40px;
+}
+
+.oh-m .td-row {
+  min-height: 56px;
+}
+
+.oh-m .oh-stats {
+  margin-top: -16px;
+}
+
+.oh-m .oh-stat dd {
+  font-size: 15px;
+}
+
+.oh-mh {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oh-mh li + li {
+  border-top: 1px solid var(--line);
+}
+
+.oh-mh .ov-mh-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.oh-mh .who {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.oh-mh .who .t {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oh-mh .who .code {
+  font-weight: 600;
+}
+
+.oh-mh .who .n {
+  color: var(--ink-2);
+}
+
+.oh-mh .who .s {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oh-mh .amt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.oh-mh .amt .mv {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.oh-mh .amt .pl {
+  font-size: 12px;
+}
+
+.oh-mh .amt .pl.up {
+  color: var(--up);
+}
+
+.oh-mh .amt .pl.down {
+  color: var(--down);
+}
+
+.oh-mh .ov-mh-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+@container (max-width: 360px) {
+  .oh-mh .ov-mh-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .oh-mh .day-candle {
+    display: none;
+  }
+}

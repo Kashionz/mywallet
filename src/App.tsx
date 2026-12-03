@@ -23,6 +23,7 @@ import { DEFAULT_HOLD_SORT, nextSort, type HoldSort, type HoldSortKey } from './
 import { useBrokerInfo } from './brokers';
 import { GroupScreen, groupMenu } from './pages/routes';
 import { askVia } from './pages/pageActions';
+import { todoCount, useTodos } from './pages/overview/todos';
 import NoticeToast from './components/shell/NoticeToast';
 import Sidebar, { type ConnState } from './components/shell/Sidebar';
 import PageHeader from './components/shell/PageHeader';
@@ -358,6 +359,18 @@ export default function App() {
     () => (history90.data ? trendSeries(history90.data.points, '90D') : null),
     [history90.data],
   );
+  // 側欄「總覽」旁的數字＝首頁待辦的項數（同一份清單，見 pages/overview/todos）
+  const todos = useTodos({
+    snap,
+    ledgers: {
+      rewards: rewards.data,
+      incomes: incomes.data,
+      failed: { rewards: Boolean(rewards.error), incomes: Boolean(incomes.error) },
+    },
+    now: new Date(),
+    canEdit,
+    canBroker,
+  });
 
   // 全部用選擇性存取。雲端在 agent 還沒推過任何東西之前，connection 是一份
   // 預設值（providers 是空物件）—— 直接 conn.providers.fubon.sdk_installed
@@ -498,33 +511,6 @@ export default function App() {
           onClick: () => {
             toggleFlowCategory(item.category!);
             if (shown.sub !== 'ledger') goto({ group: 'flow', sub: 'ledger' });
-          },
-        };
-      }
-      if (item.upcoming) {
-        const u = item.upcoming;
-        return {
-          ...item,
-          title:
-            u.kind === 'liability'
-              ? canEdit
-                ? '點一下記一筆還款'
-                : '查看負債'
-              : u.kind === 'reward'
-                ? '前往股息分頁'
-                : '前往固定收支',
-          onClick: () => {
-            if (u.kind === 'liability') {
-              if (canEdit && u.liability) {
-                setModal({ kind: 'repayment', preset: { liabilityId: u.liability.id, amount: u.amount ?? 0 } });
-              } else {
-                goto({ group: 'funds', sub: 'liabilities' });
-              }
-            } else if (u.kind === 'reward') {
-              goto({ group: 'invest', sub: 'dividends' });
-            } else if (u.kind === 'income') {
-              goto({ group: 'flow', sub: 'recurring' });
-            }
           },
         };
       }
@@ -758,15 +744,10 @@ export default function App() {
 
   /*
    * 桌機的情境欄（原本第二層清單的下半部）：只在用得到的那一頁出現。
-   * 總覽首頁＝即將發生（右）、帳戶與同步＝帳戶清單（左，點了切換）。
+   * 帳戶與同步＝帳戶清單（左，點了切換）。總覽首頁的「即將發生」併進頁面自己的待辦。
    * 流水頁本身已有分類佔比卡（點了也能篩選），不再重複一欄。
    */
-  const ctxSide: 'left' | 'right' | null =
-    shown.group === 'overview' && shown.sub === 'home'
-      ? 'right'
-      : shown.group === 'funds' && shown.sub === 'accounts'
-        ? 'left'
-        : null;
+  const ctxSide = (shown.group === 'funds' && shown.sub === 'accounts' ? 'left' : null) as 'left' | 'right' | null;
   const ctxPanel = ctxSide && asides.length > 0 && (
     <div className={`app-ctx is-${ctxSide}`}>
       {asides.map((a) => (
@@ -782,6 +763,7 @@ export default function App() {
           group={shown.group}
           onGroup={gotoGroup}
           onRecord={openRecord}
+          badges={{ overview: todoCount(todos) }}
           // snapshot 還沒回來：「記一筆」的位置先留著（不能按），回來之後下面的項目不會被擠下去
           recordPending={!snap}
           busy={busy}

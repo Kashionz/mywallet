@@ -14,7 +14,7 @@ export default function OverviewScreen(props: ScreenProps) {
   return props.isMobile ? (
     <MobileOverview {...props} section={ai ? 'ai' : 'home'} />
   ) : (
-    <DesktopOverview {...props} section={ai ? 'ai' : 'all'} />
+    <DesktopOverview {...props} section={ai ? 'ai' : 'home'} />
   );
 }
 

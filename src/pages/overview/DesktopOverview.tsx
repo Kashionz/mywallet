@@ -1,124 +1,144 @@
 import { lazy, Suspense } from 'react';
+import AnimatedNumber from '../../components/AnimatedNumber';
 import HoldingsTable from '../../components/HoldingsTable';
-import TargetsSplit from '../../components/wb/TargetsSplit';
+import { Masked } from '../../components/TotalsPrivacy';
+import MoreMenu from '../../components/wb/MoreMenu';
 import { monthFlow } from '../../selectors/cashflow';
 import { isoMonth } from '../../selectors/dates';
-import { holdingViews, sortHoldings } from '../../selectors/holdings';
+import { holdingViews, sortHoldings, toneClass } from '../../selectors/holdings';
+import { dayKpi, rangeKpi, type HeroKpi } from '../../selectors/overview';
 import type { Snapshot } from '../../types';
 import type { ScreenProps } from '../types';
 import { overviewActions } from './actions';
-import AllocationWidget from './AllocationWidget';
-import RebalancingMonitor, { fixedExpense } from './RebalancingMonitor';
-import OverviewHero from './OverviewHero';
-import CashflowCards from './parts/CashflowCards';
+import Composition from './parts/Composition';
+import KeyStats from './parts/KeyStats';
+import RangeTabs from './parts/RangeTabs';
+import TodoList from './parts/TodoList';
+import { useTodos } from './todos';
 import TrendChart from './TrendChart';
 import { useTrend } from './useTrend';
 
 const AiInsightsPanel = lazy(() => import('../../components/AiInsightsPanel'));
 
-/**
- * 總覽（桌機）：每個子分頁都是同一個 hero ＋ 下面換內容。
- * 全部＝走勢卡 ＋ 持股卡；淨值走勢＝全高走勢圖；持股＝全高 9 欄表；
- * 目標偏離＝目標條 ＋ 再平衡建議；現金流＝本月收支 ＋ 分類佔比；AI 健檢。
- */
-/** 總覽的區塊。2026-12 改版：首頁＝all，投資 › 配置＝allocation，收支 › 現金流＝cashflow */
-export type OverviewSection = 'all' | 'trend' | 'allocation' | 'cashflow' | 'ai';
+/** 總覽的子分頁：首頁、AI 健檢（2026-12 改版：配置搬到投資、現金流搬到收支） */
+export type OverviewSection = 'home' | 'ai';
 
 export default function DesktopOverview(props: ScreenProps & { section: OverviewSection }) {
-  const { snap, section: sub, flow } = props;
-  const trend = useTrend({
-    historyRevision: props.historyRevision,
-    history90: props.history90,
-    trend90: props.trend90,
-    enabled: Boolean(snap),
-  });
-  if (!snap) return null;
+  if (!props.snap) return null;
+  if (props.section === 'ai') {
+    return (
+      <div className="oh-page ov-ai">
+        <Suspense fallback={<div className="wb-empty">載入中…</div>}>
+          <AiInsightsPanel snap={props.snap} />
+        </Suspense>
+      </div>
+    );
+  }
+  return <Home {...props} snap={props.snap} />;
+}
 
-  const now = new Date();
-  const month = flow ? monthFlow(flow, isoMonth(now)) : null;
-
-  // 資產配置是好幾張卡往下排（整頁捲），其他子頁是一屏
+/** 淨資產旁的變化：金額跟著隱藏總資產遮，百分比照常 */
+export function Delta({ k, name }: { k: HeroKpi; name: string }) {
   return (
-    <div className={`wb-page ov-page${sub === 'allocation' ? ' is-stacked' : ''}`}>
-      {/* 資產配置不放淨資產 hero：那一頁看的是配置本身，⋯ 移到目標偏離卡的標題列 */}
-      {sub !== 'allocation' && (
-        <OverviewHero
-          snap={snap}
-          month={month}
-          series={trend.series}
-          seriesRange={trend.seriesRange}
-          menu={overviewActions(props, now)}
-        />
-      )}
-      {sub === 'all' && (
-        <>
-          <TrendChart variant="card" trend={trend} />
-          <OverviewHoldings {...props} snap={snap} variant="overview" />
-        </>
-      )}
-      {sub === 'trend' && <TrendChart variant="full" trend={trend} />}
-      {sub === 'allocation' && (
-        <>
-          <AllocationWidget snap={snap} />
-          <TargetsSplit
-            rebalance={snap.rebalance}
-            title="目標偏離"
-            onEditTargets={props.canEdit ? () => props.open({ kind: 'targets' }) : undefined}
-            menu={overviewActions(props, now)}
-          />
-          <RebalancingMonitor
-            snap={snap}
-            fixedMonthlyExpense={fixedExpense(props)}
-            fixedLoaded={props.ledgers.recurringExpenses.data !== null}
-          />
-        </>
-      )}
-      {sub === 'cashflow' && (
-        <CashflowCards
-          flow={flow}
-          books={[props.ledgers.expenses, props.ledgers.incomes, props.ledgers.recurringExpenses, props.ledgers.repayments]}
-          now={now}
-        />
-      )}
-      {sub === 'ai' && (
-        <div className="ov-ai">
-          <Suspense fallback={<div className="wb-empty">載入中…</div>}>
-            <AiInsightsPanel snap={snap} />
-          </Suspense>
-        </div>
-      )}
+    <div className="oh-delta" title={k.title} data-kpi={name}>
+      <span className="k">{k.label}</span>
+      <b className={`num${toneClass(k.tone)}`}>
+        {k.value === '—' ? '—' : <Masked>{k.value}</Masked>}
+        {k.pct && <em>{k.pct}</em>}
+      </b>
     </div>
   );
 }
 
-/** 總覽的持股卡：表頭上方多一列「持股 · N 檔」＋ 到投資頁的連結；唯讀 */
-function OverviewHoldings({
-  snap,
-  holdSort,
-  onHoldSort,
-  goto,
-  open,
-  variant,
-}: ScreenProps & { snap: Snapshot; variant: 'overview' | 'overviewFull' }) {
+/**
+ * 首頁（桌機）：照 docs/redesign-2026-12-reference.html 的構圖 ——
+ * 左邊淨資產 → 走勢圖（區間鈕在右上）→ 資產組成；右邊 336px 是待辦 ＋ 三個數字；
+ * 持股表在第一屏就開始。整頁往下捲（不是一屏塞滿）。
+ */
+function Home(props: ScreenProps & { snap: Snapshot }) {
+  const { snap, flow, ledgers, canEdit, canBroker, open, goto } = props;
+  const trend = useTrend({
+    historyRevision: props.historyRevision,
+    history90: props.history90,
+    trend90: props.trend90,
+    enabled: true,
+  });
+  const now = new Date();
+  const month = flow ? monthFlow(flow, isoMonth(now)) : null;
+  const todos = useTodos({
+    snap,
+    ledgers: {
+      rewards: ledgers.rewards.data,
+      incomes: ledgers.incomes.data,
+      failed: { rewards: Boolean(ledgers.rewards.error), incomes: Boolean(ledgers.incomes.error) },
+    },
+    now,
+    canEdit,
+    canBroker,
+  });
+  const menu = overviewActions(props, now);
+  const t = snap.totals;
+
+  return (
+    <div className="oh-page">
+      <div className="oh-grid">
+        <div className="oh-main">
+          <section className="oh-hero" aria-label="淨資產">
+            <div className="oh-hero-num">
+              <h2 className="oh-lbl">淨資產</h2>
+              <div className="oh-big ov-big num" title={t.liabilities > 0 ? '總資產 − 負債' : undefined}>
+                <Masked>
+                  <AnimatedNumber value={t.netWorth} />
+                </Masked>
+              </div>
+              <div className="oh-deltas">
+                <Delta k={dayKpi(snap)} name="day" />
+                <Delta k={rangeKpi(trend.series, trend.seriesRange)} name="range" />
+              </div>
+            </div>
+            <div className="oh-hero-tools">
+              <RangeTabs value={trend.range} onChange={trend.setRange} />
+              <MoreMenu items={menu} />
+            </div>
+          </section>
+          <TrendChart variant="hero" trend={trend} />
+          <Composition snap={snap} />
+        </div>
+
+        <aside className="oh-side" aria-label="待辦與關鍵數字">
+          <TodoList items={todos} open={open} goto={goto} />
+          <KeyStats snap={snap} month={month} />
+        </aside>
+      </div>
+
+      <OverviewHoldings {...props} snap={snap} />
+    </div>
+  );
+}
+
+/** 首頁的持股：標題列「持股 · N 檔」＋ 到投資頁的連結；表格是投資群組的 `HoldingsTable`（唯讀版） */
+function OverviewHoldings({ snap, holdSort, onHoldSort, goto, open }: ScreenProps & { snap: Snapshot }) {
   const views = holdingViews(snap, sortHoldings(snap.stocks, holdSort));
   return (
-    <HoldingsTable
-      snap={snap}
-      views={views}
-      sort={holdSort}
-      onSort={onHoldSort}
-      variant={variant}
-      onOpenRow={(id) => open({ kind: 'stockDetail', stockId: id })}
-      head={
-        <div className="ov-ht-head" role="caption">
-          <h2 className="wb-card-title">
-            持股 · <span className="num">{snap.stocks.length}</span> 檔
-          </h2>
-          <button type="button" className="ov-link" onClick={() => goto({ group: 'invest', sub: 'holdings' })}>
-            {variant === 'overview' ? '看明細 →' : '到投資分頁 →'}
-          </button>
-        </div>
-      }
-    />
+    <section className="oh-hold" aria-label="持股">
+      <HoldingsTable
+        snap={snap}
+        views={views}
+        sort={holdSort}
+        onSort={onHoldSort}
+        variant="overview"
+        onOpenRow={(id) => open({ kind: 'stockDetail', stockId: id })}
+        head={
+          <div className="oh-sec-head ov-ht-head" role="caption">
+            <h2 className="oh-h">
+              持股 <span className="oh-h-meta num">共 {snap.stocks.length} 檔</span>
+            </h2>
+            <button type="button" className="oh-link" onClick={() => goto({ group: 'invest', sub: 'holdings' })}>
+              全部持股
+            </button>
+          </div>
+        }
+      />
+    </section>
   );
 }

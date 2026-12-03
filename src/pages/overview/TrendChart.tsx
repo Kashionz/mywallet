@@ -9,7 +9,8 @@ import {
 } from '../../selectors/history';
 import { toneClass, trendOf } from '../../selectors/holdings';
 import RangeTabs from './parts/RangeTabs';
-import { HoldingMasked } from '../../components/TotalsPrivacy';
+import { HoldingMasked, Masked } from '../../components/TotalsPrivacy';
+import { useTotalsHidden } from '../../privacy';
 import type { TrendState } from './useTrend';
 
 /**
@@ -17,7 +18,9 @@ import type { TrendState } from './useTrend';
  *
  * - `card`：總覽 › 全部的走勢卡（viewBox 760×116、三條格線）；
  * - `full`：總覽 › 淨值走勢，全高（760×300、四條格線、標題列的區間變化、圖例、區間統計）；
- * - `mobile`：手機 總覽 › 走勢（320×96，只畫淨資產）。
+ * - `mobile`：手機 總覽 › 走勢（320×96，只畫淨資產）；
+ * - `hero`：2026-12 改版的首頁（桌機 760×168、手機 `compact` 320×120）：沒有卡片外框與標題列
+ *   （區間鈕在淨資產旁邊，由呼叫端放），格線落在整數金額上、右側寫刻度（萬）。
  *
  * 主線是**淨資產**；那天還沒有淨資產欄位 → 斷開，不補 0（會畫出一段假斜坡）。
  * 區間裡有缺值時多畫一條細的總資產線當脈絡。虛線是**成本基準**（股票以成本計
@@ -27,36 +30,79 @@ import type { TrendState } from './useTrend';
  * 滑過（或手指按住拖）顯示那一天的讀數；方向鍵也可以逐日移動。
  */
 
-type Variant = 'card' | 'full' | 'mobile';
+type Variant = 'card' | 'full' | 'mobile' | 'hero';
 
 const BOX: Record<Variant, ChartBox> = {
   card: { width: 760, height: 116, pad: 10 },
   full: { width: 760, height: 300, pad: 20 },
   mobile: { width: 320, height: 96, pad: 8 },
+  hero: { width: 760, height: 168, pad: 12 },
 };
 
-/** 格線的 y（viewBox 單位）；最後一條是底線，顏色深一點 */
+const HERO_COMPACT: ChartBox = { width: 320, height: 120, pad: 10 };
+
+/** 格線的 y（viewBox 單位）；最後一條是底線，顏色深一點。`hero` 依金額另外算（{@link valueGrid}） */
 const GRID: Record<Variant, readonly number[]> = {
   card: [10, 58, 106],
   full: [20, 110, 200, 285],
   mobile: [],
+  hero: [],
 };
 
 interface Props {
   variant: Variant;
   trend: TrendState;
+  /** `hero` 的手機尺寸（320×120） */
+  compact?: boolean;
 }
 
-export default function TrendChart({ variant, trend }: Props) {
+/** 刻度文字：「185萬」「1.2億」；不到一萬照寫 */
+function tickLabel(v: number): string {
+  const a = Math.abs(v);
+  if (a >= 1e8) return `${+(v / 1e8).toFixed(2)}億`;
+  if (a >= 1e4) return `${+(v / 1e4).toFixed(a >= 1e6 ? 0 : 1)}萬`;
+  return String(Math.round(v));
+}
+
+/**
+ * 首頁走勢的格線：落在「好讀的整數」上（1／2／2.5／5 × 10ⁿ），三到四條。
+ * 圖的 y 是值的線性函數，所以用 `y(0)`、`y(1)` 就能反推任一高度的值，不用另外存最大最小值。
+ */
+export function valueGrid(y: (v: number) => number, box: ChartBox): { y: number; label: string }[] {
+  const a = y(0);
+  const b = y(1) - a;
+  if (!Number.isFinite(b) || b === 0) return [];
+  const at = (py: number) => (py - a) / b;
+  const lo = at(box.height - box.pad);
+  const hi = at(box.pad);
+  const span = hi - lo;
+  if (!(span > 0)) return [];
+  const ticks = (step: number) => {
+    const out: { y: number; label: string }[] = [];
+    for (let i = Math.ceil(lo / step); i * step <= hi; i += 1) out.push({ y: a + b * i * step, label: tickLabel(i * step) });
+    return out;
+  };
+  // 由大到小試「好讀的」間距，取第一個能畫出三條以上的
+  const mag = 10 ** Math.floor(Math.log10(span));
+  for (const m of [5, 2.5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05]) {
+    const out = ticks(m * mag);
+    if (out.length >= 3) return out.length <= 5 ? out : ticks(m * mag * 2);
+  }
+  return [];
+}
+
+export default function TrendChart({ variant, trend, compact = false }: Props) {
   const { series, range, setRange, error } = trend;
-  const box = BOX[variant];
+  const box = variant === 'hero' && compact ? HERO_COMPACT : BOX[variant];
   const withCost = variant !== 'mobile';
   const [hover, setHover] = useState<number | null>(null);
+  const hidden = useTotalsHidden();
 
   const geom = useMemo(
     () => (series ? trendGeometry(series, box, { cost: withCost }) : null),
     [series, box, withCost],
   );
+  const heroGrid = useMemo(() => (variant === 'hero' && geom ? valueGrid(geom.y, box) : []), [variant, geom, box]);
   const n = series?.dates.length ?? 0;
   const focus = hover !== null && hover < n ? hover : null;
   const point = series && focus !== null ? trendPointAt(series, focus) : null;
@@ -101,7 +147,8 @@ export default function TrendChart({ variant, trend }: Props) {
   };
 
   // 讀數的點：那天有淨資產就點在淨資產上，沒有（欄位出現之前）就點在總資產脈絡線上
-  const dotIndex = focus ?? (n === 1 ? 0 : null);
+  // 首頁的圖沒滑過時點在最後一天（「現在在這裡」）
+  const dotIndex = focus ?? (n === 1 ? 0 : variant === 'hero' && n > 0 ? n - 1 : null);
   const dotPoint = series && dotIndex !== null ? trendPointAt(series, dotIndex) : null;
   const dotValue = dotPoint ? (geom?.primary === 'net' ? (dotPoint.net ?? dotPoint.total) : dotPoint.total) : null;
   const dot =
@@ -113,13 +160,19 @@ export default function TrendChart({ variant, trend }: Props) {
   const empty = series !== null && n === 0;
   const range0 = series && n > 0 ? `${series.dates[0]} 至 ${series.dates[n - 1]}` : '';
 
-  const cls = variant === 'mobile' ? 'm-card ov-trend mobile' : `wb-card ov-trend ${variant}`;
+  const cls =
+    variant === 'mobile'
+      ? 'm-card ov-trend mobile'
+      : variant === 'hero'
+        ? `ov-trend hero${compact ? ' compact' : ''}`
+        : `wb-card ov-trend ${variant}`;
   // 全高版照設計稿：線寬是 viewBox 單位（2.6／1.8），跟著圖一起拉高 —— 設計稿上那條線
   // 就是粗的（約 4px）。卡片與手機版高度就是 viewBox 高，維持固定像素線寬。
   const lineEffect = variant === 'full' ? undefined : 'non-scaling-stroke';
 
   return (
     <section className={cls} aria-label="淨值走勢">
+      {variant !== 'hero' && (
       <div className="ov-trend-head">
         <div className="ov-trend-title">
           <h2 className="wb-card-title">淨值走勢</h2>
@@ -135,6 +188,7 @@ export default function TrendChart({ variant, trend }: Props) {
         </div>
         <RangeTabs value={range} onChange={setRange} />
       </div>
+      )}
 
       <div
         className="ov-plot"
@@ -150,6 +204,12 @@ export default function TrendChart({ variant, trend }: Props) {
         onBlur={() => setHover(null)}
       >
         <svg viewBox={`0 0 ${box.width} ${box.height}`} preserveAspectRatio="none" aria-hidden="true">
+          {heroGrid.map((g) => (
+            <line key={g.label} className="grid" x1="0" x2={box.width} y1={g.y} y2={g.y} vectorEffect="non-scaling-stroke" />
+          ))}
+          {variant === 'hero' && (
+            <line className="grid base" x1="0" x2={box.width} y1={box.height} y2={box.height} vectorEffect="non-scaling-stroke" />
+          )}
           {GRID[variant].map((y, i, all) => (
             <line
               key={y}
@@ -181,6 +241,17 @@ export default function TrendChart({ variant, trend }: Props) {
           )}
         </svg>
 
+        {/* 刻度是金額：隱藏總資產時一起收起來 */}
+        {!hidden && heroGrid.length > 0 && (
+          <div className="ov-yaxis num" aria-hidden="true">
+            {heroGrid.map((g) => (
+              <span key={g.label} style={{ top: `${(g.y / box.height) * 100}%` }}>
+                {g.label}
+              </span>
+            ))}
+          </div>
+        )}
+
         {dot && <span className="ov-dot" style={{ left: `${dot.left}%`, top: `${dot.top}%` }} aria-hidden="true" />}
 
         {point && dot && (
@@ -193,18 +264,24 @@ export default function TrendChart({ variant, trend }: Props) {
             {point.net !== null ? (
               <div className="r">
                 <span>淨資產</span>
-                <b className="num">{twdMoney(point.net)}</b>
+                <b className="num">
+                  <Masked>{twdMoney(point.net)}</Masked>
+                </b>
               </div>
             ) : (
               <div className="r">
                 <span>總資產</span>
-                <b className="num">{twdMoney(point.total)}</b>
+                <b className="num">
+                  <Masked>{twdMoney(point.total)}</Masked>
+                </b>
               </div>
             )}
             {withCost && point.cost !== null && (
               <div className="r">
                 <span>成本基準</span>
-                <b className="num">{twdMoney(point.cost)}</b>
+                <b className="num">
+                  <Masked>{twdMoney(point.cost)}</Masked>
+                </b>
               </div>
             )}
             {point.unrealized !== null && (
@@ -219,7 +296,9 @@ export default function TrendChart({ variant, trend }: Props) {
             {point.liabilities !== null && point.liabilities > 0.5 && (
               <div className="r">
                 <span>負債</span>
-                <b className="num">{twdMoney(point.liabilities)}</b>
+                <b className="num">
+                  <Masked>{twdMoney(point.liabilities)}</Masked>
+                </b>
               </div>
             )}
           </div>
