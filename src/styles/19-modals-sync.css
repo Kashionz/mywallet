@@ -1,1 +1,1494 @@
 /* 2026-12 改版 — 同步與投資類彈窗（同步、對帳、目標配置、股息、個股明細、確認框）。共用框架在 11c-modal-base.css */
+
+/* ==========================================================================
+   class 一律 `sy-` 開頭（元件在 src/components/sync/SyncKit.tsx 與
+   src/components/detail/DetailKit.tsx）。舊的 08-modals.css／03-shell.css／
+   05-invest.css 規則在這裡蓋掉，不動原檔。
+   字級 12/13/14/15/16/20/28；間距 4/8/12/16/24/32；只用 token。
+   ========================================================================== */
+
+/* ---------- 共用：版面節奏、小鈕、勾選框 ---------- */
+
+.sy-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sy-modal .notice {
+  margin: 0;
+}
+
+/* 框架只有 .pill.sm；內容區的小鈕（重新查詢、忽略、解除綁定）用 .btn.sm */
+.sy-modal .btn.sm {
+  height: var(--btn-h-sm);
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.sy-modal .btn.sm.ghost {
+  padding: 0 8px;
+}
+
+.sy-modal .grow {
+  flex: 1;
+}
+
+/* 11c 的 `.fm-input { background: … }` 簡寫把 background-repeat 重設成 repeat，
+   下拉的箭頭會鋪滿整格。框架修好之前在這裡補回來 */
+.sy-modal .fm-select {
+  background-repeat: no-repeat;
+}
+
+input.sy-checkbox {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+input.sy-checkbox:focus {
+  box-shadow: none;
+}
+
+input.sy-checkbox:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.sy-check-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.sy-check-line input.sy-checkbox {
+  margin-top: 2px;
+}
+
+.sy-check-line small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---------- 來源：chip 上的狀態點與下面那一行 ---------- */
+
+.sy-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sy-src-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-4);
+}
+
+.sy-src-dot.is-ok {
+  background: var(--ok);
+}
+
+.sy-src-dot.is-off {
+  background: var(--warn);
+}
+
+.sy-src-dot.is-missing {
+  background: var(--ink-5);
+}
+
+.sy-src-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.sy-src-state.is-off {
+  color: var(--warn);
+}
+
+/* ---------- 步驟列 ---------- */
+
+.sy-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sy-step {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-4);
+  white-space: nowrap;
+}
+
+/* 步驟之間的連接線：畫在每一步的右邊、最後一步不畫 */
+.sy-step:not(:last-child)::after {
+  content: '';
+  flex: 1;
+  min-width: 8px;
+  height: 1px;
+  background: var(--line);
+}
+
+.sy-step.is-done:not(:last-child)::after {
+  background: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.sy-step:last-child {
+  flex: none;
+}
+
+.sy-step-dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-solid);
+  font: 600 11px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-4);
+}
+
+.sy-step-dot svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sy-step-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sy-step.is-done {
+  color: var(--ink-3);
+}
+
+.sy-step.is-done .sy-step-dot {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.sy-step.is-on {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sy-step.is-on .sy-step-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.sy-step.is-err {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.sy-step.is-err .sy-step-dot {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
+
+/* ---------- 狀態列（這一步的結果＋下一步） ---------- */
+
+.sy-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface-solid));
+  color: var(--ink);
+}
+
+.sy-status-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: -1px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.sy-status-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sy-status-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sy-status-msg {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.sy-status-next {
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+
+.sy-status-action {
+  display: flex;
+  flex: none;
+  align-self: center;
+  gap: 8px;
+}
+
+.sy-status.is-busy .sy-status-icon {
+  background: transparent;
+}
+
+.sy-spin {
+  width: 18px;
+  height: 18px;
+  border: 2px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: sy-spin 0.8s linear infinite;
+}
+
+@keyframes sy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sy-status.is-ok {
+  background: color-mix(in srgb, var(--ok) 9%, var(--surface-solid));
+}
+
+.sy-status.is-ok .sy-status-icon {
+  background: var(--ok);
+}
+
+.sy-status.is-warn {
+  background: color-mix(in srgb, var(--warn) 10%, var(--surface-solid));
+}
+
+.sy-status.is-warn .sy-status-icon {
+  background: var(--warn);
+}
+
+.sy-status.is-err {
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface-solid));
+}
+
+.sy-status.is-err .sy-status-icon {
+  background: var(--danger);
+  color: #fff;
+}
+
+.sy-status.is-err .sy-status-msg {
+  color: var(--danger);
+}
+
+/* ---------- 提醒（不是這一步的結果：遠端說明、未標記、券商回 0 筆） ---------- */
+
+.sy-note {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--fill-1);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.sy-note strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sy-note.is-warn {
+  background: color-mix(in srgb, var(--warn) 9%, var(--surface-solid));
+  color: color-mix(in srgb, var(--warn) 70%, var(--ink));
+}
+
+.sy-note.is-err {
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface-solid));
+  color: var(--danger);
+}
+
+.sy-setup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+/* 交割帳戶餘額這種單一事實：一行，名稱左、數字右 */
+.sy-facts {
+  margin: 0;
+}
+
+.sy-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+}
+
+.sy-facts dt {
+  color: var(--ink-3);
+}
+
+.sy-facts dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ---------- 差異分組 ---------- */
+
+.sy-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sy-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sy-group-head h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sy-group-count {
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--ink-3);
+}
+
+.sy-group.is-warn .sy-group-count {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn);
+}
+
+.sy-group-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+
+/* 一致的那組收起來：只剩一列「› 一致 12」 */
+.sy-group--folded {
+  gap: 0;
+}
+
+.sy-group--folded .fm-more-toggle {
+  width: 100%;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sy-group--folded .fm-more-toggle:hover {
+  color: var(--ink);
+}
+
+.sy-group--folded .fm-more-summary {
+  min-width: 20px;
+  margin-left: 0;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.sy-group--folded .fm-more-body {
+  padding-top: 0;
+}
+
+/* ---------- 差異表 ---------- */
+
+.sy-diff {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13.5px;
+}
+
+/* 欄寬固定：同一個視窗裡好幾組表，數字欄要上下對齊 */
+.sy-diff th.r {
+  width: 132px;
+}
+
+.sy-diff--narrow th.r {
+  width: 48%;
+}
+
+/* 手機的「a → b」放不下一行時在箭頭後換行，不要撐出卡片 */
+.sy-diff--narrow td.num {
+  white-space: normal;
+}
+
+.sy-diff--narrow .sy-cmp {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 0;
+}
+
+.sy-diff--narrow .sy-cmp > span {
+  white-space: nowrap;
+}
+
+.sy-diff--narrow td.num .sy-sub {
+  white-space: normal;
+}
+
+.sy-diff th {
+  padding: 0 8px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sy-diff td {
+  padding: 12px 8px;
+  border-top: 1px solid var(--line-soft);
+  vertical-align: top;
+}
+
+.sy-diff th:first-child,
+.sy-diff td:first-child {
+  padding-left: 0;
+}
+
+.sy-diff th:last-child,
+.sy-diff td:last-child {
+  padding-right: 0;
+}
+
+.sy-diff .r {
+  text-align: right;
+}
+
+.sy-diff td.num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* 來源回報那一欄是「套用後」：比這裡記的深一階 */
+.sy-diff td.sy-cmp-new,
+.sy-diff .sy-cmp-new {
+  color: var(--ink);
+}
+
+.sy-diff .is-changed {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.sy-diff .sy-check {
+  width: 28px;
+  padding-right: 4px;
+}
+
+.sy-diff td.sy-check {
+  padding-top: 14px;
+}
+
+.sy-diff tr.is-removing td {
+  background: color-mix(in srgb, var(--danger) 6%, transparent);
+}
+
+.sy-diff tr.is-removing td:first-child {
+  box-shadow: -8px 0 0 color-mix(in srgb, var(--danger) 6%, transparent);
+}
+
+.sy-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.sy-name .c {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sy-name .n {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.sy-name .c + .n {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.sy-name .wb-badge {
+  align-self: center;
+  font-size: 11px;
+  line-height: normal;
+}
+
+.sy-sub {
+  margin-top: 4px;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--ink-3);
+  white-space: normal;
+}
+
+.sy-sub.is-danger {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+td.num .sy-sub {
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+
+.sy-cmp {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.sy-cmp-to {
+  color: var(--ink-4);
+}
+
+/* 未對應：下拉＋「忽略」同一列 */
+.sy-bind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sy-bind .fm-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 13px;
+}
+
+.sy-row-actions {
+  margin-top: 4px;
+  margin-left: -8px;
+}
+
+/* 幣安新增幣種的成本：接在幣種下面的小欄位 */
+.sy-inline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 220px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.sy-inline-field .fm-input {
+  min-height: 34px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+/* 集保：券商代號 → 券商 */
+.sy-map {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.sy-map > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 200px);
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.sy-map > div:first-child {
+  border-top: 0;
+}
+
+.sy-map dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13.5px;
+}
+
+.sy-map dt .num {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sy-map-name {
+  color: var(--ink-3);
+}
+
+.sy-map > div.is-unmapped dt .num {
+  color: var(--warn);
+}
+
+.sy-map dd {
+  margin: 0;
+}
+
+.sy-map .fm-input {
+  min-height: 34px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 13px;
+}
+
+/* ---------- 登入（網銀密碼、驗證碼、集保）：淡底一塊，不是卡片 ---------- */
+
+.sy-login {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--fill-1);
+}
+
+.sy-login-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sy-login .fm-input {
+  background: var(--surface-solid);
+}
+
+.sy-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sy-form-actions .btn.ghost.sm {
+  margin-left: -8px;
+}
+
+.sy-otp-channels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* 國泰驗證碼的格子：淡底在登入塊裡要換成白底，否則跟背景同色 */
+.sy-login .csm-code-prefix.fm-input {
+  background: var(--fill-2);
+}
+
+.sy-login .csm-code-slot {
+  border-color: var(--line);
+  border-radius: 10px;
+  background: var(--surface-solid);
+  font-weight: 600;
+}
+
+.sy-login .csm-trust {
+  color: var(--ink);
+}
+
+/* 套用前須知：條列小字，不加底色 */
+.sy-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 12px 0 0 18px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+.sy-notes strong {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* 操作列左邊：「只替換 永豐 的批次」＋「將新增 1 · 移除 1」 */
+.sy-modal .modal-actions .sy-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: auto;
+}
+
+.sy-foot-change {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.sy-foot-change.is-empty {
+  font-weight: 400;
+  color: var(--ink-4);
+}
+
+.sy-footnote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-4);
+  text-wrap: pretty;
+}
+
+/* ---------- 只讀明細：關鍵數字列 ---------- */
+
+.sy-detail-wrap {
+  gap: 24px;
+}
+
+.sy-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sy-hero,
+.sd-num.sy-hero,
+.iv-sheet-num.sy-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.sy-hero-label {
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.sy-hero .mv,
+.sd-num.sy-hero .mv,
+.iv-sheet-num.sy-hero .mv {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.sy-hero .side,
+.sd-num.sy-hero .side {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sy-hero .pl,
+.sd-num.sy-hero .pl {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sy-hero .wb-badge {
+  font-size: 12px;
+}
+
+.sy-figs,
+.modal .sy-figs.sd-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 0;
+  margin: 0;
+  overflow: visible;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.sy-figs > div,
+.modal:not(.modal--sheet) .sy-figs.sd-facts > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 16px 0 0;
+  border: 0;
+}
+
+.modal:not(.modal--sheet) .sy-figs > div + div {
+  padding-left: 16px;
+  border-left: 1px solid var(--line-soft);
+}
+
+.sy-figs dt {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.sy-figs dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sy-figs dd.up,
+.sy-rows dd.up {
+  color: var(--up);
+}
+
+.sy-figs dd.down,
+.sy-rows dd.down {
+  color: var(--down);
+}
+
+.sy-figs dd .pct-in {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ---------- 只讀明細：分組的髮絲線列表 ---------- */
+
+.sy-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.sy-sec {
+  display: flex;
+  flex-direction: column;
+}
+
+.sy-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sy-sec-head h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sy-sec-aside {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.sy-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.sy-rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.sy-rows > div:last-child {
+  border-bottom: 0;
+}
+
+.sy-rows dt {
+  flex: none;
+  font-size: 13.5px;
+  color: var(--ink-3);
+}
+
+.sy-rows dd {
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: right;
+  color: var(--ink);
+}
+
+.sy-rows dd.num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sy-rows dd.txt {
+  font-family: var(--font);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* 總結列（實收淨額、實付）：上面一條實線、字重加一階 */
+.sy-rows > div.strong {
+  border-top: 1px solid var(--line);
+}
+
+.sy-rows > div.strong dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sy-rows > div.strong dd {
+  font-weight: 600;
+}
+
+.sy-rows dd.warn-text {
+  color: var(--warn);
+}
+
+.sy-detail-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+
+/* 桌機：報價｜全部賣出試算 並排（720px 寬直排會多捲一整屏） */
+.sy-detail-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  align-items: start;
+}
+
+.sy-detail-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* 批次明細：整寬表格、只有橫向髮絲線 */
+.sy-lots {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.sy-lots th {
+  padding: 10px 8px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sy-lots td {
+  padding: 10px 8px;
+  border-top: 1px solid var(--line-soft);
+  vertical-align: top;
+}
+
+.sy-lots th:first-child,
+.sy-lots td:first-child {
+  padding-left: 0;
+}
+
+.sy-lots th:last-child,
+.sy-lots td:last-child {
+  padding-right: 0;
+}
+
+.sy-lots .r {
+  text-align: right;
+}
+
+.sy-lots td.num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.sy-lots .tag.warn,
+.sy-lot .tag.warn {
+  margin-left: 6px;
+}
+
+.sy-lots .note {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* 手機的批次：券商｜股數｜@ 成本 一行 */
+.sy-lots-m {
+  display: flex;
+  flex-direction: column;
+}
+
+.sy-lot {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13.5px;
+}
+
+.sy-lot:last-child {
+  border-bottom: 0;
+}
+
+.sy-lot .who {
+  flex: 1;
+  min-width: 0;
+}
+
+.sy-lot .num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sy-lot .muted {
+  color: var(--ink-3);
+}
+
+/* 手機的「全部賣出試算」：收起來時跟分組標題同一個樣子 */
+.sy-sec--fold .fm-more-toggle {
+  width: 100%;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sy-sec--fold .fm-more-summary {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.sy-sec--fold .fm-more-body {
+  padding-top: 0;
+}
+
+/* 編輯持股／刪除：明細的次要出口，內容最後一行，靠左 */
+.sy-detail-more {
+  display: flex;
+  gap: 4px;
+  margin: -8px 0 0 -8px;
+}
+
+/* 舊 03-shell 的個股明細標題：字級對齊新尺度（20 / 14） */
+.sy-detail .sd-title {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.sy-detail .sd-title .name {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.sy-detail .sd-sub {
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+
+/* 交易統計：各年度表 */
+.sy-years .iv-years-head,
+.sy-years .iv-years-row {
+  padding: 10px 0;
+}
+
+.sy-years .iv-years-head {
+  border-bottom: 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.sy-years .iv-years-row {
+  border-top: 1px solid var(--line-soft);
+  border-bottom: 0;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+/* ---------- 再平衡試算 ---------- */
+
+.sy-sim .iv-sim-inputs {
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.sy-sim .iv-sim-cash {
+  margin-top: 12px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+}
+
+.sy-sim .iv-sim-cash b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sy-sim .iv-sim-actions {
+  gap: 8px;
+}
+
+.sy-sim .iv-sim-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--line-soft);
+  border-bottom: 0;
+  font-size: 13.5px;
+}
+
+.sy-sim .iv-sim-row.head {
+  padding-top: 10px;
+  border-top: 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.sy-sim .iv-sim-row .k {
+  font-weight: 500;
+}
+
+.sy-sim .iv-sim-row .was {
+  font-size: 12px;
+}
+
+.sy-sim .iv-sim-row .t .st {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sy-sim .iv-sim-row .st svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sy-sim .iv-sim-notice {
+  margin-top: 12px;
+}
+
+/* ---------- 表單類（目標配置、領取、新增待領）：跟框架同節奏 ---------- */
+
+.sy-form .rec-form {
+  gap: 16px;
+}
+
+/* ---------- 確認框 ---------- */
+
+.modal--confirm-danger .modal-head {
+  gap: 12px;
+}
+
+.confirm-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface-solid));
+  color: var(--danger);
+}
+
+.confirm-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.modal--confirm .confirm-body {
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+
+.modal--confirm .confirm-err {
+  margin: 12px 0 0;
+}
+
+/* ---------- 深色模式 ---------- */
+
+:root[data-mode='dark'] .sy-status {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-solid));
+}
+
+:root[data-mode='dark'] .sy-status.is-ok {
+  background: color-mix(in srgb, var(--ok) 14%, var(--surface-solid));
+}
+
+:root[data-mode='dark'] .sy-status.is-warn,
+:root[data-mode='dark'] .sy-note.is-warn {
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface-solid));
+}
+
+:root[data-mode='dark'] .sy-status.is-err,
+:root[data-mode='dark'] .sy-note.is-err {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface-solid));
+}
+
+:root[data-mode='dark'] .sy-note.is-warn {
+  color: color-mix(in srgb, var(--warn) 80%, var(--ink));
+}
+
+:root[data-mode='dark'] .sy-login,
+:root[data-mode='dark'] .sy-note {
+  background: rgb(var(--ink-rgb) / 0.06);
+}
+
+:root[data-mode='dark'] .sy-login .fm-input,
+:root[data-mode='dark'] .sy-login .csm-code-slot {
+  background: rgb(var(--ink-rgb) / 0.06);
+}
+
+:root[data-mode='dark'] .sy-step.is-on .sy-step-dot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+/* ---------- 手機（底部彈出） ---------- */
+
+.modal--sheet .sy-stack {
+  gap: 14px;
+}
+
+/* 點擊區一律 ≥ 40px：勾選框本身 22px，感應區用 ::after 撐出去（每列相隔 50px 以上，不會疊到） */
+.modal--sheet input.sy-checkbox {
+  position: relative;
+  width: 22px;
+  height: 22px;
+}
+
+.modal--sheet input.sy-checkbox::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+
+.modal--sheet .sy-diff td.sy-check {
+  padding-top: 10px;
+}
+
+/* 「一併匯入股利」「加入信任裝置」：整個 label 是點擊目標 */
+.modal--sheet .sy-check-line {
+  align-items: center;
+  min-height: 40px;
+}
+
+.modal--sheet .sy-check-line input.sy-checkbox {
+  margin-top: 0;
+}
+
+.modal--sheet .sy-bind .fm-input,
+.modal--sheet .sy-map .fm-input,
+.modal--sheet .sy-inline-field .fm-input {
+  min-height: 40px;
+}
+
+/* 四步塞不下標籤：只留目前這一步的字，其他剩圓點 */
+.modal--sheet .sy-step {
+  gap: 6px;
+}
+
+.modal--sheet .sy-step:not(.is-on):not(.is-err) .sy-step-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.modal--sheet .sy-step.is-on,
+.modal--sheet .sy-step.is-err {
+  flex: 1 1 auto;
+}
+
+.modal--sheet .sy-step:not(.is-on):not(.is-err) {
+  flex: 0 1 auto;
+}
+
+.modal--sheet .sy-step:not(.is-on):not(.is-err):not(:last-child)::after {
+  min-width: 16px;
+}
+
+.modal--sheet .sy-status {
+  padding: 12px;
+}
+
+.modal--sheet .sy-status-action {
+  align-self: flex-start;
+}
+
+.modal--sheet .sy-diff {
+  font-size: 13px;
+}
+
+.modal--sheet .sy-diff td {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.modal--sheet .sy-bind {
+  flex-wrap: wrap;
+}
+
+.modal--sheet .sy-map > div {
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 44%);
+}
+
+.modal--sheet .sy-otp-channels {
+  grid-template-columns: 1fr;
+}
+
+.modal.modal--sheet.sy-modal .modal-actions .sy-foot {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 8px;
+}
+
+.modal.modal--sheet .sy-figs,
+.modal.modal--sheet .sy-figs.sd-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.modal--sheet .sy-figs > div {
+  padding: 12px 12px 0 0;
+}
+
+.modal--sheet .sy-figs > div:nth-child(n + 3) {
+  padding-top: 8px;
+}
+
+.modal--sheet .sy-hero .mv {
+  font-size: 28px;
+}
+
+.modal--sheet .sy-detail-wrap,
+.modal--sheet .sy-detail-body {
+  gap: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sy-spin {
+    animation-duration: 2.4s;
+  }
+}
