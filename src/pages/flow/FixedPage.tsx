@@ -187,6 +187,7 @@ export default function FixedPage(props: FixedPageProps) {
       <PageSummary
         label="每月固定淨額"
         value={ready ? <AnimatedNumber value={fixed.net} signed /> : '—'}
+        maskValue
         valueTitle="啟用中的固定收入 − 固定支出（這個月有效的規則，外幣以目前匯率換成台幣）。負債的月付金是還款，不算在內"
         stats={[
           { key: 'in', value: ready ? twdMoney(fixed.income) : '—', caption: '固定收入' },
