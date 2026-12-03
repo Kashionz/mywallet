@@ -23,6 +23,17 @@ const railProps = {
 };
 const Rail = Sidebar;
 
+describe('側欄：設定頁是一頁', () => {
+  it('正在看設定：設定標成目前頁，群組都不標；沒在看就照群組標', () => {
+    const { rerender } = render(<Rail {...railProps} settingsActive />);
+    expect(screen.getByRole('button', { name: '設定' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: '總覽' })).not.toHaveAttribute('aria-current');
+    rerender(<Rail {...railProps} />);
+    expect(screen.getByRole('button', { name: '設定' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('button', { name: '總覽' })).toHaveAttribute('aria-current', 'page');
+  });
+});
+
 describe('立即更新：更新中也留著焦點', () => {
   it('側欄：busy 時是 aria-disabled（不是 disabled），再按不會重送，焦點不會掉到 body', () => {
     const onRefresh = vi.fn();

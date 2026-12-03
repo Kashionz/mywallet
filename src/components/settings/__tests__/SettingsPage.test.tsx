@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import SettingsModal from '../SettingsModal';
+import SettingsPage from '../SettingsPage';
+import type { SettingsView } from '../../../modalTypes';
 import { api, ApiError, TIMEOUT_MESSAGE } from '../../../api';
 import { restartBrokerBackend } from '../../../tauri';
 import { mockViewport } from '../../../test/viewport';
@@ -80,14 +82,30 @@ const status = (over: Partial<StatusResponse['settings']> = {}): StatusResponse 
   cloud: { enabled: false, baseUrl: '', lastPushAt: null, lastError: '', alert: false },
 });
 
-const renderModal = (props: Partial<Parameters<typeof SettingsModal>[0]> = {}) => {
-  const onClose = vi.fn();
+type PageProps = Parameters<typeof SettingsPage>[0];
+
+/** 設定頁是受控的（分類由 App 管）：測試用一個小外殼把 onView 接回 view */
+function Harness({ initialView, ...props }: Omit<PageProps, 'view' | 'onView'> & { initialView: SettingsView | null }) {
+  const [view, setView] = useState<SettingsView | null>(initialView);
+  return <SettingsPage {...props} view={view} onView={setView} />;
+}
+
+const renderPage = (
+  props: Partial<Omit<PageProps, 'view' | 'onView'>> & { initialView?: SettingsView | null } = {},
+) => {
+  const onExit = vi.fn();
   const onChanged = vi.fn();
-  const utils = render(<SettingsModal onClose={onClose} onChanged={onChanged} snapshot={snapshot} {...props} />);
-  return { ...utils, onClose, onChanged };
+  const { initialView = 'main', ...rest } = props;
+  const utils = render(
+    <Harness initialView={initialView} onExit={onExit} onChanged={onChanged} snapshot={snapshot} {...rest} />,
+  );
+  return { ...utils, onExit, onChanged };
 };
 
-const dialog = () => screen.getByRole('dialog');
+const nav = () => screen.getByRole('navigation', { name: '設定分類' });
+const goTo = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+  await user.click(within(nav()).getByRole('button', { name: new RegExp(`^${name}`) }));
+};
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -120,22 +138,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('設定：主畫面（設計稿 Modal 2）', () => {
-  it('段的順序照設計稿，外觀模式插在主題後、密度插在漲跌色後面；操作列只有「完成」', async () => {
-    renderModal();
-    const labels = within(dialog())
-      .getAllByRole('heading', { level: 4 })
-      .map((h) => h.textContent);
-    expect(labels).toEqual(['主題色系', '外觀模式', '漲跌色', '持股金額', '表格密度', '行情與帳務', '費率', '資料']);
-    expect(screen.getByRole('heading', { level: 3, name: '設定' })).toBeInTheDocument();
-    expect(dialog()).toHaveStyle({ width: '620px' });
-    const footer = dialog().querySelector('.modal-actions')!;
-    expect(within(footer as HTMLElement).getAllByRole('button').map((b) => b.textContent)).toEqual(['完成']);
+describe('設定頁：外觀（舊主畫面）', () => {
+  it('桌機：左邊分類清單（外觀標成目前），右邊標題＋平鋪的組；沒有「完成」', async () => {
+    renderPage();
+    const items = within(nav()).getAllByRole('button');
+    expect(items.map((b) => b.textContent)).toEqual(['外觀', '券商連線', '集保', '幣安', '手續費', '雲端同步', '更新', '資料匯出']);
+    expect(within(nav()).getByRole('button', { name: '外觀' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { level: 2, name: '外觀' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['顏色', '表格', '隱私']);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: '完成' })).toBeNull();
     await waitFor(() => expect(api.status).toHaveBeenCalledTimes(1));
   });
 
   it('主題：六個色圓（aria-pressed＋名稱），按了立刻套用並記住', () => {
-    renderModal();
+    renderPage();
     const group = screen.getByRole('group', { name: '主題色系' });
     const swatches = within(group).getAllByRole('button');
     expect(swatches.map((b) => b.getAttribute('aria-label'))).toEqual(['晴藍', '紫羅蘭', '青碧', '杏桃', '櫻花粉', '石墨']);
@@ -149,7 +166,7 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
   });
 
   it('漲跌色：兩片 segmented（含台股慣例／國際慣例），選綠漲紅跌就換 --up', () => {
-    renderModal();
+    renderPage();
     const group = screen.getByRole('radiogroup', { name: '漲跌色' });
     const opts = within(group).getAllByRole('radio');
     expect(opts.map((o) => o.textContent)).toEqual(['紅漲綠跌台股慣例', '綠漲紅跌國際慣例']);
@@ -161,7 +178,7 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
   });
 
   it('持股金額：預設顯示；選「只看 %」就打開共用的持股遮罩並記住', () => {
-    renderModal();
+    renderPage();
     const group = screen.getByRole('radiogroup', { name: '持股金額' });
     const opts = within(group).getAllByRole('radio');
     expect(opts.map((o) => o.textContent)).toEqual(['顯示金額市值與損益照常顯示', '只看 %遮住市值、損益金額與股數']);
@@ -173,9 +190,10 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     expect(localStorage.getItem('mywallet.hideHoldingAmounts')).toBeNull();
   });
 
-  it('表格密度：寬鬆／標準／緊密，按了寫 <html data-density> 並記住', () => {
-    renderModal();
+  it('表格密度：寬鬆／標準／緊密，按了寫 <html data-density> 並記住；說明掛在 aria-describedby', () => {
+    renderPage();
     const group = screen.getByRole('radiogroup', { name: '表格密度' });
+    expect(group).toHaveAccessibleDescription('桌機表格的列高');
     expect(within(group).getAllByRole('radio').map((o) => o.textContent)).toEqual(['寬鬆', '標準', '緊密']);
     expect(within(group).getByRole('radio', { name: '標準' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(within(group).getByRole('radio', { name: '緊密' }));
@@ -184,48 +202,73 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     expect(within(group).getByRole('radio', { name: '緊密' })).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('行情與帳務：兩家券商的燈號與狀態字、更新間隔（等寬）', async () => {
-    renderModal();
-    const list = screen.getByRole('group', { name: '行情與帳務' });
-    const sinopac = within(list).getByRole('button', { name: /^永豐金 Shioaji/ });
-    const fubon = within(list).getByRole('button', { name: /^富邦新一代/ });
-    expect(sinopac).toHaveTextContent('已登入 · 帳務＋行情');
-    expect(fubon).toHaveTextContent('行情備援 · 未啟用');
-    expect(sinopac.querySelector('.st-dot')).toHaveClass('is-live');
-    expect(fubon.querySelector('.st-dot')).not.toHaveClass('is-live');
-    const binance = await within(list).findByRole('button', { name: '幣安，已設定' });
-    expect(binance.querySelector('.st-dot')).toHaveClass('is-live');
-    expect(binance).not.toHaveTextContent('現貨');
-    const interval = within(list).getByRole('button', { name: /^更新間隔/ });
-    expect(interval.querySelector('.st-row-value')).toHaveTextContent('30 分鐘');
+  it('瀏覽器版（不能直接連券商）：只剩外觀、手續費、資料匯出，也不去問 /api/status', () => {
+    renderPage({ showBrokerSettings: false });
+    expect(within(nav()).getAllByRole('button').map((b) => b.textContent)).toEqual(['外觀', '手續費', '資料匯出']);
+    expect(screen.getByRole('radiogroup', { name: '表格密度' })).toBeInTheDocument();
+    expect(api.status).not.toHaveBeenCalled();
+    expect(api.binanceStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('設定頁：手機', () => {
+  it('先是分類清單（右邊帶狀態），點進去是那一類、焦點在返回鈕；返回清單焦點回到那一列', async () => {
+    mockViewport('mobile');
+    const user = userEvent.setup();
+    const { onExit } = renderPage({ initialView: null });
+    expect(screen.getByRole('heading', { level: 1, name: '設定' })).toBeInTheDocument();
+    const list = screen.getByRole('group', { name: '設定分類' });
+    expect(within(list).getAllByRole('button').map((b) => b.querySelector('.st-row-name')?.textContent)).toEqual([
+      '外觀', '券商連線', '集保', '幣安', '手續費', '雲端同步', '更新', '資料匯出',
+    ]);
+    expect(within(list).getByRole('button', { name: /^券商連線/ })).toHaveTextContent('已登入');
+    expect(await within(list).findByRole('button', { name: '幣安，已設定' })).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: /^更新/ }).querySelector('.st-row-value')).toHaveTextContent('30 分鐘');
     await waitFor(() => expect(api.status).toHaveBeenCalled());
+
+    await user.click(within(list).getByRole('button', { name: /^外觀/ }));
+    expect(screen.getByRole('heading', { level: 1, name: '外觀' })).toBeInTheDocument();
+    // 手機列高固定：沒有表格密度
+    expect(screen.queryByRole('radiogroup', { name: '表格密度' })).toBeNull();
+    expect(screen.getByRole('button', { name: '返回設定' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: '返回設定' }));
+    expect(screen.getByRole('button', { name: /^外觀/ })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: '離開設定' }));
+    expect(onExit).toHaveBeenCalled();
   });
 
-  it('費率：每家券商一列（折扣 · 低收），舊 snapshot 只有 discount／minFee 也照樣顯示；證交稅是法定的字', () => {
-    renderModal();
-    const fees = screen.getByRole('group', { name: '費率' });
-    const rows = within(fees).getAllByRole('button');
-    expect(rows.map((b) => b.querySelector('.st-row-name')?.textContent)).toEqual(['國泰', '永豐', '富邦', '其他券商']);
-    // 舊 snapshot 沒有各券商：全部都是 default（2.8 折、20 元）
-    expect(rows.map((b) => b.querySelector('.st-row-value')?.textContent)).toEqual(
-      Array(4).fill('2.8 折 · 低收 20 元'),
-    );
-    expect(within(fees).getByText('0.30% · ETF 0.10%')).toBeInTheDocument();
-    expect(within(fees).queryByRole('textbox')).toBeNull();
-    expect(screen.queryByText(/config\.ini/)).not.toBeInTheDocument();
+  it('深連結直接開在那一類（橫幅的前往設定 → 券商連線），返回是回清單', async () => {
+    mockViewport('mobile');
+    const user = userEvent.setup();
+    renderPage({ initialView: 'connection' });
+    expect(screen.getByRole('heading', { level: 1, name: '券商連線' })).toBeInTheDocument();
+    await waitFor(() => expect(api.status).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: '返回設定' }));
+    expect(screen.getByRole('group', { name: '設定分類' })).toBeInTheDocument();
+  });
+});
+
+describe('設定頁：手續費', () => {
+  it('四家一排（其他券商預設），舊 snapshot 只有 discount／minFee 也照樣帶入；證交稅是法定的字', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await goTo(user, '手續費');
+    expect(screen.getByRole('heading', { level: 2, name: '手續費率' })).toBeInTheDocument();
+    const brokers = screen.getByRole('radiogroup', { name: '券商' });
+    expect(within(brokers).getAllByRole('radio').map((r) => r.textContent)).toEqual(['國泰', '永豐', '富邦', '其他券商']);
+    expect(within(brokers).getByRole('radio', { name: '其他券商' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByLabelText('手續費折扣（折）')).toHaveValue('2.8');
+    expect(screen.getByLabelText('每筆最低手續費（元）')).toHaveValue('20');
+    expect(screen.getByText(/一般股票 0\.30%、ETF 0\.10%/)).toBeInTheDocument();
   });
 
-  it('費率：鑽進富邦改折扣 → 送出換回小數，只送那一家', async () => {
+  it('選富邦改折扣 → 送出換回小數，只送那一家', async () => {
     const user = userEvent.setup();
     const saved = { ...snapshot, fees: { ...feeTable, brokers: { ...feeTable.brokers, fubon: { ...fubon, twDiscount: 0.18 } } } };
     const setFees = vi.spyOn(api, 'setFees').mockResolvedValue(saved as Snapshot);
-    const { onChanged } = renderModal({ snapshot: { ...snapshot, fees: feeTable } as Snapshot });
-    const fees = screen.getByRole('group', { name: '費率' });
-    expect(within(fees).getByRole('button', { name: /^富邦/ }).querySelector('.st-row-value')).toHaveTextContent(
-      '2.8 折 · 低收 1 元',
-    );
-    await user.click(within(fees).getByRole('button', { name: /^富邦/ }));
-    expect(screen.getByRole('heading', { level: 3, name: '富邦手續費率' })).toBeInTheDocument();
+    const { onChanged } = renderPage({ snapshot: { ...snapshot, fees: feeTable } as Snapshot, initialView: 'fees' });
+    await user.click(within(screen.getByRole('radiogroup', { name: '券商' })).getByRole('radio', { name: '富邦' }));
     const discount = screen.getByLabelText('手續費折扣（折）');
     expect(discount).toHaveValue('2.8');
     // 定期定額：台股每筆 1 元、美股 0.1%（沒有固定費 = 空白）
@@ -244,11 +287,11 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     expect(await screen.findByText(/已儲存/)).toBeInTheDocument();
   });
 
-  it('費率：亂填的值不送出，欄位下面說要填多少', async () => {
+  it('亂填的值不送出，欄位下面說要填多少', async () => {
     const user = userEvent.setup();
     const setFees = vi.spyOn(api, 'setFees');
-    renderModal({ snapshot: { ...snapshot, fees: feeTable } as Snapshot });
-    await user.click(within(screen.getByRole('group', { name: '費率' })).getByRole('button', { name: /^國泰/ }));
+    renderPage({ snapshot: { ...snapshot, fees: feeTable } as Snapshot, initialView: 'fees' });
+    await user.click(within(screen.getByRole('radiogroup', { name: '券商' })).getByRole('radio', { name: '國泰' }));
     const discount = screen.getByLabelText('手續費折扣（折）');
     await user.clear(discount);
     await user.type(discount, '30');
@@ -257,55 +300,30 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     expect(setFees).not.toHaveBeenCalled();
   });
 
-  it('費率：瀏覽器版看得到但不能改', async () => {
+  it('瀏覽器版看得到但不能改', async () => {
     const user = userEvent.setup();
-    renderModal({ showBrokerSettings: false, snapshot: { ...snapshot, fees: feeTable } as Snapshot });
-    await user.click(within(screen.getByRole('group', { name: '費率' })).getByRole('button', { name: /^永豐/ }));
+    renderPage({ showBrokerSettings: false, snapshot: { ...snapshot, fees: feeTable } as Snapshot });
+    await goTo(user, '手續費');
+    await user.click(within(screen.getByRole('radiogroup', { name: '券商' })).getByRole('radio', { name: '永豐' }));
     expect(screen.getByLabelText('手續費折扣（折）')).toHaveAttribute('readonly');
     expect(screen.getByLabelText('手續費折扣（折）')).toHaveValue('2');
     expect(screen.queryByRole('button', { name: '儲存' })).toBeNull();
     expect(screen.getByText(/要修改請到桌面版/)).toBeInTheDocument();
   });
-
-  it('瀏覽器版（不能直接連券商）：沒有行情與帳務、雲端同步，也不去問 /api/status；密度、費率、匯出還在', () => {
-    renderModal({ showBrokerSettings: false });
-    expect(screen.queryByRole('group', { name: '行情與帳務' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /雲端同步/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^幣安/ })).toBeNull();
-    expect(screen.getByRole('radiogroup', { name: '表格密度' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: '費率' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /資料匯出/ })).toBeInTheDocument();
-    expect(api.status).not.toHaveBeenCalled();
-    expect(api.binanceStatus).not.toHaveBeenCalled();
-  });
-
-  it('手機：沒有表格密度（手機列高固定），券商狀態只剩一個詞', async () => {
-    mockViewport('mobile');
-    renderModal();
-    expect(screen.queryByRole('radiogroup', { name: '表格密度' })).toBeNull();
-    const list = screen.getByRole('group', { name: '行情與帳務' });
-    expect(within(list).getByRole('button', { name: /^永豐金 Shioaji/ }).querySelector('.st-row-status')).toHaveTextContent(
-      /^已登入$/,
-    );
-    expect(within(list).getByRole('button', { name: /^富邦新一代/ }).querySelector('.st-row-status')).toHaveTextContent(
-      /^行情備援$/,
-    );
-    await waitFor(() => expect(api.status).toHaveBeenCalled());
-  });
 });
 
-describe('設定：鑽入頁', () => {
-  it('按富邦那列 → 券商連線、富邦分頁；‹ 返回 → 主畫面，焦點回到富邦那列', async () => {
+describe('設定頁：其他分類', () => {
+  it('點分類清單：右邊換成那一類、清單標成目前；焦點留在清單上', async () => {
     const user = userEvent.setup();
-    renderModal();
+    renderPage();
     await waitFor(() => expect(api.status).toHaveBeenCalled());
-    await user.click(screen.getByRole('button', { name: /^富邦新一代/ }));
-    expect(screen.getByRole('dialog', { name: '券商連線' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /富邦新一代/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('button', { name: '返回設定' })).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: '返回設定' }));
-    expect(screen.getByRole('dialog', { name: '設定' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^富邦新一代/ })).toHaveFocus();
+    await goTo(user, '券商連線');
+    const item = within(nav()).getByRole('button', { name: '券商連線' });
+    expect(item).toHaveAttribute('aria-current', 'page');
+    expect(item).toHaveFocus();
+    expect(within(nav()).getByRole('button', { name: '外觀' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('heading', { level: 2, name: '券商連線' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /永豐金 Shioaji/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('券商連線保留舊行為：行情來源、登入（送出欄位）、登出；打過的欄位切頁不會掉', async () => {
@@ -313,9 +331,8 @@ describe('設定：鑽入頁', () => {
     const setProvider = vi.spyOn(api, 'setProvider').mockResolvedValue(snapshot);
     const login = vi.spyOn(api, 'loginSinopac').mockResolvedValue({ ok: true, message: '永豐登入成功' });
     const logout = vi.spyOn(api, 'logoutProvider').mockResolvedValue({ ok: true });
-    const { onChanged } = renderModal();
+    const { onChanged } = renderPage({ initialView: 'connection' });
     await waitFor(() => expect(api.status).toHaveBeenCalled());
-    await user.click(screen.getByRole('button', { name: /^永豐金 Shioaji/ }));
 
     const modes = screen.getByRole('radiogroup', { name: '行情來源' });
     await user.click(within(modes).getByRole('radio', { name: '只用富邦' }));
@@ -330,6 +347,10 @@ describe('設定：鑽入頁', () => {
     expect(screen.getByLabelText('身分證字號 / 登入 ID')).toHaveValue('');
     expect(screen.getByLabelText('身分證字號 / 登入 ID')).toHaveAttribute('placeholder', 'A1******23');
     await user.click(screen.getByRole('tab', { name: /永豐金 Shioaji/ }));
+    expect(screen.getByLabelText('API Key')).toHaveValue('KEY-1');
+    // 去別的分類再回來：草稿也還在（狀態住在設定頁）
+    await goTo(user, '外觀');
+    await goTo(user, '券商連線');
     expect(screen.getByLabelText('API Key')).toHaveValue('KEY-1');
     expect(screen.queryByRole('checkbox', { name: /使用模擬環境/ })).not.toBeInTheDocument();
 
@@ -349,9 +370,8 @@ describe('設定：鑽入頁', () => {
     const user = userEvent.setup();
     const set = vi.spyOn(api, 'setProviderAutoLogin').mockResolvedValue({ ok: true, autoLogin: false });
     const login = vi.spyOn(api, 'loginSinopac');
-    renderModal();
+    renderPage({ initialView: 'connection' });
     await waitFor(() => expect(api.status).toHaveBeenCalled());
-    await user.click(screen.getByRole('button', { name: /^永豐金 Shioaji/ }));
 
     const sinopac = await screen.findByRole('switch', { name: '永豐 開啟 App 時自動連線' });
     expect(sinopac).toHaveAttribute('aria-checked', 'true');
@@ -368,31 +388,30 @@ describe('設定：鑽入頁', () => {
     expect(login).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('tab', { name: /富邦新一代/ }));
-    const fubon = screen.getByRole('switch', { name: '富邦 開啟 App 時自動連線' });
-    expect(fubon).toHaveAttribute('aria-checked', 'false');
-    await user.click(fubon);
+    const fubonSwitch = screen.getByRole('switch', { name: '富邦 開啟 App 時自動連線' });
+    expect(fubonSwitch).toHaveAttribute('aria-checked', 'false');
+    await user.click(fubonSwitch);
     await waitFor(() => expect(set).toHaveBeenCalledWith('fubon', true));
   });
 
   it('自動連線開關寫入失敗：顯示錯誤，開關回到 status 的值', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'setProviderAutoLogin').mockRejectedValue(new Error('寫入設定失敗'));
-    renderModal();
+    renderPage({ initialView: 'connection' });
     await waitFor(() => expect(api.status).toHaveBeenCalled());
-    await user.click(screen.getByRole('button', { name: /^永豐金 Shioaji/ }));
     const sinopac = await screen.findByRole('switch', { name: '永豐 開啟 App 時自動連線' });
     await user.click(sinopac);
     expect(await screen.findByRole('alert')).toHaveTextContent('寫入設定失敗');
     await waitFor(() => expect(sinopac).toHaveAttribute('aria-checked', 'true'));
   });
 
-  it('更新間隔 → 更新與背景；按 15 分鐘打 setRefreshSeconds(900)，回主畫面顯示新的值', async () => {
+  it('更新：按 15 分鐘打 setRefreshSeconds(900)；開機自動啟動', async () => {
     const user = userEvent.setup();
     const set = vi.spyOn(api, 'setRefreshSeconds').mockResolvedValue(snapshot);
-    const { onChanged } = renderModal();
+    const { onChanged } = renderPage();
     await waitFor(() => expect(api.status).toHaveBeenCalled());
-    await user.click(screen.getByRole('button', { name: /^更新間隔/ }));
-    expect(screen.getByRole('dialog', { name: '更新與背景' })).toBeInTheDocument();
+    await goTo(user, '更新');
+    expect(screen.getByRole('heading', { level: 2, name: '更新與背景' })).toBeInTheDocument();
     const group = screen.getByRole('radiogroup', { name: '自動更新間隔' });
     expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['15 分鐘', '30 分鐘', '1 小時']);
     vi.mocked(api.status).mockResolvedValue(status({ refreshSeconds: 900 }));
@@ -406,8 +425,9 @@ describe('設定：鑽入頁', () => {
     expect(sw).toHaveAttribute('aria-checked', 'false');
     await user.click(sw);
     await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'true'));
-    await user.click(screen.getByRole('button', { name: '返回設定' }));
-    expect(screen.getByRole('button', { name: /^更新間隔/ })).toHaveTextContent('15 分鐘');
+    // 換分類：上一類的訊息不帶過去
+    await goTo(user, '外觀');
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('間隔連按（方向鍵一路按過去）：不停用、焦點留在那排；依序送、被蓋掉的那次不送', async () => {
@@ -417,7 +437,7 @@ describe('設定：鑽入頁', () => {
       .spyOn(api, 'setRefreshSeconds')
       .mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve(snapshot))))
       .mockResolvedValue(snapshot);
-    renderModal({ initialView: 'updates' });
+    renderPage({ initialView: 'updates' });
     await waitFor(() => expect(api.status).toHaveBeenCalled());
     const group = await screen.findByRole('radiogroup', { name: '自動更新間隔' });
     const r30 = within(group).getByRole('radio', { name: '30 分鐘' });
@@ -438,17 +458,17 @@ describe('設定：鑽入頁', () => {
     expect(r60).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('雲端同步：未啟用講怎麼開；連續失敗時主畫面那列是紅字', async () => {
+  it('雲端同步：連續失敗時分類清單點紅燈（講得出來），內容講原因', async () => {
     const user = userEvent.setup();
     vi.mocked(api.status).mockResolvedValue({
       ...status(),
       cloud: { enabled: true, baseUrl: 'https://wallet.example.com', lastPushAt: null, lastError: '401', alert: true },
     });
-    renderModal();
-    const row = await screen.findByRole('button', { name: /^雲端同步，連續失敗/ });
-    expect(row.querySelector('.st-row-status')).toHaveClass('is-err');
-    await user.click(row);
-    expect(screen.getByRole('dialog', { name: '雲端同步' })).toBeInTheDocument();
+    renderPage();
+    const item = await within(nav()).findByRole('button', { name: '雲端同步（異常）' });
+    expect(item.querySelector('.stp-nav-dot')).toHaveClass('is-err');
+    await user.click(item);
+    expect(screen.getByRole('heading', { level: 2, name: '雲端同步' })).toBeInTheDocument();
     expect(screen.getByText('https://wallet.example.com')).toBeInTheDocument();
     expect(screen.getByText(/已經連續失敗超過 30 分鐘/)).toBeInTheDocument();
   });
@@ -456,9 +476,9 @@ describe('設定：鑽入頁', () => {
   it('資料匯出：同一個匯出面板（預設 CSV；切到 JSON 才有「複製」）', async () => {
     const user = userEvent.setup();
     // snapshot 還沒回來：面板照樣出現，只是還不能匯出（這裡的假 snapshot 不夠完整）
-    renderModal({ showBrokerSettings: false, snapshot: null });
-    await user.click(screen.getByRole('button', { name: /資料匯出/ }));
-    expect(screen.getByRole('dialog', { name: '資料匯出' })).toBeInTheDocument();
+    renderPage({ showBrokerSettings: false, snapshot: null });
+    await goTo(user, '資料匯出');
+    expect(screen.getByRole('heading', { level: 2, name: '資料匯出' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '匯出 CSV' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '複製 JSON' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: /^JSON/ }));
@@ -470,11 +490,8 @@ describe('設定：鑽入頁', () => {
     const user = userEvent.setup();
     vi.mocked(api.status).mockRejectedValue(new Error('後端還沒起來'));
     const set = vi.spyOn(api, 'setRefreshSeconds').mockResolvedValue(snapshot);
-    renderModal();
+    renderPage({ initialView: 'updates' });
     expect(await screen.findByRole('alert')).toHaveTextContent('後端還沒起來');
-    // 主畫面那列照 snapshot.refreshSeconds
-    expect(screen.getByRole('button', { name: /^更新間隔/ })).toHaveTextContent('30 分鐘');
-    await user.click(screen.getByRole('button', { name: /^更新間隔/ }));
     const group = screen.getByRole('radiogroup', { name: '自動更新間隔' });
     expect(group).not.toHaveAttribute('aria-disabled', 'true');
     expect(within(group).getByRole('radio', { name: '30 分鐘' })).toHaveAttribute('aria-checked', 'true');
@@ -482,7 +499,7 @@ describe('設定：鑽入頁', () => {
     await waitFor(() => expect(set).toHaveBeenCalledWith(3600));
   });
 
-  it('訊息出現時會把自己捲進畫面（操作列是固定的，訊息在最上面）', async () => {
+  it('訊息出現時會把自己捲進畫面（登入鈕在內容最下面，訊息在最上面）', async () => {
     const user = userEvent.setup();
     const scrollIntoView = vi.fn();
     Object.defineProperty(Element.prototype, 'scrollIntoView', {
@@ -491,7 +508,7 @@ describe('設定：鑽入頁', () => {
       value: scrollIntoView,
     });
     vi.spyOn(api, 'loginSinopac').mockResolvedValue({ ok: false, message: '金鑰錯誤' });
-    renderModal({ initialView: 'connection' });
+    renderPage({ initialView: 'connection' });
     await waitFor(() => expect(api.status).toHaveBeenCalled());
     scrollIntoView.mockClear();
     await user.click(screen.getByRole('button', { name: '登入 / 重新連線' }));
@@ -503,7 +520,7 @@ describe('設定：鑽入頁', () => {
   it('永豐登入逾時時提醒後端可能仍在連線', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'loginSinopac').mockRejectedValue(new ApiError(TIMEOUT_MESSAGE));
-    renderModal({ initialView: 'connection' });
+    renderPage({ initialView: 'connection' });
     await waitFor(() => expect(api.status).toHaveBeenCalled());
     await user.click(screen.getByRole('button', { name: '登入 / 重新連線' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('後端可能仍在嘗試連線');
@@ -520,7 +537,7 @@ describe('設定：鑽入頁', () => {
       },
     });
     vi.spyOn(api, 'health').mockResolvedValue({ ok: true });
-    renderModal({ initialView: 'connection' });
+    renderPage({ initialView: 'connection' });
 
     const restart = await screen.findByRole('button', { name: '重啟本機服務' });
     await user.click(restart);
@@ -530,12 +547,13 @@ describe('設定：鑽入頁', () => {
     expect(api.health).toHaveBeenCalled();
   });
 
-  it('深連結：直接開在券商連線；瀏覽器版要開券商連線就退回主畫面', async () => {
-    renderModal({ initialView: 'connection' });
-    expect(screen.getByRole('dialog', { name: '券商連線' })).toBeInTheDocument();
+  it('深連結：直接開在券商連線；瀏覽器版要開券商連線就退回外觀', async () => {
+    renderPage({ initialView: 'connection' });
+    expect(screen.getByRole('heading', { level: 2, name: '券商連線' })).toBeInTheDocument();
     await waitFor(() => expect(api.status).toHaveBeenCalled());
     cleanup();
-    renderModal({ initialView: 'connection', showBrokerSettings: false });
-    expect(screen.getByRole('dialog', { name: '設定' })).toBeInTheDocument();
+    renderPage({ initialView: 'connection', showBrokerSettings: false });
+    expect(screen.getByRole('heading', { level: 2, name: '外觀' })).toBeInTheDocument();
+    expect(within(nav()).getByRole('button', { name: '外觀' })).toHaveAttribute('aria-current', 'page');
   });
 });

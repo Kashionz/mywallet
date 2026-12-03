@@ -1,4 +1,4 @@
-import { startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, AuthError, ConflictError } from './api';
 import type { Snapshot } from './types';
 import { isoStamp } from './format';
@@ -47,6 +47,9 @@ import { toggleFlowCategory, useFlowCategory } from './state/flowCategory';
 import { restartLocalBackend } from './backendRestart';
 import { remoteJob } from './remoteSync';
 import type { Ledgers, PageProps, Pending, ScreenProps } from './pages/types';
+import type { SettingsView } from './modalTypes';
+
+const SettingsPage = lazy(() => import('./components/settings/SettingsPage'));
 
 const MOBILE_TOTALS_SUBJECT: Record<Group, string> = {
   overview: '總資產',
@@ -79,6 +82,23 @@ export default function App() {
   const [flowMonth] = useFlowMonth();
   const [flowCategory] = useFlowCategory();
   const [modal, setModal] = useState<Pending>(null);
+  /**
+   * 設定頁（2026-12 起是整頁，不是 modal）。null = 沒開；`view: null` = 手機的分類清單
+   * （桌機當成外觀）。不存 localStorage：重開 App 回到原本那一頁，不是設定。
+   */
+  const [settings, setSettings] = useState<{ view: SettingsView | null } | null>(null);
+  /**
+   * 所有「打開某個 modal」都走這裡：`{ kind: 'settings', view }` 換成設定頁、停在那一類，
+   * 開著的 modal 收掉（同步視窗的「前往設定」）。呼叫端不用知道設定已經不是 modal。
+   */
+  const openModal = useCallback((next: Pending) => {
+    if (next?.kind === 'settings') {
+      setSettings({ view: next.view ?? null });
+      setModal(null);
+      return;
+    }
+    setModal(next);
+  }, []);
   // 殼層層級的一行提示（存完一筆交易、409 樂觀鎖衝突），幾秒後自己消失
   const [notice, setNotice] = useState<{ id: number; text: string; urgent?: boolean } | null>(null);
   const notify = useCallback((text: string) => setNotice({ id: Date.now(), text }), []);
@@ -240,6 +260,7 @@ export default function App() {
   const brokerInfo = useBrokerInfo();
 
   const goto = (next: View) => {
+    setSettings(null);
     setView(next);
     saveView(next);
   };
@@ -415,7 +436,7 @@ export default function App() {
     canBroker,
     canRemoteSync,
     apply,
-    open: setModal,
+    open: openModal,
     ask,
     handleConflict,
     goto,
@@ -460,7 +481,7 @@ export default function App() {
 
   if (needLogin) return <LoginScreen error={error} />;
 
-  const openSettings = () => setModal({ kind: 'settings' });
+  const openSettings = () => openModal({ kind: 'settings' });
 
   const now = new Date();
   const shell = groupShell(
@@ -610,7 +631,7 @@ export default function App() {
             <button
               type="button"
               className="pill sm"
-              onClick={() => setModal({ kind: 'settings', view: 'connection' })}
+              onClick={() => openModal({ kind: 'settings', view: 'connection' })}
             >
               前往設定
             </button>
@@ -663,7 +684,7 @@ export default function App() {
       // 對話框轉開對話框（個股明細 → 記一筆）用 transition：新的那個第一次打開時 chunk
       // 還在載，一般更新會讓 Suspense 先把舊的藏起來 —— 焦點掉到 body，新的就不知道
       // 關掉後要回哪裡（useReturnFocus）。transition 讓舊的留著直到新的畫好。
-      open={(next) => startTransition(() => setModal(next))}
+      open={(next) => startTransition(() => openModal(next))}
       close={() => setModal(null)}
       apply={apply}
       handleConflict={handleConflict}
@@ -678,6 +699,24 @@ export default function App() {
       incomes={incomes}
       recurringExpenses={recurringExpenses}
     />
+  );
+
+  // 設定頁：桌機放在內容欄（頁首「設定」底下），手機自己一整頁（有返回鈕，沒有 hero／tab bar）
+  const settingsPage = settings && (
+    <Suspense fallback={<div className="empty">載入設定中…</div>}>
+      <SettingsPage
+        view={settings.view}
+        onView={(next) => setSettings({ view: next })}
+        onExit={() => {
+          setSettings(null);
+          // 回到原本那一頁之後，焦點放回開設定的齒輪（跟關掉 modal 一樣）
+          requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-focus-key="settings"]')?.focus());
+        }}
+        onChanged={() => void pull(true)}
+        showBrokerSettings={canBroker}
+        snapshot={snap}
+      />
+    </Suspense>
   );
 
   // 固定收支沒有月份（看的是規則與本期），hero 回到本月
@@ -697,7 +736,15 @@ export default function App() {
       跳到內容
     </a>
   );
-  const mobileShell = (
+  const mobileShell = settingsPage ? (
+    <div className="m-app m-app--settings">
+      {skipLink}
+      <main id="main" tabIndex={-1} className="m-content stp-m-main" ref={mainRef} aria-label="設定">
+        {banners}
+        {settingsPage}
+      </main>
+    </div>
+  ) : (
     <div className="m-app">
       {skipLink}
       <MobileHero
@@ -769,6 +816,7 @@ export default function App() {
           busy={busy}
           onRefresh={manualRefresh}
           onSettings={openSettings}
+          settingsActive={Boolean(settings)}
           alert={cloudAlert}
           sourceLabel={connLabel}
           connState={connState}
@@ -776,27 +824,35 @@ export default function App() {
           updatedAt={updatedAt}
           failed={!snap && Boolean(error) && !connecting}
         />
-        <main id="main" tabIndex={-1} ref={mainRef} className="wb-main" aria-label={`${groupLabel(shown.group)}內容`}>
-          <PageHeader
-            title={groupLabel(shown.group)}
-            meta={shell.meta}
-            subs={subsFor(shown.group)}
-            sub={shown.sub}
-            onSub={gotoSub}
-            // 每一頁的動作（⋯、新增）在頁面自己的標題列；頁首只放全站共用的隱藏總資產
-            actions={<TotalsToggle className="ph-icon" subject={MOBILE_TOTALS_SUBJECT[shown.group]} />}
-          />
-          {banners}
-          {ctxPanel ? (
-            <div className={`app-body has-ctx-${ctxSide}`}>
-              {ctxSide === 'left' && ctxPanel}
-              {page}
-              {ctxSide === 'right' && ctxPanel}
-            </div>
-          ) : (
-            page
-          )}
-        </main>
+        {settingsPage ? (
+          <main id="main" tabIndex={-1} ref={mainRef} className="wb-main wb-main--settings" aria-label="設定內容">
+            <PageHeader title="設定" subs={[]} sub={shown.sub} onSub={gotoSub} />
+            {banners}
+            {settingsPage}
+          </main>
+        ) : (
+          <main id="main" tabIndex={-1} ref={mainRef} className="wb-main" aria-label={`${groupLabel(shown.group)}內容`}>
+            <PageHeader
+              title={groupLabel(shown.group)}
+              meta={shell.meta}
+              subs={subsFor(shown.group)}
+              sub={shown.sub}
+              onSub={gotoSub}
+              // 每一頁的動作（⋯、新增）在頁面自己的標題列；頁首只放全站共用的隱藏總資產
+              actions={<TotalsToggle className="ph-icon" subject={MOBILE_TOTALS_SUBJECT[shown.group]} />}
+            />
+            {banners}
+            {ctxPanel ? (
+              <div className={`app-body has-ctx-${ctxSide}`}>
+                {ctxSide === 'left' && ctxPanel}
+                {page}
+                {ctxSide === 'right' && ctxPanel}
+              </div>
+            ) : (
+              page
+            )}
+          </main>
+        )}
       </div>
     </div>
   );

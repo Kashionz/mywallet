@@ -3,7 +3,7 @@ import type { CloudStatus } from '../../types';
 import { KvRow, List } from './parts';
 
 /**
- * 雲端同步（鑽入頁）：舊設定的「雲端同步」整頁。
+ * 雲端同步：舊設定的「雲端同步」整頁。
  *
  * 這一頁只顯示狀態，不提供開關 —— 啟用與 token 都在 config.ini 的 [cloud] 段，那裡
  * 本來就是機密的存放處。做成表單只會多一條把 token 寫進畫面的路徑。

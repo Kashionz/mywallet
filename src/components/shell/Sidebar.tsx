@@ -24,6 +24,8 @@ interface Props {
   busy: boolean;
   onRefresh: () => void;
   onSettings?: () => void;
+  /** 正在看設定頁：設定標成目前頁，群組都不標 */
+  settingsActive?: boolean;
   /** 雲端推送連續失敗超過 30 分鐘：設定旁點一個紅點 */
   alert?: boolean;
   /** 「永豐行情」之類的來源名稱 */
@@ -44,6 +46,7 @@ export default function Sidebar({
   busy,
   onRefresh,
   onSettings,
+  settingsActive = false,
   alert = false,
   sourceLabel,
   connState,
@@ -76,7 +79,7 @@ export default function Sidebar({
               key={g.id}
               type="button"
               className="sb-item"
-              aria-current={group === g.id ? 'page' : undefined}
+              aria-current={!settingsActive && group === g.id ? 'page' : undefined}
               onClick={() => onGroup(g.id)}
             >
               <GroupGlyph group={g.id} className="ico" />
@@ -114,6 +117,7 @@ export default function Sidebar({
             type="button"
             className="sb-item"
             data-focus-key="settings"
+            aria-current={settingsActive ? 'page' : undefined}
             aria-label={alert ? '設定（雲端同步異常）' : '設定'}
             title={alert ? '設定（雲端同步已連續失敗超過 30 分鐘）' : undefined}
             onClick={onSettings}

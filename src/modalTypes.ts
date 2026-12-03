@@ -24,8 +24,8 @@ export interface TradePreset {
 export type RecordTab = 'trade' | 'expense';
 
 /**
- * 設定 Modal 的檢視：`main` 是設計稿那一頁（主題／漲跌色／密度／行情與帳務／費率），
- * 其餘是從它鑽進去的舊設定（‹ 返回）。
+ * 設定頁的分類（2026-12 起設定是整頁，不是 Modal；id 沿用舊 Modal 的檢視）：
+ * `main` 是外觀，其餘是券商連線、集保、幣安、更新、雲端同步、資料匯出、手續費。
  */
 export type SettingsView = 'main' | 'connection' | 'tdcc' | 'binance' | 'updates' | 'cloud' | 'export' | 'fees';
 
@@ -56,7 +56,11 @@ export type Pending =
   | { kind: 'incomeReceive'; rule?: RecurringIncome; period?: string; row?: IncomeOccurrence }
   | { kind: 'expenseRule'; row?: RecurringExpense | null }
   | { kind: 'expensePay'; rule?: RecurringExpense; period?: string; row?: ExpenseOccurrence }
-  /** `view`：直接開在某個鑽入檢視（「尚未連上行情」橫幅的前往設定 → 券商連線） */
+  /**
+   * 打開設定**頁**（不是 modal）：App 的 `open` 攔下這個 kind，換成設定頁、停在
+   * `view` 那一類（「尚未連上行情」橫幅的前往設定 → 券商連線）。ModalHost 不畫它，
+   * 所以呼叫端照舊 `open({ kind: 'settings', view })` 就好。
+   */
   | { kind: 'settings'; view?: SettingsView }
   | { kind: 'targets' }
   | { kind: 'sync'; source?: AccountProvider | 'binance' }
