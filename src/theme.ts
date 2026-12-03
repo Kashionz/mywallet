@@ -1,8 +1,7 @@
 /**
  * 主題色系與漲跌色偏好。
  *
- * 每一套主題只覆寫幾個 CSS 變數，其餘設計 token（髮絲邊、陰影、玻璃透明度…）
- * 全部共用，所以換色不會破壞磨砂玻璃的質感。
+ * 每一套主題只覆寫行動色與圖表色，其餘設計 token（底色、文字、髮絲線）全部共用。
  *
  * 漲跌色（--up / --down）不隨主題色系變，但使用者可在設定裡在
  * 「紅漲綠跌」（台股慣例）與「綠漲紅跌」（國際慣例）之間切換。
@@ -16,92 +15,91 @@ export interface Theme {
   label: string;
   /** 設定面板色票用的代表色 */
   swatch: string;
+  /** 淺色模式的主色與圖表色 */
   vars: Record<string, string>;
-  /** 深色模式的畫布（帶一點主題色相的近黑）。主色與圖表色深淺共用 */
-  darkCanvas: string;
+  /** 深色模式只換主色（深底上要用亮一點的版本才過對比）；畫布由 CSS 決定 */
+  darkVars: Record<string, string>;
 }
 
 const chart = (...colors: string[]): Record<string, string> =>
   Object.fromEntries(colors.map((c, i) => [`--chart-${i + 1}`, c]));
 
+/**
+ * 主題只換「行動色」與圖表色。底色、文字、髮絲線全站固定（暖灰白／近黑），
+ * 所以換主題不會改變整體質感，只改按鈕、選取、連結與圖表的顏色。
+ */
 export const THEMES: Theme[] = [
   {
     id: 'indigo',
-    darkCanvas: '#101219',
     label: '靛藍',
-    swatch: '#5e81f4',
+    swatch: '#4338ca',
     vars: {
-      '--accent': '#5e81f4',
-      '--accent-hover': '#4d72ee',
-      '--accent-2': '#8b60db',
-      '--canvas': '#eceff5',
-      ...chart('#5e81f4', '#8b60db', '#38b6ff', '#f2a33c', '#3ecfaf', '#ef6f9b', '#7c8db5', '#c084fc'),
+      '--accent': '#4338ca',
+      '--accent-hover': '#3730a3',
+      '--accent-2': '#6366f1',
+      ...chart('#4338ca', '#0ea5e9', '#f59e0b', '#14b8a6', '#a855f7', '#ec4899', '#64748b', '#84cc16'),
     },
+    darkVars: { '--accent': '#818cf8', '--accent-hover': '#a5b4fc', '--accent-2': '#a5b4fc' },
   },
   {
     id: 'violet',
-    darkCanvas: '#121019',
     label: '紫羅蘭',
-    swatch: '#8b5cf6',
+    swatch: '#6d28d9',
     vars: {
-      '--accent': '#8b5cf6',
-      '--accent-hover': '#7c4ded',
-      '--accent-2': '#c084fc',
-      '--canvas': '#f0ecf6',
-      ...chart('#8b5cf6', '#c084fc', '#6366f1', '#e879b9', '#38bdf8', '#f0abfc', '#8b8db5', '#a78bfa'),
+      '--accent': '#6d28d9',
+      '--accent-hover': '#5b21b6',
+      '--accent-2': '#8b5cf6',
+      ...chart('#6d28d9', '#0ea5e9', '#f59e0b', '#14b8a6', '#ec4899', '#6366f1', '#64748b', '#84cc16'),
     },
+    darkVars: { '--accent': '#a78bfa', '--accent-hover': '#c4b5fd', '--accent-2': '#c4b5fd' },
   },
   {
     id: 'teal',
-    darkCanvas: '#0d1414',
     label: '青碧',
-    swatch: '#0d9488',
+    swatch: '#0f766e',
     vars: {
-      '--accent': '#0d9488',
-      '--accent-hover': '#0b8378',
-      '--accent-2': '#0ea5e9',
-      '--canvas': '#e9f1f0',
-      ...chart('#0d9488', '#0ea5e9', '#5eead4', '#f59e0b', '#6366f1', '#f472b6', '#7d918f', '#22d3ee'),
+      '--accent': '#0f766e',
+      '--accent-hover': '#115e59',
+      '--accent-2': '#0891b2',
+      ...chart('#0f766e', '#0ea5e9', '#f59e0b', '#6366f1', '#a855f7', '#ec4899', '#64748b', '#84cc16'),
     },
+    darkVars: { '--accent': '#2dd4bf', '--accent-hover': '#5eead4', '--accent-2': '#67e8f9' },
   },
   {
     id: 'amber',
-    darkCanvas: '#15120d',
     label: '琥珀',
-    swatch: '#d97706',
+    swatch: '#b45309',
     vars: {
-      '--accent': '#d97706',
-      '--accent-hover': '#c26a05',
-      '--accent-2': '#f59e0b',
-      '--canvas': '#f4efe6',
-      ...chart('#d97706', '#f59e0b', '#a16207', '#0d9488', '#6366f1', '#ef6f9b', '#9a8f7d', '#fbbf24'),
+      '--accent': '#b45309',
+      '--accent-hover': '#92400e',
+      '--accent-2': '#d97706',
+      ...chart('#b45309', '#0ea5e9', '#14b8a6', '#6366f1', '#a855f7', '#ec4899', '#64748b', '#84cc16'),
     },
+    darkVars: { '--accent': '#fbbf24', '--accent-hover': '#fcd34d', '--accent-2': '#fcd34d' },
   },
   {
     id: 'rose',
-    darkCanvas: '#161012',
     label: '玫瑰',
-    swatch: '#e11d48',
+    swatch: '#be123c',
     vars: {
-      '--accent': '#e11d48',
-      '--accent-hover': '#c81741',
-      '--accent-2': '#f472b6',
-      '--canvas': '#f4ecee',
-      ...chart('#e11d48', '#f472b6', '#a21caf', '#f59e0b', '#0d9488', '#6366f1', '#a1888d', '#fb7185'),
+      '--accent': '#be123c',
+      '--accent-hover': '#9f1239',
+      '--accent-2': '#e11d48',
+      ...chart('#be123c', '#0ea5e9', '#f59e0b', '#14b8a6', '#a855f7', '#6366f1', '#64748b', '#84cc16'),
     },
+    darkVars: { '--accent': '#fb7185', '--accent-hover': '#fda4af', '--accent-2': '#fda4af' },
   },
   {
     id: 'slate',
-    darkCanvas: '#111316',
     label: '石墨',
-    swatch: '#475569',
+    swatch: '#334155',
     vars: {
-      '--accent': '#475569',
-      '--accent-hover': '#3b4859',
+      '--accent': '#334155',
+      '--accent-hover': '#1e293b',
       '--accent-2': '#64748b',
-      '--canvas': '#eceef0',
-      ...chart('#475569', '#64748b', '#94a3b8', '#0d9488', '#d97706', '#6366f1', '#a8b0ba', '#334155'),
+      ...chart('#334155', '#0ea5e9', '#f59e0b', '#14b8a6', '#a855f7', '#ec4899', '#94a3b8', '#84cc16'),
     },
+    darkVars: { '--accent': '#cbd5e1', '--accent-hover': '#e2e8f0', '--accent-2': '#e2e8f0' },
   },
 ];
 
@@ -156,10 +154,12 @@ export function applyTheme(id: string): void {
   const theme = getTheme(id);
   currentTheme = theme.id;
   const root = document.documentElement;
+  // 舊版把畫布寫成 inline style；現在畫布由 CSS 依深淺色決定，清掉才不會壓過去
+  root.style.removeProperty('--canvas');
+  const dark = root.dataset.mode === 'dark';
   for (const [key, value] of Object.entries(theme.vars)) {
-    root.style.setProperty(key, value);
+    root.style.setProperty(key, dark && theme.darkVars[key] ? theme.darkVars[key]! : value);
   }
-  if (root.dataset.mode === 'dark') root.style.setProperty('--canvas', theme.darkCanvas);
   root.dataset.theme = theme.id;
 }
 
@@ -219,8 +219,8 @@ export function saveTrendPalette(id: TrendPalette): void {
 /**
  * 外觀模式：淺色／深色／跟隨系統（預設）。
  *
- * 寫 `:root[data-mode]`，深色的 token 只在 styles.css 一個地方（`:root[data-mode='dark']`）。
- * 主題的畫布是 inline style 寫的（壓過樣式表），所以換模式要把主題再套一次。
+ * 寫 `:root[data-mode]`，深色的 token 在 styles/01-tokens.css（`:root[data-mode='dark']`）。
+ * 主色是 inline style 寫的（壓過樣式表），深淺色用不同版本，所以換模式要把主題再套一次。
  */
 export type Appearance = 'system' | 'light' | 'dark';
 

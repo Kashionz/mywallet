@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>MyWallet 總覽</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fbfbfa;--side:#f6f6f4;--ink:#18181b;--ink2:#3f3f46;--mut:#71717a;--faint:#a1a1aa;--line:#e7e5e4;--soft:#f4f4f5;--ac:#4338ca;--act:#f2f1fc;--up:#d7263d;--dn:#0f9d58}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1440px;height:900px;overflow:hidden}
+body{display:flex;background:var(--bg);color:var(--ink);font:400 13px/1.45 "Geist","Noto Sans TC",system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
+.up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+aside{width:232px;flex:none;background:var(--side);border-right:1px solid var(--line);padding:20px 14px 16px;display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:9px;padding:0 8px;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.mark{width:22px;height:22px;border-radius:6px;background:var(--ink);display:grid;place-items:center}
+.mark i{width:11px;height:8px;border:1.6px solid #fff;border-radius:2.5px;position:relative}
+.mark i:after{content:"";position:absolute;right:1px;top:1.5px;width:2px;height:2px;border-radius:1px;background:#a5b4fc}
+.cta{margin:22px 0 18px;height:34px;border-radius:8px;background:var(--ac);color:#fff;display:flex;align-items:center;gap:8px;padding:0 12px;font-weight:500;box-shadow:0 1px 0 rgba(255,255,255,.12) inset,0 1px 2px rgba(67,56,202,.25)}
+.cta kbd{margin-left:auto;font:500 11px "Geist";color:#c7d2fe;border:1px solid rgba(255,255,255,.22);border-radius:4px;padding:0 5px;line-height:16px}
+nav a{display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:7px;color:var(--ink2);font-size:13.5px;text-decoration:none;margin-bottom:2px}
+nav a.on{background:#ebebe8;color:var(--ink);font-weight:600}nav a.on svg{color:var(--ac)}
+.foot{margin-top:auto}
+.sync{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);margin-top:10px;padding:12px 10px 0;font-size:12px;color:var(--mut)}
+.sync b{width:6px;height:6px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 3px rgba(67,56,202,.14)}
+main{flex:1;padding:22px 40px 0;min-width:0}
+.top{display:flex;align-items:center;justify-content:space-between;height:36px}
+.top h1{font-size:20px;font-weight:600;letter-spacing:-.01em}.top h1 span{font-size:13px;font-weight:400;color:var(--mut);margin-left:12px}
+.tools{display:flex;gap:8px}
+.search{width:232px;height:32px;border:1px solid var(--line);border-radius:8px;background:#fff;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--faint)}
+.search kbd{margin-left:auto;font:500 11px "Geist";color:var(--mut);background:var(--soft);border-radius:4px;padding:0 5px;line-height:18px}
+.ib{width:32px;height:32px;border:1px solid var(--line);border-radius:8px;background:#fff;display:grid;place-items:center;color:var(--ink2)}
+.grid{display:grid;grid-template-columns:1fr 336px;gap:48px;margin-top:22px}
+.hero{display:flex;justify-content:space-between;align-items:flex-end}
+.lbl{font-size:13px;color:var(--mut)}
+.big{display:flex;align-items:baseline;gap:7px;margin-top:6px}
+.big .cur{font-size:22px;font-weight:500;color:var(--mut);letter-spacing:-.01em}
+.big .num{font-size:54px;font-weight:600;letter-spacing:-.04em;line-height:1}
+.deltas{display:flex;gap:22px;margin-top:12px;font-size:13.5px}
+.deltas span{color:var(--mut);margin-right:6px}.deltas b{font-weight:500}.deltas em{font-style:normal;opacity:.8;margin-left:4px}
+.seg{display:flex;background:var(--soft);border-radius:8px;padding:2px;margin-bottom:4px}
+.seg i{font-style:normal;font-size:12px;padding:4px 11px;border-radius:6px;color:var(--mut)}
+.seg i.on{background:#fff;color:var(--ac);font-weight:600;box-shadow:0 0 0 .5px rgba(24,24,27,.08),0 1px 2px rgba(24,24,27,.08)}
+.chart{display:block;margin-top:14px}
+.comp{margin-top:18px}
+.row{display:flex;justify-content:space-between;align-items:baseline}
+.h{font-size:14px;font-weight:600}
+.bar{display:flex;gap:2px;height:8px;margin:10px 0 10px}
+.bar i{border-radius:2px}
+.legend{display:flex;gap:28px;font-size:12.5px;color:var(--ink2)}
+.legend s{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px;text-decoration:none}
+.legend b{font-weight:600;color:var(--ink);margin-left:6px}.legend span{color:var(--mut);margin-left:6px}
+.cnt{font-size:12px;color:var(--mut);background:var(--soft);border-radius:9px;padding:0 7px;margin-left:6px;font-weight:500}
+.link{font-size:12.5px;color:var(--ac);font-weight:500}
+.todo{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.todo .ic{width:30px;height:30px;border-radius:8px;background:var(--soft);display:grid;place-items:center;color:var(--ink2);flex:none}
+.todo .t{flex:1;min-width:0}.todo .t b{display:block;font-weight:500;font-size:13.5px}.todo .t small{font-size:12px;color:var(--mut)}
+.todo .v{font-weight:500;font-size:13.5px;text-align:right}
+.todo.act{background:var(--act);border:0;border-radius:10px;padding:12px;margin:12px 0 2px}
+.todo.act .ic{background:#fff;color:var(--ac);box-shadow:0 0 0 .5px rgba(67,56,202,.18)}
+.todo.act .t b{font-weight:600}
+.btn{height:28px;padding:0 12px;border-radius:7px;background:var(--ac);color:#fff;font-size:12.5px;font-weight:500;display:flex;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);margin-top:14px}
+.stats div{padding-top:14px}.stats div+div{padding-left:16px;border-left:1px solid var(--line)}.stats div:not(:last-child){padding-right:12px}
+.stats small{display:block;font-size:12px;color:var(--mut)}.stats b{display:block;font-size:16px;font-weight:600;letter-spacing:-.01em;margin-top:3px}
+.hold{margin-top:30px}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th{font-size:12px;font-weight:500;color:var(--mut);text-align:right;padding:0 0 9px;border-bottom:1px solid var(--line)}
+td{height:46px;text-align:right;border-bottom:1px solid var(--line);font-size:13.5px;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+th:first-child,td:first-child{text-align:left}
+.code{display:inline-block;width:48px;color:var(--mut);font-weight:500}.nm{font-weight:500}
+.w{display:inline-block;width:56px;height:3px;background:var(--soft);border-radius:2px;margin-right:12px;vertical-align:middle;position:relative;top:-1px}
+.w i{position:absolute;left:0;top:0;bottom:0;background:#a5a2e8;border-radius:2px}
+td.pl b{font-weight:600}td.pl em{display:inline-block;width:62px;font-style:normal;font-size:12px;opacity:.75}
+</style></head><body>
+<aside>
+  <div class="brand"><span class="mark"><i></i></span>MyWallet</div>
+  <div class="cta"><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>記一筆<kbd>N</kbd></div>
+  <nav>
+    <a class="on"><svg class="i" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>總覽</a>
+    <a><svg class="i" viewBox="0 0 16 16"><path d="M2.5 11.5l3.5-4 3 2.5 4.5-6"/><path d="M10.5 4h3v3"/></svg>投資</a>
+    <a><svg class="i" viewBox="0 0 16 16"><rect x="2" y="4" width="12" height="9" rx="2"/><path d="M2 7h12M10.5 10h1.5"/></svg>資金</a>
+    <a><svg class="i" viewBox="0 0 16 16"><path d="M4 2.5v11M4 13.5l-2-2M4 13.5l2-2M12 13.5v-11M12 2.5l-2 2M12 2.5l2 2"/></svg>收支</a>
+  </nav>
+  <div class="foot">
+    <nav><a><svg class="i" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="10" cy="4.5" r="1.6" fill="#f6f6f4"/><circle cx="5.5" cy="8" r="1.6" fill="#f6f6f4"/><circle cx="11" cy="11.5" r="1.6" fill="#f6f6f4"/></svg>設定</a></nav>
+    <div class="sync"><b></b>永豐行情 · 剛剛<span style="margin-left:auto;color:var(--faint)">6 帳戶</span></div>
+  </div>
+</aside>
+<main>
+  <div class="top"><h1>總覽<span>9月22日 週二</span></h1>
+    <div class="tools"><div class="search"><svg class="i" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3 3"/></svg>搜尋股票、帳戶、紀錄<kbd>Ctrl K</kbd></div>
+    <div class="ib"><svg class="i" viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg></div></div>
+  </div>
+  <div class="grid">
+    <section>
+      <div class="hero"><div>
+        <div class="lbl">淨資產</div>
+        <div class="big"><span class="cur">NT$</span><span class="num">1,856,643</span></div>
+        <div class="deltas"><div><span>今日</span><b class="up">+NT$5,580<em>+0.40%</em></b></div><div><span>近 90 天</span><b class="up">+NT$144,643<em>+8.45%</em></b></div></div>
+      </div><div class="seg"><i>30天</i><i class="on">90天</i><i>1年</i><i>全部</i></div></div>
+      <svg class="chart" width="744" height="196" viewBox="0 0 744 196">
+        <defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4338ca" stop-opacity=".16"/><stop offset="1" stop-color="#4338ca" stop-opacity="0"/></linearGradient></defs>
+        <g stroke="#ecebe9" stroke-width="1"><path d="M0 36.7H700M0 81.1H700M0 125.6H700"/><path d="M0 170H700" stroke="#e2e0de"/></g>
+        <path d="M0 159.3H700" stroke="#c4c4c8" stroke-width="1" stroke-dasharray="1.5 3"/>
+        <g font-family="Geist" font-size="11" fill="#a1a1aa"><text x="744" y="40.5" text-anchor="end">185萬</text><text x="744" y="85" text-anchor="end">180萬</text><text x="744" y="129.5" text-anchor="end">175萬</text>
+        <text x="0" y="191">6/24</text><text x="233.3" y="191" text-anchor="middle">7/24</text><text x="466.7" y="191" text-anchor="middle">8/23</text><text x="700" y="191" text-anchor="end">9/22</text></g>
+        <path fill="url(#f)" d="M0 159.3L23.3 154L46.7 162L70 148.7L93.3 138L116.7 143.3L140 127.3L163.3 121.1L186.7 132.7L210 142.4L233.3 126.4L256.7 109.6L280 104.2L303.3 115.8L326.7 96.2L350 84.7L373.3 91.8L396.7 106L420 90.9L443.3 74.9L466.7 64.2L490 75.8L513.3 59.8L536.7 47.3L560 55.3L583.3 66L606.7 49.1L630 37.6L653.3 44.7L676.7 35.8L700 30.8V170H0Z"/>
+        <path fill="none" stroke="#4338ca" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" d="M0 159.3L23.3 154L46.7 162L70 148.7L93.3 138L116.7 143.3L140 127.3L163.3 121.1L186.7 132.7L210 142.4L233.3 126.4L256.7 109.6L280 104.2L303.3 115.8L326.7 96.2L350 84.7L373.3 91.8L396.7 106L420 90.9L443.3 74.9L466.7 64.2L490 75.8L513.3 59.8L536.7 47.3L560 55.3L583.3 66L606.7 49.1L630 37.6L653.3 44.7L676.7 35.8L700 30.8"/>
+        <path d="M443.3 28V170" stroke="#d4d4d8" stroke-width="1"/>
+        <rect x="378.3" y="3" width="130" height="22" rx="6" fill="#18181b"/>
+        <text x="443.3" y="18" text-anchor="middle" font-family="Geist,Noto Sans TC" font-size="11.5" fill="#fff"><tspan fill="#a1a1aa">8月20日</tspan>  NT$1,807,000</text>
+        <circle cx="443.3" cy="74.9" r="3.5" fill="#fff" stroke="#4338ca" stroke-width="1.75"/>
+        <circle cx="700" cy="30.8" r="8" fill="#4338ca" fill-opacity=".14"/><circle cx="700" cy="30.8" r="3.75" fill="#4338ca" stroke="#fff" stroke-width="1.5"/>
+      </svg>
+      <div class="comp">
+        <div class="row"><span class="h">資產組成</span><span class="mut" style="font-size:12.5px">負債 <b style="color:var(--ink);font-weight:500;margin-left:4px">−NT$38,957</b></span></div>
+        <div class="bar"><i style="width:73.6%;background:#4338ca"></i><i style="width:26.4%;background:#c9c6f3"></i></div>
+        <div class="legend"><div><s style="background:#4338ca"></s>台股<b>73.6%</b><span>NT$1,395,162</span></div><div><s style="background:#c9c6f3"></s>現金<b>26.4%</b><span>NT$500,438</span></div></div>
+      </div>
+    </section>
+    <section>
+      <div class="row"><span class="h">待辦<span class="cnt">4</span></span><span class="link">全部</span></div>
+      <div class="todo act"><span class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v2.5h-2.5"/></svg></span><div class="t"><b>國泰世華 需要重新登入</b><small>連線逾時 · 餘額停在 3 天前</small></div><span class="btn">重新登入</span></div>
+      <div class="todo"><span class="ic"><svg class="i" viewBox="0 0 16 16"><rect x="2" y="4" width="12" height="8.5" rx="1.5"/><path d="M2 7h12"/></svg></span><div class="t"><b>信用卡帳單</b><small>10/05 到期 · 國泰世華</small></div><span class="v">NT$28,457</span></div>
+      <div class="todo"><span class="ic"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v6M6.2 6.6c0-.9.8-1.4 1.8-1.4s1.8.5 1.8 1.3c0 1.9-3.6.9-3.6 2.9 0 .8.8 1.4 1.8 1.4s1.8-.5 1.8-1.4"/></svg></span><div class="t"><b>2330 股利入帳</b><small>09/25 · 永豐金證券</small></div><span class="v">NT$3,500</span></div>
+      <div class="todo"><span class="ic"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/></svg></span><div class="t"><b>目標配置偏離</b><small>台股高於目標 70%</small></div><span class="v">+3.6pp</span></div>
+      <div class="stats"><div><small>未實現損益</small><b class="up">+NT$23,200</b></div><div><small>今年股息</small><b class="up">+NT$28,200</b></div><div><small>本月淨流入</small><b>+NT$20,220</b></div></div>
+    </section>
+  </div>
+  <section class="hold">
+    <div class="row"><span class="h">持股<span class="mut" style="font-weight:400;font-size:12.5px;margin-left:10px">共 9 檔 · 依市值前 5</span></span><span class="link">全部持股</span></div>
+    <table>
+      <tr><th style="width:26%">股票</th><th>股數</th><th>均價</th><th>現價</th><th>今日</th><th style="width:19%">市值</th><th style="width:17%">未實現損益</th></tr>
+      <tr><td><span class="code">2330</span><span class="nm">台積電</span></td><td>500</td><td>1,080</td><td>1,180</td><td class="up">+0.68%</td><td><span class="w"><i style="width:100%"></i></span>590,000</td><td class="pl up"><b>+50,000</b><em>+9.26%</em></td></tr>
+      <tr><td><span class="code">2603</span><span class="nm">長榮</span></td><td>1,000</td><td>236</td><td>205</td><td class="up">+1.23%</td><td><span class="w"><i style="width:34.7%"></i></span>205,000</td><td class="pl dn"><b>−31,000</b><em>−13.14%</em></td></tr>
+      <tr><td><span class="code">0050</span><span class="nm">元大台灣50</span></td><td>800</td><td>188</td><td>198</td><td class="up">+0.61%</td><td><span class="w"><i style="width:26.8%"></i></span>158,400</td><td class="pl up"><b>+8,000</b><em>+5.32%</em></td></tr>
+      <tr><td><span class="code">2882</span><span class="nm">國泰金</span></td><td>2,000</td><td>65</td><td>68.5</td><td class="dn">−0.44%</td><td><span class="w"><i style="width:23.2%"></i></span>137,000</td><td class="pl up"><b>+7,000</b><em>+5.38%</em></td></tr>
+      <tr><td><span class="code">2454</span><span class="nm">聯發科</span></td><td>100</td><td>1,420</td><td>1,310</td><td class="dn">−0.98%</td><td><span class="w"><i style="width:22.2%"></i></span>131,000</td><td class="pl dn"><b>−11,000</b><em>−7.75%</em></td></tr>
+    </table>
+  </section>
+</main>
+</body></html>

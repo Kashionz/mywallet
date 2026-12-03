@@ -144,7 +144,7 @@ describe('設定：主畫面（設計稿 Modal 2）', () => {
     expect(within(group).getByRole('button', { name: '青碧' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(group).getByRole('button', { name: '靛藍' })).toHaveAttribute('aria-pressed', 'false');
     expect(document.documentElement.dataset.theme).toBe('teal');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#0d9488');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#0f766e');
     expect(localStorage.getItem('mywallet.theme')).toBe('teal');
   });
 

@@ -167,7 +167,7 @@ describe('groupShell', () => {
     expect(groupShell('funds', snap({}), NO_LEDGERS, NOW, INFO).meta).toBe('0 帳戶 · 0 負債');
   });
 
-  it('資金：總額 = 現金 − 負債，每個帳戶一項', () => {
+  it('帳戶：總額 = 現金 − 負債，每個帳戶一項', () => {
     const s = snap({
       cash: [
         { id: 'c1', institution: '台新銀行', currency: 'TWD', amount: 268_400, rate: 1, twdValue: 268_400, note: '活存 0021' },
@@ -176,11 +176,7 @@ describe('groupShell', () => {
       liabilities: [{} as Liability, {} as Liability],
     });
     const shell = groupShell('funds', s, NO_LEDGERS, NOW, INFO);
-    // 還款帳還沒讀：筆數不寫（不是 0 筆）；讀到就是總筆數
-    expect(shell.counts.repayments).toBeUndefined();
-    expect(
-      groupShell('funds', s, { ...NO_LEDGERS, repayments: designData.repayments! }, NOW, INFO).counts.repayments,
-    ).toBe(String(designData.repayments!.repayments.length));
+    expect(shell.title).toBe('帳戶');
     expect(shell.total).toBe(461_043);
     expect(shell.meta).toBe('2 帳戶 · 2 負債');
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.cashId, a.ratio])).toEqual([

@@ -34,7 +34,7 @@ import { canCashSync } from '../pageActions';
  * 提醒用 `--warn`；進度條用次色。
  */
 export default function LiabilitiesPage(props: LiabilityScreenProps) {
-  const { snap, canEdit, open, goto, repayments } = props;
+  const { snap, canEdit, open, repayments } = props;
   // 剛展開的那一筆：明細捲進負債表看得到的範圍（列在下半、或視窗矮時會展開在捲軸外）
   const [justOpened, setJustOpened] = useState<string | null>(null);
   const onExpand = useCallback((id: string, opening: boolean) => setJustOpened(opening ? id : null), []);
@@ -182,8 +182,12 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
 
         <div className="wb-card-foot">
           <span className="k">今年已還</span>
-          <button type="button" className="ov-link lb-foot-link" onClick={() => goto({ group: 'funds', sub: 'repayments' })}>
-            看還款紀錄 →
+          <button
+            type="button"
+            className="ov-link lb-foot-link"
+            onClick={() => document.getElementById('repayments')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          >
+            看還款紀錄
           </button>
           <span className="v">{reps ? twdMoney(yearRepaid(reps, snap.fx.rates, now)) : '—'}</span>
         </div>

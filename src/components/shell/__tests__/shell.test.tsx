@@ -1,9 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import Rail from '../Rail';
 import MobileHero from '../MobileHero';
 import NoticeToast from '../NoticeToast';
-import SubNav from '../SubNav';
+import Sidebar from '../Sidebar';
 import RelativeTime from '../../RelativeTime';
 
 afterEach(() => {
@@ -17,13 +16,18 @@ const railProps = {
   busy: false,
   onRefresh: vi.fn(),
   onSettings: vi.fn(),
+  sourceLabel: '永豐金行情',
+  connState: 'live' as const,
+  connTitle: '永豐金行情 · 券商訊息',
+  updatedAt: Date.now(),
 };
+const Rail = Sidebar;
 
 describe('立即更新：更新中也留著焦點', () => {
-  it('窄軌：busy 時是 aria-disabled（不是 disabled），再按不會重送，焦點不會掉到 body', () => {
+  it('側欄：busy 時是 aria-disabled（不是 disabled），再按不會重送，焦點不會掉到 body', () => {
     const onRefresh = vi.fn();
     const { rerender } = render(<Rail {...railProps} onRefresh={onRefresh} />);
-    const btn = screen.getByRole('button', { name: '立即更新' });
+    const btn = screen.getByRole('button', { name: '永豐金行情，立即更新' });
     btn.focus();
     rerender(<Rail {...railProps} onRefresh={onRefresh} busy />);
     expect(btn).toHaveAttribute('aria-disabled', 'true');
@@ -37,7 +41,7 @@ describe('立即更新：更新中也留著焦點', () => {
   it('手機 hero：同一個規則', () => {
     const onRefresh = vi.fn();
     render(
-      <MobileHero eyebrow="淨資產 · TWD" big="1" kpis={[]} subs={[]} sub="today" onSub={vi.fn()} busy onRefresh={onRefresh} />,
+      <MobileHero eyebrow="淨資產 · TWD" big="1" kpis={[]} subs={[]} sub="home" onSub={vi.fn()} busy onRefresh={onRefresh} />,
     );
     const btn = screen.getByRole('button', { name: '立即更新' });
     expect(btn).toHaveAttribute('aria-disabled', 'true');
@@ -55,7 +59,7 @@ describe('雲端同步異常的紅點講得出來', () => {
         big="1"
         kpis={[]}
         subs={[]}
-        sub="today"
+        sub="home"
         onSub={vi.fn()}
         busy={false}
         onRefresh={vi.fn()}
@@ -67,24 +71,24 @@ describe('雲端同步異常的紅點講得出來', () => {
     expect(container.querySelector('.alert-dot')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('桌機窄軌：同一個名稱', () => {
+  it('桌機側欄：同一個名稱', () => {
     render(<Rail {...railProps} alert />);
     expect(screen.getByRole('button', { name: '設定（雲端同步異常）' })).toBeInTheDocument();
   });
 
   it('手機的頁首是 h1（螢幕報讀器用標題跳轉）', () => {
-    render(<MobileHero eyebrow="淨資產 · TWD" big="1" kpis={[]} subs={[]} sub="today" onSub={vi.fn()} busy={false} onRefresh={vi.fn()} />);
+    render(<MobileHero eyebrow="淨資產 · TWD" big="1" kpis={[]} subs={[]} sub="home" onSub={vi.fn()} busy={false} onRefresh={vi.fn()} />);
     expect(screen.getByRole('heading', { level: 1, name: '淨資產 · TWD' })).toBeInTheDocument();
   });
 });
 
-describe('窄軌的「＋」在還不知道能不能記帳時', () => {
+describe('側欄的「記一筆」在還不知道能不能記帳時', () => {
   it('位置留著但看不到、不能按；唯讀（不 pending）就整格拿掉', () => {
     const { container, rerender } = render(<Rail {...railProps} recordPending />);
     expect(screen.queryByRole('button', { name: '記一筆' })).toBeNull();
-    expect(container.querySelector('.rail-record-slot')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('.sb-record.is-pending')).toHaveAttribute('aria-hidden', 'true');
     rerender(<Rail {...railProps} />);
-    expect(container.querySelector('.rail-record-slot')).toBeNull();
+    expect(container.querySelector('.sb-record.is-pending')).toBeNull();
     rerender(<Rail {...railProps} onRecord={vi.fn()} />);
     expect(screen.getByRole('button', { name: '記一筆' })).toHaveAttribute('data-focus-key', 'record');
   });
@@ -116,38 +120,26 @@ describe('RelativeTime', () => {
   });
 });
 
-describe('連線燈在第二欄底部，跟來源名稱放在一起', () => {
-  const subNav = (connState: 'live' | 'warn' | 'off', sourceLabel: string) => (
-    <SubNav
-      title="總覽"
-      meta=""
-      total="0"
-      subs={[]}
-      sub="all"
-      onSub={vi.fn()}
-      asides={[]}
-      sourceLabel={sourceLabel}
-      connState={connState}
-      connTitle={`${sourceLabel} · 券商訊息`}
-      updatedAt={Date.now()}
-    />
-  );
-
-  it('文字就是燈的說明；hover 有完整訊息；窄軌不再有燈', () => {
-    const { container, rerender } = render(subNav('live', '永豐金行情'));
-    const src = container.querySelector('.wb-list-foot .src')!;
+describe('連線燈在側欄底部，跟來源名稱放在一起', () => {
+  it('文字就是燈的說明；hover 有完整訊息；點一下立即更新', () => {
+    const onRefresh = vi.fn();
+    const { container, rerender } = render(<Rail {...railProps} onRefresh={onRefresh} />);
+    const src = container.querySelector('.sb-sync')!;
     expect(src).toHaveTextContent('永豐金行情');
     expect(src).toHaveClass('conn-live');
-    expect(src).toHaveAttribute('title', '永豐金行情 · 券商訊息');
+    expect(src.getAttribute('title')).toContain('永豐金行情 · 券商訊息');
     expect(src.querySelector('.conn-dot')).not.toBeNull();
+    fireEvent.click(src);
+    expect(onRefresh).toHaveBeenCalled();
 
-    rerender(subNav('off', '本機未連線'));
-    expect(src).toHaveClass('conn-off');
+    rerender(<Rail {...railProps} connState="off" sourceLabel="本機未連線" />);
+    expect(container.querySelector('.sb-sync')).toHaveClass('conn-off');
+    expect(container.querySelector('.sb-logo .brand-logo-tile')).not.toBeNull();
+  });
 
-    cleanup();
-    const rail = render(<Rail {...railProps} />);
-    expect(rail.container.querySelector('.rail-foot .conn-dot, .rail-foot .rail-dot')).toBeNull();
-    expect(rail.container.querySelector('.brand-logo .brand-logo-tile')).not.toBeNull();
-    expect(rail.container.querySelector('.brand-logo .brand-logo-border')).not.toBeNull();
+  it('群組旁的待辦數字；記一筆有快捷鍵提示', () => {
+    render(<Rail {...railProps} badges={{ overview: 3 }} onRecord={vi.fn()} />);
+    expect(screen.getByLabelText('3 件待辦')).toHaveTextContent('3');
+    expect(screen.getByRole('button', { name: /記一筆/ })).toHaveTextContent('N');
   });
 });

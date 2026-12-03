@@ -15,6 +15,8 @@ import type { Ledgers, ScreenProps } from '../../types';
 import { resetHoldingAmountsHiddenForTests, setHoldingAmountsHidden } from '../../../privacy';
 import { overviewActions } from '../actions';
 import OverviewScreen, { overviewMenu } from '../routes';
+import DesktopOverview, { type OverviewSection } from '../DesktopOverview';
+import MobileOverview, { type MobileOverviewSection } from '../../mobile/MobileOverview';
 import TrendChart from '../TrendChart';
 import { resetTrendRange, setTrendRange, useTrend, useTrendRange, type TrendState } from '../useTrend';
 
@@ -54,7 +56,19 @@ const FLOW = flowRows(
 
 const history90: HistoryState = { data: historyOf('90D'), error: '' };
 
-function screenProps(over: Partial<ScreenProps> = {}): ScreenProps {
+/** `section`：直接指定總覽的區塊（2026-12 改版後淨值走勢、配置、現金流、手機今天／結構／走勢不再是子分頁） */
+type OvProps = ScreenProps & { section?: string };
+
+function Overview(p: OvProps) {
+  if (!p.section) return <OverviewScreen {...p} />;
+  return p.isMobile ? (
+    <MobileOverview {...p} section={p.section as MobileOverviewSection} />
+  ) : (
+    <DesktopOverview {...p} section={p.section as OverviewSection} />
+  );
+}
+
+function screenProps(over: Partial<OvProps> = {}): OvProps {
   return {
     snap,
     canEdit: true,
@@ -65,7 +79,7 @@ function screenProps(over: Partial<ScreenProps> = {}): ScreenProps {
     ask: vi.fn(),
     handleConflict: vi.fn().mockResolvedValue(false),
     goto: vi.fn(),
-    sub: 'all',
+    sub: 'home',
     isMobile: false,
     ledgers: LEDGERS,
     flow: FLOW,
@@ -337,7 +351,7 @@ describe('TrendChart', () => {
 
 describe('總覽（桌機）', () => {
   it('hero：淨資產、今日、90 天、結構條、負債與總資產、五列 KPI', () => {
-    const { container } = render(<OverviewScreen {...screenProps()} />);
+    const { container } = render(<Overview {...screenProps()} />);
     const hero = container.querySelector('.ov-hero') as HTMLElement;
     expect(within(hero).getByText('淨資產 · TWD')).toBeInTheDocument();
     expect(hero.querySelector('.ov-big')).toHaveTextContent('NT$1,856,643');
@@ -360,13 +374,13 @@ describe('總覽（桌機）', () => {
 
   it('收支帳還沒回來：本月淨流入「—」；沒有負債：不寫負債', () => {
     const noLia = { ...snap, totals: { ...snap.totals, liabilities: 0, netWorth: snap.totals.total } };
-    const { container } = render(<OverviewScreen {...screenProps({ flow: null, snap: noLia })} />);
+    const { container } = render(<Overview {...screenProps({ flow: null, snap: noLia })} />);
     expect(container.querySelector('[data-kpi="monthNet"] dd')).toHaveTextContent('—');
     expect(container.querySelector('.ov-hero-nums')).not.toHaveTextContent('負債');
   });
 
   it('hero 的區間變化跟著走勢圖選的區間（1Y → 「1 年 +19.02%」）', async () => {
-    const { container } = render(<OverviewScreen {...screenProps()} />);
+    const { container } = render(<Overview {...screenProps()} />);
     fireEvent.click(screen.getByRole('button', { name: '1Y' }));
     await waitFor(() =>
       expect(container.querySelector('[data-kpi="range"]')).toHaveTextContent('+NT$296,6431 年 +19.02%'),
@@ -375,7 +389,7 @@ describe('總覽（桌機）', () => {
 
   it('全部：走勢卡 ＋ 9 欄持股卡（含均價、靜態表頭、TOTAL 列），「看明細 →」去投資 › 持股', () => {
     const props = screenProps();
-    render(<OverviewScreen {...props} />);
+    render(<Overview {...props} />);
     expect(screen.getByRole('region', { name: '淨值走勢' })).toBeInTheDocument();
     const table = screen.getByRole('table', { name: '持股明細' });
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
@@ -398,8 +412,8 @@ describe('總覽（桌機）', () => {
   });
 
   it('全部：持股卡 8 欄含均價，點一列開個股明細視窗，不在卡片裡展開', () => {
-    const props = screenProps({ sub: 'all' });
-    render(<OverviewScreen {...props} />);
+    const props = screenProps();
+    render(<Overview {...props} />);
     const table = screen.getByRole('table', { name: '持股明細' });
     expect(within(table).getAllByRole('columnheader')).toHaveLength(8);
     expect(within(table).getByRole('columnheader', { name: '均價' })).toBeInTheDocument();
@@ -413,12 +427,12 @@ describe('總覽（桌機）', () => {
   });
 
   it('淨值走勢：全高圖', () => {
-    const { container } = render(<OverviewScreen {...screenProps({ sub: 'trend' })} />);
+    const { container } = render(<Overview {...screenProps({ section: 'trend' })} />);
     expect(container.querySelector('.ov-trend.full')).not.toBeNull();
   });
 
   it('資產配置：配置分析、目標條 ＋ 再平衡建議、再平衡監控同一頁', () => {
-    render(<OverviewScreen {...screenProps({ sub: 'allocation' })} />);
+    render(<Overview {...screenProps({ section: 'allocation' })} />);
     expect(screen.getByRole('region', { name: '目標偏離' })).toHaveTextContent('需調整');
     expect(screen.getByRole('region', { name: '再平衡建議' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '資產配置分析' })).toBeInTheDocument();
@@ -426,14 +440,14 @@ describe('總覽（桌機）', () => {
   });
 
   it('沒設目標：可以編輯時有「設定目標」鈕', () => {
-    const props = screenProps({ sub: 'allocation', snap: { ...snap, rebalance: { ...snap.rebalance, enabled: false } } });
-    render(<OverviewScreen {...props} />);
+    const props = screenProps({ section: 'allocation', snap: { ...snap, rebalance: { ...snap.rebalance, enabled: false } } });
+    render(<Overview {...props} />);
     fireEvent.click(screen.getByRole('button', { name: '設定目標' }));
     expect(props.open).toHaveBeenCalledWith({ kind: 'targets' });
   });
 
   it('現金流：收入／支出／還款三條、淨流入、分類佔比 · 9 月、相較 8 月（不上漲跌色）', () => {
-    const { container } = render(<OverviewScreen {...screenProps({ sub: 'cashflow' })} />);
+    const { container } = render(<Overview {...screenProps({ section: 'cashflow' })} />);
     const flow = screen.getByRole('region', { name: '本月現金流' });
     expect([...flow.querySelectorAll('.ov-fbar')].map((b) => b.textContent)).toEqual([
       '收入NT$68,000',
@@ -450,14 +464,14 @@ describe('總覽（桌機）', () => {
   });
 
   it('現金流：收支帳還沒回來 → 「—」，分類佔比說「讀取中…」', () => {
-    render(<OverviewScreen {...screenProps({ sub: 'cashflow', flow: null })} />);
+    render(<Overview {...screenProps({ section: 'cashflow', flow: null })} />);
     expect(screen.getByRole('region', { name: '本月現金流' })).toHaveTextContent('淨流入—');
     expect(screen.getByRole('region', { name: '分類佔比' })).toHaveTextContent('讀取中…');
   });
 
   it('現金流：有一本收支帳讀取失敗 → 說讀取失敗與原因，不是一直「讀取中」', () => {
     const ledgers = { ...LEDGERS, expenses: { ...ledger(null), error: '後端爆了' } };
-    render(<OverviewScreen {...screenProps({ sub: 'cashflow', flow: null, ledgers })} />);
+    render(<Overview {...screenProps({ section: 'cashflow', flow: null, ledgers })} />);
     const cats = screen.getByRole('region', { name: '分類佔比' });
     expect(cats).toHaveTextContent('讀取失敗：後端爆了');
     expect(cats).not.toHaveTextContent('讀取中');
@@ -470,52 +484,51 @@ describe('總覽的 ⋯', () => {
   const labels = (sub: SubId, over: Partial<ScreenProps> = {}) =>
     overviewActions({ ...screenProps(over), sub }, NOW).map((i) => i.label);
 
-  it('全部／今天：快到期的負債「記一筆還款」＋ 調整目標配置', () => {
-    expect(labels('all')).toEqual(['記一筆還款 · 信用卡', '調整目標配置']);
-    expect(labels('today')).toEqual(['記一筆還款 · 信用卡', '調整目標配置']);
+  it('首頁：快到期的負債「記一筆還款」＋ 調整目標配置', () => {
+    expect(labels('home')).toEqual(['記一筆還款 · 信用卡', '調整目標配置']);
   });
 
   it('記一筆還款：開還款表單並帶好負債與金額（不會自動扣款）', () => {
     const props = screenProps();
-    overviewActions({ ...props, sub: 'all' }, NOW)[0]!.onSelect();
+    overviewActions({ ...props, sub: 'home' }, NOW)[0]!.onSelect();
     expect(props.open).toHaveBeenCalledWith({
       kind: 'repayment',
       preset: { liabilityId: DESIGN_IDS.card, amount: 28_457 },
     });
   });
 
-  it('持股：新增持股與同步庫存；目標偏離：調整目標、再平衡試算；其他沒有', () => {
+  it('持股：新增持股與同步庫存；配置：調整目標、再平衡試算；其他沒有', () => {
     expect(labels('holdings')).toEqual(['新增持股', '同步庫存']);
-    expect(labels('allocation')).toEqual(['調整目標配置', '再平衡試算 → 目標配置']);
-    expect(labels('trend')).toEqual([]);
+    expect(labels('allocation')).toEqual(['調整目標配置', '再平衡試算']);
+    expect(labels('ai')).toEqual([]);
     expect(labels('cashflow')).toEqual([]);
   });
 
-  it('再平衡試算：舊的目標偏離頁有試算，現在去投資 › 目標配置（只算不寫）', () => {
+  it('再平衡試算：直接開試算視窗（只算不寫）', () => {
     const props = screenProps();
     overviewActions({ ...props, sub: 'allocation' }, NOW).find((i) => i.key === 'sim')!.onSelect();
-    expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'targets' });
-    expect(props.open).not.toHaveBeenCalled();
+    expect(props.open).toHaveBeenCalledWith({ kind: 'rebalanceSim' });
+    expect(props.goto).not.toHaveBeenCalled();
   });
 
-  it('唯讀（雲端不能改）：沒有任何寫入入口（只剩只算不寫的試算連結）', () => {
-    expect(labels('all', { canEdit: false })).toEqual([]);
-    expect(labels('allocation', { canEdit: false })).toEqual(['再平衡試算 → 目標配置']);
+  it('唯讀（雲端不能改）：沒有任何寫入入口（只剩只算不寫的試算）', () => {
+    expect(labels('home', { canEdit: false })).toEqual([]);
+    expect(labels('allocation', { canEdit: false })).toEqual(['再平衡試算']);
     expect(labels('holdings', { canEdit: false, canBroker: false })).toEqual([]);
   });
 
   it('沒設目標時寫「設定目標配置」（沒有目標就沒有試算）；手機 hero 的 ⋯ 是同一份', () => {
     const noTargets = { ...snap, rebalance: { ...snap.rebalance, enabled: false } };
     expect(labels('allocation', { snap: noTargets })).toEqual(['設定目標配置']);
-    expect(overviewMenu({ ...screenProps({ sub: 'today', isMobile: true }) }).map((i) => i.label)).toContain(
+    expect(overviewMenu({ ...screenProps({ isMobile: true }) }).map((i) => i.label)).toContain(
       '調整目標配置',
     );
   });
 
   it('桌機 hero 右上：有項目才出現 ⋯', () => {
-    const { container, rerender } = render(<OverviewScreen {...screenProps()} />);
+    const { container, rerender } = render(<Overview {...screenProps()} />);
     expect(within(container.querySelector('.ov-hero') as HTMLElement).getByRole('button', { name: '更多動作' })).toBeInTheDocument();
-    rerender(<OverviewScreen {...screenProps({ sub: 'trend' })} />);
+    rerender(<Overview {...screenProps({ sub: 'ai' })} />);
     expect(within(container.querySelector('.ov-hero') as HTMLElement).queryByRole('button', { name: '更多動作' })).toBeNull();
   });
 });
@@ -524,8 +537,8 @@ describe('總覽的 ⋯', () => {
 
 describe('總覽（手機）', () => {
   it('今天：四列、點待繳開「記一筆還款」', () => {
-    const props = screenProps({ sub: 'today', isMobile: true });
-    render(<OverviewScreen {...props} />);
+    const props = screenProps({ section: 'today', isMobile: true });
+    render(<Overview {...props} />);
     const today = screen.getByRole('region', { name: '今天' });
     const rows = within(today).getAllByRole('button');
     expect(rows.map((r) => r.textContent)).toEqual([
@@ -544,20 +557,20 @@ describe('總覽（手機）', () => {
     fireEvent.click(rows[2]!);
     expect(props.goto).toHaveBeenCalledWith({ group: 'flow', sub: 'ledger' });
     fireEvent.click(rows[3]!);
-    expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'targets' });
+    expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'allocation' });
   });
 
   it('今天：唯讀時待繳改成去負債頁', () => {
-    const props = screenProps({ sub: 'today', isMobile: true, canEdit: false });
-    render(<OverviewScreen {...props} />);
+    const props = screenProps({ section: 'today', isMobile: true, canEdit: false });
+    render(<Overview {...props} />);
     fireEvent.click(within(screen.getByRole('region', { name: '今天' })).getAllByRole('button')[0]!);
     expect(props.open).not.toHaveBeenCalled();
     expect(props.goto).toHaveBeenCalledWith({ group: 'funds', sub: 'liabilities' });
   });
 
   it('今天：持股前 4 檔（佔比、股數、均價、單日 K 棒、市值與未實現），點列開個股明細', () => {
-    const props = screenProps({ sub: 'today', isMobile: true });
-    render(<OverviewScreen {...props} />);
+    const props = screenProps({ section: 'today', isMobile: true });
+    render(<Overview {...props} />);
     const card = screen.getByRole('region', { name: '持股' });
     expect(card).toHaveTextContent('持股 · 前 4 檔');
     const rows = card.querySelectorAll('.ov-mh-row');
@@ -572,8 +585,8 @@ describe('總覽（手機）', () => {
   });
 
   it('結構：16px 結構條（現金只寫「現金」）、圖例四列、帳戶分佈；點帳戶去資金 › 帳戶', () => {
-    const props = screenProps({ sub: 'structure', isMobile: true });
-    const { container } = render(<OverviewScreen {...props} />);
+    const props = screenProps({ section: 'structure', isMobile: true });
+    const { container } = render(<Overview {...props} />);
     expect(container.querySelector('.ov-struct.sm')).toHaveTextContent('台股 73.6%現金');
     expect([...container.querySelectorAll('.ov-lrows .lr')].map((r) => r.textContent)).toEqual([
       '台股NT$1,395,600',
@@ -589,7 +602,7 @@ describe('總覽（手機）', () => {
   });
 
   it('走勢：手機版圖 ＋ 三列摘要（{區間}變化／報酬率／投入成本）', async () => {
-    render(<OverviewScreen {...screenProps({ sub: 'trend', isMobile: true })} />);
+    render(<Overview {...screenProps({ section: 'trend', isMobile: true })} />);
     const sum = screen.getByRole('region', { name: '區間摘要' });
     expect([...sum.querySelectorAll('.ov-trow')].map((r) => r.textContent)).toEqual([
       '90 天變化+NT$144,643',

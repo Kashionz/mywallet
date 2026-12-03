@@ -8,13 +8,13 @@ const HoldingsPage = lazy(() => import('./HoldingsPage'));
 const MobileHoldings = lazy(() => import('../mobile/MobileHoldings'));
 const TradesPage = lazy(() => import('./TradesPage'));
 const MobileTrades = lazy(() => import('../mobile/MobileTrades'));
-const TargetsPage = lazy(() => import('./TargetsPage'));
+const AllocationPage = lazy(() => import('./AllocationPage'));
 const MobileTargets = lazy(() => import('../mobile/MobileTargets'));
 const DividendsPage = lazy(() => import('./DividendsPage'));
 const MobileDividends = lazy(() => import('../mobile/MobileDividends'));
 const SimulatePage = lazy(() => import('./SimulatePage'));
 
-/** 投資群組的子分頁：持股／交易紀錄（手機「交易」）／目標配置／股息／成長模擬（手機「模擬」） */
+/** 投資群組的子分頁：持股／交易／股息／配置／模擬 */
 export default function InvestScreen(props: ScreenProps) {
   const { sub, isMobile, ledgers } = props;
   switch (sub) {
@@ -30,8 +30,8 @@ export default function InvestScreen(props: ScreenProps) {
       ) : (
         <TradesPage {...props} trades={ledgers.trades} />
       );
-    case 'targets':
-      return isMobile ? <MobileTargets {...props} /> : <TargetsPage {...props} />;
+    case 'allocation':
+      return isMobile ? <MobileTargets {...props} /> : <AllocationPage {...props} />;
     case 'dividends':
       return isMobile ? (
         <MobileDividends {...props} dividends={ledgers.dividends} rewards={ledgers.rewards} />
@@ -59,7 +59,7 @@ export function investMenu(props: ScreenProps): MoreItem[] {
     }
     case 'trades':
       return tradesMenu(props.open, (props.ledgers.trades.data?.trades.length ?? 0) > 0);
-    case 'targets':
+    case 'allocation':
       return targetsMenu(props.open, props.canEdit, props.snap?.rebalance, true);
     case 'dividends':
       return dividendsMenu(props.open, props.canEdit, true);

@@ -8,8 +8,9 @@ const FixedPage = lazy(() => import('./FixedPage'));
 const MobileFlowLedger = lazy(() => import('../mobile/MobileFlowLedger'));
 const MobileFlowRecurring = lazy(() => import('../mobile/MobileFlowRecurring'));
 const MobileFlowCategories = lazy(() => import('../mobile/MobileFlowCategories'));
+const CashflowCards = lazy(() => import('../overview/parts/CashflowCards'));
 
-/** 收支群組的子分頁：流水／固定收支（手機「固定」）／分類（只有手機） */
+/** 收支群組的子分頁：流水／固定收支／分類／現金流（桌機手機同一份） */
 export default function FlowScreen(props: ScreenProps) {
   const { sub, isMobile, ledgers, flow } = props;
   const flowLedgers = {
@@ -33,6 +34,16 @@ export default function FlowScreen(props: ScreenProps) {
       );
     case 'categories':
       return <MobileFlowCategories {...props} flow={flow} />;
+    case 'cashflow':
+      return (
+        <div className="wb-page flow-cashflow">
+          <CashflowCards
+            flow={flow}
+            books={[ledgers.expenses, ledgers.incomes, ledgers.recurringExpenses, ledgers.repayments]}
+            now={new Date()}
+          />
+        </div>
+      );
     default:
       return null;
   }

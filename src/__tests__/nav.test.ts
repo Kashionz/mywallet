@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  DESKTOP_SUBS,
-  MOBILE_SUBS,
+  SUBS,
   firstSub,
   ledgerNeeds,
   migrateLegacyPage,
   normalizeView,
   parseView,
+  subsFor,
   viewKey,
 } from '../nav';
 import { loadView, saveView } from '../prefs';
@@ -17,51 +17,34 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('兩層導覽定義', () => {
-  it('桌機子分頁照設計稿順序（總覽多一個 AI 健檢；重複的總覽持股已併入投資持股）', () => {
-    expect(DESKTOP_SUBS.overview.map((s) => s.label)).toEqual([
-      '全部',
-      '淨值走勢',
-      '資產配置',
-      '現金流',
-      'AI 健檢',
-    ]);
-    expect(DESKTOP_SUBS.invest.map((s) => s.label)).toEqual(['持股', '交易紀錄', '目標配置', '股息', '成長模擬']);
-    expect(DESKTOP_SUBS.funds.map((s) => s.label)).toEqual(['帳戶', '負債', '還款紀錄']);
-    expect(DESKTOP_SUBS.flow.map((s) => s.label)).toEqual(['流水', '固定收支']);
+describe('兩層導覽定義（2026-12：4 區 13 頁）', () => {
+  it('子分頁順序', () => {
+    expect(SUBS.overview.map((s) => s.label)).toEqual(['首頁', 'AI 健檢']);
+    expect(SUBS.invest.map((s) => s.label)).toEqual(['持股', '交易', '股息', '配置', '模擬']);
+    expect(SUBS.funds.map((s) => s.label)).toEqual(['帳戶與同步', '負債與還款']);
+    expect(SUBS.flow.map((s) => s.label)).toEqual(['流水', '固定收支', '分類', '現金流']);
   });
 
-  it('手機子頁照設計稿順序', () => {
-    expect(MOBILE_SUBS.overview.map((s) => s.label)).toEqual(['今天', '結構', '走勢', 'AI']);
-    expect(MOBILE_SUBS.invest.map((s) => s.label)).toEqual(['持股', '交易', '目標', '股息', '模擬']);
-    expect(MOBILE_SUBS.flow.map((s) => s.label)).toEqual(['流水', '固定', '分類']);
-  });
-
-  it('資產配置在手機併進「結構」', () => {
-    expect(normalizeView({ group: 'overview', sub: 'allocation' }, true)).toEqual({ group: 'overview', sub: 'structure' });
+  it('桌機與手機同一份清單', () => {
+    for (const g of ['overview', 'invest', 'funds', 'flow'] as const) {
+      expect(subsFor(g, true)).toBe(subsFor(g, false));
+    }
   });
 
   it('換群組回到該群組第一個子分頁', () => {
-    expect(firstSub('overview', false)).toBe('all');
-    expect(firstSub('overview', true)).toBe('today');
-    expect(firstSub('flow', false)).toBe('ledger');
+    expect(firstSub('overview')).toBe('home');
+    expect(firstSub('invest')).toBe('holdings');
+    expect(firstSub('flow')).toBe('ledger');
   });
 });
 
-describe('normalizeView：換斷點時對到另一份清單', () => {
-  it('另一份清單有同名子分頁就留著', () => {
-    expect(normalizeView({ group: 'invest', sub: 'trades' }, true)).toEqual({ group: 'invest', sub: 'trades' });
-    expect(normalizeView({ group: 'overview', sub: 'trend' }, true)).toEqual({ group: 'overview', sub: 'trend' });
+describe('normalizeView', () => {
+  it('清單裡有就留著', () => {
+    expect(normalizeView({ group: 'invest', sub: 'trades' })).toEqual({ group: 'invest', sub: 'trades' });
   });
 
-  it('還款紀錄（只有桌機）縮成手機時回到負債頁 —— 手機的還款紀錄在負債頁下半，不是帳戶', () => {
-    expect(normalizeView({ group: 'funds', sub: 'repayments' }, true)).toEqual({ group: 'funds', sub: 'liabilities' });
-    expect(normalizeView({ group: 'funds', sub: 'repayments' }, false)).toEqual({ group: 'funds', sub: 'repayments' });
-  });
-
-  it('沒有就回到同群組第一個，不跳到別的群組', () => {
-    expect(normalizeView({ group: 'overview', sub: 'cashflow' }, true)).toEqual({ group: 'overview', sub: 'today' });
-    expect(normalizeView({ group: 'flow', sub: 'categories' }, false)).toEqual({ group: 'flow', sub: 'ledger' });
+  it('不屬於這個群組就回到同群組第一個，不跳到別的群組', () => {
+    expect(normalizeView({ group: 'overview', sub: 'cashflow' })).toEqual({ group: 'overview', sub: 'home' });
   });
 });
 
@@ -71,8 +54,8 @@ describe('parseView', () => {
   });
 
   it('格式不對、群組或子分頁不存在都回 null', () => {
-    // 目標偏離併進資產配置、總覽持股併進投資持股：存著舊位置的人帶到新頁
-    expect(parseView('overview/drift')).toEqual({ group: 'overview', sub: 'allocation' });
+    // 改版前的位置：存著舊位置的人帶到新頁
+    expect(parseView('overview/drift')).toEqual({ group: 'invest', sub: 'allocation' });
     expect(parseView('overview/holdings')).toEqual({ group: 'invest', sub: 'holdings' });
     expect(parseView(null)).toBeNull();
     expect(parseView('')).toBeNull();
@@ -84,13 +67,29 @@ describe('parseView', () => {
   });
 });
 
+describe('改版前的子分頁導到新位置', () => {
+  it.each([
+    ['overview/all', 'overview/home'],
+    ['overview/trend', 'overview/home'],
+    ['overview/today', 'overview/home'],
+    ['overview/structure', 'overview/home'],
+    ['overview/allocation', 'invest/allocation'],
+    ['overview/cashflow', 'flow/cashflow'],
+    ['invest/targets', 'invest/allocation'],
+    ['funds/repayments', 'funds/liabilities'],
+  ])('%s → %s', (old, expected) => {
+    const view = parseView(old);
+    expect(view && viewKey(view)).toBe(expected);
+  });
+});
+
 describe('舊版 mywallet.page 遷移', () => {
   it.each([
-    ['overview', 'overview/all'],
-    ['history', 'overview/trend'],
+    ['overview', 'overview/home'],
+    ['history', 'overview/home'],
     ['stocks', 'invest/holdings'],
     ['trades', 'invest/trades'],
-    ['targets', 'invest/targets'],
+    ['targets', 'invest/allocation'],
     ['cash', 'funds/accounts'],
     ['liabilities', 'funds/liabilities'],
     ['income', 'flow/ledger'],
@@ -107,8 +106,8 @@ describe('舊版 mywallet.page 遷移', () => {
 });
 
 describe('loadView / saveView', () => {
-  it('沒有任何偏好時回到總覽／全部', () => {
-    expect(loadView()).toEqual({ group: 'overview', sub: 'all' });
+  it('沒有任何偏好時回到總覽／首頁', () => {
+    expect(loadView()).toEqual({ group: 'overview', sub: 'home' });
   });
 
   it('只有舊 key 時換算舊分頁', () => {
@@ -132,7 +131,7 @@ describe('loadView / saveView', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('denied');
     });
-    expect(loadView()).toEqual({ group: 'overview', sub: 'all' });
+    expect(loadView()).toEqual({ group: 'overview', sub: 'home' });
   });
 });
 
@@ -148,7 +147,7 @@ describe('ledgerNeeds：子分頁 ∪ 群組 ∪ modal', () => {
   });
 
   it('總覽群組為了「即將發生」要待領股利與固定收入', () => {
-    const needs = ledgerNeeds({ group: 'overview', sub: 'all' }, null);
+    const needs = ledgerNeeds({ group: 'overview', sub: 'home' }, null);
     expect(needs.has('rewards')).toBe(true);
     expect(needs.has('incomes')).toBe(true);
   });
@@ -156,8 +155,9 @@ describe('ledgerNeeds：子分頁 ∪ 群組 ∪ modal', () => {
   it('總覽與收支群組：本月淨流入要四本收支帳（任一子分頁都一樣）', () => {
     const flowBooks = ['expenses', 'incomes', 'recurringExpenses', 'repayments'] as const;
     const views = [
-      { group: 'overview', sub: 'all' },
-      { group: 'overview', sub: 'today' },
+      { group: 'overview', sub: 'home' },
+      { group: 'overview', sub: 'ai' },
+      { group: 'flow', sub: 'cashflow' },
       { group: 'flow', sub: 'ledger' },
       { group: 'flow', sub: 'recurring' },
       { group: 'flow', sub: 'categories' },

@@ -21,8 +21,11 @@ const AiInsightsPanel = lazy(() => import('../../components/AiInsightsPanel'));
  * 全部＝走勢卡 ＋ 持股卡；淨值走勢＝全高走勢圖；持股＝全高 9 欄表；
  * 目標偏離＝目標條 ＋ 再平衡建議；現金流＝本月收支 ＋ 分類佔比；AI 健檢。
  */
-export default function DesktopOverview(props: ScreenProps) {
-  const { snap, sub, flow } = props;
+/** 總覽的區塊。2026-12 改版：首頁＝all，投資 › 配置＝allocation，收支 › 現金流＝cashflow */
+export type OverviewSection = 'all' | 'trend' | 'allocation' | 'cashflow' | 'ai';
+
+export default function DesktopOverview(props: ScreenProps & { section: OverviewSection }) {
+  const { snap, section: sub, flow } = props;
   const trend = useTrend({
     historyRevision: props.historyRevision,
     history90: props.history90,
@@ -61,14 +64,12 @@ export default function DesktopOverview(props: ScreenProps) {
             rebalance={snap.rebalance}
             title="目標偏離"
             onEditTargets={props.canEdit ? () => props.open({ kind: 'targets' }) : undefined}
-            onManageTargets={() => props.goto({ group: 'invest', sub: 'targets' })}
             menu={overviewActions(props, now)}
           />
           <RebalancingMonitor
             snap={snap}
             fixedMonthlyExpense={fixedExpense(props)}
             fixedLoaded={props.ledgers.recurringExpenses.data !== null}
-            onOpenTargets={() => props.goto({ group: 'invest', sub: 'targets' })}
           />
         </>
       )}

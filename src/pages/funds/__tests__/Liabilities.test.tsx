@@ -320,13 +320,21 @@ describe('資金 › 負債（桌機）', () => {
     expect(screen.queryByRole('button', { name: '新增債務' })).toBeNull();
   });
 
-  it('負債頁底部：今年已還、「看還款紀錄 →」到還款紀錄頁', () => {
+  it('負債頁底部：今年已還、「看還款紀錄」捲到同一頁下方的還款紀錄', () => {
     const p = props();
-    const { container } = render(<LiabilitiesPage {...p} />);
+    const { container } = render(
+      <>
+        <LiabilitiesPage {...p} />
+        <div id="repayments" />
+      </>,
+    );
+    const target = document.getElementById('repayments')!;
+    target.scrollIntoView = vi.fn();
     expect(container.querySelector('.wb-card-foot .v')).toHaveTextContent('NT$32,340');
     expect(container.querySelector('.lb-rrow')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '看還款紀錄 →' }));
-    expect(p.goto).toHaveBeenCalledWith({ group: 'funds', sub: 'repayments' });
+    fireEvent.click(screen.getByRole('button', { name: '看還款紀錄' }));
+    expect(target.scrollIntoView).toHaveBeenCalled();
+    expect(p.goto).not.toHaveBeenCalled();
   });
 
   it('還款紀錄還沒回來：進度寫「—」，不閃「本期未繳」「0 / 7 期」；今年已還也是「—」', () => {

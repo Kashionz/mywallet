@@ -55,13 +55,12 @@ function targetsItem(ctx: Ctx): MoreItem[] {
  */
 function simItem(ctx: Ctx): MoreItem[] {
   if (!ctx.snap?.rebalance.enabled) return [];
-  return [{ key: 'sim', label: '再平衡試算 → 目標配置', onSelect: () => ctx.goto({ group: 'invest', sub: 'targets' }) }];
+  return [{ key: 'sim', label: '再平衡試算', onSelect: () => ctx.open({ kind: 'rebalanceSim' }) }];
 }
 
 export function overviewActions(ctx: Ctx & Pick<ScreenProps, 'sub'>, now: Date = new Date()): MoreItem[] {
   switch (ctx.sub) {
-    case 'all':
-    case 'today':
+    case 'home':
       return [...repayItems(ctx, now), ...targetsItem(ctx)];
     case 'holdings': {
       const sync = syncItem(ctx);

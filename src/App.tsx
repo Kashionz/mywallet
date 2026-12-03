@@ -6,6 +6,7 @@ import LoginScreen from './components/LoginScreen';
 import { loadView, saveView } from './prefs';
 import {
   firstSub,
+  groupLabel,
   ledgerNeeds,
   normalizeView,
   subsFor,
@@ -23,8 +24,10 @@ import { useBrokerInfo } from './brokers';
 import { GroupScreen, groupMenu } from './pages/routes';
 import { askVia } from './pages/pageActions';
 import NoticeToast from './components/shell/NoticeToast';
-import Rail from './components/shell/Rail';
-import SubNav, { type ConnState } from './components/shell/SubNav';
+import Sidebar, { type ConnState } from './components/shell/Sidebar';
+import PageHeader from './components/shell/PageHeader';
+import ContextAside from './components/shell/ContextAside';
+import { TotalsToggle } from './components/TotalsPrivacy';
 import MobileHero from './components/shell/MobileHero';
 import MobileTabBar from './components/shell/MobileTabBar';
 import AnimatedNumber from './components/AnimatedNumber';
@@ -419,13 +422,32 @@ export default function App() {
     [mobileScroll],
   );
 
-  if (needLogin) return <LoginScreen error={error} />;
-
-  const openSettings = () => setModal({ kind: 'settings' });
-  // 窄軌 ＋／手機 FAB：依目前所在群組決定預設分頁（收支群組預設開收支，其餘開交易）
+  // 側欄「記一筆」／手機 FAB：依目前所在群組決定預設分頁（收支群組預設開收支，其餘開交易）
   const openRecord = canEdit
     ? () => setModal({ kind: 'record', tab: shown.group === 'flow' ? 'expense' : 'trade' })
     : undefined;
+
+  // 快捷鍵 N：記一筆。打字中、開著對話框、按著修飾鍵時不攔
+  const recordRef = useRef(openRecord);
+  recordRef.current = modal ? undefined : openRecord;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'n' && e.key !== 'N') return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const run = recordRef.current;
+      if (!run) return;
+      e.preventDefault();
+      run();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  if (needLogin) return <LoginScreen error={error} />;
+
+  const openSettings = () => setModal({ kind: 'settings' });
 
   const now = new Date();
   const shell = groupShell(
@@ -734,45 +756,64 @@ export default function App() {
     </div>
   );
 
+  /*
+   * 桌機的情境欄（原本第二層清單的下半部）：只在用得到的那一頁出現。
+   * 總覽首頁＝即將發生（右）、帳戶與同步＝帳戶清單（左，點了切換）。
+   * 流水頁本身已有分類佔比卡（點了也能篩選），不再重複一欄。
+   */
+  const ctxSide: 'left' | 'right' | null =
+    shown.group === 'overview' && shown.sub === 'home'
+      ? 'right'
+      : shown.group === 'funds' && shown.sub === 'accounts'
+        ? 'left'
+        : null;
+  const ctxPanel = ctxSide && asides.length > 0 && (
+    <div className={`app-ctx is-${ctxSide}`}>
+      {asides.map((a) => (
+        <ContextAside key={a.title} title={a.title} items={a.items} empty={a.empty} />
+      ))}
+    </div>
+  );
   const desktopShell = (
     <div className="wb">
       {skipLink}
       <div className="wb-shell">
-        <Rail
+        <Sidebar
           group={shown.group}
           onGroup={gotoGroup}
           onRecord={openRecord}
-          // snapshot 還沒回來：「＋」的位置先留著（不能按），回來之後不會把下面的鈕擠下去
+          // snapshot 還沒回來：「記一筆」的位置先留著（不能按），回來之後下面的項目不會被擠下去
           recordPending={!snap}
           busy={busy}
           onRefresh={manualRefresh}
           onSettings={openSettings}
           alert={cloudAlert}
-        />
-        <SubNav
-          title={shell.title}
-          meta={shell.meta}
-          total={
-            shell.total === null ? (
-              '—'
-            ) : (
-              // key：換群組時是另一個總額（淨資產 → 市值 → 可動用…），不要從上一個數字滾過去
-              maskGroupTotal(<AnimatedNumber key={shown.group} value={shell.total} signed={shell.totalSigned} />)
-            )
-          }
-          subs={subsFor(shown.group, false).map((s) => ({ ...s, count: shell.counts[s.id] }))}
-          sub={shown.sub}
-          onSub={gotoSub}
-          asides={asides}
           sourceLabel={connLabel}
           connState={connState}
           connTitle={connTitle}
           updatedAt={updatedAt}
           failed={!snap && Boolean(error) && !connecting}
         />
-        <main id="main" tabIndex={-1} ref={mainRef} className="wb-main" aria-label={`${shell.title}內容`}>
+        <main id="main" tabIndex={-1} ref={mainRef} className="wb-main" aria-label={`${groupLabel(shown.group)}內容`}>
+          <PageHeader
+            title={groupLabel(shown.group)}
+            meta={shell.meta}
+            subs={subsFor(shown.group)}
+            sub={shown.sub}
+            onSub={gotoSub}
+            // 每一頁的動作（⋯、新增）在頁面自己的標題列；頁首只放全站共用的隱藏總資產
+            actions={<TotalsToggle className="ph-icon" subject={MOBILE_TOTALS_SUBJECT[shown.group]} />}
+          />
           {banners}
-          {page}
+          {ctxPanel ? (
+            <div className={`app-body has-ctx-${ctxSide}`}>
+              {ctxSide === 'left' && ctxPanel}
+              {page}
+              {ctxSide === 'right' && ctxPanel}
+            </div>
+          ) : (
+            page
+          )}
         </main>
       </div>
     </div>

@@ -1,134 +1,180 @@
 /* ------------------------------------------------------------------
-   MyWallet — macOS 磨砂玻璃簡白風格
+   MyWallet — 設計 token
+   方向：業界標準做法做到最精緻（Copilot Money／Monarch／Apple 股市的完成度）。
+   暖灰白底、髮絲線分隔、單一靛藍行動色、Geist 表格數字＋系統中文字。
+   不用玻璃、不用模糊、不靠陰影分層。
    ------------------------------------------------------------------ */
 
-:root {
-  --ink: #1c1c1e;
-  --ink-2: #48484a;
-  --ink-3: #8e8e93;
-  --ink-4: #b8b8bd;
+/* Geist 只有拉丁字（數字、英文），中文落到系統字體。可變字型：一個檔涵蓋所有字重。
+   打包在專案裡：桌面版可能離線，不能靠 Google Fonts。 */
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/geist-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/geist-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
-  --up: #d7263d;      /* 台股：漲紅 */
+:root {
+  --ink: #18181b;
+  --ink-2: #3f3f46;
+  --ink-3: #71717a;
+  --ink-4: #a1a1aa;
+  --ink-5: #d4d4d8;
+
+  --up: #d7263d;      /* 台股：漲紅（theme.ts 依「紅漲綠跌／綠漲紅跌」覆寫） */
   --down: #0f9d58;    /* 台股：跌綠 */
-  --warn: #a15c00;    /* 提醒用的琥珀，與 .tag.warn 同色。不隨主題變 */
+  --warn: #b45309;    /* 需要注意（待繳快到期、配置偏離） */
   /* 狀態色（連線正常、成功提示）。**不是**漲跌 —— 那是 --up/--down，會隨
      「紅漲綠跌／綠漲紅跌」對調，拿來當成功色會讓成功提示變紅。 */
-  --ok: #0f9d58;      /* 指示燈用的綠（設計稿「連線正常指示燈 #0f9d58」） */
-  --ok-ink: #14663a;  /* 同一個綠的可讀版本，給成功提示的文字 */
+  --ok: #16a34a;
+  --ok-ink: #15803d;
   /* 以下由 theme.ts 在執行期覆寫，這裡是預設的「靛藍」 */
-  --accent: #5e81f4;
-  --accent-hover: #4d72ee;
-  --accent-2: #8b60db;
-  /* 主色的「文字版本」：11–12px 的小字直接用 --accent 只有 3.5:1，過不了 AA。
-     壓深之後仍跟著主題換色（靛藍／青碧…），但讀得到。 */
-  --accent-ink: color-mix(in srgb, var(--accent) 78%, var(--ink));
-  /* 鍵盤焦點框：全站同一個，就是主色本身的 2px 實線（跟著主題換色，不另造顏色）。
-     原本各處是 45–55% 透明的主色，在淺底上幾乎看不到 */
+  --accent: #4338ca;
+  --accent-hover: #3730a3;
+  --accent-2: #6366f1;
+  /* 行動色的淡底：選取中的導覽、可處理的待辦列 */
+  --accent-soft: color-mix(in srgb, var(--accent) 7%, var(--surface-solid));
+  --accent-ink: var(--accent);
+  /* 行動色上的文字：淺色模式主色深 → 白字；深色模式主色亮 → 近黑字 */
+  --on-accent: #fff;
   --focus-ring: var(--accent);
-  --canvas: #eceff5;
+  --canvas: #fbfbfa;
+  --side: #f6f6f4;
+  --side-active: #ebebe8;
 
-  --chart-1: #5e81f4;
-  --chart-2: #8b60db;
-  --chart-3: #38b6ff;
-  --chart-4: #f2a33c;
-  --chart-5: #3ecfaf;
-  --chart-6: #ef6f9b;
-  --chart-7: #7c8db5;
-  --chart-8: #c084fc;
+  --chart-1: #4338ca;
+  --chart-2: #0ea5e9;
+  --chart-3: #f59e0b;
+  --chart-4: #14b8a6;
+  --chart-5: #a855f7;
+  --chart-6: #ec4899;
+  --chart-7: #64748b;
+  --chart-8: #84cc16;
 
-  --glass: rgb(var(--surface-rgb) / 0.58);
-  --glass-strong: rgb(var(--surface-rgb) / 0.78);
-  --hairline: rgb(var(--surface-rgb) / 0.72);
-  --stroke: rgb(var(--ink-rgb) / 0.1);
+  /* 舊的玻璃層 token 保留名稱，全部改成實色：分層靠底色差與髮絲線 */
+  --line: #e7e5e4;
+  --line-soft: #f0efed;
+  --glass: var(--surface-solid);
+  --glass-strong: var(--surface-solid);
+  --hairline: var(--line);
+  --stroke: var(--line);
 
-  --blur: saturate(180%) blur(30px);
-  --shadow: 0 10px 34px rgb(var(--shadow-rgb) / 0.09), 0 1px 2px rgb(var(--shadow-rgb) / 0.06);
-  --shadow-inset: inset 0 1px 0 rgb(var(--surface-rgb) / 0.75);
+  --blur: none;
+  --shadow: 0 1px 2px rgb(var(--shadow-rgb) / 0.04);
+  --shadow-inset: none;
 
-  --r-lg: 20px;
-  --r-md: 14px;
-  --r-sm: 10px;
+  --r-lg: 14px;
+  --r-md: 10px;
+  --r-sm: 8px;
 
-  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text',
-    'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
-  --mono: 'SF Mono', ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+  --font: 'Geist', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Microsoft JhengHei UI',
+    'Microsoft JhengHei', 'Noto Sans TC', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  /* 數字也用 Geist（表格數字），不用等寬字當「技術感」的裝飾 */
+  --mono: 'Geist', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Microsoft JhengHei UI',
+    'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
 
-  /* ---- 工作台（1c）----
-     分區靠透明度，不靠邊框：窄軌最透 → 第二層清單 → 內容卡最實。
-     邊框只是髮絲級的輔助。 */
-  --ink-5: #d2d2d7;
-  --glass-rail: rgb(var(--surface-rgb) / 0.26);
-  --glass-list: rgb(var(--surface-rgb) / 0.44);
-  --glass-card: rgb(var(--surface-rgb) / 0.66);
-  --glass-modal: rgb(var(--surface-rgb) / 0.88);
-  --glass-sheet: rgb(var(--surface-rgb) / 0.94);
-  --blur-list: saturate(160%) blur(20px);
+  --glass-rail: var(--side);
+  --glass-list: var(--side);
+  --glass-card: var(--surface-solid);
+  --glass-modal: var(--surface-solid);
+  --glass-sheet: var(--surface-solid);
+  --blur-list: none;
 
-  --sep: rgb(var(--ink-rgb) / 0.12);        /* 卡片間主分隔、表頭底線 */
-  --sep-soft: rgb(var(--ink-rgb) / 0.08);   /* 卡內次分隔 */
-  --row-line: rgb(var(--ink-rgb) / 0.05);   /* 表格列分隔（桌機） */
-  --row-line-m: rgb(var(--ink-rgb) / 0.055); /* 表格列分隔（手機） */
-  --total-line: rgb(var(--ink-rgb) / 0.14); /* 合計列上緣 */
-  --fill-1: rgb(var(--ink-rgb) / 0.05);
-  --fill-2: rgb(var(--ink-rgb) / 0.06);
+  --sep: var(--line);
+  --sep-soft: var(--line-soft);
+  --row-line: var(--line-soft);
+  --row-line-m: var(--line-soft);
+  --total-line: var(--line);
+  --fill-1: rgb(var(--ink-rgb) / 0.04);
+  --fill-2: rgb(var(--ink-rgb) / 0.05);
   --fill-3: rgb(var(--ink-rgb) / 0.07);
 
-  --shadow-modal: 0 30px 80px rgb(var(--shadow-rgb) / 0.28), inset 0 1px 0 rgb(var(--surface-rgb) / 0.9);
-  --shadow-sheet: 0 -14px 50px rgb(var(--shadow-rgb) / 0.24);
-  --shadow-seg: 0 1px 2px rgb(var(--shadow-rgb) / 0.08);
+  --shadow-modal: 0 24px 64px rgb(var(--shadow-rgb) / 0.16), 0 2px 6px rgb(var(--shadow-rgb) / 0.06);
+  --shadow-sheet: 0 -12px 40px rgb(var(--shadow-rgb) / 0.14);
+  --shadow-seg: 0 0 0 0.5px rgb(var(--shadow-rgb) / 0.08), 0 1px 2px rgb(var(--shadow-rgb) / 0.08);
 
-  --r-card: 16px;
-  --r-m-card: 18px;
-  --r-btn: 11px;
-  --r-list: 9px;
-  --r-tile: 12px;
+  --r-card: 12px;
+  --r-m-card: 14px;
+  --r-btn: 8px;
+  --r-list: 7px;
+  --r-tile: 10px;
   --r-pill: 999px;
 
   /* 表格列的上下 padding，由「設定 → 外觀 → 表格密度」切換（density.ts） */
-  --rpy: 7px;
+  --rpy: 9px;
 
   /* 刪除之類的危險動作。不用 --up：綠漲紅跌時 --up 是綠的 */
-  --danger: #d7263d;
+  --danger: #c81e3a;
 
-  /* ---- 深淺色共用的底色通道 ----
-     全站的半透明白（玻璃、按鈕底、內陰影高光）、半透明灰（分隔線、填色）、陰影
-     都寫成 `rgb(var(--…-rgb) / α)`：淺色是白／灰／藍灰，深色換成三組通道值即可，
-     各處的透明度層次不必重寫一份。`--surface-solid` 是不透明的「白底」。 */
+  /* 深淺色共用的通道：`rgb(var(--…-rgb) / α)` */
   --surface-rgb: 255 255 255;
   --surface-solid: #fff;
-  --ink-rgb: 60 60 67;
-  --shadow-rgb: 35 45 90;
+  --ink-rgb: 24 24 27;
+  --shadow-rgb: 24 24 27;
   color-scheme: light;
 }
 
-/* 深色模式：`data-mode` 由 theme.ts 依「設定 → 外觀 → 外觀模式」（淺色／深色／
-   跟隨系統）寫上。主題色系、漲跌色是設計稿定稿值，不在這裡改；畫布由 theme.ts
-   換成各主題的深色畫布。 */
+/* 深色模式：使用情境是晚上在家看盤、記帳。近黑但不是純黑，分層一樣靠底色差＋髮絲線。
+   主色由 theme.ts 換成各主題的亮版（深底上要過對比）。 */
 :root[data-mode='dark'] {
-  --ink: #f2f2f7;
-  --ink-2: #c7c7cc;
-  --ink-3: #98989f;
-  --ink-4: #6c6c72;
-  --ink-5: #48484c;
-  --warn: #f0a33a;
-  --ok-ink: #5fd38d;
-  --surface-rgb: 50 52 60;
-  --surface-solid: #2c2e35;
-  --ink-rgb: 235 235 245;
+  --ink: #f4f4f5;
+  --ink-2: #d4d4d8;
+  --ink-3: #a1a1aa;
+  --ink-4: #71717a;
+  --ink-5: #3f3f46;
+  --warn: #f59e0b;
+  --ok: #22c55e;
+  --ok-ink: #4ade80;
+  --canvas: #111113;
+  --side: #161618;
+  --side-active: #26262a;
+  --line: #2a2a2e;
+  --line-soft: #222225;
+  --surface-rgb: 28 28 31;
+  --surface-solid: #1c1c1f;
+  --ink-rgb: 244 244 245;
   --shadow-rgb: 0 0 0;
-  --hairline: rgb(255 255 255 / 0.07);
-  --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.05);
-  --shadow-modal: 0 30px 80px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.06);
-  --accent-ink: color-mix(in srgb, var(--accent) 70%, var(--ink));
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface-solid));
+  --on-accent: #111113;
+  --shadow-modal: 0 24px 64px rgb(0 0 0 / 0.5), 0 0 0 1px var(--line);
+  --danger: #f05a6e;
   color-scheme: dark;
 }
 
 :root[data-density='comfortable'] {
-  --rpy: 12px;
+  --rpy: 13px;
 }
 
 :root[data-density='compact'] {
-  --rpy: 4px;
+  --rpy: 5px;
+}
+
+/* 全站表格數字：金額欄位上下對齊 */
+body {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 * {

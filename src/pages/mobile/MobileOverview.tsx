@@ -20,9 +20,19 @@ import { useHoldingAmountsHidden } from '../../privacy';
 
 const AiInsightsPanel = lazy(() => import('../../components/AiInsightsPanel'));
 
-/** 手機 總覽：今天／結構／走勢／AI（殼層的 hero 與子頁 segmented 在 App） */
-export default function MobileOverview(props: ScreenProps) {
-  switch (props.sub) {
+export type MobileOverviewSection = 'home' | 'today' | 'structure' | 'trend' | 'ai';
+
+/** 手機 總覽：首頁＝今天＋走勢＋結構；AI（殼層的 hero 與子頁 segmented 在 App） */
+export default function MobileOverview(props: ScreenProps & { section: MobileOverviewSection }) {
+  switch (props.section) {
+    case 'home':
+      return (
+        <div className="m-stack m-home">
+          <Today {...props} />
+          <Trend {...props} />
+          <Structure {...props} />
+        </div>
+      );
     case 'today':
       return <Today {...props} />;
     case 'structure':
@@ -71,7 +81,7 @@ function Today(props: ScreenProps) {
         goto({ group: 'flow', sub: 'ledger' });
         return;
       case 'drift':
-        goto({ group: 'invest', sub: 'targets' });
+        goto({ group: 'invest', sub: 'allocation' });
         return;
     }
   };
@@ -228,7 +238,6 @@ function Structure({ snap, goto, onCashId, ledgers }: ScreenProps) {
           snap={snap}
           fixedMonthlyExpense={fixedExpense({ snap, ledgers })}
           fixedLoaded={ledgers.recurringExpenses.data !== null}
-          onOpenTargets={() => goto({ group: 'invest', sub: 'targets' })}
           mobile
         />
       </div>

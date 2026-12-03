@@ -239,14 +239,13 @@ export function groupShell(
       const nCash = snap ? snap.cash.length : null;
       const nLia = snap ? (snap.liabilities?.length ?? 0) : null;
       return {
-        title: '資金',
+        title: '帳戶',
         meta: snap ? `${nCash} 帳戶 · ${nLia} 負債` : '—',
         total: t ? t.cashTwd - t.liabilities : null,
         totalSigned: false,
         counts: {
           accounts: count(nCash),
           liabilities: count(nLia),
-          repayments: count(ledgers.repayments ? ledgers.repayments.repayments.length : undefined),
         },
         asides: [{ title: '帳戶', items: snap ? accounts(snap) : [] }],
       };
