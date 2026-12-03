@@ -11,14 +11,17 @@ const css = `${tokensCss}\n${baseCss}`;
  * 之類的理由想調色，會先在這裡被擋下來，變成一個要跟使用者確認的決定。
  */
 
-/** 淡色系（2026-12 第二版，參考 Copilot Money）。每套：[主色, hover, 次色, 深色模式主色, 畫布, 側欄] */
+/**
+ * Copilot Money 配色（2026-12 定稿）：內容區一律純白，主題色調只放在側欄。
+ * 每套：[主色, hover, 次色, 深色模式主色, 畫布, 側欄]
+ */
 const SPEC_THEMES: Record<string, [string, string, string, string, string, string]> = {
-  indigo: ['#3b6ee6', '#3061d6', '#6f95f5', '#8fb0ff', '#f6f8fd', '#eef2fb'],
-  violet: ['#7353e8', '#6443d9', '#9b84f5', '#b9a3ff', '#f8f6fd', '#f1eefb'],
-  teal: ['#0e7f76', '#0b6e66', '#3fb3a6', '#5fd4c4', '#f4faf9', '#eaf5f3'],
-  amber: ['#b75b17', '#a14e12', '#e08a4a', '#ffb27a', '#fdf8f4', '#f9efe6'],
-  rose: ['#cc3d77', '#b7326a', '#e77aa6', '#ff9ec4', '#fdf7f9', '#faeef3'],
-  slate: ['#4f5b73', '#414b61', '#7d879c', '#c3cbd9', '#f7f8fa', '#eff1f4'],
+  indigo: ['#3a70e3', '#2f62d1', '#6d9af5', '#7aa5ff', '#ffffff', '#f1f7fe'],
+  violet: ['#7353e8', '#6443d9', '#9b84f5', '#b9a3ff', '#ffffff', '#f5f2fe'],
+  teal: ['#0e7f76', '#0b6e66', '#3fb3a6', '#5fd4c4', '#ffffff', '#eef9f7'],
+  amber: ['#b75b17', '#a14e12', '#e08a4a', '#ffb27a', '#ffffff', '#fdf5ee'],
+  rose: ['#cc3d77', '#b7326a', '#e77aa6', '#ff9ec4', '#ffffff', '#fdf2f6'],
+  slate: ['#4f5b73', '#414b61', '#7d879c', '#c3cbd9', '#ffffff', '#f3f5f8'],
 };
 
 /** 主題覆寫主色、圖表色與淺色模式的畫布／側欄色調；文字、髮絲線、深色底全站固定 */
@@ -66,26 +69,26 @@ describe('主題色系照 2026-12 定稿', () => {
   it('圖表色避開漲跌紅綠，免得類別色被讀成漲跌', () => {
     for (const t of THEMES) {
       const charts = Array.from({ length: 8 }, (_, i) => t.vars[`--chart-${i + 1}`]);
-      expect(charts, t.id).not.toContain('#d7263d');
-      expect(charts, t.id).not.toContain('#0f9d58');
+      expect(charts, t.id).not.toContain('#cc3c1d');
+      expect(charts, t.id).not.toContain('#147d50');
     }
   });
 });
 
 describe('中性色與狀態色照定稿', () => {
   it.each([
-    ['--ink', '#1e2a40'],
-    ['--ink-2', '#45506a'],
-    ['--ink-3', '#626c86'],
-    ['--ink-4', '#9aa2b6'],
-    ['--ink-5', '#d0d6e2'],
-    ['--canvas', '#f6f8fd'],
-    ['--side', '#eef2fb'],
-    ['--line', '#e5e9f1'],
-    ['--up', '#d7263d'],
-    ['--down', '#0f9d58'],
-    ['--warn', '#b45309'],
-    ['--ok', '#16a34a'],
+    ['--ink', '#143352'],
+    ['--ink-2', '#3d5670'],
+    ['--ink-3', '#56708a'],
+    ['--ink-4', '#8b95ac'],
+    ['--ink-5', '#d3dce8'],
+    ['--canvas', '#ffffff'],
+    ['--side', '#f1f7fe'],
+    ['--line', '#dde5ef'],
+    ['--up', '#cc3c1d'],
+    ['--down', '#147d50'],
+    ['--warn', '#b85a00'],
+    ['--ok', '#1f9d68'],
   ])('%s = %s', (name, value) => {
     expect(rootVar(name)).toBe(value);
   });
@@ -105,10 +108,10 @@ describe('中性色與狀態色照定稿', () => {
 });
 
 describe('漲跌色偏好', () => {
-  it('紅漲綠跌是預設的 #d7263d／#0f9d58，綠漲紅跌互換', () => {
+  it('紅漲綠跌是預設的 #cc3c1d／#147d50，綠漲紅跌互換', () => {
     const [red, green] = TREND_PALETTES;
-    expect([red!.id, red!.up, red!.down]).toEqual(['red-up', '#d7263d', '#0f9d58']);
-    expect([green!.id, green!.up, green!.down]).toEqual(['green-up', '#0f9d58', '#d7263d']);
+    expect([red!.id, red!.up, red!.down]).toEqual(['red-up', '#cc3c1d', '#147d50']);
+    expect([green!.id, green!.up, green!.down]).toEqual(['green-up', '#147d50', '#cc3c1d']);
   });
 
   it('applyTrendPalette 只覆寫 --up / --down；之後再套主題也不會蓋掉', () => {
@@ -117,8 +120,8 @@ describe('漲跌色偏好', () => {
     const touched = Array.from(style).sort();
     expect(touched).toEqual(['--down', '--up']);
     for (const t of THEMES) applyTheme(t.id);
-    expect(style.getPropertyValue('--up')).toBe('#0f9d58');
-    expect(style.getPropertyValue('--down')).toBe('#d7263d');
+    expect(style.getPropertyValue('--up')).toBe('#147d50');
+    expect(style.getPropertyValue('--down')).toBe('#cc3c1d');
   });
 
   it('主題不碰漲跌色與狀態色（那些只跟使用者的偏好走）', () => {
@@ -147,7 +150,7 @@ describe('外觀模式（深色）', () => {
     applyAppearance('light');
     expect(root.dataset.mode).toBe('light');
     expect(root.style.getPropertyValue('--accent')).toBe('#0e7f76');
-    expect(root.style.getPropertyValue('--canvas')).toBe('#f4faf9');
+    expect(root.style.getPropertyValue('--canvas')).toBe('#ffffff');
   });
 
   it('深色模式下換主題也用亮版主色', () => {
