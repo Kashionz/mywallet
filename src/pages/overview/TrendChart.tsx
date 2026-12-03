@@ -56,11 +56,21 @@ interface Props {
   compact?: boolean;
 }
 
-/** 刻度文字：「185萬」「1.2億」；不到一萬照寫 */
-function tickLabel(v: number): string {
+/** 一個數字寫出來要幾位小數（0.25 → 2、2.5 → 1、5 → 0） */
+const decimalsOf = (n: number): number => {
+  const s = String(+n.toPrecision(6));
+  return s.includes('.') ? s.length - s.indexOf('.') - 1 : 0;
+};
+
+/**
+ * 刻度文字：「185萬」「1.2億」；不到一萬照寫。
+ * 小數位至少要寫得出格線間距（`step`）：區間很窄時間距是 0.25 萬，只寫整數萬會
+ * 變成兩條都叫「150萬」。
+ */
+function tickLabel(v: number, step = 0): string {
   const a = Math.abs(v);
-  if (a >= 1e8) return `${+(v / 1e8).toFixed(2)}億`;
-  if (a >= 1e4) return `${+(v / 1e4).toFixed(a >= 1e6 ? 0 : 1)}萬`;
+  if (a >= 1e8) return `${+(v / 1e8).toFixed(Math.max(2, decimalsOf(step / 1e8)))}億`;
+  if (a >= 1e4) return `${+(v / 1e4).toFixed(Math.max(a >= 1e6 ? 0 : 1, decimalsOf(step / 1e4)))}萬`;
   return String(Math.round(v));
 }
 
@@ -79,7 +89,7 @@ export function valueGrid(y: (v: number) => number, box: ChartBox): { y: number;
   if (!(span > 0)) return [];
   const ticks = (step: number) => {
     const out: { y: number; label: string }[] = [];
-    for (let i = Math.ceil(lo / step); i * step <= hi; i += 1) out.push({ y: a + b * i * step, label: tickLabel(i * step) });
+    for (let i = Math.ceil(lo / step); i * step <= hi; i += 1) out.push({ y: a + b * i * step, label: tickLabel(i * step, step) });
     return out;
   };
   // 由大到小試「好讀的」間距，取第一個能畫出三條以上的
@@ -205,7 +215,7 @@ export default function TrendChart({ variant, trend, compact = false }: Props) {
       >
         <svg viewBox={`0 0 ${box.width} ${box.height}`} preserveAspectRatio="none" aria-hidden="true">
           {heroGrid.map((g) => (
-            <line key={g.label} className="grid" x1="0" x2={box.width} y1={g.y} y2={g.y} vectorEffect="non-scaling-stroke" />
+            <line key={g.y} className="grid" x1="0" x2={box.width} y1={g.y} y2={g.y} vectorEffect="non-scaling-stroke" />
           ))}
           {variant === 'hero' && (
             <line className="grid base" x1="0" x2={box.width} y1={box.height} y2={box.height} vectorEffect="non-scaling-stroke" />
@@ -245,7 +255,7 @@ export default function TrendChart({ variant, trend, compact = false }: Props) {
         {!hidden && heroGrid.length > 0 && (
           <div className="ov-yaxis num" aria-hidden="true">
             {heroGrid.map((g) => (
-              <span key={g.label} style={{ top: `${(g.y / box.height) * 100}%` }}>
+              <span key={g.y} style={{ top: `${(g.y / box.height) * 100}%` }}>
                 {g.label}
               </span>
             ))}
