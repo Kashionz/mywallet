@@ -74,7 +74,8 @@ interface Props {
  * 多券商的批次（lot.broker）只能在這裡標。
  *
  * 560px：市場（台股／美股／英股／加密貨幣）→ 代碼｜名稱 → 持有部位（每批 股數／成本價／
- * 券商）→ 平均成本（彙總塊）→「更多」（累積已領股利，新增時很少用到）。
+ * 券商，髮絲線分隔的列，不套外框）→「更多」（累積已領股利，新增時很少用到）→
+ * 平均成本（彙總塊，在操作列正上方）。
  *
  * 股數只有一格（不分張數／零股）：跟記一筆的交易分頁一樣，張數寫在彙總塊裡。
  * 新的一批是空的 —— 以前預設 1 張，只打代碼就存會多出一筆成本 0 的 1,000 股。
@@ -155,7 +156,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
         .filter((l) => l.shares > 0),
     };
     if (payload.lots.length === 0) {
-      setErr({ field: '', message: crypto ? '請填寫持有數量' : '請填寫持有股數' });
+      setErr({ field: '', message: crypto ? '請填寫持有數量：至少一批的數量要大於 0' : '請填寫持有股數：至少一批的股數要大於 0' });
       return;
     }
     setBusy(true);
@@ -181,7 +182,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
     <Modal
       title={row ? '編輯持股' : '新增持股'}
       maxWidth={560}
-      className="mf-modal"
+      className="mf-modal rx-stock"
       onClose={onClose}
       footer={<FormFooter formId={formId} busy={busy} label="儲存" />}
     >
@@ -225,7 +226,9 @@ export default function StockModal({ row, onClose, onSave }: Props) {
             <span id={lotsTitle} className="fm-label">
               持有部位
             </span>
-            <span className="fm-aside">券商留空＝未指定，同步時不會動這一批</span>
+            <span className="fm-aside">
+              <span className="num">{lots.length}</span> 批
+            </span>
           </div>
           <div className="mf-lot mf-lot-cols" aria-hidden="true">
             <span>{qtyName}</span>
@@ -286,14 +289,37 @@ export default function StockModal({ row, onClose, onSave }: Props) {
               </div>
             );
           })}
-          <button type="button" className="fm-link mf-lots-add" onClick={() => setLots((p) => [...p, newLot()])}>
+          <button type="button" className="rx-add-row" onClick={() => setLots((p) => [...p, newLot()])}>
             ＋ 加一批
           </button>
+          <p className="fm-hint rx-lots-hint">券商留空＝未指定，同步時不會動這一批。</p>
         </section>
+
+
+        <Disclosure summary="累積已領股利" defaultOpen={Boolean(row?.dividends)}>
+          <Field label={foreign ? '累積已領股利（台幣）' : '累積已領股利（元）'}>
+            <NumberInput
+              value={dividends}
+              onChange={(e) => setDividends(e.target.value)}
+              onBlur={() => setDividends(groupDigits)}
+            />
+          </Field>
+        </Disclosure>
 
         <SummaryBlock
           label={feed ? '平均成本（含手續費）' : '平均成本'}
-          value={feed ? (pv ? holdingPrice(pv.avgCost, priced) : '—') : foreign ? holdingPrice(avg, priced) : twdPrice(avg)}
+          value={
+            // 還沒填股數 = 沒有平均成本可講，不是 0 元
+            totalShares <= 0
+              ? '—'
+              : feed
+                ? pv
+                  ? holdingPrice(pv.avgCost, priced)
+                  : '—'
+                : foreign
+                  ? holdingPrice(avg, priced)
+                  : twdPrice(avg)
+          }
           detail={
             foreign ? (
               <>
@@ -323,21 +349,17 @@ export default function StockModal({ row, onClose, onSave }: Props) {
           <div className="fm-summary-row">
             <span>總成本</span>
             <span className="num fm-summary-num">
-              {feed ? feeAmount(pv?.total) : foreign ? ccyAmount(totalCost, 'USD') : twdMoney(totalCost)}
+              {totalShares <= 0
+                ? '—'
+                : feed
+                  ? feeAmount(pv?.total)
+                  : foreign
+                    ? ccyAmount(totalCost, 'USD')
+                    : twdMoney(totalCost)}
             </span>
           </div>
           {feed && pvErr && <div className="fm-summary-row">試算失敗：{pvErr}</div>}
         </SummaryBlock>
-
-        <Disclosure summary="累積已領股利" defaultOpen={Boolean(row?.dividends)}>
-          <Field label={foreign ? '累積已領股利（台幣）' : '累積已領股利（元）'}>
-            <NumberInput
-              value={dividends}
-              onChange={(e) => setDividends(e.target.value)}
-              onBlur={() => setDividends(groupDigits)}
-            />
-          </Field>
-        </Disclosure>
 
         <FormError>{err && !err.field ? err.message : ''}</FormError>
       </form>

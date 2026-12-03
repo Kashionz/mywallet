@@ -12,8 +12,9 @@ import { groupDigits, localToday, num } from './record/recordUtils';
  * 記一筆換匯或同幣轉帳。
  * 轉出／轉入金額都由使用者填（真實成交匯差各行不同，不代填猜匯率）。
  *
- * 560px：轉出帳戶 → 轉入帳戶（帳戶少時是 chips）→ 轉出金額｜轉入金額 → 日期｜備註
- * → 試算（後端 `/api/fx-transfers/preview`：類型、成交匯率、兩邊的餘額）。
+ * 560px：轉出帳戶 → 轉入帳戶（帳戶少時是 chips）→ 轉出金額｜轉入金額（同一件事才並排）
+ * → 日期 → 備註 → 試算（後端 `/api/fx-transfers/preview`：類型、成交匯率、兩邊的餘額，
+ * 在操作列正上方）。「刪除紀錄不還原餘額」是這個動作**不會**做的事，放在操作列左邊。
  */
 
 interface Props {
@@ -87,7 +88,7 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
     if (num(fromAmount) <= 0 || num(toAmount) <= 0) {
       setErr({
         field: num(fromAmount) > 0 ? 'toAmount' : 'fromAmount',
-        message: '轉出／轉入金額都要大於 0',
+        message: '轉出與轉入金額都要大於 0（換匯請填實際成交的兩邊金額）',
       });
       return;
     }
@@ -129,9 +130,9 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
   return (
     <Modal
       title={isEdit ? '編輯換匯／轉帳' : '記一筆換匯／轉帳'}
-      description="會同時加減兩個現金帳戶餘額。編輯會先還原舊影響再套用；刪除紀錄不還原餘額。"
+      description={isEdit ? '會先還原這一筆原本的影響，再套用新的帳戶與金額。' : '會同時加減兩個現金帳戶的餘額。'}
       maxWidth={560}
-      className="mf-modal"
+      className="mf-modal rx-fx"
       onClose={onClose}
       footer={
         <FormFooter
@@ -139,6 +140,7 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
           busy={busy}
           disabled={Boolean(pv?.warning)}
           label={isEdit ? '儲存修改' : '記錄'}
+          note="刪除紀錄不會還原餘額"
         />
       }
     >
@@ -213,17 +215,15 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
           </Field>
         </div>
 
-        <div className="rec-grid-2">
-          <Field label="日期">
-            <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
-          </Field>
-          <Field label="備註">
-            <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
-          </Field>
-        </div>
+        <Field label="日期" className="rx-half">
+          <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label="備註">
+          <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如 補交割款；可留空" />
+        </Field>
 
         <SummaryBlock
-          label={pv ? (pv.isFx ? '換匯 · 成交匯率' : '同幣轉帳') : '試算'}
+          label={pv ? (pv.isFx ? '換匯 · 成交匯率' : '同幣轉帳') : '試算結果'}
           value={pv && !pv.warning ? (pv.isFx ? formatCrossRate(pv.fromCurrency, pv.toCurrency, pv.rate) : ccyAmount(pv.toAmount, pv.toCurrency, { code: false })) : '—'}
           detail={
             pv
