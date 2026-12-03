@@ -916,7 +916,10 @@
 }
 
 .fd-m-acct-head .r1 .m-link {
+  /* 帳戶名稱很長時讓名稱截斷，「編輯帳戶」不被擠成兩行 */
+  flex: none;
   margin-left: auto;
+  white-space: nowrap;
 }
 
 .fd-m-acct-head .r2 {

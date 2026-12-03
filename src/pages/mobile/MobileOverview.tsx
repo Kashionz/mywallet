@@ -72,7 +72,7 @@ function Home(props: ScreenProps) {
       </section>
       <Composition snap={snap} />
       <TodoList items={todos} open={open} goto={goto} all />
-      <KeyStats snap={snap} month={month} />
+      <KeyStats snap={snap} month={month} notes />
       <Holdings {...props} />
     </div>
   );

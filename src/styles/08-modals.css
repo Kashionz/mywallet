@@ -3181,6 +3181,140 @@ input.mf-checkbox:focus-visible {
   min-height: 40px;
 }
 
+/*
+ * 2026-12 改版後換了 class 的手機控制項：上面那幾條寫的是舊名字（`.lb-mtools`、
+ * `.mf-tools`、`.fl-m-cats-head`），新版面長出來的同一批東西又回到 15–34px。
+ * 一樣是視覺不動、感應區撐到 40px；緊鄰的兩顆把間距開大，讓感應區接上而不重疊。
+ */
+
+/* 日期欄的月曆鈕：32px 的圓，再撐 4px */
+.modal--sheet .fm-date-btn::after,
+.m-app .fm-date-btn::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+/* 首頁走勢區間（30D／90D／1Y／ALL）：緊鄰的一排不能往旁邊撐，「1Y」本體直接放寬到 40 */
+.m-app .oh-m .ov-ranges button {
+  min-width: 40px;
+}
+
+/* 行內文字連結：首頁「全部持股」、帳戶標題列「編輯帳戶」、流水月份列「管理分類」、
+   固定收支已入帳列的「修改」 */
+.m-app .oh-link,
+.m-app .fd-m-acct-head .m-link,
+.m-app .fl-m-bar .m-link,
+.m-app .fl-m-done-row .m-link,
+.m-app .fd-m-tools .m-link,
+.m-app .fd-m-row .tools .btn.icon {
+  position: relative;
+}
+
+.m-app .oh-link::after,
+.m-app .fd-m-acct-head .m-link::after,
+.m-app .fl-m-bar .m-link::after {
+  content: '';
+  position: absolute;
+  inset: -13px 0;
+}
+
+.m-app .fl-m-done-row .m-link::after {
+  content: '';
+  position: absolute;
+  inset: -12px -8px;
+}
+
+/* 還款紀錄展開的編輯／刪除：跟流水列同一把尺（23×15 的字 ＋ 22px 間距 ＋ 各撐 11px） */
+.m-app .fd-m-tools {
+  gap: 22px;
+}
+
+.m-app .fd-m-tools .m-link::after {
+  content: '';
+  position: absolute;
+  inset: -13px -11px;
+}
+
+/* 帳戶流水列上的編輯／刪除轉帳：30×34 的鈕 ＋ 10px 間距 ＋ 各撐 5px ＝ 剛好接上 */
+.m-app .fd-m-row .tools {
+  gap: 10px;
+}
+
+.m-app .fd-m-row .tools .btn.icon::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+
+/* 流水的分類圖例（一排橫滑，外層 overflow 會切掉 ::after）與現金流的分類列：直接長高 */
+.m-app .fl-m-share .fl-share-item {
+  align-items: center;
+  min-height: 40px;
+}
+
+.m-app .fl-m-cf .fl-cat-pick {
+  justify-content: center;
+  min-height: 40px;
+}
+
+/* 流水展開列的編輯／刪除貼著列的右緣（右邊沒有 padding）：感應區只往左撐，
+   不然右邊多出的 11px 會把整列撐寬。17 ＋ 23 ＝ 40，兩顆之間還留 5px */
+.m-app .fl-m-sec .fl-m-more .acts .m-link::after {
+  inset: -13px 0 -13px -17px;
+}
+
+/*
+ * 設定（2026-12 起是整頁，不在 `.modal--sheet` 裡）：舊設定彈出那幾條感應區規則
+ * （色圓、segmented、券商分頁、勾選、操作列的藥丸）全部碰不到它了，照搬到手機設定頁。
+ */
+.stp--mobile .stp-back,
+.stp--mobile .st-swatch {
+  position: relative;
+}
+
+/* 34px 的 ‹ */
+.stp--mobile .stp-back::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+}
+
+/* 30px 的色圓：間距 12px、各撐 5px，接近但不重疊 */
+.stp--mobile .st-swatches {
+  gap: 12px;
+}
+
+.stp--mobile .st-swatch::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: var(--r-pill);
+}
+
+.stp--mobile .fm-seg .fm-seg-opt,
+.stp--mobile .fm-tabs .fm-tab,
+.stp--mobile .pill:not(.icon),
+.stp--mobile .btn:not(.icon) {
+  min-height: 40px;
+}
+
+/* 「將這些設定寫回 config.ini」與匯出選項：label 是點擊目標 */
+.stp--mobile .check.st-check,
+.stp--mobile .export-option {
+  min-height: 40px;
+}
+
+.stp--mobile .check.st-check {
+  align-items: center;
+}
+
+.stp--mobile .check.st-check input[type='checkbox'],
+.stp--mobile .export-option input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+}
+
 /* ---------- 減少動態效果 ----------
    Motion 的元件由 main.tsx 的 <MotionConfig reducedMotion="user"> 處理（位移、縮放關掉，
    淡入淡出留著）。這裡收 CSS 自己做的位移：按下去縮一下、hover 放大、箭頭轉 90°、
