@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useId, useMemo, useState } from 'react';
 import type { CashRow, Expense, StockRow } from '../../types';
-import type { RecordTab, TradePreset } from '../../pages/types';
+import type { RecordTab, TradePreset } from '../../modalTypes';
 import Modal from '../Modal';
 import { TabPanel, Tabs } from '../form';
 import { FormFooter } from '../modals/parts';

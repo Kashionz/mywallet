@@ -121,6 +121,7 @@ def local_export() -> dict[str, Any]:
                 "balance": float(l.get("balance") or 0),
                 "rate": float(l.get("rate") or 0),
                 "monthlyPayment": float(l.get("monthlyPayment") or 0),
+                "termMonths": int(l.get("termMonths") or 0),
                 "dueDay": int(l.get("dueDay") or 0),
                 "cashId": str(l.get("cashId") or ""),
                 "dueAckDate": str(l.get("dueAckDate") or ""),
@@ -156,6 +157,20 @@ def local_dividend_rewards() -> list[dict[str, Any]]:
     import dividend_rewards
 
     return list(dividend_rewards.load().get("rewards") or [])
+
+
+def local_dividends() -> list[dict[str, Any]]:
+    """本機 `dividends.jsonl` 全列。不重複入帳。"""
+    import dividends
+
+    return list(dividends.load().get("dividends") or [])
+
+
+def local_fx_transfers() -> list[dict[str, Any]]:
+    """本機 `fx_transfers.jsonl` 全列。不重複改現金。"""
+    import fx_transfers
+
+    return list(fx_transfers.load().get("transfers") or [])
 
 
 def local_expenses() -> list[dict[str, Any]]:
@@ -196,6 +211,8 @@ def _trade_field(row: dict[str, Any], field: str) -> Any:
             return float(val)
         except (TypeError, ValueError):
             return val
+    if field == "dca":
+        return bool(val)
     return val if val is not None else ""
 
 
@@ -228,11 +245,13 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
             if cl is None:
                 problems.append(f"{ls.get('symbol')} 的雲端缺少一批 {lid}")
                 continue
-            for field in ("shares", "cost", "broker", "note"):
-                if ll.get(field) != cl.get(field):
+            for field in ("shares", "cost", "broker", "note", "dca"):
+                lv = bool(ll.get(field)) if field == "dca" else ll.get(field)
+                cv = bool(cl.get(field)) if field == "dca" else cl.get(field)
+                if lv != cv:
                     problems.append(
                         f"{ls.get('symbol')} 的 {lid} 的 {field} 不同："
-                        f"本機 {ll.get(field)!r}／雲端 {cl.get(field)!r}"
+                        f"本機 {lv!r}／雲端 {cv!r}"
                     )
 
     l_cash, c_cash = _index(local["cash"]), _index(cloud["cash"])
@@ -269,7 +288,7 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
                 continue
             for field in (
                 "side", "symbol", "name", "shares", "price", "amount", "fee", "tax",
-                "net", "broker", "note", "stockId", "lotId", "date", "ts",
+                "net", "broker", "note", "stockId", "lotId", "cashId", "dca", "date", "ts",
                 "costBasis", "realized",
             ):
                 if _trade_field(lt, field) != _trade_field(ct, field):
@@ -296,7 +315,7 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
                 continue
             for field in (
                 "kind", "institution", "currency", "balance", "rate",
-                "monthlyPayment", "dueDay", "cashId", "dueAckDate", "note",
+                "monthlyPayment", "termMonths", "dueDay", "cashId", "dueAckDate", "note",
             ):
                 lv, cv = ll.get(field), cl.get(field)
                 if field in ("balance", "rate", "monthlyPayment"):
@@ -304,7 +323,7 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
                         lv, cv = float(lv or 0), float(cv or 0)
                     except (TypeError, ValueError):
                         pass
-                if field == "dueDay":
+                if field in ("dueDay", "termMonths"):
                     try:
                         lv, cv = int(lv or 0), int(cv or 0)
                     except (TypeError, ValueError):
@@ -344,6 +363,46 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
                         f"還款 {rid} 的 {field} 不同：本機 {lv!r}／雲端 {cv!r}"
                     )
 
+    if "dividends" in local or "dividends" in cloud:
+        l_dv, c_dv = (
+            _index(local.get("dividends") or []),
+            _index(cloud.get("dividends") or []),
+        )
+        for did in sorted(set(l_dv) | set(c_dv)):
+            ld, cd = l_dv.get(did), c_dv.get(did)
+            if ld is None:
+                problems.append(f"雲端多出一筆已領股息 {did} —— import 不 prune 已領股息")
+                continue
+            if cd is None:
+                problems.append(f"雲端缺少已領股息 {did}")
+                continue
+            for field in ("date", "stockId", "symbol", "cashId", "amount", "note"):
+                lv, cv = ld.get(field) or "", cd.get(field) or ""
+                if field == "amount":
+                    lv, cv = float(ld.get(field) or 0), float(cd.get(field) or 0)
+                if lv != cv:
+                    problems.append(f"已領股息 {did} 的 {field} 不同：本機 {lv!r}／雲端 {cv!r}")
+
+    if "fxTransfers" in local or "fxTransfers" in cloud:
+        l_fx, c_fx = (
+            _index(local.get("fxTransfers") or []),
+            _index(cloud.get("fxTransfers") or []),
+        )
+        for fid in sorted(set(l_fx) | set(c_fx)):
+            lf, cf = l_fx.get(fid), c_fx.get(fid)
+            if lf is None:
+                problems.append(f"雲端多出一筆換匯 {fid} —— import 不 prune 換匯")
+                continue
+            if cf is None:
+                problems.append(f"雲端缺少換匯 {fid}")
+                continue
+            for field in ("date", "fromCashId", "toCashId", "fromCurrency", "toCurrency", "fromAmount", "toAmount", "note"):
+                lv, cv = lf.get(field) or "", cf.get(field) or ""
+                if field in ("fromAmount", "toAmount"):
+                    lv, cv = float(lf.get(field) or 0), float(cf.get(field) or 0)
+                if lv != cv:
+                    problems.append(f"換匯 {fid} 的 {field} 不同：本機 {lv!r}／雲端 {cv!r}")
+
     # 消費是純流水，不 prune。
     if "expenses" in local or "expenses" in cloud:
         l_ex, c_ex = (
@@ -359,9 +418,10 @@ def diff(local: dict[str, Any], cloud: dict[str, Any]) -> list[str]:
                 problems.append(f"雲端缺少消費 {eid}")
                 continue
             for field in (
-                "date", "title", "category", "merchant", "currency", "amount", "note", "ts",
+                "date", "kind", "title", "category", "merchant", "currency", "amount", "note", "ts",
             ):
-                lv, cv = le.get(field), ce.get(field)
+                lv = le.get(field) if field != "kind" else (le.get("kind") or "expense")
+                cv = ce.get(field) if field != "kind" else (ce.get("kind") or "expense")
                 if field in ("amount", "ts"):
                     try:
                         lv, cv = float(lv or 0), float(cv or 0)
@@ -434,6 +494,8 @@ def cmd_check(session, base: str) -> int:
     local = local_export()
     local_tr = local_trades()
     local_rp = local_repayments()
+    local_dv = local_dividends()
+    local_fx = local_fx_transfers()
     local_dvr = local_dividend_rewards()
     local_ex = local_expenses()
     local_ex_categories = local_expense_categories()
@@ -441,6 +503,8 @@ def cmd_check(session, base: str) -> int:
     local_recurring_expense_rules, local_expense_occurrences = local_recurring_expenses()
     local["trades"] = local_tr
     local["repayments"] = local_rp
+    local["dividends"] = local_dv
+    local["fxTransfers"] = local_fx
     local["dividendRewards"] = local_dvr
     local["expenses"] = local_ex
     local["expenseCategories"] = local_ex_categories
@@ -461,6 +525,8 @@ def cmd_check(session, base: str) -> int:
           f"（{ch.get('firstDate')} ～ {ch.get('lastDate')}）")
     print(f"交易　本機 {len(local_tr)} 筆／雲端 {len(cloud.get('trades') or [])} 筆")
     print(f"還款　本機 {len(local_rp)} 筆／雲端 {len(cloud.get('repayments') or [])} 筆")
+    print(f"股息　本機 {len(local_dv)} 筆／雲端 {len(cloud.get('dividends') or [])} 筆")
+    print(f"換匯　本機 {len(local_fx)} 筆／雲端 {len(cloud.get('fxTransfers') or [])} 筆")
     print(
         f"待領股息　本機 {len(local_dvr)} 筆／雲端 {len(cloud.get('dividendRewards') or [])} 筆"
     )
@@ -492,6 +558,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
     points = local_history()
     trade_rows = local_trades()
     repay_rows = local_repayments()
+    div_rows = local_dividends()
+    fx_rows = local_fx_transfers()
     reward_rows = local_dividend_rewards()
     expense_rows = local_expenses()
     expense_categories = local_expense_categories()
@@ -501,6 +569,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
     cloud_info = call(session, "GET", f"{base}/api/agent/export")
     if int(cloud_info.get("schemaVersion") or 0) < 13:
         raise SystemExit("雲端尚未支援匯入版本鎖；請先部署 schema 13 以上的 cloud")
+    if (div_rows or fx_rows) and int(cloud_info.get("schemaVersion") or 0) < 18:
+        raise SystemExit("雲端 schema 低於 18，尚不支援匯入已領股息與換匯轉帳；請先部署最新版 cloud")
     if expense_rows and int(cloud_info.get("schemaVersion") or 0) < 6:
         raise SystemExit("雲端 schema 低於 6，尚不支援消費紀錄；請先部署最新版 cloud")
     if int(cloud_info.get("schemaVersion") or 0) < 7:
@@ -537,6 +607,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
             "history": {"points": points},
             "trades": trade_rows,
             "repayments": repay_rows,
+            "dividends": div_rows,
+            "fxTransfers": fx_rows,
             "dividendRewards": reward_rows,
             "expenses": expense_rows,
             "expenseCategories": expense_categories,
@@ -553,6 +625,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
     tr = result.get("trades") or {}
     lia = result.get("liabilities") or {}
     rp = result.get("repayments") or {}
+    dv = result.get("dividends") or {}
+    fx_r = result.get("fxTransfers") or {}
     dvr = result.get("dividendRewards") or {}
     exp = result.get("expenses") or {}
     print(f"寫入　{result.get('stocks')} 檔、{result.get('lots')} 批、{result.get('cash')} 筆現金")
@@ -560,6 +634,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
     print(f"歷史　新增 {hist.get('created', 0)}、更新 {hist.get('updated', 0)}")
     print(f"交易　新增 {tr.get('created', 0)}、更新 {tr.get('updated', 0)}")
     print(f"還款　新增 {rp.get('created', 0)}、更新 {rp.get('updated', 0)}")
+    print(f"股息　新增 {dv.get('created', 0)}、更新 {dv.get('updated', 0)}")
+    print(f"換匯　新增 {fx_r.get('created', 0)}、更新 {fx_r.get('updated', 0)}")
     print(f"待領股息　新增 {dvr.get('created', 0)}、更新 {dvr.get('updated', 0)}")
     print(f"消費　新增 {exp.get('created', 0)}、更新 {exp.get('updated', 0)}")
     if prune:

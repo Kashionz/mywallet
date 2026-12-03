@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import LedgerNotices from '../../components/wb/LedgerNotices';
 import { LEDGER_LABELS } from '../../hooks/ledgerStatus';
+import { useExpandableRows } from '../../hooks/useExpandableRows';
 import AnimatedNumber from '../../components/AnimatedNumber';
 import { EmptyRow } from '../../components/wb/Table';
 import WbHero from '../../components/wb/WbHero';
@@ -34,9 +35,10 @@ import { canCashSync } from '../pageActions';
  */
 export default function LiabilitiesPage(props: LiabilityScreenProps) {
   const { snap, canEdit, open, goto, repayments } = props;
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   // 剛展開的那一筆：明細捲進負債表看得到的範圍（列在下半、或視窗矮時會展開在捲軸外）
   const [justOpened, setJustOpened] = useState<string | null>(null);
+  const onExpand = useCallback((id: string, opening: boolean) => setJustOpened(opening ? id : null), []);
+  const { openRows: expanded, toggle, onRowKey } = useExpandableRows(onExpand);
   const openedRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (justOpened) openedRef.current?.scrollIntoView?.({ block: 'nearest' });
@@ -48,24 +50,6 @@ export default function LiabilitiesPage(props: LiabilityScreenProps) {
   const kpi = dueKpi(rows, now);
   const reps = repayments.data ? sortRepayments(repayments.data.repayments) : null;
   const fallbackRate = snap.fx.source === 'fallback' && rows.some((l) => l.currency !== 'TWD');
-
-  const toggle = (id: string) => {
-    const opening = !expanded.has(id);
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-    setJustOpened(opening ? id : null);
-  };
-  const onRowKey = (e: KeyboardEvent, id: string) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      toggle(id);
-    }
-  };
 
   return (
     <div className="wb-page">

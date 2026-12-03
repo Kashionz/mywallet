@@ -227,7 +227,12 @@ export default function HoldingsTable({
             }
           }}
         >
-          <span role="cell" className="t-label">合計 {snap.stocks.length} 檔</span>
+          <span role="cell" className="t-label">
+            合計 {snap.stocks.length} 檔
+            <span className="ht-sell-cue" aria-hidden="true">
+              {showSell ? '收起試算 ⌃' : '賣出試算 ⌄'}
+            </span>
+          </span>
           <span role="cell" />
           <span role="cell" aria-colspan={3} className="t-cost">投入成本 {holdingTwdMoney(t.stockCostValue)}</span>
           <span role="cell" className="t-mv"><HoldingMasked>{holdingTwdMoney(t.stockMarketValue)}</HoldingMasked></span>

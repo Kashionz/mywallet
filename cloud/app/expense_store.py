@@ -17,8 +17,10 @@ class ExpenseNotFound(LookupError):
     pass
 
 
-async def categories(session: AsyncSession, user_id: int) -> list[str]:
-    row = await session.get(ExpenseCategoryConfig, user_id)
+async def categories(
+    session: AsyncSession, user_id: int, *, for_update: bool = False
+) -> list[str]:
+    row = await session.get(ExpenseCategoryConfig, user_id, with_for_update=for_update)
     if row is None:
         return list(expense_logic.DEFAULT_CATEGORIES)
     return [str(value) for value in (row.categories or [])]
@@ -37,7 +39,7 @@ async def replace_categories(
         if key not in seen:
             cleaned.append(name)
             seen.add(key)
-    row = await session.get(ExpenseCategoryConfig, user_id)
+    row = await session.get(ExpenseCategoryConfig, user_id, with_for_update=True)
     if row is None:
         row = ExpenseCategoryConfig(user_id=user_id, categories=cleaned)
         session.add(row)
@@ -54,7 +56,7 @@ async def add_category(
     session: AsyncSession, user_id: int, value: Any
 ) -> dict[str, Any]:
     name = expense_logic.parse_category_name(value)
-    values = await categories(session, user_id)
+    values = await categories(session, user_id, for_update=True)
     if name.casefold() not in {item.casefold() for item in values}:
         values.append(name)
     return {"categories": await replace_categories(session, user_id, values)}
@@ -64,7 +66,7 @@ async def delete_category(
     session: AsyncSession, user_id: int, value: Any
 ) -> dict[str, Any]:
     name = expense_logic.parse_category_name(value)
-    values = await categories(session, user_id)
+    values = await categories(session, user_id, for_update=True)
     kept = [item for item in values if item.casefold() != name.casefold()]
     if len(kept) == len(values):
         raise ExpenseNotFound("找不到這個消費分類")

@@ -679,10 +679,13 @@ fn locate_backend(app: &tauri::AppHandle) -> Option<PathBuf> {
     //
     //    仍排在 resource_dir 前面：開發時要跑原始碼（熱重載監看的也是這份），
     //    不是 target/debug 裡那份資源複本。
-    //    持倉／設定已改寫到 MYWALLET_DATA_DIR，所以「寫進 target 被覆蓋」的舊坑
-    //    不再成立；這個排序現在只關乎「跑哪一份 .py」。
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    candidates.push(manifest.join("..").join("backend").join("main.py"));
+    //    **限定 debug 建置**：正式安裝版不得優先讀取編譯期寫死的原始碼路徑，
+    //    否則在開發機測試安裝檔時會掩蓋打包資源漏檔的問題。
+    #[cfg(debug_assertions)]
+    {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        candidates.push(manifest.join("..").join("backend").join("main.py"));
+    }
 
     // 3. 打包後的 resource 目錄
     if let Ok(dir) = app.path().resource_dir() {
@@ -975,7 +978,8 @@ pub fn run() {
 
             #[cfg(target_os = "ios")]
             {
-                println!("[mywallet] iOS cloud shell → {}", CLOUD_URL_DEFAULT);
+                let base = remote_client::configured_base().unwrap_or_default();
+                println!("[mywallet] iOS cloud shell → {}", base);
             }
 
             let _ = handle;

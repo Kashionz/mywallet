@@ -14,10 +14,13 @@ class RecurringExpenseError(ValueError):
 
 
 def _number(value: Any) -> float:
+    if isinstance(value, bool):
+        return 0.0
     try:
-        return float(value)
+        n = float(value)
     except (TypeError, ValueError):
         return 0.0
+    return n if n == n and n not in (float("inf"), float("-inf")) else 0.0
 
 
 def parse_month(value: Any, *, label: str = "月份", allow_empty: bool = False) -> str:

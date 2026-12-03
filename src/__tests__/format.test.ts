@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { ccyAmount, money, money2, pct, ratioPct, signed, twdMoney, twdPerShare, twdPrice, twdSigned, twdTradePrice } from '../format';
+import {
+  ccyAmount,
+  compactTwd,
+  fixedNum,
+  money,
+  money2,
+  pct,
+  ratePct,
+  ratioPct,
+  sheetsDecimal,
+  signed,
+  signedPct,
+  trimPct,
+  twdMoney,
+  twdPerShare,
+  twdPrice,
+  twdSigned,
+  twdTradePrice,
+} from '../format';
 
 describe('ccyAmount：原幣金額，全 App 同一個規則', () => {
   it('台幣整數、顯示幣別', () => {
@@ -70,5 +88,21 @@ describe('負零與非有限數：四捨五入後是 0 的不帶號，Infinity �
     expect(money(-Infinity)).toBe('—');
     expect(signed(Infinity)).toBe('—');
     expect(ccyAmount(Infinity, 'USD')).toBe('—');
+  });
+
+  it('統一格式化輔助：signedPct / ratePct / trimPct / fixedNum / sheetsDecimal / compactTwd', () => {
+    expect(signedPct(86.44, 1)).toBe('+86.4%');
+    expect(signedPct(-0.04, 1)).toBe('0.0%');
+    expect(signedPct(-3.2, 1)).toBe('−3.2%');
+    expect(ratePct(0.1426, 3)).toBe('0.143%');
+    expect(ratePct(8, 1)).toBe('8.0%');
+    expect(trimPct(15.0, 2)).toBe('15%');
+    expect(trimPct(7.25, 2)).toBe('7.25%');
+    expect(fixedNum(70, 1)).toBe('70.0');
+    expect(sheetsDecimal(1250, 3)).toBe('1.250');
+    expect(compactTwd(0)).toBe('0');
+    expect(compactTwd(2_000_000)).toBe('200萬');
+    expect(compactTwd(150_000_000)).toBe('1.5億');
+    expect(compactTwd(null)).toBe('—');
   });
 });

@@ -261,12 +261,17 @@ async def update(
     existing_row.stock_id = str(t.get("stockId") or "")
     existing_row.lot_id = str(t.get("lotId") or "")
     existing_row.cash_id = str(t.get("cashId") or "")
+    existing_row.dca = bool(t.get("dca"))
     existing_row.cost_basis = (
         float(t["costBasis"]) if t.get("costBasis") is not None else None
     )
     existing_row.realized = (
         float(t["realized"]) if t.get("realized") is not None else None
     )
+    # 跨批賣出的其餘批次（第一列已覆寫舊列）：追加成新流水，與 record() 同一個 transaction
+    for extra in outcome.get("trades") or []:
+        if extra is not t:
+            await _insert_trade(session, user_id, extra)
 
     row.version = current + 1
     row.updated_at = datetime.now(timezone.utc)

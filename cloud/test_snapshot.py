@@ -75,11 +75,11 @@ def find_decimals(node, path="") -> list[str]:
 
 
 class SharedModuleTest(unittest.TestCase):
-    """容器裡只有四個共用檔案，本機卻什麼都找得到 —— 這道斷言補上那個缺口。"""
+    """容器裡只有明列的共用檔案，本機卻什麼都找得到 —— 這道斷言補上那個缺口。"""
 
     # 共用模組在容器裡能用到的東西：標準函式庫 + 彼此
     ALLOWED = {
-        "json", "os", "shutil", "threading", "time", "uuid", "pathlib", "typing",
+        "copy", "json", "os", "shutil", "threading", "time", "uuid", "pathlib", "typing",
         "datetime", "calendar", "__future__", "brokers", "fees", "trade_logic",
         "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "income_logic",
         "recurring_expense_logic", "remote_sync_contract",
@@ -518,6 +518,50 @@ class FreshnessTest(unittest.TestCase):
         r = self.f(None)
         self.assertEqual((r["agent"], r["basis"], r["rates"]), ("offline", "cost", "fallback"))
         self.assertIsNone(r["quotesAt"])
+
+
+class SchemaMigrationTest(unittest.TestCase):
+    """確認 db._ADDED_COLUMNS 與 _ADDED_INDEXES 與 ORM 模型一致且遷移冪等。"""
+
+    def test_added_columns_match_orm_metadata(self) -> None:
+        from app.models import Base
+
+        for table, column, _ddl in db._ADDED_COLUMNS:
+            self.assertIn(table, Base.metadata.tables, f"未知資料表：{table}")
+            cols = set(Base.metadata.tables[table].columns.keys())
+            self.assertIn(column, cols, f"models.{table} 缺少 {column}")
+
+    def test_ensure_columns_and_indexes_on_legacy_schema_is_idempotent(self) -> None:
+        from sqlalchemy import create_engine, inspect, text
+
+        eng = create_engine("sqlite:///:memory:")
+        try:
+            with eng.begin() as conn:
+                # 模擬舊版資料表：刻意缺少 _ADDED_COLUMNS 中的欄位與 _ADDED_INDEXES 中的索引
+                conn.execute(text("CREATE TABLE trade (id TEXT PRIMARY KEY, user_id INTEGER)"))
+                conn.execute(text("CREATE TABLE lot (id TEXT PRIMARY KEY, stock_id TEXT)"))
+                conn.execute(text("CREATE TABLE liability (id TEXT PRIMARY KEY, user_id INTEGER)"))
+                conn.execute(text("CREATE TABLE history_point (id INTEGER PRIMARY KEY, user_id INTEGER)"))
+                conn.execute(text("CREATE TABLE expense (id TEXT PRIMARY KEY, user_id INTEGER)"))
+                conn.execute(text("CREATE TABLE cash_account (id TEXT PRIMARY KEY, user_id INTEGER)"))
+                conn.execute(text("CREATE TABLE mobile_auth_code (code_hash TEXT PRIMARY KEY, expires_at TEXT)"))
+                conn.execute(text("CREATE TABLE job (id TEXT PRIMARY KEY, user_id INTEGER, status TEXT, created_at TEXT)"))
+
+                db._ensure_columns(conn)
+                db._ensure_indexes(conn)
+                # 第二次重跑必須冪等不噴錯
+                db._ensure_columns(conn)
+                db._ensure_indexes(conn)
+
+                insp = inspect(conn)
+                for table, column, _ddl in db._ADDED_COLUMNS:
+                    col_names = {c["name"] for c in insp.get_columns(table)}
+                    self.assertIn(column, col_names, f"{table}.{column} 未補上")
+                for index_name, table, _cols in db._ADDED_INDEXES:
+                    idx_names = {i["name"] for i in insp.get_indexes(table)}
+                    self.assertIn(index_name, idx_names, f"{table} 缺少索引 {index_name}")
+        finally:
+            eng.dispose()
 
 
 if __name__ == "__main__":

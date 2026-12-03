@@ -14,6 +14,7 @@ import {
 } from '../../selectors/allocation';
 import { toneClass, trendOf } from '../../selectors/holdings';
 import type { Snapshot } from '../../types';
+import { HoldingMasked } from '../../components/TotalsPrivacy';
 import { useHoldingAmountsHidden } from '../../privacy';
 
 interface Props {
@@ -165,12 +166,16 @@ function HoldingItem({ item, color }: { item: AllocHoldingItem; color: string })
       <div className="alloc-i-top">
         <Badge>{item.symbol}</Badge>
         <span className="alloc-i-name">{item.name}</span>
-        <span className="alloc-i-v num">{twdMoney(item.value)}</span>
+        <span className="alloc-i-v num">
+          <HoldingMasked>{twdMoney(item.value)}</HoldingMasked>
+        </span>
       </div>
       <dl className="alloc-i-facts">
         <div>
           <dt>{item.category === 'crypto' ? '數量' : '股數'}</dt>
-          <dd className="num">{qtyLabel(item.shares, item)}</dd>
+          <dd className="num">
+            <HoldingMasked>{qtyLabel(item.shares, item)}</HoldingMasked>
+          </dd>
         </div>
         <div>
           <dt>平均成本</dt>

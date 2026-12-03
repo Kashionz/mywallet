@@ -302,10 +302,19 @@ def _backup_locked() -> None:
 
 
 def save(data: dict[str, Any]) -> dict[str, Any]:
+    encoded = json.dumps(data, ensure_ascii=False, indent=2)
     with _lock:
         private_dir(DATA_PATH.parent)
+        # 內容完全相同時不重寫也不備份：雲端模式每 30 秒拉取快取，不擋的話
+        # 10 分鐘就會把 KEEP_BACKUPS 份歷史備份全部洗成同一份內容。
+        if DATA_PATH.exists():
+            try:
+                if DATA_PATH.read_text(encoding="utf-8") == encoded:
+                    return data
+            except OSError:
+                pass
         _backup_locked()
-        private_write(DATA_PATH, json.dumps(data, ensure_ascii=False, indent=2))
+        private_write(DATA_PATH, encoded)
     return data
 
 

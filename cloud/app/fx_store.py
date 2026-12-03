@@ -83,7 +83,13 @@ async def load(session: AsyncSession, user_id: int, *, limit: int = 0) -> dict[s
 
 async def preview(session: AsyncSession, user_id: int, body: dict[str, Any]) -> dict[str, Any]:
     data = await snapshot_api.load_data(session, user_id)
-    return fx_logic.preview_from_data(data, body)
+    existing: dict[str, Any] | None = None
+    exclude_id = str((body or {}).get("excludeId") or "").strip()
+    if exclude_id:
+        row = await session.get(FxTransfer, exclude_id)
+        if row is not None and row.user_id == user_id:
+            existing = transfer_to_dict(row)
+    return fx_logic.preview_from_data(data, body, existing=existing)
 
 
 async def record(session: AsyncSession, user_id: int, body: dict[str, Any]) -> dict[str, Any]:
@@ -183,8 +189,3 @@ async def _insert(session: AsyncSession, user_id: int, t: dict[str, Any]) -> Non
             note=str(t.get("note") or ""),
         )
     )
-
-
-async def list_all_rows(session: AsyncSession, user_id: int) -> list[dict[str, Any]]:
-    body = await load(session, user_id)
-    return body["transfers"]

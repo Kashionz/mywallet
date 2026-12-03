@@ -14,6 +14,13 @@ RATE_URL = "https://tw.rter.info/capi.php"
 
 _lock = threading.Lock()
 _cache: dict[str, Any] = {"at": 0.0, "rates": {}, "source": "fallback"}
+# 抓不到線上匯率退回備援值時，不要把備援值鎖滿 30 分鐘；網路恢復後 30 秒內重試
+FALLBACK_CACHE_SECONDS = 30
+
+
+def clear_cache() -> None:
+    with _lock:
+        _cache.update({"at": 0.0, "rates": {}, "source": "fallback"})
 
 
 def _fetch_online() -> dict[str, float]:
@@ -39,7 +46,8 @@ def get_rates(fallback_jpy: float, fallback_usd: float, cache_minutes: int = 30)
     """回傳 {'rates': {幣別: 對台幣匯率}, 'source': 'online'|'fallback', 'updatedAt': ts}"""
     now = time.time()
     with _lock:
-        if _cache["rates"] and now - _cache["at"] < cache_minutes * 60:
+        ttl = cache_minutes * 60 if _cache["source"] == "online" else FALLBACK_CACHE_SECONDS
+        if _cache["rates"] and now - _cache["at"] < ttl:
             return {
                 "rates": dict(_cache["rates"]),
                 "source": _cache["source"],

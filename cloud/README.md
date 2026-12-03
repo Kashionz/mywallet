@@ -122,7 +122,7 @@ uvicorn app.main:app --reload --port 8080
 執行雲端單元測試（使用 SQLite 記憶體資料庫，無需安裝 PostgreSQL；**注意須明列模組，不可用 `discover`** 以免與 `backend/test_ai_analysis.py` 衝突）：
 
 ```bash
-cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs test_expenses test_incomes test_recurring_expenses test_rewards test_ai_analysis test_bot_store test_bot_tools_ledger test_bot_tools_portfolio test_bot_app
+cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs test_body_limit test_expenses test_incomes test_recurring_expenses test_rewards test_ai_analysis test_bot_store test_bot_tools_ledger test_bot_tools_portfolio test_bot_app
 ```
 
 > **資料庫 Schema 修改注意**：雲端啟動時透過 SQLAlchemy `create_all` 建表，但 **`create_all` 不會 ALTER 既有資料表**。若在 `cloud/app/models.py` 新增欄位，必須同步在 `cloud/app/db.py` 的 `_ADDED_COLUMNS` 補上對應定義，否則正式環境的 PostgreSQL 會拋出 `UndefinedColumn`。

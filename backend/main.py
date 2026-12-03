@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 
 import jobs
 import local_guard
+import redact
 import routers
 import runtime
 import settings
@@ -64,8 +65,9 @@ async def unhandled_errors(request: Request, call_next):
         return await call_next(request)
     except Exception as exc:  # noqa: BLE001
         traceback.print_exc()
+        safe = redact.mask_path(str(exc)[:200])
         return JSONResponse(
-            {"detail": f"後端發生未預期的錯誤（{type(exc).__name__}: {str(exc)[:200]}）"},
+            {"detail": f"後端發生未預期的錯誤（{type(exc).__name__}: {safe}）"},
             status_code=500,
         )
 

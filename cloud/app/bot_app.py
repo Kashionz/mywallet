@@ -123,6 +123,9 @@ async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    if not get_settings().dev:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     # 回應裡是帳務資料，中間的任何一層都不該留一份。
     response.headers["Cache-Control"] = "no-store"
     return response

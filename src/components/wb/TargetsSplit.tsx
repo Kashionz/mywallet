@@ -246,6 +246,8 @@ interface Props {
   title: string;
   /** 沒設目標時的「設定目標」入口；省略 = 這裡不能改 */
   onEditTargets?: () => void;
+  /** 前往「投資 › 目標配置」就地調整與試算的快捷按鈕 */
+  onManageTargets?: () => void;
   /**
    * 左卡標題右側的「需調整／已達標」徽章。投資 › 目標配置的 hero 已經用
    * 顏色講了偏離，設計稿那一頁不放；總覽 › 目標偏離放。預設 true。
@@ -256,7 +258,14 @@ interface Props {
 }
 
 /** 桌機：左 7 右 5 兩張卡 */
-export default function TargetsSplit({ rebalance, title, onEditTargets, showStatus = true, menu }: Props) {
+export default function TargetsSplit({
+  rebalance,
+  title,
+  onEditTargets,
+  onManageTargets,
+  showStatus = true,
+  menu,
+}: Props) {
   const labels = currentLabels(rebalance.rows);
   if (!rebalance.enabled) {
     return (
@@ -289,6 +298,11 @@ export default function TargetsSplit({ rebalance, title, onEditTargets, showStat
                   需調整
                 </Badge>
               ))}
+            {onManageTargets && (
+              <button type="button" className="ov-link" onClick={onManageTargets}>
+                調整目標 →
+              </button>
+            )}
             {menu && menu.length > 0 && <MoreMenu items={menu} />}
           </span>
         </div>

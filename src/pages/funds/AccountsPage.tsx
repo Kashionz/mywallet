@@ -120,6 +120,11 @@ export default function AccountsPage(props: Props) {
                 <span>同步帳戶</span>
               </button>
             )}
+            {canEdit && snap.cash.length >= 2 && (
+              <button type="button" className="pill" onClick={() => open({ kind: 'fx' })}>
+                <span>換匯／轉帳</span>
+              </button>
+            )}
             {canEdit && (
               <button type="button" className="pill" onClick={() => open({ kind: 'cash', row: account })}>
                 <PencilGlyph />

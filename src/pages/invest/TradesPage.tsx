@@ -1,4 +1,4 @@
-import { Fragment, useState, type KeyboardEvent } from 'react';
+import { Fragment, useState } from 'react';
 import { useBrokerLabel } from '../../brokers';
 import IconButton from '../../components/IconButton';
 import Badge from '../../components/wb/Badge';
@@ -6,6 +6,7 @@ import MoreMenu from '../../components/wb/MoreMenu';
 import Segmented from '../../components/wb/Segmented';
 import WbHero from '../../components/wb/WbHero';
 import { brokerDealTime, isEtfSymbol, twdMoney, pct, pctParen, twdSigned } from '../../format';
+import { useExpandableRows } from '../../hooks/useExpandableRows';
 import type { Ledger } from '../../hooks/useLedger';
 import { useYearPicker } from '../../hooks/useYearPicker';
 import { mmdd } from '../../selectors/dates';
@@ -56,7 +57,7 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
   const all = trades.data?.trades ?? [];
   const deals = broker.ledger.data?.deals ?? [];
   const { current, years, year, setYear } = useYearPicker((c) => tradeYearsWithDeals(all, deals, c));
-  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
+  const { openRows, toggle, onRowKey } = useExpandableRows();
 
   const inYear = tradesInYear(all, year);
   const sum = summarizeTrades(inYear);
@@ -69,21 +70,6 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
   // 表格欄數：10 欄 ＋ 能改資料時列尾的操作欄（空白列的 colspan 用）
   const cols = canEdit ? 11 : 10;
   const cashName = (id?: string) => (id ? (snap?.cash.find((c) => c.id === id)?.institution ?? '已刪除的帳戶') : '');
-
-  const toggle = (id: string) =>
-    setOpenRows((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  const onRowKey = (e: KeyboardEvent, id: string) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      toggle(id);
-    }
-  };
 
   return (
     <div className="wb-page iv-page">

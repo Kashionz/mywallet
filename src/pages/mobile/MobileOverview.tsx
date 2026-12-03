@@ -224,7 +224,13 @@ function Structure({ snap, goto, onCashId, ledgers }: ScreenProps) {
         <AllocationWidget snap={snap} mobile />
       </div>
       <div className="m-card">
-        <RebalancingMonitor snap={snap} fixedMonthlyExpense={fixedExpense({ snap, ledgers })} mobile />
+        <RebalancingMonitor
+          snap={snap}
+          fixedMonthlyExpense={fixedExpense({ snap, ledgers })}
+          fixedLoaded={ledgers.recurringExpenses.data !== null}
+          onOpenTargets={() => goto({ group: 'invest', sub: 'targets' })}
+          mobile
+        />
       </div>
     </div>
   );

@@ -104,11 +104,12 @@ for (const viewport of viewports) {
       // 4 個群組 tab ＋ 中間的記一筆
       expect(metrics.tabbarButtons).toBe(5);
     } else {
-      expect(metrics.rail).toMatchObject({ left: 0, width: 58 });
-      expect(metrics.list?.width).toBe(236);
-      // 比 1320 窄：殼層維持 1320，由 .wb 橫向捲動，欄位不壓縮
-      expect(metrics.shellWidth).toBeGreaterThanOrEqual(1320);
-      expect(metrics.wbScrolls).toBe(true);
+      expect(metrics.rail?.left).toBe(0);
+      expect(metrics.rail?.width).toBeGreaterThanOrEqual(54);
+      expect(metrics.list?.width).toBeGreaterThanOrEqual(192);
+      // 721–1319 窄桌機改為自適應不裁切：殼層貼齊視窗寬度，不產生外層橫捲
+      expect(metrics.shellWidth).toBeLessThanOrEqual(viewport.width + 1);
+      expect(metrics.wbScrolls).toBe(false);
     }
 
     // 收支 › 流水

@@ -1,4 +1,4 @@
-import { holdingTwdMoney, holdingTwdSigned, pct, signed, twdMoney } from '../../format';
+import { holdingTwdMoney, holdingTwdSigned, pct, twdMoney, twdSigned } from '../../format';
 import { holdingCostPl, sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
 import type { PageProps } from '../types';
 import { HoldingMasked } from '../../components/TotalsPrivacy';
@@ -50,7 +50,16 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
               <span className="mh-cols">
                 <span className="mv"><HoldingMasked>{twdMoney(r.marketValue)}</HoldingMasked></span>
                 <span className={`pl ${trendOf(pl.amount)}`}>
-                  {pl.amount === null ? '—' : hideAmounts ? <span aria-hidden="true">{pct(pl.pct)}</span> : <><span className="unit" aria-hidden="true">NT$</span><span aria-hidden="true">{signed(pl.amount)}</span><span className="pp" aria-hidden="true">{pct(pl.pct)}</span></>}
+                  {pl.amount === null ? (
+                    '—'
+                  ) : hideAmounts ? (
+                    <span aria-hidden="true">{pct(pl.pct)}</span>
+                  ) : (
+                    <>
+                      <span className="amt" aria-hidden="true">{twdSigned(pl.amount)}</span>
+                      <span className="pp" aria-hidden="true">{pct(pl.pct)}</span>
+                    </>
+                  )}
                 </span>
               </span>
             </button>

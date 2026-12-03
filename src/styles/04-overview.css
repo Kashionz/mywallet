@@ -1,0 +1,1026 @@
+/* ===== stage2:overview ===== */
+/* ==========================================================================
+   總覽（1c）：hero（淨資產 62px ＋ 結構條 ＋ KPI 卡）、淨值走勢圖、
+   總覽持股表、現金流卡；手機 今天／結構／走勢
+   ========================================================================== */
+
+/* ---------- hero：左 8 右 4 ---------- */
+
+.ov-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: 24px;
+  align-items: start;
+  flex: none;
+}
+
+.ov-hero-main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+}
+
+.ov-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ⋯ 不佔版面：浮在 eyebrow 那一行的右端 */
+.ov-hero-top > .pill {
+  position: absolute;
+  top: -8px;
+  right: 0;
+}
+
+.ov-hero-row {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.ov-big {
+  font-size: 62px;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+  white-space: nowrap;
+}
+
+.ov-hkpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 5px;
+  white-space: nowrap;
+}
+
+.ov-hkpi .v {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.ov-hkpi .c {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-hkpi .v.up,
+.ov-kpi dd.up,
+.ov-trend-delta.up,
+.ov-tip b.up,
+.ov-stats .up,
+.ov-trow .v.up,
+.ov-mh-row .pl.up {
+  color: var(--up);
+}
+
+.ov-hkpi .v.down,
+.ov-kpi dd.down,
+.ov-trend-delta.down,
+.ov-tip b.down,
+.ov-stats .down,
+.ov-trow .v.down,
+.ov-mh-row .pl.down {
+  color: var(--down);
+}
+
+.ov-kpi dd.warn,
+.ov-trow .v.warn {
+  color: var(--warn);
+}
+
+.ov-hero-struct {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.ov-hero-nums {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 20px;
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* 左：各類資產圖例；右：負債與總資產 */
+.ov-hero-nums .leg,
+.ov-hero-nums .rest {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+}
+
+/* 四類（台股、美股、加密、現金）在 1320 寬放不下一行：圖例整項換行，不鑽到右邊 KPI 卡底下 */
+.ov-hero-nums .leg {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  min-width: 0;
+}
+
+.ov-hero-nums .rest {
+  margin-left: auto;
+}
+
+/* 名稱（中文字型）與數字（等寬字型）行框高度不同：對齊基線，不用置中 */
+.ov-hero-nums .li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.ov-hero-nums .sw {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.ov-hero-nums .k,
+.ov-hero-nums .p {
+  color: var(--ink-3);
+}
+
+.ov-hero-nums .p {
+  margin-right: 2px;
+}
+
+.ov-hero-nums .lia,
+.ov-hero-nums .tot {
+  color: var(--ink-3);
+}
+
+/* 資產結構條：台股（主色）＋ 現金（次色），條內嵌白字 */
+.ov-struct {
+  display: flex;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--fill-2);
+}
+
+.ov-struct.lg {
+  height: 17px;
+}
+
+.ov-struct.sm {
+  height: 16px;
+  margin-top: 11px;
+}
+
+.ov-struct .seg {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 9px;
+}
+
+.ov-struct.sm .seg {
+  padding-left: 8px;
+}
+
+.ov-struct .seg.stock {
+  background: var(--accent);
+}
+
+.ov-struct .seg.cash {
+  background: var(--accent-2);
+}
+
+.ov-struct .lbl {
+  overflow: hidden;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.ov-struct.sm .lbl {
+  font-size: 9.5px;
+  letter-spacing: 0;
+}
+
+/* 右側 KPI 卡：五列，列間髮絲線 */
+.ov-kpis {
+  flex: none;
+  margin: 0;
+}
+
+.ov-kpi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--sep-soft);
+}
+
+.ov-kpi:last-child {
+  border-bottom: 0;
+}
+
+.ov-kpi dt {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.ov-kpi dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* ---------- 淨值走勢圖 ---------- */
+
+/* 總覽 › 全部的走勢卡：比其他 .wb-card 多一層背景模糊，寬度由卡片決定（inline-size 容器）。
+   以前是靠舊摘要卡的 .card 規則（變體名剛好也叫 card）拿到的，現在寫在自己身上。 */
+.ov-trend.card {
+  flex: none;
+  gap: 8px;
+  padding: 14px 16px 10px;
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  container-type: inline-size;
+}
+
+.ov-trend.full {
+  gap: 10px;
+  padding: 16px 18px 12px;
+}
+
+.ov-trend.mobile {
+  flex: none;
+  padding: 12px 14px 8px;
+}
+
+.ov-trend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+}
+
+.ov-trend.mobile .ov-trend-head {
+  margin-bottom: 5px;
+}
+
+.ov-trend.mobile .wb-card-title {
+  letter-spacing: 0.1em;
+}
+
+.ov-trend-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ov-trend-delta {
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* 區間：選中的加粗 ＋ 主色底線 */
+.ov-ranges {
+  display: flex;
+  gap: 14px;
+}
+
+.ov-trend.mobile .ov-ranges {
+  gap: 12px;
+}
+
+.ov-ranges button {
+  padding: 0 0 1px;
+  border: 0;
+  border-bottom: 1.5px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: normal;
+  cursor: pointer;
+}
+
+.ov-ranges button[aria-pressed='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.ov-ranges button:focus-visible,
+.ov-plot:focus-visible,
+.ov-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ov-plot {
+  position: relative;
+  flex: none;
+  touch-action: pan-y;
+}
+
+.ov-trend.card .ov-plot {
+  height: 116px;
+}
+
+.ov-trend.full .ov-plot {
+  flex: 1;
+  min-height: 120px;
+}
+
+.ov-trend.mobile .ov-plot {
+  height: 96px;
+}
+
+.ov-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ov-plot .grid {
+  stroke: var(--fill-3);
+  stroke-width: 1;
+}
+
+.ov-plot .grid.base {
+  stroke: var(--stroke);
+}
+
+.ov-plot .main {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ov-trend.full .ov-plot .main {
+  stroke-width: 2.6;
+}
+
+.ov-trend.mobile .ov-plot .main {
+  stroke-width: 2.2;
+}
+
+/* 線下面積：平塗一層淡主題色，不做由上往下淡出的漸層 */
+.ov-plot .area {
+  fill: var(--accent);
+  fill-opacity: 0.1;
+  stroke: none;
+}
+
+.ov-plot .cost {
+  fill: none;
+  stroke: var(--ink-4);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+
+.ov-trend.full .ov-plot .cost {
+  stroke-width: 1.8;
+  stroke-dasharray: 6 5;
+}
+
+/* 淨資產還沒開始記錄的那段期間：細的總資產線當脈絡（中性灰藍，不是漲跌色） */
+.ov-plot .ctx {
+  fill: none;
+  stroke: var(--chart-7);
+  stroke-width: 1.4;
+  stroke-opacity: 0.7;
+  stroke-linejoin: round;
+}
+
+.ov-plot .cross {
+  stroke: rgb(var(--ink-rgb) / 0.28);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.ov-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border: 2px solid var(--surface-solid);
+  border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.ov-tip {
+  position: absolute;
+  top: 2px;
+  z-index: 2;
+  min-width: 132px;
+  padding: 7px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  background: var(--glass-sheet);
+  box-shadow: 0 6px 20px rgb(var(--shadow-rgb) / 0.14);
+  color: var(--ink-2);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(12px);
+}
+
+.ov-tip.flip {
+  transform: translateX(calc(-100% - 12px));
+}
+
+.ov-tip .d {
+  margin-bottom: 3px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+
+.ov-tip .r {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  line-height: 1.55;
+}
+
+.ov-tip b {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.ov-plot-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.ov-plot-msg.err {
+  color: var(--danger);
+}
+
+.ov-ticks {
+  display: flex;
+  justify-content: space-between;
+  flex: none;
+  min-height: 1.3em;
+  color: var(--ink-4);
+  font-size: 10.5px;
+}
+
+.ov-trend.full .ov-ticks {
+  font-size: 11px;
+}
+
+.ov-trend.mobile .ov-ticks {
+  margin-top: 4px;
+  font-size: 10px;
+}
+
+.ov-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  padding-top: 9px;
+  border-top: 1px solid var(--stroke);
+  color: var(--ink-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.ov-legend .lg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ov-legend .ln {
+  display: inline-block;
+  width: 13px;
+}
+
+.ov-legend .ln.main {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.ov-legend .ln.cost {
+  height: 0;
+  border-top: 2px dashed var(--ink-4);
+}
+
+.ov-legend .ln.ctx {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--chart-7);
+  opacity: 0.7;
+}
+
+.ov-stats {
+  margin-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-legend-last {
+  margin-left: auto;
+}
+
+/* ---------- 總覽持股表（HoldingsTable 的 overview / overviewFull） ---------- */
+
+.ht.ov-ht8 {
+  --ht-cols: var(--ht-data-cols);
+}
+
+.ov-ht .ht-head {
+  padding: 0 16px 7px;
+}
+
+.ov-ht8 .ht-head {
+  padding-bottom: 8px;
+}
+
+/* 總覽的合計列只是數字，不開賣出試算 */
+.ov-ht .ht-total {
+  cursor: default;
+}
+
+.ov-ht-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 12px 16px 10px;
+}
+
+.ov-ht8 .ov-ht-head {
+  padding-top: 14px;
+}
+
+.ov-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ov-link:hover {
+  text-decoration: underline;
+}
+
+/* ---------- 現金流：左 5 右 7 ---------- */
+
+.ov-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+.ov-flow-card,
+.ov-cat-card {
+  gap: 13px;
+  padding: 16px 18px;
+}
+
+.ov-fbars {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.ov-fbar {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.ov-fbar .k {
+  flex: none;
+  width: 36px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.ov-fbar .track {
+  flex: 1;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--fill-3);
+}
+
+.ov-fbar .fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+/* 收入次色；支出、還款是中性灰（錢進出不是漲跌） */
+.ov-fbar.income .fill {
+  background: var(--accent-2);
+}
+
+.ov-fbar.expense .fill {
+  background: var(--ink-4);
+}
+
+.ov-fbar.repayment .fill {
+  background: var(--ink-5);
+}
+
+.ov-fbar .v {
+  flex: none;
+  min-width: 62px;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ov-cat-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ov-flow-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  margin-top: auto;
+  padding-top: 11px;
+  border-top: 1px solid var(--stroke);
+}
+
+.ov-flow-foot .k {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.ov-flow-foot .v {
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.ov-flow-foot.big {
+  padding-top: 13px;
+}
+
+.ov-flow-foot.big .k {
+  font-size: 12.5px;
+}
+
+.ov-flow-foot.big .v {
+  font-size: 26px;
+  font-weight: 670;
+  letter-spacing: -0.025em;
+}
+
+/* ---------- AI 健檢：卡片自己捲 ----------
+   捲動容器往外撐開、再用 padding 補回來：面板的陰影才不會被 overflow 切掉 */
+
+.ov-ai {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -24px -20px;
+  padding: 0 24px 20px;
+  overflow-y: auto;
+}
+
+.ov-ai > .ai-insights {
+  margin: 0;
+}
+
+/* 再平衡建議的「代號 名稱」同一行（舊版 .sym 是直排，會漏進 .rb-row .sym） */
+.ov-page .rb-row:not(.sm) .sym {
+  flex-direction: row;
+  gap: 5px;
+}
+
+/* 再平衡建議也是表格：列高跟著表格密度走（標準 7 ＋ 3 = 設計稿的 10px） */
+.ov-page .rb-row:not(.sm) {
+  padding-top: calc(var(--rpy) + 3px);
+  padding-bottom: calc(var(--rpy) + 3px);
+}
+
+/* ---------- 手機：今天 ---------- */
+
+.ov-trow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  border-top: 1px solid var(--fill-3);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.ov-trow {
+  cursor: pointer;
+}
+
+button.ov-trow:hover {
+  background: rgb(var(--surface-rgb) / 0.5);
+}
+
+.ov-trow .k {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ov-trow .v {
+  flex: none;
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.ov-msum .ov-trow {
+  padding: 11px 14px;
+}
+
+.ov-msum .ov-trow:first-child {
+  border-top: 0;
+}
+
+.ov-msum .ov-trow .v {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* 跟著內容高度，不撐滿到底：這張卡沒有底部合計列，撐滿只會留下一塊空白卡片
+   （持股、交易、股息那些頁撐滿，是為了讓合計列貼在底部） */
+.m-card.ov-mh {
+  flex: 0 0 auto;
+}
+
+.ov-mh .m-card-title {
+  padding: 11px 14px 7px;
+}
+
+.ov-mh-head,
+.ov-mh-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 82px 92px;
+  gap: 9px;
+  align-items: center;
+}
+
+.ov-mh-head {
+  padding: 0 14px 6px;
+  border-bottom: 1px solid var(--sep);
+  color: var(--ink-3);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.ov-mh-head .r {
+  text-align: right;
+}
+
+.ov-mh-row {
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--row-line-m);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ov-mh-row:hover {
+  background: rgb(var(--surface-rgb) / 0.5);
+}
+
+.ov-mh-row .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ov-mh-row .t {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ov-mh-row .t .n {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.ov-mh-row .s {
+  color: var(--ink-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.ov-mh-row .s,
+.ov-mh-row .avg,
+.ov-mh-row .amt > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-mh-row .avg {
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+
+.ov-mh-row .day-candle-pct {
+  font-size: 10px;
+}
+
+.ov-mh-row .amt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  text-align: right;
+}
+
+.ov-mh-row .mv {
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.ov-mh-row .pl {
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* ---------- 手機：結構 ---------- */
+
+.ov-mstruct {
+  flex: none;
+  padding: 14px;
+}
+
+.ov-mtitle {
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.ov-lrows {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 13px;
+}
+
+.ov-lrows .lr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ov-lrows .sw {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.ov-lrows .sw.stock {
+  background: var(--accent);
+}
+
+.ov-lrows .sw.cash {
+  background: var(--accent-2);
+}
+
+/* 負債：斜紋灰（中性，不是漲跌色） */
+.ov-lrows .sw.lia {
+  background: repeating-linear-gradient(135deg, var(--ink-4) 0 2px, transparent 2px 4px);
+}
+
+.ov-lrows .k {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.ov-lrows .v {
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.ov-lrows .lr.net .k {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ov-lrows .lr.net .v {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ov-lrows .sep {
+  height: 1px;
+  background: var(--stroke);
+}
+
+.m-card.ov-maccts {
+  flex: 0 0 auto; /* 同 .ov-mh：沒有合計列，不撐滿 */
+  gap: 11px;
+  padding: 14px;
+}
+
+.ov-abar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ov-abar .row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ov-abar .n {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.ov-abar .v {
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.ov-abar .track {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--fill-3);
+}
+
+.ov-abar .fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-2);
+}
+

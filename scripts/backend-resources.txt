@@ -13,6 +13,7 @@ cathay.py
 cathay_logic.py
 cathay_portal.py
 cloud_agent.py
+cloud_proxy.py
 config.example.ini
 dev_reload.py
 dividend_logic.py
@@ -69,3 +70,4 @@ tdcc_client.py
 tdcc_logic.py
 trade_logic.py
 trades.py
+tw_closes.py

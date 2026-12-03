@@ -545,5 +545,120 @@ class DiffTest(unittest.TestCase):
         self.assertTrue(any("trd-1" in p and "shares" in p for p in problems))
 
 
+class FullMigrationRegressionTest(unittest.TestCase):
+    """確認 import_all 處理負債、定期定額、股息、換匯時不會遮蔽版本遞增且欄位完整保留。"""
+
+    def setUp(self) -> None:
+        self.client = TestClient(app)
+        self.client.__enter__()
+        reset_db()
+
+    def tearDown(self) -> None:
+        self.client.__exit__(None, None, None)
+
+    def test_import_liabilities_dividends_fx_and_bumps_version(self) -> None:
+        first_body = {
+            "portfolio": {
+                **PORTFOLIO,
+                "liabilities": [
+                    {
+                        "id": "lia-1",
+                        "institution": "某某銀行房貸",
+                        "kind": "loan",
+                        "currency": "TWD",
+                        "balance": 500000,
+                        "monthlyPayment": 12000,
+                        "interestRate": 2.1,
+                        "dueDay": 15,
+                        "termMonths": 240,
+                        "note": "房貸",
+                    }
+                ],
+            },
+            "trades": [
+                {
+                    "id": "trd-dca-1",
+                    "ts": 1754000100,
+                    "date": "2026-08-05",
+                    "side": "buy",
+                    "symbol": "0050",
+                    "name": "元大台灣50",
+                    "shares": 100,
+                    "price": 190,
+                    "amount": 19000,
+                    "fee": 1,
+                    "tax": 0,
+                    "net": 19001,
+                    "broker": "fubon",
+                    "note": "定投",
+                    "stockId": "stk-0050",
+                    "lotId": "lot-c",
+                    "cashId": "cash-twd",
+                    "dca": True,
+                }
+            ],
+            "dividends": [
+                {
+                    "id": "div-1",
+                    "ts": 1754000200,
+                    "date": "2026-08-10",
+                    "symbol": "0050",
+                    "name": "元大台灣50",
+                    "stockId": "stk-0050",
+                    "amount": 1200,
+                    "fee": 10,
+                    "net": 1190,
+                    "cashId": "cash-twd",
+                    "cashName": "某某銀行",
+                    "note": "季配息",
+                }
+            ],
+            "fxTransfers": [
+                {
+                    "id": "fx-1",
+                    "ts": 1754000300,
+                    "date": "2026-08-12",
+                    "fromCashId": "cash-twd",
+                    "toCashId": "cash-twd",
+                    "fromName": "某某銀行",
+                    "toName": "某某銀行",
+                    "fromCurrency": "TWD",
+                    "toCurrency": "TWD",
+                    "fromAmount": 10000,
+                    "toAmount": 10000,
+                    "rate": 1.0,
+                    "fee": 0,
+                    "note": "同幣互轉",
+                }
+            ],
+        }
+        r1 = self.client.post(
+            "/api/agent/import", headers=AUTH, json=with_import_version(self.client, first_body)
+        )
+        self.assertEqual(r1.status_code, 200, r1.text)
+        res1 = r1.json()
+        self.assertEqual(res1["dividends"], {"created": 1, "updated": 0})
+        self.assertEqual(res1["fxTransfers"], {"created": 1, "updated": 0})
+        self.assertGreaterEqual(res1.get("schemaVersion", 0), 18)
+
+        out1 = self.client.get("/api/agent/export", headers=AUTH).json()
+        self.assertEqual(out1["version"], 2)
+        self.assertEqual(out1["liabilities"][0]["termMonths"], 240)
+        self.assertTrue(out1["trades"][0]["dca"])
+        self.assertEqual(out1["trades"][0]["cashId"], "cash-twd")
+        self.assertEqual(len(out1["dividends"]), 1)
+        self.assertEqual(out1["dividends"][0]["id"], "div-1")
+        self.assertEqual(len(out1["fxTransfers"]), 1)
+        self.assertEqual(out1["fxTransfers"][0]["id"], "fx-1")
+
+        # 帶正確版本再匯入一次，版本必須再遞增為 3（不會被 lia_row 遮蔽）
+        r2 = self.client.post(
+            "/api/agent/import", headers=AUTH, json=with_import_version(self.client, first_body)
+        )
+        self.assertEqual(r2.status_code, 200, r2.text)
+        out2 = self.client.get("/api/agent/export", headers=AUTH).json()
+        self.assertEqual(out2["version"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()

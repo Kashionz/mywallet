@@ -249,18 +249,12 @@ test.describe('桌機 投資 › 交易紀錄', () => {
         'DELETE /api/trades/:id': (route) => fulfillJson(route, { detail: '資料已被其他裝置更新' }, 409),
       },
     });
-    const alerts: string[] = [];
-    page.on('dialog', (d) => {
-      alerts.push(d.message());
-      void d.accept();
-    });
     const row = page.locator('.iv-tt-row', { hasText: '2330' });
     await row.hover();
     await row.getByRole('button', { name: /刪除 2026-09-18 2330/ }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: '確定刪除' }).click();
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
-    await expect.poll(() => alerts.length).toBe(1);
-    expect(alerts[0]).toContain('資料已被其他裝置更新');
+    await expect(page.locator('.wb-toast')).toContainText('資料已被其他裝置更新');
     await expect(page.locator('.iv-tt .wb-inline-notice.err')).toHaveCount(0);
     await expect(page.locator('.iv-tt-row')).toHaveCount(7);
     allowHttpStatus(409);

@@ -11,7 +11,7 @@ E2E_PORT=1437 npx playwright test # e2e；一律指定 port，1420 常被正在�
 npm run app:fresh                 # 桌面版（先收掉舊實例；撞到 port 被佔用就用這個）
 cd backend && python -m unittest discover -p "test_*.py"
 cd backend && python tools/verify_endpoints.py      # 真的起服務打 HTTP，沙盒設定
-cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs test_expenses test_incomes test_recurring_expenses test_rewards test_ai_analysis test_bot_store test_bot_tools_ledger test_bot_tools_portfolio test_bot_app
+cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs test_body_limit test_expenses test_incomes test_recurring_expenses test_rewards test_ai_analysis test_bot_store test_bot_tools_ledger test_bot_tools_portfolio test_bot_app
 ./scripts/check-build-context.sh  # Docker build context 的體積與機密
 ```
 
@@ -40,12 +40,12 @@ cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snap
 
 ## 架構不變條件
 
-- **共用模組**：`cloud/Dockerfile` 把 `backend/` 的 `portfolio.py fees.py brokers.py trade_logic.py fx_logic.py liability_logic.py dividend_logic.py expense_logic.py income_logic.py recurring_expense_logic.py ai_analysis.py` COPY 進容器，所以只能 import `cloud/test_snapshot.py` `SharedModuleTest.ALLOWED` 裡的模組（本機全綠、容器啟動才炸的那種錯）。新增共用檔要同時改 Dockerfile 的 COPY、該白名單、`scripts/check-build-context.sh`。`portfolio.py` 不 import `trade_logic`／`liability_logic`：待繳、記帳掛在 snapshot 層，不進 `compute()`。
+- **共用模組**：`cloud/Dockerfile` 把 `backend/` 的 `portfolio.py fees.py brokers.py trade_logic.py fx_logic.py liability_logic.py dividend_logic.py expense_logic.py income_logic.py recurring_expense_logic.py ai_analysis.py remote_sync_contract.py` COPY 進容器，所以只能 import `cloud/test_snapshot.py` `SharedModuleTest.ALLOWED` 裡的模組（本機全綠、容器啟動才炸的那種錯）。新增共用檔要同時改 Dockerfile 的 COPY、該白名單、`scripts/check-build-context.sh`。`portfolio.py` 不 import `trade_logic`／`liability_logic`：待繳、記帳掛在 snapshot 層，不進 `compute()`。
 - **雲端 SoT**：`config.ini` `[cloud] enabled = true` 時 Postgres 是唯一真實來源，本機 JSON 只是快取；寫入先打雲端、帶 `version` 樂觀鎖，409 時不改本地。本機路徑的改持倉一律經 `portfolio.mutate()`。改雲端資料流、agent 同步、遠端寫入前先讀 `cloud/README.md` 與 `docs/selfhost-macos.md`。
 - **Schema 漂移**：雲端與本機分開部署，舊雲端會以 200 靜默丟掉新欄位。雲端多了欄位或端點就把 `cloud/app/schema.py` 的 `SCHEMA_VERSION` +1；`backend/cloud_agent.py` 的 `REQUIRED_CLOUD_SCHEMA` 只在「少了會安靜掉資料」時才跟上。
 - **history 欄位**要同步四處：`backend/history.py` `FIELDS`、`cloud/app/agent_store.py` `HISTORY_FIELDS`、`cloud/app/models.py` `HistoryPoint`、`cloud/app/db.py` `_ADDED_COLUMNS`（`create_all` 不會 ALTER 既有表）。舊資料缺值是 `null`，不是 0。
 - **現金來源與券商庫存是兩件事**：`runtime.CASH_SOURCES` 不能併進 `ACCOUNT_PROVIDERS`／`brokers.API_PROVIDERS`（雲端 job_store 用後者判斷哪些券商可遠端觸發庫存同步）。
-- **流水帳**（交易、還款、換匯）：刪除紀錄不還原持倉／現金；還款與換匯紀錄不可編輯（交易紀錄可編輯，反轉舊影響後套用新值）。`lot.cost` 存不含手續費的成交價；賣出必須指定 lot。
+- **流水帳**（交易、還款、換匯）：刪除紀錄不還原持倉／現金；還款、換匯與交易在後端皆支援編輯（反轉舊影響後套用新值；前端目前開放還款與換匯編輯，交易編輯 UI 刻意未開放）。`lot.cost` 存不含手續費的成交價；賣出必須指定 lot。
 - **收支與固定收支（收入／支出）**：獨立於現金與淨值，確認入帳／支付不調整 `cash.amount` 或 `portfolio.version`，多幣別不隱含換算；修改每月規則只影響未處理期別，不回寫已發生的歷史快照（`Occurrence`）；已有處理紀錄的規則只能停用（archive），不可實體刪除。
 - router 用 `runtime.xxx` 屬性存取，不要 `from runtime import xxx`（`CFG` 會被 `reload_config()` 重新綁定）。`runtime.proxy_write()` 與 `proxy_ledger_delete()` 處境不同，不要合併。
 

@@ -199,13 +199,22 @@ async def get_or_create_user(session: AsyncSession, email: str) -> User:
     if user is not None:
         return user
 
-    user = User(email=email)
-    session.add(user)
-    await session.flush()
-    # 每個使用者一份 portfolio，持股／現金都掛在它下面
-    session.add(Portfolio(user_id=user.id))
-    await session.flush()
-    return user
+    from sqlalchemy.exc import IntegrityError
+
+    try:
+        async with session.begin_nested():
+            user = User(email=email)
+            session.add(user)
+            await session.flush()
+            # 每個使用者一份 portfolio，持股／現金都掛在它下面
+            session.add(Portfolio(user_id=user.id))
+            await session.flush()
+            return user
+    except IntegrityError:
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
+        if user is not None:
+            return user
+        raise
 
 
 # ── 登入流程 ─────────────────────────────────────────────────────────────

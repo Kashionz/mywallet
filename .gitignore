@@ -18,33 +18,11 @@ backend/shioaji.log
 log/
 
 # 內含帳密、API 金鑰與個人持倉，請勿上傳
+# 一律遮蔽整個 backend/data/*（僅在下方以 ! 放行 portfolio.example.json），
+# 避免新增帳本或暫存檔時忘記逐檔補列而誤進版控。
 backend/config.ini
-backend/data/portfolio.json
-backend/data/history.jsonl
-backend/data/trades.jsonl
-backend/data/broker_deals.jsonl
-backend/data/fx_transfers.jsonl
-backend/data/repayments.jsonl
-backend/data/dividends.jsonl
-backend/data/dividend_rewards.jsonl
-backend/data/expenses.jsonl
-backend/data/expense_categories.json
-backend/data/income_occurrences.jsonl
-backend/data/recurring_incomes.json
-backend/data/ai_analyses.json
-backend/data/cloud_meta.json
-backend/data/price_history.json
-backend/data/source_links.json
-backend/data/cash_sync_log.jsonl
-backend/data/card_transactions.json
-backend/data/tdcc_state.json
-backend/data/ctbc_state.json
-backend/data/esun_state.json
-backend/data/cathay_state.json
-backend/data/secrets/
-backend/data/*.jsonl.tmp
-backend/data/*.json.tmp
-backend/data/backups/
+backend/.*.tmp
+backend/data/*
 
 # 券商 SDK（元大 SPARK 自帶完整 .NET runtime，上百 MB，不進版控）
 backend/vendor/

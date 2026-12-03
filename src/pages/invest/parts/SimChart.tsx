@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { twdMoney } from '../../../format';
+import { compactTwd, twdMoney } from '../../../format';
 import type { SimPoint } from '../../../selectors/wealthSim';
 
 export type SimLineKey = 'reallocatedTotal' | 'statusQuoTotal' | 'vtPosition' | 'twPosition' | 'totalPrincipal';
@@ -22,7 +22,7 @@ interface Props {
 }
 
 const H = 300;
-const PAD = { top: 16, right: 16, bottom: 28, left: 56 };
+const PAD = { top: 16, right: 16, bottom: 28, left: 64 };
 
 /** 1／2／2.5／5 × 10^n 的刻度間距，讓 y 軸大約 4–6 格 */
 function niceStep(max: number, target = 5): number {
@@ -35,9 +35,7 @@ function niceStep(max: number, target = 5): number {
 
 /** y 軸：萬／億，兩三個字就夠，不跟讀數搶 */
 export function axisMoney(v: number): string {
-  if (v === 0) return '0';
-  if (v >= 1e8) return `${+(v / 1e8).toFixed(2)}億`;
-  return `${+(v / 1e4).toFixed(v >= 1e6 ? 0 : 1)}萬`;
+  return compactTwd(v);
 }
 
 /**
@@ -126,7 +124,7 @@ export default function SimChart({ points, lines, hidden, masked }: Props) {
         {geom.ticks.map((v) => (
           <g key={v}>
             <line className="sim-grid" x1={PAD.left} x2={width - PAD.right} y1={geom.y(v)} y2={geom.y(v)} />
-            <text className="sim-axis" x={PAD.left - 8} y={geom.y(v)} textAnchor="end" dominantBaseline="middle">
+            <text className="sim-axis" x={PAD.left - 10} y={geom.y(v)} textAnchor="end" dominantBaseline="middle">
               {masked ? '•••' : axisMoney(v)}
             </text>
           </g>

@@ -18,11 +18,10 @@ afterEach(() => {
 });
 
 describe('兩層導覽定義', () => {
-  it('桌機子分頁照設計稿順序（總覽多一個 AI 健檢）', () => {
+  it('桌機子分頁照設計稿順序（總覽多一個 AI 健檢；重複的總覽持股已併入投資持股）', () => {
     expect(DESKTOP_SUBS.overview.map((s) => s.label)).toEqual([
       '全部',
       '淨值走勢',
-      '持股',
       '資產配置',
       '現金流',
       'AI 健檢',
@@ -72,8 +71,9 @@ describe('parseView', () => {
   });
 
   it('格式不對、群組或子分頁不存在都回 null', () => {
-    // 目標偏離併進資產配置：存著舊位置的人帶到新頁
+    // 目標偏離併進資產配置、總覽持股併進投資持股：存著舊位置的人帶到新頁
     expect(parseView('overview/drift')).toEqual({ group: 'overview', sub: 'allocation' });
+    expect(parseView('overview/holdings')).toEqual({ group: 'invest', sub: 'holdings' });
     expect(parseView(null)).toBeNull();
     expect(parseView('')).toBeNull();
     expect(parseView('stocks')).toBeNull();

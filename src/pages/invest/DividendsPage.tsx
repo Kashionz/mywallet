@@ -1,9 +1,10 @@
-import { Fragment, useState, type KeyboardEvent } from 'react';
+import { Fragment } from 'react';
 import AnimatedNumber from '../../components/AnimatedNumber';
 import IconButton from '../../components/IconButton';
 import Badge from '../../components/wb/Badge';
 import WbHero from '../../components/wb/WbHero';
 import { twdMoney } from '../../format';
+import { useExpandableRows } from '../../hooks/useExpandableRows';
 import type { Ledger } from '../../hooks/useLedger';
 import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 import LedgerNotices from '../../components/wb/LedgerNotices';
@@ -30,7 +31,7 @@ interface Props extends PageProps {
  */
 export default function DividendsPage({ canEdit, open, ask, dividends, rewards }: Props) {
   const { current, years, year, setYear } = useYearPicker((c) => dividendYears(dividends.data?.dividends ?? [], c));
-  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
+  const { openRows, toggle, onRowKey } = useExpandableRows();
 
   const now = new Date();
   const view = dividendView(dividends.data?.dividends ?? null, rewards.data?.rewards ?? null, year, current);
@@ -39,21 +40,6 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
   const cols = canEdit ? 7 : 6;
   const isCurrent = year === current;
   const yearLabel = isCurrent ? '今年' : `${year} 年`;
-
-  const toggle = (key: string) =>
-    setOpenRows((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  const onRowKey = (e: KeyboardEvent, key: string) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      toggle(key);
-    }
-  };
 
   return (
     <div className="wb-page iv-page">

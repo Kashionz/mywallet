@@ -28,7 +28,7 @@
 
 from __future__ import annotations
 
-import json
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -41,6 +41,7 @@ import bank_common
 import card_transactions
 import cathay
 import brokers
+import cloud_proxy
 import esun
 import expenses
 import fees
@@ -134,7 +135,7 @@ def card_transactions_for(liability_id: str) -> dict[str, Any]:
         return {"ok": True, "linked": False, "items": [], "fetchedAt": None, "partial": False, "source": None}
     source = str(link.get("source") or "")
     entry = card_transactions.for_key(str(link.get("key") or ""))
-    items = card_transactions.annotate(entry, expenses._read_lines())
+    items = card_transactions.annotate(entry, expenses.rows())
     return {
         "ok": True,
         "linked": True,
@@ -310,273 +311,44 @@ def rates() -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------
-# 雲端樂觀鎖 version
+# 雲端樂觀鎖與 proxy（委派給 cloud_proxy.py；保留薄包裝維持屬性 patch 相容）
 # --------------------------------------------------------------------------
+
+
+def _self_mod() -> Any:
+    return sys.modules[__name__]
 
 
 def cloud_meta_version() -> int | None:
-    """讀 agent pull 寫下的 data/cloud_meta.json；沒有就 None。"""
-    try:
-        if not META_PATH.exists():
-            return None
-        meta = json.loads(META_PATH.read_text(encoding="utf-8"))
-        if not isinstance(meta, dict) or meta.get("version") is None:
-            return None
-        return int(meta["version"])
-    except (OSError, TypeError, ValueError, json.JSONDecodeError):
-        return None
+    return cloud_proxy.cloud_meta_version(_self_mod())
 
 
 def write_cloud_meta_version(version: int) -> None:
-    META_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = META_PATH.with_suffix(".json.tmp")
-    tmp.write_text(
-        json.dumps({"version": int(version)}, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    tmp.replace(META_PATH)
+    cloud_proxy.write_cloud_meta_version(_self_mod(), version)
 
 
 def cloud_write_version() -> int:
-    """樂觀鎖要用的 version：優先 cloud_meta，其次 portfolio.json。"""
-    ver = cloud_meta_version()
-    if ver is not None:
-        return ver
-    try:
-        return int(portfolio.load().get("version") or 1)
-    except (TypeError, ValueError):
-        return 1
+    return cloud_proxy.cloud_write_version(_self_mod())
 
 
 def resolve_write_version(body: dict[str, Any] | None = None) -> int:
-    """樂觀鎖 version：優先 request body（UI 的 snap.version），缺了才用本機 meta。
-
-    一律覆寫成 `cloud_write_version()` 會丟掉客戶端看過的 version，在 agent pull
-    落後時可能 silent-clobber 遠端已改過的資料（雲端 409 也擋不住）。
-    """
-    if isinstance(body, dict) and body.get("version") is not None:
-        try:
-            return int(body["version"])
-        except (TypeError, ValueError):
-            pass
-    return cloud_write_version()
-
-
-# --------------------------------------------------------------------------
-# 雲端寫入
-# --------------------------------------------------------------------------
+    return cloud_proxy.resolve_write_version(_self_mod(), body)
 
 
 def cloud_write(path: str, method: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
-    """把本機寫入轉送到雲端（Bearer agent token）。
-
-    409 / 4xx 轉成 HTTPException，detail 盡量保留雲端的中文訊息。
-    """
-    import requests
-
-    if not CFG.cloud_ready:
-        raise RuntimeError("雲端未就緒")
-
-    url = CFG.cloud_base_url + path
-    headers = {"Authorization": f"Bearer {CFG.cloud_agent_token}"}
-    method_u = method.upper()
-    try:
-        if method_u == "GET":
-            res = requests.get(url, headers=headers, timeout=20)
-        elif method_u == "DELETE":
-            res = requests.delete(url, headers=headers, json=body if body is not None else {}, timeout=20)
-        elif method_u == "PUT":
-            res = requests.put(url, headers=headers, json=body if body is not None else {}, timeout=20)
-        else:
-            res = requests.post(url, headers=headers, json=body if body is not None else {}, timeout=20)
-    except requests.RequestException as exc:
-        raise HTTPException(status_code=502, detail=f"連不上雲端：{exc}") from exc
-
-    detail = ""
-    try:
-        payload = res.json() if res.content else None
-    except Exception:
-        payload = None
-        detail = (res.text or "")[:200]
-
-    if isinstance(payload, dict):
-        raw = payload.get("detail")
-        if isinstance(raw, str):
-            detail = raw
-        elif raw is not None:
-            detail = str(raw)
-
-    if res.status_code == 409:
-        raise HTTPException(
-            status_code=409,
-            detail=detail or "資料已被另一台裝置更新，請重新整理",
-        )
-    if res.status_code == 404:
-        raise HTTPException(status_code=404, detail=detail or "找不到資源")
-    if res.status_code == 400:
-        raise HTTPException(status_code=400, detail=detail or "請求無效")
-    if res.status_code == 401:
-        raise HTTPException(
-            status_code=502,
-            detail=detail or "雲端拒絕了 agent token，請確認 config.ini",
-        )
-    # 405：多半是雲端還沒部署新端點（舊映像的 StaticFiles 對 POST 回 Method Not Allowed）
-    #
-    # 有了 schema 版本協商之後這條**通常**輪不到 —— 心跳會先在 UI 亮出「雲端
-    # 版本過舊」。但它不能拿掉：部署到一半、映像回滾、或某個端點在 schema 沒
-    # 變動的情況下被移掉，都會讓單一端點在版本看起來正常時消失。
-    # 這是最後一道，訊息要能自己讀懂。
-    if res.status_code == 405:
-        raise HTTPException(
-            status_code=502,
-            detail=(
-                f"雲端尚不支援 {method_u} {path}。"
-                "請把雲端服務更新到最新版（備份後在服務主機執行 python3 scripts/selfhost.py up），"
-                "或暫時把 config.ini 的 [cloud] enabled 設成 false 用本機記帳。"
-            ),
-        )
-    if not res.ok:
-        raise HTTPException(
-            status_code=502,
-            detail=detail or f"雲端回 {res.status_code}",
-        )
-
-    if not isinstance(payload, dict):
-        return {}
-    return payload
+    return cloud_proxy.cloud_write(_self_mod(), path, method, body)
 
 
 def apply_cache_from_cloud_snapshot(cloud_response: dict[str, Any]) -> None:
-    """從雲端寫入回傳的 snapshot 抽出 holdings + version，寫入本機快取。
-
-    與 agent pull 一樣：portfolio.json 與 cloud_meta 的 version **一起**更新，
-    不允許只推進 version 而持股仍是舊的。
-    """
-    try:
-        version = int(cloud_response["version"])
-    except (KeyError, TypeError, ValueError) as exc:
-        raise RuntimeError("雲端回應缺少合法 version") from exc
-
-    if not isinstance(cloud_response.get("stocks"), list):
-        raise RuntimeError("雲端回應缺少 stocks，無法對齊本機快取")
-
-    stocks: list[dict[str, Any]] = []
-    for raw in cloud_response.get("stocks") or []:
-        if not isinstance(raw, dict) or not raw.get("symbol"):
-            continue
-        lots: list[dict[str, Any]] = []
-        for lot in raw.get("lots") or []:
-            if not isinstance(lot, dict):
-                continue
-            shares = float(lot.get("shares") or 0)
-            if shares <= 0:
-                continue
-            lots.append(
-                {
-                    "id": str(lot.get("id") or portfolio.new_id("lot")),
-                    "shares": shares,
-                    "cost": float(lot.get("cost") or 0),
-                    "broker": brokers.normalize(lot.get("broker")),
-                    "note": str(lot.get("note") or ""),
-                    "dca": bool(lot.get("dca")),
-                }
-            )
-        stocks.append(
-            {
-                "id": str(raw.get("id") or portfolio.new_id("stk")),
-                "symbol": str(raw.get("symbol") or "").strip(),
-                "name": str(raw.get("name") or "").strip(),
-                "market": str(raw.get("market") or "TSE").strip().upper(),
-                "dividends": float(raw.get("dividends") or 0),
-                "lots": lots,
-            }
-        )
-
-    prev = portfolio.load()
-
-    cash: list[dict[str, Any]] = []
-    if isinstance(cloud_response.get("cash"), list):
-        for raw in cloud_response["cash"]:
-            if not isinstance(raw, dict):
-                continue
-            cash.append(
-                {
-                    "id": str(raw.get("id") or portfolio.new_id("cash")),
-                    "institution": str(raw.get("institution") or "").strip(),
-                    "currency": str(raw.get("currency") or "TWD").strip().upper(),
-                    "amount": float(raw.get("amount") or 0),
-                    "note": str(raw.get("note") or ""),
-                }
-            )
-    else:
-        cash = list(prev.get("cash") or [])
-
-    # 負債：舊版 fallback 若漏掉這段，會把本機 liabilities 整個清掉
-    # merge 必須在 normalize 前 —— 見 portfolio.merge_liability_acks 註解
-    if isinstance(cloud_response.get("liabilities"), list):
-        merged = portfolio.merge_liability_acks(
-            [raw for raw in cloud_response["liabilities"] if isinstance(raw, dict)],
-            prev.get("liabilities") or [],
-        )
-        lia_rows = [portfolio.normalize_liability(raw) for raw in merged]
-    else:
-        lia_rows = list(prev.get("liabilities") or [])
-
-    targets = prev.get("targets") or {"stock": 0, "cash": 0}
-    reb = cloud_response.get("rebalance")
-    if isinstance(reb, dict) and isinstance(reb.get("targets"), dict):
-        targets = portfolio.normalize_targets(reb["targets"])
-
-    portfolio.save(
-        {
-            "version": version,
-            "stocks": stocks,
-            "cash": cash,
-            "liabilities": lia_rows,
-            "targets": targets,
-        }
-    )
-    write_cloud_meta_version(version)
+    cloud_proxy.apply_cache_from_cloud_snapshot(_self_mod(), cloud_response)
 
 
 def refresh_cache_after_cloud_write(cloud_response: dict[str, Any] | None = None) -> None:
-    """寫入成功後把本機 JSON 快取對齊雲端 SoT。
-
-    優先 pull；失敗時若 response 帶完整 snapshot 就從中套用 holdings+version。
-    **禁止**只更新 version 而留下舊持股。
-    """
-    try:
-        AGENT.pull_now()
-        return
-    except Exception as exc:  # noqa: BLE001
-        print(f"[mywallet] 寫入後 pull 快取失敗：{exc}")
-
-    if cloud_response and isinstance(cloud_response.get("stocks"), list):
-        try:
-            apply_cache_from_cloud_snapshot(cloud_response)
-            return
-        except Exception as exc:  # noqa: BLE001
-            print(f"[mywallet] 從雲端回應套用快取失敗：{exc}")
-            raise HTTPException(
-                status_code=502,
-                detail="雲端寫入成功但無法更新本機快取，請稍後重新整理",
-            ) from exc
-
-    # 沒有 holdings 形狀（例如 DELETE trade 只回 ok）— 不單獨 bump version
-    raise HTTPException(
-        status_code=502,
-        detail="雲端寫入成功但無法更新本機快取，請稍後重新整理",
-    )
+    cloud_proxy.refresh_cache_after_cloud_write(_self_mod(), cloud_response)
 
 
 def snapshot_after_cloud(cloud_response: dict[str, Any] | None = None) -> dict[str, Any]:
-    refresh_cache_after_cloud_write(cloud_response)
-    return snapshot()
-
-
-# --------------------------------------------------------------------------
-# 雲端 proxy 的兩種形狀
-# --------------------------------------------------------------------------
+    return cloud_proxy.snapshot_after_cloud(_self_mod(), cloud_response)
 
 
 def proxy_write(
@@ -588,29 +360,15 @@ def proxy_write(
     clear_quotes: bool = False,
     result_key: str = "",
 ) -> dict[str, Any] | None:
-    """會改持倉／餘額的寫入。**未啟用雲端時回 `None`，呼叫端接著走本機路徑。**
-
-    - `version_only`：DELETE 用。只送 `{"version": N}`，不把整個 body 轉送過去。
-    - `clear_quotes`：新代碼／改代碼要重抓報價與名稱時設 True。
-    - `result_key`：雲端回應裡要原樣搬到 snapshot 上的鍵
-      （`tradeResult` / `repaymentResult` / `fxResult` / `dividendResult`）。
-    """
-    if not CFG.cloud_ready:
-        return None
-
-    version = resolve_write_version(body)
-    payload = {"version": version} if version_only else {**(body or {}), "version": version}
-
-    cloud_res = cloud_write(path, method, payload)
-    carried = cloud_res.get(result_key) if result_key else None
-
-    if clear_quotes:
-        HUB.clear_cache()
-
-    snap = snapshot_after_cloud(cloud_res)
-    if result_key and carried is not None:
-        snap[result_key] = carried
-    return snap
+    return cloud_proxy.proxy_write(
+        _self_mod(),
+        path,
+        method,
+        body,
+        version_only=version_only,
+        clear_quotes=clear_quotes,
+        result_key=result_key,
+    )
 
 
 def proxy_ledger_delete(
@@ -618,25 +376,7 @@ def proxy_ledger_delete(
     row_id: str,
     local_delete: Callable[[], Any],
 ) -> dict[str, Any] | None:
-    """刪流水帳一列（交易／股息／換匯／還款）。未啟用雲端時回 `None`。
-
-    **不 bump version、不改持倉**，所以拉不到快取時可以安全降級成「只刪本機
-    那一列」—— 持倉與 version 都沒動過，下一次 pull 自然會對齊。這跟
-    `proxy_write` 失敗時必須整個 502 是不同的處境，不要合併。
-    """
-    if not CFG.cloud_ready:
-        return None
-
-    cloud_res = cloud_write(path, "DELETE", None)
-    try:
-        AGENT.pull_now()
-    except Exception as exc:  # noqa: BLE001
-        print(f"[mywallet] 刪除後 pull 失敗：{exc}")
-        try:
-            local_delete()
-        except Exception:  # noqa: BLE001 — 本機本來就可能已經沒有這一列
-            pass
-    return cloud_res if cloud_res else {"ok": True, "removed": row_id}
+    return cloud_proxy.proxy_ledger_delete(_self_mod(), path, row_id, local_delete)
 
 
 def proxy_ledger_write(
@@ -645,24 +385,7 @@ def proxy_ledger_write(
     body: dict[str, Any],
     local_apply: Callable[[dict[str, Any]], Any],
 ) -> dict[str, Any] | None:
-    """只改流水列、不改 portfolio 的雲端寫入。未啟用雲端時回 ``None``。
-
-    與 ``proxy_write`` 不同：不加 version、不重算 snapshot。雲端成功後優先 pull
-    全部快取；pull 失敗時用回應中的列更新本機，讓目前這次操作仍可立即看見。
-    """
-    if not CFG.cloud_ready:
-        return None
-
-    cloud_res = cloud_write(path, method, body or {})
-    try:
-        AGENT.pull_now()
-    except Exception as exc:  # noqa: BLE001
-        print(f"[mywallet] 流水帳寫入後 pull 失敗：{exc}")
-        try:
-            local_apply(cloud_res)
-        except Exception as cache_exc:  # noqa: BLE001
-            print(f"[mywallet] 流水帳本機快取更新失敗：{cache_exc}")
-    return cloud_res
+    return cloud_proxy.proxy_ledger_write(_self_mod(), path, method, body, local_apply)
 
 
 # --------------------------------------------------------------------------
@@ -798,6 +521,10 @@ def snapshot() -> dict[str, Any]:
     # 券商行情只有台股；美股、英股與加密貨幣走公開行情（global_quotes），鍵帶市場前綴。
     # 券商沒給出正價格的台股，改用證交所／櫃買公布的收盤：報告日是今天就是
     # 當日收盤，否則是最後一個交易日。抓不到維持 None，compute() 才退回成本價。
+    # 台股報價（含證交所／櫃買收盤備援）、海外／加密公開報價與外幣匯率彼此獨立，
+    # 平行抓取可避免外部來源逾時串行累加。
+    from concurrent.futures import ThreadPoolExecutor
+
     symbols = sorted(
         {
             str(s.get("symbol"))
@@ -805,14 +532,23 @@ def snapshot() -> dict[str, Any]:
             if s.get("symbol") and portfolio.is_tw_market(s.get("market"))
         }
     )
-    quotes: dict[str, dict[str, Any] | None] = dict(HUB.quotes(symbols))
-    missing = [symbol for symbol in symbols if not _positive_quote(quotes.get(symbol))]
-    if missing:
-        for symbol, quote in tw_closes.quotes(missing).items():
-            if _positive_quote(quote):
-                quotes[symbol] = quote
-    quotes.update(global_quotes.quotes(data.get("stocks", [])))
-    rate_info = rates()
+
+    def _fetch_tw() -> dict[str, dict[str, Any] | None]:
+        out: dict[str, dict[str, Any] | None] = dict(HUB.quotes(symbols))
+        missing = [symbol for symbol in symbols if not _positive_quote(out.get(symbol))]
+        if missing:
+            for symbol, quote in tw_closes.quotes(missing).items():
+                if _positive_quote(quote):
+                    out[symbol] = quote
+        return out
+
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix="snap-fetch") as pool:
+        fut_tw = pool.submit(_fetch_tw)
+        fut_global = pool.submit(global_quotes.quotes, data.get("stocks", []))
+        fut_rates = pool.submit(rates)
+        quotes = fut_tw.result()
+        quotes.update(fut_global.result())
+        rate_info = fut_rates.result()
 
     conn = HUB.status()
 
@@ -821,7 +557,8 @@ def snapshot() -> dict[str, Any]:
     if conn["activeProvider"] == settings.PROVIDER_SINOPAC:
         effective = max(effective, HUB.sinopac.cache_seconds)
 
-    today = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
+    today_date = datetime.now(timezone(timedelta(hours=8))).date()
+    today = today_date.isoformat()
     result = portfolio.compute(
         data,
         quotes,
@@ -836,7 +573,7 @@ def snapshot() -> dict[str, Any]:
     result["liabilities"] = liability_logic.attach_due(
         [_with_bank_card(l, meta.get(str(l.get("id")))) for l in result.get("liabilities") or []],
         liabilities.rows(),
-        date.today(),
+        today_date,
     )
     result["fx"] = rate_info
     result["fees"] = fees.to_json(CFG.fee_table)

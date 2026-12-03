@@ -356,11 +356,9 @@ async def list_ledger_entries(ctx: BotContext, args: dict[str, Any]) -> dict[str
             continue
         entries.append(row)
 
-    page = []
-    for row in entries[:limit]:
-        item = dict(row)
-        item["editable"] = await ctx.owns("expense", str(row.get("id") or ""))
-        page.append(item)
+    sliced = entries[:limit]
+    owned = await ctx.owned_ids("expense", [str(r.get("id") or "") for r in sliced])
+    page = [{**row, "editable": str(row.get("id") or "") in owned} for row in sliced]
 
     result: dict[str, Any] = {
         "entries": page,

@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import Slider from '../../components/wb/RangeSlider';
 import Switch from '../../components/wb/Switch';
 import { Masked } from '../../components/TotalsPrivacy';
-import { twdMoney, twdSigned } from '../../format';
+import { ratePct, signedPct, twdMoney, twdSigned } from '../../format';
 import { useTotalsHidden } from '../../privacy';
 import { isoMonth } from '../../selectors/dates';
 import { monthlyFixed } from '../../selectors/recurring';
@@ -188,6 +188,14 @@ export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded 
           <SimChart points={result.points} lines={lines} hidden={hidden} masked={masked} />
         </div>
 
+        <div className="sim-sticky-bar" aria-live="polite">
+          <span className="k">{knobs.years} 年期末預估{realNote}</span>
+          <span className="v num">
+            <Masked>{twdMoney(result.final.reallocatedTotal)}</Masked>
+            <small>{signedPct(result.totalReturnPct, 1)}</small>
+          </span>
+        </div>
+
         <div className="sim-controls">
           <Slider
             label="已投資部位市值"
@@ -250,7 +258,7 @@ export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded 
             max={15}
             step={0.5}
             onChange={set('annualReturnRate')}
-            display={`${knobs.annualReturnRate.toFixed(1)}%`}
+            display={ratePct(knobs.annualReturnRate, 1)}
           />
           <Slider
             label="模擬年數"
@@ -264,12 +272,12 @@ export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded 
 
           <div className="sim-toggle">
             <div className="sim-toggle-k">
-              <span>學貸結清現金流接力</span>
+              <span>貸款結清現金流接力</span>
               <small>{relayText}</small>
             </div>
             <Switch
               checked={knobs.loanRelay}
-              label="學貸結清現金流接力"
+              label="貸款結清現金流接力"
               onText="開"
               offText="關"
               disabled={relay.length === 0}
@@ -291,7 +299,7 @@ export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded 
               max={6}
               step={0.1}
               onChange={set('inflationRate')}
-              display={`${knobs.inflationRate.toFixed(1)}%`}
+              display={ratePct(knobs.inflationRate, 1)}
             />
           )}
         </div>
@@ -303,7 +311,7 @@ export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded 
   );
 }
 
-const fmtPct = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}%`;
+const fmtPct = (n: number) => signedPct(n, 1);
 
 function Kpi({ label, tone, children }: { label: string; tone?: 'good'; children: ReactNode }) {
   return (

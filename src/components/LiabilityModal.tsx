@@ -7,7 +7,7 @@ import {
 } from '../loanMath';
 import { ccyAmount, formatFxRateToTwd, twdMoney } from '../format';
 import Modal from './Modal';
-import { Disclosure, Field, FormSegmented, NumberInput, Select, TextInput } from './form';
+import { Disclosure, Field, FormSegmented, NumberInput, Select, TextInput, useFieldError } from './form';
 import { CURRENCIES } from './modals/constants';
 import { FormError, FormFooter, PickField } from './modals/parts';
 import { groupDigits, num } from './record/recordUtils';
@@ -55,12 +55,7 @@ export default function LiabilityModal({
   const [calcHint, setCalcHint] = useState('');
   const [cleared, setCleared] = useState(false);
   const [busy, setBusy] = useState(false);
-  // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
-  const [err, setErr] = useState<{ field: string; message: string } | null>(null);
-
-  const errorFor = (field: string) => (err?.field === field ? err.message : undefined);
-  /** 改動某一格就把那一格的錯誤收掉 */
-  const clearErr = (field: string) => setErr((cur) => (cur?.field === field ? null : cur));
+  const { err, setErr, errorFor, clearErr } = useFieldError();
 
   // 新增模式：同 kind 既有名稱去重後當 datalist 建議（只帶名稱，見 spec）。
   const nameSuggestions = useMemo(() => {

@@ -54,7 +54,6 @@ export default function DesktopOverview(props: ScreenProps) {
         </>
       )}
       {sub === 'trend' && <TrendChart variant="full" trend={trend} />}
-      {sub === 'holdings' && <OverviewHoldings {...props} snap={snap} variant="overviewFull" />}
       {sub === 'allocation' && (
         <>
           <AllocationWidget snap={snap} />
@@ -62,9 +61,15 @@ export default function DesktopOverview(props: ScreenProps) {
             rebalance={snap.rebalance}
             title="目標偏離"
             onEditTargets={props.canEdit ? () => props.open({ kind: 'targets' }) : undefined}
+            onManageTargets={() => props.goto({ group: 'invest', sub: 'targets' })}
             menu={overviewActions(props, now)}
           />
-          <RebalancingMonitor snap={snap} fixedMonthlyExpense={fixedExpense(props)} />
+          <RebalancingMonitor
+            snap={snap}
+            fixedMonthlyExpense={fixedExpense(props)}
+            fixedLoaded={props.ledgers.recurringExpenses.data !== null}
+            onOpenTargets={() => props.goto({ group: 'invest', sub: 'targets' })}
+          />
         </>
       )}
       {sub === 'cashflow' && (

@@ -33,12 +33,13 @@ __all__ = [
 
 
 def load_categories() -> list[str]:
-    if not CATEGORY_PATH.exists():
-        return list(expense_logic.DEFAULT_CATEGORIES)
-    try:
-        raw = json.loads(CATEGORY_PATH.read_text("utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return list(expense_logic.DEFAULT_CATEGORIES)
+    with _lock:
+        if not CATEGORY_PATH.exists():
+            return list(expense_logic.DEFAULT_CATEGORIES)
+        try:
+            raw = json.loads(CATEGORY_PATH.read_text("utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return list(expense_logic.DEFAULT_CATEGORIES)
     if not isinstance(raw, list):
         return list(expense_logic.DEFAULT_CATEGORIES)
     return [str(value).strip() for value in raw if str(value).strip()]
@@ -56,28 +57,30 @@ def replace_categories(values: list[Any]) -> list[str]:
             result.append(name)
             seen.add(key)
     with _lock:
-        CATEGORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-        tmp = CATEGORY_PATH.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        tmp.replace(CATEGORY_PATH)
+        portfolio.private_write(
+            CATEGORY_PATH,
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+        )
     return result
 
 
 def add_category(value: Any) -> dict[str, Any]:
     name = expense_logic.parse_category_name(value)
-    categories = load_categories()
-    if name.casefold() not in {item.casefold() for item in categories}:
-        categories.append(name)
-    return {"categories": replace_categories(categories)}
+    with _lock:
+        categories = load_categories()
+        if name.casefold() not in {item.casefold() for item in categories}:
+            categories.append(name)
+        return {"categories": replace_categories(categories)}
 
 
 def delete_category(value: Any) -> dict[str, Any]:
     name = expense_logic.parse_category_name(value)
-    categories = load_categories()
-    kept = [item for item in categories if item.casefold() != name.casefold()]
-    if len(kept) == len(categories):
-        raise ExpenseError("找不到這個消費分類")
-    return {"categories": replace_categories(kept)}
+    with _lock:
+        categories = load_categories()
+        kept = [item for item in categories if item.casefold() != name.casefold()]
+        if len(kept) == len(categories):
+            raise ExpenseError("找不到這個消費分類")
+        return {"categories": replace_categories(kept)}
 
 
 def _read_lines() -> list[dict[str, Any]]:
@@ -107,14 +110,21 @@ def _rewrite_locked(rows: list[dict[str, Any]]) -> None:
     tmp.replace(DATA_PATH)
 
 
+def rows() -> list[dict[str, Any]]:
+    """持鎖讀取所有消費列，供刷卡明細比對等內部呼叫端使用。"""
+    with _lock:
+        return _read_lines()
+
+
 def load(
     limit: int = 0,
     year: int = 0,
     category: str = "",
     query: str = "",
 ) -> dict[str, Any]:
-    all_rows = _read_lines()
-    categories = load_categories()
+    with _lock:
+        all_rows = _read_lines()
+        categories = load_categories()
     rows = expense_logic.filter_rows(
         all_rows, year=year, category=category, query=query
     )

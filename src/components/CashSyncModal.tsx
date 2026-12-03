@@ -180,19 +180,27 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     );
   };
 
+  const reqIdRef = useRef(0);
+
   const load = async (src: CashSource, keepMsg = false) => {
+    const reqId = ++reqIdRef.current;
     setBusy(true);
     // 套用／解除綁定後的重新整理（keepMsg）保留舊的表，不要整個視窗縮一下再撐開
     if (!keepMsg) setPlan(null);
     if (!keepMsg) setMsg({ kind: 'info', text: '正在查詢餘額…' });
     try {
-      applyPlan(remote
-        ? await remoteJob<CashSyncPlan>('cash.plan', { source: src }, (text) => setMsg({ kind: 'info', text }))
-        : await api.cashSyncPlan(src), keepMsg);
+      const result = remote
+        ? await remoteJob<CashSyncPlan>('cash.plan', { source: src }, (text) => {
+            if (reqIdRef.current === reqId) setMsg({ kind: 'info', text });
+          })
+        : await api.cashSyncPlan(src);
+      if (reqIdRef.current !== reqId) return;
+      applyPlan(result, keepMsg);
     } catch (e) {
+      if (reqIdRef.current !== reqId) return;
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '查詢失敗' });
     } finally {
-      setBusy(false);
+      if (reqIdRef.current === reqId) setBusy(false);
     }
   };
 
@@ -211,6 +219,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
       setMsg({ kind: 'err', text: '第一次使用請輸入身分證字號與網銀使用者代號' });
       return;
     }
+    const reqId = ++reqIdRef.current;
     setBusy(true);
     setMsg({ kind: 'info', text: '正在登入查詢，可能需要十幾秒…' });
     try {
@@ -220,11 +229,13 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
         account: account.trim() || undefined,
         confirm,
       });
+      if (reqIdRef.current !== reqId) return;
       applyPlan(result, false);
     } catch (err) {
+      if (reqIdRef.current !== reqId) return;
       setMsg({ kind: 'err', text: err instanceof Error ? err.message : '查詢失敗' });
     } finally {
-      setBusy(false);
+      if (reqIdRef.current === reqId) setBusy(false);
     }
   };
 
@@ -235,14 +246,18 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
       setMsg({ kind: 'err', text: '請輸入驗證碼' });
       return;
     }
+    const reqId = ++reqIdRef.current;
     setBusy(true);
     setMsg({ kind: 'info', text: body.otp !== undefined ? '正在驗證並查詢，可能需要十幾秒…' : '正在寄送驗證碼…' });
     try {
-      applyPlan(await api.cashSyncQuery(source, body), false);
+      const result = await api.cashSyncQuery(source, body);
+      if (reqIdRef.current !== reqId) return;
+      applyPlan(result, false);
     } catch (err) {
+      if (reqIdRef.current !== reqId) return;
       setMsg({ kind: 'err', text: err instanceof Error ? err.message : '驗證失敗' });
     } finally {
-      setBusy(false);
+      if (reqIdRef.current === reqId) setBusy(false);
     }
   };
 
@@ -348,6 +363,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
       await load(source, true);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '解除失敗' });
+    } finally {
       setBusy(false);
     }
   };
@@ -360,6 +376,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
       await load(source, true);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '設定失敗' });
+    } finally {
       setBusy(false);
     }
   };

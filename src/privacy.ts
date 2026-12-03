@@ -47,7 +47,6 @@ export const useTotalsHidden = totals.use;
 /** 持股的市值與未實現損益金額是否遮起來（損益只留 %） */
 export const setHoldingAmountsHidden = holdingAmounts.set;
 export const useHoldingAmountsHidden = holdingAmounts.use;
-export const holdingAmountsHidden = holdingAmounts.get;
 
 /** 測試用：回到預設（顯示），並清掉存的值 */
 export function resetTotalsHiddenForTests(): void {

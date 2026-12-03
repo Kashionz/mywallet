@@ -17,6 +17,19 @@ import { calm, fadeScale, springSoft, tapPress } from '../motion';
  * 原生殼：Google 擋 WKWebView OAuth，改開系統瀏覽器走 `/auth/mobile/login`，
  * 完成後 deep link 回 App（App.tsx 接 callback）。
  */
+/** 登入導向只允許相對路徑、https:// 或開發本機 http://127.0.0.1 / localhost。 */
+function assertSafeLoginUrl(raw: string): string {
+  if (raw.startsWith('/')) return raw;
+  const parsed = new URL(raw);
+  if (
+    parsed.protocol === 'https:' ||
+    (parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost'))
+  ) {
+    return raw;
+  }
+  throw new Error('登入網址協定不安全');
+}
+
 export default function LoginScreen({ error }: { error?: string | null } = {}) {
   const reduce = useReducedMotion();
   const [busy, setBusy] = useState(false);
@@ -30,7 +43,9 @@ export default function LoginScreen({ error }: { error?: string | null } = {}) {
       if (cloud) {
         const { state, challenge } = await createOAuthProof();
         const base = await loginUrl();
-        const url = `${base}?state=${encodeURIComponent(state)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`;
+        const url = assertSafeLoginUrl(
+          `${base}?state=${encodeURIComponent(state)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`,
+        );
         // 優先用系統瀏覽器；失敗再同窗導向
         try {
           const { openUrl } = await import('@tauri-apps/plugin-opener');
@@ -43,7 +58,7 @@ export default function LoginScreen({ error }: { error?: string | null } = {}) {
           return;
         }
       }
-      window.location.href = await loginUrl();
+      window.location.href = assertSafeLoginUrl(await loginUrl());
     } catch (e) {
       setErr(e instanceof Error ? e.message : '無法開始登入');
       setBusy(false);

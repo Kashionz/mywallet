@@ -203,7 +203,17 @@ def available() -> bool:
     return _resolve_backend() is not None
 
 
+_VALID_NAME = __import__("re").compile(r"^[A-Za-z0-9._-]+$")
+
+
+def _check_name(name: str) -> str:
+    if not isinstance(name, str) or not _VALID_NAME.fullmatch(name) or ".." in name:
+        raise ValueError(f"不合法的機密名稱：{name!r}")
+    return name
+
+
 def put(name: str, value: dict[str, Any]) -> None:
+    _check_name(name)
     backend = _resolve_backend()
     if backend is None:
         raise SecretStoreUnavailable("這個平台沒有可用的機密存放")
@@ -212,6 +222,7 @@ def put(name: str, value: dict[str, Any]) -> None:
 
 
 def get(name: str) -> dict[str, Any] | None:
+    _check_name(name)
     backend = _resolve_backend()
     if backend is None:
         return None
@@ -227,6 +238,7 @@ def get(name: str) -> dict[str, Any] | None:
 
 
 def delete(name: str) -> None:
+    _check_name(name)
     backend = _resolve_backend()
     if backend is None:
         return

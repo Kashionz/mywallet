@@ -82,6 +82,6 @@ describe('WealthSimulationWidget', () => {
     // 400,000 − 6 ×（10,000 + 4,903）= 310,582 → 310,000
     expect(screen.getByLabelText('閒置資金投入')).toHaveValue('310000');
     expect(screen.getByText(/第 47 個月起/)).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: '學貸結清現金流接力' })).toBeEnabled();
+    expect(screen.getByRole('switch', { name: '貸款結清現金流接力' })).toBeEnabled();
   });
 });

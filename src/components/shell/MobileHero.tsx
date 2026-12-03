@@ -33,8 +33,10 @@ interface Props {
   alert?: boolean;
   /** 目前子頁的額外動作（同步庫存、新增持股、新增帳戶…）；空的就不顯示 ⋯ */
   more?: readonly MoreItem[];
-  /** 總覽不在頁首放總額隱藏按鈕。 */
+  /** 總額隱藏按鈕（眼睛）是否顯示 */
   showTotalsToggle?: boolean;
+  /** 眼睛按鈕的無障礙主題名稱（總資產／市值／可動用現金／本月淨流入） */
+  totalsSubject?: string;
 }
 
 export default function MobileHero({
@@ -50,14 +52,16 @@ export default function MobileHero({
   alert = false,
   more = [],
   showTotalsToggle = true,
+  totalsSubject,
 }: Props) {
+  const subject = totalsSubject ?? (sub === 'holdings' ? '市值' : '總資產');
   return (
     <header className="m-hero">
       <div className="m-hero-top">
         {/* 手機唯一的頁首：螢幕報讀器用標題跳轉時從這裡開始 */}
         <h1 className="m-eyebrow">{eyebrow}</h1>
         <span className="m-hero-actions">
-          {showTotalsToggle && <TotalsToggle className="m-round-btn" subject={sub === 'holdings' ? '市值' : '總資產'} />}
+          {showTotalsToggle && <TotalsToggle className="m-round-btn" subject={subject} />}
           <MoreMenu items={more} triggerClassName="m-round-btn" mobile />
           {/* 更新中不用 disabled：按下去之後鈕變 disabled，焦點會掉到 body */}
           <button

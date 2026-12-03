@@ -462,33 +462,6 @@ def list_dividends(limit: int = 0, symbol: str = "") -> dict[str, Any]:
     return dividends.load(limit=limit, symbol=symbol)
 
 
-@router.post("/api/dividends/preview")
-def preview_dividend(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    try:
-        return dividends.preview(body)
-    except dividends.DividendError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@router.post("/api/dividends")
-def create_dividend(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    """記一筆已領股息：加現金、加該檔 stock.dividends。"""
-    proxied = runtime.proxy_write(
-        "/api/dividends", "POST", body, result_key="dividendResult"
-    )
-    if proxied is not None:
-        return proxied
-
-    try:
-        outcome = dividends.record(body)
-    except dividends.DividendError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    snapshot = runtime.snapshot()
-    snapshot["dividendResult"] = outcome
-    return snapshot
-
-
 @router.delete("/api/dividends/{dividend_id}")
 def remove_dividend(dividend_id: str) -> dict[str, Any]:
     """只刪流水，不還原現金與累計已領股利。"""

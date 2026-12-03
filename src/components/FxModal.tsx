@@ -3,7 +3,7 @@ import { api } from '../api';
 import type { CashRow, FxPreview, FxTransfer } from '../types';
 import { ccyAmount, formatCrossRate } from '../format';
 import Modal from './Modal';
-import { Field, NumberInput, SummaryBlock, TextInput } from './form';
+import { Field, NumberInput, SummaryBlock, TextInput, useFieldError } from './form';
 import { FormError, FormFooter, PickField, type PickOption } from './modals/parts';
 import { usePreview } from './modals/usePreview';
 import { groupDigits, localToday, num } from './record/recordUtils';
@@ -33,12 +33,7 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
   const [toAmount, setToAmount] = useState(editing ? groupDigits(String(editing.toAmount)) : '');
   const [note, setNote] = useState(editing?.note || '');
   const [busy, setBusy] = useState(false);
-  // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
-  const [err, setErr] = useState<{ field: string; message: string } | null>(null);
-
-  const errorFor = (field: string) => (err?.field === field ? err.message : undefined);
-  /** 改動某一格就把那一格的錯誤收掉 */
-  const clearErr = (field: string) => setErr((cur) => (cur?.field === field ? null : cur));
+  const { err, setErr, errorFor, clearErr } = useFieldError();
 
   const fromAcc = useMemo(() => cash.find((c) => c.id === fromCashId) ?? null, [cash, fromCashId]);
   const toAcc = useMemo(() => cash.find((c) => c.id === toCashId) ?? null, [cash, toCashId]);
@@ -72,8 +67,11 @@ export default function FxModal({ cash, rates, editing, onClose, onSave }: Props
       toCashId,
       fromAmount: num(fromAmount),
       toAmount: num(toAmount),
+      // 編輯既有紀錄：後端試算要先把這一筆的舊影響還原，否則餘額會被重複扣一次，
+      // 轉出帳戶餘額已降低時還會被誤判成「餘額不足」而鎖死儲存鈕。
+      ...(editing?.id ? { excludeId: editing.id } : {}),
     };
-  }, [date, fromCashId, toCashId, fromAmount, toAmount]);
+  }, [date, fromCashId, toCashId, fromAmount, toAmount, editing?.id]);
 
   const { pv, pvErr, pending: pvPending } = usePreview<FxPreview>(previewBody, (body, signal) =>
     api.previewFx(body, signal),

@@ -121,17 +121,36 @@ def _widen_columns(sync_conn) -> None:
         sync_conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN {column} TYPE {ddl}"))
 
 
+_ADDED_INDEXES: tuple[tuple[str, str, str], ...] = (
+    ("ix_cash_account_user_id", "cash_account", "user_id"),
+    ("ix_mobile_auth_code_expires_at", "mobile_auth_code", "expires_at"),
+    ("ix_job_user_status_created", "job", "user_id, status, created_at"),
+)
+
+
+def _ensure_indexes(sync_conn) -> None:
+    """為既有資料庫補齊新增的效能索引（冪等，SQLite 與 Postgres 皆支援）。"""
+    from sqlalchemy import inspect, text
+
+    tables = set(inspect(sync_conn).get_table_names())
+    for index_name, table, cols in _ADDED_INDEXES:
+        if table not in tables:
+            continue
+        sync_conn.execute(text(f"CREATE INDEX IF NOT EXISTS {index_name} ON {table} ({cols})"))
+
+
 async def create_all() -> None:
     """建表。
 
     單人自用的規模用 `create_all` 就夠了，不引進 Alembic —— 多一套遷移工具
     要維護，而這個 schema 不會頻繁變動。補欄位見 `_ADDED_COLUMNS`，加寬精度見
-    `_WIDENED_COLUMNS`。
+    `_WIDENED_COLUMNS`，補索引見 `_ADDED_INDEXES`。
     """
     async with engine().begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_ensure_columns)
         await conn.run_sync(_widen_columns)
+        await conn.run_sync(_ensure_indexes)
 
 
 async def dispose() -> None:

@@ -41,25 +41,27 @@ export default function MobileFlowLedger(props: FlowPageProps) {
   return (
     <section className="m-card fl-m" aria-label="流水">
       <div className="fl-m-head">
-        <span className="t">流水</span>
-        <MonthStepper className="fl-m-month" month={month} min={bounds.min} max={bounds.max} onChange={setMonth}>
-          {monthLabel(month, current)}
-        </MonthStepper>
-        <button
-          type="button"
-          className="fl-m-find"
-          aria-label="搜尋流水"
-          aria-expanded={searching}
-          onClick={() => {
-            if (searching) setQ('');
-            setSearching(!searching);
-          }}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="6.5" />
-            <path d="m16 16 4 4" />
-          </svg>
-        </button>
+        <div className="fl-m-top">
+          <span className="t">流水</span>
+          <MonthStepper className="fl-m-month" month={month} min={bounds.min} max={bounds.max} onChange={setMonth}>
+            {monthLabel(month, current)}
+          </MonthStepper>
+          <button
+            type="button"
+            className="fl-m-find"
+            aria-label="搜尋流水"
+            aria-expanded={searching}
+            onClick={() => {
+              if (searching) setQ('');
+              setSearching(!searching);
+            }}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="m16 16 4 4" />
+            </svg>
+          </button>
+        </div>
         <Segmented options={FLOW_FILTERS} value={filter} onChange={setFilter} label="篩選收支" />
       </div>
       {searching && (

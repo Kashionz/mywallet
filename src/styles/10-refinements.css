@@ -1,0 +1,371 @@
+/* ------------------------------------------------------------------
+   前端畫面審查優化：
+   1. 桌機中斷點（721–1319px）免殼層橫捲與自適應排版
+   2. 表格卡片自然收合（消除資料少時大片死白，資料多時仍獨立捲動）
+   3. 總覽 › 資產配置明細限高，讓同屏看見目標偏離與再平衡監控
+   4. 手機收支流水兩行頭、持股右對齊、Switch 防溢出與模擬 Sticky 摘要
+   5. 可點擊側欄、賣出試算與唯讀還款開關的視覺暗示（Affordance）
+   ------------------------------------------------------------------ */
+
+/* ---------- 1. 桌機中斷點自適應（1320px 以上維持原設計稿 58 + 236 欄寬） ---------- */
+
+@media (max-width: 1319px) {
+  .wb {
+    overflow-x: hidden;
+  }
+
+  .wb-shell {
+    min-width: 0;
+    width: 100%;
+    grid-template-columns: 58px 212px minmax(0, 1fr);
+  }
+
+  .wb-main {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .ov-hero {
+    grid-template-columns: minmax(0, 1fr) 264px;
+    gap: 16px;
+  }
+
+  .ov-big,
+  .wb-big {
+    font-size: clamp(28px, 3vw, 40px);
+  }
+
+  .wb-hero {
+    flex-wrap: wrap;
+    gap: 12px 16px;
+  }
+
+  /* 寬表格在卡片內部安全橫捲，避免截斷整個工作台 */
+  .ht,
+  .iv-table,
+  .af-table,
+  .lb-liab,
+  .lb-rtable,
+  .fl-table,
+  .fl-ftable {
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 1120px) {
+  .wb-shell {
+    grid-template-columns: 54px 192px minmax(0, 1fr);
+  }
+
+  .wb-list {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .ov-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ov-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+
+  .ov-kpi {
+    border-top: 0;
+    border-right: 1px solid var(--row-line);
+  }
+
+  .ov-kpi:last-child {
+    border-right: 0;
+  }
+
+  .fl-grid,
+  .tg-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fl-cats {
+    width: auto;
+  }
+}
+
+/* ---------- 2. 表格卡片自然收合：資料少時不留大片死白，資料多時表身捲動 ---------- */
+
+.wb-card.ht:not(.ov-ht),
+.wb-card.iv-tt,
+.wb-card.iv-dt,
+.wb-card.af,
+.wb-card.lb,
+.wb-card.fl-fixed {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.wb-card.ht:not(.ov-ht) .ht-body,
+.wb-card.iv-tt .iv-tt-body,
+.wb-card.iv-dt .iv-dt-body,
+.wb-card.af .af-body,
+.wb-card.lb .lb-body,
+.wb-card.lb .lb-rbody,
+.wb-card.fl-fixed .fl-fbody {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 流水表捲動底部與合計列之間加上柔和邊界，減輕末列視覺硬切感 */
+.fl-ledger .wb-card-foot,
+.wb-card .wb-card-foot {
+  box-shadow: 0 -1px 0 var(--sep-soft);
+}
+
+/* 手機固定收支與分類卡也依內容自然收合 */
+.m-card.fl-m-fixed,
+.m-card.fl-m-cats,
+.m-card.mh {
+  flex: 0 0 auto;
+}
+
+.m-card.fl-m-fixed .fl-m-body,
+.m-card.mh .mh-body {
+  flex: 0 0 auto;
+}
+
+/* ---------- 3. 總覽 › 資產配置：桌機明細限高，讓下方目標偏離同屏可見 ---------- */
+
+@media (min-width: 721px) {
+  .alloc:not(.is-mobile) .alloc-items {
+    max-height: 400px;
+    overflow-y: auto;
+    padding-right: 6px;
+  }
+}
+
+/* ---------- 4. 可點擊與唯讀的視覺暗示（Affordance） ---------- */
+
+button.wb-aside-item.is-clickable {
+  position: relative;
+  padding-right: 22px;
+}
+
+button.wb-aside-item.is-clickable .aside-chev {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  color: var(--ink-4);
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.65;
+  transition: transform 0.15s ease, opacity 0.15s ease, color 0.15s ease;
+}
+
+button.wb-aside-item.is-clickable:hover .aside-chev,
+button.wb-aside-item.is-clickable[aria-pressed='true'] .aside-chev {
+  opacity: 1;
+  color: var(--accent-ink);
+  transform: translate(1.5px, -50%);
+}
+
+/* 持股表合計列的「賣出試算」展開提示 */
+.ht-total .t-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ht-sell-cue {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--fill-2);
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ht-total:hover .ht-sell-cue,
+.ht-total[aria-expanded='true'] .ht-sell-cue {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-ink);
+}
+
+/* 固定收支裡的「負債連動」唯讀開關：去飽和與柔和軌道，與可切換規則明顯區隔 */
+.wb-switch[data-readonly][aria-checked='true'] .track {
+  background: rgb(var(--ink-rgb) / 0.28);
+}
+
+.wb-switch[data-readonly] .txt {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+/* Switch 避免文字折行或寬度不足產生微溢出 */
+.wb-switch {
+  width: auto;
+  overflow: visible;
+}
+
+.wb-switch .txt {
+  white-space: nowrap;
+}
+
+/* 可展開列（交易／股息／負債）左緣展開指示 */
+.iv-tt-row.open,
+.iv-dt-row.open,
+.lb-row.open {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* 409 樂觀鎖衝突：站內緊急提示，modal 開著時置頂顯示不蓋欄位 */
+.wb-toast-wrap.urgent {
+  top: 16px;
+  bottom: auto;
+  right: 50%;
+  transform: translateX(50%);
+  z-index: 90;
+}
+
+.wb-toast.urgent {
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+/* ---------- 5. 成長模擬 Sticky 摘要條（僅手機顯示） ---------- */
+
+.sim-sticky-bar {
+  display: none;
+}
+
+/* ---------- 6. 手機（≤720px）排版與觸控熱區修整 ---------- */
+
+@media (max-width: 720px) {
+  /* 手機收支流水：拆兩列避免月份切換器被擠壓截斷 */
+  .fl-m-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px 8px;
+  }
+
+  .fl-m-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .fl-m-top .fl-m-find {
+    margin-left: auto;
+  }
+
+  .fl-m-head .wb-seg {
+    width: 100%;
+  }
+
+  .fl-m-head .wb-seg button {
+    flex: 1;
+    min-height: 40px;
+    font-size: 12px;
+  }
+
+  .fl-m-month {
+    gap: 2px;
+    font-size: 12px;
+  }
+
+  .fl-m-month .wb-step {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    font-size: 16px;
+  }
+
+  .fl-m-find {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .fl-m-find svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* 手機投資 › 持股：市值與未實現損益整齊右對齊、兩行呈現 */
+  .mh .mh-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 10px;
+  }
+
+  .mh-row .mv {
+    font-size: 12.5px;
+    font-weight: 650;
+    text-align: right;
+  }
+
+  .mh-row .pl {
+    gap: 2px;
+    font-size: 12px;
+    font-weight: 650;
+  }
+
+  .mh-row .pl .amt {
+    line-height: 1.2;
+  }
+
+  .mh-row .pl .pp {
+    font-size: 10.5px;
+    line-height: 1.2;
+  }
+
+  /* 手機 Switch 空間更寬裕，避免任何文字被擠壓 */
+  .wb-switch {
+    min-height: 36px;
+    gap: 6px;
+    padding-inline: 2px;
+  }
+
+  /* 手機成長模擬：拖曳下方滑桿時頂部固定顯示期末預估市值 */
+  .sim-sticky-bar {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--stroke));
+    border-radius: var(--r-list);
+    background: var(--glass-sheet);
+    backdrop-filter: var(--blur-list);
+    -webkit-backdrop-filter: var(--blur-list);
+    box-shadow: 0 4px 12px rgb(var(--shadow-rgb) / 0.08);
+  }
+
+  .sim-sticky-bar .k {
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--ink-3);
+  }
+
+  .sim-sticky-bar .v {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .sim-sticky-bar .v small {
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--accent-ink);
+  }
+}

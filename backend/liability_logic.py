@@ -103,26 +103,45 @@ def check_cash_link(data: dict[str, Any], liability: dict[str, Any]) -> None:
         raise LiabilityError(f"扣款帳戶是 {_ccy(src)}，負債是 {_ccy(liability)}，幣別要一致")
 
 
-def preview_from_data(data: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
-    """試算，不寫入。問題回在 `warning` 而不是丟例外 —— 使用者還在打字。"""
-    p = parse(payload)
-    lia = _find_liability(data, p["liabilityId"])
-    src = _find_cash(data, p["cashId"]) if p["cashId"] else None
+def preview_from_data(
+    data: dict[str, Any],
+    payload: dict[str, Any],
+    *,
+    existing: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """試算，不寫入。問題回在 `warning` 而不是丟例外 —— 使用者還在打字。
+    編輯既有紀錄時傳入 `existing` 先在複本上反轉舊影響，避免已繳清負債無法編輯。
+    """
+    import copy
 
-    warning = ""
+    p = parse(payload)
+    working = data
+    reverse_warning = ""
+    if existing is not None:
+        working = copy.deepcopy(data)
+        try:
+            reverse_repayment(working, existing)
+        except LiabilityError as exc:
+            reverse_warning = str(exc)
+
+    lia = _find_liability(working, p["liabilityId"])
+    src = _find_cash(working, p["cashId"]) if p["cashId"] else None
+
+    warning = reverse_warning
     balance = _num((lia or {}).get("balance"))
     cash_amount = _num((src or {}).get("amount"))
 
-    if lia is None:
-        warning = "找不到這筆負債"
-    elif p["cashId"] and src is None:
-        warning = "找不到扣款帳戶"
-    elif src is not None and _ccy(lia) != _ccy(src):
-        warning = f"幣別不符：扣款帳戶是 {_ccy(src)}，負債是 {_ccy(lia)}"
-    elif src is not None and cash_amount + 1e-9 < p["amount"]:
-        warning = f"扣款帳戶餘額不足（{cash_amount:g}，需要 {p['amount']:g}）"
-    elif p["principal"] > balance + 1e-9:
-        warning = f"減本金 {p['principal']:g} 超過負債餘額 {balance:g}"
+    if not warning:
+        if lia is None:
+            warning = "找不到這筆負債"
+        elif p["cashId"] and src is None:
+            warning = "找不到扣款帳戶"
+        elif src is not None and _ccy(lia) != _ccy(src):
+            warning = f"幣別不符：扣款帳戶是 {_ccy(src)}，負債是 {_ccy(lia)}"
+        elif src is not None and cash_amount + 1e-9 < p["amount"]:
+            warning = f"扣款帳戶餘額不足（{cash_amount:g}，需要 {p['amount']:g}）"
+        elif p["principal"] > balance + 1e-9:
+            warning = f"減本金 {p['principal']:g} 超過負債餘額 {balance:g}"
 
     return {
         "date": p["date"],

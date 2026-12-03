@@ -261,8 +261,8 @@ test.describe('總覽', () => {
     await page.getByRole('group', { name: '走勢區間' }).getByRole('button', { name: '1Y' }).click();
     await expect(range).toContainText('1 年');
 
-    await page.locator('.wb-sub', { hasText: '持股' }).click();
-    await expect(page.locator('.ht-row').first()).toBeVisible();
+    await page.locator('.wb-sub', { hasText: '現金流' }).click();
+    await expect(page.getByRole('region', { name: '本月現金流' })).toBeVisible();
     await expect(range).toContainText('1 年', { timeout: 300 });
     await page.locator('.wb-sub', { hasText: '淨值走勢' }).click();
     await expect(range).toContainText('1 年', { timeout: 300 });

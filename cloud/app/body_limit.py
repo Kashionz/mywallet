@@ -19,6 +19,23 @@ class BodyLimit:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        # 無內容的讀取請求不建立緩衝，也不佔用寫入緩衝槽（避免慢速 POST 餓死 /healthz 與並發讀取）。
+        method = str(scope.get("method") or "").upper()
+        headers = Headers(scope=scope)
+        length = headers.get("content-length")
+        if (
+            method in ("GET", "HEAD", "OPTIONS")
+            and (length is None or length == "0")
+            and headers.get("transfer-encoding") is None
+        ):
+            async def empty_receive():
+                message = await receive()
+                if message.get("type") == "http.request" and message.get("body"):
+                    return {"type": "http.request", "body": b"", "more_body": False}
+                return message
+
+            await self.app(scope, empty_receive, send)
+            return
         # 限制同時緩衝的請求數；每個 loop 有自己的 semaphore（測試會換 loop）。
         loop = asyncio.get_running_loop()
         slots = self.slots.setdefault(loop, asyncio.Semaphore(4))

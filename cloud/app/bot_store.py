@@ -173,6 +173,25 @@ async def owns(session: AsyncSession, token_id: str, kind: str, record_id: str) 
     return row is not None and row.token_id == token_id
 
 
+async def owned_ids(
+    session: AsyncSession, token_id: str, kind: str, record_ids: Iterable[str]
+) -> set[str]:
+    """批次查詢這把 token 擁有的 record_id，避免列表工具產生 N+1 SELECT。"""
+    wanted = [str(rid) for rid in record_ids if rid]
+    if not wanted:
+        return set()
+    rows = (
+        await session.execute(
+            select(BotRecord.record_id).where(
+                BotRecord.token_id == token_id,
+                BotRecord.kind == kind,
+                BotRecord.record_id.in_(wanted),
+            )
+        )
+    ).scalars().all()
+    return set(rows)
+
+
 async def forget(session: AsyncSession, kind: str, record_id: str) -> None:
     row = await session.get(BotRecord, (kind, record_id))
     if row is not None:

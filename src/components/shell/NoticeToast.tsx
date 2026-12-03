@@ -3,12 +3,12 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { calm, toastRise, tweenFade } from '../../motion';
 
 interface Props {
-  notice: { id: number; text: string } | null;
+  notice: { id: number; text: string; urgent?: boolean } | null;
   onDone: () => void;
   mobile: boolean;
   /**
-   * 有 modal 開著：先不顯示、也不開始倒數，關掉之後才出來。浮在彈出上面的話會擋住
-   * 欄位，點它還會被 Radix 當成「點外面」而把填到一半的表單關掉。
+   * 有 modal 開著：一般提示先不顯示、也不開始倒數，關掉之後才出來；
+   * 標記為 `urgent` 的提示（如 409 樂觀鎖衝突）改置頂顯示，不擋欄位也不阻斷畫面。
    */
   suspended?: boolean;
 }
@@ -20,21 +20,24 @@ interface Props {
  */
 export default function NoticeToast({ notice, onDone, mobile, suspended = false }: Props) {
   const reduce = useReducedMotion();
-  const shown = suspended ? null : notice;
+  const urgent = Boolean(notice?.urgent);
+  const shown = suspended && !urgent ? null : notice;
   useEffect(() => {
     if (!shown) return;
     const id = window.setTimeout(onDone, 8_000);
     return () => window.clearTimeout(id);
   }, [shown, onDone]);
 
+  const wrapCls = ['wb-toast-wrap', mobile ? 'mobile' : '', urgent && suspended ? 'urgent' : ''].filter(Boolean).join(' ');
+
   return (
-    <div className={mobile ? 'wb-toast-wrap mobile' : 'wb-toast-wrap'} aria-live="polite">
+    <div className={wrapCls} aria-live={urgent ? 'assertive' : 'polite'}>
       <AnimatePresence>
         {shown && (
           <motion.div
             key={shown.id}
-            className="wb-toast"
-            role="status"
+            className={urgent ? 'wb-toast urgent' : 'wb-toast'}
+            role={urgent ? 'alert' : 'status'}
             variants={reduce ? calm.toastRise : toastRise}
             initial="initial"
             animate="animate"

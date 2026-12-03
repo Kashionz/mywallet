@@ -1,0 +1,1453 @@
+/* ---------- 投資 › 目標配置（桌機）：可以直接調目標的類別列 ---------- */
+
+.tgb.tg-card {
+  gap: 0;
+  overflow-y: auto;
+}
+
+/* 圖例：色條＝現在、刻度線＝目標、淺色帶＝容許範圍 */
+.tgb-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.tgb-legend .k {
+  display: inline-block;
+  margin-left: 9px;
+}
+
+.tgb-legend .k.fill {
+  width: 14px;
+  height: 7px;
+  margin-left: 0;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.tgb-legend .k.tick {
+  width: 2px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.tgb-legend .k.band {
+  width: 14px;
+  height: 11px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+.tgb-row {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 15px 0 16px;
+  border-bottom: 1px solid var(--sep-soft);
+}
+
+.tgb-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+}
+
+.tgb-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.tgb-name i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.tgb-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.tgb-target .k {
+  margin-right: 3px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.tgb-target .u {
+  margin-left: -1px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.tgb-step {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: rgb(var(--surface-rgb) / 0.75);
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.tgb-step:hover:not(:disabled) {
+  background: var(--surface-solid);
+  color: var(--ink);
+}
+
+.tgb-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tgb-step:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.tgb-input {
+  width: 54px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--total-line);
+  border-radius: 9px;
+  background: rgb(var(--surface-rgb) / 0.9);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.tgb-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  outline: none;
+}
+
+/* 不能直接改的目標（現金、唯讀）：跟輸入框同一個位置、同樣的字 */
+.tgb-fixed {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.tgb-fixed .auto {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--fill-3);
+  color: var(--ink-3);
+  font-family: var(--font);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.tgb-bar {
+  position: relative;
+  height: 13px;
+  border-radius: 4px;
+  background: var(--fill-3);
+}
+
+.tgb-bar .fill {
+  position: relative;
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.2s ease;
+}
+
+/* 容許範圍：比條上下各凸出 3px 的淺色帶，蓋在色條上面也看得到 */
+.tgb-bar .band {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  z-index: 1;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  transition: left 0.2s ease, width 0.2s ease;
+}
+
+.tgb-bar .tick {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--ink);
+  transition: left 0.2s ease;
+}
+
+.tgb-bot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.tgb-bot .v {
+  color: var(--ink-3);
+}
+
+.tgb-bot .g {
+  font-weight: 650;
+  color: var(--ink-3);
+}
+
+.tgb-bot .g.warn {
+  color: var(--warn);
+}
+
+.tgb-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0 4px;
+}
+
+.tgb-add .k {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.tgb .tg-hint {
+  margin-top: auto;
+}
+
+.tgb .tg-head {
+  padding-bottom: 3px;
+}
+
+/* 尚未儲存：改了哪幾類 ＋ 取消／儲存，黏在卡片底 */
+.tgb-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--r-tile);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.tgb-row:last-of-type + .tgb-save,
+.tgb-row:last-of-type + .tg-hint,
+.tgb-add + .tgb-save,
+.tgb-add + .tg-hint {
+  margin-top: auto;
+}
+
+.tgb-save .msg {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 9px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.tgb-save .err {
+  flex-basis: 100%;
+  color: var(--danger);
+}
+
+.tgb-rb-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 手機：目標的 −／＋ 自己一行（40px 的觸控目標），下面兩句各佔一行 */
+.tgb.sm {
+  overflow-y: visible;
+}
+
+.tgb.sm .tg-head {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.tgb.sm .tgb-legend {
+  font-size: 10.5px;
+}
+
+.tgb.sm .tgb-row {
+  padding: 13px 0 14px;
+}
+
+.tgb.sm .tgb-row:last-child {
+  padding-bottom: 2px;
+  border-bottom: 0;
+}
+
+.tgb.sm .tgb-top {
+  flex-wrap: wrap;
+  row-gap: 9px;
+}
+
+.tgb.sm .tgb-top .wb-badge {
+  margin-left: auto;
+}
+
+.tgb.sm .tgb-target {
+  flex: 0 0 100%;
+  justify-content: flex-end;
+  margin-left: 0;
+}
+
+.tgb.sm .tgb-target .k {
+  margin-right: auto;
+  font-size: 12px;
+}
+
+.tgb.sm .tgb-step {
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+}
+
+.tgb.sm .tgb-input {
+  width: 68px;
+  height: 40px;
+  font-size: 16px;
+}
+
+.tgb.sm .tgb-fixed {
+  font-size: 15px;
+}
+
+.tgb.sm .tgb-bot {
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tgb.sm .tgb-add {
+  flex-wrap: wrap;
+  padding: 12px 0 2px;
+}
+
+.tgb.sm .tgb-add .pill.sm {
+  min-height: 40px;
+  padding-inline: 14px;
+}
+
+.tgb.sm .tgb-save {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 12px;
+  padding: 11px 12px;
+}
+
+.tgb.sm .tgb-save .msg {
+  flex: 0 0 100%;
+}
+
+.tgb.sm .tgb-save .pill {
+  min-height: 40px;
+  padding-inline: 18px;
+}
+
+/* 「試算」：字很短，觸控範圍補到 40×40（負外距讓標題列不跟著變高） */
+.iv-mrb .m-card-title .fm-link {
+  min-width: 40px;
+  min-height: 40px;
+  margin: -12px -9px -12px 0;
+}
+
+.m-card.iv-mg.tgb {
+  gap: 0;
+}
+
+/* 手機的儲存列黏在內容區下緣：改第一列時卡片底還在畫面外，不黏住就看不到
+   「尚未儲存」。內容區（.m-content）的 padding-bottom 已經讓開 tab bar 與 FAB，
+   sticky 是對 padding 內緣算的，所以這裡只要一點間距。底色不透明，下面的列才
+   不會透上來 */
+.tgb.sm .tgb-save {
+  position: sticky;
+  bottom: 8px;
+  z-index: 3;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-solid));
+  box-shadow: 0 6px 20px rgb(var(--shadow-rgb) / 0.16);
+}
+
+/* ------------------------------------------------------------------
+   甜甜圈（wb/Donut）
+   ------------------------------------------------------------------ */
+
+.wb-donut {
+  position: relative;
+  width: 100%;
+  max-width: 240px;
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+
+.wb-donut svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.wb-donut-track {
+  fill: none;
+  stroke: var(--fill-2);
+  stroke-width: 13;
+}
+
+.wb-donut-seg {
+  fill: none;
+  stroke-width: 13;
+  cursor: pointer;
+  transition: stroke-width 0.18s ease, opacity 0.18s ease;
+}
+
+.wb-donut-seg:hover,
+.wb-donut-seg.is-on {
+  stroke-width: 16.5;
+}
+
+.wb-donut-seg.is-dim {
+  opacity: 0.32;
+}
+
+.wb-donut-center {
+  position: absolute;
+  inset: 22%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------
+   資產配置分析器（總覽 › 資產配置；手機在「結構」裡）
+   ------------------------------------------------------------------ */
+
+.alloc.wb-card,
+.sim.wb-card {
+  flex: none;
+  overflow: visible;
+}
+
+.alloc-head {
+  flex-wrap: wrap;
+}
+
+.alloc-head .wb-seg {
+  margin-left: auto;
+}
+
+.alloc.is-mobile .wb-card-head {
+  padding: 12px 14px 6px;
+}
+
+.alloc-body {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 8px 28px;
+  padding: 6px 16px 18px;
+}
+
+.alloc.is-mobile .alloc-body {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 4px 14px 14px;
+}
+
+.alloc-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.alloc-c-k {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+
+.alloc-c-v {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.alloc-c-p {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--accent-ink);
+}
+
+.alloc-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alloc-legend button {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--r-list);
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.alloc-legend button:hover {
+  background: var(--fill-1);
+}
+
+.alloc-legend button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.alloc-legend .sw,
+.alloc-d-head .sw {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.alloc-legend .k {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alloc-legend .p {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.alloc-legend .v {
+  min-width: 96px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.alloc-detail {
+  min-width: 0;
+}
+
+.alloc-detail-in {
+  overflow: hidden;
+}
+
+.alloc-hint {
+  margin: 0;
+  padding: 24px 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.alloc-d-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 10px;
+  border-bottom: 1px solid var(--sep-soft);
+}
+
+.alloc-d-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.alloc-d-head .num {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.alloc-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alloc-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--row-line);
+}
+
+.alloc-item:last-child {
+  border-bottom: 0;
+}
+
+.alloc-i-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.alloc-i-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alloc-i-v {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.alloc-i-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 0;
+}
+
+.alloc-i-facts dt {
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.alloc-i-facts dd {
+  margin: 1px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* 未實現損益跟著漲跌色（上面那條的權重比 .up／.down 高，要再寫一次） */
+.alloc-i-facts dd.up {
+  color: var(--up);
+}
+
+.alloc-i-facts dd.down {
+  color: var(--down);
+}
+
+.alloc-i-share {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.alloc-i-share .num {
+  min-width: 44px;
+  text-align: right;
+}
+
+.alloc-bar {
+  flex: 1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--fill-2);
+}
+
+.alloc-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.3s ease;
+}
+
+/* ------------------------------------------------------------------
+   財富成長模擬（投資 › 成長模擬；手機「模擬」）
+   ------------------------------------------------------------------ */
+
+.sim-page {
+  overflow-y: auto;
+}
+
+.sim .wb-card-head {
+  flex-wrap: wrap;
+}
+
+.sim-reset {
+  padding: 3px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: var(--glass-strong);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.sim-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 2px 16px 12px;
+}
+
+.sim-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-tile);
+  background: rgb(var(--surface-rgb) / 0.5);
+}
+
+.sim-kpi-k {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.sim-kpi b {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.sim-kpi small {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.sim-kpi.good {
+  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
+  background: color-mix(in srgb, var(--ok) 9%, transparent);
+}
+
+.sim-kpi.good b {
+  color: var(--ok-ink);
+}
+
+.sim-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 18px;
+  padding: 0 16px 8px;
+}
+
+.sim-main {
+  min-width: 0;
+}
+
+.sim-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.sim-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sim-legend button[aria-pressed="false"] {
+  color: var(--ink-4);
+  text-decoration: line-through;
+}
+
+.sim-legend button[aria-pressed="false"] i {
+  opacity: 0.3;
+}
+
+.sim-legend i {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.sim-legend i.dashed {
+  height: 0;
+  border-top: 2px dashed;
+  border-radius: 0;
+  background: none;
+}
+
+.sim-chart {
+  position: relative;
+  width: 100%;
+}
+
+.sim-chart svg {
+  display: block;
+  touch-action: pan-y;
+}
+
+.sim-chart svg:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.sim-grid {
+  stroke: var(--sep-soft);
+  stroke-width: 1;
+}
+
+.sim-axis {
+  fill: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.sim-band {
+  fill: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.sim-line {
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.sim-line.bold {
+  stroke-width: 2.8;
+}
+
+.sim-line.dashed {
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+
+.sim-focus line {
+  stroke: var(--ink-4);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.sim-focus circle {
+  stroke: var(--surface-solid);
+  stroke-width: 1.5;
+}
+
+.sim-tip {
+  position: absolute;
+  top: 8px;
+  z-index: 2;
+  min-width: 210px;
+  padding: 9px 11px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-sm);
+  background: var(--glass-modal);
+  backdrop-filter: var(--blur);
+  box-shadow: var(--shadow);
+  font-size: 11.5px;
+  pointer-events: none;
+}
+
+.sim-tip-h {
+  margin-bottom: 5px;
+  font-weight: 700;
+}
+
+.sim-tip-r {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 1.5px 0;
+}
+
+.sim-tip-r i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.sim-tip-r .k {
+  color: var(--ink-2);
+}
+
+.sim-tip-r .v {
+  font-weight: 650;
+}
+
+.sim-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0 8px;
+}
+
+.sim-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sim-slider-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.sim-slider-top label {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.sim-slider-top .num {
+  font-weight: 700;
+}
+
+.sim-slider-hint {
+  color: var(--ink-3);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.sim-warn {
+  color: var(--warn);
+  font-weight: 650;
+}
+
+.sim-slider input[type="range"] {
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.sim-slider input[type="range"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.sim-slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--fill-3) var(--fill));
+}
+
+.sim-slider input[type="range"]::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--fill-3) var(--fill));
+}
+
+/* 滑桿圓鈕深淺色都是白的（同 iOS），跟開關的圓鈕一致 */
+.sim-slider input[type="range"]::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -6.5px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3), 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  -webkit-appearance: none;
+}
+
+.sim-slider input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+}
+
+.sim-slider input[type="range"]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.sim-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sep-soft);
+}
+
+.sim-toggle-k {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.sim-toggle-k small {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.sim-foot {
+  margin: 0;
+  padding: 8px 16px 14px;
+  color: var(--ink-4);
+  font-size: 10.5px;
+}
+
+@media (max-width: 1100px) {
+  .sim-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sim-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .alloc-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 手機：股數／均價兩欄，未實現損益（金額＋%）自己一整列 */
+  .alloc-i-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .alloc-i-facts > div:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .sim.wb-card {
+    border-radius: var(--r-m-card);
+  }
+
+  .sim-kpis {
+    gap: 8px;
+    padding: 2px 12px 10px;
+  }
+
+  .sim-kpi b {
+    font-size: 15px;
+  }
+
+  .sim-body {
+    padding: 0 12px 8px;
+  }
+
+  .sim-tip {
+    min-width: 180px;
+  }
+}
+
+/* 手機：圖例列、曲線開關、重設鈕的觸控範圍補到 40px（全站規則） */
+@media (max-width: 720px) {
+  .alloc-legend button {
+    min-height: 40px;
+  }
+
+  .alloc-head .wb-seg button,
+  .sim-legend button,
+  .sim-reset {
+    min-height: 40px;
+  }
+
+  /* 滑桿本身 40px 高，軌道仍是 5px 置中 */
+  .sim-slider input[type="range"] {
+    height: 40px;
+    margin-block: -10px;
+  }
+}
+
+/* ------------------------------------------------------------------
+   目標配置與再平衡監控（總覽 › 資產配置的第二張卡；手機「結構」最後）
+   ------------------------------------------------------------------ */
+
+.rbm.wb-card {
+  flex: none;
+  overflow: visible;
+}
+
+.rbm .wb-card-head {
+  flex-wrap: wrap;
+}
+
+.rbm.is-mobile .wb-card-head {
+  padding: 12px 14px 6px;
+}
+
+.rbm-edit {
+  padding: 3px 11px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: var(--glass-strong);
+  color: var(--accent-ink);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.rbm-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 16px 16px;
+}
+
+.rbm.is-mobile .rbm-body {
+  padding: 4px 14px 14px;
+}
+
+/* 停利建議：醒目的琥珀卡 */
+.rbm-alerts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 10px;
+}
+
+.rbm-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: var(--r-tile);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+}
+
+.rbm-alert-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.rbm-alert-pct {
+  margin-left: auto;
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rbm-alert-pct small {
+  color: var(--ink-3);
+  font-weight: 550;
+}
+
+.rbm-alert p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.rbm-alert p b {
+  color: var(--ink);
+}
+
+.rbm-sub {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.rbm-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rbm-h {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rbm-h small {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.rbm-deploy .sw {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  vertical-align: -0.5px;
+}
+
+.rbm-idle {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.rbm-idle > div {
+  padding: 8px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-list);
+  background: rgb(var(--surface-rgb) / 0.5);
+}
+
+.rbm-idle > div.hl {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.rbm-idle dt {
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.rbm-idle dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rbm-idle .hl dd {
+  color: var(--accent-ink);
+}
+
+.rbm-deploy {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+
+.rbm-deploy li {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--row-line);
+}
+
+.rbm-deploy .k {
+  font-weight: 600;
+}
+
+.rbm-deploy .v {
+  font-weight: 700;
+}
+
+.rbm-deploy .t {
+  min-width: 112px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.rbm-note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+/* 設定（就地展開） */
+.rbm-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 16px 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-tile);
+  background: rgb(var(--surface-rgb) / 0.55);
+}
+
+.rbm.is-mobile .rbm-settings {
+  margin: 0 14px 6px;
+}
+
+.rbm-settings fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rbm-settings legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rbm-settings small {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.rbm-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px 10px;
+}
+
+.rbm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 260px;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.rbm-input {
+  position: relative;
+  display: block;
+}
+
+.rbm-input .fm-input {
+  padding-right: 34px;
+}
+
+.rbm-input em {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  color: var(--ink-4);
+  font-size: 11px;
+  font-style: normal;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.rbm-err {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rbm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rbm-actions .btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .rbm-alerts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rbm-alert-pct {
+    margin-left: 0;
+  }
+
+  .rbm-idle {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rbm-edit,
+  .rbm-actions .btn {
+    min-height: 40px;
+  }
+}
+
+/* ------------------------------------------------------------------
+   總覽 › 資產配置：配置分析 → 目標偏離／再平衡建議 → 再平衡監控，往下排、整頁捲。
+   目標偏離那組卡原本是撐滿一屏（flex: 1、表身自己捲），在這裡改成照內容高度，
+   不然會被擠成 0 高。
+   ------------------------------------------------------------------ */
+
+.ov-page.is-stacked {
+  flex: none;
+  height: auto;
+  min-height: 0;
+  padding-bottom: 20px;
+}
+
+/* 外層的切頁動畫容器也要跟著內容長高：它若固定一屏高、內容溢出，捲動容器的
+   下內距不算進捲動範圍，最後一張卡會貼死在視窗底邊（看起來被裁掉） */
+.page-motion:has(> .ov-page.is-stacked) {
+  flex: none;
+  height: auto;
+}
+
+.ov-page.is-stacked > * {
+  flex: none;
+}
+
+.ov-page.is-stacked .tg-split {
+  flex: none;
+  align-items: stretch;
+}
+
+.ov-page.is-stacked .tg-split > .wb-card {
+  flex: none;
+  overflow: visible;
+}
+
+.ov-page.is-stacked .rb-body {
+  flex: none;
+  overflow: visible;
+}
+

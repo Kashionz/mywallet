@@ -397,19 +397,18 @@ describe('總覽（桌機）', () => {
     expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'holdings' });
   });
 
-  it('持股：9 欄（多均價）、沒有合計列、「到投資分頁 →」；點一列開個股明細視窗，不在卡片裡展開', () => {
-    const props = screenProps({ sub: 'holdings' });
+  it('全部：持股卡 8 欄含均價，點一列開個股明細視窗，不在卡片裡展開', () => {
+    const props = screenProps({ sub: 'all' });
     render(<OverviewScreen {...props} />);
     const table = screen.getByRole('table', { name: '持股明細' });
     expect(within(table).getAllByRole('columnheader')).toHaveLength(8);
     expect(within(table).getByRole('columnheader', { name: '均價' })).toBeInTheDocument();
-    expect(table.querySelector('.ht-total')).toBeNull();
     const row = table.querySelector('.ht-row') as HTMLElement;
     expect(row).toHaveAttribute('aria-haspopup', 'dialog');
     fireEvent.click(row);
     expect(props.open).toHaveBeenCalledWith({ kind: 'stockDetail', stockId: expect.any(String) });
     expect(table.querySelector('.ht-detail')).toBeNull();
-    fireEvent.click(within(table).getByRole('button', { name: '到投資分頁 →' }));
+    fireEvent.click(within(table).getByRole('button', { name: '看明細 →' }));
     expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'holdings' });
   });
 

@@ -29,8 +29,7 @@ except Exception:  # noqa: BLE001
     PlaywrightTimeout = Exception  # type: ignore[assignment,misc]
     sync_playwright = None  # type: ignore[assignment]
 
-_ID_RE = re.compile(r"[A-Za-z][12]\d{8}")
-
+import redact
 
 def available() -> bool:
     return PW_OK
@@ -49,8 +48,8 @@ def edge_path() -> str | None:
 
 
 def mask(text: str) -> str:
-    """例外訊息裡的身分證字號一律遮掉（A1******89）。"""
-    return _ID_RE.sub(lambda m: m.group(0)[:2] + "******" + m.group(0)[-2:], text or "")
+    """例外訊息裡的身分證／居留證號一律遮掉（A1******89），與 redact.py 共用同一條正則。"""
+    return redact.mask_path(text or "")
 
 
 class WorkerTimeout(Exception):

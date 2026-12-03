@@ -32,67 +32,6 @@ def _check_cash_link(item: dict[str, Any]) -> None:
 
 
 # --------------------------------------------------------------------------
-# 雲端舊版會丟掉的欄位，寫入後補回本機
-# --------------------------------------------------------------------------
-#
-# 這三個 helper 是 schema 漂移的急救。**雲端 schema ≥ 2 之後可以整段移除** ——
-# 那一版起 `dueAckDate` 與 `termMonths` 都會原樣存回來（見
-# `cloud/app/schema.py` 的版本紀錄）。在那之前拿掉的話，症狀是「按了忽略
-# 本期沒反應」「期數存了又變回 0」。
-#
-# 判斷雲端跑的是哪個版本不必用猜的：`GET /api/status` 的 `cloud.cloudSchema`
-# 會顯示，落後時前端也會跳橫幅（見 `cloud_agent.schema_drift`）。
-# 確認線上已經 ≥ 2 之後，這段連同 `portfolio.merge_liability_acks` 一起拿掉。
-
-
-def _set_local_due_ack(liability_id: str, due_ack_date: str) -> None:
-    """把「忽略本期」截止日寫進本機 portfolio 快取。
-
-    雲端舊版會丟掉 `dueAckDate`（回 200 但欄位沒了）。寫入後 pull 回來
-    也是空的，提示看起來「按了沒反應」。這裡強制補回本機；agent pull 會
-    用 `merge_liability_acks` 在雲端仍缺欄時保留它。
-    """
-    ack = str(due_ack_date or "").strip()
-    if not ack:
-        return
-
-    def apply(d: dict[str, Any]) -> None:
-        for row in d.get("liabilities") or []:
-            if str(row.get("id") or "") == liability_id:
-                row["dueAckDate"] = ack
-                return
-
-    portfolio.mutate(apply)
-
-
-def _set_local_term_months(liability_id: str, term_months: Any) -> None:
-    """把剩餘期數寫進本機快取。
-
-    與 dueAckDate 同一類問題：雲端尚未部署 `term_months` 時，寫入看似成功，
-    pull 回來沒有這個鍵，期數又變回 0。
-    """
-    try:
-        term = max(0, min(600, int(float(term_months if term_months is not None else 0))))
-    except (TypeError, ValueError):
-        term = 0
-
-    def apply(d: dict[str, Any]) -> None:
-        for row in d.get("liabilities") or []:
-            if str(row.get("id") or "") == liability_id:
-                row["termMonths"] = term
-                return
-
-    portfolio.mutate(apply)
-
-
-def _patch_local_liability_cloud_gaps(liability_id: str, body: dict[str, Any]) -> None:
-    """雲端寫入後，把舊版會丟掉的欄位補回本機。"""
-    if body.get("dueAckDate"):
-        _set_local_due_ack(liability_id, str(body.get("dueAckDate") or ""))
-    if "termMonths" in body:
-        _set_local_term_months(liability_id, body.get("termMonths"))
-
-
 # --------------------------------------------------------------------------
 # 負債
 # --------------------------------------------------------------------------
@@ -100,24 +39,9 @@ def _patch_local_liability_cloud_gaps(liability_id: str, body: dict[str, Any]) -
 
 @router.post("/api/liabilities")
 def create_liability(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    if runtime.CFG.cloud_ready:
-        payload = {**body, "version": runtime.resolve_write_version(body)}
-        cloud_res = runtime.cloud_write("/api/liabilities", "POST", payload)
-        snap = runtime.snapshot_after_cloud(cloud_res)
-        # 新建後 id 在雲端產生；從回應裡找剛寫入的那筆補 termMonths
-        if "termMonths" in body and isinstance(cloud_res, dict):
-            for row in cloud_res.get("liabilities") or []:
-                if not isinstance(row, dict):
-                    continue
-                if str(row.get("institution") or "").strip() != str(
-                    body.get("institution") or ""
-                ).strip():
-                    continue
-                lid = str(row.get("id") or "")
-                if lid:
-                    _patch_local_liability_cloud_gaps(lid, body)
-                    return runtime.snapshot()
-        return snap
+    proxied = runtime.proxy_write("/api/liabilities", "POST", body)
+    if proxied is not None:
+        return proxied
 
     item = portfolio.normalize_liability(body)
     if not item["institution"]:
@@ -129,13 +53,9 @@ def create_liability(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
 @router.put("/api/liabilities/{liability_id}")
 def update_liability(liability_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    if runtime.CFG.cloud_ready:
-        payload = {**body, "version": runtime.resolve_write_version(body)}
-        cloud_res = runtime.cloud_write(f"/api/liabilities/{liability_id}", "PUT", payload)
-        runtime.refresh_cache_after_cloud_write(cloud_res)
-        # 雲端若尚未部署 dueAckDate / termMonths，pull 會洗掉 —— 本機補上
-        _patch_local_liability_cloud_gaps(liability_id, body)
-        return runtime.snapshot()
+    proxied = runtime.proxy_write(f"/api/liabilities/{liability_id}", "PUT", body)
+    if proxied is not None:
+        return proxied
 
     item = portfolio.normalize_liability(body, existing_id=liability_id)
     if not item["institution"]:

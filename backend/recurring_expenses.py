@@ -54,8 +54,9 @@ def _occurrences() -> list[dict[str, Any]]:
 
 
 def load(year: int = 0, query: str = "", today: date | None = None) -> dict[str, Any]:
-    rules = _rules()
-    occurrences = _occurrences()
+    with _lock:
+        rules = _rules()
+        occurrences = _occurrences()
     return {
         "rules": sorted(rules, key=lambda row: (not row.get("active", True), str(row.get("name") or "").casefold())),
         "occurrences": logic.filter_occurrences(occurrences, year=year, query=query),

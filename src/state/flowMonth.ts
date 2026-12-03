@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
 import { isoMonth } from '../selectors/dates';
+import { createStore } from './createStore';
 
 /**
  * 收支群組正在看哪個月。流水（桌機左卡＋右卡、手機「流水」）與手機「分類」
@@ -12,23 +12,10 @@ import { isoMonth } from '../selectors/dates';
  * 存的是「使用者選的月」；null = 本月。翻回本月時存回 null，所以 App 開著
  * 跨過月底時，沒動過的人會自動跟到新的一個月。
  */
-let picked: string | null = null;
-const listeners = new Set<() => void>();
-
-const subscribe = (fn: () => void) => {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-};
-
-const snapshot = () => picked;
+const store = createStore<string | null>(null);
 
 export function setFlowMonth(month: string | null, current: string = isoMonth(new Date())): void {
-  const next = month === current ? null : month;
-  if (next === picked) return;
-  picked = next;
-  for (const fn of listeners) fn();
+  store.set(month === current ? null : month);
 }
 
 /** 測試用：回到「本月」 */
@@ -39,6 +26,6 @@ export function resetFlowMonth(): void {
 /** `[正在看的月, 本月, 換月]` */
 export function useFlowMonth(now: Date = new Date()): [string, string, (month: string) => void] {
   const current = isoMonth(now);
-  const value = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const value = store.use();
   return [value ?? current, current, (month: string) => setFlowMonth(month, current)];
 }

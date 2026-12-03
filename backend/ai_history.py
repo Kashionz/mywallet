@@ -25,7 +25,8 @@ def _rows() -> list[dict[str, Any]]:
 
 
 def load(limit: int = KEEP) -> dict[str, Any]:
-    rows = sorted(_rows(), key=lambda row: str(row.get("createdAt") or ""), reverse=True)
+    with _lock:
+        rows = sorted(_rows(), key=lambda row: str(row.get("createdAt") or ""), reverse=True)
     safe_limit = max(1, min(int(limit or KEEP), KEEP))
     return {"analyses": rows[:safe_limit], "count": len(rows)}
 

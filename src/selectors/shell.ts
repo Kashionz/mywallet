@@ -24,22 +24,9 @@ import type { TrendSeries } from './history';
 import { holdingCostTotals, dayPlKnown, trendOf } from './holdings';
 import { liabilityRows } from './recurring';
 import { tradesInYear } from './trades';
-import { upcomingAside, upcomingItems } from './upcoming';
+import { upcomingAside, upcomingItems, type AsideDatum, type AsideTone } from './upcoming';
 
-export type AsideTone = 'default' | 'warn' | 'up' | 'down';
-
-export interface AsideDatum {
-  key: string;
-  name: string;
-  amount: string;
-  tone: AsideTone;
-  barColor?: string;
-  ratio: number;
-  sub: string;
-  /** 資金群組：這一項對應的現金帳戶 */
-  cashId?: string;
-  title?: string;
-}
+export type { AsideDatum, AsideTone };
 
 export interface ShellLedgers {
   trades: TradesResponse | null;
@@ -103,11 +90,13 @@ export function topMovers(snap: Pick<Snapshot, 'stocks'>): AsideDatum[] {
   const max = Math.max(1, ...movers.map((s) => Math.abs(s.dayPl)));
   return movers.map((s) => ({
     key: s.id,
+    stockId: s.id,
     name: `${s.symbol} ${s.name}`,
     amount: twdSigned(s.dayPl),
     tone: tone(s.dayPl),
     ratio: Math.abs(s.dayPl) / max,
     sub: pct(s.changePercent),
+    title: '點一下看個股明細',
   }));
 }
 
@@ -175,12 +164,14 @@ function monthCategories(flow: readonly FlowRow[], month: string): AsideDatum[] 
   const top = shares[0]?.amount || 1;
   return shares.map((c, i) => ({
     key: `cat-${c.category}`,
+    category: c.category,
     name: c.category,
     amount: twdMoney(c.amount),
     tone: 'default',
     barColor: categoryColor(i),
     ratio: c.amount / top,
     sub: ratioPct(c.share),
+    title: `篩選「${c.category}」分類流水`,
   }));
 }
 
@@ -200,7 +191,7 @@ export function groupShell(
         meta: isoDate(now),
         total: t ? t.netWorth : null,
         totalSigned: false,
-        counts: { holdings: count(snap?.stocks.length) },
+        counts: {},
         asides: [
           {
             title: '即將發生',

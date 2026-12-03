@@ -59,8 +59,9 @@ def _write_occurrences(rows: list[dict[str, Any]]) -> None:
 
 
 def load(year: int = 0, query: str = "", today: date | None = None) -> dict[str, Any]:
-    rules = _read_rules()
-    all_occurrences = _read_occurrences()
+    with _lock:
+        rules = _read_rules()
+        all_occurrences = _read_occurrences()
     occurrences = income_logic.filter_occurrences(all_occurrences, year=year, query=query)
     return {
         "rules": sorted(rules, key=lambda row: (not row.get("active", True), str(row.get("name") or "").casefold())),

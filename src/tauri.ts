@@ -14,9 +14,6 @@ async function invokeSafe<T>(cmd: string, args?: Record<string, unknown>): Promi
   }
 }
 
-export const isDesktop = async (): Promise<boolean> =>
-  (await invokeSafe<string>('backend_base_url')) !== null;
-
 export const getAutostart = async (): Promise<boolean | null> =>
   invokeSafe<boolean>('autostart_enabled');
 

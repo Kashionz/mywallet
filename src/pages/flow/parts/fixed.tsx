@@ -98,6 +98,7 @@ export function RuleSwitch({ row, canEdit, onArchive }: SwitchProps) {
       <Switch
         checked={on}
         label={`${row.name} 啟用狀態`}
+        onText={row.liability ? '來自負債' : '啟用'}
         offText={row.status === 'ended' ? '已結束' : '停用'}
         title={switchTitle(row, canEdit)}
         disabled={locked}

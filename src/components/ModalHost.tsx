@@ -2,7 +2,7 @@ import { lazy, Suspense, useRef } from 'react';
 import { api } from '../api';
 import { twdMoney } from '../format';
 import type { Ledger } from '../hooks/useLedger';
-import type { Pending } from '../pages/types';
+import type { Pending } from '../modalTypes';
 import { isInvestSheet } from '../pages/invest/parts/sheetKinds';
 import CloseNow from './CloseNow';
 import { tradeNotice } from './record/notices';

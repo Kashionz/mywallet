@@ -65,21 +65,38 @@ def parse(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def preview_from_data(data: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
-    """試算，不寫入。"""
+def preview_from_data(
+    data: dict[str, Any],
+    payload: dict[str, Any],
+    *,
+    existing: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """試算，不寫入。編輯既有紀錄時傳入 `existing` 先在複本上反轉舊影響。"""
+    import copy
+
     p = parse(payload)
-    src = _find_cash(data, p["fromCashId"])
-    dst = _find_cash(data, p["toCashId"])
-    warning = ""
-    if src is None:
-        warning = "找不到轉出帳戶"
-    elif dst is None:
-        warning = "找不到轉入帳戶"
-    elif _num(src.get("amount")) + 1e-9 < p["fromAmount"]:
-        warning = (
-            f"轉出帳戶餘額不足（{_num(src.get('amount')):g}，"
-            f"需要 {p['fromAmount']:g}）"
-        )
+    working = data
+    reverse_warning = ""
+    if existing is not None:
+        working = copy.deepcopy(data)
+        try:
+            reverse_transfer(working, existing)
+        except FxError as exc:
+            reverse_warning = str(exc)
+
+    src = _find_cash(working, p["fromCashId"])
+    dst = _find_cash(working, p["toCashId"])
+    warning = reverse_warning
+    if not warning:
+        if src is None:
+            warning = "找不到轉出帳戶"
+        elif dst is None:
+            warning = "找不到轉入帳戶"
+        elif _num(src.get("amount")) + 1e-9 < p["fromAmount"]:
+            warning = (
+                f"轉出帳戶餘額不足（{_num(src.get('amount')):g}，"
+                f"需要 {p['fromAmount']:g}）"
+            )
 
     from_ccy = str((src or {}).get("currency") or "TWD").upper()
     to_ccy = str((dst or {}).get("currency") or "TWD").upper()

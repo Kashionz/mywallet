@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { Rebalance, TargetKey } from '../types';
-import { twdMoney } from '../format';
+import { fixedNum, ratePct, twdMoney } from '../format';
 import { TARGET_KEYS, TARGET_LABELS } from '../selectors/rebalance';
 import Modal from './Modal';
 import { Chips, Field, NumberInput, SummaryBlock } from './form';
@@ -137,7 +137,7 @@ export default function TargetsModal({ rebalance, total, onClose, onSave }: Prop
         {sum > 0 ? (
           <SummaryBlock
             label="換算後比例"
-            value={shown.map((k) => norm(k).toFixed(1)).join(' / ')}
+            value={shown.map((k) => fixedNum(norm(k), 1)).join(' / ')}
             detail={
               <>
                 以目前總資產 <span className="num">{twdMoney(total)}</span> 計
@@ -148,7 +148,7 @@ export default function TargetsModal({ rebalance, total, onClose, onSave }: Prop
               <div key={k} className="fm-summary-row">
                 <span>{TARGET_LABELS[k]}</span>
                 <span className="num fm-summary-num">
-                  {norm(k).toFixed(1)}% · {twdMoney((total * norm(k)) / 100)}
+                  {ratePct(norm(k), 1)} · {twdMoney((total * norm(k)) / 100)}
                 </span>
               </div>
             ))}

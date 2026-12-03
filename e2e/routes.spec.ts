@@ -34,7 +34,6 @@ interface Route {
 const DESKTOP_ROUTES: Route[] = [
   { group: 'overview', groupLabel: '總覽', sub: 'all', subLabel: '全部', marker: '看明細 →' },
   { group: 'overview', groupLabel: '總覽', sub: 'trend', subLabel: '淨值走勢', marker: '最大回撤' },
-  { group: 'overview', groupLabel: '總覽', sub: 'holdings', subLabel: '持股', marker: '到投資分頁 →' },
   { group: 'overview', groupLabel: '總覽', sub: 'allocation', subLabel: '資產配置', marker: '再平衡建議' },
   { group: 'overview', groupLabel: '總覽', sub: 'cashflow', subLabel: '現金流', marker: '分類佔比' },
   { group: 'overview', groupLabel: '總覽', sub: 'ai', subLabel: 'AI 健檢', marker: '即時分析資產配置' },

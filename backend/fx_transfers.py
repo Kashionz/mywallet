@@ -66,36 +66,35 @@ def load(limit: int = 0) -> dict[str, Any]:
     with _lock:
         rows = _read_lines()
     rows.sort(key=lambda r: (str(r.get("date") or ""), float(r.get("ts") or 0)), reverse=True)
+    # summary 要在截斷前算，與其他流水帳一致（limit 只影響回傳列數，不影響統計）
+    summary = {
+        "count": len(rows),
+        "fxCount": sum(1 for r in rows if r.get("isFx")),
+        "transferCount": sum(1 for r in rows if not r.get("isFx")),
+    }
     if limit and limit > 0:
         rows = rows[:limit]
-    return {
-        "transfers": rows,
-        "summary": {
-            "count": len(rows),
-            "fxCount": sum(1 for r in rows if r.get("isFx")),
-            "transferCount": sum(1 for r in rows if not r.get("isFx")),
-        },
-    }
+    return {"transfers": rows, "summary": summary}
 
 
 def preview(payload: dict[str, Any]) -> dict[str, Any]:
-    return fx_logic.preview_from_data(portfolio.load(), payload)
+    """試算。帶 `excludeId`（編輯既有紀錄）時先在複本上反轉那一筆的舊影響。"""
+    existing = None
+    exclude_id = str((payload or {}).get("excludeId") or "").strip()
+    if exclude_id:
+        with _lock:
+            existing = next((r for r in _read_lines() if str(r.get("id")) == exclude_id), None)
+    return fx_logic.preview_from_data(portfolio.load(), payload, existing=existing)
 
 
 def record(payload: dict[str, Any]) -> dict[str, Any]:
     fx_logic.parse(payload)
-    error: list[str] = []
     box: list[dict[str, Any]] = []
 
     def apply(data: dict[str, Any]) -> None:
-        try:
-            box.append(fx_logic.apply_to_data(data, payload, new_id=portfolio.new_id))
-        except fx_logic.FxError as exc:
-            error.append(str(exc))
+        box.append(fx_logic.apply_to_data(data, payload, new_id=portfolio.new_id))
 
     portfolio.mutate(apply)
-    if error:
-        raise FxError(error[0])
     if not box:
         raise FxError("無法套用這筆換匯")
     row = box[0]["transfer"]
@@ -112,27 +111,21 @@ def update(transfer_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         if existing is None:
             raise FxError("找不到這筆換匯紀錄")
 
-    error: list[str] = []
     box: list[dict[str, Any]] = []
 
     def apply(data: dict[str, Any]) -> None:
-        try:
-            import copy
+        import copy
 
-            draft = copy.deepcopy(data)
-            outcome = fx_logic.replace_transfer(
-                draft, existing, payload, new_id=portfolio.new_id
-            )
-            data["cash"] = draft.get("cash") or []
-            if "stocks" in draft:
-                data["stocks"] = draft["stocks"]
-            box.append(outcome)
-        except fx_logic.FxError as exc:
-            error.append(str(exc))
+        draft = copy.deepcopy(data)
+        outcome = fx_logic.replace_transfer(
+            draft, existing, payload, new_id=portfolio.new_id
+        )
+        data["cash"] = draft.get("cash") or []
+        if "stocks" in draft:
+            data["stocks"] = draft["stocks"]
+        box.append(outcome)
 
     portfolio.mutate(apply)
-    if error:
-        raise FxError(error[0])
     if not box:
         raise FxError("無法更新這筆換匯")
     new_row = box[0]["transfer"]

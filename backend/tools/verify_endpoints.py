@@ -531,21 +531,8 @@ try:
     finally:
         runtime.HUB.quotes = saved_quotes
 
-    # ── 已領股息 ────────────────────────────────────────────────────────────
+    # ── 已領股息與股息待領 ──────────────────────────────────────────────────
     check("GET /api/dividends", get("/api/dividends").json()["summary"]["count"] == 0)
-    snap = post(
-        "/api/dividends",
-        {"stockId": stock_id, "cashId": "cash-1", "amount": 3000, "date": "2026-08-01"},
-    ).json()
-    check(
-        "POST /api/dividends",
-        snap["dividendResult"]["dividend"]["amount"] == 3000,
-        str(snap)[:120],
-    )
-    div_id = snap["dividendResult"]["dividend"]["id"]
-    check("DELETE /api/dividends/{id}", delete(f"/api/dividends/{div_id}").json()["ok"])
-
-    # ── 股息待領 ────────────────────────────────────────────────────────────
     check("GET /api/dividend-rewards", get("/api/dividend-rewards").json()["summary"]["count"] == 0)
     reward = post(
         "/api/dividend-rewards",
@@ -563,6 +550,8 @@ try:
         str(snap)[:120],
     )
     check("claim 後佇列清空", get("/api/dividend-rewards").json()["summary"]["count"] == 0)
+    div_id = snap["dividendResult"]["dividend"]["id"]
+    check("DELETE /api/dividends/{id}", delete(f"/api/dividends/{div_id}").json()["ok"])
     rid2 = post(
         "/api/dividend-rewards", {"stockId": stock_id, "amount": 100}
     ).json()["reward"]["id"]
@@ -819,8 +808,6 @@ try:
         "GET /api/debug/fubon/positions 沒登入 → 409（不替使用者登入）",
         get("/api/debug/fubon/positions").status_code == 409,
     )
-    check("POST /api/logout（舊路徑）", post("/api/logout").json()["ok"] is True)
-
     # 券商登入端點**只驗有沒有掛上，不實際呼叫**。
     #
     # 富邦與永豐：這台機器若沒有憑證，戳它們只是在測「沒有憑證會怎樣」，
@@ -828,7 +815,6 @@ try:
     LOGIN_ROUTES = [
         ("/api/providers/fubon/login", "post"),
         ("/api/providers/sinopac/login", "post"),
-        ("/api/login", "post"),
     ]
     spec_paths = get("/openapi.json").json()["paths"]
     for path, method in LOGIN_ROUTES:
@@ -841,10 +827,10 @@ try:
     # 現金餘額同步（plan / apply / unlink / ignore）+4 → 79；集保 e 存摺 +5 → 84；庫存對帳 +2 → 86；直連銀行（query / card unlink / forget / status，當初為中信加的）+4 → 90；
     # 資料匯出 +1 → 91；刷卡明細 +1 → 92；刷卡匯入收支 +1 → 93；幣安唯讀同步 +4 → 97；永豐成交 +2 → 99；
     # 券商自動登入開關 +1 → 100；富邦帳務原始回傳 /api/debug/fubon/positions +1 → 101；
-    # 持股視窗試算 /api/holdings/preview +1 → 102。
-    # 各券商手續費率 /api/settings/fees +1 → 103。
+    # 持股視窗試算 /api/holdings/preview +1 → 102；各券商手續費率 /api/settings/fees +1 → 103。
+    # 移除直接入帳股息（POST /api/dividends、/api/dividends/preview）與舊版登入／登出（/api/login、/api/logout）-4 → 99。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 103", _n_ops == 103, str(_n_ops))
+    check("端點總數 99", _n_ops == 99, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

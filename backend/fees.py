@@ -281,14 +281,6 @@ def uk_fee(amount: float, rate: float = UK_FEE_RATE, min_fee: float = 0.0) -> fl
     return max(min_fee, amount * rate)
 
 
-def uk_sell_costs(amount: float, rate: float = UK_FEE_RATE, min_fee: float = 0.0) -> dict[str, float]:
-    """英股賣出的手續費與實收淨額（金額的幣別照呼叫端，費用跟著同一個幣別）。"""
-    if amount <= 0:
-        return {"fee": 0.0, "tax": 0.0, "total": 0.0, "net": 0.0}
-    fee = uk_fee(amount, rate, min_fee)
-    return {"fee": round(fee, 2), "tax": 0.0, "total": round(fee, 2), "net": round(amount - fee, 2)}
-
-
 def us_trade_fee(
     amount: float,
     etf: bool,

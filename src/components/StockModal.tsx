@@ -1,11 +1,11 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import type { HoldingPreview, Lot, StockRow } from '../types';
-import { ccyAmount, holdingPrice, holdingQty, money, twdMoney, twdPrice } from '../format';
+import { ccyAmount, holdingPrice, holdingQty, money, sheetsDecimal, twdMoney, twdPrice } from '../format';
 import { useBrokerOptions } from '../brokers';
 import Modal from './Modal';
 import IconButton from './IconButton';
-import { Disclosure, Field, FormSegmented, NumberInput, SummaryBlock, TextInput } from './form';
+import { Disclosure, Field, FormSegmented, NumberInput, SummaryBlock, TextInput, useFieldError } from './form';
 import { FormError, FormFooter } from './modals/parts';
 import { usePreview } from './modals/usePreview';
 import { groupDigits, num } from './record/recordUtils';
@@ -96,12 +96,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
   const [dividends, setDividends] = useState(groupDigits(String(row?.dividends ?? 0)));
   const [lots, setLots] = useState<DraftLot[]>(() => toDraft(row?.lots ?? []));
   const [busy, setBusy] = useState(false);
-  // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
-  const [err, setErr] = useState<{ field: string; message: string } | null>(null);
-
-  const errorFor = (field: string) => (err?.field === field ? err.message : undefined);
-  /** 改動某一格就把那一格的錯誤收掉 */
-  const clearErr = (field: string) => setErr((cur) => (cur?.field === field ? null : cur));
+  const { err, setErr, errorFor, clearErr } = useFieldError();
   const options = useBrokerOptions();
 
   // 券商欄顯示**名稱**（永豐），不是內部代碼（sinopac）—— 同一批 lot 在記一筆的
@@ -308,7 +303,7 @@ export default function StockModal({ row, onClose, onSave }: Props) {
             ) : (
               <>
                 合計 <span className="num">{money(totalShares)}</span> 股（
-                <span className="num">{(totalShares / 1000).toFixed(3)}</span> 張）
+                <span className="num">{sheetsDecimal(totalShares, 3)}</span> 張）
               </>
             )
           }

@@ -84,23 +84,23 @@ def load(limit: int = 0) -> dict[str, Any]:
 
 
 def preview(payload: dict[str, Any]) -> dict[str, Any]:
-    return liability_logic.preview_from_data(portfolio.load(), payload)
+    """試算。帶 `excludeId`（編輯既有還款）時先在複本上反轉那一筆的舊影響。"""
+    existing = None
+    exclude_id = str((payload or {}).get("excludeId") or "").strip()
+    if exclude_id:
+        with _lock:
+            existing = next((r for r in _read_lines() if str(r.get("id")) == exclude_id), None)
+    return liability_logic.preview_from_data(portfolio.load(), payload, existing=existing)
 
 
 def record(payload: dict[str, Any]) -> dict[str, Any]:
     liability_logic.parse(payload)
-    error: list[str] = []
     box: list[dict[str, Any]] = []
 
     def apply(data: dict[str, Any]) -> None:
-        try:
-            box.append(liability_logic.apply_to_data(data, payload, new_id=portfolio.new_id))
-        except LiabilityError as exc:
-            error.append(str(exc))
+        box.append(liability_logic.apply_to_data(data, payload, new_id=portfolio.new_id))
 
     portfolio.mutate(apply)
-    if error:
-        raise LiabilityError(error[0])
     if not box:
         raise LiabilityError("無法套用這筆還款")
     with _lock:
@@ -117,26 +117,19 @@ def update(repayment_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     if existing is None:
         raise LiabilityError("找不到這筆還款紀錄")
 
-    error: list[str] = []
     box: list[dict[str, Any]] = []
 
     def apply(data: dict[str, Any]) -> None:
-        try:
-            # 先在副本上跑完反轉＋套用，成功了才寫回 data —— 中途失敗時
-            # data 一個欄位都沒被改過
-            draft = copy.deepcopy(data)
-            outcome = liability_logic.replace_repayment(
-                draft, existing, payload, new_id=portfolio.new_id
-            )
-            data["cash"] = draft.get("cash") or []
-            data["liabilities"] = draft.get("liabilities") or []
-            box.append(outcome)
-        except LiabilityError as exc:
-            error.append(str(exc))
+        # 先在副本上跑完反轉＋套用，成功了才寫回 data —— 中途失敗直接拋出不存檔
+        draft = copy.deepcopy(data)
+        outcome = liability_logic.replace_repayment(
+            draft, existing, payload, new_id=portfolio.new_id
+        )
+        data["cash"] = draft.get("cash") or []
+        data["liabilities"] = draft.get("liabilities") or []
+        box.append(outcome)
 
     portfolio.mutate(apply)
-    if error:
-        raise LiabilityError(error[0])
     if not box:
         raise LiabilityError("無法更新這筆還款")
 

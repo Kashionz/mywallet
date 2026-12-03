@@ -240,6 +240,9 @@ test.describe('桌機', () => {
     await start(page, 'flow/ledger', DESKTOP);
     await railRecord(page).click();
     const dlg = recordDialog(page);
+    // 收支群組點窄軌 ＋ 智慧預設開在「收支」分頁
+    await expect(dlg.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
+    await dlg.getByRole('tab', { name: '交易' }).click();
     await dlg.getByLabel('股數', { exact: true }).fill('300');
     await dlg.getByRole('tab', { name: '收支' }).click();
     await expect(dlg.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
@@ -335,11 +338,6 @@ test.describe('桌機', () => {
         },
       },
     });
-    const alerts: string[] = [];
-    page.on('dialog', (d) => {
-      alerts.push(d.message());
-      void d.accept();
-    });
     await railRecord(page).click();
     const dlg = recordDialog(page);
     await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
@@ -347,7 +345,7 @@ test.describe('桌機', () => {
     await dlg.getByLabel('成交價').fill('1000');
     const snapsBefore = api.requests.filter((r) => r.startsWith('GET /api/snapshot')).length;
     await dlg.getByRole('button', { name: '儲存' }).click();
-    await expect.poll(() => alerts).toEqual(['資料已被其他裝置更新']);
+    await expect(page.locator('.wb-toast')).toContainText('資料已被其他裝置更新');
     await expect.poll(() => api.requests.filter((r) => r.startsWith('GET /api/snapshot')).length).toBeGreaterThan(snapsBefore);
     expect(writes).toHaveLength(1);
     await expect(dlg).toBeVisible();

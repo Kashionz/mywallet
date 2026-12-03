@@ -120,9 +120,13 @@ def snapshot() -> dict[str, Any]:
 @router.post("/api/refresh")
 def refresh() -> dict[str, Any]:
     runtime.HUB.clear_cache()
+    runtime.global_quotes.clear_cache()
+    runtime.tw_closes.clear_cache()
+    runtime.fx.clear_cache()
     return runtime.snapshot()
 
 
+# NOTE(review): 前端目前未直接呼叫單檔報價與純持倉端點，保留供冒煙測試與 API 相容確認。
 @router.get("/api/quote/{symbol}")
 def quote(symbol: str) -> dict[str, Any]:
     q = runtime.HUB.quotes([symbol]).get(symbol.strip())

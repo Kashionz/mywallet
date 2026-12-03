@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
+import { HoldingMasked } from '../../components/TotalsPrivacy';
 import { NumberInput } from '../../components/form';
 import Badge from '../../components/wb/Badge';
 import RangeSlider from '../../components/wb/RangeSlider';
-import { qtyLabel, ratioPct, twdMoney } from '../../format';
+import { qtyLabel, ratioPct, trimPct, twdMoney } from '../../format';
 import {
   DEFAULT_MONITOR,
   RISK_KEYS,
@@ -24,6 +25,10 @@ interface Props {
   snap: Snapshot;
   /** 啟用中固定支出的每月合計：底線「自動」= 6 個月（固定支出 ＋ 負債月付） */
   fixedMonthlyExpense: number;
+  /** 固定支出帳本是否已載入（未載入不把固定支出當成 0 虛增可投入資金） */
+  fixedLoaded?: boolean;
+  /** 前往「投資 › 目標配置」的快捷動作 */
+  onOpenTargets?: () => void;
   mobile?: boolean;
 }
 
@@ -33,7 +38,7 @@ export function fixedExpense({ snap, ledgers }: Pick<ScreenProps, 'snap' | 'ledg
   return rules && snap ? monthlyFixed({ incomes: null, recurringExpenses: rules }, snap.fx.rates, isoMonth(new Date())).expense : 0;
 }
 
-const pctText = (n: number) => `${+n.toFixed(2)}%`;
+const pctText = (n: number) => trimPct(n, 2);
 
 /**
  * 再平衡監控（總覽 › 資產配置，接在目標偏離下面；手機在「結構」分段最後）。
@@ -43,9 +48,16 @@ const pctText = (n: number) => `${+n.toFixed(2)}%`;
  * 這張卡自己的設定（底線、警戒）存這台電腦，按「監控設定」就地展開編輯。
  * 不套「隱藏總資產」（跟配置分析器一樣）。
  */
-export default function RebalancingMonitor({ snap, fixedMonthlyExpense, mobile = false }: Props) {
+export default function RebalancingMonitor({
+  snap,
+  fixedMonthlyExpense,
+  fixedLoaded = true,
+  onOpenTargets,
+  mobile = false,
+}: Props) {
   const [saved, save] = useMonitorConfig();
   const [editing, setEditing] = useState(false);
+  const autoFloorPending = saved?.reserveFloor == null && !fixedLoaded;
   const autoFloor = useMemo(
     () => Math.round(simDefaults(snap, fixedMonthlyExpense).reserve),
     [snap, fixedMonthlyExpense],
@@ -122,17 +134,32 @@ export default function RebalancingMonitor({ snap, fixedMonthlyExpense, mobile =
             </div>
             <div>
               <dt>預備金底線{cfg.reserveFloor == null && '（自動）'}</dt>
-              <dd className="num">{twdMoney(Math.max(0, floor))}</dd>
+              <dd className="num">{autoFloorPending ? '—' : twdMoney(Math.max(0, floor))}</dd>
             </div>
             <div className="hl">
               <dt>尚可投入</dt>
-              <dd className="num">{twdMoney(idle)}</dd>
+              <dd className="num">{autoFloorPending ? '—' : twdMoney(idle)}</dd>
             </div>
           </dl>
-          {idle <= 0 ? (
+          {autoFloorPending ? (
+            <p className="rbm-note">正在讀取固定支出資料以計算自動預備金底線…</p>
+          ) : idle <= 0 ? (
             <p className="rbm-note">台幣現金沒有高於預備金底線，暫時沒有可投入的閒置資金。</p>
           ) : !deploy ? (
-            <p className="rbm-note">還沒有設定目標配置。到「投資 › 目標配置」設定後，這裡會照目標分配閒置資金。</p>
+            <p className="rbm-note">
+              還沒有設定目標配置。
+              {onOpenTargets ? (
+                <>
+                  前往{' '}
+                  <button type="button" className="fm-link" onClick={onOpenTargets}>
+                    投資 › 目標配置
+                  </button>{' '}
+                  設定後，這裡會照目標分配閒置資金。
+                </>
+              ) : (
+                '到「投資 › 目標配置」設定後，這裡會照目標分配閒置資金。'
+              )}
+            </p>
           ) : deploy.deployed < 1 ? (
             <p className="rbm-note">各類別都已達到目標配置，閒置資金先留在現金。</p>
           ) : (
@@ -195,12 +222,15 @@ function AlertCard({ alert: a }: { alert: CapAlert }) {
         </span>
       </div>
       <p>
-        建議賣出 <b className="num">{qty}</b>，約 {twdMoney(a.sellGross)}
-        <span className="rbm-sub">（扣費稅實收約 {twdMoney(a.sellNet)}）</span>
+        建議賣出 <b className="num"><HoldingMasked>{qty}</HoldingMasked></b>，約{' '}
+        <HoldingMasked>{twdMoney(a.sellGross)}</HoldingMasked>
+        <span className="rbm-sub">
+          （扣費稅實收約 <HoldingMasked>{twdMoney(a.sellNet)}</HoldingMasked>）
+        </span>
         {a.into ? (
           <>
             ，轉入 <b>{a.into.symbol}</b>
-            {a.into.qty > 0 && <> 約 {a.into.qty} 股</>}
+            {a.into.qty > 0 && <> 約 <HoldingMasked>{a.into.qty}</HoldingMasked> 股</>}
           </>
         ) : (
           '，轉入全球 ETF'

@@ -85,7 +85,13 @@ async def list_all_rows(session: AsyncSession, user_id: int) -> list[dict[str, A
 
 async def preview(session: AsyncSession, user_id: int, body: dict[str, Any]) -> dict[str, Any]:
     data = await snapshot_api.load_data(session, user_id)
-    return liability_logic.preview_from_data(data, body)
+    existing: dict[str, Any] | None = None
+    exclude_id = str((body or {}).get("excludeId") or "").strip()
+    if exclude_id:
+        row = await session.get(Repayment, exclude_id)
+        if row is not None and row.user_id == user_id:
+            existing = repayment_to_dict(row)
+    return liability_logic.preview_from_data(data, body, existing=existing)
 
 
 async def create_liability(

@@ -323,6 +323,7 @@ class SinopacClient:
             return {"ok": False, "positions": [], "error": _friendly_error(exc)}
 
         out: list[dict[str, Any]] = []
+        unmapped: list[dict[str, Any]] = []
         for p in raw or []:
             code = str(getattr(p, "code", "") or "")
             shares = float(getattr(p, "quantity", 0) or 0)
@@ -330,6 +331,10 @@ class SinopacClient:
                 continue
 
             avg_cost = float(getattr(p, "price", 0) or 0)
+            if avg_cost <= 0:
+                # 寧可不同步，也不要把缺成本（如匯撥）的部位寫成成本 0（與富邦一致）
+                unmapped.append({"symbol": code, "shares": shares, "reason": "券商未回報買進均價"})
+                continue
             contract = self._contract(code) if api is not None else None
 
             item: dict[str, Any] = {
@@ -357,7 +362,7 @@ class SinopacClient:
 
             out.append(item)
 
-        return {"ok": True, "positions": out, "error": ""}
+        return {"ok": True, "positions": out, "unmapped": unmapped, "error": ""}
 
     def bank_balance(self) -> dict[str, Any]:
         """永豐交割帳戶餘額。"""

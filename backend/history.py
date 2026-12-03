@@ -115,9 +115,15 @@ def record(snapshot: dict[str, Any]) -> dict[str, Any] | None:
         except OSError:
             return None
 
-        rows = _read_lines()
-        if len(rows) > COMPACT_THRESHOLD:
-            _compact_locked(_dedupe(rows))
+        # 先用快速位元組換行計數檢查是否超過門檻，避免每次追加都整檔 json.loads 2000 列
+        try:
+            line_count = DATA_PATH.read_bytes().count(b"\n")
+        except OSError:
+            line_count = 0
+        if line_count > COMPACT_THRESHOLD:
+            rows = _read_lines()
+            if len(rows) > COMPACT_THRESHOLD:
+                _compact_locked(_dedupe(rows))
 
     return row
 

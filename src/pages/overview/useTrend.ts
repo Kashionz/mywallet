@@ -1,6 +1,7 @@
-import { useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useHistory, type HistoryState } from '../../hooks/useHistory';
 import { DEFAULT_RANGE, rangeDef, trendSeries, type RangeId, type TrendSeries } from '../../selectors/history';
+import { createStore } from '../../state/createStore';
 import type { History } from '../../types';
 
 /*
@@ -10,8 +11,7 @@ import type { History } from '../../types';
  * 不進 localStorage —— 重開 App 回到預設 90D 是刻意的。
  */
 
-let current: RangeId = DEFAULT_RANGE;
-const listeners = new Set<() => void>();
+const rangeStore = createStore<RangeId>(DEFAULT_RANGE);
 
 /**
  * 各區間最近一次成功的回應，連同當時的 `historyRevision`。跟區間一樣放在模組層：
@@ -21,17 +21,8 @@ const listeners = new Set<() => void>();
  */
 const fetched = new Map<RangeId, { revision: string; data: History }>();
 
-const subscribe = (fn: () => void) => {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-};
-
 export function setTrendRange(next: RangeId): void {
-  if (next === current) return;
-  current = next;
-  for (const fn of listeners) fn();
+  rangeStore.set(next);
 }
 
 /** 測試用：回到預設（連同抓過的區間） */
@@ -41,7 +32,7 @@ export function resetTrendRange(): void {
 }
 
 export function useTrendRange(): [RangeId, (next: RangeId) => void] {
-  const range = useSyncExternalStore(subscribe, () => current, () => current);
+  const range = rangeStore.use();
   return [range, setTrendRange];
 }
 
@@ -76,17 +67,20 @@ export function useTrend({ historyRevision, history90, trend90, enabled }: Sourc
   const upToDate = range !== '90D' && fetched.get(range)?.revision === historyRevision;
   const own = useHistory(rangeDef(range).days, historyRevision, enabled && range !== '90D' && !upToDate);
 
-  // own.data 換了的那一刻，就是目前這個區間（與 revision）的回應 —— 舊請求在換
-  // 參數時已經 abort。記下來給重新掛載時用（同一個值重算一次也一樣，可以放在 render）。
+  // own.data 換了的那一刻，就是目前這個區間（與 revision）的回應 —— 舊請求在換參數時已經 abort。
+  // 寫入模組快取與 ref 改在 useEffect 進行，避免在 render 階段觸發外部副作用。
   const tagged = useRef<{ data: History | null; range: RangeId }>({ data: null, range });
-  if (own.data !== tagged.current.data) {
-    tagged.current = { data: own.data, range };
-    if (own.data) fetched.set(range, { revision: historyRevision, data: own.data });
-  }
-  // 這個區間抓過的那份優先；沒有的話先留著上一個區間的（標著它自己的區間）
+  useEffect(() => {
+    if (own.data && range !== '90D') {
+      tagged.current = { data: own.data, range };
+      fetched.set(range, { revision: historyRevision, data: own.data });
+    }
+  }, [own.data, range, historyRevision]);
+
   const cached = range === '90D' ? undefined : fetched.get(range);
-  const data = cached ? cached.data : tagged.current.data;
-  const dataRange = cached ? range : tagged.current.range;
+  const freshData = range !== '90D' && own.data && own.data !== tagged.current.data ? own.data : null;
+  const data = freshData ?? (cached ? cached.data : tagged.current.data);
+  const dataRange = freshData || cached ? range : tagged.current.range;
 
   const ownSeries = useMemo(() => (data ? trendSeries(data.points, dataRange) : null), [data, dataRange]);
 

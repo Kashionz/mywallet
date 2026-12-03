@@ -11,11 +11,12 @@ import type { BrokerOption } from './types';
 
 type Info = { label: string; hasApi: boolean };
 type InfoMap = Record<string, Info>;
+type BrokerCache = { map: InfoMap; options: BrokerOption[] };
 
-let cache: InfoMap | null = null;
-let inflight: Promise<InfoMap> | null = null;
+let cache: BrokerCache | null = null;
+let inflight: Promise<BrokerCache> | null = null;
 
-function fetchInfo(): Promise<InfoMap> {
+function fetchBrokers(): Promise<BrokerCache> {
   if (cache) return Promise.resolve(cache);
   if (!inflight) {
     inflight = api
@@ -23,10 +24,11 @@ function fetchInfo(): Promise<InfoMap> {
       .then((r) => {
         const map: InfoMap = {};
         for (const b of r.suggestions) map[b.code] = { label: b.label, hasApi: b.hasApi };
-        cache = map;
-        return map;
+        const loaded: BrokerCache = { map, options: r.suggestions };
+        cache = loaded;
+        return loaded;
       })
-      .catch(() => ({}) as InfoMap)
+      .catch(() => ({ map: {}, options: [] }) as BrokerCache)
       .finally(() => {
         inflight = null;
       });
@@ -35,12 +37,12 @@ function fetchInfo(): Promise<InfoMap> {
 }
 
 function useBrokerMap(): InfoMap {
-  const [map, setMap] = useState<InfoMap>(cache ?? {});
+  const [map, setMap] = useState<InfoMap>(cache?.map ?? {});
 
   useEffect(() => {
     let alive = true;
-    void fetchInfo().then((m) => {
-      if (alive) setMap(m);
+    void fetchBrokers().then((c) => {
+      if (alive) setMap(c.map);
     });
     return () => {
       alive = false;
@@ -63,22 +65,16 @@ export function useBrokerLabel(): (code?: string) => string {
 /**
  * 建議清單（`/api/brokers` 的 `suggestions`）原樣回傳，給需要 code＋label＋hasApi
  * 的表單（記一筆的券商 chips、編輯持股的 datalist）。抓不到時是空陣列。
- *
- * 不用 `useBrokerMap()` 是因為那份是代碼 → 名稱的對照表，這裡要的是「有哪些、順序如何」。
+ * 與 `useBrokerMap()` 共用同一次請求與模組層快取，避免每次開表單重打 `/api/brokers`。
  */
 export function useBrokerOptions(): BrokerOption[] {
-  const [options, setOptions] = useState<BrokerOption[]>([]);
+  const [options, setOptions] = useState<BrokerOption[]>(cache?.options ?? []);
 
   useEffect(() => {
     let alive = true;
-    void api
-      .brokers()
-      .then((r) => {
-        if (alive) setOptions(r.suggestions);
-      })
-      .catch(() => {
-        if (alive) setOptions([]);
-      });
+    void fetchBrokers().then((c) => {
+      if (alive) setOptions(c.options);
+    });
     return () => {
       alive = false;
     };

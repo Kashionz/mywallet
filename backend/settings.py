@@ -6,6 +6,7 @@ import configparser
 import io
 import os
 import shutil
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,7 @@ def resolve_config_path() -> Path:
 
 
 CONFIG_PATH = resolve_config_path()
+_lock = threading.RLock()
 
 # 舊版把資料寫在 backend/ 旁邊；打包後那裡是唯讀（macOS）或會被重建（Tauri resource）。
 # 首次啟用 MYWALLET_DATA_DIR 時把舊檔複製過去，舊的保留不刪。
@@ -205,15 +207,16 @@ class Settings:
 
 def _parser() -> configparser.ConfigParser:
     # interpolation=None：密碼中若含 '%' 不會被誤判為變數語法
-    cp = configparser.ConfigParser(interpolation=None)
-    cp.optionxform = str  # type: ignore[assignment]
-    cp.read_dict(DEFAULTS)
-    if CONFIG_PATH.exists():
-        portfolio.private_tree(CONFIG_PATH)
-        cp.read(CONFIG_PATH, encoding="utf-8")
-    elif EXAMPLE_PATH.exists():
-        cp.read(EXAMPLE_PATH, encoding="utf-8")
-    return cp
+    with _lock:
+        cp = configparser.ConfigParser(interpolation=None)
+        cp.optionxform = str  # type: ignore[assignment]
+        cp.read_dict(DEFAULTS)
+        if CONFIG_PATH.exists():
+            portfolio.private_tree(CONFIG_PATH)
+            cp.read(CONFIG_PATH, encoding="utf-8")
+        elif EXAMPLE_PATH.exists():
+            cp.read(EXAMPLE_PATH, encoding="utf-8")
+        return cp
 
 
 def _as_bool(raw: str) -> bool:
@@ -230,10 +233,10 @@ def _as_num(raw: str, fallback: float) -> float:
 def load() -> Settings:
     # 測試或晚到的環境變數：每次 load 再確認一次遷移與路徑
     global CONFIG_PATH
-    migrate_legacy_data_dir()
-    CONFIG_PATH = resolve_config_path()
-
-    cp = _parser()
+    with _lock:
+        migrate_legacy_data_dir()
+        CONFIG_PATH = resolve_config_path()
+        cp = _parser()
     f, s, a, x, c = cp["fubon"], cp["sinopac"], cp["app"], cp["fx"], cp["fees"]
     cl = cp["cloud"]
     bn = cp["binance"]
@@ -344,21 +347,46 @@ def save_section(section: str, values: dict[str, Any]) -> None:
     save_sections({section: values})
 
 
+_INI_FORBIDDEN = ("\r", "\n", "\x00")
+
+
+def _check_ini_text(label: str, text: str) -> str:
+    """INI 的區段、鍵、值不得含換行或 NUL。
+
+    `ConfigParser.write()` 只轉義 `\\n`，不處理 `\\r`；寫檔後再讀回時 `\\r` 會被當成換行，
+    一個含 `\\r[cloud]\\renabled = true` 的密碼就能竄改別的區段（例如把持倉推到外部伺服器）。
+    """
+    if any(ch in text for ch in _INI_FORBIDDEN):
+        raise ValueError(f"設定值含有不允許的控制字元（{label}）")
+    return text
+
+
 def save_sections(sections: dict[str, dict[str, Any]]) -> None:
     """一次更新好幾個區塊（寫一次檔）。只動指定的欄位，其餘設定原樣保留。"""
-    cp = _parser()
+    # 先全部驗證完才動檔案：任何一個欄位不合法就整批拒絕。
+    prepared: dict[str, dict[str, str]] = {}
     for section, values in sections.items():
-        if section not in cp:
-            cp.add_section(section)
+        _check_ini_text("區段名稱", str(section))
+        clean: dict[str, str] = {}
         for key, value in values.items():
             if value is None:
                 continue
+            _check_ini_text("欄位名稱", str(key))
             if isinstance(value, bool):
                 value = "true" if value else "false"
-            cp[section][key] = str(value)
-    buffer = io.StringIO()
-    cp.write(buffer)
-    portfolio.private_write(CONFIG_PATH, buffer.getvalue())
+            clean[str(key)] = _check_ini_text(str(key), str(value))
+        prepared[str(section)] = clean
+
+    with _lock:
+        cp = _parser()
+        for section, values in prepared.items():
+            if section not in cp:
+                cp.add_section(section)
+            for key, value in values.items():
+                cp[section][key] = value
+        buffer = io.StringIO()
+        cp.write(buffer)
+        portfolio.private_write(CONFIG_PATH, buffer.getvalue())
 
 
 def save_credentials(

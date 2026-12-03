@@ -63,6 +63,7 @@ export default function SyncModal({
   const [confirm, setConfirm] = useState<{ title: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const reqIdRef = useRef(0);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
 
   /**
@@ -70,13 +71,17 @@ export default function SyncModal({
    * 才是使用者要看的，不能被重新比對的例行訊息蓋掉。
    */
   const load = async (p: AccountProvider, keepMsg = false) => {
+    const reqId = ++reqIdRef.current;
     setBusy(true);
     setPlan(null);
     if (!keepMsg) setMsg({ kind: 'info', text: '正在查詢券商庫存…' });
     try {
       const result = remote
-        ? await remoteSyncPlan(p, (text) => setMsg({ kind: 'info', text }))
+        ? await remoteSyncPlan(p, (text) => {
+            if (reqIdRef.current === reqId) setMsg({ kind: 'info', text });
+          })
         : await api.syncPlan(p);
+      if (reqIdRef.current !== reqId) return;
       setPlan(result);
       // 同步與移除都由使用者明確勾選，重新讀取後也不自動選取。
       setSelected(new Set());
@@ -90,9 +95,10 @@ export default function SyncModal({
           : { kind: 'err', text: result.error || '查詢失敗' },
       );
     } catch (e) {
+      if (reqIdRef.current !== reqId) return;
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '查詢失敗' });
     } finally {
-      setBusy(false);
+      if (reqIdRef.current === reqId) setBusy(false);
     }
   };
 

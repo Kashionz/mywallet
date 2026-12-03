@@ -28,6 +28,8 @@ from sqlalchemy.orm import selectinload
 
 from .models import (
     CashAccount,
+    Dividend,
+    FxTransfer,
     HistoryPoint,
     Liability,
     Lot,
@@ -303,6 +305,7 @@ async def _write_trades(
         row.stock_id = str(item.get("stockId") or "")
         row.lot_id = str(item.get("lotId") or "")
         row.cash_id = str(item.get("cashId") or "")
+        row.dca = bool(item.get("dca"))
         cb = item.get("costBasis")
         row.cost_basis = _num(cb) if cb is not None and cb != "" else None
         rz = item.get("realized")
@@ -378,6 +381,133 @@ async def _write_repayments(
         row.interest = _num(item.get("interest")) or 0.0
         row.principal = _num(item.get("principal")) or 0.0
         row.note = str(item.get("note") or "")
+
+    await session.flush()
+    return {"created": created, "updated": updated}
+
+
+async def _write_dividends(
+    session: AsyncSession, user_id: int, dividends: list[dict[str, Any]]
+) -> dict[str, int]:
+    """遷移用：依 dividend `id` upsert。不 re-apply 現金與累計股息。"""
+    if not isinstance(dividends, list):
+        raise PayloadError("dividends 必須是陣列")
+
+    existing: dict[str, Dividend] = {
+        r.id: r
+        for r in (
+            await session.execute(select(Dividend).where(Dividend.user_id == user_id))
+        )
+        .scalars()
+        .all()
+    }
+    created = updated = 0
+    for item in dividends:
+        if not isinstance(item, dict):
+            raise PayloadError("dividends 的每一筆都必須是物件")
+        did = str(item.get("id") or "").strip()
+        if not did:
+            raise PayloadError("每一筆股息都要有 id")
+        day_raw = item.get("date")
+        if not day_raw:
+            raise PayloadError(f"股息 {did} 缺少 date")
+        try:
+            day = date_cls.fromisoformat(str(day_raw).strip())
+        except ValueError as exc:
+            raise PayloadError(f"股息 {did} 的 date 看不懂：{day_raw}") from exc
+        ts_raw = item.get("ts")
+        if isinstance(ts_raw, (int, float)) and not isinstance(ts_raw, bool):
+            ts = datetime.fromtimestamp(float(ts_raw), tz=timezone.utc)
+        else:
+            ts = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+
+        div_row = existing.get(did)
+        if div_row is None:
+            div_row = Dividend(id=did, user_id=user_id, ts=ts, date=day, amount=0)
+            session.add(div_row)
+            existing[did] = div_row
+            created += 1
+        else:
+            updated += 1
+        div_row.ts = ts
+        div_row.date = day
+        div_row.stock_id = str(item.get("stockId") or "")
+        div_row.symbol = str(item.get("symbol") or "")
+        div_row.name = str(item.get("name") or "")
+        div_row.cash_id = str(item.get("cashId") or "")
+        div_row.cash_institution = str(item.get("cashInstitution") or "")
+        div_row.amount = _num(item.get("amount")) or 0.0
+        div_row.note = str(item.get("note") or "")
+
+    await session.flush()
+    return {"created": created, "updated": updated}
+
+
+async def _write_fx_transfers(
+    session: AsyncSession, user_id: int, transfers: list[dict[str, Any]]
+) -> dict[str, int]:
+    """遷移用：依 fx transfer `id` upsert。不 re-apply 現金餘額。"""
+    if not isinstance(transfers, list):
+        raise PayloadError("fxTransfers 必須是陣列")
+
+    existing: dict[str, FxTransfer] = {
+        r.id: r
+        for r in (
+            await session.execute(select(FxTransfer).where(FxTransfer.user_id == user_id))
+        )
+        .scalars()
+        .all()
+    }
+    created = updated = 0
+    for item in transfers:
+        if not isinstance(item, dict):
+            raise PayloadError("fxTransfers 的每一筆都必須是物件")
+        fid = str(item.get("id") or "").strip()
+        if not fid:
+            raise PayloadError("每一筆換匯都要有 id")
+        day_raw = item.get("date")
+        if not day_raw:
+            raise PayloadError(f"換匯 {fid} 缺少 date")
+        try:
+            day = date_cls.fromisoformat(str(day_raw).strip())
+        except ValueError as exc:
+            raise PayloadError(f"換匯 {fid} 的 date 看不懂：{day_raw}") from exc
+        ts_raw = item.get("ts")
+        if isinstance(ts_raw, (int, float)) and not isinstance(ts_raw, bool):
+            ts = datetime.fromtimestamp(float(ts_raw), tz=timezone.utc)
+        else:
+            ts = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+
+        fx_row = existing.get(fid)
+        if fx_row is None:
+            fx_row = FxTransfer(
+                id=fid,
+                user_id=user_id,
+                ts=ts,
+                date=day,
+                from_amount=0,
+                to_amount=0,
+                rate=0,
+                is_fx=False,
+            )
+            session.add(fx_row)
+            existing[fid] = fx_row
+            created += 1
+        else:
+            updated += 1
+        fx_row.ts = ts
+        fx_row.date = day
+        fx_row.from_cash_id = str(item.get("fromCashId") or "")
+        fx_row.to_cash_id = str(item.get("toCashId") or "")
+        fx_row.from_institution = str(item.get("fromInstitution") or "")
+        fx_row.to_institution = str(item.get("toInstitution") or "")
+        fx_row.from_currency = str(item.get("fromCurrency") or "TWD").upper()
+        fx_row.to_currency = str(item.get("toCurrency") or "TWD").upper()
+        fx_row.from_amount = _num(item.get("fromAmount")) or 0.0
+        fx_row.to_amount = _num(item.get("toAmount")) or 0.0
+        fx_row.rate = _num(item.get("rate")) or 0.0
+        fx_row.is_fx = bool(item.get("isFx"))
+        fx_row.note = str(item.get("note") or "")
 
     await session.flush()
     return {"created": created, "updated": updated}
@@ -571,26 +701,26 @@ async def import_all(
                 lid = str(raw.get("id") or "").strip()
                 if not lid:
                     continue
-                row = existing_lia.get(lid)
-                if row is None:
-                    row = Liability(id=lid, user_id=user_id)
-                    session.add(row)
-                    existing_lia[lid] = row
+                lia_row = existing_lia.get(lid)
+                if lia_row is None:
+                    lia_row = Liability(id=lid, user_id=user_id)
+                    session.add(lia_row)
+                    existing_lia[lid] = lia_row
                     lia_result["created"] += 1
                 else:
                     lia_result["updated"] += 1
                 kind = str(raw.get("kind") or "loan").strip().lower()
-                row.kind = kind if kind in ("card", "loan") else "loan"
-                row.institution = str(raw.get("institution") or "")
-                row.currency = str(raw.get("currency") or "TWD").upper()
-                row.balance = _num(raw.get("balance")) or 0.0
-                row.rate = _num(raw.get("rate")) or 0.0
-                row.monthly_payment = _num(raw.get("monthlyPayment")) or 0.0
-                row.term_months = max(0, min(600, int(float(raw.get("termMonths") or 0))))
-                row.due_day = max(0, min(31, int(float(raw.get("dueDay") or 0))))
-                row.cash_id = str(raw.get("cashId") or "")
-                row.due_ack_date = str(raw.get("dueAckDate") or "")
-                row.note = str(raw.get("note") or "")
+                lia_row.kind = kind if kind in ("card", "loan") else "loan"
+                lia_row.institution = str(raw.get("institution") or "")
+                lia_row.currency = str(raw.get("currency") or "TWD").upper()
+                lia_row.balance = _num(raw.get("balance")) or 0.0
+                lia_row.rate = _num(raw.get("rate")) or 0.0
+                lia_row.monthly_payment = _num(raw.get("monthlyPayment")) or 0.0
+                lia_row.term_months = max(0, min(600, int(float(raw.get("termMonths") or 0))))
+                lia_row.due_day = max(0, min(31, int(float(raw.get("dueDay") or 0))))
+                lia_row.cash_id = str(raw.get("cashId") or "")
+                lia_row.due_ack_date = str(raw.get("dueAckDate") or "")
+                lia_row.note = str(raw.get("note") or "")
     elif prune and incoming_liabilities is None:
         pass  # 沒送 liabilities 就不動
 
@@ -599,6 +729,16 @@ async def import_all(
     raw_repayments = payload.get("repayments")
     if raw_repayments:
         repay_result = await _write_repayments(session, user_id, raw_repayments)
+
+    dividend_result = {"created": 0, "updated": 0}
+    raw_dividends = payload.get("dividends")
+    if raw_dividends:
+        dividend_result = await _write_dividends(session, user_id, raw_dividends)
+
+    fx_result = {"created": 0, "updated": 0}
+    raw_fx = payload.get("fxTransfers")
+    if raw_fx:
+        fx_result = await _write_fx_transfers(session, user_id, raw_fx)
 
     # 待領股息：依 id upsert，**不入帳**
     reward_result = {"created": 0, "updated": 0}
@@ -670,6 +810,8 @@ async def import_all(
         "trades": trades_result,
         "liabilities": lia_result,
         "repayments": repay_result,
+        "dividends": dividend_result,
+        "fxTransfers": fx_result,
         "dividendRewards": reward_result,
         "expenses": expense_result,
         "expenseCategories": category_result,

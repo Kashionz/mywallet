@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import css from '../styles.css?raw';
+import tokensCss from '../styles/01-tokens.css?raw';
+import baseCss from '../styles/02-base.css?raw';
 import { THEMES, TREND_PALETTES, applyAppearance, applyTheme, applyTrendPalette, loadAppearance, saveAppearance } from '../theme';
+
+const css = `${tokensCss}\n${baseCss}`;
 
 /**
  * 設計稿（design_handoff_workbench_refactor/README.md「Design Tokens」；已移除，見 `git show 7b71ef0:design_handoff_workbench_refactor/README.md`）的色值是規格，

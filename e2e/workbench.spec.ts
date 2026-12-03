@@ -88,7 +88,7 @@ test.describe('頁首金額隱私', () => {
 
 test.describe('投資 › 持股', () => {
   for (const width of [1320, 1440, 1920]) {
-    for (const view of ['invest/holdings', 'overview/all', 'overview/holdings']) {
+    for (const view of ['invest/holdings', 'overview/all']) {
       test(`${view}：${width} 寬移除今日損益後，欄寬均衡、沒有空欄且表頭對齊`, async ({ page }) => {
         await openView(page, view, { width, height: 900 });
         const table = page.getByRole('table', { name: '持股明細' });

@@ -3,7 +3,7 @@ import * as Dialog from 'radix-ui/dialog';
 import { api, TIMEOUT_MESSAGE } from '../../api';
 import { restartLocalBackend } from '../../backendRestart';
 import type { ProviderMode, ProviderName, Snapshot, StatusResponse, TdccStatus } from '../../types';
-import type { SettingsView } from '../../pages/types';
+import type { SettingsView } from '../../modalTypes';
 import { intervalLabel } from '../../format';
 import {
   THEMES,

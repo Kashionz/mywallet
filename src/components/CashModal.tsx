@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import type { CashRow } from '../types';
 import { formatFxRateToTwd, twdMoney } from '../format';
 import Modal from './Modal';
-import { Field, NumberInput, Select, SummaryBlock, TextInput } from './form';
+import { Field, NumberInput, Select, SummaryBlock, TextInput, useFieldError } from './form';
 import { CURRENCIES } from './modals/constants';
 import { FormError, FormFooter } from './modals/parts';
 import { groupDigits } from './record/recordUtils';
@@ -26,12 +26,7 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
   const [amount, setAmount] = useState(groupDigits(String(row?.amount ?? '')));
   const [note, setNote] = useState(row?.note ?? '');
   const [busy, setBusy] = useState(false);
-  // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
-  const [err, setErr] = useState<{ field: string; message: string } | null>(null);
-
-  const errorFor = (field: string) => (err?.field === field ? err.message : undefined);
-  /** 改動某一格就把那一格的錯誤收掉 */
-  const clearErr = (field: string) => setErr((cur) => (cur?.field === field ? null : cur));
+  const { err, setErr, errorFor, clearErr } = useFieldError();
 
   const value = Number(String(amount).replace(/,/g, '')) || 0;
   const rate = rates[currency] ?? 1;

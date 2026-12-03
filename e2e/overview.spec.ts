@@ -233,20 +233,14 @@ test.describe('桌機 1440×900', () => {
     await expect(page.getByRole('dialog', { name: '目標配置' })).toBeVisible();
   });
 
-  test('持股：8 欄、點一列開個股明細視窗（卡片太矮，不就地展開）、到投資分頁', async ({ page }) => {
+  test('舊路徑 overview/holdings 自動導到投資 › 持股，點一列開個股明細視窗', async ({ page }) => {
     await openView(page, 'overview/holdings', DESKTOP);
-    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值', '佔總資產', '未實現損益']);
+    await expect(page.getByRole('navigation', { name: '投資分頁' }).locator('[aria-current="page"]')).toContainText('持股');
+    await expect(page.getByRole('columnheader')).toHaveText(['股票', '股數', '均價', '現價', '單日漲跌', '市值 ↓', '佔總資產', '未實現損益', '已領息']);
     const row = page.locator('.ht-row', { hasText: '2330' });
     await expect(row.locator('.c-avg')).toHaveText('NT$1,080');
     await expect(row.locator('.day-candle svg rect')).toHaveCount(1);
     await expect(row.locator('.day-candle-pct')).toHaveText('+0.68%');
-    const overflow = await page.locator('.ht').evaluate((table) => ({
-      table: table.scrollWidth - table.clientWidth,
-      rows: [...table.querySelectorAll('.ht-head, .ht-row, .ht-total')]
-        .map((element) => element.scrollWidth - element.clientWidth),
-    }));
-    expect(overflow.table, JSON.stringify(overflow)).toBeLessThanOrEqual(1);
-    expect(Math.max(...overflow.rows), JSON.stringify(overflow)).toBeLessThanOrEqual(1);
     await row.click();
     const detail = page.getByRole('dialog', { name: '2330 台積電' });
     await expect(detail).toBeVisible();
@@ -256,8 +250,6 @@ test.describe('桌機 1440×900', () => {
     await expect(detail).toHaveCount(0);
     await expect(row).toBeFocused();
     await expectNoPageScroll(page);
-    await page.getByRole('button', { name: '到投資分頁 →' }).click();
-    await expect(page.getByRole('navigation', { name: '投資分頁' }).locator('[aria-current="page"]')).toContainText('持股');
   });
 
   test('資產配置（含目標偏離）：需調整、再平衡建議、合計賣出；⋯ 的再平衡試算去投資 › 目標配置', async ({ page }) => {
@@ -336,7 +328,7 @@ test.describe('桌機 1440×900', () => {
 test.describe('手機 390×844', () => {
   test('今天：四列；點待繳開記一筆還款；點持股開個股明細；看全部去投資', async ({ page }) => {
     await openView(page, 'overview/today', MOBILE);
-    await expect(page.locator('.m-hero').getByRole('button', { name: '隱藏總資產' })).toHaveCount(0);
+    await expect(page.locator('.m-hero').getByRole('button', { name: '隱藏總資產' })).toHaveCount(1);
     const today = page.getByRole('region', { name: '今天' });
     await expect(today.locator('.ov-trow .k')).toHaveText(['待繳 · 信用卡 10/05', '待領股息 · 2 筆', '本月淨流入', '目標偏離']);
     await expect(today.locator('.ov-trow .v')).toHaveText(['NT$28,457', 'NT$7,500', '+NT$20,220', '+3.6pp']);

@@ -1,5 +1,5 @@
 import type { StockRow } from '../types';
-import { ccyAmount, holdingCurrencyPrice, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pct, pctParen, ratioPct } from '../format';
+import { ccyAmount, formatFxRateToTwd, holdingCurrencyPrice, holdingTwdMoney, holdingTwdSigned, lotQty, twdMoney, pct, pctParen, ratioPct } from '../format';
 import { trendOf } from '../selectors/holdings';
 import { useHoldingAmountsHidden } from '../privacy';
 import { HoldingMasked } from './TotalsPrivacy';
@@ -155,7 +155,7 @@ export default function StockDetail({
             <div>
               <dt>匯率</dt>
               <dd className="num" title="市值、成本與損益都用這個匯率換成台幣（成本也用現在的匯率，不含匯差）">
-                1 USD = {r.fxRate?.toFixed(3) ?? '—'} TWD
+                {r.fxRate == null ? '—' : `1 USD = ${formatFxRateToTwd('USD', r.fxRate)} TWD`}
               </dd>
             </div>
           )}

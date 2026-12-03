@@ -46,6 +46,9 @@ backend/log/
 **/.env
 **/selfhost/backups/
 **/*.dump
+**/*.db
+**/*.sqlite
+**/*.sqlite3
 **/*.pfx
 **/*.p12
 
@@ -68,4 +71,5 @@ scripts/
 backend/tools/
 **/test_*.py
 cloud/_testenv.py
+cloud/_bottest.py
 cloud/requirements-dev.txt

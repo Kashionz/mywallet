@@ -1,0 +1,199 @@
+/* ------------------------------------------------------------------
+   MyWallet — macOS 磨砂玻璃簡白風格
+   ------------------------------------------------------------------ */
+
+:root {
+  --ink: #1c1c1e;
+  --ink-2: #48484a;
+  --ink-3: #8e8e93;
+  --ink-4: #b8b8bd;
+
+  --up: #d7263d;      /* 台股：漲紅 */
+  --down: #0f9d58;    /* 台股：跌綠 */
+  --warn: #a15c00;    /* 提醒用的琥珀，與 .tag.warn 同色。不隨主題變 */
+  /* 狀態色（連線正常、成功提示）。**不是**漲跌 —— 那是 --up/--down，會隨
+     「紅漲綠跌／綠漲紅跌」對調，拿來當成功色會讓成功提示變紅。 */
+  --ok: #0f9d58;      /* 指示燈用的綠（設計稿「連線正常指示燈 #0f9d58」） */
+  --ok-ink: #14663a;  /* 同一個綠的可讀版本，給成功提示的文字 */
+  /* 以下由 theme.ts 在執行期覆寫，這裡是預設的「靛藍」 */
+  --accent: #5e81f4;
+  --accent-hover: #4d72ee;
+  --accent-2: #8b60db;
+  /* 主色的「文字版本」：11–12px 的小字直接用 --accent 只有 3.5:1，過不了 AA。
+     壓深之後仍跟著主題換色（靛藍／青碧…），但讀得到。 */
+  --accent-ink: color-mix(in srgb, var(--accent) 78%, var(--ink));
+  /* 鍵盤焦點框：全站同一個，就是主色本身的 2px 實線（跟著主題換色，不另造顏色）。
+     原本各處是 45–55% 透明的主色，在淺底上幾乎看不到 */
+  --focus-ring: var(--accent);
+  --canvas: #eceff5;
+
+  --chart-1: #5e81f4;
+  --chart-2: #8b60db;
+  --chart-3: #38b6ff;
+  --chart-4: #f2a33c;
+  --chart-5: #3ecfaf;
+  --chart-6: #ef6f9b;
+  --chart-7: #7c8db5;
+  --chart-8: #c084fc;
+
+  --glass: rgb(var(--surface-rgb) / 0.58);
+  --glass-strong: rgb(var(--surface-rgb) / 0.78);
+  --hairline: rgb(var(--surface-rgb) / 0.72);
+  --stroke: rgb(var(--ink-rgb) / 0.1);
+
+  --blur: saturate(180%) blur(30px);
+  --shadow: 0 10px 34px rgb(var(--shadow-rgb) / 0.09), 0 1px 2px rgb(var(--shadow-rgb) / 0.06);
+  --shadow-inset: inset 0 1px 0 rgb(var(--surface-rgb) / 0.75);
+
+  --r-lg: 20px;
+  --r-md: 14px;
+  --r-sm: 10px;
+
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text',
+    'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+  --mono: 'SF Mono', ui-monospace, 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+
+  /* ---- 工作台（1c）----
+     分區靠透明度，不靠邊框：窄軌最透 → 第二層清單 → 內容卡最實。
+     邊框只是髮絲級的輔助。 */
+  --ink-5: #d2d2d7;
+  --glass-rail: rgb(var(--surface-rgb) / 0.26);
+  --glass-list: rgb(var(--surface-rgb) / 0.44);
+  --glass-card: rgb(var(--surface-rgb) / 0.66);
+  --glass-modal: rgb(var(--surface-rgb) / 0.88);
+  --glass-sheet: rgb(var(--surface-rgb) / 0.94);
+  --blur-list: saturate(160%) blur(20px);
+
+  --sep: rgb(var(--ink-rgb) / 0.12);        /* 卡片間主分隔、表頭底線 */
+  --sep-soft: rgb(var(--ink-rgb) / 0.08);   /* 卡內次分隔 */
+  --row-line: rgb(var(--ink-rgb) / 0.05);   /* 表格列分隔（桌機） */
+  --row-line-m: rgb(var(--ink-rgb) / 0.055); /* 表格列分隔（手機） */
+  --total-line: rgb(var(--ink-rgb) / 0.14); /* 合計列上緣 */
+  --fill-1: rgb(var(--ink-rgb) / 0.05);
+  --fill-2: rgb(var(--ink-rgb) / 0.06);
+  --fill-3: rgb(var(--ink-rgb) / 0.07);
+
+  --shadow-modal: 0 30px 80px rgb(var(--shadow-rgb) / 0.28), inset 0 1px 0 rgb(var(--surface-rgb) / 0.9);
+  --shadow-sheet: 0 -14px 50px rgb(var(--shadow-rgb) / 0.24);
+  --shadow-seg: 0 1px 2px rgb(var(--shadow-rgb) / 0.08);
+
+  --r-card: 16px;
+  --r-m-card: 18px;
+  --r-btn: 11px;
+  --r-list: 9px;
+  --r-tile: 12px;
+  --r-pill: 999px;
+
+  /* 表格列的上下 padding，由「設定 → 外觀 → 表格密度」切換（density.ts） */
+  --rpy: 7px;
+
+  /* 刪除之類的危險動作。不用 --up：綠漲紅跌時 --up 是綠的 */
+  --danger: #d7263d;
+
+  /* ---- 深淺色共用的底色通道 ----
+     全站的半透明白（玻璃、按鈕底、內陰影高光）、半透明灰（分隔線、填色）、陰影
+     都寫成 `rgb(var(--…-rgb) / α)`：淺色是白／灰／藍灰，深色換成三組通道值即可，
+     各處的透明度層次不必重寫一份。`--surface-solid` 是不透明的「白底」。 */
+  --surface-rgb: 255 255 255;
+  --surface-solid: #fff;
+  --ink-rgb: 60 60 67;
+  --shadow-rgb: 35 45 90;
+  color-scheme: light;
+}
+
+/* 深色模式：`data-mode` 由 theme.ts 依「設定 → 外觀 → 外觀模式」（淺色／深色／
+   跟隨系統）寫上。主題色系、漲跌色是設計稿定稿值，不在這裡改；畫布由 theme.ts
+   換成各主題的深色畫布。 */
+:root[data-mode='dark'] {
+  --ink: #f2f2f7;
+  --ink-2: #c7c7cc;
+  --ink-3: #98989f;
+  --ink-4: #6c6c72;
+  --ink-5: #48484c;
+  --warn: #f0a33a;
+  --ok-ink: #5fd38d;
+  --surface-rgb: 50 52 60;
+  --surface-solid: #2c2e35;
+  --ink-rgb: 235 235 245;
+  --shadow-rgb: 0 0 0;
+  --hairline: rgb(255 255 255 / 0.07);
+  --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --shadow-modal: 0 30px 80px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --accent-ink: color-mix(in srgb, var(--accent) 70%, var(--ink));
+  color-scheme: dark;
+}
+
+:root[data-density='comfortable'] {
+  --rpy: 12px;
+}
+
+:root[data-density='compact'] {
+  --rpy: 4px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  color: var(--ink);
+  background: var(--canvas);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* 純色底：磨砂玻璃改用單色背景襯托，靠透明度與髮絲邊分層 */
+.app-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--canvas);
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* ---------- 捲軸：全站統一，細、無軌道、只在需要時看得見 ---------- */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--ink-rgb) / 0.17) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 4px 透明邊 + content-box 讓實際可見寬度只有 4px，貼在內容邊緣不佔視覺重量 */
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--ink-rgb) / 0.17);
+  background-clip: content-box;
+  border: 4px solid transparent;
+  border-radius: 99px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--ink-rgb) / 0.32);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+

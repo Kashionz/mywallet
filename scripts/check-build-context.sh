@@ -34,13 +34,14 @@ fi
 
 # 禁入：這些出現在 context 裡就是 .dockerignore 破了。
 # 樣式是給 `find` 用的（-path / -name），不是 .dockerignore 語法。
-FORBIDDEN_NAMES=('*.pfx' '*.p12' '*.log' '*.dump' '.env' 'config.ini')
+FORBIDDEN_NAMES=('*.pfx' '*.p12' '*.log' '*.dump' '*.db' '*.sqlite' '*.sqlite3' '.env' 'config.ini')
 FORBIDDEN_DIRS=('node_modules' '.venv' 'venv' '__pycache__' 'target' '.git')
 
 # 必要：cloud/Dockerfile 會 COPY 這些共用模組進 /srv/shared。
 # 少了任何一個，部署出來的映像會在 import 時掛掉。
 REQUIRED=(
   cloud/app/main.py
+  cloud/app/bot_app.py
   cloud/requirements.txt
   backend/portfolio.py
   backend/fees.py
@@ -49,6 +50,10 @@ REQUIRED=(
   backend/fx_logic.py
   backend/liability_logic.py
   backend/dividend_logic.py
+  backend/expense_logic.py
+  backend/income_logic.py
+  backend/recurring_expense_logic.py
+  backend/ai_analysis.py
   backend/remote_sync_contract.py
 )
 

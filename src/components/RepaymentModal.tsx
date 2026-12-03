@@ -3,7 +3,7 @@ import { api } from '../api';
 import type { CashRow, Liability, Repayment, RepaymentPreview } from '../types';
 import { ccyAmount } from '../format';
 import Modal from './Modal';
-import { Disclosure, Field, NumberInput, SummaryBlock, TextInput } from './form';
+import { Disclosure, Field, NumberInput, SummaryBlock, TextInput, useFieldError } from './form';
 import { FormError, FormFooter, PickField } from './modals/parts';
 import { usePreview } from './modals/usePreview';
 import { groupDigits, localToday, num } from './record/recordUtils';
@@ -70,12 +70,7 @@ export default function RepaymentModal({
   );
   const [note, setNote] = useState(editing?.note || '');
   const [busy, setBusy] = useState(false);
-  // `field` 有值 = 這則錯誤屬於某一格；空字串 = 整張表單的錯，畫在最下面
-  const [err, setErr] = useState<{ field: string; message: string } | null>(null);
-
-  const errorFor = (field: string) => (err?.field === field ? err.message : undefined);
-  /** 改動某一格就把那一格的錯誤收掉 */
-  const clearErr = (field: string) => setErr((cur) => (cur?.field === field ? null : cur));
+  const { err, setErr, errorFor, clearErr } = useFieldError();
 
   const liability = useMemo(
     () => liabilities.find((l) => l.id === liabilityId) ?? null,
@@ -115,8 +110,10 @@ export default function RepaymentModal({
       amount: num(amount),
       // 新增：0 = 全額減負債；編輯：沿用原紀錄的利息（只有本金減負債）
       interest,
+      // 編輯既有紀錄：後端試算先還原這一筆的舊影響（已繳清的負債才不會被誤判超額而鎖死）
+      ...(editing?.id ? { excludeId: editing.id } : {}),
     };
-  }, [date, liabilityId, cashId, amount, interest]);
+  }, [date, liabilityId, cashId, amount, interest, editing?.id]);
 
   const { pv, pvErr, pending: pvPending } = usePreview<RepaymentPreview>(
     previewBody,

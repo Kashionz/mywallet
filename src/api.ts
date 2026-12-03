@@ -207,10 +207,10 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs?: number):
     'Content-Type': 'application/json',
     ...((init?.headers as Record<string, string>) || {}),
   };
-  const token = getAuthToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-  // 權杖只給本機後端，不送去雲端
   const local = !cloud && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base);
+  const token = local ? null : getAuthToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  // 權杖只給本機後端，不送去雲端；雲端 Bearer token 也絕不送往本機後端
   const localToken = local ? await resolveLocalToken() : '';
   if (localToken) headers[LOCAL_TOKEN_HEADER] = localToken;
 
@@ -291,7 +291,10 @@ export const api = {
       signal ? { signal } : undefined,
     ),
 
-  /** 雲端登出：撤銷 Bearer（若有）+ 清 cookie */
+  /**
+   * 雲端登出：撤銷 Bearer（若有）+ 清 cookie
+   * NOTE(review): 目前 UI 尚未接上登出按鈕，暫保留待確認是否補入設定頁。
+   */
   logout: async () => {
     try {
       await request<{ ok: boolean }>('/auth/logout', { method: 'POST' });
@@ -569,6 +572,7 @@ export const api = {
    */
   createJob: (kind: string, payload: Record<string, unknown>) =>
     request<Job>('/api/jobs', json({ kind, payload }, 'POST')),
+  // NOTE(review): 目前前端僅輪詢單筆 api.job(id)，保留 jobs 列表方法待確認是否供設定／紀錄頁使用。
   jobs: (limit = 20) => request<{ jobs: Job[] }>(`/api/jobs?limit=${limit}`),
   job: (id: string) => request<Job>(`/api/jobs/${id}`),
 
@@ -617,6 +621,7 @@ export const api = {
       trustDevice?: boolean;
     },
   ) => request<CashSyncPlan>(`/api/cash-sync/${source}/query`, json(body, 'POST')),
+  // NOTE(review): 現金同步改由 cashSyncPlan 取得完整狀態，status 與 forget 暫保留待確認外部／UI 用途。
   cashSyncStatus: (source: CashSource) =>
     request<{ configured: boolean; snapshotFresh?: boolean; lastSyncAt?: number | null; lastError?: string | null }>(
       `/api/cash-sync/${source}/status`,
@@ -628,6 +633,7 @@ export const api = {
       `/api/card-sync/transactions/${encodeURIComponent(liabilityId)}/import`,
       json({ ids, category }, 'POST'),
     ),
+  // NOTE(review): 暫保留待確認是否接線至銀行設定頁的「清除已存帳號」按鈕。
   cashSyncForget: (source: CashSource) => request<{ ok: boolean }>(`/api/cash-sync/${source}/forget`, { method: 'POST' }),
   /** 解除綁定。只動綁定表，餘額不變 */
   cashUnlink: (cashId: string) =>

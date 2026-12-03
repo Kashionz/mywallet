@@ -26,7 +26,6 @@ __all__ = [
     "discard",
     "claim",
     "replace_all",
-    "get",
 ]
 
 
@@ -82,15 +81,6 @@ def load() -> dict[str, Any]:
     return {"rewards": rows, "summary": summary}
 
 
-def get(reward_id: str) -> dict[str, Any] | None:
-    rid = str(reward_id)
-    with _lock:
-        for row in _read_lines():
-            if str(row.get("id")) == rid:
-                return row
-    return None
-
-
 def create(payload: dict[str, Any]) -> dict[str, Any]:
     """新增待領；不動 portfolio。"""
     reward = dividend_logic.build_reward_from_data(
@@ -127,20 +117,13 @@ def claim(reward_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     apply_body = dividend_logic.claim_payload_from_reward(reward, cash_id)
     dividend_logic.parse(apply_body)
 
-    error: list[str] = []
     box: list[dict[str, Any]] = []
 
     def apply(data: dict[str, Any]) -> None:
-        try:
-            box.append(
-                dividend_logic.apply_to_data(data, apply_body, new_id=portfolio.new_id)
-            )
-        except dividend_logic.DividendError as exc:
-            error.append(str(exc))
+        # 驗證失敗直接拋出 DividendError，中斷 portfolio.mutate 不寫檔、不洗備份
+        box.append(dividend_logic.apply_to_data(data, apply_body, new_id=portfolio.new_id))
 
     portfolio.mutate(apply)
-    if error:
-        raise DividendError(error[0])
     if not box:
         raise DividendError("無法領取這筆股息")
 

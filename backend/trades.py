@@ -135,26 +135,20 @@ def record(
     # 先 parse：格式錯誤不要進 mutate（否則會無謂 save + 備份輪替）
     trade_logic.parse(payload)
 
-    # mutate 的 callback 不能丟回傳值；失敗用 list 帶出，成功用 box 帶出結果
-    error: list[str] = []
+    # 業務錯誤直接從 apply 拋出以中斷 portfolio.mutate，避免驗證失敗還無謂寫檔與洗備份
     box: list[dict[str, Any]] = []
 
     def apply(data: dict[str, Any]) -> None:
-        try:
-            box.append(
-                trade_logic.apply_to_data(
-                    data,
-                    payload,
-                    fee_table,
-                    new_id=portfolio.new_id,
-                )
+        box.append(
+            trade_logic.apply_to_data(
+                data,
+                payload,
+                fee_table,
+                new_id=portfolio.new_id,
             )
-        except trade_logic.TradeError as exc:
-            error.append(str(exc))
+        )
 
     portfolio.mutate(apply)
-    if error:
-        raise TradeError(error[0])
     if not box:
         raise TradeError("無法套用這筆交易")
 
@@ -198,38 +192,35 @@ def update(
         if existing is None:
             raise TradeError("找不到這筆交易紀錄")
 
-    error: list[str] = []
     box: list[dict[str, Any]] = []
 
     def apply(data: dict[str, Any]) -> None:
-        try:
-            # 在複本上做 reverse+apply，成功才寫回，避免 apply 失敗留下已反轉狀態
-            import copy
+        # 在複本上做 reverse+apply，成功才寫回，失敗直接拋出 TradeError 不觸發 save
+        import copy
 
-            draft = copy.deepcopy(data)
-            outcome = trade_logic.replace_trade(
-                draft,
-                existing,
-                payload,
-                fee_table,
-                new_id=portfolio.new_id,
-            )
-            data["stocks"] = draft.get("stocks") or []
-            data["cash"] = draft.get("cash") or []
-            if "targets" in draft:
-                data["targets"] = draft["targets"]
-            box.append(outcome)
-        except trade_logic.TradeError as exc:
-            error.append(str(exc))
+        draft = copy.deepcopy(data)
+        outcome = trade_logic.replace_trade(
+            draft,
+            existing,
+            payload,
+            fee_table,
+            new_id=portfolio.new_id,
+        )
+        data["stocks"] = draft.get("stocks") or []
+        data["cash"] = draft.get("cash") or []
+        if "targets" in draft:
+            data["targets"] = draft["targets"]
+        box.append(outcome)
 
     portfolio.mutate(apply)
-    if error:
-        raise TradeError(error[0])
     if not box:
         raise TradeError("無法更新這筆交易")
 
     outcome = box[0]
     new_row = outcome["trade"]
+    # 跨批賣出會產生多列流水（每批一列）。第一列沿用舊 id 覆寫，其餘列追加 ——
+    # 只寫第一列的話，持倉與現金已依全部批次改過，流水卻少了後面幾批。
+    extra_rows = [r for r in (outcome.get("trades") or []) if r is not new_row]
 
     with _lock:
         rows = _read_lines()
@@ -242,6 +233,7 @@ def update(
         if not found:
             # 持倉已改、紀錄不見了：追加，避免 silently 丟
             rows.append(new_row)
+        rows.extend(extra_rows)
         _rewrite_locked(rows)
 
     return {

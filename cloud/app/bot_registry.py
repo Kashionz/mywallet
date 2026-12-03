@@ -83,6 +83,9 @@ class BotContext:
     async def owns(self, kind: str, record_id: str) -> bool:
         return await bot_store.owns(self.session, self.token_id, kind, str(record_id))
 
+    async def owned_ids(self, kind: str, record_ids: list[str]) -> set[str]:
+        return await bot_store.owned_ids(self.session, self.token_id, kind, record_ids)
+
     async def require_owned(self, kind: str, record_id: str) -> None:
         """不是這把 token 建立的就拒絕。不存在的 id 也走同一條路。"""
         if not await self.owns(kind, record_id):

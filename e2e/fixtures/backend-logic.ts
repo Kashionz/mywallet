@@ -323,12 +323,17 @@ function sellCostsTwd(
 
 /** `portfolio.preview_holding`：持股視窗的試算（原幣）。mock 沒有 Yahoo，美股的類型一律未知 */
 export function previewHolding(
-  body: { market?: string; lots?: { shares?: number; cost?: number; broker?: string | null }[] },
+  body: { market?: string; lots?: { shares?: number; cost?: number; broker?: string | null; dca?: boolean }[] },
   table: FeeTableLike = feeTable(),
 ) {
   const market = String(body.market || 'TSE').trim().toUpperCase() || 'TSE';
   const lots = (body.lots ?? [])
-    .map((l) => ({ shares: Number(l.shares || 0), cost: Number(l.cost || 0), broker: l.broker ?? '' }))
+    .map((l) => ({
+      shares: Number(l.shares || 0),
+      cost: Number(l.cost || 0),
+      broker: l.broker ?? '',
+      dca: Boolean(l.dca),
+    }))
     .filter((l) => l.shares > 0);
   const shares = sum(lots.map((l) => l.shares));
   const amount = sum(lots.map((l) => l.shares * l.cost));
@@ -344,11 +349,6 @@ export function previewHolding(
     total: pyRound(amount + fee, 2),
     avgCost: shares ? pyRound((amount + fee) / shares, 4) : 0,
   };
-}
-
-export function buyFee(amount: number, discount = 1, minFee = 20): number {
-  if (amount <= 0) return 0;
-  return Math.max(minFee, amount * BROKER_FEE_RATE * discount);
 }
 
 export function sellCosts(
@@ -379,12 +379,13 @@ const BROKER_ALIASES: Record<string, string> = {
   cathay: 'cathay', 國泰: 'cathay', 國泰證券: 'cathay', 國泰綜合證券: 'cathay',
   yuanta: 'yuanta', 元大: 'yuanta', 元大證券: 'yuanta',
   kgi: 'kgi', 凱基: 'kgi', 凱基證券: 'kgi',
+  binance: 'binance', 幣安: 'binance',
 };
 const BROKER_LABELS: Record<string, string> = {
-  fubon: '富邦', sinopac: '永豐', cathay: '國泰', yuanta: '元大', kgi: '凱基',
+  fubon: '富邦', sinopac: '永豐', cathay: '國泰', yuanta: '元大', kgi: '凱基', binance: '幣安',
 };
 const API_PROVIDERS = ['fubon', 'sinopac'];
-const BROKER_SUGGESTIONS = ['sinopac', 'yuanta', 'cathay', 'fubon', 'kgi'];
+const BROKER_SUGGESTIONS = ['sinopac', 'yuanta', 'cathay', 'fubon', 'kgi', 'binance'];
 
 export function normalizeBroker(value: unknown): string {
   const text = String(value ?? '').trim();
@@ -894,7 +895,9 @@ export function startDueTracking<T extends { dueDay?: number; dueAckDate?: strin
 }
 
 export function dueStatus(
-  liability: Pick<RawLiabilityData, 'id' | 'kind' | 'balance' | 'monthlyPayment' | 'dueDay' | 'dueAckDate'>,
+  liability: Pick<RawLiabilityData, 'id' | 'kind' | 'balance' | 'monthlyPayment' | 'dueDay' | 'dueAckDate'> & {
+    bankDueDate?: string;
+  },
   repayments: Pick<Repayment, 'liabilityId' | 'date'>[],
   today: string,
 ): DueStatus {
@@ -916,7 +919,11 @@ export function dueStatus(
     .sort();
   const last = dates.at(-1) ?? null;
 
-  const ack = /^\d{4}-\d{2}-\d{2}$/.test(liability.dueAckDate || '') ? liability.dueAckDate : null;
+  let ack: string | null = /^\d{4}-\d{2}-\d{2}$/.test(liability.dueAckDate || '') ? liability.dueAckDate! : null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(liability.bankDueDate || '')) {
+    const bankMark = addDays(liability.bankDueDate!, -1);
+    if (ack === null || bankMark > ack) ack = bankMark;
+  }
   if (dates.length === 0 && ack === null) due = thisMonth;
 
   // 還款分配到期別（見 liability_logic.due_status）：每一筆給它自然那一期以前、

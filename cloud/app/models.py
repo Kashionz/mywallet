@@ -76,7 +76,9 @@ class MobileAuthCode(Base):
     )
     challenge: Mapped[str] = mapped_column(sa.Text, nullable=False)
     state_hash: Mapped[str] = mapped_column(sa.Text, nullable=False)
-    expires_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, index=True
+    )
 
 
 class Portfolio(Base):
@@ -107,7 +109,7 @@ class Stock(Base):
     # 沿用本機既有的 stk-xxxx，遷移時不用重編
     id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
     user_id: Mapped[int] = mapped_column(
-        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
     )
     symbol: Mapped[str] = mapped_column(sa.Text, nullable=False)
     name: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
@@ -150,7 +152,7 @@ class CashAccount(Base):
 
     id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
     user_id: Mapped[int] = mapped_column(
-        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
     )
     institution: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
     currency: Mapped[str] = mapped_column(sa.Text, nullable=False, default="TWD")
@@ -238,10 +240,13 @@ class Job(Base):
     """
 
     __tablename__ = "job"
+    __table_args__ = (
+        sa.Index("ix_job_user_status_created", "user_id", "status", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
     user_id: Mapped[int] = mapped_column(
-        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
     )
     kind: Mapped[str] = mapped_column(sa.Text, nullable=False)
     payload: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict)

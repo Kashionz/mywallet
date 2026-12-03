@@ -104,7 +104,11 @@ def login_fubon(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     )
 
     if body.get("save"):
-        settings.save_credentials(account_id, password, cert_path, cert_password)
+        try:
+            settings.save_credentials(account_id, password, cert_path, cert_password)
+        except ValueError as exc:
+            # 含換行／NUL 的值不寫入 config.ini，也不拿去登入（避免消耗券商嘗試次數）
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         runtime.reload_config()
 
     ok, msg = runtime.HUB.fubon.login(account_id, password, cert_path, cert_password)
@@ -117,7 +121,10 @@ def login_sinopac(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
     api_key = str(body.get("apiKey") or cfg.sinopac_api_key)
     secret_key = str(body.get("secretKey") or cfg.sinopac_secret_key)
     if body.get("save"):
-        settings.save_sinopac(api_key, secret_key)
+        try:
+            settings.save_sinopac(api_key, secret_key)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         runtime.reload_config()
 
     ok, msg = runtime.HUB.sinopac.login(api_key, secret_key)
@@ -148,17 +155,6 @@ def logout_provider(name: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="未知的券商")
     runtime.HUB.client(name).logout()
     return {**runtime.HUB.status(), "ok": True}
-
-
-# 舊路徑保留，等同富邦登入／登出（行情）
-@router.post("/api/login")
-def login_legacy(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
-    return login_fubon(body)
-
-
-@router.post("/api/logout")
-def logout_legacy() -> dict[str, Any]:
-    return logout_provider("fubon")
 
 
 # --------------------------------------------------------------------------

@@ -52,7 +52,7 @@ export default function ContextAside({ title, items, empty }: Props) {
               </span>
             </>
           );
-          const cls = `wb-aside-item${it.tone && it.tone !== 'default' ? ` ${it.tone}` : ''}`;
+          const cls = `wb-aside-item${it.tone && it.tone !== 'default' ? ` ${it.tone}` : ''}${it.onClick ? ' is-clickable' : ''}`;
           return it.onClick ? (
             <button
               key={it.key}
@@ -63,6 +63,7 @@ export default function ContextAside({ title, items, empty }: Props) {
               onClick={it.onClick}
             >
               {body}
+              <span className="aside-chev" aria-hidden="true">›</span>
             </button>
           ) : (
             <div key={it.key} className={cls} title={it.title}>

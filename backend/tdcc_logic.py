@@ -195,7 +195,9 @@ def stock_holdings(payload: dict[str, Any]) -> list[dict[str, Any]]:
             if not symbol:
                 continue
             shares_raw = _at(item, IDX_SHARES)
-            shares = parse_number(shares_raw) if shares_raw not in (None, "") else 0.0
+            if shares_raw in (None, ""):
+                raise TdccProtocolError(f"集保持股 {symbol} 缺少股數欄位")
+            shares = parse_number(shares_raw)
             stock_type = str(_at(item, IDX_STOCK_TYPE) or "")
             sec_type = "etf" if symbol.startswith("00") else ("fund" if stock_type == "12" else "stock")
             out.append(

@@ -79,7 +79,8 @@ def append_row(row: dict[str, Any]) -> None:
 
 
 def load(limit: int = 0, symbol: str = "") -> dict[str, Any]:
-    rows = _read_lines()
+    with _lock:
+        rows = _read_lines()
     if symbol:
         sym = symbol.strip()
         rows = [r for r in rows if str(r.get("symbol") or "") == sym]
@@ -96,20 +97,12 @@ def preview(payload: dict[str, Any]) -> dict[str, Any]:
 
 def record(payload: dict[str, Any]) -> dict[str, Any]:
     dividend_logic.parse(payload)
-    error: list[str] = []
     box: list[dict[str, Any]] = []
 
     def apply(data: dict[str, Any]) -> None:
-        try:
-            box.append(
-                dividend_logic.apply_to_data(data, payload, new_id=portfolio.new_id)
-            )
-        except dividend_logic.DividendError as exc:
-            error.append(str(exc))
+        box.append(dividend_logic.apply_to_data(data, payload, new_id=portfolio.new_id))
 
     portfolio.mutate(apply)
-    if error:
-        raise DividendError(error[0])
     if not box:
         raise DividendError("無法套用這筆股息")
 

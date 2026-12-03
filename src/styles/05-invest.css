@@ -1,0 +1,779 @@
+/* ===== stage2:invest ===== */
+/* 投資 › 交易紀錄／目標配置／股息（桌機＋手機）與它們的彈出視窗。
+   表格欄寬照設計稿固定 px；列高走 --rpy（表格密度）；金額、股數、日期一律等寬右對齊。 */
+
+/* ---------- hero ---------- */
+
+/* 目標配置的主數字：+3.6 ＋ 26px 的 pp（字距沿用主數字算出來的 px）。
+   需要調整時整個 --warn */
+.iv-pp .u {
+  font-size: 26px;
+}
+
+.iv-pp.warn {
+  color: var(--warn);
+}
+
+.iv-notice {
+  margin-top: 10px;
+}
+
+/* ---------- 桌機表格：交易紀錄／股息 ---------- */
+
+/* 多出來的寬度按比例分給各欄（股票最多，名稱長），不是全部塞給最後一欄或
+   股票欄 —— 否則不是右半邊空一大塊、就是名稱和股數之間空一大塊 */
+.iv-tt {
+  --iv-cols: 58px 34px minmax(140px, 1.6fr) minmax(56px, 0.7fr) minmax(70px, 0.8fr) minmax(92px, 1fr)
+    minmax(56px, 0.6fr) minmax(92px, 1fr) minmax(128px, 1.3fr) minmax(64px, 0.6fr);
+}
+
+.iv-dt {
+  --iv-cols: 118px 86px 82px 74px 96px minmax(0, 1fr);
+}
+
+.iv-tt-head,
+.iv-tt-row,
+.iv-dt-head,
+.iv-dt-row {
+  display: grid;
+  grid-template-columns: var(--iv-cols);
+  gap: 12px;
+}
+
+.iv-tt-head,
+.iv-dt-head {
+  flex: none;
+  padding: 13px 16px 8px;
+  border-bottom: 1px solid var(--sep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.iv-tt-head .r,
+.iv-dt-head .r {
+  text-align: right;
+}
+
+/* role="table" 只包表頭與表身（通知列與表尾在表格外面），卡片的上下結構不變 */
+.iv-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.iv-tt-body,
+.iv-dt-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.iv-tt-row,
+.iv-dt-row {
+  position: relative;
+  align-items: center;
+  padding: var(--rpy) 16px;
+  border-bottom: 1px solid var(--row-line);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.iv-tt-row:hover,
+.iv-dt-row:hover,
+.iv-tt-row.open,
+.iv-dt-row.open {
+  background: rgb(var(--surface-rgb) / 0.62);
+}
+
+.iv-tt-row:focus-visible,
+.iv-dt-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.iv-tt-row > span,
+.iv-dt-row > span {
+  min-width: 0;
+}
+
+/* 設計稿的徽章是 18px 高（行高 normal），列高才會剛好 33px */
+.iv-tt-row .wb-badge,
+.iv-dt-row .wb-badge {
+  line-height: normal;
+}
+
+.iv-tt-row .d {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+/* 徽章那一格不要吃 16px 的行高（不然列會多出 2px） */
+.iv-tt-row .s {
+  display: flex;
+}
+
+.iv-tt-row .stk,
+.iv-dt-row .stk {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.iv-tt-row .code,
+.iv-dt-row .code {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.iv-tt-row .name,
+.iv-dt-row .name {
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 11px;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+}
+
+.iv-tt-row .q,
+.iv-dt-row .q {
+  font-size: 12px;
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.iv-tt-row .p {
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* 金額：買進負、賣出正，一律中性墨色（錢進出不是漲跌） */
+.iv-tt-row .a,
+.iv-dt-row .a {
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.iv-tt-row .f {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  text-align: right;
+}
+
+/* 淨額：跟金額一樣中性墨色（錢的流向不是漲跌），字重低一級 */
+.iv-tt-row .n {
+  font-size: 12px;
+  color: var(--ink-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 已實現是損益：可以上漲跌色（.up / .down），買進那列是「—」 */
+.iv-tt-row .r {
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.iv-tt-row .r.flat {
+  color: var(--ink-4);
+  font-weight: 400;
+}
+
+.iv-tt-row .r .pp {
+  font-size: 10.5px;
+  opacity: 0.8;
+}
+
+.iv-tt-row .b {
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.iv-dt-row .k {
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.iv-dt-row .st {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.iv-dt-row .st .wb-badge {
+  padding: 2px 9px;
+}
+
+.iv-dt-row .st .dt {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* 列尾工具（刪除、領取、丟棄）：浮在右端，滑過才出現，不佔版面 */
+.iv-tt-row .row-tools,
+.iv-dt-row .row-tools {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  translate: 0 -50%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgb(var(--surface-rgb) / 0.92);
+  box-shadow: 0 0 0 1px var(--stroke);
+  opacity: 0;
+  cursor: default;
+  transition: opacity 0.12s ease;
+}
+
+.iv-tt-row:hover .row-tools,
+.iv-tt-row:focus-within .row-tools,
+.iv-dt-row:hover .row-tools,
+.iv-dt-row:focus-within .row-tools {
+  opacity: 1;
+}
+
+.iv-tt-row .row-tools .btn.icon,
+.iv-dt-row .row-tools .btn.icon {
+  width: 24px;
+  height: 22px;
+}
+
+.iv-tt-row .row-tools .btn.icon svg,
+.iv-dt-row .row-tools .btn.icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.iv-dt-row .row-tools .pill.sm {
+  padding: 2px 10px;
+  font-family: var(--font);
+  font-size: 11.5px;
+  box-shadow: none;
+}
+
+/* 展開列：表格沒放下的欄位，一排「標籤 值」 */
+.iv-tt-detail,
+.iv-dt-detail {
+  padding: 8px 16px 10px;
+  border-bottom: 1px solid var(--row-line);
+  background: rgb(var(--surface-rgb) / 0.42);
+}
+
+.iv-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 24px;
+}
+
+.iv-fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.iv-fact .k {
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.iv-fact b {
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.iv-fact b.txt {
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink-2);
+}
+
+.iv-fact.note b {
+  white-space: normal;
+}
+
+/* 合計列右側：淨投入 612,400 · 費用 1,154 */
+.iv-foot-v {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.iv-foot-v b {
+  font-weight: 700;
+}
+
+/* ---------- 目標配置 ---------- */
+
+/* TargetsSplit（共用）：再平衡建議的標的欄。舊表格的 .sym 是直排，這裡要橫排
+   （代號 名稱 同一行）；手機 .rb-row.sm 另有直排規則，權重較高不受影響 */
+.rb-row .sym {
+  flex-direction: row;
+}
+
+.tg-hint b {
+  font-weight: 650;
+}
+
+/* 舊版 .bar（持股概覽的細條）有 margin-top 5px 與 overflow:hidden：前者讓目標條
+   多出 5px、後者把上下各凸出 4px 的目標刻度線切掉 */
+.tg-row .bar {
+  margin-top: 0;
+  overflow: visible;
+}
+
+/* 設計稿的徽章 18px 高：再平衡建議列才會是 37px（投資）／39px（總覽） */
+.rb-row .wb-badge {
+  line-height: normal;
+}
+
+/* 再平衡建議是表格：列高跟著表格密度（--rpy）走。標準密度（7px）時等於設計稿：
+   總覽 › 目標偏離 10px、投資 › 目標配置 9px。手機列（.sm）照手機慣例固定 */
+.rb-row:not(.sm) {
+  padding-top: calc(var(--rpy) + 3px);
+  padding-bottom: calc(var(--rpy) + 3px);
+}
+
+.iv-targets .rb-row:not(.sm) {
+  padding-top: calc(var(--rpy) + 2px);
+  padding-bottom: calc(var(--rpy) + 2px);
+}
+
+/* ---------- 手機 ---------- */
+
+.m-card.iv-m {
+  flex: 1 0 auto;
+}
+
+.iv-m-body {
+  flex: 1 0 auto;
+}
+
+.iv-m-trades .m-card-title { flex-wrap: wrap; }
+.iv-m-trades .m-card-title > .pill { min-height: 40px; }
+
+.iv-m-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 卡片標題列裡的小 segmented：設計稿 10.5px */
+.iv-m .m-card-title .wb-seg button {
+  font-size: 10.5px;
+  letter-spacing: 0;
+}
+
+.iv-m .m-card-foot {
+  padding: 10px 14px;
+}
+
+.iv-m .m-card-foot .k {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.iv-m .m-card-foot .v {
+  font-size: 12.5px;
+}
+
+.iv-mt-row,
+.iv-md-row {
+  display: grid;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--row-line-m);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.iv-mt-row {
+  grid-template-columns: 44px 34px minmax(0, 1fr) 96px;
+  padding: 9px 14px;
+}
+
+.iv-md-row {
+  grid-template-columns: minmax(0, 1fr) 62px 84px;
+  padding: 11px 14px;
+}
+
+.iv-mt-row:hover,
+.iv-md-row:hover {
+  background: rgb(var(--surface-rgb) / 0.5);
+}
+
+.iv-mt-row .d {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.iv-mt-row .wb-badge {
+  padding: 2px 7px;
+  font-size: 10px;
+  line-height: normal;
+}
+
+.iv-md-row .wb-badge {
+  line-height: normal;
+}
+
+.iv-mt-row .who,
+.iv-md-row .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.iv-mt-row .l1,
+.iv-md-row .l1 {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.iv-md-row .l1 {
+  gap: 8px;
+}
+
+.iv-mt-row .code {
+  flex: none;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.iv-md-row .code {
+  flex: none;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.iv-mt-row .name,
+.iv-md-row .name {
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+}
+
+.iv-md-row .name {
+  font-size: 11px;
+}
+
+.iv-mt-row .l2,
+.iv-md-row .l2 {
+  overflow: hidden;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.iv-md-row .l2 {
+  font-size: 10.5px;
+}
+
+.iv-mt-row .a,
+.iv-md-row .a {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.iv-md-row .amt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.iv-md-row .dt {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+/* 手機 目標：上卡兩條目標條，下卡再平衡建議撐到 tab bar 上方 */
+.m-card.iv-mg {
+  gap: 15px;
+  padding: 14px;
+}
+
+.iv-mg-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+}
+
+.iv-mg .tg-row.sm {
+  gap: 7px;
+}
+
+.m-stack > .iv-mrb {
+  flex: 1 0 auto;
+}
+
+.iv-mrb .rb-body {
+  flex: 1 0 auto;
+}
+
+.iv-mrb .rb-row.sm {
+  gap: 9px;
+}
+
+.iv-mrb .rb-row.sm .a {
+  font-size: 12.5px;
+}
+
+.iv-mrb .rb-foot {
+  margin-top: auto;
+}
+
+.iv-mrb .rb-foot .k {
+  font-family: var(--mono);
+}
+
+/* ---------- 彈出視窗（交易／股息明細、累計統計、再平衡試算） ---------- */
+
+.iv-sheet-num {
+  align-items: center;
+  gap: 12px;
+}
+
+.iv-sheet-num .mv {
+  font-size: 30px;
+}
+
+.iv-sheet-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.iv-factlist > div {
+  gap: 14px;
+}
+
+.iv-factlist dt {
+  flex: none;
+}
+
+.iv-factlist dd {
+  min-width: 0;
+  text-align: right;
+}
+
+.iv-factlist dd.txt {
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink-2);
+}
+
+.iv-factlist .note dd {
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.iv-muted {
+  margin-left: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.iv-years {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.iv-years-head,
+.iv-years-row {
+  display: grid;
+  grid-template-columns: 56px 44px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 4px;
+}
+
+.iv-years-head {
+  border-bottom: 1px solid var(--sep);
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.iv-years-row {
+  border-bottom: 1px solid var(--row-line);
+  font-size: 12.5px;
+}
+
+.iv-years .r {
+  text-align: right;
+}
+
+.iv-sim-notice {
+  margin: 0;
+}
+
+/* ---------- 再平衡試算：各類一個金額欄，現金補差額，結果表 ---------- */
+
+/* 放在第一格欄名那一行的右邊（Field 的 aside） */
+.iv-sim-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.iv-sim-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 現金那一格不能輸入，只講它被補了多少 */
+.iv-sim-cash {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.iv-sim-cash b {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+
+.iv-sim-table {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.iv-sim-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px 76px 76px;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--row-line);
+  font-size: 12.5px;
+}
+
+.iv-sim-row.head {
+  padding-top: 0;
+  border-bottom-color: var(--sep);
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.iv-sim-row .r {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.iv-sim-row .k {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 手機：類別名稱（加密貨幣）要一行放得下，數字欄收窄 */
+@media (max-width: 720px) {
+  .iv-sim-row {
+    grid-template-columns: minmax(76px, 1fr) 92px 58px 46px;
+    gap: 8px;
+  }
+}
+
+.iv-sim-row .sw {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.iv-sim-row .was {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.iv-sim-row .t .st {
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+/* 範圍內用狀態綠（不是漲跌色），超出用 --warn */
+.iv-sim-row.ok .t .st {
+  color: var(--ok-ink);
+}
+
+.iv-sim-row.off .t .st {
+  color: var(--warn);
+}
+

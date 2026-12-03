@@ -1,0 +1,2976 @@
+/* ==========================================================================
+   工作台（1c 數字優先）— 殼層
+   58px 窄軌 ＋ 236px 第二層清單 ＋ 內容區。玻璃三層靠透明度分區：
+   窄軌 .26 → 第二層 .44 → 內容卡 .66。
+   手機（≤720px，MOBILE_QUERY）走 .m-app，見下方。
+   ========================================================================== */
+
+/* 視窗比 1320 窄時橫向捲動，不壓縮欄位 —— 表格欄寬是固定 px，壓縮會讓數字擠在一起 */
+.wb {
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.wb-shell {
+  display: grid;
+  grid-template-columns: 58px 236px minmax(0, 1fr);
+  min-width: 1320px;
+  height: 100%;
+  background: var(--canvas);
+}
+
+/* ---------- 第一欄：窄軌 ---------- */
+
+.wb-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+  padding: calc(16px + var(--chrome-top-side, 0px)) 0 14px;
+  background: var(--glass-rail);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-right: 1px solid rgb(var(--ink-rgb) / 0.08);
+}
+
+.wb-rail .brand-logo {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  margin-bottom: 10px;
+}
+
+.rail-btn {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--ink-3);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.rail-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.rail-btn:hover {
+  background: rgb(var(--surface-rgb) / 0.62);
+}
+
+.rail-btn[aria-current='page'] {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgb(var(--surface-rgb) / 0.3);
+}
+
+.rail-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.rail-btn:disabled,
+.rail-btn[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* snapshot 還沒回來：「＋」的位置先佔著（看不到、不能按），回來之後下面的鈕不會跳 */
+.rail-record-slot {
+  display: contents;
+  visibility: hidden;
+}
+
+.rail-sep {
+  flex: none;
+  width: 34px;
+  height: 1px;
+  margin: 6px 0;
+  background: var(--sep);
+}
+
+.rail-btn.record {
+  background: rgb(var(--surface-rgb) / 0.72);
+  border: 1px solid var(--stroke);
+  box-shadow: inset 0 1px 0 rgb(var(--surface-rgb) / 0.8);
+  color: var(--accent);
+}
+
+.rail-btn.record svg {
+  width: 18px;
+  height: 18px;
+}
+
+.rail-btn.record:hover {
+  background: rgb(var(--surface-rgb) / 0.9);
+}
+
+.rail-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+}
+
+.rail-foot .rail-btn svg {
+  width: 19px;
+  height: 19px;
+}
+
+
+.rail-btn .alert-dot,
+.m-round-btn .alert-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff453a;
+  box-shadow: 0 0 0 2px var(--glass-strong);
+}
+
+.m-round-btn .alert-dot {
+  top: -1px;
+  right: -1px;
+}
+
+/* ---------- 第二欄：第二層清單 ---------- */
+
+.wb-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: calc(16px + var(--chrome-top-side, 0px)) 14px 14px;
+  overflow: hidden;
+  background: var(--glass-list);
+  backdrop-filter: var(--blur-list);
+  -webkit-backdrop-filter: var(--blur-list);
+  border-right: 1px solid rgb(var(--ink-rgb) / 0.09);
+}
+
+.wb-list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+
+.wb-list-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 660;
+  letter-spacing: -0.015em;
+}
+
+.wb-list-meta {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.wb-list-total {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+/* 隱藏總資產：遮罩用同一套等寬字，寬度固定，切換時版面不跳 */
+.masked {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+}
+
+/* 大數字的位置：點跟數字一樣大會變成一排黑球。縮小但不動外層字級，行高不變 */
+.ov-big .masked,
+.m-big .masked,
+.wb-big .masked,
+.wb-list-total .masked {
+  font-size: 0.5em;
+  letter-spacing: 0.12em;
+  vertical-align: middle;
+}
+
+.totals-eye {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--ink-4);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.totals-eye:hover {
+  background: rgb(var(--surface-rgb) / 0.62);
+  color: var(--ink-2);
+}
+
+.totals-eye[aria-pressed='true'] {
+  color: var(--ink-2);
+}
+
+.totals-eye svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 手機的圓鈕尺寸由 .m-round-btn 決定 */
+.totals-eye.m-round-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: rgb(var(--surface-rgb) / 0.78);
+}
+
+.totals-eye.m-round-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ov-hero-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wb-subs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wb-sub {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--r-list);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+
+/* 左側 3×14 指示條 */
+.wb-sub::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.wb-sub:hover {
+  background: rgb(var(--surface-rgb) / 0.5);
+}
+
+.wb-sub[aria-current='page'] {
+  background: rgb(var(--surface-rgb) / 0.8);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.wb-sub[aria-current='page']::before {
+  background: var(--accent);
+}
+
+.wb-sub:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.wb-sub .count {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--ink-4);
+}
+
+.wb-list-sep {
+  flex: none;
+  height: 1px;
+  margin: 14px 2px;
+  background: rgb(var(--ink-rgb) / 0.1);
+}
+
+/* 情境側欄 */
+.wb-aside {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+
+/* 情境側欄可以有好幾段（投資：今日變動最大 ＋ 券商分佈）；放不下時整塊捲，
+   不是每一段各自捲 */
+.wb-asides {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 0 4px 4px;
+  overflow-y: auto;
+}
+
+.wb-aside-title {
+  margin: 0;
+  padding: 0 2px 9px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+
+.wb-aside-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* 側欄清單是空的（「近期沒有待辦」） */
+.wb-aside-empty {
+  margin: 0;
+  padding: 2px 2px 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.wb-aside-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: rgb(var(--surface-rgb) / 0.6);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+
+button.wb-aside-item {
+  background: rgb(var(--surface-rgb) / 0.5);
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+button.wb-aside-item:hover {
+  background: rgb(var(--surface-rgb) / 0.75);
+}
+
+button.wb-aside-item[aria-pressed='true'] {
+  background: rgb(var(--surface-rgb) / 0.95);
+}
+
+.wb-aside-item.warn {
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+}
+
+.wb-aside-item .row1 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wb-aside-item .name {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.wb-aside-item .amt {
+  flex: none;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.wb-aside-item.up .amt {
+  color: var(--up);
+}
+
+.wb-aside-item.down .amt {
+  color: var(--down);
+}
+
+.wb-aside-item .row2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.wb-aside-item .track {
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.08);
+}
+
+.wb-aside-item .fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.wb-aside-item.up .fill {
+  background: var(--up);
+}
+
+.wb-aside-item.down .fill {
+  background: var(--down);
+}
+
+.wb-aside-item .sub {
+  flex: none;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  color: var(--ink-3);
+}
+
+.wb-list-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--stroke);
+  font-size: 11px;
+}
+
+.wb-list-foot .src {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink-3);
+}
+
+/* 連線燈：實心圓點，沒有光暈。正常綠、警告琥珀、離線灰。
+   狀態色不套 --up/--down（那是漲跌） */
+.wb-list-foot .conn-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.wb-list-foot .src.conn-warn .conn-dot {
+  background: var(--warn);
+}
+
+.wb-list-foot .src.conn-off .conn-dot {
+  background: var(--ink-4);
+}
+
+.wb-list-foot .ago {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-4);
+}
+
+/* ---------- 第三欄：內容 ---------- */
+
+/* 寬度上限用 padding 擠出來而不是包一層 max-width 容器：捲軸才會留在視窗邊緣。
+   1218 = 設計稿殼層上限 1560 − 58 − 236 − 左右 padding。
+   container-type：舊頁面的斷點改量內容欄寬，不量視窗（殼層有 min-width）。 */
+.wb-main {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  /* 捲動區從拖曳帶下緣開始：內容不會捲到視窗鈕底下 */
+  margin-top: var(--titlebar-h, 0px);
+  padding: calc(22px + var(--chrome-top, 0px) - var(--titlebar-h, 0px)) max(24px, calc((100% - 1218px) / 2)) 20px;
+  overflow-y: auto;
+}
+
+/*
+ * 橫幅的兩個 live region（錯誤 aria-live=assertive、其餘 polite）一直掛著 ——
+ * 容器要先在，後來塞進去的內容螢幕報讀器才會唸。空的時候高度 0，再用負的
+ * 下外距吃掉 .wb-main 的 gap，版面跟沒有它們一樣。
+ */
+.wb-live {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wb-main > .wb-live:empty {
+  margin-bottom: -16px;
+}
+
+.wb-live > .banner {
+  margin: 0;
+}
+
+/* 換頁後焦點放在內容區（tabindex=-1）：程式放的焦點不畫框 */
+.wb-main:focus,
+.m-content:focus {
+  outline: none;
+}
+
+/* ---------- 標題列（TitleBar.tsx）----------
+   原生標題列拿掉了（Windows 關框、macOS Overlay）：頂端 32px 是透明拖曳帶，
+   三欄的玻璃與畫布直接延伸到視窗頂端，沒有一條自己的底色。
+   --chrome-top：主畫面頂部比原本多出的留白（右上角有視窗鈕，內容要讓開）。
+   --chrome-top-side：窄軌與第二層多出的留白。Windows 左側沒有東西要讓，維持原位
+   （logo、標題在透明拖曳帶底下，照樣拖得動）；macOS 要讓出紅綠燈。 */
+:root[data-chrome='custom'],
+:root[data-chrome='overlay'] {
+  --titlebar-h: 32px;
+  --chrome-top: 22px;
+}
+
+:root[data-chrome='overlay'] {
+  --chrome-top-side: 22px;
+}
+
+.titlebar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 200;
+  display: flex;
+  justify-content: flex-end;
+  height: var(--titlebar-h);
+  user-select: none;
+}
+
+.titlebar-controls {
+  display: flex;
+  height: 100%;
+}
+
+.titlebar-btn {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: default;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.titlebar-btn svg {
+  width: 10px;
+  height: 10px;
+}
+
+.titlebar-btn:hover {
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--ink);
+}
+
+.titlebar-btn:active {
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+/* Win11 的關閉鈕：紅底白叉，不跟主題色 */
+.titlebar-btn.close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.titlebar-btn.close:active {
+  background: rgb(196 43 28 / 0.9);
+  color: rgb(255 255 255 / 0.85);
+}
+
+.titlebar[data-focused='false'] .titlebar-btn:not(:hover) {
+  color: var(--ink-4);
+}
+
+/* 跳到內容：平常看不到，Tab 到的時候出現在左上角 */
+.skip-link {
+  position: fixed;
+  top: calc(8px + var(--titlebar-h, 0px));
+  left: 8px;
+  z-index: 120;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  /* 往上推出視窗：位移要連同上緣的拖曳帶一起算，不然有標題列時會露出半截 */
+  transform: translateY(calc(-100% - 16px - var(--titlebar-h, 0px)));
+}
+
+.skip-link:focus {
+  transform: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 子分頁的外框至少撐滿剩下的高度，內容更長時跟著長、由 .wb-main 捲動
+   （flex-shrink 不能是 1：縮到比內容矮時，溢出的部分吃不到下方 padding）。
+   全高、卡片自己捲的工作台頁面用 .wb-page，外框改成剛好等於剩下的高度。 */
+.wb-main > .page-motion {
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+.wb-main > .page-motion:has(> .wb-page) {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ==========================================================================
+   工作台 — 手機殼層（≤720px）
+   hero（eyebrow ＋ 主數字 ＋ KPI ＋ segmented 子頁）→ 內容 → 底部 4 tab ＋ FAB
+   ========================================================================== */
+
+.m-app {
+  /* 表格密度只管桌機表格；手機列高照手機慣例固定在標準密度（density.ts） */
+  --rpy: 7px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.m-hero {
+  flex: none;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 18px 10px;
+}
+
+.m-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.m-eyebrow {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ink-3);
+}
+
+.m-hero-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.m-round-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: rgb(var(--surface-rgb) / 0.78);
+  color: var(--ink-2);
+}
+
+.m-round-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.m-round-btn[aria-disabled='true'] {
+  cursor: default;
+}
+
+.m-big {
+  margin-top: 2px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.m-kpis {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  margin-top: 3px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.m-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.m-kpi .v {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.m-kpi .v.up {
+  color: var(--up);
+}
+
+.m-kpi .v.down {
+  color: var(--down);
+}
+
+.m-kpi .s {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+/* 子頁 segmented：藥丸組 */
+.m-seg {
+  display: flex;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--fill-2);
+}
+
+.m-seg button {
+  flex: 1;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.m-seg button[aria-current='page'] {
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-seg);
+}
+
+/* 內容：下方 90px 留給 tab bar */
+.m-content {
+  container-type: inline-size;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 14px calc(90px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.m-content > .wb-live {
+  gap: 10px;
+}
+
+.m-content > .wb-live:empty {
+  margin-bottom: -10px;
+}
+
+.m-tabbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 8px 10px max(26px, env(safe-area-inset-bottom, 0px));
+  background: rgb(var(--surface-rgb) / 0.72);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-top: 1px solid var(--stroke);
+}
+
+.m-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 64px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.m-tab svg {
+  width: 22px;
+  height: 22px;
+}
+
+.m-tab span {
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.m-tab[aria-current='page'] {
+  color: var(--accent);
+}
+
+.m-tab[aria-current='page'] span {
+  font-weight: 600;
+}
+
+.m-fab-wrap {
+  display: flex;
+  justify-content: center;
+  width: 64px;
+}
+
+.m-fab {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-top: -20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgb(var(--surface-rgb) / 0.3);
+}
+
+.m-fab svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* ==========================================================================
+   工作台 — 共用零件（等寬數字、hero、藥丸鈕、⋯ 選單、內容卡）
+   ========================================================================== */
+
+/* 所有金額、股數、百分比、日期：等寬 + tabular-nums。對齊由各欄自己決定 */
+.num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 全高的子分頁：hero ＋ 撐滿剩下高度的內容卡（卡片自己捲） */
+.wb-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+/* 數字很長（八位數市值、六位數損益）而右上按鈕又多時，按鈕列掉到下一行靠右，
+   不跟 KPI 疊在一起 */
+.wb-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex: none;
+}
+
+.wb-hero-main {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.wb-eyebrow {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.wb-hero-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+}
+
+.wb-big {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 54px;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+  white-space: nowrap;
+}
+
+.wb-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 4px;
+  white-space: nowrap;
+}
+
+.wb-kpi .v {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.wb-kpi .v.up {
+  color: var(--up);
+}
+
+.wb-kpi .v.down {
+  color: var(--down);
+}
+
+/* 要注意的金額（待領股息、快到期的負債）：提醒色，不是漲跌 */
+.wb-kpi .v.warn {
+  color: var(--warn);
+}
+
+.wb-kpi .c {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin-left: auto;
+}
+
+/* 藥丸鈕：次要（白底、髮絲邊）／主要（主色、光暈） */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: rgb(var(--surface-rgb) / 0.75);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: normal;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pill svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.pill:hover {
+  background: rgb(var(--surface-rgb) / 0.95);
+}
+
+.pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pill.primary {
+  padding: 7px 14px;
+  border-color: transparent;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.pill.primary:hover {
+  background: var(--accent-hover);
+}
+
+.pill.icon {
+  padding: 7px 9px;
+}
+
+.pill.icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pill.sm {
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+.pill.danger {
+  color: var(--danger);
+}
+
+.pill:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ⋯ 選單（Radix DropdownMenu，portal 到 body） */
+.wb-menu {
+  z-index: 120;
+  min-width: 168px;
+  padding: 5px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-tile);
+  background: rgb(var(--surface-rgb) / 0.94);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: 0 12px 32px rgb(var(--shadow-rgb) / 0.18), inset 0 1px 0 rgb(var(--surface-rgb) / 0.9);
+}
+
+.wb-menu-item {
+  /* 高度寫死 32px，不靠字型行高撐 —— Linux 與 Windows 的字型行高差 1px */
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 12.5px;
+  outline: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.wb-menu-item[data-highlighted] {
+  background: var(--fill-2);
+}
+
+.wb-menu-item.danger {
+  color: var(--danger);
+}
+
+.wb-menu-item[data-disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 內容卡（最實的那一層玻璃） */
+.wb-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-card);
+  background: var(--glass-card);
+  box-shadow: var(--shadow-inset);
+}
+
+.wb-card-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+  padding: 12px 16px 10px;
+}
+
+/* 卡片標題是 <h2>（螢幕報讀器用標題跳轉），外觀照舊：inline、沒有外距 */
+.wb-card-title {
+  display: inline;
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ink-3);
+}
+
+.wb-card-meta {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.wb-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 10px 16px;
+  border-top: 1px solid var(--total-line);
+  background: rgb(var(--surface-rgb) / 0.5);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-card-foot .k {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.wb-card-foot .v {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.wb-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.wb-inline-notice {
+  flex: none;
+  margin: 0 16px 8px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+/* 提示是卡片的第一樣東西（固定收支、負債、還款紀錄、股息）：上面沒有卡片標題列墊著，
+   不留白的話提示框會貼齊卡片上緣，圓角與上邊被卡片的邊框與 overflow 吃掉，看起來像被裁掉 */
+.wb-card > .wb-inline-notice:first-child,
+.wb-card > .visually-hidden:first-child + .wb-inline-notice {
+  margin-top: 12px;
+}
+
+.wb-inline-notice.err {
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+  color: var(--danger);
+}
+
+/* 讀取失敗那一行：訊息 ＋ 右邊一顆「重試」（只重抓失敗的那幾本帳） */
+.wb-inline-notice.has-retry {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.wb-inline-notice.has-retry .t {
+  flex: 1;
+  min-width: 0;
+}
+
+.wb-inline-retry {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* 手機：字只有 12px，感應區用 ::after 撐開（不撐高那一行） */
+.m-app .wb-inline-retry {
+  position: relative;
+}
+
+.m-app .wb-inline-retry::after {
+  content: '';
+  position: absolute;
+  inset: -12px -10px;
+}
+
+.wb-inline-retry:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* 藥丸 segmented */
+.wb-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--fill-2);
+}
+
+.wb-seg button {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: normal;
+  white-space: nowrap;
+}
+
+.wb-seg.lg button {
+  padding: 5px 13px;
+  font-size: 12px;
+}
+
+.wb-seg button[aria-pressed='true'] {
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-seg);
+}
+
+/*
+ * 會滑動的選中片（`wb/SegThumb`）：藥丸、表單的兩／三段、手機子頁三種 segmented 共用。
+ * 容器要是定位元素，按鈕的 offsetLeft 才是相對它量的。量得到尺寸時容器加上 `.has-thumb`：
+ * 白底改由底下那片畫，選中那顆只留字色與字重；量不到（還沒排版、jsdom）時照原本的
+ * CSS 畫在按鈕上。
+ */
+.wb-seg,
+.fm-seg,
+.m-seg {
+  position: relative;
+}
+
+.seg-thumb {
+  position: absolute;
+  left: 0;
+  z-index: 0;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-seg);
+  pointer-events: none;
+}
+
+.fm-seg .seg-thumb {
+  border-radius: 7px;
+}
+
+.has-thumb > button {
+  position: relative;
+  z-index: 1;
+}
+
+.wb-seg.has-thumb button[aria-pressed='true'],
+.m-seg.has-thumb button[aria-current='page'],
+.fm-seg.has-thumb .fm-seg-opt.is-on {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ‹ 標籤 ›：月份（收支 › 流水、資金 › 帳戶）與年份（交易紀錄、股息）的前後切換 */
+.wb-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ‹ 2026 ›：只有往年有紀錄時才出現 */
+.wb-stepper-year {
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.wb-step {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.wb-step:hover:not(:disabled) {
+  background: var(--fill-2);
+  color: var(--ink);
+}
+
+.wb-step:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ==========================================================================
+   投資 › 持股（桌機）
+   ========================================================================== */
+
+/* 移除今日損益後，各欄按內容比例分配寬度，避免空白只集中在股票與損益欄。 */
+.ht {
+  --ht-data-cols: minmax(110px, 1.2fr) minmax(56px, 0.65fr) minmax(82px, 0.95fr) minmax(82px, 0.95fr) minmax(86px, 0.95fr) minmax(104px, 1.05fr) minmax(56px, 0.65fr) minmax(126px, 1.3fr);
+  --ht-cols: var(--ht-data-cols) minmax(66px, 0.75fr);
+}
+
+.ht-head,
+.ht-row,
+.ht-total {
+  display: grid;
+  grid-template-columns: var(--ht-cols);
+  gap: 10px;
+  align-items: center;
+}
+
+.ht-head {
+  flex: none;
+  padding: 13px 16px 8px;
+  border-bottom: 1px solid var(--sep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.ht-head .th {
+  white-space: nowrap;
+  transition: color 0.12s ease;
+}
+
+.ht-head .th.r {
+  text-align: right;
+}
+
+/* 單日漲跌標題對齊 K 棒與百分比；市值維持數值欄的右對齊。 */
+.ht-head .th:nth-child(5) {
+  text-align: right;
+}
+
+.ht-head .th:hover,
+.ht-head .th.on {
+  color: var(--ink);
+}
+
+.th-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.th-sort:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.ht-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ht-row {
+  padding: var(--rpy) 16px;
+  border-bottom: 1px solid var(--row-line);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.ht-row:hover {
+  background: rgb(var(--surface-rgb) / 0.62);
+}
+
+.ht-row:focus-visible,
+.ht-total:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.ht-row > span {
+  min-width: 0;
+}
+
+.c-sym {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.c-sym .code {
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.c-sym .name {
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.c-qty,
+.c-avg,
+.c-price,
+.c-mv,
+.c-share,
+.c-pl,
+.c-day,
+.c-div {
+  text-align: right;
+}
+
+.c-qty,
+.c-avg,
+.c-price,
+.c-mv,
+.c-share,
+.c-pl,
+.c-day,
+.c-div,
+.ht-total > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-avg,
+.c-price,
+.c-mv,
+.c-pl {
+  white-space: nowrap;
+}
+
+/* 佔總資產：市值旁邊的註解，比市值低一級 */
+.c-share {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.c-qty {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.c-avg {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.c-price {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.c-mv {
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.c-pl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.c-pl .value,
+.c-pl .pp {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-pl .pp {
+  font-size: 10.5px;
+  opacity: 0.8;
+}
+
+.c-day,
+.ht-total .t-pl,
+.ht-total .t-day {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.c-day .value,
+.c-day .pp,
+.ht-total .t-pl .value,
+.ht-total .t-pl .pp,
+.ht-total .t-day .value,
+.ht-total .t-day .pp {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-day .pp,
+.ht-total .t-pl .pp,
+.ht-total .t-day .pp {
+  font-size: 10.5px;
+  opacity: 0.8;
+}
+
+.c-pl .pp:empty,
+.c-day .pp:empty,
+.ht-total .t-pl .pp:empty,
+.ht-total .t-day .pp:empty {
+  display: none;
+}
+
+.c-div {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.c-candle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.day-candle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  color: var(--ink-4);
+}
+
+.day-candle svg {
+  flex: none;
+}
+
+.day-candle.up { color: var(--up); }
+.day-candle.down { color: var(--down); }
+
+.day-candle.is-missing {
+  color: var(--ink-3);
+}
+
+.day-candle-pct {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.day-candle-pct.up { color: var(--up); }
+.day-candle-pct.down { color: var(--down); }
+
+/* 7 日走勢線：顏色看這 7 天的方向（跟著紅漲綠跌偏好） */
+.spark {
+  flex: none;
+  width: 72px;
+  height: 20px;
+  overflow: visible;
+  color: var(--ink-4);
+}
+
+.spark.up {
+  color: var(--up);
+}
+
+.spark.down {
+  color: var(--down);
+}
+
+.ht-note {
+  flex: none;
+  padding: 8px 16px;
+  border-top: 1px solid var(--row-line);
+  background: color-mix(in srgb, var(--warn) 7%, transparent);
+  color: var(--warn);
+  font-size: 11.5px;
+}
+
+.ht-total {
+  flex: none;
+  padding: 9px 16px;
+  border-top: 1px solid var(--total-line);
+  background: rgb(var(--surface-rgb) / 0.5);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.ht-total .t-label {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.ht-total .t-cost {
+  grid-column: span 3;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.ht-total .t-mv,
+.ht-total .t-pl {
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.ht-total .t-day,
+.ht-total .t-div,
+.ht-total .t-share {
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.ht-total .t-share {
+  color: var(--ink-2);
+}
+
+.ht-total .t-div {
+  color: var(--ink-2);
+}
+
+.ht-sell {
+  flex: none;
+  padding: 2px 16px 10px;
+  background: rgb(var(--surface-rgb) / 0.5);
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+/* 整列只有一格（aria-colspan），排版在格子裡 */
+.ht-sell-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 20px;
+}
+
+.ht-sell .k {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.ht-sell b {
+  margin-left: 4px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.ht-sell b.up {
+  color: var(--up);
+}
+
+.ht-sell b.down {
+  color: var(--down);
+}
+
+/* ==========================================================================
+   資金 › 帳戶（桌機）：近期流水＝這個帳戶的現金異動
+   ========================================================================== */
+
+/* 表頭 ＋ 捲動的表身（ARIA 表格的外框）：撐滿卡片剩下的高度，只有表身捲 */
+.af-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.af-head,
+.af-row {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) 92px 84px 100px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.af-head {
+  flex: none;
+  padding: 0 16px 7px;
+  border-bottom: 1px solid var(--sep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.af-head .r {
+  text-align: right;
+}
+
+.af-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.af-row {
+  position: relative;
+  align-items: center;
+  padding: var(--rpy) 16px;
+  border-bottom: 1px solid var(--row-line);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.12s ease;
+}
+
+.af-row:hover {
+  background: rgb(var(--surface-rgb) / 0.62);
+}
+
+.af-row > span {
+  min-width: 0;
+}
+
+.af-row .d {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.af-row .t {
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.af-row .chip {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--fill-2);
+  color: var(--ink-2);
+  font-family: var(--font);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.af-row .acc {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-family: var(--font);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.af-row .amt {
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: right;
+}
+
+/* 進帳用次色（不是漲跌色：錢進來不是「漲」） */
+.af-row .amt.in {
+  color: var(--accent-2);
+}
+
+.af-bar {
+  position: relative;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--fill-1);
+}
+
+.af-bar .fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent-2) 32%, transparent);
+}
+
+.af-bar .fill.in {
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+/* 轉帳列的編輯／刪除：浮在列的右端，不佔版面（不然那一列會變高、佔比條變短） */
+.af-row .row-tools {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  translate: 0 -50%;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgb(var(--surface-rgb) / 0.92);
+  box-shadow: 0 0 0 1px var(--stroke);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.af-row:hover .row-tools,
+.af-row:focus-within .row-tools {
+  opacity: 1;
+}
+
+.af-row .row-tools .btn.icon {
+  width: 24px;
+  height: 22px;
+}
+
+.af-row .row-tools .btn.icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ==========================================================================
+   手機：投資 › 持股（首欄凍結、不橫捲）／資金 › 帳戶／個股明細彈出
+   ========================================================================== */
+
+.m-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-m-card);
+  background: var(--glass-card);
+  box-shadow: var(--shadow-inset);
+}
+
+.m-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+}
+
+/* 標題太長時截斷，右邊的連結與筆數不換行（「編輯帳戶」不會被擠成兩行） */
+.m-card-title > .t {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.m-card-title .m-link,
+.m-card-meta {
+  flex: none;
+  white-space: nowrap;
+}
+
+.m-card-meta {
+  margin-left: auto;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.m-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 13px;
+  border-top: 1px solid var(--total-line);
+  background: rgb(var(--surface-rgb) / 0.55);
+}
+
+.m-card-foot .hint {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.m-card-foot .v {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.m-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.m-link.danger {
+  color: var(--danger);
+}
+
+.m-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 0 auto;
+}
+
+/* 跟設計稿一樣：清單卡撐滿到 tab bar 上方，合計列貼在卡片底部；
+   內容比畫面長時整頁（.m-content）捲 */
+.m-content > .page-motion {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+
+.m-card.mh,
+.m-card.mf {
+  flex: 1 0 auto;
+}
+
+.mh-body {
+  flex: 1 0 auto;
+}
+
+/* 凍結首欄：92px；右邊三欄照設計稿的 78 / 80 / 64 比例分掉剩下的寬度 */
+.mh-head,
+.mh-row {
+  display: flex;
+}
+
+.mh-head {
+  border-bottom: 1px solid var(--sep);
+}
+
+.mh .mh-freeze {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  /* 設計稿是 content-box：92 ＋ 左 padding 10 ＋ 右框 1。這裡 border-box，寫實際畫出來的寬 */
+  width: 103px;
+  border-right: 1px solid var(--stroke);
+  background: rgb(var(--surface-rgb) / 0.9);
+  box-shadow: 1px 0 0 var(--sep-soft);
+}
+
+/* 市值與成本損益按比例分配；窄手機也需完整顯示金額與報酬率。 */
+.mh .mh-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 78fr) minmax(0, 144fr);
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 再窄下去（SE1、舊 Android）凍結欄會把三欄擠到讀不動，改讓代號那欄先讓 */
+@media (max-width: 374px) {
+  .mh .mh-freeze {
+    width: 86px;
+  }
+}
+
+.mh-head .mh-freeze,
+.mh-head .mh-cols {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.mh-head .mh-freeze {
+  padding: 10px 0 7px 10px;
+}
+
+.mh-head .mh-cols {
+  padding: 10px 10px 7px;
+}
+
+.mh-head .mh-cols span {
+  text-align: right;
+}
+
+.mh-row {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--row-line-m);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.mh-row:hover {
+  background: rgb(var(--surface-rgb) / 0.5);
+}
+
+.mh-row .mh-freeze {
+  display: flex;
+  flex-direction: column;
+  padding: 9px 0 9px 10px;
+}
+
+.mh-row .code {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.mh-row .name {
+  overflow: hidden;
+  padding-right: 6px;
+  font-size: 10px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mh-row .mh-cols {
+  align-items: center;
+  padding: 9px 10px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.mh-row .mh-cols span {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mh-row .mv {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.mh-row .pl {
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.mh-row .pl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.mh-row .pl .unit {
+  color: var(--ink-3);
+  font-size: 9px;
+  font-weight: 500;
+}
+
+.mh-row .pl .pp {
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+/* 帳戶卡：可點選切換，選中的左邊有主色指示條 */
+.m-acct {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-card);
+  background: rgb(var(--surface-rgb) / 0.62);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.m-acct[aria-pressed='true'] {
+  background: rgb(var(--surface-rgb) / 0.95);
+}
+
+.m-acct-ind {
+  flex: none;
+  width: 3px;
+  height: 26px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.m-acct[aria-pressed='true'] .m-acct-ind {
+  background: var(--accent);
+}
+
+.m-acct .who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 名稱與備註一行，放不下截斷（跟其他手機清單一樣，不換行） */
+.m-acct .n,
+.m-acct .s {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.m-acct .n {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.m-acct .s {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.m-acct .amt {
+  display: flex;
+  flex-direction: column;
+  margin-left: auto;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.m-acct .amt .v {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.m-acct .amt .c {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+/*
+ * 日期 ／ 項目 ／（工具）／ 金額。
+ *
+ * 第 3 軌是列上的工具（編輯／刪除轉帳），只有轉帳那種列才有，`auto` 讓它在沒有
+ * 工具時收成 0。**間距寫在各格的 margin 上，不用 `column-gap`** —— grid 的
+ * column-gap 連「空軌道」的兩側都會留，沒有工具的列會因此整個偏移 9px；改用
+ * margin 之後有沒有工具都對齊同一條線，金額那一欄的位置完全不動。
+ */
+.mf-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto 92px;
+  gap: 0;
+  align-items: center;
+  padding: 9px 14px;
+  border-top: 1px solid var(--row-line-m);
+}
+
+.mf-row > .who,
+.mf-row > .mf-tools,
+.mf-row > .amt {
+  margin-left: 9px;
+}
+
+/* 明寫欄位：沒有工具時金額還是要落在第 4 軌 */
+.mf-row > .mf-tools {
+  grid-column: 3;
+}
+
+.mf-row > .amt {
+  grid-column: 4;
+}
+
+.mf-row .d {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.mf-row .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mf-row .t {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mf-row .s {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.mf-row .amt {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.mf-row .amt.in {
+  color: var(--accent-2);
+}
+
+.mf-tools {
+  display: flex;
+  gap: 2px;
+}
+
+.mf-tools .btn.icon {
+  width: 26px;
+  height: 22px;
+}
+
+/* 底部彈出外殼：.94 玻璃、上方拖曳把手、遮罩 .26 + blur 6 */
+.overlay.overlay--sheet {
+  background: rgba(28, 28, 30, 0.26);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.modal.modal--sheet {
+  max-height: 82dvh;
+  padding-bottom: 0;
+  border: 0;
+  border-top: 1px solid rgb(var(--surface-rgb) / 0.9);
+  border-radius: 26px 26px 0 0;
+  background: var(--glass-sheet);
+  box-shadow: var(--shadow-sheet);
+}
+
+/* 設計稿寫的是 `26px 26px 40px 40px`，但下緣那 40px 是**手機外框**的圓角，不是
+   彈出自己的 —— 彈出貼著螢幕底邊，把它切個圓角只會露出後面的遮罩。上緣 26px
+   照做，下緣留方的。把手改成真的元素（`.modal-grip`，見 phase5:sheets）：
+   要能拖，就不能是畫上去的 `::before`。 */
+
+.modal.modal--sheet .modal-head {
+  align-items: flex-start;
+  padding: 4px 18px 0;
+  border: 0;
+}
+
+.modal.modal--sheet .modal-close {
+  width: 27px;
+  height: 27px;
+  border-radius: 999px;
+  background: var(--fill-3);
+  color: var(--ink-3);
+}
+
+.modal.modal--sheet .modal-body {
+  padding: 13px 18px 14px;
+}
+
+/* 沒有操作列的彈出（個股明細）：內容就是最後一段，底部留給 home indicator */
+.modal.modal--sheet .modal-body:last-child {
+  padding-bottom: max(30px, env(safe-area-inset-bottom, 0px));
+}
+
+.modal.modal--sheet .modal-actions {
+  padding: 13px 18px max(15px, env(safe-area-inset-bottom, 0px));
+}
+
+/* 個股明細 */
+.sd-title {
+  font-family: var(--mono);
+  font-size: 19px;
+  font-weight: 660;
+  letter-spacing: -0.015em;
+}
+
+.sd-title .name {
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.sd-sub {
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.sd {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.sd-num {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.sd-num .mv {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.sd-num .side {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-bottom: 2px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sd-num .pl {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.sd-num .day {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.sd-num .day b {
+  font-weight: 600;
+}
+
+.sd-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--sep);
+  border-radius: 14px;
+  background: var(--surface-solid);
+}
+
+.sd-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+}
+
+.sd-list > div + div {
+  border-top: 1px solid var(--sep-soft);
+}
+
+.sd-list dt {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.sd-list dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+/* 桌機（置中視窗）：股數／均價／現價／已領股息排成一列四格，不是手機的四列清單 ——
+   視窗有 560px 寬，直排會留下一大片空白 */
+.modal:not(.modal--sheet) .sd-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.modal:not(.modal--sheet) .sd-facts > div {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 14px;
+}
+
+.modal:not(.modal--sheet) .sd-facts > div + div {
+  border-top: 0;
+  border-left: 1px solid var(--sep-soft);
+}
+
+/* 桌機彈窗保留批次表、報價與試算；批次表獨佔首列，避免擠窄金額。 */
+.sd-modal:not(.modal--sheet) .detail {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+}
+
+.sd-modal:not(.modal--sheet) .detail-block:first-child {
+  grid-column: 1 / -1;
+}
+
+.sd-lots h4 {
+  margin: 0 0 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ink-3);
+}
+
+.sd-lot {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--row-line-m);
+  font-size: 12.5px;
+}
+
+.sd-lot .who {
+  flex: 1;
+  min-width: 0;
+}
+
+.sd-lot .muted {
+  color: var(--ink-3);
+}
+
+/* 階段 5：明細的主要動作（加碼／賣出、丟棄／領取）改釘在操作列，用的是
+   共用的 `.btn` —— `.sd-actions` / `.sd-btn` 那一組自訂鈕不再需要。 */
+
+/* 編輯持股／刪除：明細的次要出口，留在內容最後一行 */
+.sd-more {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  padding-top: 2px;
+}
+
+.wb-hero-note {
+  font-size: 11.5px;
+  color: var(--warn);
+}
+
+/* 手機 hero 的 ⋯ 跟齒輪同一種圓鈕 */
+.m-round-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* 殼層提示：桌機右下、手機在 tab bar 上方。
+   桌機墊高到卡片釘在底部的合計列（TOTAL、今年已還、支出合計）上面 —— 存完一筆
+   之後使用者要看的正是那一列剛更新的數字，提示不能在那 8 秒蓋住它 */
+.wb-toast-wrap {
+  position: fixed;
+  right: 24px;
+  bottom: 72px;
+  z-index: 110;
+  max-width: min(460px, calc(100vw - 48px));
+  pointer-events: none;
+}
+
+.wb-toast-wrap.mobile {
+  left: 14px;
+  right: 14px;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  max-width: none;
+}
+
+.wb-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px 11px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-tile);
+  background: rgb(var(--surface-rgb) / 0.94);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: 0 12px 32px rgb(var(--shadow-rgb) / 0.18);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+  pointer-events: auto;
+}
+
+.wb-toast .t {
+  flex: 1;
+}
+
+.wb-toast .x {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill-2);
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* ==========================================================================
+   工作台 — 共用零件（二）：徽章、開關、分類佔比條、目標條、再平衡建議
+   ========================================================================== */
+
+.wb-badge {
+  display: inline-block;
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--fill-3);
+  color: var(--ink-2);
+  font-family: var(--font);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.wb-badge.up {
+  background: color-mix(in srgb, var(--up) 12%, transparent);
+  color: var(--up);
+}
+
+.wb-badge.down {
+  background: color-mix(in srgb, var(--down) 12%, transparent);
+  color: var(--down);
+}
+
+.wb-badge.warn {
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+}
+
+.wb-badge.accent2 {
+  background: color-mix(in srgb, var(--accent-2) 13%, transparent);
+  color: var(--accent-2);
+}
+
+.wb-badge.round {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+/* 開關：軌 34×19、鈕 15×15 */
+.wb-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font);
+}
+
+.wb-switch .track {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 19px;
+  border-radius: 999px;
+  background: rgb(var(--ink-rgb) / 0.18);
+  transition: background-color 0.15s ease;
+}
+
+.wb-switch[aria-checked='true'] .track {
+  background: var(--accent);
+}
+
+.wb-switch .knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgb(var(--shadow-rgb) / 0.18);
+  /* 位置用 transform 動（合成層就能做完），不動 left —— left 每一格都要重排版面 */
+  transition: transform 0.15s ease;
+}
+
+.wb-switch[aria-checked='true'] .knob {
+  transform: translateX(15px);
+}
+
+.wb-switch .txt {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.wb-switch[data-readonly] {
+  cursor: default;
+}
+
+.wb-switch:disabled:not([data-readonly]) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.wb-switch:focus-visible .track {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 分類佔比 */
+.wb-cats {
+  display: flex;
+  flex-direction: column;
+}
+
+.wb-cat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wb-cat .row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wb-cat .n {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.wb-cat .v {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.wb-cat .p {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.wb-cat .track {
+  border-radius: 999px;
+  background: var(--fill-3);
+}
+
+.wb-cat .fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+/* 目標配置：左 7 右 5 */
+.tg-split {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+.tg-card {
+  gap: 18px;
+  padding: 16px 18px;
+}
+
+.tg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tg-head-r {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tg-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tg-row .top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.tg-row .n {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.tg-row .p {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.tg-row .p .t {
+  color: var(--ink-4);
+}
+
+.tg-row .bar {
+  position: relative;
+  height: 13px;
+  border-radius: 4px;
+  background: var(--fill-3);
+}
+
+.tg-row .fill {
+  height: 100%;
+  border-radius: 4px;
+}
+
+/* 目標刻度線：比條上下各凸出 4px */
+.tg-row .tick {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.tg-row .bot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tg-row .bot .v {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.tg-row .bot .g {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+
+.tg-row .bot .g.warn {
+  color: var(--warn);
+}
+
+.tg-row.sm .n {
+  font-size: 13px;
+}
+
+.tg-row.sm .p {
+  font-size: 12px;
+}
+
+.tg-row.sm .bar {
+  height: 12px;
+}
+
+.tg-row.sm .bot .g {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tg-hint {
+  margin-top: auto;
+  padding: 12px 14px;
+  border-radius: var(--r-tile);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.tg-empty {
+  flex: none;
+}
+
+.rb-title {
+  flex: none;
+  padding: 14px 16px 10px;
+}
+
+.rb-head,
+.rb-row {
+  display: grid;
+  grid-template-columns: 100px 1fr 76px 88px;
+  gap: 10px;
+}
+
+.rb-head {
+  flex: none;
+  padding: 0 16px 7px;
+  border-bottom: 1px solid var(--sep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.rb-head .r {
+  text-align: right;
+}
+
+.rb-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.rb-row {
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--row-line);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.rb-row .sym {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.rb-row .code {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.rb-row .name {
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 10.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rb-row .q {
+  font-size: 12px;
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.rb-row .a {
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.rb-foot.wb-card-foot {
+  margin-top: auto;
+  padding: 12px 16px;
+}
+
+/* 多個類別時的分段標題（台股／美股／加密貨幣） */
+.rb-group {
+  padding: 9px 16px 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+/* 設了目標、還沒有持股的類別：只講要買多少 */
+.rb-note {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--row-line);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+/* 同時有賣有買：兩組合計並排 */
+.rb-foot .rb-sum {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+/* 手機：標的 ＋ 名稱堆疊，沒有表頭 */
+.rb-head.sm {
+  display: none;
+}
+
+.rb-row.sm {
+  grid-template-columns: minmax(0, 1fr) 52px 56px 84px;
+  padding: 10px 14px;
+  border-bottom: 0;
+  border-top: 1px solid var(--row-line-m);
+}
+
+.rb-row.sm .sym {
+  flex-direction: column;
+  /* 直排時要撐滿欄寬，名稱的省略號才有寬度可以截（baseline 會讓它用 max-content，
+     長名稱直接壓到「賣出」徽章上） */
+  align-items: stretch;
+  gap: 0;
+}
+
+.rb-row.sm .q {
+  font-size: 11.5px;
+}
+

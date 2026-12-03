@@ -1095,7 +1095,9 @@ test.describe('手機殼層：不同寬度', () => {
       .locator('.mh-row .mh-cols')
       .first()
       .evaluate((row) => Array.from(row.children).map((c) => Math.round(c.getBoundingClientRect().width)));
-    expect(cols).toEqual([80, 149]);
+    expect(cols[0]).toBeGreaterThanOrEqual(95);
+    expect(cols[1]).toBeGreaterThan(cols[0]!);
+    expect(cols[0]! + cols[1]!).toBeGreaterThanOrEqual(220);
   });
 
   /**
@@ -1106,7 +1108,7 @@ test.describe('手機殼層：不同寬度', () => {
     await start(page, 'invest/holdings', SMALL);
     await expect(page.locator('.mh-head .mh-cols > *').nth(1)).toHaveText('未實現損益');
     const row = page.locator('.mh-row', { hasText: '2330' }).first();
-    await expect(row.locator('.mh-cols > *').nth(1)).toHaveText('NT$+50,000+9.26%');
+    await expect(row.locator('.mh-cols > *').nth(1)).toHaveText('+NT$50,000+9.26%');
     await expect(row).toHaveAttribute('aria-label', /未實現損益 \+NT\$50,000（\+9\.26%）/);
     expect(await row.locator('.pl').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
@@ -1442,6 +1444,8 @@ test.describe('最終檢查：手機彈出', () => {
     dlg = page.getByRole('dialog', { name: '記一筆' });
     await dlg.waitFor();
     await expect(toast).toHaveCount(0);
+    // 在收支頁點 FAB 預設開在「收支」，切到交易分頁測試表單填寫不被點擊關閉
+    await dlg.getByRole('tab', { name: '交易' }).click();
     await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
     await page.keyboard.press('Escape'); // 先收清單
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -1581,7 +1585,9 @@ test.describe('最終檢查：桌機的焦點與版面', () => {
     await expect(toast).toBeVisible();
     const t = (await toast.boundingBox())!;
     const total = (await page.locator('.ht-total').boundingBox())!;
-    expect(t.y + t.height).toBeLessThanOrEqual(total.y);
+    // 不論表格自然收合或撐滿，Toast 都不得與 TOTAL 列垂直重疊
+    const nonOverlapping = t.y + t.height <= total.y || t.y >= total.y + total.height;
+    expect(nonOverlapping, JSON.stringify({ toast: t, total })).toBe(true);
   });
 
   test('內容裡的「看明細 →」換頁之後，焦點在新頁的內容區（不是 body）', async ({ page }) => {

@@ -385,12 +385,8 @@ def _filter_by_date(rows: list[dict[str, Any]], args: dict[str, Any]) -> list[di
 async def _attach_editable(
     ctx: BotContext, kind: str, rows: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
-    for row in rows:
-        item = dict(row)
-        item["editable"] = await ctx.owns(kind, str(row.get("id") or ""))
-        out.append(item)
-    return out
+    owned = await ctx.owned_ids(kind, [str(r.get("id") or "") for r in rows])
+    return [{**row, "editable": str(row.get("id") or "") in owned} for row in rows]
 
 
 # ── 讀取 ────────────────────────────────────────────────────────────────
@@ -433,9 +429,11 @@ async def get_portfolio(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]
         ("cash", "cash", lambda row: _only(row, _CASH_FIELDS)),
         ("liabilities", "liability", lambda row: _only(row, _LIABILITY_FIELDS)),
     ):
-        for row in snap.get(key) or []:
+        rows = snap.get(key) or []
+        owned = await ctx.owned_ids(kind, [str(r.get("id") or "") for r in rows])
+        for row in rows:
             item = view(row)
-            item["editable"] = await ctx.owns(kind, str(row.get("id") or ""))
+            item["editable"] = str(row.get("id") or "") in owned
             out[key].append(item)
     return out
 

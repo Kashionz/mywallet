@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile",
+  "description": "MyWallet iOS 雲端殼層權限",
+  "platforms": ["iOS"],
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "deep-link:default",
+    "opener:default",
+    "biometric:default",
+    "notification:default",
+    "haptics:default"
+  ]
+}

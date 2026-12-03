@@ -25,6 +25,7 @@ import { canDelete, deleteFlowRow, editTarget, ledgerMenu } from './actions';
 import { categoryItems } from './parts/categories';
 import FlowNotices from './parts/FlowNotices';
 import { useFlowMonth } from '../../state/flowMonth';
+import { useFlowCategory } from '../../state/flowCategory';
 import { MonthStepper } from '../../components/wb/Stepper';
 import { EmptyRow, ToolsHead } from '../../components/wb/Table';
 import { pendingText } from '../../hooks/ledgerStatus';
@@ -52,7 +53,7 @@ export default function LedgerPage(props: FlowPageProps) {
   const [month, current, setMonth] = useFlowMonth();
   const [filter, setFilter] = useState<FlowFilter>('all');
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState<string | null>(null);
+  const [cat, setCat] = useFlowCategory();
 
   const books = [ledgers.expenses, ledgers.incomes, ledgers.recurringExpenses, ledgers.repayments];
   const all = flow ?? [];
@@ -247,7 +248,7 @@ export default function LedgerPage(props: FlowPageProps) {
                 gap={11}
                 empty={`${monthLabel(month)}還沒有支出。`}
                 selected={activeCat}
-                onSelect={(key) => setCat((c) => (c === key ? null : key))}
+                onSelect={(key) => setCat(cat === key ? null : key)}
               />
             ) : (
               <div className="wb-empty">{pendingText(books)}</div>

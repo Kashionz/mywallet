@@ -94,3 +94,38 @@ class BodyLimitTest(unittest.IsolatedAsyncioTestCase):
             release.set()
             await asyncio.gather(*tasks)
         self.assertEqual(maximum, 4)
+
+    async def test_bodyless_get_bypasses_buffer_slots(self):
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        health_ok = False
+        async def slow_receive():
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+        async def empty_receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+        async def send(message): pass
+        active_posts = 0
+        async def downstream(scope, receive, send):
+            nonlocal active_posts, health_ok
+            if scope.get("method") == "GET":
+                health_ok = True
+                return
+            active_posts += 1
+            if active_posts == 4:
+                entered.set()
+            await release.wait()
+        middleware = BodyLimit(downstream)
+        posts = [
+            asyncio.create_task(middleware({"type": "http", "method": "POST", "headers": []}, slow_receive, send))
+            for _ in range(4)
+        ]
+        try:
+            await asyncio.wait_for(entered.wait(), 1)
+            await asyncio.wait_for(
+                middleware({"type": "http", "method": "GET", "headers": []}, empty_receive, send),
+                0.5,
+            )
+            self.assertTrue(health_ok)
+        finally:
+            release.set()
+            await asyncio.gather(*posts)

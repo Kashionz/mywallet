@@ -1,0 +1,1068 @@
+/* ---------- 玻璃面板 ---------- */
+
+.glass {
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-inset);
+}
+
+/* ---------- 品牌標記（窄軌頂端；尺寸在 .wb-rail .brand-logo 覆寫） ---------- */
+
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: block;
+}
+
+.brand-logo-tile {
+  fill: color-mix(in srgb, var(--accent) 12%, var(--surface-solid));
+}
+
+.brand-logo-border {
+  stroke: rgb(var(--ink-rgb) / 0.08);
+}
+
+:root[data-mode='dark'] .brand-logo-tile {
+  fill: color-mix(in srgb, var(--accent) 18%, var(--surface-solid));
+}
+
+:root[data-mode='dark'] .brand-logo-border {
+  stroke: rgb(255 255 255 / 0.1);
+}
+
+/* ---------- 小元件 ---------- */
+
+.btn {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid var(--hairline);
+  background: var(--glass-strong);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 550;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.btn:hover {
+  background: var(--surface-solid);
+}
+
+/* 帶 ＋ 的次要鈕（分類管理的「新增」）：.btn 本身不是 flex，圖示要自己排 */
+.btn.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn.with-icon svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+
+.btn.primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn.danger {
+  color: var(--danger);
+}
+
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink-3);
+}
+
+.btn.ghost:hover {
+  background: rgb(var(--surface-rgb) / 0.7);
+  color: var(--ink);
+}
+
+/* 刪除用 --danger，不是 --up：綠漲紅跌時 --up 是綠的。ghost 的灰色（與 hover 的
+   墨色）不能蓋掉它 —— 列上的刪除／丟棄鈕都是 ghost */
+.btn.ghost.danger,
+.btn.ghost.danger:hover {
+  color: var(--danger);
+}
+
+.btn.icon {
+  width: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+}
+
+.btn.icon svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 跟在金額後面的括號百分比。金額是主角，% 是註解，所以用 em 相對降一級字 ——
+   放在卡片數字裡或 14.5px 的合計列裡都會自動配合。 */
+.pct-in {
+  font-size: 0.76em;
+  font-weight: 550;
+  letter-spacing: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+.flat {
+  color: var(--ink-2);
+}
+
+/* ---------- 區塊 ---------- */
+
+.panel {
+  padding: 18px 20px 20px;
+  margin-bottom: 16px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.panel-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 640;
+  letter-spacing: 0.2px;
+}
+
+.panel-head .sub {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.panel-head .grow {
+  flex: 1;
+}
+
+/* ---------- 只給讀屏器的文字 ---------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- 代號、標籤、細條、空狀態 ---------- */
+
+.sym {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  background: rgba(120, 120, 128, 0.14);
+  color: var(--ink-2);
+  font-weight: 550;
+  margin-left: 6px;
+  vertical-align: 1.5px;
+}
+
+.tag.warn {
+  background: rgba(255, 159, 10, 0.18);
+  color: var(--warn);
+}
+
+.bar {
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(120, 120, 128, 0.15);
+  overflow: hidden;
+  margin-top: 5px;
+}
+
+.empty {
+  padding: 34px 10px;
+  text-align: center;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+/* ---------- 展開的批次明細 ---------- */
+
+.detail {
+  /* 左欄是表格、右欄是清單，兩種結構要對得起來，所以把表頭高度與列高
+     抽成變數，兩邊共用。 */
+  --detail-head: 20px;
+  --detail-row: 29px;
+
+  display: grid;
+  /* 批次明細（表格）＋ 報價 ＋ 賣出試算（兩個清單） */
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.85fr) minmax(0, 1fr);
+  gap: 24px;
+  /* 下方留白比上方少：最後一列本身就是 29px 高、文字置中，天生自帶約 7px 的
+     視覺留白，而最上面的 h4 沒有。上下都給 14px 的話，看起來會是上 14 下 21。 */
+  padding: 14px 16px 6px;
+  border-radius: var(--r-md);
+  background: rgb(var(--surface-rgb) / 0.5);
+  border: 1px solid var(--stroke);
+}
+
+/* 內容欄窄的時候三欄會擠在一起，讓報價與試算掉到第二列 */
+@container (max-width: 852px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .detail > .detail-block:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 需要提醒但還不到錯誤的文字（例如「以成本價估算」） */
+.warn-text {
+  color: var(--warn);
+}
+
+@container (max-width: 592px) {
+  .detail {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+.detail-block h4 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  letter-spacing: 0.4px;
+}
+
+.mini {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.mini th {
+  text-align: right;
+  font-weight: 550;
+  font-size: 10.5px;
+  color: var(--ink-4);
+  /* line-height ＋ padding 剛好等於 --detail-head，右欄靠這個高度補齊 */
+  line-height: 14px;
+  padding: 0 8px 6px;
+  white-space: nowrap;
+}
+
+.mini td {
+  height: var(--detail-row, 29px);
+  text-align: right;
+  padding: 0 8px;
+  border-top: 1px solid rgb(var(--ink-rgb) / 0.06);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mini th:first-child,
+.mini td:first-child {
+  text-align: left;
+  padding-left: 0;
+  white-space: normal;
+}
+
+.mini th:last-child,
+.mini td:last-child {
+  padding-right: 0;
+}
+
+.mini .note {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+/* 標籤－數值對照清單，賣出試算這類「一行一項」的區塊用 */
+.kv-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.kv-list > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.kv-list dt {
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.kv-list dd {
+  margin: 0 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kv-list > div.strong {
+  margin-top: 4px;
+  padding-top: 7px;
+  border-top: 1px solid var(--stroke);
+}
+
+/* 展開明細裡的版本：每一列跟表格列同高（--detail-row），列高一致就不會愈走愈開。
+
+   這裡**刻意不**再空出一格表頭高度去跟左欄的資料列對齊。那樣做會在「報價」與
+   「全部賣出試算」的標題底下各留一個 28px 的空洞，而它們本來就沒有表頭可填。
+   三欄的資料彼此無關，硬對齊換來兩個洞並不划算，內容直接接在標題下面比較乾淨。 */
+.detail .kv-list {
+  gap: 0;
+}
+
+.detail .kv-list > div {
+  min-height: var(--detail-row);
+  align-items: center;
+  padding: 0;
+}
+
+/* 展開明細裡的分隔列只畫線，不吃額外的 padding。
+
+   這裡的每一列是 min-height + align-items:center，而 box-sizing 是 border-box
+   —— 多給 8px 的 padding-top 不會把列撐高，只會把文字往下擠 4px，於是「實收淨額」
+   之後的每一列都跟旁邊兩欄差半格。 */
+.detail .kv-list > div.strong {
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.kv-list > div.strong dt {
+  color: var(--ink-2);
+  font-weight: 550;
+}
+
+.kv-list > div.strong dd {
+  font-size: 14px;
+  font-weight: 660;
+}
+
+.muted {
+  color: var(--ink-3);
+}
+
+/* ---------- 對話框 ---------- */
+
+/* Radix 會把 Overlay 與 Content 以「兄弟節點」放進 portal，
+   所以遮罩只負責變暗，對話框自己置中 */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  /* 網頁上內容較雜，遮罩略加深，避免底下表格字透進對話框 */
+  background: rgba(28, 28, 30, 0.4);
+  /* 進出動畫改由 Motion 負責 */
+}
+
+.modal {
+  position: fixed;
+  z-index: 101;
+  top: 50%;
+  left: 50%;
+  /* translate 置中；Motion 的 y/scale 疊在同一 transform 上由 JS 合成 */
+  translate: -50% -50%;
+  display: flex;
+  flex-direction: column;
+  width: calc(100% - 48px);
+  max-width: 560px;
+  max-height: 86vh;
+  overflow: hidden;
+  border-radius: 22px;
+  /* 對話框本體：幾乎實底，保留一點 blur 邊緣層次；0.78 在網頁上仍太透 */
+  background: rgb(var(--surface-rgb) / 0.96);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid rgb(var(--surface-rgb) / 0.94);
+  box-shadow:
+    0 26px 70px rgba(20, 26, 60, 0.32),
+    0 1px 0 rgb(var(--surface-rgb) / 0.96) inset,
+    var(--shadow-inset);
+}
+
+.modal:focus-visible {
+  outline: none;
+}
+
+/* 分頁切換外框：不吃版面、寬度撐滿內容區 */
+.page-motion {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 標題列 / 內容區 / 操作列 三段式版面 */
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: none;
+  padding: 19px 20px 15px 22px;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.modal-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.modal h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.modal .hint {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+
+.modal-close {
+  flex: none;
+  width: 27px;
+  height: 27px;
+  margin-top: -1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.modal-close:hover {
+  background: rgba(120, 120, 128, 0.14);
+  color: var(--ink);
+}
+
+.modal-close:active {
+  transform: scale(0.94);
+}
+
+.modal-close:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 22px 18px;
+}
+
+input,
+select {
+  width: 100%;
+  height: 34px;
+  padding: 0 11px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  border-radius: var(--r-sm);
+  border: 1px solid rgb(var(--ink-rgb) / 0.16);
+  background: rgb(var(--surface-rgb) / 0.9);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input:focus,
+select:focus {
+  border-color: var(--accent);
+  /* 設計稿寫死靛藍的光暈，換主題會露餡 */
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* ---------- 勾選框 ---------- */
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.check input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* ---------- 資料匯出 ---------- */
+.data-export { display: flex; flex-direction: column; gap: 14px; }
+.data-export-intro .pane-hint { margin-bottom: 0; }
+.export-fieldset {
+  min-width: 0; margin: 0; padding: 11px 12px 12px;
+  border: 1px solid var(--stroke); border-radius: var(--r-md);
+  background: rgb(var(--surface-rgb) / 0.42);
+}
+.export-fieldset legend { padding: 0 5px; color: var(--ink-2); font-size: 11px; font-weight: 680; }
+.export-option-grid, .export-privacy-list { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.export-option {
+  display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 8px 9px;
+  border-radius: var(--r-sm); color: var(--ink-2); cursor: pointer; transition: background 0.15s ease;
+}
+.export-option:hover { background: rgb(var(--surface-rgb) / 0.72); }
+.export-option input { width: 15px; height: 15px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
+.export-option span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.export-option strong { color: var(--ink); font-size: 12px; font-weight: 620; }
+.export-option small { color: var(--ink-3); font-size: 10.5px; line-height: 1.4; }
+.data-export-summary, .data-export-actions { display: flex; align-items: center; gap: 10px; }
+.data-export-summary { justify-content: space-between; color: var(--ink-3); font-size: 11px; }
+.data-export-actions { justify-content: flex-end; }
+/* CSV／JSON 小切換：靠左，按鈕靠右 */
+.data-export-format { width: 148px; margin-right: auto; }
+/* 存好之後：路徑可能很長，要能斷行；「在檔案總管中顯示」靠右不換行 */
+.data-export-saved { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.data-export-path { font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
+/* 按鈕不繼承行高與字級：沒有這兩行，連結字會比左邊的文字低一截 */
+.data-export-saved .m-link { flex: none; white-space: nowrap; font-size: inherit; line-height: inherit; }
+
+@media (max-width: 720px) {
+  .export-option-grid, .export-privacy-list { grid-template-columns: 1fr; }
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: flex-end;
+  flex: none;
+  padding: 13px 22px 15px;
+  border-top: 1px solid var(--stroke);
+}
+
+.modal-actions .grow {
+  flex: 1;
+}
+
+.footer-note {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  margin-right: auto;
+}
+
+/* 提示塊：圓角跟著設計稿的「小卡／提示塊 12px」，顏色一律走 token ——
+   寫死的話換主題色系只有這幾塊不跟著換，而且同一個 Modal 裡會出現兩種紅。 */
+.notice {
+  padding: 10px 12px;
+  border-radius: var(--r-tile);
+  font-size: 12px;
+  line-height: 1.55;
+  margin-bottom: 14px;
+}
+
+.notice.err {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+
+.notice.ok {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--ok-ink);
+}
+
+.notice.info {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-ink);
+}
+
+/* ---------- AI 財務健檢 ---------- */
+
+/* 內容卡（.wb-card／.m-card 給玻璃層、圓角、陰影），這裡只補內距；
+   不跟著 flex 父層伸縮 —— 卡片長度就是內容長度，捲動交給外層 */
+.ai-insights {
+  position: relative;
+  flex: none;
+  padding: 18px 20px 20px;
+}
+
+.ai-insights.mobile {
+  padding: 16px;
+}
+
+.ai-glyph {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.ai-insights-head {
+  position: relative;
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+
+.ai-insights-head h2 {
+  margin-top: 3px;
+  font-size: 17px;
+}
+
+.ai-insights-head .sub {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.45;
+}
+
+.ai-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ai-run {
+  flex: none;
+  justify-content: center;
+  min-width: 92px;
+}
+
+.ai-history-select {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.ai-history-select select {
+  min-width: 126px;
+  padding: 7px 26px 7px 9px;
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  outline: none;
+  background: rgb(var(--surface-rgb) / 0.72);
+  color: var(--ink-2);
+  font: inherit;
+}
+
+.ai-privacy,
+.ai-loading,
+.ai-empty {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-md);
+  background: rgb(var(--surface-rgb) / 0.32);
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ai-loading {
+  color: var(--ink-2);
+}
+
+.ai-pulse {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: ai-pulse 1.35s ease-out infinite;
+}
+
+/* 進行中：圓點本身明暗呼吸，不向外擴散光圈 */
+@keyframes ai-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ai-error small {
+  display: block;
+  margin-top: 5px;
+  color: inherit;
+  opacity: 0.78;
+}
+
+.ai-summary {
+  max-width: 900px;
+  margin: 0 0 16px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.ai-highlights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.ai-highlight {
+  display: flex;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-md);
+  background: rgb(var(--surface-rgb) / 0.3);
+}
+
+.ai-highlight-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+/* 「表現不錯」不是漲跌：用狀態綠 --ok，不用 --down（綠漲紅跌時 --down 是紅的） */
+.ai-highlight.positive .ai-highlight-dot {
+  background: var(--ok);
+}
+
+/* 要注意：規格的警示色（跟「需調整」、即將發生的提醒同一個 --warn） */
+.ai-highlight.attention .ai-highlight-dot {
+  background: var(--warn);
+}
+
+.ai-highlight h3,
+.ai-highlight p {
+  margin: 0;
+}
+
+.ai-highlight h3 {
+  margin-bottom: 3px;
+  font-size: 12.5px;
+}
+
+.ai-highlight p {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.ai-suggestions > h3 {
+  margin: 0 0 9px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.ai-suggestion {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--stroke);
+}
+
+.ai-suggestion-number {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.ai-suggestion-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ai-suggestion h4,
+.ai-suggestion p {
+  margin: 0;
+}
+
+.ai-suggestion h4 {
+  font-size: 13px;
+}
+
+.ai-suggestion p {
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.ai-suggestion strong {
+  display: block;
+  margin-top: 5px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.ai-priority {
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: var(--fill-3);
+  color: var(--ink-3);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.ai-priority.high {
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+}
+
+.ai-footnote {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+  color: var(--ink-4);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+@media (max-width: 720px) {
+  .ai-insights-head .grow {
+    display: none;
+  }
+
+  .ai-run {
+    width: 100%;
+  }
+
+  .ai-history-select {
+    width: 100%;
+  }
+
+  .ai-history-select select {
+    flex: 1;
+  }
+
+  .ai-highlights {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-footnote {
+    flex-direction: column;
+    gap: 5px;
+  }
+}
+
+/* 殼層橫幅：跟工作台其他提醒同一套 —— 規格的 --warn／--danger 淡底、沒有邊框
+   （層次靠透明度，不靠框線）；動作鈕是 .pill.sm */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px 9px 15px;
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  margin-bottom: 16px;
+  /* 淡色疊在卡片那一層玻璃上（跟卡片裡的 .wb-inline-notice 同一個底）：橫幅直接
+     放在內容區的底色上，淡色底會比卡片裡的暗一截，字的對比掉到 4:1 以下 */
+  --banner-tint: color-mix(in srgb, var(--warn) 9%, transparent);
+  background: linear-gradient(var(--banner-tint), var(--banner-tint)), var(--glass-card);
+  color: var(--warn);
+}
+
+.banner.err {
+  --banner-tint: color-mix(in srgb, var(--danger) 9%, transparent);
+  color: var(--danger);
+}
+
+/* 開機時「正在連線後端…」：還不是錯誤，用中性的提示底 */
+.banner.info {
+  --banner-tint: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--ink-2);
+}
+
+/* 後端從一開始就連不上時，內容區只放這一行（原因在上面的橫幅） */
+.wb-wait {
+  flex: 1;
+  justify-content: center;
+}
+
+.banner .grow {
+  flex: 1;
+}
+
+.spin {
+  display: inline-block;
+  transform-origin: center;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- 登入畫面（只有瀏覽器版會看到） ---------- */
+
+.login-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  width: 100%;
+  padding: 24px;
+}
+
+.login-card {
+  width: min(380px, 100%);
+  padding: 34px 30px 28px;
+  text-align: center;
+}
+
+.login-mark {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 14px;
+}
+
+.login-card h1 {
+  font-size: 21px;
+  margin: 0 0 6px;
+}
+
+.login-card .sub {
+  display: block;
+  margin-bottom: 22px;
+}
+
+/* a 元素套 .btn 時沒有按鈕的置中行為，這裡補回來 */
+.login-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 11px 16px;
+  text-decoration: none;
+}
+
+.login-note {
+  margin: 20px 0 0;
+  font-size: 11.5px;
+  line-height: 1.7;
+  /* 原本寫 var(--muted)，這個 token 從來沒有定義過 → 繼承成主文字色 */
+  color: var(--ink-3);
+}
+
+/* 錯誤邊界的訊息。等寬字、可捲，訊息長也不會撐破卡片。 */
+.crash-detail {
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: rgba(255, 69, 58, 0.1);
+  border: 1px solid rgba(255, 69, 58, 0.24);
+  color: var(--danger);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.6;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 160px;
+  overflow: auto;
+}
+
+/* ==========================================================================
+   Mobile layout (≤720px) — C-1
+   斷點必須與 hooks/useMediaQuery.ts 的 MOBILE_QUERY 一致
+   ========================================================================== */
+
+/* ----- bottom sheet modal ----- */
+
+.modal.modal--sheet {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  translate: none;
+  width: 100%;
+  max-width: none;
+  max-height: min(92dvh, 100%);
+  border-radius: 18px 18px 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (max-width: 720px) {
+  .panel-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+

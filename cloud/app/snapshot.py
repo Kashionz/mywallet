@@ -324,7 +324,7 @@ async def load_history(session, user_id: int, days: int = 0) -> dict[str, Any]:
     """
     stmt = select(HistoryPoint).where(HistoryPoint.user_id == user_id)
     if days and days > 0:
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).date()
+        cutoff = (datetime.now(TAIPEI) - timedelta(days=days)).date()
         stmt = stmt.where(HistoryPoint.date >= cutoff)
 
     rows = (await session.execute(stmt.order_by(HistoryPoint.date))).scalars().all()

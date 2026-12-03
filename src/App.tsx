@@ -1,5 +1,5 @@
 import { startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, AuthError, ConflictError, exchangeMobileCode } from './api';
+import { api, ApiError, AuthError, ConflictError } from './api';
 import type { Snapshot } from './types';
 import { isoStamp } from './format';
 import LoginScreen from './components/LoginScreen';
@@ -37,17 +37,19 @@ import { useScrollMemory } from './hooks/useScrollMemory';
 import { useLedger } from './hooks/useLedger';
 import { LEDGER_LABELS } from './hooks/ledgerStatus';
 import { useHistory } from './hooks/useHistory';
+import { usePortfolioBootstrap } from './hooks/usePortfolioBootstrap';
 import { useFlowMonth } from './state/flowMonth';
-import { clearAuthToken, ensureAuthUnlocked, getAuthToken, parseAuthCallbackUrl, setAuthToken, takeOAuthVerifier } from './authToken';
-import { isCloudShell } from './cloudShell';
+import { toggleFlowCategory, useFlowCategory } from './state/flowCategory';
 import { restartLocalBackend } from './backendRestart';
 import { remoteJob } from './remoteSync';
 import type { Ledgers, PageProps, Pending, ScreenProps } from './pages/types';
 
-/** 開機寬限期：這段時間內連不上後端只說「連線中」，不亮紅字 */
-const BOOT_GRACE_MS = 10_000;
-/** 第一份 snapshot 回來之前的重試間隔（最後一個之後一直用它） */
-const BOOT_RETRY_MS = [500, 1_000, 2_000, 4_000, 5_000];
+const MOBILE_TOTALS_SUBJECT: Record<Group, string> = {
+  overview: '總資產',
+  invest: '市值',
+  funds: '可動用現金',
+  flow: '本月淨流入',
+};
 
 /**
  * 外殼：snapshot 的取得與輪詢、兩層導覽、橫幅、子分頁切換、modal 掛載。
@@ -71,12 +73,13 @@ export default function App() {
   const isMobile = useIsMobile();
   // 收支群組正在看的月（流水與分類共用）。手機 hero 要講同一個月
   const [flowMonth] = useFlowMonth();
+  const [flowCategory] = useFlowCategory();
   const [modal, setModal] = useState<Pending>(null);
-  // 殼層層級的一行提示（存完一筆交易之類），幾秒後自己消失
-  const [notice, setNotice] = useState<{ id: number; text: string } | null>(null);
+  // 殼層層級的一行提示（存完一筆交易、409 樂觀鎖衝突），幾秒後自己消失
+  const [notice, setNotice] = useState<{ id: number; text: string; urgent?: boolean } | null>(null);
   const notify = useCallback((text: string) => setNotice({ id: Date.now(), text }), []);
+  const notifyUrgent = useCallback((text: string) => setNotice({ id: Date.now(), text, urgent: true }), []);
   const clearNotice = useCallback(() => setNotice(null), []);
-  const timer = useRef<number | null>(null);
 
   // 使用者選的位置可能是另一個斷點才有的子分頁（例如桌機的「目標偏離」），
   // 這裡對到目前這份清單。`view` 本身不改：拉回桌機時還會回到原本那一頁。
@@ -84,8 +87,6 @@ export default function App() {
 
   // pull 是 useCallback([])，closure 裡的 snap 會是舊的，所以用 ref 帶著
   const canBrokerRef = useRef(true);
-  // 雲端推送連續失敗超過 30 分鐘 —— 由後端判定，前端只負責顯示那顆紅點
-  const [cloudAlert, setCloudAlert] = useState(false);
 
   // 目前畫面上那一份（pull 是 useCallback([])，要比 version 只能靠 ref）
   const snapRef = useRef<Snapshot | null>(null);
@@ -234,66 +235,6 @@ export default function App() {
   const onHoldSort = (key: HoldSortKey) => setHoldSort((cur) => nextSort(cur, key));
   const brokerInfo = useBrokerInfo();
 
-  // 原生殼 deep link 只攜帶一次性登入碼；verifier 始終留在 App。
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    let cancelled = false;
-    void (async () => {
-      if (!(await isCloudShell())) return;
-      if (cancelled) return;
-      // 冷啟已有 token 時，裝置驗證成功前不能讀取資料。
-      if (getAuthToken()) {
-        const ok = await ensureAuthUnlocked();
-        if (cancelled) return;
-        if (!ok) {
-          clearAuthToken();
-          setNeedLogin(true);
-          // 繼續註冊回呼，使用者重新登入後仍能在本次執行完成 PKCE 交換。
-        }
-      }
-      try {
-        const { onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
-        if (cancelled) return;
-        const dispose = await onOpenUrl((urls) => { void (async () => {
-          for (const url of urls) {
-            if (cancelled) return;
-            const parsed = parseAuthCallbackUrl(url);
-            if (!parsed) continue;
-            const verifier = takeOAuthVerifier(parsed.state);
-            if (!verifier) {
-              setError('登入狀態不符，請再試一次');
-              continue;
-            }
-            try {
-              const token = await exchangeMobileCode(parsed.code, parsed.state, verifier);
-              if (cancelled) return;
-              setAuthToken(token);
-            } catch (error) {
-              if (cancelled) return;
-              setError(error instanceof Error ? error.message : '登入失敗，請再試一次');
-              continue;
-            }
-            setNeedLogin(false);
-            void pull(true);
-          }
-        })(); });
-        if (cancelled) dispose();
-        else unlisten = dispose;
-      } catch {
-        // 非 iOS 建置或 plugin 未裝
-      }
-    })();
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, [pull]);
-
-  // 首次載入 + 依後端設定的秒數輪詢
-  useEffect(() => {
-    void pull();
-  }, [pull]);
-
   const goto = (next: View) => {
     setView(next);
     saveView(next);
@@ -329,7 +270,7 @@ export default function App() {
    */
   const handleConflict = async (e: unknown): Promise<boolean> => {
     if (!(e instanceof ConflictError)) return false;
-    window.alert(e.message || '資料已被其他地方更新，畫面已重新整理，請再試一次');
+    notifyUrgent(e.message || '資料已被其他地方更新，畫面已重新整理，請再試一次');
     reloadingAll.current = true;
     try {
       await pull();
@@ -342,80 +283,19 @@ export default function App() {
 
   const activeProvider = snap?.connection.activeProvider ?? null;
   const refreshSeconds = snap?.refreshSeconds ?? 15;
-
-  useEffect(() => {
-    // 第一份 snapshot 回來之前由下面的開機重試負責
-    if (!hasSnap) return;
-    // 尚未連上任何行情來源時（例如 App 剛啟動、券商還在登入）先用短間隔重試，
-    // 否則間隔設成 30 分鐘就得枯等半小時才會發現已經連上了
-    const secs = !activeProvider ? 15 : refreshSeconds;
-
-    if (timer.current) window.clearInterval(timer.current);
-    timer.current = window.setInterval(() => {
-      // 上一輪還沒回來（後端卡住）就不再疊一個
-      if (inFlight.current === 0) void pull();
-    }, Math.max(5, secs) * 1000);
-    return () => {
-      if (timer.current) window.clearInterval(timer.current);
-    };
-  }, [activeProvider, hasSnap, refreshSeconds, pull]);
-
-  /*
-   * 開機：Tauri 視窗一開就在，Python 後端還在載入（FastAPI ＋ 券商 SDK 要幾秒）。
-   * 第一份 snapshot 回來之前用短間隔重試（0.5／1／2／4 秒，之後每 5 秒），不要
-   * 等一整個輪詢間隔；頭 BOOT_GRACE_MS 內連不上是正常的，橫幅講「連線中」
-   * 而不是紅字。
-   */
-  const [booting, setBooting] = useState(true);
-  useEffect(() => {
-    const id = window.setTimeout(() => setBooting(false), BOOT_GRACE_MS);
-    return () => window.clearTimeout(id);
-  }, []);
-  useEffect(() => {
-    if (hasSnap || needLogin) return;
-    let cancelled = false;
-    let attempt = 0;
-    let id = 0;
-    const schedule = () => {
-      const delay = BOOT_RETRY_MS[Math.min(attempt, BOOT_RETRY_MS.length - 1)]!;
-      attempt += 1;
-      id = window.setTimeout(async () => {
-        if (cancelled) return;
-        if (inFlight.current === 0) await pull();
-        if (!cancelled) schedule();
-      }, delay);
-    };
-    schedule();
-    return () => {
-      cancelled = true;
-      window.clearTimeout(id);
-    };
-  }, [hasSnap, needLogin, pull]);
+  const { booting, cloudAlert } = usePortfolioBootstrap({
+    hasSnap,
+    needLogin,
+    activeProvider,
+    refreshSeconds,
+    canBroker,
+    inFlight,
+    pull,
+    setNeedLogin,
+    setError,
+  });
   // 還在開機寬限期、而且真的還沒有資料：連不上不算錯（後端還在起來）
   const connecting = !snap && booting;
-
-  // 系統匣選單的「立即更新」會在視窗裡派這個事件
-  useEffect(() => {
-    const onTrayRefresh = () => void pull(true);
-    window.addEventListener('mywallet:refresh', onTrayRefresh);
-    return () => window.removeEventListener('mywallet:refresh', onTrayRefresh);
-  }, [pull]);
-
-  // 雲端推送的健康狀況。跟持倉無關，所以不跟著 snapshot 走 —— 五分鐘問一次
-  // 就夠了，那顆紅點的門檻本來就是 30 分鐘。
-  useEffect(() => {
-    if (!canBroker) return; // 瀏覽器版沒有 /api/status，也沒有 agent 可言
-    const ask = async () => {
-      try {
-        setCloudAlert(Boolean((await api.status()).cloud?.alert));
-      } catch {
-        /* 這只是指示燈，問不到就當作沒事 */
-      }
-    };
-    void ask();
-    const id = window.setInterval(() => void ask(), 300_000);
-    return () => window.clearInterval(id);
-  }, [canBroker]);
 
   /**
    * 「立即更新」：snapshot ＋ 目前畫面載入中的流水帳（跟樂觀鎖衝突重載同一份
@@ -542,8 +422,10 @@ export default function App() {
   if (needLogin) return <LoginScreen error={error} />;
 
   const openSettings = () => setModal({ kind: 'settings' });
-  // 窄軌 ＋／手機 FAB：記一筆（交易／消費兩個分頁，預設交易）
-  const openRecord = canEdit ? () => setModal({ kind: 'record', tab: 'trade' }) : undefined;
+  // 窄軌 ＋／手機 FAB：依目前所在群組決定預設分頁（收支群組預設開收支，其餘開交易）
+  const openRecord = canEdit
+    ? () => setModal({ kind: 'record', tab: shown.group === 'flow' ? 'expense' : 'trade' })
+    : undefined;
 
   const now = new Date();
   const shell = groupShell(
@@ -570,18 +452,62 @@ export default function App() {
   const asides = shell.asides.map((section) => ({
     title: section.title,
     empty: section.empty,
-    items: section.items.map((item) =>
-      item.cashId
-        ? {
-            ...item,
-            selected: item.cashId === selectedCashId,
-            onClick: () => {
-              setCashId(item.cashId!);
-              if (shown.sub !== 'accounts') goto({ group: 'funds', sub: 'accounts' });
-            },
-          }
-        : item,
-    ),
+    items: section.items.map((item) => {
+      if (item.cashId) {
+        return {
+          ...item,
+          selected: item.cashId === selectedCashId,
+          onClick: () => {
+            setCashId(item.cashId!);
+            if (shown.sub !== 'accounts') goto({ group: 'funds', sub: 'accounts' });
+          },
+        };
+      }
+      if (item.stockId) {
+        return {
+          ...item,
+          onClick: () => setModal({ kind: 'stockDetail', stockId: item.stockId! }),
+        };
+      }
+      if (item.category) {
+        return {
+          ...item,
+          selected: shown.group === 'flow' && flowCategory === item.category,
+          onClick: () => {
+            toggleFlowCategory(item.category!);
+            if (shown.sub !== 'ledger') goto({ group: 'flow', sub: 'ledger' });
+          },
+        };
+      }
+      if (item.upcoming) {
+        const u = item.upcoming;
+        return {
+          ...item,
+          title:
+            u.kind === 'liability'
+              ? canEdit
+                ? '點一下記一筆還款'
+                : '查看負債'
+              : u.kind === 'reward'
+                ? '前往股息分頁'
+                : '前往固定收支',
+          onClick: () => {
+            if (u.kind === 'liability') {
+              if (canEdit && u.liability) {
+                setModal({ kind: 'repayment', preset: { liabilityId: u.liability.id, amount: u.amount ?? 0 } });
+              } else {
+                goto({ group: 'funds', sub: 'liabilities' });
+              }
+            } else if (u.kind === 'reward') {
+              goto({ group: 'invest', sub: 'dividends' });
+            } else if (u.kind === 'income') {
+              goto({ group: 'flow', sub: 'recurring' });
+            }
+          },
+        };
+      }
+      return item;
+    }),
   }));
 
   /*
@@ -792,7 +718,8 @@ export default function App() {
         onSettings={openSettings}
         alert={cloudAlert}
         more={mobileMore}
-        showTotalsToggle={shown.group !== 'overview'}
+        showTotalsToggle
+        totalsSubject={MOBILE_TOTALS_SUBJECT[shown.group]}
       />
       <main
         id="main"

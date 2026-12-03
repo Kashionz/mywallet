@@ -140,6 +140,38 @@ export const pct = (n: number | null | undefined): string => {
   return `${n > 0 ? '+' : '−'}${a}%`;
 };
 
+/** 帶正負號的百分比（可指定小數位數，預設 1 位，例如 `+86.4%`）。 */
+export const signedPct = (n: number | null | undefined, digits = 1): string => {
+  if (missing(n)) return '—';
+  const a = Math.abs(n).toFixed(digits);
+  if (Number(a) === 0) return `${(0).toFixed(digits)}%`;
+  return `${n > 0 ? '+' : '−'}${a}%`;
+};
+
+/** 無正負號的固定小數位百分比（例如 `0.143%`、`8.0%`）。 */
+export const ratePct = (n: number | null | undefined, digits = 1): string =>
+  missing(n) ? '—' : `${n.toFixed(digits)}%`;
+
+/** 去掉尾端多餘 0 的百分比（例如 `15%`、`7.5%`）。 */
+export const trimPct = (n: number | null | undefined, maxDigits = 2): string =>
+  missing(n) ? '—' : `${Number(n.toFixed(maxDigits))}%`;
+
+/** 固定小數位純數字（例如目標比例 `70.0`）。 */
+export const fixedNum = (n: number | null | undefined, digits = 1): string =>
+  missing(n) ? '—' : n.toFixed(digits);
+
+/** 股數換算張數（保留指定小數位，預設 3 位，例如 `1.250`）。 */
+export const sheetsDecimal = (shares: number | null | undefined, digits = 3): string =>
+  missing(shares) ? '—' : (shares / 1000).toFixed(digits);
+
+/** 精簡中文金額（供圖表 Y 軸使用，例如 `600萬`、`1.2億`）。 */
+export const compactTwd = (v: number | null | undefined): string => {
+  if (missing(v)) return '—';
+  if (v === 0) return '0';
+  if (Math.abs(v) >= 1e8) return `${Number((v / 1e8).toFixed(2))}億`;
+  return `${Number((v / 1e4).toFixed(Math.abs(v) >= 1e6 ? 0 : 1))}萬`;
+};
+
 /**
  * 附在金額後面的括號百分比，例如 `(+8.82%)`。
  *

@@ -1,0 +1,564 @@
+/* ===== stage2:liabilities ===== */
+/* ==========================================================================
+   資金 › 負債／還款紀錄（桌機各一頁一張卡；手機：負債卡 ＋ 還款紀錄卡在同一頁）
+   這裡的東西都不套 --up / --down：負債是中性資訊。提醒用 --warn、進度用次色。
+   ========================================================================== */
+
+/* 類型徽章：設計稿是 2px 9px、行高 normal（18px 高），比共用的 .wb-badge 寬 1px、矮 2px */
+.lb-kind {
+  padding: 2px 9px;
+  line-height: normal;
+}
+
+/* 細進度條：8px、圓角 999、填次色 */
+.lb-bar {
+  position: relative;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--fill-3);
+}
+
+.lb-bar .fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-2);
+}
+
+/* ---- 桌機：上半負債表 ---- */
+
+/* 負債表佔滿整張卡，多了在自己裡面捲（還款紀錄已經拆到自己一頁） */
+.lb-liab {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 96px;
+}
+
+.lb-head,
+.lb-row {
+  display: grid;
+  grid-template-columns: 130px 92px 104px 96px 88px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.lb-head,
+.lb-rhead {
+  flex: none;
+  border-bottom: 1px solid var(--sep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.lb-head {
+  padding: 13px 16px 8px;
+}
+
+.lb-head .r,
+.lb-rhead .r {
+  text-align: right;
+}
+
+.lb-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 設計稿這兩列是 12px（標準密度 7px ＋ 5）。跟著密度走，寬鬆／緊密一起縮放 */
+.lb-row {
+  align-items: center;
+  padding: calc(var(--rpy) + 5px) 16px;
+  border-bottom: 1px solid var(--row-line);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.lb-row:hover {
+  background: rgb(var(--surface-rgb) / 0.62);
+}
+
+.lb-row.open {
+  background: rgb(var(--surface-rgb) / 0.55);
+}
+
+.lb-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.lb-row > span {
+  min-width: 0;
+}
+
+.lb-row .n {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font);
+}
+
+.lb-row .n .t {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 徽章那一格：不讓等寬字的行框把列撐高 */
+.lb-row .k {
+  display: flex;
+  align-items: center;
+}
+
+.lb-row .ccy,
+.lb-msum .ccy {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.lb-row .bal {
+  font-size: 13px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.lb-row .per {
+  font-size: 12px;
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.lb-row .due {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.lb-row .due.warn,
+.lb-msum .due.warn {
+  color: var(--warn);
+}
+
+.lb-row .prog {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lb-row .cap {
+  flex: none;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* 展開的明細與動作 */
+.lb-open {
+  padding: 12px 16px 14px;
+  border-bottom: 1px solid var(--row-line);
+  background: rgb(var(--surface-rgb) / 0.4);
+}
+
+.lb-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px 24px;
+}
+
+.lb-kv {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px 20px;
+  margin: 0;
+}
+
+.lb-kv > div {
+  min-width: 0;
+}
+
+.lb-kv > .wide {
+  grid-column: span 2;
+}
+
+.lb-kv dt {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.lb-kv dd {
+  margin: 3px 0 0;
+  color: var(--ink);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.lb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---- 桌機：下半還款紀錄 ---- */
+
+/* 還款紀錄頁：表格佔滿整張卡，表頭上緣留一點空（原本上面有「還款紀錄」小標） */
+.lb-repcard .lb-rtable {
+  padding-top: 14px;
+}
+
+/* 負債頁底部：「今年已還」旁邊的「看還款紀錄 →」 */
+.lb-foot-link {
+  margin: 0 auto 0 12px;
+}
+
+/* 表頭＋列（標題與提示在表格外面，給讀屏的 table 只含列） */
+.lb-rtable {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 桌機欄位鋪滿整張卡（原本四欄擠在左邊 400px，右邊一大片空白）。備註放最後、最寬：
+   列尾浮出的編輯／刪除落在它上面，不會蓋到金額 */
+.lb-rhead,
+.lb-rrow {
+  display: grid;
+  grid-template-columns: 70px minmax(110px, 1fr) 104px 96px 80px minmax(96px, 1fr) minmax(0, 2fr);
+  gap: 12px;
+}
+
+.lb-rhead {
+  padding: 0 16px 7px;
+}
+
+.lb-rbody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 設計稿 8px（標準密度 7px ＋ 1） */
+.lb-rrow {
+  position: relative;
+  align-items: center;
+  padding: calc(var(--rpy) + 1px) 16px;
+  border-bottom: 1px solid var(--row-line);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.12s ease;
+}
+
+.lb-rrow:hover {
+  background: rgb(var(--surface-rgb) / 0.62);
+}
+
+.lb-rrow > span {
+  min-width: 0;
+}
+
+.lb-rrow .d {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.lb-rrow .n {
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 還款是錢出去：寫成負數，但用主文字色（不是漲跌色） */
+.lb-rrow .amt {
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 本金／利息：跟金額同一套等寬靠右，但是細一點、灰一點 —— 金額才是主數字 */
+.lb-rrow .amt.sub {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.lb-rrow .acc,
+.lb-rrow .note {
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 來源帳戶後面的利息／備註：更淡一階。利息金額在裡面的 .num（等寬） */
+.lb-extras {
+  color: var(--ink-4);
+}
+
+.lb-rrow .lb-extras {
+  font-size: 11px;
+}
+
+/* 編輯／刪除：浮在列的右端，不佔版面 */
+.lb-rrow .row-tools {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  translate: 0 -50%;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgb(var(--surface-rgb) / 0.92);
+  box-shadow: 0 0 0 1px var(--stroke);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.lb-rrow:hover .row-tools,
+.lb-rrow:focus-within .row-tools {
+  opacity: 1;
+}
+
+.lb-rrow .row-tools .btn.icon {
+  width: 24px;
+  height: 22px;
+}
+
+.lb-rrow .row-tools .btn.icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ---- 手機 ---- */
+
+.lb-mcard {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--stroke);
+  border-radius: var(--r-card);
+  background: var(--glass-card);
+}
+
+.lb-msum {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  padding: 13px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.lb-msum .r1,
+.lb-msum .r3 {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.lb-msum .r1 {
+  gap: 9px;
+}
+
+.lb-msum .n {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lb-msum .bal {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lb-msum .lb-bar {
+  flex: none;
+  width: 100%;
+}
+
+.lb-msum .r3 {
+  gap: 10px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* 手機卡的徽章：設計稿 2px 8px（桌機表格是 9px） */
+.lb-msum .lb-kind {
+  padding: 2px 8px;
+}
+
+/* 到期日與期數是日期／數字：等寬（設計稿這一行是比例字，這裡照「數字一律等寬」） */
+.lb-msum .due {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.lb-msum .per {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lb-msum .cap {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lb-detail.compact {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 11px 14px 13px;
+  border-top: 1px solid var(--sep-soft);
+}
+
+.lb-detail.compact .lb-kv {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+
+.lb-detail.compact .lb-kv dd {
+  font-size: 12px;
+}
+
+.lb-detail.compact .lb-actions {
+  justify-content: flex-start;
+}
+
+/* 還款紀錄卡：撐滿到 tab bar 上方，合計列貼底 */
+.m-card.lb-mrep {
+  flex: 1 0 auto;
+}
+
+.lb-mrow {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 90px;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  /* 手機列高固定，不跟表格密度 */
+  padding: 10px 14px;
+  border: 0;
+  border-top: 1px solid var(--row-line-m);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.lb-mrow[aria-expanded='true'] {
+  background: rgb(var(--surface-rgb) / 0.55);
+}
+
+.lb-mrow .d {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.lb-mrow .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lb-mrow .t {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lb-mrow .s {
+  overflow: hidden;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lb-mrow .amt {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.lb-mtools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px 10px 71px;
+  background: rgb(var(--surface-rgb) / 0.55);
+}
+
+.lb-mtools .hint {
+  margin-right: auto;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.lb-mfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding: 10px 14px;
+  border-top: 1px solid var(--total-line);
+  background: rgb(var(--surface-rgb) / 0.55);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-mfoot .k {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.lb-mfoot .v {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api } from '../../api';
 import type { CashRow, Lot, StockRow, TradePreview } from '../../types';
-import type { TradePreset } from '../../pages/types';
-import { money, twdMoney, pctParen, sheetLabel, twdPrice, twdSigned } from '../../format';
+import type { TradePreset } from '../../modalTypes';
+import { money, twdMoney, pctParen, ratePct, sheetLabel, twdPrice, twdSigned } from '../../format';
 import { trendOf } from '../../selectors/holdings';
 import { useBrokerLabel, useBrokerOptions } from '../../brokers';
 import { Chips, Disclosure, Field, FormSegmented, NumberInput, Select, SummaryBlock, TextInput } from '../form';
@@ -306,7 +306,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
   const detail = pv ? (
     <>
       成交 <span className="num">{twdMoney(pv.amount)}</span> · 含費 <span className="num">{twdMoney(pv.fee)}</span>
-      <span className="num"> ({pv.feeRate.toFixed(3)}%)</span>
+      <span className="num"> ({ratePct(pv.feeRate, 3)})</span>
       {pv.feeBroker ? ` · ${brokerLabel(pv.feeBroker)}${pv.dca ? '定期定額' : ''}費率` : pv.dca ? ' · 定期定額' : ''}
       {sell && (
         <>

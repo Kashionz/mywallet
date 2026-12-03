@@ -115,6 +115,9 @@ REQUIRED_CLOUD_SCHEMA = 16
 class CloudAgent:
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        # 串行化本機快取寫入，避免背景 30 秒拉取與寫入後 pull_now 併發造成版本倒退或 Windows 撞檔
+        self._pull_lock = threading.Lock()
+        self._pull_seq = 0
         self._pending: dict[str, Any] | None = None
         self._wake = threading.Event()
         self._stop = threading.Event()
@@ -376,10 +379,22 @@ class CloudAgent:
             # 這裡不重試 —— 重試等於可能把同一個同步再跑一次。
             print(f"[mywallet] 指令 {job_id} 回報失敗：{exc}")
 
+    def bump_pull_seq(self) -> None:
+        """本機寫入後從 snapshot fallback 更新快取時推進序號，防止進行中的舊 pull 蓋回舊版。"""
+        with self._pull_lock:
+            self._pull_seq += 1
+
     def _pull_portfolio(self) -> None:
         """從雲端拉持倉 + 交易紀錄，覆寫本機 JSON 快取。"""
+        with self._pull_lock:
+            started_seq = self._pull_seq
         body = self._get("/api/agent/portfolio")
-        self._apply_portfolio_cache(body)
+        with self._pull_lock:
+            if self._pull_seq != started_seq:
+                # 在這次 HTTP 往返期間已有更新的快取寫入完成，丟棄過期回應避免版本倒退
+                return
+            self._apply_portfolio_cache(body)
+            self._pull_seq += 1
         with self._lock:
             self.last_pull_at = time.time()
 
@@ -510,13 +525,21 @@ class CloudAgent:
                 raise RuntimeError("雲端 portfolio 的固定支出資料必須是陣列")
             recurring_expense_mod.replace_all(recurring_expense_rules, expense_occurrences)
 
-        META_PATH.parent.mkdir(parents=True, exist_ok=True)
-        tmp = META_PATH.with_suffix(".json.tmp")
-        tmp.write_text(
+        portfolio.private_write(
+            META_PATH,
             json.dumps({"version": version}, ensure_ascii=False, indent=2),
-            encoding="utf-8",
         )
-        tmp.replace(META_PATH)
+
+    @staticmethod
+    def _check_base_url(base: str) -> None:
+        from urllib.parse import urlparse
+
+        parsed = urlparse(base)
+        if parsed.scheme == "https" and parsed.netloc:
+            return
+        if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost", "::1"):
+            return
+        raise RuntimeError("雲端 base_url 必須使用 https://（本機測試僅允許 localhost / 127.0.0.1）")
 
     def _post(self, path: str, body: dict[str, Any] | None) -> dict[str, Any]:
         import requests
@@ -525,12 +548,14 @@ class CloudAgent:
             base, token = self._base, self._token
         if not base or not token:
             raise RuntimeError("尚未設定 base_url 或 agent_token")
+        self._check_base_url(base)
 
         res = requests.post(
             base + path,
             json=body if body is not None else {},
             headers={"Authorization": f"Bearer {token}"},
             timeout=TIMEOUT,
+            allow_redirects=False,
         )
         self._raise_for_status(res)
         try:
@@ -567,11 +592,13 @@ class CloudAgent:
             base, token = self._base, self._token
         if not base or not token:
             raise RuntimeError("尚未設定 base_url 或 agent_token")
+        self._check_base_url(base)
 
         res = requests.get(
             base + path,
             headers={"Authorization": f"Bearer {token}"},
             timeout=TIMEOUT,
+            allow_redirects=False,
         )
         self._raise_for_status(res)
         try:

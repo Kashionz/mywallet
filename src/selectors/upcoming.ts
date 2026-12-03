@@ -27,7 +27,27 @@ import type { DividendReward, DividendRewardsResponse, IncomesResponse, Liabilit
 import { daysLabel, daysUntil, isoDate, shortDate } from './dates';
 import { noteDate } from './dividends';
 import { liabilityNextDue, nextDue } from './recurring';
-import type { AsideDatum } from './shell';
+
+export type AsideTone = 'default' | 'warn' | 'up' | 'down';
+
+export interface AsideDatum {
+  key: string;
+  name: string;
+  amount: string;
+  tone: AsideTone;
+  barColor?: string;
+  ratio: number;
+  sub: string;
+  /** 資金群組：這一項對應的現金帳戶 */
+  cashId?: string;
+  /** 投資群組：今日變動最大的持股 id（點擊直開個股明細） */
+  stockId?: string;
+  /** 收支群組：本月分類名稱（點擊同步篩選流水） */
+  category?: string;
+  /** 總覽群組：即將發生的事件（點擊直達還款／股息／固定收支） */
+  upcoming?: UpcomingItem;
+  title?: string;
+}
 
 export type UpcomingKind = 'liability' | 'income' | 'reward' | 'placeholder';
 
@@ -225,5 +245,6 @@ export function upcomingAside(items: readonly UpcomingItem[]): AsideDatum[] {
     barColor: i.warn ? 'var(--warn)' : i.kind === 'income' ? 'var(--accent-2)' : undefined,
     ratio: i.kind === 'placeholder' ? 0 : i.kind === 'reward' ? (i.amount ?? 0) / maxReward : 1,
     sub: i.sub,
+    upcoming: i.kind === 'placeholder' ? undefined : i,
   }));
 }
