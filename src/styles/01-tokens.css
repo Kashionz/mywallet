@@ -1,7 +1,8 @@
 /* ------------------------------------------------------------------
    MyWallet — 設計 token
    方向：業界標準做法做到最精緻（Copilot Money／Monarch／Apple 股市的完成度）。
-   淡色系：帶主題色調的淡底、帶藍的深灰文字、明亮主色、髮絲線分隔、Geist 表格數字＋系統中文字。
+   配色照 Copilot Money：淡藍畫布＋近白側欄、海軍藍文字（#143352）、明亮主色、
+   海軍藍透明度的邊框與填色、髮絲線分隔、Geist 表格數字＋系統中文字。
    不用玻璃、不用模糊、不靠陰影分層。
    ------------------------------------------------------------------ */
 
@@ -28,24 +29,25 @@
 }
 
 :root {
-  /* 文字：帶藍的深灰，不用純黑（對比仍過 AA：ink 14.4、ink-2 8.0、ink-3 5.2 於白底） */
-  --ink: #1e2a40;
-  --ink-2: #45506a;
-  --ink-3: #626c86;
-  --ink-4: #9aa2b6;
-  --ink-5: #d0d6e2;
+  /* 文字：Copilot 的海軍藍。次要字它用 70%／50% 透明度，50% 只有 2.9:1，
+     這裡改成實色並壓到淡藍畫布上也過 AA（ink-3 ≈ 72%） */
+  --ink: #143352;
+  --ink-2: #3d5670;
+  --ink-3: #56708a;
+  --ink-4: #8b95ac;
+  --ink-5: #d3dce8;
 
-  --up: #d7263d;      /* 台股：漲紅（theme.ts 依「紅漲綠跌／綠漲紅跌」覆寫） */
-  --down: #0f9d58;    /* 台股：跌綠 */
-  --warn: #b45309;    /* 需要注意（待繳快到期、配置偏離） */
+  --up: #cc3c1d;      /* 台股：漲紅（theme.ts 依「紅漲綠跌／綠漲紅跌」覆寫） */
+  --down: #147d50;    /* 台股：跌綠 */
+  --warn: #b85a00;    /* 需要注意（待繳快到期、配置偏離） */
   /* 狀態色（連線正常、成功提示）。**不是**漲跌 —— 那是 --up/--down，會隨
      「紅漲綠跌／綠漲紅跌」對調，拿來當成功色會讓成功提示變紅。 */
-  --ok: #16a34a;
-  --ok-ink: #15803d;
+  --ok: #1f9d68;
+  --ok-ink: #147d50;
   /* 以下由 theme.ts 在執行期覆寫，這裡是預設的「靛藍」 */
-  --accent: #3b6ee6;
-  --accent-hover: #3061d6;
-  --accent-2: #6f95f5;
+  --accent: #3a70e3;
+  --accent-hover: #2f62d1;
+  --accent-2: #6d9af5;
   /* 行動色的淡底：選取中的導覽、可處理的待辦列 */
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface-solid));
   /* 小字連結：主色在淡底上只有 4.3～4.4，稍微壓深到過 AA */
@@ -53,22 +55,22 @@
   /* 行動色上的文字：淺色模式主色深 → 白字；深色模式主色亮 → 近黑字 */
   --on-accent: #fff;
   --focus-ring: var(--accent);
-  --canvas: #f6f8fd;
-  --side: #eef2fb;
-  --side-active: #e2e9f8;
+  --canvas: #f1f7fe;
+  --side: #fbfdff;
+  --side-active: #e6eefc;
 
-  --chart-1: #3b6ee6;
-  --chart-2: #38bdf8;
-  --chart-3: #f5a524;
-  --chart-4: #2bb3a3;
-  --chart-5: #a78bfa;
-  --chart-6: #f472b6;
-  --chart-7: #94a3b8;
-  --chart-8: #a3c94a;
+  --chart-1: #3a70e3;
+  --chart-2: #6d5fe0;
+  --chart-3: #02afac;
+  --chart-4: #f58000;
+  --chart-5: #c4519f;
+  --chart-6: #4a9fe8;
+  --chart-7: #8b95ac;
+  --chart-8: #e7b10a;
 
   /* 舊的玻璃層 token 保留名稱，全部改成實色：分層靠底色差與髮絲線 */
-  --line: #e5e9f1;
-  --line-soft: #eef1f6;
+  --line: #dde5ef;
+  --line-soft: #e9eff7;
   --glass: var(--surface-solid);
   --glass-strong: var(--surface-solid);
   --hairline: var(--line);
@@ -78,9 +80,10 @@
   --shadow: 0 1px 2px rgb(var(--shadow-rgb) / 0.04);
   --shadow-inset: none;
 
-  --r-lg: 14px;
-  --r-md: 10px;
-  --r-sm: 8px;
+  /* 圓角比一般工具大一點（Copilot 16～32px），App 裡取中間值 */
+  --r-lg: 20px;
+  --r-md: 14px;
+  --r-sm: 10px;
 
   --font: 'Geist', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Microsoft JhengHei UI',
     'Microsoft JhengHei', 'Noto Sans TC', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
@@ -101,18 +104,18 @@
   --row-line-m: var(--line-soft);
   --total-line: var(--line);
   --fill-1: rgb(var(--ink-rgb) / 0.04);
-  --fill-2: rgb(var(--ink-rgb) / 0.05);
-  --fill-3: rgb(var(--ink-rgb) / 0.07);
+  --fill-2: rgb(var(--ink-rgb) / 0.06);
+  --fill-3: rgb(var(--ink-rgb) / 0.08);
 
   --shadow-modal: 0 24px 64px rgb(var(--shadow-rgb) / 0.16), 0 2px 6px rgb(var(--shadow-rgb) / 0.06);
   --shadow-sheet: 0 -12px 40px rgb(var(--shadow-rgb) / 0.14);
   --shadow-seg: 0 0 0 0.5px rgb(var(--shadow-rgb) / 0.08), 0 1px 2px rgb(var(--shadow-rgb) / 0.08);
 
-  --r-card: 12px;
-  --r-m-card: 14px;
-  --r-btn: 8px;
-  --r-list: 7px;
-  --r-tile: 10px;
+  --r-card: 16px;
+  --r-m-card: 18px;
+  --r-btn: 10px;
+  --r-list: 10px;
+  --r-tile: 14px;
   --r-pill: 999px;
 
   /* 表格列的上下 padding，由「設定 → 外觀 → 表格密度」切換（density.ts） */
@@ -133,43 +136,45 @@
     0 8px 22px color-mix(in srgb, var(--accent) 24%, transparent);
 
   /* 刪除之類的危險動作。不用 --up：綠漲紅跌時 --up 是綠的 */
-  --danger: #c81e3a;
+  --danger: #c8322b;
 
   /* 深淺色共用的通道：`rgb(var(--…-rgb) / α)` */
   --surface-rgb: 255 255 255;
   --surface-solid: #fff;
-  --ink-rgb: 30 42 64;
-  --shadow-rgb: 30 42 64;
+  --ink-rgb: 20 51 82;
+  --shadow-rgb: 20 51 82;
   color-scheme: light;
 }
 
-/* 深色模式：使用情境是晚上在家看盤、記帳。藍灰色的深底（不是近黑），分層靠底色差＋髮絲線。
+/* 深色模式：使用情境是晚上在家看盤、記帳。深海軍藍底（跟淺色的海軍藍文字同一個色相），分層靠底色差＋髮絲線。
    主色由 theme.ts 換成各主題的亮版（深底上要過對比）。 */
 :root[data-mode='dark'] {
-  --ink: #e9edf5;
-  --ink-2: #c7cdda;
-  --ink-3: #9aa3b6;
-  --ink-4: #6f7890;
-  --ink-5: #3b4356;
+  --ink: #e6eef9;
+  --ink-2: #c3d0e3;
+  --ink-3: #93a3bd;
+  --ink-4: #6a7b97;
+  --ink-5: #33415c;
+  --up: #ff6b4a;
+  --down: #34c784;
   --warn: #f59e0b;
   --ok: #22c55e;
   --ok-ink: #4ade80;
-  --canvas: #151922;
-  --side: #191e28;
-  --side-active: #262c3a;
-  --line: #2b3242;
-  --line-soft: #232937;
-  --surface-rgb: 29 34 48;
-  --surface-solid: #1d2230;
-  --ink-rgb: 233 237 245;
+  --canvas: #0f1726;
+  --side: #121c2e;
+  --side-active: #1d2a44;
+  --line: #233150;
+  --line-soft: #1a2640;
+  --surface-rgb: 22 33 58;
+  --surface-solid: #16213a;
+  --ink-rgb: 230 238 249;
   --shadow-rgb: 0 0 0;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface-solid));
   --accent-ink: var(--accent);
-  --on-accent: #151922;
+  --on-accent: #0f1726;
   --btn-edge: rgb(255 255 255 / 0.22);
   --btn-lift: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-modal: 0 24px 64px rgb(0 0 0 / 0.5), 0 0 0 1px var(--line);
-  --danger: #f05a6e;
+  --danger: #ff7a66;
   color-scheme: dark;
 }
 

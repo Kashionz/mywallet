@@ -31,24 +31,24 @@ const chart = (...colors: string[]): Record<string, string> =>
 const LIGHT_ONLY = new Set(['--canvas', '--side', '--side-active']);
 
 /**
- * 淡色系（2026-12，參考 Copilot Money）：主色明亮但白字仍過 AA；畫布與側欄是很淡的
- * 主題色調；文字是帶藍的深灰（在 CSS）。換主題就換整體色調，不只是按鈕顏色。
+ * 配色照 Copilot Money（2026-12 第三版）：淡色調畫布＋近白側欄、海軍藍文字、明亮主色，
+ * 主色只壓深到白字過 AA。換主題就換整體色調，不只是按鈕顏色。
  */
 export const THEMES: Theme[] = [
   {
     id: 'indigo',
     label: '晴藍',
-    swatch: '#3b6ee6',
+    swatch: '#3a70e3',
     vars: {
-      '--accent': '#3b6ee6',
-      '--accent-hover': '#3061d6',
-      '--accent-2': '#6f95f5',
-      '--canvas': '#f6f8fd',
-      '--side': '#eef2fb',
-      '--side-active': '#e2e9f8',
-      ...chart('#3b6ee6', '#38bdf8', '#f5a524', '#2bb3a3', '#a78bfa', '#f472b6', '#94a3b8', '#a3c94a'),
+      '--accent': '#3a70e3',
+      '--accent-hover': '#2f62d1',
+      '--accent-2': '#6d9af5',
+      '--canvas': '#f1f7fe',
+      '--side': '#fbfdff',
+      '--side-active': '#e6eefc',
+      ...chart('#3a70e3', '#6d5fe0', '#02afac', '#f58000', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
     },
-    darkVars: { '--accent': '#8fb0ff', '--accent-hover': '#a9c2ff', '--accent-2': '#a9c2ff' },
+    darkVars: { '--accent': '#7aa5ff', '--accent-hover': '#9dbcff', '--accent-2': '#9dbcff' },
   },
   {
     id: 'violet',
@@ -58,10 +58,10 @@ export const THEMES: Theme[] = [
       '--accent': '#7353e8',
       '--accent-hover': '#6443d9',
       '--accent-2': '#9b84f5',
-      '--canvas': '#f8f6fd',
-      '--side': '#f1eefb',
-      '--side-active': '#e6e0f8',
-      ...chart('#7353e8', '#3b6ee6', '#38bdf8', '#f5a524', '#2bb3a3', '#f472b6', '#94a3b8', '#a3c94a'),
+      '--canvas': '#f5f2fe',
+      '--side': '#fcfbff',
+      '--side-active': '#ece6fd',
+      ...chart('#7353e8', '#3a70e3', '#02afac', '#f58000', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
     },
     darkVars: { '--accent': '#b9a3ff', '--accent-hover': '#cbbaff', '--accent-2': '#cbbaff' },
   },
@@ -73,10 +73,10 @@ export const THEMES: Theme[] = [
       '--accent': '#0e7f76',
       '--accent-hover': '#0b6e66',
       '--accent-2': '#3fb3a6',
-      '--canvas': '#f4faf9',
-      '--side': '#eaf5f3',
-      '--side-active': '#dcefeb',
-      ...chart('#0e7f76', '#3b6ee6', '#38bdf8', '#f5a524', '#a78bfa', '#f472b6', '#94a3b8', '#a3c94a'),
+      '--canvas': '#eef9f7',
+      '--side': '#fbfefd',
+      '--side-active': '#ddf2ee',
+      ...chart('#0e7f76', '#3a70e3', '#6d5fe0', '#f58000', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
     },
     darkVars: { '--accent': '#5fd4c4', '--accent-hover': '#84e0d3', '--accent-2': '#84e0d3' },
   },
@@ -88,10 +88,10 @@ export const THEMES: Theme[] = [
       '--accent': '#b75b17',
       '--accent-hover': '#a14e12',
       '--accent-2': '#e08a4a',
-      '--canvas': '#fdf8f4',
-      '--side': '#f9efe6',
-      '--side-active': '#f3e2d3',
-      ...chart('#b75b17', '#3b6ee6', '#38bdf8', '#2bb3a3', '#a78bfa', '#f472b6', '#94a3b8', '#a3c94a'),
+      '--canvas': '#fdf5ee',
+      '--side': '#fffcf9',
+      '--side-active': '#f8e6d6',
+      ...chart('#b75b17', '#3a70e3', '#6d5fe0', '#02afac', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
     },
     darkVars: { '--accent': '#ffb27a', '--accent-hover': '#ffc59b', '--accent-2': '#ffc59b' },
   },
@@ -103,10 +103,10 @@ export const THEMES: Theme[] = [
       '--accent': '#cc3d77',
       '--accent-hover': '#b7326a',
       '--accent-2': '#e77aa6',
-      '--canvas': '#fdf7f9',
-      '--side': '#faeef3',
-      '--side-active': '#f5dfe8',
-      ...chart('#cc3d77', '#3b6ee6', '#38bdf8', '#f5a524', '#2bb3a3', '#a78bfa', '#94a3b8', '#a3c94a'),
+      '--canvas': '#fdf2f6',
+      '--side': '#fffbfc',
+      '--side-active': '#f9e1ea',
+      ...chart('#cc3d77', '#3a70e3', '#6d5fe0', '#02afac', '#f58000', '#4a9fe8', '#8b95ac', '#e7b10a'),
     },
     darkVars: { '--accent': '#ff9ec4', '--accent-hover': '#ffb8d4', '--accent-2': '#ffb8d4' },
   },
@@ -118,10 +118,10 @@ export const THEMES: Theme[] = [
       '--accent': '#4f5b73',
       '--accent-hover': '#414b61',
       '--accent-2': '#7d879c',
-      '--canvas': '#f7f8fa',
-      '--side': '#eff1f4',
-      '--side-active': '#e3e7ec',
-      ...chart('#4f5b73', '#3b6ee6', '#38bdf8', '#f5a524', '#2bb3a3', '#a78bfa', '#f472b6', '#a3c94a'),
+      '--canvas': '#f3f5f8',
+      '--side': '#fcfcfd',
+      '--side-active': '#e4e8ee',
+      ...chart('#4f5b73', '#3a70e3', '#6d5fe0', '#02afac', '#f58000', '#c4519f', '#4a9fe8', '#e7b10a'),
     },
     darkVars: { '--accent': '#c3cbd9', '--accent-hover': '#d6dce6', '--accent-2': '#d6dce6' },
   },
@@ -131,9 +131,12 @@ export const DEFAULT_THEME = 'indigo';
 const STORAGE_KEY = 'mywallet.theme';
 const TREND_KEY = 'mywallet.trendPalette';
 
-/** 台股慣例紅／國際慣例綠 */
-const TREND_RED = '#d7263d';
-const TREND_GREEN = '#0f9d58';
+/** 漲跌色（Copilot Money 的橘紅／綠，壓深到過 AA）。台股慣例紅漲綠跌，可切換 */
+const TREND_RED = '#cc3c1d';
+const TREND_GREEN = '#147d50';
+/** 深色底上的亮版（淺色版在深底上只有 3.5:1） */
+const TREND_RED_DARK = '#ff6b4a';
+const TREND_GREEN_DARK = '#34c784';
 
 /**
  * 漲跌色盤。
@@ -148,6 +151,9 @@ export const TREND_PALETTES: {
   hint: string;
   up: string;
   down: string;
+  /** 深色模式用的亮版 */
+  darkUp: string;
+  darkDown: string;
 }[] = [
   {
     id: 'red-up',
@@ -155,6 +161,8 @@ export const TREND_PALETTES: {
     hint: '台股慣例',
     up: TREND_RED,
     down: TREND_GREEN,
+    darkUp: TREND_RED_DARK,
+    darkDown: TREND_GREEN_DARK,
   },
   {
     id: 'green-up',
@@ -162,6 +170,8 @@ export const TREND_PALETTES: {
     hint: '國際慣例',
     up: TREND_GREEN,
     down: TREND_RED,
+    darkUp: TREND_GREEN_DARK,
+    darkDown: TREND_RED_DARK,
   },
 ];
 
@@ -213,11 +223,15 @@ export function getTrendPalette(id: string): (typeof TREND_PALETTES)[number] {
  * .up / .down（`selectors/holdings.trendOf`）、交易紀錄買進／賣出標（`.wb-badge.up/.down`）
  * 全部讀這兩個變數，所以換「紅漲綠跌／綠漲紅跌」會一起跟著變。
  */
+let currentTrend: TrendPalette = 'red-up';
+
 export function applyTrendPalette(id: TrendPalette): void {
   const pal = getTrendPalette(id);
+  currentTrend = pal.id;
   const root = document.documentElement;
-  root.style.setProperty('--up', pal.up);
-  root.style.setProperty('--down', pal.down);
+  const dark = root.dataset.mode === 'dark';
+  root.style.setProperty('--up', dark ? pal.darkUp : pal.up);
+  root.style.setProperty('--down', dark ? pal.darkDown : pal.down);
   root.dataset.trend = pal.id;
 }
 
@@ -271,6 +285,8 @@ export function applyAppearance(mode: Appearance): void {
   currentAppearance = mode;
   document.documentElement.dataset.mode = resolveAppearance(mode);
   applyTheme(currentTheme);
+  // 漲跌色深淺版不同：使用者套過才重套（沒套過就留給 CSS 的預設值）
+  if (document.documentElement.dataset.trend) applyTrendPalette(currentTrend);
   void syncNativeTheme(mode);
   // 跟隨系統：系統切深淺色時跟著換。只掛一次，每次觸發讀當下的偏好
   const query = darkQuery();
