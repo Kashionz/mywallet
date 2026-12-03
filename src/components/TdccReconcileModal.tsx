@@ -9,6 +9,7 @@ import Modal from './Modal';
 import Badge from './wb/Badge';
 import { Select } from './form';
 import TdccLoginPanel from './TdccLoginPanel';
+import { DiffCells, DiffGroup, DiffTable, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
 
 interface Props {
   remote?: boolean;
@@ -55,7 +56,7 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
       const issues = r.rows.filter((x) => x.status !== 'match' && x.status !== 'unmapped-broker').length;
       setMsg(
         unmapped > 0
-          ? { kind: 'info', text: `有 ${unmapped} 個集保券商代號還沒對應到券商，請先在上方確認` }
+          ? { kind: 'info', text: `有 ${unmapped} 個集保券商代號還沒對應到券商，請先在下方確認` }
           : issues > 0
             ? { kind: 'info', text: `有 ${issues} 筆與這裡的紀錄不一致` }
             : { kind: 'ok', text: '集保庫存與這裡標記的批次一致' },
@@ -93,14 +94,56 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
 
   const rows: TdccReconcileRow[] = report?.rows ?? [];
   const shares = (n: number | null) => (n == null ? '—' : sheetLabel(n));
+  const issues = rows.filter((r) => r.status !== 'match');
+  const matched = rows.filter((r) => r.status === 'match');
+  const unmapped = report ? report.brokers.filter((b) => !b.broker).length : 0;
+  // 唯讀的三步：查詢 → 確認券商對應 → 看差異（沒有套用）
+  const step = !report ? 0 : unmapped > 0 || mapDirty ? 1 : 3;
+  const failed = !busy && msg?.kind === 'err';
+
+  const brokerName = (r: TdccReconcileRow) =>
+    r.broker ? (report?.brokers.find((b) => b.brokerNo === r.brokerNo)?.brokerLabel || r.broker) : r.brokerNo;
+
+  const row = (r: TdccReconcileRow) => {
+    const st = STATUS[r.status];
+    return (
+      <tr key={`${r.brokerNo}:${r.symbol}`}>
+        <td>
+          <div className="sy-name" title={st.hint}>
+            <span className="c">{r.symbol}</span>
+            <span className="n">{r.name}</span>
+            {r.status !== 'match' && (
+              <Badge tone={st.tone} title={st.hint}>
+                {st.label}
+              </Badge>
+            )}
+          </div>
+          <div className="sy-sub">{brokerName(r)}</div>
+          {r.recentTrade && r.status !== 'match' && <div className="sy-sub">近三天有交易，可能是 T+2 在途</div>}
+          {r.status === 'untagged' && r.untaggedShares > 0 && <div className="sy-sub">未標記 {sheetLabel(r.untaggedShares)}</div>}
+        </td>
+        <DiffCells
+          narrow={narrow}
+          local={shares(r.localShares)}
+          remote={<span className={r.status === 'diff' ? 'is-changed' : undefined}>{shares(r.tdccShares)}</span>}
+        />
+      </tr>
+    );
+  };
+
+  const table = (list: TdccReconcileRow[]) => (
+    <DiffTable narrow={narrow} check={false} item="商品" local="這裡記的" remote="集保">
+      {list.map(row)}
+    </DiffTable>
+  );
 
   return (
     <Modal
       title="集保庫存對帳"
       description="集保 e 存摺列出的各券商股數，對照這裡標記該券商的批次。只比對，不會改任何持股。"
       maxWidth={640}
-      height={600}
-      className="mf-modal"
+      height={720}
+      className="mf-modal sy-modal"
       onClose={onClose}
       footer={
         <>
@@ -113,110 +156,89 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
         </>
       }
     >
-      <div className="mf-stack">
-        {remote && <div className="notice info">由 Windows 沿用集保有效登入查詢；若需重新登入或 OTP，請在 Windows 的「設定 › 集保 e 存摺」完成。</div>}
+      <div className="sy-stack">
+        <SyncSteps steps={['查詢集保', '確認券商對應', '看差異']} current={step} error={failed} />
+        {remote && <SyncNote>由 Windows 沿用集保有效登入查詢；若需重新登入或 OTP，請在 Windows 的「設定 › 集保 e 存摺」完成。</SyncNote>}
         {msg && (
-          <div className={`notice ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
+          <SyncStatus
+            kind={msg.kind}
+            busy={busy && msg.kind === 'info'}
+            next={
+              busy
+                ? undefined
+                : msg.needsLogin && !remote
+                  ? '在下方重新登入集保，成功後會自動重新比對。'
+                  : unmapped > 0
+                    ? '在「券商對應」選好每個代號是哪家券商，再按「儲存對應並重新比對」。'
+                    : issues.length > 0
+                      ? '要修正請到持股頁編輯那一批；這裡不會改任何持股。'
+                      : undefined
+            }
+            action={
+              failed ? (
+                <button type="button" className="btn sm" onClick={() => void load()}>
+                  重新查詢
+                </button>
+              ) : undefined
+            }
+          >
             {msg.text}
-          </div>
+          </SyncStatus>
         )}
-        {!remote && msg?.needsLogin && <TdccLoginPanel variant="inline" onConnected={() => void load()} />}
+        {!remote && msg?.needsLogin && (
+          <section className="sy-login" aria-label="登入集保">
+            <TdccLoginPanel variant="inline" onConnected={() => void load()} />
+          </section>
+        )}
 
         {report && report.brokers.length > 0 && (
-          <div className="mf-facts" role="group" aria-label="券商對應">
-            {report.brokers.map((b) => (
-              <div key={b.brokerNo}>
-                <dt>
-                  集保券商 <span className="num">{b.brokerNo}</span>
-                  {b.brokerName ? ` ${b.brokerName}` : ''}
-                </dt>
-                <dd>
-                  <Select
-                    aria-label={`${b.brokerNo} 對應的券商`}
-                    value={draft[b.brokerNo] ?? ''}
-                    disabled={busy}
-                    onChange={(e) => setDraft((cur) => ({ ...cur, [b.brokerNo]: e.target.value }))}
-                  >
-                    <option value="">— 尚未對應 —</option>
-                    {report.brokerOptions.map((o) => (
-                      <option key={o.code} value={o.code}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </Select>
-                </dd>
-              </div>
-            ))}
+          <DiffGroup title="券商對應" count={report.brokers.length} note="集保用自己的券商代號；對照表存在本機，之後不用再選。">
+            <dl className="sy-map" role="group" aria-label="券商對應">
+              {report.brokers.map((b) => (
+                <div key={b.brokerNo} className={b.broker ? undefined : 'is-unmapped'}>
+                  <dt>
+                    <span className="num">{b.brokerNo}</span>
+                    {b.brokerName ? <span className="sy-map-name">{b.brokerName}</span> : null}
+                  </dt>
+                  <dd>
+                    <Select
+                      aria-label={`${b.brokerNo} 對應的券商`}
+                      value={draft[b.brokerNo] ?? ''}
+                      disabled={busy}
+                      onChange={(e) => setDraft((cur) => ({ ...cur, [b.brokerNo]: e.target.value }))}
+                    >
+                      <option value="">— 尚未對應 —</option>
+                      {report.brokerOptions.map((o) => (
+                        <option key={o.code} value={o.code}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </dd>
+                </div>
+              ))}
+            </dl>
             {mapDirty && (
-              <div>
-                <dt />
-                <dd>
-                  <button type="button" className="btn" onClick={() => void saveMap()} disabled={busy}>
-                    儲存對應並重新比對
-                  </button>
-                </dd>
+              <div className="sy-form-actions">
+                <span className="grow" />
+                <button type="button" className="btn primary sm" onClick={() => void saveMap()} disabled={busy}>
+                  儲存對應並重新比對
+                </button>
               </div>
             )}
-          </div>
+          </DiffGroup>
         )}
 
-        {rows.length > 0 && (
-          <table className={narrow ? 'mf-table mf-table--narrow' : 'mf-table'}>
-            <thead>
-              <tr>
-                <th>券商</th>
-                <th>商品</th>
-                {!narrow && <th>狀態</th>}
-                <th className="r">{narrow ? '這裡記的 → 集保' : '這裡記的'}</th>
-                {!narrow && <th className="r">集保</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const st = STATUS[r.status];
-                const status = (
-                  <>
-                    <Badge tone={st.tone} title={st.hint}>
-                      {st.label}
-                    </Badge>
-                    {r.recentTrade && r.status !== 'match' && <div className="mf-table-sub">近三天有交易，可能是 T+2 在途</div>}
-                    {r.status === 'untagged' && r.untaggedShares > 0 && (
-                      <div className="mf-table-sub">未標記 {sheetLabel(r.untaggedShares)}</div>
-                    )}
-                  </>
-                );
-                return (
-                  <tr key={`${r.brokerNo}:${r.symbol}`}>
-                    <td>
-                      {r.broker ? (report?.brokers.find((b) => b.brokerNo === r.brokerNo)?.brokerLabel || r.broker) : r.brokerNo}
-                    </td>
-                    <td>
-                      <div className="mf-sym">
-                        <span className="c">{r.symbol}</span>
-                        <span className="n">{r.name}</span>
-                        {narrow && status}
-                      </div>
-                    </td>
-                    {!narrow && <td>{status}</td>}
-                    <td className="r num">
-                      {narrow ? (
-                        <span className="mf-cmp">
-                          <span>{shares(r.localShares)}</span>
-                          <span className="mf-cmp-to" aria-hidden="true">
-                            →
-                          </span>
-                          <span>{shares(r.tdccShares)}</span>
-                        </span>
-                      ) : (
-                        shares(r.localShares)
-                      )}
-                    </td>
-                    {!narrow && <td className="r num">{shares(r.tdccShares)}</td>}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        {issues.length > 0 && (
+          <DiffGroup title="不一致" count={issues.length} tone="warn">
+            {table(issues)}
+          </DiffGroup>
+        )}
+
+        {matched.length > 0 && (
+          <DiffGroup title="一致" count={matched.length} folded>
+            {table(matched)}
+          </DiffGroup>
         )}
       </div>
     </Modal>

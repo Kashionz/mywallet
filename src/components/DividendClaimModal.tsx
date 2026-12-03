@@ -52,7 +52,7 @@ export default function DividendClaimModal({ reward, cash, onClose, onClaim }: P
       title={`領取「${reward.name || reward.symbol}」`}
       description="全額入指定台幣帳戶，並累加該檔已領股利。日期為今天。"
       maxWidth={440}
-      className="mf-modal"
+      className="mf-modal sy-modal sy-form"
       onClose={onClose}
       footer={
         <FormFooter formId={formId} busy={busy} disabled={!cashId} label="領取" busyLabel="領取中…" />

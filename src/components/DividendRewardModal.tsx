@@ -72,7 +72,7 @@ export default function DividendRewardModal({
       title="新增待領"
       description="先掛進佇列，入帳時再選台幣帳戶。這是記帳，不是向券商請款。"
       maxWidth={440}
-      className="mf-modal"
+      className="mf-modal sy-modal sy-form"
       onClose={onClose}
       footer={<FormFooter formId={formId} busy={busy} label="加入待領" busyLabel="加入中…" />}
     >

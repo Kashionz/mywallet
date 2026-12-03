@@ -10,8 +10,9 @@ interface Props {
   body: string;
   confirmLabel?: string;
   /**
-   * 確認鈕的顏色。預設 `'danger'`（--danger 底）—— 會開這個框的都是刪除、略過、
-   * 停用這類做了就回不去的動作。
+   * 確認鈕的顏色。省略時看確認鈕的字：「略過這一期」這種之後還能補記的動作用主色，
+   * 其他（刪除、移除、丟棄、停用）用 --danger 實心 —— 那些是做了就回不去的。
+   * `Pending` 的 confirm 沒有 tone 欄位（ModalHost 只傳字），所以由字推；新呼叫端請直接傳。
    */
   tone?: 'danger' | 'accent';
   onCancel: () => void;
@@ -43,7 +44,7 @@ export default function ConfirmDialog({
   title,
   body,
   confirmLabel = '確定刪除',
-  tone = 'danger',
+  tone,
   onCancel,
   onConfirm,
   onAfterConfirm,
@@ -55,6 +56,7 @@ export default function ConfirmDialog({
   const returnFocus = useReturnFocus();
   const sheet = useIsMobile();
   const reduce = useReducedMotion();
+  const danger = (tone ?? (NOT_DESTRUCTIVE.test(confirmLabel) ? 'accent' : 'danger')) === 'danger';
 
   const requestClose = useCallback(() => {
     if (!busy) setOpen(false);
@@ -83,7 +85,13 @@ export default function ConfirmDialog({
             <div className={sheet ? 'modal-pos modal-pos--sheet' : 'modal-pos'}>
               <AlertDialog.Content asChild forceMount onCloseAutoFocus={returnFocus}>
                 <motion.div
-                  className={sheet ? 'modal modal--confirm modal--sheet' : 'modal modal--confirm'}
+                  className={[
+                    'modal modal--confirm',
+                    sheet ? 'modal--sheet' : null,
+                    danger ? 'modal--confirm-danger' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                   style={sheet ? undefined : { width: 380 }}
                   variants={reduce ? (sheet ? calm.sheetSlide : calm.fadeScale) : sheet ? sheetSlide : fadeScale}
                   initial="initial"
@@ -92,6 +100,14 @@ export default function ConfirmDialog({
                   transition={springSoft}
                 >
                   <header className="modal-head">
+                    {/* 破壞性的確認在標題左邊放一個 --danger 的驚嘆號：還沒讀內文就知道這一下回不去 */}
+                    {danger && (
+                      <span className="confirm-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                          <path d="M12 8v5M12 16.5v.01" />
+                        </svg>
+                      </span>
+                    )}
                     <div className="modal-head-text">
                       <AlertDialog.Title asChild>
                         <h3>{title}</h3>
@@ -120,7 +136,7 @@ export default function ConfirmDialog({
                     </AlertDialog.Cancel>
                     <button
                       type="button"
-                      className={tone === 'danger' ? 'btn primary danger-fill' : 'btn primary'}
+                      className={danger ? 'btn primary danger-fill' : 'btn primary'}
                       disabled={busy}
                       onClick={async () => {
                         setBusy(true);
@@ -151,6 +167,9 @@ export default function ConfirmDialog({
     </AlertDialog.Root>
   );
 }
+
+/** 不是破壞性的確認鈕字（之後還能補記、恢復） */
+const NOT_DESTRUCTIVE = /^(略過|確認|繼續|套用|儲存)/;
 
 /** 金額、股數、日期、代號…：數字一律 --mono + tabular-nums */
 const NUM_RUN = /(\d[\d,./-]*)/g;

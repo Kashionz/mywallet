@@ -105,3 +105,17 @@ describe('ConfirmDialog：取消與確定是兩條路', () => {
     expect(cancel2).not.toHaveBeenCalled();
   });
 });
+
+describe('ConfirmDialog 的顏色跟著後果走', () => {
+  it('沒給 tone：「略過這一期」不是破壞性的，用主色；刪除類用 danger-fill 加驚嘆號', () => {
+    const { unmount } = render(
+      <ConfirmDialog title="略過本期" body="之後還能補記。" confirmLabel="略過這一期" onCancel={vi.fn()} onConfirm={vi.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: '略過這一期' })).not.toHaveClass('danger-fill');
+    expect(document.querySelector('.confirm-icon')).toBeNull();
+    unmount();
+    render(<ConfirmDialog title="移除 1 檔" body="整檔移除。" confirmLabel="確定移除" onCancel={vi.fn()} onConfirm={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '確定移除' })).toHaveClass('primary', 'danger-fill');
+    expect(document.querySelector('.confirm-icon')).not.toBeNull();
+  });
+});

@@ -3,6 +3,8 @@ import { ccyAmount, formatFxRateToTwd, holdingCurrencyPrice, holdingTwdMoney, ho
 import { trendOf } from '../selectors/holdings';
 import { useHoldingAmountsHidden } from '../privacy';
 import { HoldingMasked } from './TotalsPrivacy';
+import { DetailRows, DetailSection } from './detail/DetailKit';
+import { Disclosure } from './form';
 
 /** 報價時間戳。券商回的格式不一，能當日期解析就格式化，不行就原樣顯示。 */
 function quoteTime(raw: string | null): string {
@@ -25,7 +27,7 @@ export const marketLabel = (market: string | null | undefined): string =>
  * 一檔的全部賣出試算（市值、手續費、證交稅、實收淨額、實收損益）。費用都是後端
  * `compute()` 算好的 —— 前端不算費率。桌機與手機個股明細共用這一份。
  */
-export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; className?: string }) {
+export function SellEstimateList({ r, className = 'sy-rows' }: { r: StockRow; className?: string }) {
   // 海外股的費用說明由後端給（`feeNote`：英股 0.15%、美股 0.08%／ETF 每筆 US$3）；
   // 沒有說明的（加密貨幣、舊後端）不估算 —— 列出 0 會像是真的免費
   const foreign = r.currency === 'USD';
@@ -86,89 +88,118 @@ export function SellEstimateList({ r, className = 'kv-list' }: { r: StockRow; cl
   );
 }
 
+/**
+ * 個股明細的內容：批次 → 報價 → 全部賣出試算。桌機與手機同一份內容、同樣順序；
+ * 手機（`compact`）的批次收成三欄，試算收進「全部賣出試算」（展開才看，摘要列講實收）。
+ */
 export default function StockDetail({
   r,
   brokerLabel,
+  compact = false,
 }: {
   r: StockRow;
   brokerLabel: (b?: string) => string;
+  compact?: boolean;
 }) {
+  const quote = [
+    {
+      key: 'src',
+      label: '來源',
+      value: r.hasLivePrice ? r.priceSourceLabel || r.priceSource : '無即時報價，以成本價估算',
+      text: true,
+      tone: r.hasLivePrice ? undefined : 'warn-text',
+    },
+    { key: 'prev', label: r.category === 'crypto' ? '24 小時前' : '昨收', value: holdingCurrencyPrice(r.previousClose, r) },
+    { key: 'time', label: '報價時間', value: quoteTime(r.quoteDate) },
+    { key: 'market', label: '市場', value: marketLabel(r.market), text: true },
+    ...(r.currency === 'USD'
+      ? [
+          {
+            key: 'fx',
+            label: '匯率',
+            title: '市值、成本與損益都用這個匯率換成台幣（成本也用現在的匯率，不含匯差）',
+            value: r.fxRate == null ? '—' : `1 USD = ${formatFxRateToTwd('USD', r.fxRate)} TWD`,
+          },
+        ]
+      : []),
+    { key: 'asset', label: '佔總資產', value: r.assetPct == null ? '—' : ratioPct(r.assetPct / 100) },
+  ];
+
   return (
-    <div className="detail">
-      <div className="detail-block">
-        <h4>批次明細</h4>
-        <table className="mini">
-          <thead>
-            <tr>
-              <th>券商</th>
-              <th>股數</th>
-              <th>成本</th>
-              <th>投入</th>
-              <th>佔本檔</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.lots.map((l, i) => (
-              <tr key={l.id ?? i}>
-                <td>
-                  {brokerLabel(l.broker)}
-                  {!l.broker?.trim() && <span className="tag warn">不同步</span>}
-                  {l.note && !/^\d{4}-\d{2}-\d{2}\s*買進$/.test(l.note.trim()) && (
-                    <div className="note">{l.note}</div>
-                  )}
-                </td>
-                <td className="num"><HoldingMasked>{lotQty(l.shares, r)}</HoldingMasked></td>
-                {/* 跟持股表的均價／現價同一個精度（台股跳動單位），不是一律兩位 */}
-                <td className="num">{holdingCurrencyPrice(l.cost, r)}</td>
-                <td className="num">{ccyAmount(l.shares * l.cost, r.currency)}</td>
-                <td className="num">{r.shares > 0 ? ratioPct(l.shares / r.shares) : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="detail-block">
-        <h4>報價</h4>
-        <dl className="kv-list">
-          <div>
-            <dt>來源</dt>
-            <dd className={r.hasLivePrice ? undefined : 'warn-text'}>
-              {r.hasLivePrice
-                ? r.priceSourceLabel || r.priceSource
-                : '無即時報價，以成本價估算'}
-            </dd>
-          </div>
-          <div>
-            <dt>{r.category === 'crypto' ? '24 小時前' : '昨收'}</dt>
-            <dd className="num">{holdingCurrencyPrice(r.previousClose, r)}</dd>
-          </div>
-          <div>
-            <dt>報價時間</dt>
-            <dd className="num">{quoteTime(r.quoteDate)}</dd>
-          </div>
-          <div>
-            <dt>市場</dt>
-            <dd>{marketLabel(r.market)}</dd>
-          </div>
-          {r.currency === 'USD' && (
-            <div>
-              <dt>匯率</dt>
-              <dd className="num" title="市值、成本與損益都用這個匯率換成台幣（成本也用現在的匯率，不含匯差）">
-                {r.fxRate == null ? '—' : `1 USD = ${formatFxRateToTwd('USD', r.fxRate)} TWD`}
-              </dd>
+    <div className="sy-detail-body">
+      {r.lots.length > 0 && (
+        <DetailSection title="批次明細" label="批次明細" aside={<span className="num">{r.lots.length} 批</span>}>
+          {compact ? (
+            <div className="sy-lots-m">
+              {r.lots.map((l, i) => (
+                <div key={l.id ?? i} className="sy-lot">
+                  <span className="who">
+                    {brokerLabel(l.broker)}
+                    {!l.broker?.trim() && <span className="tag warn">不同步</span>}
+                  </span>
+                  <span className="num"><HoldingMasked>{lotQty(l.shares, r)}</HoldingMasked></span>
+                  <span className="num muted">@ {holdingCurrencyPrice(l.cost, r)}</span>
+                </div>
+              ))}
             </div>
+          ) : (
+            <table className="sy-lots">
+              <thead>
+                <tr>
+                  <th>券商</th>
+                  <th className="r">股數</th>
+                  <th className="r">成本</th>
+                  <th className="r">投入</th>
+                  <th className="r">佔本檔</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.lots.map((l, i) => (
+                  <tr key={l.id ?? i}>
+                    <td>
+                      {brokerLabel(l.broker)}
+                      {!l.broker?.trim() && <span className="tag warn">不同步</span>}
+                      {l.note && !/^\d{4}-\d{2}-\d{2}\s*買進$/.test(l.note.trim()) && <div className="note">{l.note}</div>}
+                    </td>
+                    <td className="r num"><HoldingMasked>{lotQty(l.shares, r)}</HoldingMasked></td>
+                    {/* 跟持股表的均價／現價同一個精度（台股跳動單位），不是一律兩位 */}
+                    <td className="r num">{holdingCurrencyPrice(l.cost, r)}</td>
+                    <td className="r num">{ccyAmount(l.shares * l.cost, r.currency)}</td>
+                    <td className="r num">{r.shares > 0 ? ratioPct(l.shares / r.shares) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-          <div>
-            <dt>佔總資產</dt>
-            <dd className="num">{r.assetPct == null ? '—' : ratioPct(r.assetPct / 100)}</dd>
-          </div>
-        </dl>
-      </div>
+        </DetailSection>
+      )}
 
-      <div className="detail-block">
-        <h4>全部賣出試算</h4>
-        <SellEstimateList r={r} />
+      <div className={compact ? 'sy-detail-stack' : 'sy-detail-pair'}>
+      <DetailSection title="報價">
+        <DetailRows rows={quote} />
+      </DetailSection>
+
+      {compact ? (
+        /* 唯讀也能看試算；費用是後端算好的逐檔數字 */
+        <Disclosure
+          label="全部賣出試算"
+          summary={
+            <>
+              實收{' '}
+              <span className="num">
+                <HoldingMasked>{twdMoney(r.netProceeds)}</HoldingMasked>
+              </span>
+            </>
+          }
+          className="sy-sec sy-sec--fold sd-sell"
+        >
+          <SellEstimateList r={r} />
+        </Disclosure>
+      ) : (
+        <DetailSection title="全部賣出試算" aside="只是試算">
+          <SellEstimateList r={r} />
+        </DetailSection>
+      )}
       </div>
     </div>
   );
