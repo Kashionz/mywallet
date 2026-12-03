@@ -40,11 +40,13 @@ const PRESET_SHEETS = [1, 5, 10] as const;
  * 記一筆 › 交易。交易紀錄不可編輯（CLAUDE.md「交易紀錄」：要修正就刪掉重記），
  * 所以這份表單只有新增。
  *
- * 設計稿的版面（桌機）：買賣別｜日期 → 股票 → 股數／成交價／手續費 → 券商 → 預估總金額。
- * 手機的底部彈出照設計稿收成：買賣別（整列）→ 股票 → 股數／成交價（兩欄）→ 券商
- * → 預估總金額；日期與手續費／證交稅讓進「更多」—— 三欄的數字格在 354px 內每格
- * 只剩 110px，而費用本來就寫在「預估總金額（含費 x）」那一行了。手填費用或改過
- * 日期時「更多」會自己展開，摘要也講出來，不會有改了卻看不到的狀況。
+ * 版面（2026-12 改版，一欄一個問題、照填寫順序）：買賣別 → 股票 → 股數／成交價／
+ * 手續費（同一件事的三格才並排）→ 批次或券商 → 「更多」→ 預估實付／實收（彙總塊
+ * 一定在操作列正上方：結果先講）。
+ * 日期收進「更多」（桌機手機都是）：預設今天、很少改，跟買賣別並排不是同一件事。
+ * 手機另外把手續費／證交稅也讓進「更多」—— 三欄的數字格在 354px 內每格只剩
+ * 110px，而費用本來就寫在彙總塊「含費 x」那一行了。手填費用或改過日期時「更多」
+ * 會自己展開，摘要也講出來，不會有改了卻看不到的狀況。
  * 舊版 TradeModal 的每一個功能都還在，只是**只在用得到時出現**：
  * - 賣出多批的持股 → 股數那列下面出現「從哪些批次賣出」與「全部賣出」
  * - 賣出 → 證交稅成為第四格（同手續費：自動試算，可「修改」）
@@ -219,13 +221,19 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
   const validate = (): { field: string; message: string } | null => {
     if (!symbol.trim())
       return { field: 'symbol', message: sell ? '請從持股選擇要賣出的股票' : '請選擇或填寫股票代碼' };
-    if (sell && !stock) return { field: 'symbol', message: `持股裡沒有 ${symbol.trim()}，無法記錄賣出` };
-    if (shares <= 0) return { field: 'shares', message: '股數要大於 0' };
-    if (num(priceText) <= 0) return { field: 'price', message: '請填寫成交價' };
-    if (lotMissing) return { field: 'lot', message: '請指定要從哪一批賣出' };
+    if (sell && !stock)
+      return { field: 'symbol', message: `持股裡沒有 ${symbol.trim()}，賣出只能從清單裡的持股挑選` };
+    if (shares <= 0) return { field: 'shares', message: '股數要大於 0（填總股數，1 張 = 1,000 股）' };
+    if (num(priceText) <= 0) return { field: 'price', message: '請填寫成交價（每股價格）' };
+    if (lotMissing) return { field: 'lot', message: '請選擇要從哪一批賣出' };
     if (multiSell && activeAllocs.length === 0) return { field: '', message: '請至少指定一批要賣的持有批次' };
-    if (hasOverAllocation) return { field: '', message: '每一批賣出股數不可超過目前持有量' };
-    if (multiSell && allocationMismatch) return { field: '', message: '各批分配股數合計要等於上方股數' };
+    if (hasOverAllocation)
+      return { field: '', message: '有一批的賣出股數超過持有量，請改小，或按那一批的「全賣」' };
+    if (multiSell && allocationMismatch)
+      return {
+        field: '',
+        message: `各批合計 ${sheetLabel(allocatedShares)}，跟上方股數 ${sheetLabel(shares)}不同，請調整其中一邊`,
+      };
     return null;
   };
 
@@ -303,6 +311,8 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
   /* ---------- 預估總金額 ---------- */
 
   const total = pv ? (sell ? pv.net : -pv.net) : null;
+  // 連動了現金帳戶：彙總塊多講一行「扣款後／撥入後」的餘額（後端試算的淨額加上目前餘額）
+  const cashAfter = cashRow && total !== null ? cashRow.amount + total : null;
   const detail = pv ? (
     <>
       成交 <span className="num">{twdMoney(pv.amount)}</span> · 含費 <span className="num">{twdMoney(pv.fee)}</span>
@@ -337,16 +347,16 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
   const moreSummary = [
     // 收進「更多」的東西要在收合時講出來，尤其是已經被改掉的 —— 摘要是它們
     // 唯一的存在證明（日期預設今天、費用預設試算，改過就不是預設值了）
-    ...(sheet ? [backdated ? date.replaceAll('-', '/') : '日期'] : []),
+    `日期 ${backdated ? date.replaceAll('-', '/') : '今天'}`,
     ...(sheet ? [feeManual || taxManual ? '費用（已改）' : '費用'] : []),
     cashRow ? `${sell ? '撥入' : '扣款'}：${cashRow.institution}` : '現金帳戶',
     '常用張數',
     note.trim() ? '備註（已填）' : '備註',
   ].join(' · ');
 
-  // 手填費用／回頭補記舊日期時自動展開，不要讓改過的值躲在收合區裡
+  // 手填費用（手機）／回頭補記舊日期時自動展開，不要讓改過的值躲在收合區裡
   useEffect(() => {
-    if (sheet && (feeManual || taxManual || backdated)) setMoreOpen(true);
+    if (backdated || (sheet && (feeManual || taxManual))) setMoreOpen(true);
   }, [sheet, feeManual, taxManual, backdated]);
 
   // 還在打（有持股以它開頭）時不急著問名稱
@@ -357,7 +367,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
   const focusShares = autoFocus && Boolean(preset?.symbol);
 
   const sideField = (
-    <Field label="買賣別" kind="group">
+    <Field label="買賣別" kind="group" className="rx-side">
       <FormSegmented<Side>
         options={[
           { value: 'buy', label: '買進', tone: 'up' },
@@ -471,15 +481,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
 
   return (
     <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="交易">
-      {/* 手機：買賣別獨佔一列（設計稿的整寬 segmented），日期讓進「更多」 */}
-      {sheet ? (
-        sideField
-      ) : (
-        <div className="rec-grid-2">
-          {sideField}
-          {dateField}
-        </div>
-      )}
+      {sideField}
 
       <Field label="股票" error={errorFor('symbol')}>
         <StockCombobox
@@ -660,7 +662,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
         </Field>
       )}
       {!sell && (
-        <Field label="下單方式" kind="group">
+        <Field label="買進方式" kind="group">
           <Chips
             options={[
               { value: 'normal', label: '一般' },
@@ -677,43 +679,15 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
         ))}
       </datalist>
 
-      <SummaryBlock
-        label="預估總金額"
-        value={total === null ? '—' : twdSigned(total)}
-        detail={detail}
-      >
-        {sell && pv?.realized !== null && pv?.realized !== undefined && (
-          <div className="fm-summary-row">
-            <span>
-              已實現損益
-              {pv.costBasis != null && (
-                <span className="fm-summary-sub">
-                  （均成本 <span className="num">{twdPrice(pv.costBasis)}</span>）
-                </span>
-              )}
-            </span>
-            <span className={`num fm-summary-num ${trendOf(pv.realized)}`}>
-              {twdSigned(pv.realized)} {pctParen(pv.realizedPct)}
-            </span>
-          </div>
-        )}
-        {pv?.warning ? (
-          <div className="fm-summary-warn" role="alert">
-            {pv.warning}
-          </div>
-        ) : null}
-      </SummaryBlock>
 
       <Disclosure summary={moreSummary} open={moreOpen} onOpenChange={setMoreOpen}>
-        {/* 手機把日期與費用搬進來（設計稿的彈出沒有這兩格；費用已經寫在
-            「預估總金額（含費 x）」那一行）。桌機它們在上面的欄位列裡。 */}
-        {sheet && (
-          <div className="rec-grid-2">
-            {dateField}
-            {feeField}
-            {taxField}
-          </div>
-        )}
+        {/* 日期一律在這裡；手機另外把費用搬進來（費用已經寫在彙總塊「含費 x」那一行）。
+            桌機的費用在上面的股數那一列。 */}
+        <div className="rec-grid-2">
+          {dateField}
+          {sheet && feeField}
+          {sheet && taxField}
+        </div>
         {/* 帳戶數量是使用者資料決定的：六個以內是 chips，再多 PickField 自己換成
             下拉 —— 跟換匯／還款／負債的同一個欄位一致（以前這裡是裸 Chips，
             十個帳戶就排成一片 chip 牆）。 */}
@@ -773,6 +747,42 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
           <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
         </Field>
       </Disclosure>
+
+      <SummaryBlock
+        label={sell ? '預估實收' : '預估實付'}
+        value={total === null ? '—' : twdSigned(total)}
+        detail={detail}
+      >
+        {sell && pv?.realized !== null && pv?.realized !== undefined && (
+          <div className="fm-summary-row">
+            <span>
+              已實現損益
+              {pv.costBasis != null && (
+                <span className="fm-summary-sub">
+                  （均成本 <span className="num">{twdPrice(pv.costBasis)}</span>）
+                </span>
+              )}
+            </span>
+            <span className={`num fm-summary-num ${trendOf(pv.realized)}`}>
+              {twdSigned(pv.realized)} {pctParen(pv.realizedPct)}
+            </span>
+          </div>
+        )}
+        {cashRow && pv && total !== null && (
+          <div className={cashAfter !== null && cashAfter < 0 ? 'fm-summary-row rx-cash-short' : 'fm-summary-row'}>
+            <span>
+              {cashRow.institution} {sell ? '撥入後' : '扣款後'}
+              {cashAfter !== null && cashAfter < 0 && <span className="fm-summary-sub"> · 餘額不足，儲存會被拒絕</span>}
+            </span>
+            <span className="num fm-summary-num">{cashAfter === null ? '—' : twdMoney(cashAfter)}</span>
+          </div>
+        )}
+        {pv?.warning ? (
+          <div className="fm-summary-warn" role="alert">
+            {pv.warning}
+          </div>
+        ) : null}
+      </SummaryBlock>
 
       <FormError>{err && !err.field ? err.message : ''}</FormError>
     </form>

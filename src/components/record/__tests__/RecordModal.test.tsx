@@ -231,7 +231,7 @@ describe('記一筆 › 交易', () => {
     );
   });
 
-  it('定期定額：買進才有「下單方式」，選了送 dca 給試算與儲存，摘要標出定期定額費率', async () => {
+  it('定期定額：買進才有「買進方式」，選了送 dca 給試算與儲存，摘要標出定期定額費率', async () => {
     const user = userEvent.setup();
     vi.mocked(api.previewTrade).mockResolvedValue(
       preview({ side: 'buy', symbol: '2330', shares: 10, price: 1180, amount: 11_800, fee: 1, net: 11_801, feeRate: 0.0085, feeBroker: 'sinopac', dca: true }),
@@ -242,7 +242,7 @@ describe('記一筆 › 交易', () => {
     await user.click(screen.getByRole('option', { name: /2330/ }));
     await user.type(shares(), '10');
     await user.click(screen.getByRole('radio', { name: '永豐' }));
-    const mode = screen.getByRole('radiogroup', { name: '下單方式' });
+    const mode = screen.getByRole('radiogroup', { name: '買進方式' });
     expect(within(mode).getByRole('radio', { name: '一般' })).toBeChecked();
     await user.click(within(mode).getByRole('radio', { name: '定期定額' }));
     await waitFor(() =>
@@ -257,7 +257,36 @@ describe('記一筆 › 交易', () => {
 
     // 賣出沒有定期定額
     await user.click(screen.getByRole('radio', { name: '賣出' }));
-    expect(screen.queryByRole('radiogroup', { name: '下單方式' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: '買進方式' })).toBeNull();
+  });
+
+  it('版面：日期收在「更多」、彙總塊在最後；連動現金帳戶時講出扣款後餘額與不足', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.previewTrade).mockResolvedValue(
+      preview({ side: 'buy', symbol: '2330', shares: 1000, price: 1180, amount: 1_180_000, fee: 1682, net: 1_181_682 }),
+    );
+    renderModal({ preset: { side: 'buy', cashId: 'cash-tw' } });
+    const form = within(dialog()).getByRole('form', { name: '交易' });
+    // 日期在「更多」裡（預設今天），帶了現金帳戶時「更多」自己展開
+    const more = within(form).getByRole('button', { name: /更多/ });
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(more.getAttribute('aria-controls')!)).toContainElement(
+      within(form).getByLabelText('日期'),
+    );
+    // 彙總塊是表單裡最後一塊（結果先講：在操作列正上方）
+    const summary = form.querySelector('.fm-summary')!;
+    expect(summary.compareDocumentPosition(form.querySelector('.fm-more')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+
+    const combo = screen.getByRole('combobox', { name: '股票' });
+    await user.type(combo, '23');
+    await user.click(screen.getByRole('option', { name: /2330/ }));
+    await user.type(shares(), '1000');
+    expect(await within(dialog()).findByText('預估實付')).toBeInTheDocument();
+    // 268,400 − 1,181,682 → 負的：用 --warn 那一列講「餘額不足」
+    const row = (await within(dialog()).findByText(/台新銀行 扣款後/)).closest('.fm-summary-row')!;
+    expect(row).toHaveClass('rx-cash-short');
+    expect(row).toHaveTextContent('餘額不足，儲存會被拒絕');
+    expect(row).toHaveTextContent('−NT$913,282');
   });
 
   it('股票欄內的名稱與現價掛在 combobox 的 aria-describedby（螢幕閱讀器念得到）', async () => {

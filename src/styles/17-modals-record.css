@@ -1,1 +1,724 @@
 /* 2026-12 改版 — 記帳類彈窗（記一筆、持股、現金帳戶、換匯轉帳）。共用框架在 11c-modal-base.css */
+
+/*
+ * 範圍：記一筆（.rec-modal）、新增／編輯持股（.rx-stock）、現金帳戶（.rx-cash）、
+ * 換匯轉帳（.rx-fx）、管理分類（.rx-cats）。舊的 rec-*／mf-* 規則在 08-modals.css，
+ * 那些 class 也被其他類別的彈窗共用，所以這裡的覆寫一律掛在上面這五個 class 底下。
+ *
+ * 版面原則（docs/redesign-2026-12.md「彈窗」）：一欄一個問題、照填寫順序；同一件事的
+ * 小欄位才並排；次要欄位收進「更多」；會動到金額的表單，彙總塊在操作列正上方。
+ * 分區靠留白與髮絲線，彈窗裡不再套一層外框卡片（舊的批次框、持有部位框都拿掉）。
+ */
+
+/* ---------- 節奏：欄位之間 16px，欄名到控制項 6px ---------- */
+
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx, .rx-cats) .rec-form {
+  gap: 16px;
+}
+
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx, .rx-cats) .rec-grid-2,
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .rec-grid-3 {
+  gap: 12px;
+}
+
+.rec-modal .rec-grid-4 {
+  gap: 10px;
+}
+
+/* 半寬的單一欄位（日期）：一個問題一列，但不必拉成 512px 長 */
+:is(.rec-modal, .rx-fx) .fm-field.rx-half {
+  width: calc(50% - 6px);
+}
+
+/* ---------- 方向（買進／賣出、支出／收入）：小一號、靠左 ----------
+ * 上面已經有一條撐滿的「交易／收支」分頁。兩條一樣寬、一樣高的膠囊疊在一起，
+ * 看不出哪一條是分頁、哪一條是表單的值。方向收成 240px、34px 高，有欄名，
+ * 讀起來就是「一個欄位」。 */
+
+.rec-modal .rx-side .fm-seg {
+  width: min(240px, 100%);
+}
+
+.rec-modal .rx-side .fm-seg-opt {
+  padding: 6px 0;
+  font-size: 13.5px;
+}
+
+/* 買進／賣出的選中字色是漲跌慣例色（會隨紅漲綠跌對調）；支出／收入維持主文字色 */
+.rec-modal .rx-side .fm-seg-opt.is-on.tone-up {
+  color: var(--up);
+}
+
+.rec-modal .rx-side .fm-seg-opt.is-on.tone-down {
+  color: var(--down);
+}
+
+/* ---------- 股票欄（combobox）：跟其他輸入框同一個外框 ---------- */
+
+.rec-modal .rec-stock {
+  min-height: 40px;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-solid);
+  transition:
+    border-color 0.2s ease-out,
+    box-shadow 0.2s ease-out;
+}
+
+.rec-modal .rec-stock:hover:not(:focus-within) {
+  border-color: var(--ink-5);
+}
+
+.rec-modal .rec-stock:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.rec-modal .rec-stock:has(> [aria-invalid='true']) {
+  border-color: var(--danger);
+}
+
+.rec-modal .rec-stock .rec-stock-code,
+.rec-modal .rec-stock .rec-stock-code:focus {
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.rec-modal .rec-stock-name {
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.rec-modal .rec-stock-meta {
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.rec-modal .rec-stock.is-new .rec-stock-meta {
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.rec-modal .rec-stock-list {
+  top: calc(100% + 6px);
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-modal);
+}
+
+.rec-modal .rec-stock-opt {
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  min-height: 36px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  line-height: 18px;
+}
+
+.rec-modal .rec-stock-opt .code {
+  font-weight: 600;
+}
+
+.rec-modal .rec-stock-opt.is-active {
+  background: var(--accent-soft);
+}
+
+.rec-modal .rec-stock-opt .meta {
+  font-size: 12.5px;
+}
+
+/* ---------- 金額欄（幣別 ＋ 金額）：記一筆收支、現金帳戶 ---------- */
+
+:is(.rec-modal, .rx-cash) .rec-amount {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-solid);
+  transition:
+    border-color 0.2s ease-out,
+    box-shadow 0.2s ease-out;
+}
+
+:is(.rec-modal, .rx-cash) .rec-amount:hover:not(:focus-within) {
+  border-color: var(--ink-5);
+}
+
+:is(.rec-modal, .rx-cash) .rec-amount:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+:is(.rec-modal, .rx-cash) .rec-amount:has([aria-invalid='true']) {
+  border-color: var(--danger);
+}
+
+/* 幣別：小一號的藥丸，看得出是可以點的選單 */
+:is(.rec-modal, .rx-cash) .rec-amount .rec-ccy,
+:is(.rec-modal, .rx-cash) .rec-amount .rec-ccy:focus {
+  align-self: center;
+  margin-left: 6px;
+  padding: 4px 8px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+:is(.rec-modal, .rx-cash) .rec-amount .rec-ccy:hover {
+  background: var(--fill-3);
+  color: var(--ink);
+}
+
+:is(.rec-modal, .rx-cash) .rec-amount .rec-ccy:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+:is(.rec-modal, .rx-cash) .rec-amount .fm-input.rec-amount-input,
+:is(.rec-modal, .rx-cash) .rec-amount .fm-input.rec-amount-input:focus {
+  font-size: 16px;
+}
+
+/* 記一筆收支的金額：這張表單唯一的大輸入框（28px） */
+.rec-modal .rec-amount--big {
+  min-height: 56px;
+}
+
+.rec-modal .rec-amount--big .fm-input.rec-amount-input,
+.rec-modal .rec-amount--big .fm-input.rec-amount-input:focus {
+  min-height: 54px;
+  padding: 8px 14px;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.rec-modal .rec-amount--big .fm-input.rec-amount-input::placeholder {
+  color: var(--ink-5);
+}
+
+.rec-modal .rec-amount--big .rec-ccy,
+.rec-modal .rec-amount--big .rec-ccy:focus {
+  align-self: center;
+  margin-left: 10px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+/* ---------- chips 後面接的自由輸入（手動券商、其他對象、新分類） ---------- */
+
+.rec-modal .fm-input.rec-inline-input {
+  min-height: 30px;
+  padding: 5px 13px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.rec-modal .fm-chip.fm-chip-add {
+  min-width: 30px;
+  padding: 0 10px;
+  font-size: 15px;
+}
+
+/* 分類讀取中／失敗那一行 */
+.rec-modal .rec-cat-status {
+  font-size: 12px;
+}
+
+/* ---------- 賣出多批：髮絲線分隔的清單，不套外框 ---------- */
+
+.rec-modal .rec-lots {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.rec-modal .rec-lots-head {
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rec-modal .rec-lots-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--ink-2);
+}
+
+.rec-modal .rec-lots-sub {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.rec-modal .rec-lot {
+  grid-template-columns: minmax(0, 1fr) 84px 96px auto 64px;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+}
+
+.rec-modal .rec-lot-who .b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rec-modal .rec-lot-who .c,
+.rec-modal .rec-lot-hold {
+  font-size: 12.5px;
+}
+
+.rec-modal .fm-input.rec-lot-input {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 13.5px;
+}
+
+.rec-modal .rec-lot-status {
+  font-size: 12px;
+}
+
+.rec-modal .rec-lot.is-over .fm-input.rec-lot-input {
+  border-color: var(--danger);
+}
+
+.rec-modal .rec-lots-foot {
+  padding-top: 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.rec-modal .rec-lots-foot.is-error {
+  color: var(--danger);
+}
+
+/* 賣出單批：那一批的資訊是欄位下面的一行說明，不是另一個框 */
+.rec-modal .rec-lot-one {
+  align-items: center;
+  margin-top: -8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-3);
+}
+
+/* ---------- 常用張數 ---------- */
+
+.rec-modal .rec-sheets {
+  gap: 8px;
+}
+
+/* ---------- 「更多」與彙總塊 ---------- */
+
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-more {
+  gap: 16px;
+}
+
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-more-toggle {
+  min-height: 28px;
+  font-size: 13px;
+}
+
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-more-summary {
+  color: var(--ink-3);
+}
+
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-more-body {
+  gap: 16px;
+  padding-left: 18px;
+  border-left: 1px solid var(--line);
+}
+
+/* 彙總塊在操作列正上方：上面多留一點，讀起來是「結果」而不是又一個欄位 */
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-summary {
+  margin-top: 4px;
+}
+
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-summary-detail {
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-summary-row {
+  font-size: 12.5px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+/* 損益（.up／.down）保留漲跌色，其他數字是主文字色 */
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-summary-row .fm-summary-num:not(.up):not(.down) {
+  color: var(--ink);
+}
+
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-summary-row .fm-summary-num {
+  font-weight: 600;
+}
+
+/* 連動的現金帳戶扣款後會變負：用 --warn（需要注意），不是漲跌色 */
+.rec-modal .fm-summary-row.rx-cash-short,
+.rec-modal .fm-summary-row.rx-cash-short .fm-summary-num,
+.rec-modal .fm-summary-row.rx-cash-short .fm-summary-sub {
+  color: var(--warn);
+}
+
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx) .fm-summary-warn {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+/* ---------- 送出失敗：在彙總塊下面、操作列上面 ---------- */
+
+:is(.rec-modal, .rx-stock, .rx-cash, .rx-fx, .rx-cats) .notice.err.rec-error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* ---------- 操作列 ---------- */
+
+:is(.rec-modal, .rx-fx) .modal-actions .footer-note {
+  margin-right: auto;
+}
+
+/* ---------- 持股：批次清單（髮絲線，不套外框） ---------- */
+
+.rx-stock .mf-lots {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.rx-stock .mf-lots-head {
+  align-items: baseline;
+  padding-bottom: 6px;
+}
+
+.rx-stock .mf-lot {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr) 32px;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.rx-stock .mf-lot.mf-lot-cols {
+  margin: 0;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
+.rx-stock .mf-lot.mf-lot-cols span:nth-child(-n + 2) {
+  padding-right: 12px;
+}
+
+.rx-stock .mf-lot.mf-lot-cols span:nth-child(3) {
+  padding-left: 12px;
+}
+
+.rx-stock .mf-lot .fm-input {
+  min-height: 36px;
+  padding: 7px 11px;
+  font-size: 14px;
+}
+
+.rx-stock .mf-lot .btn.icon.mf-lot-remove {
+  width: 32px;
+  height: 32px;
+}
+
+.rx-stock .mf-check {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+/* ＋ 加一批：整列的虛線鈕，看得出是「再加一列」 */
+.rx-stock .rx-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 36px;
+  margin-top: 10px;
+  padding: 0 12px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease-out,
+    border-color 0.2s ease-out;
+}
+
+.rx-stock .rx-add-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: var(--accent-soft);
+}
+
+.rx-stock .rx-add-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.rx-stock .rx-lots-hint {
+  margin: 8px 0 0;
+}
+
+/* ---------- 管理分類 ---------- */
+
+.rx-cats .mf-tags {
+  gap: 8px;
+}
+
+.rx-cats .mf-tag {
+  min-height: 32px;
+  gap: 4px;
+  padding: 0 6px 0 13px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.rx-cats .mf-tag button {
+  width: 22px;
+  height: 22px;
+  color: var(--ink-3);
+}
+
+.rx-cats .mf-tag button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.rx-cats .mf-tag[data-pending] {
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface-solid));
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 30%, transparent);
+}
+
+.rx-cats .mf-tags-empty {
+  font-size: 13px;
+}
+
+.rx-cats .mf-inline-confirm {
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface-solid));
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* 說明一整列、按鈕在下面靠右：440px 裡把兩顆按鈕塞在右邊，說明會被擠成四行 */
+.rx-cats .mf-inline-confirm {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.rx-cats .mf-inline-confirm .a {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rx-cats .mf-btn-sm {
+  height: var(--btn-h-sm);
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+}
+
+.rx-cats .mf-add-row {
+  gap: 10px;
+}
+
+/* ---------- 手機：底部彈出 ---------- */
+
+@media (max-width: 720px) {
+  :is(.rec-modal, .rx-fx) .fm-field.rx-half {
+    width: auto;
+  }
+
+  /* 方向在手機一樣是「一個欄位」，不撐滿：跟上面那條分頁分得出來 */
+  .rec-modal.modal--sheet .rx-side .fm-seg {
+    width: min(240px, 100%);
+  }
+
+  .rec-modal.modal--sheet .rx-side .fm-seg-opt {
+    min-height: 40px;
+    padding: 0;
+    justify-content: center;
+    font-size: 15px;
+  }
+
+  /* 操作列：那句「不會對券商下單」獨佔一列，置中在按鈕上面 */
+  :is(.rec-modal, .rx-fx).modal--sheet .modal-actions {
+    flex-wrap: wrap;
+  }
+
+  :is(.rec-modal, .rx-fx).modal--sheet .modal-actions .footer-note {
+    flex: 1 0 100%;
+    margin: 0 0 2px;
+    text-align: center;
+  }
+
+  .rec-modal.modal--sheet .rec-stock .rec-stock-code,
+  .rec-modal.modal--sheet .rec-stock .rec-stock-code:focus {
+    font-size: 16px;
+  }
+
+  .rec-modal.modal--sheet .rec-amount--big .fm-input.rec-amount-input,
+  .rec-modal.modal--sheet .rec-amount--big .fm-input.rec-amount-input:focus {
+    font-size: 28px;
+  }
+
+  /* 幣別在手機要有 40px 的點擊區：藥丸撐不到那麼高，改成整格高、右邊一條髮絲線的前綴 */
+  :is(.rec-modal, .rx-cash).modal--sheet .rec-amount .rec-ccy,
+  :is(.rec-modal, .rx-cash).modal--sheet .rec-amount .rec-ccy:focus {
+    align-self: stretch;
+    min-height: 40px;
+    margin: 0;
+    padding: 0 8px 0 12px;
+    border-right: 1px solid var(--line-soft);
+    border-radius: 0;
+    background: transparent;
+    font-size: 16px;
+  }
+
+  .rec-modal.modal--sheet .fm-input.rec-inline-input {
+    min-height: 40px;
+    font-size: 16px;
+  }
+
+  .rec-modal.modal--sheet .fm-chip.fm-chip-add {
+    min-width: 40px;
+  }
+
+  /* 多批：一批兩列（券商與成本 ／ 持有、狀態），輸入框與全賣在右邊 */
+  .rec-modal.modal--sheet .rec-lot {
+    grid-template-columns: minmax(0, 1fr) 96px auto;
+    row-gap: 2px;
+    padding: 8px 0;
+  }
+
+  :is(.rec-modal, .rx-stock, .rx-cash, .rx-fx).modal--sheet .fm-more-body {
+    padding-left: 14px;
+  }
+
+  /* 點擊區一律 ≥ 40px（交易／收支分頁：框架的膠囊分段在彈出裡只有 34px） */
+  .rec-modal.modal--sheet .fm-tabs--seg .fm-tab {
+    min-height: 40px;
+  }
+
+  :is(.rec-modal, .rx-stock, .rx-cash, .rx-fx).modal--sheet .fm-more-toggle {
+    min-height: 40px;
+  }
+
+  .rx-stock.modal--sheet .mf-lot .btn.icon.mf-lot-remove {
+    width: 40px;
+    height: 40px;
+  }
+
+  .rx-stock.modal--sheet .rx-add-row {
+    min-height: 40px;
+  }
+
+  /* 刪除分類的 ×：圓鈕 32px，感應區用 ::after 撐到 40px（在藥丸的高度裡，不會疊到下一列） */
+  .rx-cats.modal--sheet .mf-tag button {
+    position: relative;
+  }
+
+  .rx-cats.modal--sheet .mf-tag button::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: var(--r-pill);
+  }
+
+  /* 持股：每一批折成兩列（股數／成本價 ＋ 移除，然後券商整寬） */
+  .rx-stock.modal--sheet .mf-lot {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+    gap: 8px 8px;
+    padding: 10px 0;
+  }
+
+  .rx-stock.modal--sheet .mf-lot.mf-lot-cols {
+    padding: 0 0 6px;
+  }
+
+  .rx-stock.modal--sheet .mf-lots .mf-lot:not(.mf-lot-cols) + .mf-lot {
+    margin-top: 0;
+    padding-top: 10px;
+    border-top: 0;
+  }
+
+  .rx-stock.modal--sheet .mf-lot .fm-input {
+    min-height: 40px;
+    font-size: 16px;
+  }
+
+  .rx-cats.modal--sheet .mf-tag {
+    min-height: 40px;
+  }
+
+  .rx-cats.modal--sheet .mf-tag button {
+    width: 32px;
+    height: 32px;
+  }
+
+  .rx-cats.modal--sheet .mf-btn-sm {
+    height: 40px;
+  }
+}
+
+/*
+ * 結果先講：彈出裡內容一長，彙總塊就被擠到操作列下面看不到。讓它貼在內容區底部
+ * （捲動時一直看得到預估實付、扣款後餘額），上緣用卡片底色的光暈把底下捲過的
+ * 欄位淡掉。底色是不透明的（accent 6% 混卡片底），股票清單 z-index 比它高。
+ *
+ * 只在畫面夠高時才貼：分割畫面、橫放這種矮視窗（< 600px）裡，貼住的彙總塊會把
+ * 正在填的欄位蓋掉。內容區留出同樣高度的 scroll-padding，聚焦捲動時欄位停在它上面。
+ */
+@media (max-width: 720px) and (min-height: 600px) {
+  :is(.rec-modal, .rx-stock, .rx-cash, .rx-fx).modal--sheet .fm-summary {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent),
+      0 -10px 14px 4px var(--surface-solid);
+  }
+
+  :is(.rec-modal, .rx-stock, .rx-cash, .rx-fx).modal--sheet .modal-body {
+    scroll-padding-bottom: 120px;
+  }
+}

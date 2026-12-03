@@ -329,6 +329,59 @@ test.describe('桌機', () => {
     expect(writes[0]!.body).toMatchObject({ symbol: '2412', shares: 1000, cashId: DESIGN_IDS.cash.taishin });
   });
 
+  test('2026-12 版面：日期收在「更多」、彙總塊在最後；改日期後摘要講出來；扣款後餘額寫在彙總塊', async ({ page }) => {
+    await start(page, 'funds/accounts', DESKTOP);
+    await page.locator('.wb-main').getByRole('button', { name: '記一筆' }).click();
+    const dlg = recordDialog(page);
+    const form = dlg.getByRole('form', { name: '交易' });
+    // 一欄一個問題：買賣別獨佔一列，日期不跟它並排（收在「更多」，預設今天）
+    const more = form.getByRole('button', { name: /更多/ });
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    const date = form.getByLabel('日期');
+    await expect(date).toHaveValue('2026-09-22');
+    await expect(form.locator('.fm-more-body').getByLabel('日期')).toHaveCount(1);
+    // 彙總塊是表單最後一塊，在操作列正上方
+    const order = await form.evaluate((el) =>
+      Array.from(el.children)
+        .filter((c) => !(c as HTMLElement).hidden && c.tagName !== 'DATALIST')
+        .map((c) => c.className.split(' ')[0]),
+    );
+    expect(order.at(-1)).toBe('fm-summary');
+
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2412');
+    await dlg.getByRole('option', { name: /2412/ }).click();
+    await dlg.getByLabel('股數', { exact: true }).fill('1000');
+    const summary = form.locator('.fm-summary');
+    await expect(summary).toContainText('預估實付');
+    // 台新銀行 268,400 − 實付（後端試算的淨額）
+    await expect(summary).toContainText('台新銀行 扣款後');
+
+    // 回頭補記：改了日期，收起來的摘要也講出那一天
+    await date.fill('2026-09-18');
+    await more.click();
+    await expect(more).toContainText('2026/09/18');
+    await more.click();
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg).toHaveCount(0);
+    expect(writes[0]!.body).toMatchObject({ symbol: '2412', shares: 1000, date: '2026-09-18', cashId: DESIGN_IDS.cash.taishin });
+  });
+
+  test('2026-12 版面：錯誤講發生什麼、怎麼修（多批分配不合）', async ({ page }) => {
+    await start(page, 'invest/holdings', DESKTOP);
+    await railRecord(page).click();
+    const dlg = recordDialog(page);
+    await dlg.getByRole('radio', { name: '賣出' }).click();
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
+    await dlg.getByRole('option', { name: /2330/ }).click();
+    await dlg.getByLabel('股數', { exact: true }).fill('300');
+    await dlg.getByLabel(/的分配股數/).first().fill('100');
+    await dlg.getByRole('button', { name: '儲存' }).click();
+    await expect(dlg.getByRole('alert').filter({ hasText: '各批合計' })).toHaveText(
+      '各批合計 100 股，跟上方股數 300 股不同，請調整其中一邊',
+    );
+    expect(writes).toEqual([]);
+  });
+
   test('409：提示並重拉 snapshot，視窗留著（不自動重送）', async ({ page }) => {
     await start(page, 'invest/trades', DESKTOP, {
       overrides: {
