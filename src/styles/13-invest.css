@@ -148,6 +148,13 @@
   background: var(--fill-1);
 }
 
+/* 展開中的列：跟展開內容同一塊淡底連在一起，不畫左緣色條 */
+.iv-tt-row.open,
+.iv-dt-row.open {
+  border-bottom-color: transparent;
+  box-shadow: none;
+}
+
 .iv-tt-detail,
 .iv-dt-detail {
   border-bottom: 1px solid var(--line-soft);
@@ -864,6 +871,7 @@
 
 .iv-sim .sim-controls {
   gap: 18px;
+  padding: 0;
 }
 
 .iv-sim .sim-controls > .iv-sec-head {
