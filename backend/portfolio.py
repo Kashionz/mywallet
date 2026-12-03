@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
 import time
@@ -361,6 +362,40 @@ def normalize_stock(payload: dict[str, Any], existing_id: str | None = None) -> 
         "dividends": float(payload.get("dividends") or 0),
         "lots": lots,
     }
+
+
+SPLIT_SHARE_DECIMALS = 8  # 對齊雲端 lot.shares Numeric(22, 8)
+SPLIT_COST_DECIMALS = 4  # 對齊雲端 lot.cost Numeric(18, 4)
+
+
+def parse_split_ratio(payload: dict[str, Any] | None) -> tuple[float, float]:
+    """拆股比例 `ratioFrom` 股 → `ratioTo` 股。1 拆 8 是 (1, 8)；10 併 1（反向分割）是 (10, 1)。
+
+    不合法丟 `ValueError`（訊息直接給使用者看）。
+    """
+    body = payload or {}
+    try:
+        ratio_from = float(body.get("ratioFrom"))
+        ratio_to = float(body.get("ratioTo"))
+    except (TypeError, ValueError):
+        raise ValueError("拆股比例必須是數字") from None
+    if not (math.isfinite(ratio_from) and math.isfinite(ratio_to)) or ratio_from <= 0 or ratio_to <= 0:
+        raise ValueError("拆股比例必須大於 0")
+    if ratio_from == ratio_to:
+        raise ValueError("拆股前後股數相同，不需要調整")
+    return ratio_from, ratio_to
+
+
+def split_stock(stock: dict[str, Any], ratio_from: float, ratio_to: float) -> None:
+    """就地把一檔持股的每個 lot 依拆股比例調整：股數 × to/from、每股成本 × from/to。
+
+    總成本不變。所有券商的 lot 一起調（拆股是公司行為，跟在哪家券商無關）。
+    交易、股息等流水帳是當時的事實，不回頭改。
+    """
+    factor = ratio_to / ratio_from
+    for lot in stock.get("lots") or []:
+        lot["shares"] = round(float(lot.get("shares") or 0) * factor, SPLIT_SHARE_DECIMALS)
+        lot["cost"] = round(float(lot.get("cost") or 0) / factor, SPLIT_COST_DECIMALS)
 
 
 def preview_holding(

@@ -38,6 +38,8 @@ export type SettingsView = 'main' | 'connection' | 'tdcc' | 'binance' | 'updates
 export type Pending =
   /** `back`：從手機個股明細開的編輯，取消時回到那張明細（不是整個關掉） */
   | { kind: 'stock'; row: StockRow | null; back?: Pending }
+  /** 拆股／反向分割（個股明細開的；`back` 同上） */
+  | { kind: 'split'; row: StockRow; back?: Pending }
   | { kind: 'cash'; row: CashRow | null }
   /**
    * 記一筆（交易／收支兩個分頁，預設交易）。窄軌 ＋、手機 FAB、各頁的記一筆／

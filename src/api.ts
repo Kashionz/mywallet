@@ -380,6 +380,12 @@ export const api = {
     request<Snapshot>('/api/stocks', json(withVersion({ ...s }, version), 'POST')),
   updateStock: (id: string, s: Partial<RawStock>, version?: number) =>
     request<Snapshot>(`/api/stocks/${id}`, json(withVersion({ ...s }, version), 'PUT')),
+  /**
+   * 拆股／反向分割：`ratioFrom` 股變成 `ratioTo` 股（1 拆 8 = 1 → 8）。
+   * 後端調整這檔所有批次的股數與每股成本，總成本不變。
+   */
+  splitStock: (id: string, ratio: { ratioFrom: number; ratioTo: number }, version?: number) =>
+    request<Snapshot>(`/api/stocks/${id}/split`, json(withVersion({ ...ratio }, version), 'POST')),
   /** 雲端 DELETE 必帶 body.version；本機無 cloud 時可略過。 */
   deleteStock: (id: string, version?: number) =>
     request<Snapshot>(
