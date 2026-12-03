@@ -9,7 +9,8 @@ import {
   type FixedKind,
   type FixedRow,
 } from '../../../selectors/recurring';
-import type { Ledgers, PageProps } from '../../types';
+import type { ExpenseOccurrence, IncomeOccurrence } from '../../../types';
+import type { Ledgers, PageProps, Pending } from '../../types';
 import { fixedRowTarget, switchTitle } from '../actions';
 
 /** 固定收支的類型徽章：收入次色、支出中性、還款琥珀（設計稿畫面 13） */
@@ -36,7 +37,85 @@ export function fixedData(props: DataProps, now: Date = new Date()) {
     counts: fixedCounts(rows),
     due: ready ? dueRows(books, props.snap, now) : [],
     fixed: monthlyFixed(books, props.snap?.fx.rates, isoMonth(now)),
+    done: ready ? periodDone(books, isoMonth(now)) : [],
   };
+}
+
+/** 本期已經處理過的一期（收到、付了、略過） */
+export interface DoneRow {
+  key: string;
+  kind: 'income' | 'expense';
+  name: string;
+  period: string;
+  /** 實際收付日；略過的是空字串 */
+  date: string;
+  /** 原幣帶號：收入 +、支出 −；略過 → null */
+  amount: number | null;
+  currency: string;
+  skipped: boolean;
+  /** 修改這一期的視窗（跟流水那一列的編輯同一個）；略過的沒有 */
+  edit: Pending;
+  income?: IncomeOccurrence;
+  expense?: ExpenseOccurrence;
+}
+
+type DoneLedgers = {
+  incomes: { occurrences: readonly IncomeOccurrence[] } | null | undefined;
+  recurringExpenses: { occurrences: readonly ExpenseOccurrence[] } | null | undefined;
+};
+
+/**
+ * 本期（`month`，YYYY-MM）已經確認或略過的期別：固定收支頁「本期」區塊裡、
+ * 待確認下面那幾列。依期別算，不是依收付日 —— 9 月的房租 8/31 先付了也是 9 月這一期。
+ * 收入在前、再依日期與名稱。
+ */
+export function periodDone(ledgers: DoneLedgers, month: string): DoneRow[] {
+  const out: DoneRow[] = [];
+  for (const o of ledgers.incomes?.occurrences ?? []) {
+    if (o.period !== month) continue;
+    const skipped = o.status === 'skipped';
+    out.push({
+      key: `income-${o.id}`,
+      kind: 'income',
+      name: o.sourceName,
+      period: o.period,
+      date: skipped ? '' : o.receivedDate,
+      amount: skipped ? null : Math.abs(o.amount),
+      currency: o.currency,
+      skipped,
+      edit: skipped ? null : { kind: 'incomeReceive', row: o },
+      income: o,
+    });
+  }
+  for (const o of ledgers.recurringExpenses?.occurrences ?? []) {
+    if (o.period !== month) continue;
+    const skipped = o.status === 'skipped';
+    out.push({
+      key: `expense-${o.id}`,
+      kind: 'expense',
+      name: o.itemName,
+      period: o.period,
+      date: skipped ? '' : o.paidDate,
+      amount: skipped ? null : -Math.abs(o.amount),
+      currency: o.currency,
+      skipped,
+      edit: skipped ? null : { kind: 'expensePay', row: o },
+      expense: o,
+    });
+  }
+  return out.sort(
+    (a, b) =>
+      Number(a.kind !== 'income') - Number(b.kind !== 'income') ||
+      (a.date || '9999').localeCompare(b.date || '9999') ||
+      a.name.localeCompare(b.name, 'zh-Hant'),
+  );
+}
+
+/** 本期那一列的狀態字：「已收到 09/05」「已支付 09/01」「略過」 */
+export function doneLabel(row: DoneRow): string {
+  if (row.skipped) return '略過';
+  const verb = row.kind === 'income' ? '已收到' : '已支付';
+  return row.date ? `${verb} ${row.date.slice(5).replace('-', '/')}` : verb;
 }
 
 /**

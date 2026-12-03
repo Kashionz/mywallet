@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LedgerPage from '../LedgerPage';
 import { resetFlowMonth } from '../../../state/flowMonth';
+import { setFlowCategory } from '../../../state/flowCategory';
 import { NOW, designFlow, designLedgers, pageProps } from './fixtures';
 import type { IncomesResponse } from '../../../types';
 import { designData } from '../../../../e2e/fixtures/design-data';
@@ -23,7 +24,10 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  act(() => resetFlowMonth());
+  act(() => {
+    resetFlowMonth();
+    setFlowCategory(null);
+  });
 });
 
 function setup(over: Record<string, unknown> = {}) {
@@ -33,17 +37,19 @@ function setup(over: Record<string, unknown> = {}) {
 }
 
 const rows = () => screen.getAllByRole('row').filter((r) => r.classList.contains('fl-row'));
-const foot = () => document.querySelector('.fl-ledger .wb-card-foot') as HTMLElement;
+const foot = () => document.querySelector('.fl-ledger .fl-foot') as HTMLElement;
+const summary = () => screen.getByRole('region', { name: /淨流入$/ });
+const bigValue = () => document.querySelector('.ps-value') as HTMLElement;
+const stats = () => [...document.querySelectorAll('.ps-stat')].map((k) => k.textContent);
 
 describe('收支 › 流水（桌機）', () => {
-  it('hero：選中月份的淨流入（帶號、中性色）與收入／支出／還款', () => {
+  it('摘要列：選中月份的淨流入（帶號、中性色）與收入／支出／還款；沒有頁內小標題', () => {
     setup();
-    expect(screen.getByText('收支 › 流水 · 2026 年 9 月')).toBeInTheDocument();
-    const big = document.querySelector('.wb-big') as HTMLElement;
-    expect(big).toHaveTextContent('+NT$20,220');
-    expect(big.className).not.toMatch(/up|down/);
-    const kpis = [...document.querySelectorAll('.wb-kpi')].map((k) => k.textContent);
-    expect(kpis).toEqual(['NT$68,000收入', 'NT$41,280支出', 'NT$6,500還款']);
+    expect(summary()).toHaveAccessibleName('9 月淨流入');
+    expect(screen.queryByText(/收支 › 流水/)).toBeNull();
+    expect(bigValue()).toHaveTextContent('+NT$20,220');
+    expect(bigValue().className).not.toMatch(/up|down/);
+    expect(stats()).toEqual(['收入NT$68,000', '支出NT$41,280', '還款NT$6,500']);
   });
 
   it('表格：9 月 24 筆，對象是商家／負債；收入用次色；表尾是本月支出合計', () => {
@@ -57,8 +63,10 @@ describe('收支 › 流水（桌機）', () => {
     const loan = rows().find((r) => r.textContent?.includes('學貸還款'))!;
     expect(within(loan).getByText('學貸')).toHaveClass('acc');
     expect(foot()).toHaveTextContent('顯示 24 / 24 筆');
-    expect(foot()).toHaveTextContent('−NT$41,280');
+    expect(foot()).toHaveTextContent('支出 −NT$41,280');
     expect(screen.getByText('相較 8 月').nextSibling).toHaveTextContent('−NT$3,140');
+    // 分類只有表裡那一欄：沒有另外一欄重複的分類清單
+    expect(document.querySelectorAll('.fl-head [role="columnheader"]')).toHaveLength(6);
   });
 
   it('全部／支出／收入 篩選，筆數跟著變', async () => {
@@ -80,12 +88,12 @@ describe('收支 › 流水（桌機）', () => {
     expect(rows()[0]).toHaveTextContent('Netflix');
   });
 
-  it('‹ › 換月：hero、表格、分類、相較都跟著換；本月不能再往後', async () => {
+  it('‹ › 換月：摘要、表格、分類、相較都跟著換；本月不能再往後', async () => {
     const user = userEvent.setup();
     setup();
     expect(screen.getByRole('button', { name: '下個月' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: '上個月' }));
-    expect(screen.getByText('收支 › 流水 · 2026 年 8 月')).toBeInTheDocument();
+    expect(summary()).toHaveAccessibleName('8 月淨流入');
     expect(screen.getByText('相較 7 月')).toBeInTheDocument();
     expect(rows().every((r) => r.textContent?.startsWith('08/'))).toBe(true);
     await user.click(screen.getByRole('button', { name: '上個月' }));
@@ -93,10 +101,20 @@ describe('收支 › 流水（桌機）', () => {
     expect(screen.getByRole('button', { name: '上個月' })).toBeDisabled();
   });
 
-  it('點分類佔比的一列 = 只看這個分類；標題列的 chip 取消', async () => {
+  it('點支出分類的圖例 = 只看這個分類；篩選列的 chip 取消', async () => {
     const user = userEvent.setup();
     setup();
-    await user.click(screen.getByRole('button', { name: /餐飲.*6,100/ }));
+    const legend = screen.getByRole('region', { name: '支出分類' });
+    expect([...legend.querySelectorAll('.fl-share-item .n')].map((n) => n.textContent)).toEqual([
+      '居住',
+      '生活',
+      '餐飲',
+      '交通',
+      '其他',
+      '訂閱',
+    ]);
+    await user.click(within(legend).getByRole('button', { name: /餐飲.*6,100/ }));
+    expect(within(legend).getByRole('button', { name: /餐飲/ })).toHaveAttribute('aria-pressed', 'true');
     expect(rows()).toHaveLength(6);
     expect(foot()).toHaveTextContent('顯示 6 / 24 筆');
     await user.click(screen.getByRole('button', { name: '取消分類篩選 餐飲' }));
@@ -159,8 +177,8 @@ describe('收支 › 流水（桌機）', () => {
     expect(body).toContain('重新出現在待確認');
     await run();
     expect(api.deleteIncomeOccurrence).toHaveBeenCalledWith('inc-skip');
-    // hero 的收入不算略過的那一期
-    expect(document.querySelector('.wb-kpi')).toHaveTextContent('0收入');
+    // 摘要的收入不算略過的那一期
+    expect(document.querySelector('.ps-stat')).toHaveTextContent('收入NT$0');
   });
 
   it('記一筆、⋯、管理分類', async () => {
@@ -185,7 +203,7 @@ describe('收支 › 流水（桌機）', () => {
 
   it('流水帳還沒回來：數字是「—」，不是少算一本的合計', () => {
     setup({ flow: null });
-    expect(document.querySelector('.wb-big')).toHaveTextContent('—');
+    expect(bigValue()).toHaveTextContent('—');
     expect(screen.getAllByText('讀取中…').length).toBeGreaterThan(0);
   });
 

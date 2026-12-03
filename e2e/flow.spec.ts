@@ -1,6 +1,5 @@
 /**
- * 收支群組：流水（桌機 畫面 12、手機 流水）、固定收支（畫面 13、手機 固定）、
- * 手機 分類。餵設計稿資料集（README 的數字），時間固定在 2026-09-22 台北。
+ * 收支群組：流水、固定收支、分類、現金流（桌機與手機，2026-12 改版的排版）。餵設計稿資料集（README 的數字），時間固定在 2026-09-22 台北。
  *
  * 寫入端點一律用 overrides 補（mockApi 沒 mock 到的非 GET 會回 405 並記下來），
  * 所以「按了確定才打端點」「打的是哪個端點」都驗得到。
@@ -74,7 +73,8 @@ function withDue(): ApiData {
 }
 
 const ledgerRows = (page: Page) => page.locator('.fl-ledger .fl-row');
-const ledgerFoot = (page: Page) => page.locator('.fl-ledger .wb-card-foot');
+const ledgerFoot = (page: Page) => page.locator('.fl-ledger .fl-foot');
+const summaryStats = (page: Page) => page.locator('.ps-stat dd');
 
 for (const size of [DESKTOP, MOBILE]) {
   test(`待繳學貸可確認或略過本期提醒 ${size.width}`, async ({ page }) => {
@@ -121,15 +121,16 @@ for (const size of [DESKTOP, MOBILE]) {
 }
 
 test.describe('桌機 收支 › 流水', () => {
-  test('hero、24 筆、表尾、分類佔比與相較上月（設計稿數字）', async ({ page }) => {
+  test('摘要列、24 筆、表尾、支出分類與相較上月（設計稿數字）', async ({ page }) => {
     await start(page, 'flow/ledger', DESKTOP);
-    await expect(page.locator('.wb-eyebrow')).toHaveText('收支 › 流水 · 2026 年 9 月');
-    await expect(page.locator('.wb-big')).toHaveText('+NT$20,220');
-    await expect(page.locator('.wb-kpi .v')).toHaveText(['NT$68,000', 'NT$41,280', 'NT$6,500']);
+    await expect(page.getByRole('region', { name: '9 月淨流入' })).toBeVisible();
+    await expect(page.locator('.wb-eyebrow')).toHaveCount(0);
+    await expect(page.locator('.ps-value')).toHaveText('+NT$20,220');
+    await expect(summaryStats(page)).toHaveText(['NT$68,000', 'NT$41,280', 'NT$6,500']);
     await expect(ledgerRows(page)).toHaveCount(24);
     await expect(ledgerFoot(page)).toContainText('顯示 24 / 24 筆');
     await expect(ledgerFoot(page)).toContainText('−NT$41,280');
-    await expect(page.locator('.fl-cats .wb-cat .n')).toHaveText(['居住', '生活', '餐飲', '交通', '其他', '訂閱']);
+    await expect(page.locator('.fl-cats .fl-share-item .n')).toHaveText(['居住', '生活', '餐飲', '交通', '其他', '訂閱']);
     await expect(page.locator('.fl-cats-foot')).toHaveText(/相較 8 月\s*−NT\$3,140/);
     // 薪資用次色，不是漲跌色
     const salary = ledgerRows(page).filter({ hasText: '薪資' }).locator('.amt');
@@ -137,16 +138,18 @@ test.describe('桌機 收支 › 流水', () => {
     await expect(salary).toHaveClass(/\bin\b/);
   });
 
-  test('1440×900 不捲整頁：流水表在卡片裡自己捲；金額欄等寬、右對齊', async ({ page }) => {
+  test('1440×900 不捲整頁：流水表在自己的區塊裡捲；金額欄等寬數字、右對齊；表格整寬', async ({ page }) => {
     await start(page, 'flow/ledger', DESKTOP);
     const m = await page.evaluate(() => {
       const main = document.querySelector('.wb-main') as HTMLElement;
       const body = document.querySelector('.fl-body') as HTMLElement;
       const amt = getComputedStyle(document.querySelector('.fl-row .amt')!);
+      const ledger = document.querySelector('.fl-ledger')!.getBoundingClientRect();
+      const page = document.querySelector('.fl-page')!.getBoundingClientRect();
       return {
+        fullWidth: Math.abs(ledger.width - page.width) <= 1,
         mainOverflow: main.scrollHeight - main.clientHeight,
         bodyScrolls: body.scrollHeight > body.clientHeight,
-        font: amt.fontFamily,
         nums: amt.fontVariantNumeric,
         align: amt.textAlign,
         pageScroll: document.documentElement.scrollHeight - window.innerHeight,
@@ -155,7 +158,7 @@ test.describe('桌機 收支 › 流水', () => {
     expect(m.mainOverflow).toBeLessThanOrEqual(1);
     expect(m.pageScroll).toBeLessThanOrEqual(1);
     expect(m.bodyScrolls).toBe(true);
-    expect(m.font).toMatch(/Mono|Consolas|monospace/);
+    expect(m.fullWidth).toBe(true);
     expect(m.nums).toContain('tabular-nums');
     expect(m.align).toBe('right');
   });
@@ -180,7 +183,7 @@ test.describe('桌機 收支 › 流水', () => {
 
     await expect(page.getByRole('button', { name: '下個月' })).toBeDisabled();
     await page.getByRole('button', { name: '上個月' }).click();
-    await expect(page.locator('.wb-eyebrow')).toHaveText('收支 › 流水 · 2026 年 8 月');
+    await expect(page.getByRole('region', { name: '8 月淨流入' })).toBeVisible();
     await expect(page.locator('.fl-cats-foot')).toContainText('相較 7 月');
     const dates = await ledgerRows(page).locator('.d').allInnerTexts();
     expect(dates.every((d) => d.startsWith('08/'))).toBe(true);
@@ -210,7 +213,7 @@ test.describe('桌機 收支 › 流水', () => {
     await loan.hover();
     await expect(loan.getByRole('button', { name: /刪除|編輯/ })).toHaveCount(0);
     await loan.getByRole('button', { name: '到負債' }).click();
-    await expect(page.getByRole('navigation', { name: '資金分頁' }).locator('[aria-current="page"]')).toContainText('負債');
+    await expect(page.getByRole('navigation', { name: '帳戶分頁' }).locator('[aria-current="page"]')).toContainText('負債');
   });
 
   test('管理分類：新增、就地確認刪除', async ({ page }) => {
@@ -245,16 +248,18 @@ test.describe('桌機 收支 › 流水', () => {
 test.describe('桌機 收支 › 固定收支', () => {
   const ruleRows = (page: Page) => page.locator('.fl-fbody .fl-frow');
 
-  test('hero、表格（設計稿順序與數字）、表尾', async ({ page }) => {
+  test('摘要列、本期、規則與已停用（設計稿順序與數字）、表尾', async ({ page }) => {
     await start(page, 'flow/recurring', DESKTOP);
-    await expect(page.locator('.wb-eyebrow')).toHaveText('收支 › 固定收支 · 每月淨額');
-    await expect(page.locator('.wb-big')).toHaveText('+NT$49,610');
-    await expect(page.locator('.wb-kpi .v')).toHaveText(['NT$68,000', 'NT$18,390']);
+    await expect(page.getByRole('region', { name: '每月固定淨額' })).toBeVisible();
+    await expect(page.locator('.ps-value')).toHaveText('+NT$49,610');
+    await expect(summaryStats(page)).toHaveText(['NT$68,000', 'NT$18,390', '0 筆']);
+    await expect(page.getByRole('rowgroup', { name: '本期已處理' }).getByRole('row')).toHaveCount(4);
+    await expect(page.getByRole('region', { name: '已停用' })).toContainText('健身房');
     await expect(ruleRows(page).locator('.n')).toHaveText(['薪資', '房租', '學貸', 'Netflix', '健身房']);
     await expect(ruleRows(page).locator('.a')).toHaveText(['+NT$68,000', '−NT$18,000', '−NT$1,500', '−NT$390', '−NT$899']);
     await expect(ruleRows(page).locator('.x')).toHaveText(['10/05', '10/01', '10/10', '10/20', '—']);
     await expect(ruleRows(page).last()).toHaveCSS('opacity', '0.55');
-    const foot = page.locator('.fl-fixed .wb-card-foot');
+    const foot = page.locator('.fl-fixed .fl-foot');
     await expect(foot).toContainText('啟用中 4 條 · 停用 1 條');
     await expect(foot).toContainText('+NT$49,610 / 月');
     await expect(page.getByRole('rowgroup', { name: '待確認' })).toHaveCount(0);
@@ -280,7 +285,7 @@ test.describe('桌機 收支 › 固定收支', () => {
     await page.getByRole('dialog').getByRole('button', { name: '關閉' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await ruleRows(page).filter({ hasText: '學貸' }).locator('.n').click();
-    await expect(page.getByRole('navigation', { name: '資金分頁' }).locator('[aria-current="page"]')).toContainText('負債');
+    await expect(page.getByRole('navigation', { name: '帳戶分頁' }).locator('[aria-current="page"]')).toContainText('負債');
   });
 
   test('新增規則：先選收入或支出', async ({ page }) => {
@@ -311,6 +316,39 @@ test.describe('桌機 收支 › 固定收支', () => {
     await expect(confirm).toHaveCount(0);
     const rent = designData.recurringExpenses!.rules.find((r) => r.name === '房租')!;
     expect(writes).toEqual([`POST /api/recurring-expenses/${rent.id}/periods/2026-09/skip`]);
+  });
+});
+
+test.describe('桌機 收支 › 分類', () => {
+  test('摘要列與明細；點一列到流水、只看這個分類（同一個月）', async ({ page }) => {
+    await start(page, 'flow/categories', DESKTOP);
+    await expect(page.getByRole('region', { name: '9 月支出' })).toBeVisible();
+    await expect(page.locator('.ps-value')).toHaveText('NT$41,280');
+    await expect(summaryStats(page)).toHaveText(['−NT$3,140', '居住 43.6%', '6 個']);
+    const rows = page.locator('.fl-crow');
+    await expect(rows.locator('.n')).toHaveText(['居住', '生活', '餐飲', '交通', '其他', '訂閱']);
+    await expect(rows.nth(1).locator('.dl')).toHaveText('−NT$1,139');
+    await rows.filter({ hasText: '餐飲' }).click();
+    await expect(page.getByRole('region', { name: '9 月淨流入' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '取消分類篩選 餐飲' })).toBeVisible();
+    await expect(ledgerRows(page)).toHaveCount(6);
+  });
+});
+
+test.describe('桌機 收支 › 現金流', () => {
+  test('摘要列、本月現金流、分類佔比、近 6 個月（中性色）', async ({ page }) => {
+    await start(page, 'flow/cashflow', DESKTOP);
+    await expect(page.getByRole('region', { name: '9 月淨流入' })).toBeVisible();
+    await expect(summaryStats(page)).toHaveText(['NT$68,000', 'NT$41,280', 'NT$6,500', '29.7%']);
+    const flow = page.getByRole('region', { name: '本月現金流' });
+    await expect(flow.locator('.ov-flow-foot .v')).toHaveText('+NT$20,220');
+    await expect(page.getByRole('region', { name: '分類佔比' }).locator('.ov-flow-foot .v')).toHaveText('−NT$3,140');
+    const trend = page.getByRole('table', { name: '近 6 個月收支' }).locator('.fl-trow');
+    await expect(trend.locator('.mo')).toHaveText(['9 月', '8 月', '7 月']);
+    await expect(trend.nth(1).locator('.net')).toHaveText('−NT$760');
+    await expect(trend.nth(1).locator('.net')).not.toHaveClass(/up|down/);
+    await page.getByRole('region', { name: '分類佔比' }).getByRole('button', { name: /交通/ }).click();
+    await expect(page.getByRole('button', { name: '取消分類篩選 交通' })).toBeVisible();
   });
 });
 
@@ -369,5 +407,19 @@ test.describe('手機 收支', () => {
     await expect(page.locator('.fl-m-cats-foot')).toHaveText(/相較 8 月\s*−NT\$3,140/);
     await page.getByRole('button', { name: '管理分類' }).click();
     await expect(page.getByRole('dialog', { name: '管理分類' })).toBeVisible();
+  });
+
+  test('分類：點一個分類 → 流水只看它', async ({ page }) => {
+    await start(page, 'flow/categories', MOBILE);
+    await page.getByRole('button', { name: '餐飲 NT$6,100：看這個分類的流水' }).click();
+    await expect(page.getByRole('button', { name: '取消分類篩選 餐飲' })).toBeVisible();
+    await expect(page.locator('.fl-m-row')).toHaveCount(6);
+  });
+
+  test('現金流：本月三條、分類、近 6 個月；沒有橫向捲動', async ({ page }) => {
+    await start(page, 'flow/cashflow', MOBILE);
+    await expect(page.getByRole('region', { name: '9 月現金流' })).toContainText('+NT$20,220');
+    await expect(page.locator('.fl-m-trow')).toHaveCount(3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 });

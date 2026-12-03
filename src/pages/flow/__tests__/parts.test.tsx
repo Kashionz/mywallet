@@ -177,11 +177,12 @@ describe('actions', () => {
   });
   const flow = designFlow();
 
-  it('手機 ⋯：流水／固定／分類各自的入口；唯讀沒有', () => {
+  it('手機 ⋯：流水／固定／分類／現金流各自的入口；唯讀沒有', () => {
     const labels = (sub: string, c = ctx()) => mobileFlowMenu(c, sub).map((i) => i.label);
     expect(labels('ledger')).toEqual(['記一筆收支', '新增固定收入', '新增固定支出', '管理分類']);
     expect(labels('recurring')).toEqual(['新增固定收入', '新增固定支出', '記一筆收支']);
     expect(labels('categories')).toEqual(['管理分類', '記一筆收支']);
+    expect(labels('cashflow')).toEqual(['記一筆收支', '管理分類']);
     expect(labels('ledger', ctx(false))).toEqual([]);
     expect(ledgerMenu(ctx(false))).toEqual([]);
     expect(ruleItems(ctx(false))).toEqual([]);
