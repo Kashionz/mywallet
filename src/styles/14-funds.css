@@ -1,1 +1,1009 @@
-/* 2026-12 改版 — 帳戶群組的頁面排版（只放這個群組自己的規則；共用元件在 11-app-shell.css） */
+/* 2026-12 改版 — 帳戶群組的頁面排版（只放這個群組自己的規則；共用元件在 11-app-shell.css）
+   帳戶與同步：摘要列 → 左欄帳戶清單＋同步來源、右欄選中帳戶的明細與流水。
+   負債與還款：摘要列 → 負債表 → 還款紀錄。分區靠留白與髮絲線，不靠外框卡片。
+   負債是中性資訊：這裡的東西都不套 --up / --down，提醒用 --warn。 */
+
+/* ---------- 頁面骨架：整頁往下捲（不是卡片裡各自捲） ---------- */
+
+.wb-main > .page-motion:has(> .fd-page) {
+  flex: 1 0 auto;
+}
+
+.fd-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+  padding-bottom: 32px;
+}
+
+/* ---------- 區塊標題：15px／600，下面一條髮絲線 ---------- */
+
+.fd-sec {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fd-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.fd-sec-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.fd-count {
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.fd-sec-meta {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.fd-sec-action {
+  margin-left: auto;
+}
+
+.fd-sec .wb-inline-notice {
+  margin: 12px 0 0;
+}
+
+.fd-sec .wb-empty,
+.fd-table .wb-empty {
+  padding: 16px 0;
+}
+
+/* ---------- 帳戶與同步：清單＋明細兩欄 ---------- */
+
+.fd-split {
+  display: grid;
+  grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
+}
+
+.fd-side {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+}
+
+/* 帳戶清單：每列一顆按鈕（aria-pressed = 選中） */
+.fd-accts {
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fd-acct {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  width: 100%;
+  margin: 0;
+  padding: 11px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.fd-acct:hover {
+  background: var(--fill-1);
+}
+
+.fd-acct[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+
+.fd-acct:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* 相鄰兩列之間的髮絲線；選中或滑過的那列（有底色）上下都不畫 */
+.fd-accts li + li .fd-acct::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 10px;
+  left: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.fd-accts li:has(.fd-acct[aria-pressed='true']) + li .fd-acct::before,
+.fd-accts li + li .fd-acct[aria-pressed='true']::before,
+.fd-accts li + li .fd-acct:hover::before,
+.fd-accts li:has(.fd-acct:hover) + li .fd-acct::before {
+  border-top-color: transparent;
+}
+
+.fd-acct .who,
+.fd-acct .amt {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fd-acct .amt {
+  align-items: flex-end;
+}
+
+.fd-acct .n {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fd-acct .t {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fd-acct[aria-pressed='true'] .t {
+  font-weight: 600;
+}
+
+.fd-acct .ccy,
+.fd-detail-meta .ccy {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.fd-acct .s {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.fd-acct .src {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.fd-acct .src.manual {
+  color: var(--ink-4);
+}
+
+.fd-acct .v {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fd-acct .c {
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* 狀態點：ok＝成功色（不是漲跌色）、warn＝琥珀、muted＝灰 */
+.fd-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-5);
+}
+
+.fd-dot.ok {
+  background: var(--ok);
+}
+
+.fd-dot.warn {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 16%, transparent);
+}
+
+/* 同步來源 */
+.fd-srcs-empty {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+.fd-srclist {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fd-src + .fd-src {
+  border-top: 1px solid var(--line-soft);
+}
+
+.fd-src-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0;
+}
+
+.fd-src-row .fd-dot {
+  margin: 0 2px;
+}
+
+.fd-src .who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fd-src .n {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.fd-src .s {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fd-src .st.ok {
+  color: var(--ok-ink);
+}
+
+.fd-src .st.warn {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+/* 要處理的來源（重新登入、驗證碼）：整列淡淡的行動色底，跟總覽待辦的可處理列同一個語言 */
+.fd-src.is-warn {
+  margin: 4px 0;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+
+.fd-src.is-warn,
+.fd-src.is-warn + .fd-src {
+  border-top-color: transparent;
+}
+
+.fd-src.is-warn .fd-src-row {
+  padding: 11px 12px 11px 10px;
+}
+
+.fd-src-login {
+  padding: 4px 12px 14px;
+}
+
+/* 明細欄 */
+.fd-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fd-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  min-height: 32px;
+}
+
+.fd-detail-name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fd-detail-title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fd-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.fd-detail-meta .src {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fd-detail-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* 選中帳戶的幾個數字：主數字 28px，其餘 16px，中間用髮絲線隔開 */
+.fd-figs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 0;
+  margin: 20px 0 32px;
+}
+
+.fd-fig {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 24px;
+  border-left: 1px solid var(--line);
+}
+
+.fd-fig.main {
+  padding-left: 0;
+  padding-right: 32px;
+  border-left: 0;
+}
+
+.fd-fig dt {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.fd-fig dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.fd-fig.main dd {
+  font-size: 28px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.fd-flow-head .wb-seg {
+  margin-left: 4px;
+}
+
+.fd-flow-month {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.fd-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.fd-foot .v {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ---------- 整寬表格（ARIA 表格，欄寬用 grid 排；沒有外框） ---------- */
+
+.fd-table {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fd-thead,
+.fd-tr {
+  position: relative;
+  display: grid;
+  align-items: center;
+  gap: 16px;
+}
+
+.fd-thead {
+  padding: 10px 0 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.fd-thead .r {
+  text-align: right;
+}
+
+.fd-tr {
+  min-height: 44px;
+  padding: var(--rpy) 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fd-tr > span {
+  min-width: 0;
+}
+
+.fd-tr .d {
+  color: var(--ink-3);
+}
+
+.fd-tr .t {
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fd-tr .cat,
+.fd-tr .acc,
+.fd-tr .note {
+  overflow: hidden;
+  color: var(--ink-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fd-tr .note {
+  color: var(--ink-3);
+}
+
+.fd-tr .amt {
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fd-tr .amt.sub {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+/* 列尾工具（編輯／刪除）：浮在最後一欄上，滑過或鍵盤焦點進來才出現 */
+.fd-tr .row-tools {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  translate: 0 -50%;
+  display: flex;
+  gap: 2px;
+  padding-left: 16px;
+  background: linear-gradient(to right, transparent, var(--canvas) 16px);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.fd-tr:hover .row-tools,
+.fd-tr:focus-within .row-tools {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .fd-tr .row-tools {
+    opacity: 1;
+  }
+}
+
+/* 近期流水：日期｜項目｜分類｜對象｜金額｜佔本月 */
+.fd-flow .fd-thead,
+.fd-flow .fd-tr {
+  grid-template-columns: 52px minmax(0, 1.6fr) 72px minmax(0, 1fr) 128px 96px;
+}
+
+.fd-flow.has-tools .fd-thead,
+.fd-flow.has-tools .fd-tr {
+  grid-template-columns: 52px minmax(0, 1.6fr) 72px minmax(0, 1fr) 128px 96px 0;
+}
+
+.fd-flow .fd-tr .amt.in {
+  color: var(--accent-2);
+}
+
+.fd-share {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--fill-2);
+  overflow: hidden;
+}
+
+.fd-share .fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ink-5);
+}
+
+.fd-share .fill.in {
+  background: color-mix(in srgb, var(--accent) 34%, var(--surface-solid));
+}
+
+/* ---------- 負債與還款 ---------- */
+
+/* 負債：負債｜類型｜餘額｜應繳｜到期｜進度 */
+.fd-lia .fd-thead,
+.fd-lia .fd-tr {
+  grid-template-columns: minmax(140px, 240px) 80px 128px 120px 148px minmax(180px, 1fr);
+  column-gap: 24px;
+}
+
+.fd-lrow {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.fd-lrow:hover {
+  background: var(--fill-1);
+}
+
+.fd-lrow.open {
+  background: var(--fill-1);
+  border-bottom-color: transparent;
+}
+
+.fd-lrow:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.fd-lrow .n {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fd-lrow .ccy {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.fd-lrow .k {
+  display: flex;
+  align-items: center;
+}
+
+.fd-lrow .bal {
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fd-lrow .per {
+  color: var(--ink-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fd-lrow .due {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.fd-lrow .due.warn {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.fd-lrow .prog {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fd-lrow .prog .lb-bar {
+  flex: 0 1 96px;
+  height: 4px;
+}
+
+.fd-lrow .prog .cap {
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 展開的明細：跟列同一塊淡底，下面一條髮絲線收尾 */
+.fd-open {
+  padding: 4px 16px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--fill-1);
+}
+
+.fd-open .lb-detail {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* 還款紀錄：日期｜負債｜金額｜本金｜利息｜扣款帳戶｜備註 */
+.fd-reps .fd-thead,
+.fd-reps .fd-tr {
+  grid-template-columns: 64px minmax(96px, 1fr) 120px 112px 88px minmax(96px, 1fr) minmax(0, 1.4fr);
+}
+
+.fd-reps.has-tools .fd-thead,
+.fd-reps.has-tools .fd-tr {
+  grid-template-columns: 64px minmax(96px, 1fr) 120px 112px 88px minmax(96px, 1fr) minmax(0, 1.4fr) 0;
+}
+
+/* 視窗窄一點（側欄＋1100px 以下）：清單欄縮窄、明細的次要欄位讓位 */
+@container (max-width: 980px) {
+  .fd-split {
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .fd-flow .fd-thead,
+  .fd-flow .fd-tr,
+  .fd-flow.has-tools .fd-thead,
+  .fd-flow.has-tools .fd-tr {
+    grid-template-columns: 48px minmax(0, 1fr) 64px 112px 0;
+  }
+
+  .fd-flow [role='columnheader']:nth-child(4),
+  .fd-flow .fd-tr .acc,
+  .fd-flow [role='columnheader']:nth-child(6),
+  .fd-flow .fd-tr .fd-share {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   手機：同樣的內容順序、單欄。分組清單（一張圓角面板、列之間髮絲線）。
+   ========================================================================== */
+
+.fd-m {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.fd-m-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fd-m-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.fd-m-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.fd-m-meta {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.fd-m-panel {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m-card);
+  background: var(--surface-solid);
+}
+
+.fd-m-panel .fd-accts {
+  margin: 0;
+}
+
+.fd-m-panel .fd-acct {
+  border-radius: 0;
+  padding: 12px 14px;
+}
+
+.fd-m-panel .fd-accts li + li .fd-acct::before {
+  right: 0;
+  left: 14px;
+}
+
+.fd-m-panel .fd-srclist {
+  padding: 0 14px;
+}
+
+.fd-m-panel .fd-src.is-warn {
+  margin: 6px -8px;
+}
+
+.fd-m-panel .fd-srcs-empty {
+  margin: 0;
+  padding: 14px;
+}
+
+.fd-m-panel > .wb-empty {
+  padding: 16px 14px;
+}
+
+.fd-m-panel .wb-inline-notice,
+.fd-m-panel .wb-notice {
+  margin: 12px 14px 0;
+}
+
+/* 手機流水／還款：一列＝日期｜名稱＋小字｜金額 */
+.fd-m-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 9px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.fd-m-row + .fd-m-row,
+.fd-m-item + .fd-m-item {
+  border-top: 1px solid var(--line-soft);
+}
+
+.fd-m-row.with-tools {
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+}
+
+.fd-m-row .d {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.fd-m-row .who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fd-m-row .t {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fd-m-row .s {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fd-m-row .amt {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.fd-m-row .amt.in {
+  color: var(--accent-2);
+}
+
+.fd-m-row .tools {
+  display: flex;
+  gap: 2px;
+}
+
+.fd-m-tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px 12px 68px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.fd-m-tools .hint {
+  margin-right: auto;
+}
+
+.fd-m-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 11px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.fd-m-foot .v {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* 選中帳戶的標題列（手機明細）：名稱、幣別與同步、編輯 */
+.fd-m-acct-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 14px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.fd-m-acct-head .r1 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.fd-m-acct-head .r1 .t {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fd-m-acct-head .r1 .m-link {
+  margin-left: auto;
+}
+
+.fd-m-acct-head .r2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.fd-m-acct-head .r2 .src {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* 手機負債：一列＝名稱＋類型｜餘額；進度條；到期｜應繳｜進度文字 */
+.fd-m-lia {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 13px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.fd-m-lia[aria-expanded='true'] {
+  background: var(--fill-1);
+}
+
+.fd-m-lia .r1,
+.fd-m-lia .r3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fd-m-lia .r1 .n {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fd-m-lia .r1 .ccy {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.fd-m-lia .r1 .bal {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fd-m-lia .lb-bar {
+  height: 4px;
+  flex: none;
+}
+
+.fd-m-lia .r3 {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.fd-m-lia .r3 .due {
+  color: var(--ink-2);
+}
+
+.fd-m-lia .r3 .due.warn {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.fd-m-lia .r3 .cap {
+  margin-left: auto;
+}
+
+.fd-m-item .lb-detail {
+  padding: 4px 14px 14px;
+  border: 0;
+  background: var(--fill-1);
+}
