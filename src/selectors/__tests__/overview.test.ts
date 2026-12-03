@@ -4,25 +4,21 @@ import { sliceHistory } from '../../../e2e/fixtures/backend-logic';
 import { flowRows, monthFlow } from '../cashflow';
 import { rangeDef, trendSeries, type RangeId } from '../history';
 import {
-  accountBars,
   cashflowBars,
   dayKpi,
   driftKpi,
-  overviewKpis,
+  keyStats,
   rangeKpi,
   structureSplit,
-  todayRows,
   topMover,
   type HeroKpi,
 } from '../overview';
 import { ppText } from '../rebalance';
-import { upcomingItems } from '../upcoming';
-import type { CashRow, Rebalance, Snapshot, StockRow } from '../../types';
+import type { Rebalance, Snapshot, StockRow } from '../../types';
 
 /** hero KPI 的說明文字（畫面上是「今日 」＋ 等寬的「+0.40%」） */
 const heroCaption = (k: Pick<HeroKpi, 'label' | 'pct'>): string => (k.pct ? `${k.label} ${k.pct}` : k.label);
 
-const NOW = new Date(2026, 8, 22, 12, 0, 0); // 2026-09-22 本地時間
 const snap = designData.snapshot;
 const FLOW = flowRows(
   {
@@ -73,34 +69,32 @@ describe('目標偏離', () => {
   });
 });
 
-describe('KPI 卡（設計稿畫面 1 右側）', () => {
-  it('五列的名稱、值、顏色', () => {
-    expect(overviewKpis(snap, SEPT).map((k) => [k.label, k.value, k.tone])).toEqual([
-      ['未實現損益', '+NT$23,200', 'up'],
-      ['含息報酬', '+NT$28,200', 'up'],
-      ['投入成本', 'NT$1,372,400', 'flat'],
-      ['本月淨流入', '+NT$20,220', 'flat'],
-      ['目標偏離', '+3.6pp', 'warn'],
+describe('首頁的三個關鍵數字', () => {
+  it('未實現損益（上漲跌色）、已領股息與本月淨流入（收支，不上色）', () => {
+    expect(keyStats(snap, SEPT).map((k) => [k.label, k.value, k.tone, k.masked])).toEqual([
+      ['未實現損益', '+NT$23,200', 'up', true],
+      ['已領股息', 'NT$5,000', 'flat', true],
+      ['本月淨流入', '+NT$20,220', 'flat', true],
     ]);
   });
 
-  it('舊摘要卡的數字收進說明：扣費後未實現、已領股利', () => {
-    const [unrealized, totalPl, , monthNet] = overviewKpis(snap, SEPT);
+  it('放不下的數字收進說明：扣費後未實現、含息報酬、收支三項', () => {
+    const [unrealized, dividends, monthNet] = keyStats(snap, SEPT);
     expect(unrealized!.title).toContain(`扣除賣出手續費與證交稅後 +NT$${snap.totals.netUnrealized.toLocaleString('zh-TW', { maximumFractionDigits: 0 })}`);
-    expect(totalPl!.title).toContain('已領股利 NT$5,000');
+    expect(dividends!.title).toContain('含息報酬 +NT$28,200');
     expect(monthNet!.title).toBe('收入 NT$68,000 − 支出 NT$41,280 − 還款 NT$6,500');
   });
 
-  it('設定「持股只看 %」：損益兩列改顯示 %，說明也不帶金額；其他列照舊', () => {
-    const [unrealized, totalPl, cost] = overviewKpis(snap, SEPT, true);
-    expect([unrealized!.value, unrealized!.tone]).toEqual([`+${snap.totals.unrealizedPct.toFixed(2)}%`, 'up']);
-    expect(totalPl!.value).toBe(`+${snap.totals.totalPlPct.toFixed(2)}%`);
-    expect(`${unrealized!.title} ${totalPl!.title}`).not.toContain('NT$');
-    expect(cost!.value).toBe('NT$1,372,400');
+  it('設定「持股只看 %」：損益改寫報酬率、股息遮起來，說明不帶金額', () => {
+    const [unrealized, dividends, monthNet] = keyStats(snap, SEPT, true);
+    expect([unrealized!.value, unrealized!.tone, unrealized!.masked]).toEqual([`+${snap.totals.unrealizedPct.toFixed(2)}%`, 'up', false]);
+    expect(dividends!.value).toBe('—');
+    expect(`${unrealized!.title} ${dividends!.title}`).not.toContain('NT$');
+    expect(monthNet!.value).toBe('+NT$20,220');
   });
 
   it('收支帳還沒回來：本月淨流入「—」', () => {
-    expect(overviewKpis(snap, null)[3]).toMatchObject({ value: '—', tone: 'flat' });
+    expect(keyStats(snap, null)[2]).toMatchObject({ value: '—', tone: 'flat', masked: false });
   });
 });
 
@@ -168,51 +162,5 @@ describe('本月現金流', () => {
     const m = { income: 100, expense: 200, repayment: 0, net: -100, count: 2, skipped: 0 };
     expect(cashflowBars(m).map((b) => b.ratio)).toEqual([0.5, 1, 0]);
     expect(cashflowBars({ ...m, income: 0, expense: 0 }).map((b) => b.ratio)).toEqual([0, 0, 0]);
-  });
-});
-
-describe('手機「今天」', () => {
-  const due = upcomingItems(snap, { rewards: designData.dividendRewards, incomes: designData.incomes }, NOW, 99);
-
-  it('設計稿：待繳信用卡、待領 2 筆、本月淨流入、目標偏離', () => {
-    expect(todayRows(snap, due, designData.dividendRewards, SEPT).map((r) => [r.kind, r.label, r.value, r.tone])).toEqual([
-      ['due', '待繳 · 信用卡 10/05', 'NT$28,457', 'flat'],
-      ['rewards', '待領股息 · 2 筆', 'NT$7,500', 'flat'],
-      ['monthNet', '本月淨流入', '+NT$20,220', 'flat'],
-      ['drift', '目標偏離', '+3.6pp', 'warn'],
-    ]);
-  });
-
-  it('待繳那一列帶著負債與建議金額（開「記一筆還款」用）', () => {
-    const [row] = todayRows(snap, due, designData.dividendRewards, SEPT);
-    expect(row!.liability?.id).toBe(snap.liabilities[0]!.id);
-    expect(row!.amount).toBe(28_457);
-  });
-
-  it('沒有待繳、沒有待領就不列；待領帳本還在載入顯示「—」', () => {
-    const none = todayRows(snap, [], { rewards: [], summary: { count: 0, totalAmount: 0 } }, null);
-    expect(none.map((r) => [r.kind, r.value])).toEqual([
-      ['monthNet', '—'],
-      ['drift', '+3.6pp'],
-    ]);
-    expect(todayRows(snap, [], null, null)[0]).toMatchObject({ kind: 'rewards', label: '待領股息', value: '—' });
-  });
-});
-
-describe('手機「結構」：帳戶分佈', () => {
-  it('設計稿：四個帳戶，條長相對最大的那一個', () => {
-    expect(accountBars(snap).map((a) => [a.name, a.amount, a.ratio.toFixed(3)])).toEqual([
-      ['台新銀行', 'NT$268,400', '1.000'],
-      ['國泰世華', 'NT$142,000', '0.529'],
-      ['永豐證券', 'NT$58,600', '0.218'],
-      ['現金', 'NT$31,000', '0.115'],
-    ]);
-  });
-
-  it('外幣帳戶帶幣別與兩位小數，滑過去看台幣', () => {
-    const usd = { id: 'u', institution: '美元戶', currency: 'USD', amount: 1000, rate: 30, twdValue: 30_000, note: '' } as CashRow;
-    const s = { ...snap, cash: [usd] } as Snapshot;
-    expect(accountBars(s)[0]).toMatchObject({ amount: 'USD 1,000.00', ratio: 1, title: '約台幣 NT$30,000' });
-    expect(accountBars({ ...snap, cash: [] } as Snapshot)).toEqual([]);
   });
 });

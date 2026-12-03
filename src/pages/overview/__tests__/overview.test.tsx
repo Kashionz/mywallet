@@ -12,7 +12,9 @@ import { holdingViews, sortHoldings } from '../../../selectors/holdings';
 import { rangeDef, trendSeries, type RangeId } from '../../../selectors/history';
 import type { History } from '../../../types';
 import type { Ledgers, ScreenProps } from '../../types';
-import { resetHoldingAmountsHiddenForTests, setHoldingAmountsHidden } from '../../../privacy';
+import { resetHoldingAmountsHiddenForTests, resetTotalsHiddenForTests, setHoldingAmountsHidden, setTotalsHidden } from '../../../privacy';
+import CashflowCards from '../parts/CashflowCards';
+import { resetTdccStatusForTests } from '../todos';
 import { overviewActions } from '../actions';
 import OverviewScreen, { overviewMenu } from '../routes';
 import DesktopOverview, { type OverviewSection } from '../DesktopOverview';
@@ -107,6 +109,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   act(() => resetTrendRange());
+  act(() => resetTotalsHiddenForTests());
+  resetTdccStatusForTests();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -349,48 +353,133 @@ describe('TrendChart', () => {
 
 /* ---------- 桌機畫面 ---------- */
 
-describe('總覽（桌機）', () => {
-  it('hero：淨資產、今日、90 天、結構條、負債與總資產、五列 KPI', () => {
+describe('總覽首頁（桌機）', () => {
+  it('淨資產、今日與 90 天變化、資產組成（細條＋圖例、負債與總資產）、三個數字', () => {
     const { container } = render(<Overview {...screenProps()} />);
-    const hero = container.querySelector('.ov-hero') as HTMLElement;
-    expect(within(hero).getByText('淨資產 · TWD')).toBeInTheDocument();
-    expect(hero.querySelector('.ov-big')).toHaveTextContent('NT$1,856,643');
-    expect(hero.querySelector('[data-kpi="day"]')).toHaveTextContent('+NT$5,580今日 +0.40%');
-    expect(hero.querySelector('[data-kpi="range"]')).toHaveTextContent('+NT$144,64390 天 +8.45%');
-    expect(within(hero).getByRole('img', { name: '資產結構：台股 73.6%、現金 26.4%' })).toBeInTheDocument();
-    expect(hero.querySelector('.ov-hero-nums')).toHaveTextContent(
-      '台股73.6%NT$1,395,600現金26.4%NT$500,000負債 −NT$38,957總資產 NT$1,895,600',
-    );
-    expect([...hero.querySelectorAll('.ov-kpi')].map((k) => k.textContent)).toEqual([
-      '未實現損益+NT$23,200',
-      '含息報酬+NT$28,200',
-      '投入成本NT$1,372,400',
-      '本月淨流入+NT$20,220',
-      '目標偏離+3.6pp',
+    const hero = screen.getByRole('region', { name: '淨資產' });
+    expect(within(hero).getByRole('heading', { name: '淨資產' })).toBeInTheDocument();
+    expect(hero.querySelector('.oh-big')).toHaveTextContent('NT$1,856,643');
+    expect(hero.querySelector('[data-kpi="day"]')).toHaveTextContent('今日+NT$5,580+0.40%');
+    expect(hero.querySelector('[data-kpi="range"]')).toHaveTextContent('90 天+NT$144,643+8.45%');
+    const comp = screen.getByRole('region', { name: '資產組成' });
+    expect(within(comp).getByRole('img', { name: '資產組成：台股 73.6%、現金 26.4%' })).toBeInTheDocument();
+    expect([...comp.querySelectorAll('.oh-legend li')].map((l) => l.textContent)).toEqual([
+      '台股73.6%NT$1,395,600',
+      '現金26.4%NT$500,000',
     ]);
-    expect(hero.querySelector('[data-kpi="drift"] dd')).toHaveClass('warn');
-    expect(hero.querySelector('[data-kpi="monthNet"] dd')).not.toHaveClass('up');
+    expect(comp.querySelector('.oh-comp-side')).toHaveTextContent('負債 −NT$38,957總資產 NT$1,895,600');
+    expect([...container.querySelectorAll('.oh-stat')].map((k) => k.textContent)).toEqual([
+      '未實現損益+NT$23,200',
+      '已領股息NT$5,000',
+      '本月淨流入+NT$20,220',
+    ]);
+    expect(container.querySelector('[data-kpi="unrealized"] dd')).toHaveClass('up');
+    expect(container.querySelector('[data-kpi="monthNet"] dd')).not.toHaveClass('up');
+    // 舊版的 eyebrow、五列 KPI 卡、結構條內嵌文字都不在了
+    expect(container.querySelector('.wb-eyebrow')).toBeNull();
+    expect(container.querySelector('.ov-kpis')).toBeNull();
   });
 
   it('收支帳還沒回來：本月淨流入「—」；沒有負債：不寫負債', () => {
     const noLia = { ...snap, totals: { ...snap.totals, liabilities: 0, netWorth: snap.totals.total } };
     const { container } = render(<Overview {...screenProps({ flow: null, snap: noLia })} />);
     expect(container.querySelector('[data-kpi="monthNet"] dd')).toHaveTextContent('—');
-    expect(container.querySelector('.ov-hero-nums')).not.toHaveTextContent('負債');
+    expect(container.querySelector('.oh-comp-side')).not.toHaveTextContent('負債');
   });
 
-  it('hero 的區間變化跟著走勢圖選的區間（1Y → 「1 年 +19.02%」）', async () => {
+  it('區間鈕在淨資產旁邊；換 1Y 時區間變化跟著（「1 年 +19.02%」）', async () => {
     const { container } = render(<Overview {...screenProps()} />);
-    fireEvent.click(screen.getByRole('button', { name: '1Y' }));
-    await waitFor(() =>
-      expect(container.querySelector('[data-kpi="range"]')).toHaveTextContent('+NT$296,6431 年 +19.02%'),
-    );
+    const hero = screen.getByRole('region', { name: '淨資產' });
+    fireEvent.click(within(hero).getByRole('button', { name: '1Y' }));
+    await waitFor(() => expect(container.querySelector('[data-kpi="range"]')).toHaveTextContent('1 年+NT$296,643+19.02%'));
   });
 
-  it('全部：走勢卡 ＋ 9 欄持股卡（含均價、靜態表頭、TOTAL 列），「看明細 →」去投資 › 持股', () => {
+  it('走勢圖是首頁版：沒有卡片標題列、右側金額刻度、最後一天有點', () => {
+    const { container } = render(<Overview {...screenProps()} />);
+    const chart = container.querySelector('.ov-trend.hero') as HTMLElement;
+    expect(chart).not.toBeNull();
+    expect(chart.querySelector('.ov-trend-head')).toBeNull();
+    expect([...chart.querySelectorAll('.ov-yaxis span')].map((s) => s.textContent)).toEqual(['175萬', '180萬', '185萬']);
+    expect(chart.querySelector('.ov-dot')).not.toBeNull();
+  });
+
+  it('待辦：即將發生 ＋ 配置偏離，數字在標題旁；每一列點下去去做那件事', () => {
     const props = screenProps();
     render(<Overview {...props} />);
-    expect(screen.getByRole('region', { name: '淨值走勢' })).toBeInTheDocument();
+    const todo = screen.getByRole('region', { name: /待辦/ });
+    expect(todo.querySelector('.td-count')).toHaveTextContent('5');
+    expect([...todo.querySelectorAll('.td-t b')].map((b) => b.textContent)).toEqual([
+      '信用卡 繳款',
+      '2330 股利',
+      '2412 股利',
+      '薪資',
+      '目標配置偏離',
+    ]);
+    expect(todo.querySelector('.td-item')).toHaveTextContent('10/05 · 13 天後NT$28,457');
+    // 沒有急件：不帶底色
+    expect(todo.querySelector('.is-act')).toBeNull();
+    const rows = within(todo).getAllByRole('button');
+    fireEvent.click(rows[0]!);
+    expect(props.open).toHaveBeenCalledWith({ kind: 'repayment', preset: { liabilityId: DESIGN_IDS.card, amount: 28_457 } });
+    fireEvent.click(rows[1]!);
+    expect(props.open).toHaveBeenCalledWith({ kind: 'dividendClaim', rewardId: expect.any(String) });
+    fireEvent.click(rows[3]!);
+    expect(props.goto).toHaveBeenCalledWith({ group: 'flow', sub: 'recurring' });
+    fireEvent.click(rows[4]!);
+    expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'allocation' });
+  });
+
+  it('待辦：券商沒登入、本期未繳 → 最急的那一項帶底色與按鈕，按鈕開券商連線設定', () => {
+    const conn = snap.connection;
+    const broken = {
+      ...snap,
+      connection: {
+        ...conn,
+        activeProvider: null,
+        providers: { ...conn.providers, sinopac: { ...conn.providers.sinopac, sdk_installed: true, logged_in: false } },
+      },
+      liabilities: snap.liabilities.map((l, i) => (i === 0 ? { ...l, due: { ...l.due, pending: true } } : l)),
+    };
+    const props = screenProps({ snap: broken });
+    render(<Overview {...props} />);
+    const todo = screen.getByRole('region', { name: /待辦/ });
+    const act = todo.querySelector('.td-item.is-act') as HTMLElement;
+    expect(act).toHaveTextContent('券商行情未登入');
+    expect(todo.querySelectorAll('.is-act')).toHaveLength(1);
+    fireEvent.click(within(act).getByRole('button', { name: '前往登入' }));
+    expect(props.open).toHaveBeenCalledWith({ kind: 'settings', view: 'connection' });
+    // 6 項 > 5：先收著，「全部 6」展開
+    expect(todo.querySelectorAll('.td-item')).toHaveLength(5);
+    fireEvent.click(within(todo).getByRole('button', { name: '全部 6' }));
+    expect(todo.querySelectorAll('.td-item')).toHaveLength(6);
+  });
+
+  it('待辦：唯讀時待繳去負債頁、股利去股息頁（不開寫入表單）', () => {
+    const props = screenProps({ canEdit: false });
+    render(<Overview {...props} />);
+    const rows = within(screen.getByRole('region', { name: /待辦/ })).getAllByRole('button');
+    fireEvent.click(rows[0]!);
+    fireEvent.click(rows[1]!);
+    expect(props.open).not.toHaveBeenCalled();
+    expect(props.goto).toHaveBeenCalledWith({ group: 'funds', sub: 'liabilities' });
+    expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'dividends' });
+  });
+
+  it('隱藏總資產：淨資產、待辦金額、三個數字、走勢刻度都遮起來；百分比照常', () => {
+    act(() => setTotalsHidden(true));
+    const { container } = render(<Overview {...screenProps()} />);
+    expect(container.querySelector('.oh-big')).toHaveTextContent('已隱藏');
+    expect(container.querySelector('[data-kpi="day"]')).toHaveTextContent('今日••••••已隱藏+0.40%');
+    expect(container.querySelector('.td-v')).toHaveTextContent('已隱藏');
+    expect(container.querySelector('[data-kpi="unrealized"] dd')).toHaveTextContent('已隱藏');
+    expect(container.querySelector('.ov-yaxis')).toBeNull();
+    expect(container.querySelector('.oh-legend')).toHaveTextContent('73.6%');
+    expect(container.querySelector('.oh-legend')).not.toHaveTextContent('NT$');
+  });
+
+  it('持股：8 欄唯讀表、「共 7 檔」、「全部持股」去投資 › 持股，點一列開個股明細', () => {
+    const props = screenProps();
+    render(<Overview {...props} />);
     const table = screen.getByRole('table', { name: '持股明細' });
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       '股票',
@@ -403,78 +492,55 @@ describe('總覽（桌機）', () => {
       '未實現損益',
     ]);
     expect(within(table).queryAllByRole('button', { name: /市值/ })).toHaveLength(0);
-    expect(table.querySelector('.ht-row .c-avg')).toBeInTheDocument();
-    // 合計列的佔總資產 = 全部持股 ÷ 總資產（1,395,600 ÷ 1,895,600）
     expect(table.querySelector('.ht-total')).toHaveTextContent('合計成本 NT$1,372,400NT$1,395,60073.6%+NT$23,200(+1.69%)');
-    expect(table).toHaveTextContent('持股 · 7 檔');
-    fireEvent.click(within(table).getByRole('button', { name: '看明細 →' }));
-    expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'holdings' });
-  });
-
-  it('全部：持股卡 8 欄含均價，點一列開個股明細視窗，不在卡片裡展開', () => {
-    const props = screenProps();
-    render(<Overview {...props} />);
-    const table = screen.getByRole('table', { name: '持股明細' });
-    expect(within(table).getAllByRole('columnheader')).toHaveLength(8);
-    expect(within(table).getByRole('columnheader', { name: '均價' })).toBeInTheDocument();
+    expect(table).toHaveTextContent('持股 共 7 檔');
     const row = table.querySelector('.ht-row') as HTMLElement;
-    expect(row).toHaveAttribute('aria-haspopup', 'dialog');
     fireEvent.click(row);
     expect(props.open).toHaveBeenCalledWith({ kind: 'stockDetail', stockId: expect.any(String) });
     expect(table.querySelector('.ht-detail')).toBeNull();
-    fireEvent.click(within(table).getByRole('button', { name: '看明細 →' }));
+    fireEvent.click(within(table).getByRole('button', { name: '全部持股' }));
     expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'holdings' });
   });
 
-  it('淨值走勢：全高圖', () => {
-    const { container } = render(<Overview {...screenProps({ section: 'trend' })} />);
-    expect(container.querySelector('.ov-trend.full')).not.toBeNull();
+  it('AI 健檢：沒有淨資產區塊，直接是健檢內容', async () => {
+    vi.spyOn(api, 'aiAnalyses').mockResolvedValue({ analyses: [], count: 0 });
+    const { container } = render(<Overview {...screenProps({ sub: 'ai' })} />);
+    expect(await screen.findByRole('button', { name: '開始分析' })).toBeInTheDocument();
+    expect(container.querySelector('.oh-hero')).toBeNull();
+    expect(container.querySelector('.ov-ai')).not.toBeNull();
   });
+});
 
-  it('資產配置：配置分析、目標條 ＋ 再平衡建議、再平衡監控同一頁', () => {
-    render(<Overview {...screenProps({ section: 'allocation' })} />);
-    expect(screen.getByRole('region', { name: '目標偏離' })).toHaveTextContent('需調整');
-    expect(screen.getByRole('region', { name: '再平衡建議' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: '資產配置分析' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: '再平衡監控' })).toBeInTheDocument();
-  });
+/* ---------- 現金流卡（收支群組的元件，總覽不再放；留著元件本身的行為測試） ---------- */
 
-  it('沒設目標：可以編輯時有「設定目標」鈕', () => {
-    const props = screenProps({ section: 'allocation', snap: { ...snap, rebalance: { ...snap.rebalance, enabled: false } } });
-    render(<Overview {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: '設定目標' }));
-    expect(props.open).toHaveBeenCalledWith({ kind: 'targets' });
-  });
+describe('CashflowCards', () => {
+  const books = (over: Partial<Ledgers> = {}) => {
+    const l = { ...LEDGERS, ...over };
+    return [l.expenses, l.incomes, l.recurringExpenses, l.repayments];
+  };
 
-  it('現金流：收入／支出／還款三條、淨流入、分類佔比 · 9 月、相較 8 月（不上漲跌色）', () => {
-    const { container } = render(<Overview {...screenProps({ section: 'cashflow' })} />);
+  it('收入／支出／還款三條、淨流入、分類佔比 · 9 月、相較 8 月（不上漲跌色）', () => {
+    const { container } = render(<CashflowCards flow={FLOW} books={books()} now={NOW} />);
     const flow = screen.getByRole('region', { name: '本月現金流' });
     expect([...flow.querySelectorAll('.ov-fbar')].map((b) => b.textContent)).toEqual([
       '收入NT$68,000',
       '支出NT$41,280',
       '還款NT$6,500',
     ]);
-    expect((flow.querySelector('.ov-fbar.expense .fill') as HTMLElement).style.width).toBe('60.7%');
     expect(flow).toHaveTextContent('淨流入+NT$20,220');
     const cats = screen.getByRole('region', { name: '分類佔比' });
     expect(cats).toHaveTextContent('分類佔比 · 9 月');
-    expect(cats).toHaveTextContent('居住NT$18,000 43.6%');
     expect(cats.querySelector('.ov-flow-foot')).toHaveTextContent('相較 8 月−NT$3,140');
     expect(container.querySelector('.ov-flow-foot .v.down')).toBeNull();
   });
 
-  it('現金流：收支帳還沒回來 → 「—」，分類佔比說「讀取中…」', () => {
-    render(<Overview {...screenProps({ section: 'cashflow', flow: null })} />);
+  it('收支帳還沒回來 → 「—」、「讀取中…」；有一本讀取失敗 → 說原因', () => {
+    const { unmount } = render(<CashflowCards flow={null} books={books()} now={NOW} />);
     expect(screen.getByRole('region', { name: '本月現金流' })).toHaveTextContent('淨流入—');
     expect(screen.getByRole('region', { name: '分類佔比' })).toHaveTextContent('讀取中…');
-  });
-
-  it('現金流：有一本收支帳讀取失敗 → 說讀取失敗與原因，不是一直「讀取中」', () => {
-    const ledgers = { ...LEDGERS, expenses: { ...ledger(null), error: '後端爆了' } };
-    render(<Overview {...screenProps({ section: 'cashflow', flow: null, ledgers })} />);
-    const cats = screen.getByRole('region', { name: '分類佔比' });
-    expect(cats).toHaveTextContent('讀取失敗：後端爆了');
-    expect(cats).not.toHaveTextContent('讀取中');
+    unmount();
+    render(<CashflowCards flow={null} books={books({ expenses: { ...ledger(null), error: '後端爆了' } })} now={NOW} />);
+    expect(screen.getByRole('region', { name: '分類佔比' })).toHaveTextContent('讀取失敗：後端爆了');
   });
 });
 
@@ -520,98 +586,67 @@ describe('總覽的 ⋯', () => {
   it('沒設目標時寫「設定目標配置」（沒有目標就沒有試算）；手機 hero 的 ⋯ 是同一份', () => {
     const noTargets = { ...snap, rebalance: { ...snap.rebalance, enabled: false } };
     expect(labels('allocation', { snap: noTargets })).toEqual(['設定目標配置']);
-    expect(overviewMenu({ ...screenProps({ isMobile: true }) }).map((i) => i.label)).toContain(
-      '調整目標配置',
-    );
+    expect(overviewMenu({ ...screenProps({ isMobile: true }) }).map((i) => i.label)).toContain('調整目標配置');
   });
 
-  it('桌機 hero 右上：有項目才出現 ⋯', () => {
-    const { container, rerender } = render(<Overview {...screenProps()} />);
-    expect(within(container.querySelector('.ov-hero') as HTMLElement).getByRole('button', { name: '更多動作' })).toBeInTheDocument();
-    rerender(<Overview {...screenProps({ sub: 'ai' })} />);
-    expect(within(container.querySelector('.ov-hero') as HTMLElement).queryByRole('button', { name: '更多動作' })).toBeNull();
+  it('桌機：⋯ 在區間鈕旁邊，有項目才出現', () => {
+    const { rerender } = render(<Overview {...screenProps()} />);
+    const hero = () => screen.getByRole('region', { name: '淨資產' });
+    expect(within(hero()).getByRole('button', { name: '更多動作' })).toBeInTheDocument();
+    rerender(<Overview {...screenProps({ canEdit: false })} />);
+    expect(within(hero()).queryByRole('button', { name: '更多動作' })).toBeNull();
   });
 });
 
 /* ---------- 手機 ---------- */
 
-describe('總覽（手機）', () => {
-  it('今天：四列、點待繳開「記一筆還款」', () => {
-    const props = screenProps({ section: 'today', isMobile: true });
-    render(<Overview {...props} />);
-    const today = screen.getByRole('region', { name: '今天' });
-    const rows = within(today).getAllByRole('button');
-    expect(rows.map((r) => r.textContent)).toEqual([
-      '待繳 · 信用卡 10/05NT$28,457',
-      '待領股息 · 2 筆NT$7,500',
-      '本月淨流入+NT$20,220',
-      '目標偏離+3.6pp',
+describe('總覽首頁（手機）', () => {
+  it('跟桌機同一個順序：走勢 → 資產組成 → 待辦 → 三個數字 → 持股；配置分析搬到投資', () => {
+    const { container } = render(<Overview {...screenProps({ isMobile: true })} />);
+    const stack = container.querySelector('.oh-m') as HTMLElement;
+    expect([...stack.children].map((c) => c.getAttribute('aria-label') ?? c.className)).toEqual([
+      '走勢',
+      '資產組成',
+      'td',
+      'oh-stats',
+      '持股',
     ]);
-    fireEvent.click(rows[0]!);
-    expect(props.open).toHaveBeenCalledWith({
-      kind: 'repayment',
-      preset: { liabilityId: DESIGN_IDS.card, amount: 28_457 },
-    });
-    fireEvent.click(rows[1]!);
-    expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'dividends' });
-    fireEvent.click(rows[2]!);
-    expect(props.goto).toHaveBeenCalledWith({ group: 'flow', sub: 'ledger' });
-    fireEvent.click(rows[3]!);
-    expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'allocation' });
+    expect(container.querySelector('.ov-trend.hero.compact')).not.toBeNull();
+    expect(screen.queryByRole('region', { name: '資產配置分析' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '再平衡監控' })).toBeNull();
   });
 
-  it('今天：唯讀時待繳改成去負債頁', () => {
-    const props = screenProps({ section: 'today', isMobile: true, canEdit: false });
+  it('待辦一次全部列出，點待繳開「記一筆還款」', () => {
+    const props = screenProps({ isMobile: true });
     render(<Overview {...props} />);
-    fireEvent.click(within(screen.getByRole('region', { name: '今天' })).getAllByRole('button')[0]!);
-    expect(props.open).not.toHaveBeenCalled();
-    expect(props.goto).toHaveBeenCalledWith({ group: 'funds', sub: 'liabilities' });
+    const todo = screen.getByRole('region', { name: /待辦/ });
+    expect(todo.querySelectorAll('.td-item')).toHaveLength(5);
+    expect(within(todo).queryByRole('button', { name: /^全部/ })).toBeNull();
+    fireEvent.click(within(todo).getAllByRole('button')[0]!);
+    expect(props.open).toHaveBeenCalledWith({ kind: 'repayment', preset: { liabilityId: DESIGN_IDS.card, amount: 28_457 } });
   });
 
-  it('今天：持股前 4 檔（佔比、股數、均價、單日 K 棒、市值與未實現），點列開個股明細', () => {
-    const props = screenProps({ section: 'today', isMobile: true });
+  it('持股前 5 檔（佔比、股數、均價、單日 K 棒、市值與未實現），點列開個股明細', () => {
+    const props = screenProps({ isMobile: true });
     render(<Overview {...props} />);
     const card = screen.getByRole('region', { name: '持股' });
-    expect(card).toHaveTextContent('持股 · 前 4 檔');
+    expect(card).toHaveTextContent('持股 前 5 檔 · 共 7 檔');
     const rows = card.querySelectorAll('.ov-mh-row');
-    expect(rows).toHaveLength(4);
-    expect(rows[0]).toHaveTextContent('2330 台積電31.1% · 500 股均價 NT$1,080+0.68%NT$590,000+NT$50,000');
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toHaveTextContent('2330 台積電31.1% · 500 股 · 均價 NT$1,080+0.68%NT$590,000+NT$50,000');
     expect(rows[0]!.querySelector('.day-candle svg rect')).not.toBeNull();
-    expect(rows[0]).toHaveTextContent('均價');
     fireEvent.click(rows[1]!);
     expect(props.open).toHaveBeenCalledWith({ kind: 'stockDetail', stockId: DESIGN_IDS.stock['2603'] });
-    fireEvent.click(within(card).getByRole('button', { name: '看全部' }));
+    fireEvent.click(within(card).getByRole('button', { name: '全部持股' }));
     expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'holdings' });
   });
 
-  it('結構：16px 結構條（現金只寫「現金」）、圖例四列、帳戶分佈；點帳戶去資金 › 帳戶', () => {
-    const props = screenProps({ section: 'structure', isMobile: true });
-    const { container } = render(<Overview {...props} />);
-    expect(container.querySelector('.ov-struct.sm')).toHaveTextContent('台股 73.6%現金');
-    expect([...container.querySelectorAll('.ov-lrows .lr')].map((r) => r.textContent)).toEqual([
-      '台股NT$1,395,600',
-      '現金NT$500,000',
-      '負債−NT$38,957',
-      '淨資產NT$1,856,643',
-    ]);
-    const accts = within(screen.getByRole('region', { name: '帳戶分佈' })).getAllByRole('button');
-    expect(accts.map((a) => a.textContent)).toEqual(['台新銀行NT$268,400', '國泰世華NT$142,000', '永豐證券NT$58,600', '現金NT$31,000']);
-    fireEvent.click(accts[1]!);
-    expect(props.onCashId).toHaveBeenCalledWith(DESIGN_IDS.cash.cathay);
-    expect(props.goto).toHaveBeenCalledWith({ group: 'funds', sub: 'accounts' });
-  });
-
-  it('走勢：手機版圖 ＋ 三列摘要（{區間}變化／報酬率／投入成本）', async () => {
-    render(<Overview {...screenProps({ section: 'trend', isMobile: true })} />);
-    const sum = screen.getByRole('region', { name: '區間摘要' });
-    expect([...sum.querySelectorAll('.ov-trow')].map((r) => r.textContent)).toEqual([
-      '90 天變化+NT$144,643',
-      '報酬率+8.45%',
-      // 「怎麼算的」以前掛在 title 上，手機沒有 hover 所以改成畫出來的一行小字
-      '投入成本以成交價計，不含現金與手續費NT$1,372,400',
-    ]);
-    fireEvent.click(screen.getByRole('button', { name: '30D' }));
-    await waitFor(() => expect(sum.querySelector('.ov-trow')).toHaveTextContent('30 天變化+NT$44,643'));
+  it('走勢：區間鈕換資料', async () => {
+    render(<Overview {...screenProps({ isMobile: true })} />);
+    const trend = screen.getByRole('region', { name: '走勢' });
+    fireEvent.click(within(trend).getByRole('button', { name: '1Y' }));
+    await waitFor(() => expect(within(trend).getByRole('button', { name: '1Y' })).toHaveAttribute('aria-pressed', 'true'));
+    await waitFor(() => expect(trend.querySelector('.ov-ticks span')).toHaveTextContent('2025-09'));
   });
 });
 
