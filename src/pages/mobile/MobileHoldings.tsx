@@ -18,7 +18,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
   const rows = sortHoldings(snap.stocks, sort);
 
   return (
-    <section className="m-card mh" aria-label="持股">
+    <section className="m-card mh iv-flat" aria-label="持股">
       <div className="mh-head" aria-hidden="true">
         <span className="mh-freeze">股票</span>
         <span className="mh-cols">

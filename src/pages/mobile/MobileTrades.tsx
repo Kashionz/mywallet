@@ -3,7 +3,9 @@ import LedgerNotices from '../../components/wb/LedgerNotices';
 import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 import Badge from '../../components/wb/Badge';
 import Segmented from '../../components/wb/Segmented';
-import { brokerDealTime, isEtfSymbol, twdMoney, twdSigned } from '../../format';
+import { brokerDealTime, isEtfSymbol, pct, twdMoney, twdSigned } from '../../format';
+import { trendOf } from '../../selectors/holdings';
+import MobileStats from '../invest/parts/MobileStats';
 import type { Ledger } from '../../hooks/useLedger';
 import { useYearPicker } from '../../hooks/useYearPicker';
 import { mmdd } from '../../selectors/dates';
@@ -39,7 +41,7 @@ export default function MobileTrades({ open, trades, snap }: Props) {
   const [openBroker, setOpenBroker] = useState<string | null>(null);
   const all = trades.data?.trades ?? [];
   const deals = broker.ledger.data?.deals ?? [];
-  const { years, year, setYear } = useYearPicker((c) => tradeYearsWithDeals(all, deals, c));
+  const { current, years, year, setYear } = useYearPicker((c) => tradeYearsWithDeals(all, deals, c));
   const inYear = tradesInYear(all, year);
   const sum = summarizeTrades(inYear);
   const allInYear = tradeDisplayRows(all, deals, year, 'all');
@@ -51,10 +53,23 @@ export default function MobileTrades({ open, trades, snap }: Props) {
 
   return (
     <>
-    <section className="m-card iv-m iv-m-trades" aria-label="交易">
+    <MobileStats
+      label={`${year === current ? '今年' : `${year} 年`}交易摘要`}
+      stats={[
+        {
+          key: 'realized',
+          caption: `${year === current ? '今年' : `${year} 年`}已實現`,
+          value: ready && sum.realized !== null ? twdSigned(sum.realized) : '—',
+          tone: ready ? trendOf(sum.realized) : undefined,
+        },
+        { key: 'pct', caption: '報酬率', value: sum.realizedPct === null ? '—' : pct(sum.realizedPct), tone: trendOf(sum.realizedPct) },
+        { key: 'count', caption: ready ? `買 ${sum.buys} · 賣 ${sum.sells}` : '交易筆數', value: ready ? `${sum.count} 筆` : '—' },
+      ]}
+    />
+    <section className="m-card iv-m iv-m-trades iv-flat" aria-label="交易">
       <div className="m-card-title">
         <span className="iv-m-title">
-          交易
+          交易明細
           <YearStepper years={years} year={year} onChange={setYear} />
         </span>
         {(snap?.capabilities?.brokerActions || snap?.capabilities?.remoteSyncTools) && <BrokerDealsSync state={broker} />}

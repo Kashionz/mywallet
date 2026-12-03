@@ -50,8 +50,12 @@ const VARIANT_COLUMNS: Record<HoldingsVariant, readonly string[] | null> = {
   overviewFull: ['code', 'qty', 'avg', 'price', 'candle', 'mv', 'share', 'pl'],
 };
 
+/**
+ * `invest` 是 2026-12 改版的整寬無框表（`.iv-ht`，樣式在 13-invest.css）；
+ * 總覽的兩種沿用卡片外框，由總覽自己的樣式決定要不要拿掉。
+ */
 const VARIANT_CLASS: Record<HoldingsVariant, string> = {
-  invest: 'wb-card ht',
+  invest: 'ht iv-ht',
   overview: 'wb-card ht ov-ht ov-ht8',
   overviewFull: 'wb-card ht ov-ht ov-ht8',
 };
@@ -109,6 +113,8 @@ export default function HoldingsTable({
   const totalPl = holdingCostTotals(snap);
   // 全部持股合計佔總資產（剩下的是現金）
   const totalShare = t.total > 0 ? ratioPct(t.stockMarketValue / t.total) : '—';
+  // 佔比小條以最大的那一檔為滿格（跟改版參考稿一樣），不是以 100% 為滿格
+  const maxWeight = views.reduce((m, v) => Math.max(m, v.weight || 0), 0);
 
   const onRowKey = (e: KeyboardEvent, id: string) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -194,7 +200,13 @@ export default function HoldingsTable({
               </span>
               <span role="cell" className="c-candle"><DayCandle row={r} /></span>
               <span role="cell" className="c-mv"><HoldingMasked>{holdingTwdMoney(r.marketValue)}</HoldingMasked></span>
-              <span role="cell" className="c-share">{ratioPct(v.weight)}</span>
+              <span role="cell" className="c-share">
+                {/* 佔比小條：預設不顯示（`.ht-w` 在 `.iv-ht` 裡才打開），只是視覺輔助 */}
+                <i className="ht-w" aria-hidden="true">
+                  <i style={{ width: `${maxWeight > 0 ? Math.min(100, ((v.weight || 0) / maxWeight) * 100) : 0}%` }} />
+                </i>
+                {ratioPct(v.weight)}
+              </span>
               <span role="cell" className={`c-pl ${trendOf(pl.amount)}`}>
                 <PlCell amount={pl.amount} pct={pl.pct} />
               </span>

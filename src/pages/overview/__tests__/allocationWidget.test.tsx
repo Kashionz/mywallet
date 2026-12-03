@@ -74,7 +74,7 @@ describe('AllocationWidget', () => {
 
 describe('WealthSimulationWidget', () => {
   it('帶入現況預設值，四張 KPI 都有數字；學貸接力開關可用', () => {
-    render(<WealthSimulationWidget snap={snap()} fixedMonthlyExpense={10_000} fixedLoaded />);
+    render(<WealthSimulationWidget mobile snap={snap()} fixedMonthlyExpense={10_000} fixedLoaded />);
     expect(screen.getByText('期末預估總市值', { selector: '.sim-kpi-k' })).toBeInTheDocument();
     expect(screen.getByText('累積投入本金', { selector: '.sim-kpi-k' })).toBeInTheDocument();
     expect(screen.getByText('較維持現狀多創造', { selector: '.sim-kpi-k' })).toBeInTheDocument();

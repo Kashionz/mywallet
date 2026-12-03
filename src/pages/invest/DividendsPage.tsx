@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import AnimatedNumber from '../../components/AnimatedNumber';
 import IconButton from '../../components/IconButton';
 import Badge from '../../components/wb/Badge';
-import WbHero from '../../components/wb/WbHero';
+import PageSummary from '../../components/wb/PageSummary';
 import { twdMoney } from '../../format';
 import { useExpandableRows } from '../../hooks/useExpandableRows';
 import type { Ledger } from '../../hooks/useLedger';
@@ -25,7 +25,7 @@ interface Props extends PageProps {
 }
 
 /**
- * 投資 › 股息（桌機）：待領（佇列）與這一年已入帳的合成一張表。
+ * 投資 › 股息（桌機）：待領（佇列）與這一年已入帳的合成一張整寬無框表。
  * 待領：列尾「領取」選入帳帳戶、「丟棄」只從佇列移除。已領：刪除紀錄不還原
  * 現金與累計已領股利。點一列展開入帳帳戶／登記日／備註。
  */
@@ -42,12 +42,12 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
   const yearLabel = isCurrent ? '今年' : `${year} 年`;
 
   return (
-    <div className="wb-page iv-page">
-      <WbHero
-        eyebrow={`投資 › 股息 · ${yearLabel}`}
+    <div className="wb-page iv-page iv-dividends">
+      <PageSummary
+        label={`${yearLabel}股息`}
         value={view.total === null ? '—' : <AnimatedNumber key={year} value={view.total} />}
         valueTitle={isCurrent ? '今年已入帳 ＋ 目前待領' : `${year} 年入帳合計`}
-        kpis={[
+        stats={[
           { key: 'received', value: twdMoney(view.received), caption: '已領' },
           ...(isCurrent
             ? [
@@ -78,7 +78,7 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
         }
       />
 
-      <section className="wb-card iv-dt">
+      <section className="iv-sec iv-dt" aria-label="股息明細">
         <LedgerNotices
           className="iv-notice"
           books={[
@@ -182,7 +182,7 @@ export default function DividendsPage({ canEdit, open, ask, dividends, rewards }
         </div>
 
         <div
-          className="wb-card-foot"
+          className="iv-foot"
           title={
             dividends.data
               ? `全部年度累計已領 ${dividends.data.summary.count} 筆 · ${twdMoney(dividends.data.summary.totalAmount)}`

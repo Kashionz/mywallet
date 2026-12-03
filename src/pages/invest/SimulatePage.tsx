@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import Slider from '../../components/wb/RangeSlider';
+import PageSummary from '../../components/wb/PageSummary';
 import Switch from '../../components/wb/Switch';
 import { Masked } from '../../components/TotalsPrivacy';
 import { ratePct, signedPct, twdMoney, twdSigned } from '../../format';
@@ -17,8 +18,9 @@ export default function SimulatePage(props: ScreenProps) {
   if (!snap) return null;
   const rules = ledgers.recurringExpenses.data;
   return (
-    <div className={isMobile ? 'm-stack sim-page' : 'wb-page sim-page'}>
+    <div className={isMobile ? 'm-stack sim-page' : 'sim-page iv-sim'}>
       <WealthSimulationWidget
+        mobile={isMobile}
         snap={snap}
         fixedMonthlyExpense={
           rules ? monthlyFixed({ incomes: null, recurringExpenses: rules }, snap.fx.rates, isoMonth(new Date())).expense : 0
@@ -58,6 +60,11 @@ interface WidgetProps {
   fixedMonthlyExpense: number;
   /** 固定收支那本帳載入了沒；還沒時預備金只算負債月付，旁邊註明 */
   fixedLoaded: boolean;
+  /**
+   * 手機：標題列 ＋ 2×2 的數字格、捲動時黏在上面的期末預估、曲線、滑桿，單欄。
+   * 桌機：上面是頁面摘要列（期末預估是這一頁的代表數字），下面曲線｜假設兩欄。
+   */
+  mobile?: boolean;
 }
 
 /**
@@ -67,7 +74,7 @@ interface WidgetProps {
  * 使用者動過的滑桿記在 `overrides`，沒動的繼續跟著資料走 —— 固定收支那本帳晚一點才
  * 回來時，閒置資金的預設會自己更新，不會卡在 0。「重設」清掉全部 overrides。
  */
-export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded }: WidgetProps) {
+export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded, mobile = false }: WidgetProps) {
   const masked = useTotalsHidden();
   const defaults = useMemo(() => simDefaults(snap, fixedMonthlyExpense), [snap, fixedMonthlyExpense]);
   const [overrides, setOverrides] = useState<Partial<Knobs>>({});
@@ -132,59 +139,112 @@ export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded 
   const maxInvested = Math.max(100_000, Math.ceil((defaults.existingInvested * 2) / 100_000) * 100_000);
   const maxIdle = Math.max(0, Math.floor(defaults.twdCash / 1000) * 1000);
 
-  return (
-    <section className="sim wb-card" aria-label="財富成長與定期定額模擬">
-      <div className="wb-card-head">
-        <h2 className="wb-card-title">財富成長模擬</h2>
-        <span className="wb-card-meta">
-          {knobs.years} 年 · 年化 {knobs.annualReturnRate}%{realNote}
-        </span>
-        {Object.keys(overrides).length > 0 && (
-          <button type="button" className="sim-reset" onClick={() => setOverrides({})}>
-            重設為現況
+  const dirty = Object.keys(overrides).length > 0;
+  const reset = (
+    <button type="button" className={mobile ? 'sim-reset' : 'pill'} onClick={() => setOverrides({})}>
+      重設為現況
+    </button>
+  );
+  const legend = (
+    <ul className="sim-legend" aria-label="曲線">
+      {lines.map((l) => (
+        <li key={l.key}>
+          <button type="button" aria-pressed={!hidden.has(l.key)} onClick={() => toggle(l.key)}>
+            <i className={l.dashed ? 'dashed' : undefined} style={{ borderColor: l.color, background: l.dashed ? undefined : l.color }} aria-hidden="true" />
+            {l.label}
           </button>
-        )}
-      </div>
+        </li>
+      ))}
+    </ul>
+  );
 
-      <div className="sim-kpis">
-        <Kpi label={`期末預估總市值${realNote}`}>
-          <b className="num">
-            <Masked>{twdMoney(result.final.reallocatedTotal)}</Masked>
-          </b>
-          <small className="num">總報酬 {fmtPct(result.totalReturnPct)}</small>
-        </Kpi>
-        <Kpi label="累積投入本金">
-          <b className="num">
-            <Masked>{twdMoney(result.final.totalPrincipal)}</Masked>
-          </b>
-          <small className="num">
-            複利淨獲利 <Masked>{twdSigned(result.netGain)}</Masked>
-          </small>
-        </Kpi>
-        <Kpi label="較維持現狀多創造" tone={result.advantage > 0 ? 'good' : undefined}>
-          <b className="num">
-            <Masked>{twdSigned(result.advantage)}</Masked>
-          </b>
-          <small>閒置資金投入 vs 放 0.8% 活存</small>
-        </Kpi>
-        <Kpi label="複利黃金交叉年">
-          <b className="num">{result.goldenCrossYear ? `第 ${result.goldenCrossYear} 年` : '期間內未出現'}</b>
-          <small>年度投資增值 &gt; 年度新增本金</small>
-        </Kpi>
-      </div>
+  return (
+    <section className={`sim${mobile ? ' is-mobile' : ''}`} aria-label="財富成長與定期定額模擬">
+      {mobile ? (
+        <>
+          <div className="iv-sec-head sim-head">
+            <h2 className="iv-sec-title">財富成長模擬</h2>
+            <span className="sim-meta num">
+              {knobs.years} 年 · 年化 {knobs.annualReturnRate}%{realNote}
+            </span>
+            {dirty && reset}
+          </div>
+          <div className="sim-kpis">
+            <Kpi label={`期末預估總市值${realNote}`}>
+              <b className="num">
+                <Masked>{twdMoney(result.final.reallocatedTotal)}</Masked>
+              </b>
+              <small className="num">總報酬 {fmtPct(result.totalReturnPct)}</small>
+            </Kpi>
+            <Kpi label="累積投入本金">
+              <b className="num">
+                <Masked>{twdMoney(result.final.totalPrincipal)}</Masked>
+              </b>
+              <small className="num">
+                複利淨獲利 <Masked>{twdSigned(result.netGain)}</Masked>
+              </small>
+            </Kpi>
+            <Kpi label="較維持現狀多創造">
+              <b className="num">
+                <Masked>{twdSigned(result.advantage)}</Masked>
+              </b>
+              <small>閒置資金投入 vs 放 0.8% 活存</small>
+            </Kpi>
+            <Kpi label="複利黃金交叉年">
+              <b className="num">{result.goldenCrossYear ? `第 ${result.goldenCrossYear} 年` : '期間內未出現'}</b>
+              <small>年度投資增值 &gt; 年度新增本金</small>
+            </Kpi>
+          </div>
+        </>
+      ) : (
+        <PageSummary
+          maskValue
+          label={`${knobs.years} 年後預估總市值${realNote}`}
+          value={twdMoney(result.final.reallocatedTotal)}
+          valueTitle={`年化 ${knobs.annualReturnRate}% 按月複利，每月月底投入`}
+          stats={[
+            {
+              key: 'principal',
+              caption: '累積投入本金',
+              value: <Masked>{twdMoney(result.final.totalPrincipal)}</Masked>,
+            },
+            {
+              key: 'gain',
+              caption: (
+                <>
+                  複利淨獲利 <span className="num">{fmtPct(result.totalReturnPct)}</span>
+                </>
+              ),
+              value: <Masked>{twdSigned(result.netGain)}</Masked>,
+            },
+            {
+              key: 'advantage',
+              caption: '較維持現狀多創造',
+              value: <Masked>{twdSigned(result.advantage)}</Masked>,
+              title: '閒置資金投入 vs 放 0.8% 活存',
+            },
+            {
+              key: 'cross',
+              caption: '複利黃金交叉',
+              value: result.goldenCrossYear ? `第 ${result.goldenCrossYear} 年` : '未出現',
+              title: '年度投資增值 > 年度新增本金的第一年',
+            },
+          ]}
+          actions={dirty ? reset : undefined}
+        />
+      )}
 
       <div className="sim-body">
-        <div className="sim-main">
-          <ul className="sim-legend" aria-label="曲線">
-            {lines.map((l) => (
-              <li key={l.key}>
-                <button type="button" aria-pressed={!hidden.has(l.key)} onClick={() => toggle(l.key)}>
-                  <i className={l.dashed ? 'dashed' : undefined} style={{ borderColor: l.color, background: l.dashed ? undefined : l.color }} aria-hidden="true" />
-                  {l.label}
-                </button>
-              </li>
-            ))}
-          </ul>
+        <div className="sim-main iv-sec" role="group" aria-label="成長曲線">
+          {!mobile && (
+            <div className="iv-sec-head">
+              <h2 className="iv-sec-title">成長曲線</h2>
+              <span className="sim-meta num">
+                {knobs.years} 年 · 年化 {knobs.annualReturnRate}%{realNote}
+              </span>
+            </div>
+          )}
+          {legend}
           <SimChart points={result.points} lines={lines} hidden={hidden} masked={masked} />
         </div>
 
@@ -196,7 +256,12 @@ export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded 
           </span>
         </div>
 
-        <div className="sim-controls">
+        <div className="sim-controls iv-sec" role="group" aria-label="假設">
+          {!mobile && (
+            <div className="iv-sec-head">
+              <h2 className="iv-sec-title">假設</h2>
+            </div>
+          )}
           <Slider
             label="已投資部位市值"
             value={knobs.existingInvested}
@@ -313,9 +378,9 @@ export function WealthSimulationWidget({ snap, fixedMonthlyExpense, fixedLoaded 
 
 const fmtPct = (n: number) => signedPct(n, 1);
 
-function Kpi({ label, tone, children }: { label: string; tone?: 'good'; children: ReactNode }) {
+function Kpi({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className={`sim-kpi${tone ? ` ${tone}` : ''}`}>
+    <div className="sim-kpi">
       <span className="sim-kpi-k">{label}</span>
       {children}
     </div>

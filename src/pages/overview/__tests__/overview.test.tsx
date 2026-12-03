@@ -655,7 +655,7 @@ describe('HoldingsTable variant', () => {
     expect(container.querySelector('.heat')).toBeNull();
     fireEvent.click(container.querySelector('.ht-total')!);
     expect(onToggleSell).toHaveBeenCalled();
-    expect(container.firstElementChild).toHaveClass('wb-card ht', { exact: true });
+    expect(container.firstElementChild).toHaveClass('ht iv-ht', { exact: true });
   });
 
   it('兩種總覽持股表都是 8 欄，每列 8 格', () => {

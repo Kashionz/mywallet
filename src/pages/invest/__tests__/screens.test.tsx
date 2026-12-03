@@ -114,7 +114,9 @@ const snap = (over: Partial<Rebalance> = {}) =>
     version: 3,
     cash: [{ id: 'sp', institution: '永豐證券', currency: 'TWD', amount: 58_600, twdValue: 58_600 }],
     stocks: [],
-    totals: { stockMarketValue: 1_395_600, cashTwd: 500_000 },
+    liabilities: [],
+    fx: { rates: { TWD: 1 } },
+    totals: { stockMarketValue: 1_395_600, cashTwd: 500_000, total: 1_895_600 },
     rebalance: rebalance(over),
   }) as unknown as Snapshot;
 
@@ -144,13 +146,15 @@ const divLedger = () => ledger<DividendsResponse>({ dividends, summary: { count:
 const rewardLedger = () => ledger<DividendRewardsResponse>({ rewards, summary: { count: 1, totalAmount: 3_500 } });
 
 describe('桌機 交易紀錄', () => {
-  it('hero 只算今年；篩選賣出；展開看已實現；刪除要確認不還原', () => {
+  it('摘要列只算今年；篩選賣出；展開看已實現；刪除要確認不還原', () => {
     const props = base();
     render(<TradesPage {...props} trades={tradesLedger()} />);
-    expect(screen.getByText('投資 › 交易紀錄 · 今年已實現損益')).toBeInTheDocument();
-    // 主數字是已實現損益（上漲跌色），筆數在 KPI 裡講買幾賣幾
-    expect(document.querySelector('.wb-big')).toHaveTextContent('+NT$8,420');
-    expect(document.querySelector('.wb-big .up')).not.toBeNull();
+    expect(screen.getByRole('region', { name: '今年已實現損益' })).toBeInTheDocument();
+    // 沒有舊的 eyebrow：頁名在頁首，這裡不再有 h1
+    expect(document.querySelector('.wb-eyebrow, h1')).toBeNull();
+    // 主數字是已實現損益（上漲跌色），筆數在次要數字裡講買幾賣幾
+    expect(document.querySelector('.ps-value')).toHaveTextContent('+NT$8,420');
+    expect(document.querySelector('.ps-value .up')).not.toBeNull();
     expect(screen.getByText('2 筆')).toBeInTheDocument();
     expect(screen.getByText('買 1 · 賣 1')).toBeInTheDocument();
     expect(screen.getAllByRole('row').filter((r) => r.classList.contains('iv-tt-row'))).toHaveLength(2);
@@ -181,7 +185,7 @@ describe('桌機 交易紀錄', () => {
   it('年份步進：往前一年看 2025', () => {
     render(<TradesPage {...base()} trades={tradesLedger()} />);
     fireEvent.click(screen.getByRole('button', { name: '上一年' }));
-    expect(screen.getByText('投資 › 交易紀錄 · 2025 年已實現損益')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '2025 年已實現損益' })).toBeInTheDocument();
     expect(document.querySelectorAll('.iv-tt-row')).toHaveLength(1);
     // 188.05 不能被捨成 188.1
     expect(document.querySelector('.iv-tt-row .p')).toHaveTextContent('188.05');
@@ -193,62 +197,66 @@ describe('桌機 交易紀錄', () => {
     expect(screen.queryByRole('button', { name: '新增交易' })).toBeNull();
   });
 
-  it('hero 的「新增交易」開記一筆的交易分頁；買賣篩選在卡片標題列，不在 hero', () => {
+  it('摘要列的「新增交易」開記一筆的交易分頁；買賣篩選在區塊標題列，不在摘要列', () => {
     const props = base();
     render(<TradesPage {...props} trades={tradesLedger()} />);
-    const actions = document.querySelector<HTMLElement>('.wb-hero-actions')!;
+    const actions = document.querySelector<HTMLElement>('.ps-actions')!;
     fireEvent.click(within(actions).getByRole('button', { name: '新增交易' }));
     expect(props.open).toHaveBeenCalledWith({ kind: 'record', tab: 'trade' });
     expect(within(actions).queryByRole('group', { name: '篩選買賣' })).toBeNull();
-    expect(document.querySelector('.wb-card-head [aria-label="篩選買賣"]')).not.toBeNull();
+    expect(document.querySelector('.iv-sec-head [aria-label="篩選買賣"]')).not.toBeNull();
   });
 
   it('讀取失敗：數字是「—」不是 0，也不說「還沒有交易紀錄」', () => {
     const failed = { ...ledger<TradesResponse>(null), error: '讀取交易紀錄失敗' };
     render(<TradesPage {...base()} trades={failed} />);
     expect(screen.getByText('讀取交易紀錄失敗')).toBeInTheDocument();
-    expect(document.querySelector('.wb-big')).toHaveTextContent('—');
-    expect(document.querySelector('.wb-kpi')).toHaveTextContent('—');
+    expect(document.querySelector('.ps-value')).toHaveTextContent('—');
+    expect(document.querySelector('.ps-stat')).toHaveTextContent('—');
     expect(screen.queryByText(/還沒有交易紀錄/)).not.toBeInTheDocument();
-    expect(document.querySelector('.wb-card-foot')).not.toHaveTextContent(/\d/);
+    expect(document.querySelector('.iv-foot')).not.toHaveTextContent(/\d/);
   });
 
   it('往年唯一一筆不見了（重新讀取後）：回到今年，不卡在空年份', () => {
     const tl = tradesLedger();
     const { rerender } = render(<TradesPage {...base()} trades={tl} />);
     fireEvent.click(screen.getByRole('button', { name: '上一年' }));
-    expect(screen.getByText('投資 › 交易紀錄 · 2025 年已實現損益')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '2025 年已實現損益' })).toBeInTheDocument();
     const withoutOld = { ...tl, data: { ...tl.data!, trades: trades.filter((x) => x.id !== 'c') } };
     rerender(<TradesPage {...base()} trades={withoutOld} />);
-    expect(screen.getByText('投資 › 交易紀錄 · 今年已實現損益')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '今年已實現損益' })).toBeInTheDocument();
     expect(document.querySelectorAll('.iv-tt-row')).toHaveLength(2);
     expect(screen.queryByRole('group', { name: '年份' })).not.toBeInTheDocument();
   });
 });
 
-describe('桌機 目標配置', () => {
-  it('hero +3.6pp（warn）、70 / 30、調整目標；左卡不放需調整徽章', () => {
+describe('桌機 配置（目標）', () => {
+  it('摘要列 +3.6pp（warn）、70 / 30、調整目標；左欄不放需調整徽章；沒有 eyebrow', () => {
     const props = base();
     render(<TargetsPage {...props} />);
     expect(document.querySelector('.iv-pp')).toHaveTextContent('+3.6pp');
     expect(document.querySelector('.iv-pp')).toHaveClass('warn');
     expect(screen.getByText('70 / 30')).toBeInTheDocument();
     expect(screen.queryByText('需調整')).not.toBeInTheDocument();
+    expect(document.querySelector('.wb-eyebrow, .wb-hero, h1')).toBeNull();
+    // 區塊標題：類別配置｜再平衡建議（不再有一句重複金額的建議句）
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['類別配置', '再平衡建議']);
+    expect(document.querySelector('.tg-hint')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '調整目標' }));
     expect(props.open).toHaveBeenCalledWith({ kind: 'targets' });
   });
 
-  it('hero 講結論：哪一類超配、要搬多少錢；達標時說已達標', () => {
+  it('摘要列講結論：哪一類超配、要搬多少錢；達標時說已達標', () => {
     const { unmount } = render(<TargetsPage {...base()} />);
-    expect(screen.getByText('投資 › 目標配置 · 台股超配')).toBeInTheDocument();
-    const move = screen.getByText('建議賣出台股').closest('.wb-kpi')!;
+    expect(screen.getByRole('region', { name: '台股超配' })).toBeInTheDocument();
+    const move = screen.getByText('建議賣出台股').closest('.ps-stat')!;
     expect(move).toHaveTextContent('NT$68,680');
     unmount();
 
     const ok = rebalance({ balanced: true, rows: rebalance().rows.map((x) => ({ ...x, action: 'hold' as const })) });
     render(<TargetsPage {...base({ snap: snap(ok) })} />);
-    expect(screen.getByText('投資 › 目標配置 · 最大偏離')).toBeInTheDocument();
-    expect(screen.getByText('已達標', { selector: '.wb-kpi .v' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '最大偏離' })).toBeInTheDocument();
+    expect(screen.getByText('已達標', { selector: '.ps-stat dd' })).toBeInTheDocument();
   });
 
   it('每一類一列：現在的比重、差多少錢；現金的目標是自動的、不能直接改', () => {
@@ -324,9 +332,10 @@ describe('桌機 目標配置', () => {
     expect(within(screen.getByRole('group', { name: '台股' })).getByText('70%')).toBeInTheDocument();
   });
 
-  it('沒設目標：空狀態給設定目標，hero 不放調整鈕', () => {
+  it('沒設目標：沒有摘要列，空狀態給設定目標，也沒有調整鈕', () => {
     const props = base({ snap: snap({ enabled: false, rows: [], holdings: [] }) });
     render(<TargetsPage {...props} />);
+    expect(document.querySelector('.ps')).toBeNull();
     expect(screen.queryByRole('button', { name: '調整目標' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '設定目標' }));
     expect(props.open).toHaveBeenCalledWith({ kind: 'targets' });
@@ -339,7 +348,8 @@ describe('桌機 股息', () => {
     const rw = rewardLedger();
     const dv = divLedger();
     render(<DividendsPage {...props} dividends={dv} rewards={rw} />);
-    expect(document.querySelector('.wb-big')).toHaveTextContent('NT$6,100');
+    expect(document.querySelector('.ps-value')).toHaveTextContent('NT$6,100');
+    expect(screen.getByRole('region', { name: '今年股息' })).toBeInTheDocument();
     const rows = document.querySelectorAll('.iv-dt-row');
     expect(rows[0]).toHaveTextContent('2330');
     expect(rows[0]).toHaveTextContent('7.00');
@@ -367,12 +377,12 @@ describe('桌機 股息', () => {
     const failed = { ...ledger<DividendRewardsResponse>(null), error: '讀取待領股息失敗' };
     render(<DividendsPage {...base()} dividends={divLedger()} rewards={failed} />);
     expect(screen.getByText('讀取待領股息失敗')).toBeInTheDocument();
-    expect(document.querySelector('.wb-big')).toHaveTextContent('—');
-    const kpis = document.querySelectorAll('.wb-kpi');
+    expect(document.querySelector('.ps-value')).toHaveTextContent('—');
+    const kpis = document.querySelectorAll('.ps-stat');
     expect(kpis[0]).toHaveTextContent('NT$2,600');
     expect(kpis[1]).toHaveTextContent('—');
     expect(document.querySelectorAll('.iv-dt-row')).toHaveLength(1);
-    expect(document.querySelector('.wb-card-foot .v')).toHaveTextContent('—');
+    expect(document.querySelector('.iv-foot .v')).toHaveTextContent('—');
     expect(screen.queryByText(/還沒有股息/)).not.toBeInTheDocument();
   });
 });
@@ -381,6 +391,11 @@ describe('手機', () => {
   it('交易：列點開明細；篩選', () => {
     const props = base();
     render(<MobileTrades {...props} trades={tradesLedger()} />);
+    // 跟桌機一樣先講今年的數字：已實現、報酬率、筆數
+    const stats = document.querySelector('.iv-mstats')!;
+    expect(stats).toHaveAttribute('aria-label', '今年交易摘要');
+    expect(stats).toHaveTextContent('今年已實現+NT$8,420');
+    expect(stats).toHaveTextContent('買 1 · 賣 12 筆');
     expect(document.querySelectorAll('.iv-mt-row')).toHaveLength(2);
     expect(document.querySelector('.iv-mt-row')).toHaveTextContent('100 股 @ NT$1,150');
     fireEvent.click(screen.getByRole('button', { name: /2603 長榮 明細/ }));
@@ -397,6 +412,9 @@ describe('手機', () => {
     apiMock.setTargets.mockResolvedValueOnce(props.snap);
     const { unmount } = render(<MobileTargets {...props} />);
     expect(screen.getByText('70 / 30')).toBeInTheDocument();
+    // 手機配置也有資產配置分析與再平衡監控（從總覽首頁搬過來）
+    expect(screen.getByRole('region', { name: '資產配置分析' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '再平衡監控' })).toBeInTheDocument();
     expect(document.querySelectorAll('.tgb.sm .tgb-row')).toHaveLength(2);
     expect(screen.getByText('合計賣出')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '試算' }));
