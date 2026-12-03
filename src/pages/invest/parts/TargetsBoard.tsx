@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Badge from '../../../components/wb/Badge';
-import { RebalanceList, TargetHint } from '../../../components/wb/TargetsSplit';
+import { RebalanceList } from '../../../components/wb/TargetsSplit';
 import { twdMoney } from '../../../format';
 import {
   TARGET_COLORS,
@@ -25,11 +25,11 @@ interface Props {
    * 寫入衝突已經處理掉（重抓了資料）時回 false，草稿留著讓人再存一次。
    */
   onSave?: (targets: Targets) => Promise<boolean>;
-  /** 右卡標題列的「試算」 */
+  /** 再平衡建議標題列的「試算」 */
   onSimulate?: () => void;
   /**
-   * 手機：兩張卡上下疊（`.m-card`），目標的 −／＋ 自己一行（一行放不下名稱、
-   * 狀態與輸入框），沒有底部那句建議（下面那張卡就是建議）。
+   * 手機：兩段上下疊（單欄），目標的 −／＋ 自己一行（一行放不下名稱、
+   * 狀態與輸入框），儲存列黏在 tab bar 上方。
    */
   mobile?: boolean;
 }
@@ -52,16 +52,17 @@ function gapText(row: RebalanceRow, band: number, cashTo: string): string {
 }
 
 /**
- * 投資 › 目標配置的兩張卡（桌機左右、手機上下，同一份邏輯）。
+ * 投資 › 配置的「目標配置」兩段（桌機左右兩欄、手機上下，同一份邏輯；沒有外框卡片，
+ * 靠區塊標題與髮絲線分開）。
  *
- * 左卡每一類一列：現在的比重（色條）、目標（刻度線）與容許範圍（淺色帶）畫在同
+ * 左欄每一類一列：現在的比重（色條）、目標（刻度線）與容許範圍（淺色帶）畫在同
  * 一條上，下面直接講「比目標多／少多少錢」。目標在列上用 −／＋ 或直接打字就能改，
  * 改了馬上看得到條與金額怎麼變，按「儲存目標」才送出。
  *
  * 現金不能直接改：它永遠是「100% − 其他類」，所以各類加起來一定是 100%，不會有
  * 「加起來 95%」這種要人自己湊的狀況。還沒有的類別（美股、加密貨幣）從下面加。
  *
- * 右卡是逐檔的再平衡建議 —— 那是後端依**已存的**目標分攤的，草稿還沒存時先收起來，
+ * 右欄是逐檔的再平衡建議 —— 那是後端依**已存的**目標分攤的，草稿還沒存時先收起來，
  * 不拿舊目標的建議配新目標的條。
  */
 export default function TargetsBoard({ rebalance: r, onSave, onSimulate, mobile = false }: Props) {
@@ -132,15 +133,15 @@ export default function TargetsBoard({ rebalance: r, onSave, onSimulate, mobile 
     .join('、');
 
   return (
-    <div className={mobile ? 'm-stack' : 'tg-split'}>
-      <section className={mobile ? 'm-card iv-mg tgb sm' : 'wb-card tg-card tgb'} aria-label="類別配置">
-        <div className="tg-head">
+    <div className={`iv-tg${mobile ? ' sm' : ''}`}>
+      <section className={`iv-sec iv-tg-cats tgb${mobile ? ' sm iv-mg' : ''}`} aria-label="類別配置">
+        <div className="iv-sec-head tg-head">
           {mobile ? (
-            <div className="iv-mg-title">
+            <h2 className="iv-sec-title iv-mg-title">
               目標配置 <span className="num">{goalText({ targets, rows })}</span>
-            </div>
+            </h2>
           ) : (
-            <h2 className="wb-card-title">類別配置</h2>
+            <h2 className="iv-sec-title">類別配置</h2>
           )}
           <span className="tgb-legend" aria-hidden="true">
             <i className="k fill" />
@@ -253,7 +254,7 @@ export default function TargetsBoard({ rebalance: r, onSave, onSimulate, mobile 
           </div>
         )}
 
-        {dirty ? (
+        {dirty && (
           <div className="tgb-save" role="status">
             <span className="msg">
               <b>尚未儲存</b>
@@ -267,16 +268,14 @@ export default function TargetsBoard({ rebalance: r, onSave, onSimulate, mobile 
               {busy ? '儲存中…' : '儲存目標'}
             </button>
           </div>
-        ) : (
-          !mobile && <TargetHint rebalance={r} />
         )}
       </section>
 
-      <section className={mobile ? 'm-card iv-m iv-mrb' : 'wb-card rb-card'} aria-label="再平衡建議">
-        <div className={mobile ? 'm-card-title' : 'rb-title tgb-rb-title'}>
-          {mobile ? <span>再平衡建議</span> : <h2 className="wb-card-title">再平衡建議</h2>}
+      <section className={`iv-sec iv-tg-rb${mobile ? ' iv-mrb' : ''}`} aria-label="再平衡建議">
+        <div className="iv-sec-head">
+          <h2 className="iv-sec-title">再平衡建議</h2>
           {onSimulate && !dirty && (
-            <button type="button" className="fm-link" onClick={onSimulate}>
+            <button type="button" className="fm-link iv-sec-link" onClick={onSimulate}>
               試算
             </button>
           )}

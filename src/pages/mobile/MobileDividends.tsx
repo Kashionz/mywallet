@@ -9,6 +9,7 @@ import { dividendView, dividendYears, perShareText } from '../../selectors/divid
 import type { DividendRewardsResponse, DividendsResponse } from '../../types';
 import { YearStepper } from '../../components/wb/Stepper';
 import type { PageProps } from '../types';
+import MobileStats from '../invest/parts/MobileStats';
 
 interface Props extends PageProps {
   dividends: Ledger<DividendsResponse>;
@@ -26,11 +27,32 @@ export default function MobileDividends({ open, dividends, rewards }: Props) {
   const view = dividendView(dividends.data?.dividends ?? null, rewards.data?.rewards ?? null, year, current);
   const loading = (!dividends.data && !dividends.error) || (!rewards.data && !rewards.error);
 
+  const isCurrent = year === current;
+  const yearLabel = isCurrent ? '今年' : `${year} 年`;
+
   return (
-    <section className="m-card iv-m" aria-label="股息">
+    <>
+    <MobileStats
+      label={`${yearLabel}股息摘要`}
+      stats={[
+        { key: 'total', caption: `${yearLabel}股息`, value: twdMoney(view.total) },
+        { key: 'received', caption: '已領', value: twdMoney(view.received) },
+        ...(isCurrent
+          ? [
+              {
+                key: 'pending',
+                caption: `待領 · ${view.pendingCount ?? '—'} 筆`,
+                value: view.pending === null ? '—' : twdMoney(view.pending),
+                tone: view.pending === null ? undefined : ('warn' as const),
+              },
+            ]
+          : []),
+      ]}
+    />
+    <section className="m-card iv-m iv-flat" aria-label="股息">
       <div className="m-card-title">
         <span className="iv-m-title">
-          股息 ·{' '}
+          股息明細 ·{' '}
           {hasOtherYears(years, year) ? (
             <YearStepper years={years} year={year} onChange={setYear} />
           ) : (
@@ -85,5 +107,6 @@ export default function MobileDividends({ open, dividends, rewards }: Props) {
         <span className="v">{twdMoney(view.total)}</span>
       </div>
     </section>
+    </>
   );
 }

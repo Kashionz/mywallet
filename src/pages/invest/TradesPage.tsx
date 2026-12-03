@@ -4,7 +4,7 @@ import IconButton from '../../components/IconButton';
 import Badge from '../../components/wb/Badge';
 import MoreMenu from '../../components/wb/MoreMenu';
 import Segmented from '../../components/wb/Segmented';
-import WbHero from '../../components/wb/WbHero';
+import PageSummary from '../../components/wb/PageSummary';
 import { brokerDealTime, isEtfSymbol, twdMoney, pct, pctParen, twdSigned } from '../../format';
 import { useExpandableRows } from '../../hooks/useExpandableRows';
 import type { Ledger } from '../../hooks/useLedger';
@@ -42,11 +42,10 @@ interface Props extends PageProps {
 }
 
 /**
- * 投資 › 交易紀錄（桌機）。hero 的主數字是**這一年**的已實現損益（eyebrow 講它是
- * 什麼），旁邊是報酬率、筆數（買幾賣幾）、費用。筆數以前當主數字，一個孤零零的
- * 「9」看不出是什麼。
+ * 投資 › 交易（桌機）。摘要列的主數字是**這一年**的已實現損益（標籤講它是
+ * 什麼），旁邊是報酬率、筆數（買幾賣幾）、費用。
  *
- * 表格可篩買／賣（篩選在卡片標題列）。淨額（實付／實收）與已實現直接成欄 —— 以前要展開才看得到，
+ * 表格整寬無框，可篩買／賣（篩選在區塊標題列）。淨額（實付／實收）與已實現直接成欄 —— 以前要展開才看得到，
  * 表格右半邊反而空著。展開列放剩下的（交易稅拆分、成本價、連動帳戶、備註），
  * 刪除在列尾的工具鈕 —— 刪除只刪紀錄，不還原持股與現金。
  */
@@ -71,16 +70,18 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
   const cols = canEdit ? 11 : 10;
   const cashName = (id?: string) => (id ? (snap?.cash.find((c) => c.id === id)?.institution ?? '已刪除的帳戶') : '');
 
+  const yearLabel = year === current ? '今年' : `${year} 年`;
+
   return (
-    <div className="wb-page iv-page">
-      <WbHero
-        eyebrow={`投資 › 交易紀錄 · ${year === current ? '今年' : `${year} 年`}已實現損益`}
+    <div className="wb-page iv-page iv-trades">
+      <PageSummary
+        label={`${yearLabel}已實現損益`}
         value={
           // 沒有帶已實現數字的賣出：「—」，不是 0（0 會被讀成「賣了但打平」）
           ready && sum.realized !== null ? <span className={trendOf(sum.realized)}>{twdSigned(sum.realized)}</span> : '—'
         }
         valueTitle="已扣賣出手續費與交易稅，不含當初買進的手續費，也不含股利"
-        kpis={[
+        stats={[
           {
             key: 'pct',
             value: sum.realizedPct === null ? '—' : pct(sum.realizedPct),
@@ -102,9 +103,9 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
         ]}
         actions={
           <>
+            <YearStepper years={years} year={year} onChange={setYear} />
             <MoreMenu items={tradesMenu(open, all.length > 0)} />
             {(snap?.capabilities?.brokerActions || snap?.capabilities?.remoteSyncTools) && <BrokerDealsSync state={broker} />}
-            <YearStepper years={years} year={year} onChange={setYear} />
             {canEdit && (
               <button type="button" className="pill primary" onClick={() => open({ kind: 'record', tab: 'trade' })}>
                 <PlusGlyph strokeWidth={2.1} />
@@ -115,11 +116,10 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
         }
       />
 
-      <section className="wb-card iv-tt">
-        {/* 買賣篩選只管這張表（hero 的數字是整年的），所以放卡片標題列；hero 右上
-            留給同步、年份與「新增交易」—— 全擠在 hero 會壓到 KPI */}
-        <div className="wb-card-head">
-          <h2 className="wb-card-title">交易明細</h2>
+      <section className="iv-sec iv-tt" aria-label="交易明細">
+        {/* 買賣篩選只管這張表（摘要列的數字是整年的），所以放在區塊標題列 */}
+        <div className="iv-sec-head">
+          <h2 className="iv-sec-title">交易明細</h2>
           <Segmented options={TRADE_FILTERS} value={filter} onChange={setFilter} label="篩選買賣" />
         </div>
         <LedgerNotices className="iv-notice" books={[{ label: LEDGER_LABELS.trades, ledger: trades }]} />
@@ -265,12 +265,12 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
           </div>
         </div>
 
-        <div className="wb-card-foot">
+        <div className="iv-foot">
           <span className="k">{ready
             ? `顯示 ${rows.length} / ${allInYear.length} 筆${brokerReady ? '' : ' · 永豐未載入'}`
             : '—'}</span>
           <span
-            className="iv-foot-v"
+            className="v"
             title={ready ? `手續費 ${twdMoney(sum.fees)} ＋ 交易稅 ${twdMoney(sum.taxes)}` : undefined}
           >
             記帳淨投入 <b>{ready ? twdMoney(sum.netInvested) : '—'}</b> · 記帳費用 <b>{ready ? twdMoney(sum.costs) : '—'}</b>

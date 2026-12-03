@@ -1,5 +1,5 @@
 /**
- * 投資 › 交易紀錄／目標配置／股息（桌機 1440×900、手機 390×844）：篩選、年份、
+ * 投資 › 持股／交易／股息／配置／模擬（桌機 1440×900、手機 390×844）：篩選、年份、
  * 展開列、列尾工具（刪除／領取／丟棄）、⋯ 選單、彈出視窗。資料是設計稿資料集。
  *
  * 順便存截圖：`SHOTS_DIR=/some/dir E2E_PORT=1442 npx playwright test e2e/invest.spec.ts`
@@ -71,7 +71,7 @@ const deleted = (key: string): Record<string, RouteHandler> => ({ [key]: (route)
 
 const readOnly = { ...designData, snapshot: { ...designData.snapshot, capabilities: { brokerActions: false, edit: false, remoteSync: false } } };
 
-test.describe('桌機 投資 › 交易紀錄', () => {
+test.describe('桌機 投資 › 交易', () => {
   test('永豐當日成交併入交易表，保留來源且不混入記帳統計', async ({ page }) => {
     const deal: BrokerDeal = {
       id: 'sinopac-example', broker: 'sinopac', date: '2026-09-22', ts: 1790042400,
@@ -99,14 +99,14 @@ test.describe('桌機 投資 › 交易紀錄', () => {
     await brokerRow.click();
     await expect(page.locator('.iv-tt-detail')).toContainText('整股');
     await expect(page.getByText('永豐券商成交', { exact: true })).toHaveCount(0);
-    await expect(page.locator('.wb-hero-actions').getByRole('button', { name: '同步紀錄' })).toBeVisible();
-    await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('顯示 8 / 8 筆');
+    await expect(page.locator('.ps-actions').getByRole('button', { name: '同步紀錄' })).toBeVisible();
+    await expect(page.locator('.iv-tt .iv-foot')).toContainText('顯示 8 / 8 筆');
     if (SHOTS_DIR) await page.locator('.iv-tt').screenshot({ path: path.join(SHOTS_DIR, 'broker-deals-list.png'), animations: 'disabled' });
-    await expect(page.locator('.wb-kpi').nth(1)).toContainText('7 筆');
+    await expect(page.locator('.ps-stat').nth(1)).toContainText('7 筆');
     const filter = page.getByRole('group', { name: '篩選買賣' });
     await filter.getByRole('button', { name: '賣出' }).click();
     await expect(brokerRow).toHaveCount(0);
-    await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('顯示 1 / 8 筆');
+    await expect(page.locator('.iv-tt .iv-foot')).toContainText('顯示 1 / 8 筆');
     await filter.getByRole('button', { name: '買進' }).click();
     await expect(brokerRow).toHaveCount(1);
   });
@@ -167,29 +167,29 @@ test.describe('桌機 投資 › 交易紀錄', () => {
     allowHttpStatus(503);
   });
 
-  test('hero 是今年的筆數／手續費／已實現；買賣篩選，底部筆數跟著變', async ({ page }) => {
+  test('摘要列是今年的筆數／手續費／已實現；買賣篩選，底部筆數跟著變', async ({ page }) => {
     await openView(page, 'invest/trades', DESKTOP);
-    // 主數字是今年已實現損益；筆數（買幾賣幾）與費用在 KPI
-    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 交易紀錄 · 今年已實現損益');
-    await expect(page.locator('.wb-big')).toHaveText('+NT$8,420');
-    await expect(page.locator('.wb-kpi').nth(1)).toContainText('7 筆');
-    await expect(page.locator('.wb-kpi').nth(1)).toContainText('買 6 · 賣 1');
-    await expect(page.locator('.wb-kpi').nth(2)).toContainText('手續費＋交易稅');
+    // 主數字是今年已實現損益；筆數（買幾賣幾）與費用在次要數字
+    await expect(page.locator('.ps-label')).toHaveText('今年已實現損益');
+    await expect(page.locator('.ps-value')).toHaveText('+NT$8,420');
+    await expect(page.locator('.ps-stat').nth(1)).toContainText('7 筆');
+    await expect(page.locator('.ps-stat').nth(1)).toContainText('買 6 · 賣 1');
+    await expect(page.locator('.ps-stat').nth(2)).toContainText('手續費＋交易稅');
     // 淨額與已實現直接成欄
     await expect(page.locator('.iv-tt-row', { hasText: '2603' }).locator('.r')).toContainText('+NT$8,420');
     await expect(page.locator('.iv-tt-row')).toHaveCount(7);
-    await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('顯示 7 / 7 筆');
-    await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('淨投入 NT$612,400');
+    await expect(page.locator('.iv-tt .iv-foot')).toContainText('顯示 7 / 7 筆');
+    await expect(page.locator('.iv-tt .iv-foot')).toContainText('淨投入 NT$612,400');
     // 金額：買負賣正、中性墨色
     await expect(page.locator('.iv-tt-row').nth(1).locator('.a')).toHaveText('+NT$99,000');
     const color = await page.locator('.iv-tt-row').nth(1).locator('.a').evaluate((el) => getComputedStyle(el).color);
-    expect(color).toBe('rgb(28, 28, 30)');
+    expect(color).toBe('rgb(24, 24, 27)');
     await shoot(page, 'desktop-trades');
 
     const seg = page.getByRole('group', { name: '篩選買賣' });
     await seg.getByRole('button', { name: '賣出' }).click();
     await expect(page.locator('.iv-tt-row')).toHaveCount(1);
-    await expect(page.locator('.iv-tt .wb-card-foot')).toContainText('顯示 1 / 7 筆');
+    await expect(page.locator('.iv-tt .iv-foot')).toContainText('顯示 1 / 7 筆');
     await seg.getByRole('button', { name: '買進' }).click();
     await expect(page.locator('.iv-tt-row')).toHaveCount(6);
     // 只有今年的資料：沒有年份步進器
@@ -226,7 +226,7 @@ test.describe('桌機 投資 › 交易紀錄', () => {
     await expect(years).toContainText('2026');
     await expect(years.getByRole('button', { name: '下一年' })).toBeDisabled();
     await years.getByRole('button', { name: '上一年' }).click();
-    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 交易紀錄 · 2025 年已實現損益');
+    await expect(page.locator('.ps-label')).toHaveText('2025 年已實現損益');
     await expect(page.locator('.iv-tt-row')).toHaveCount(1);
 
     await page.getByRole('button', { name: '更多動作' }).click();
@@ -260,29 +260,29 @@ test.describe('桌機 投資 › 交易紀錄', () => {
     allowHttpStatus(409);
   });
 
-  test('讀取失敗：hero 與合計是「—」，不是 0，也不說「還沒有交易紀錄」', async ({ page }) => {
+  test('讀取失敗：摘要列與合計是「—」，不是 0，也不說「還沒有交易紀錄」', async ({ page }) => {
     await openView(page, 'invest/trades', DESKTOP, {
       overrides: { 'GET /api/trades': (route) => fulfillJson(route, { detail: '後端忙線中' }, 500) },
     });
     await expect(page.locator('.iv-tt .wb-inline-notice.err')).toContainText('後端忙線中');
-    await expect(page.locator('.wb-big')).toHaveText('—');
-    await expect(page.locator('.wb-kpi').nth(0)).toContainText('—');
-    await expect(page.locator('.iv-tt .wb-card-foot')).not.toContainText(/\d/);
+    await expect(page.locator('.ps-value')).toHaveText('—');
+    await expect(page.locator('.ps-stat').nth(0)).toContainText('—');
+    await expect(page.locator('.iv-tt .iv-foot')).not.toContainText(/\d/);
     await expect(page.getByText(/還沒有交易紀錄/)).toHaveCount(0);
     allowHttpStatus(500);
   });
 });
 
-test.describe('桌機 投資 › 目標配置', () => {
-  test('hero 偏離（--warn）、要搬多少、70 / 30；調整目標、⋯ 再平衡試算', async ({ page }) => {
-    await openView(page, 'invest/targets', DESKTOP);
-    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 目標配置 · 台股超配');
+test.describe('桌機 投資 › 配置', () => {
+  test('摘要列偏離（--warn）、要搬多少、70 / 30；調整目標、⋯ 再平衡試算', async ({ page }) => {
+    await openView(page, 'invest/allocation', DESKTOP);
+    await expect(page.locator('.ps-label')).toHaveText('台股超配');
     const big = page.locator('.iv-pp');
     await expect(big).toHaveText('+3.6pp');
     await expect(big).toHaveClass(/warn/);
-    await expect(page.locator('.wb-kpi').first()).toContainText('NT$68,680');
-    await expect(page.locator('.wb-kpi').first()).toContainText('建議賣出台股');
-    await expect(page.locator('.wb-kpi').nth(1)).toContainText('70 / 30');
+    await expect(page.locator('.ps-stat').first()).toContainText('NT$68,680');
+    await expect(page.locator('.ps-stat').first()).toContainText('建議賣出台股');
+    await expect(page.locator('.ps-stat').nth(1)).toContainText('70 / 30');
     await expect(page.getByText('類別配置')).toBeVisible();
     // 每一類一列：狀態、差多少錢
     const stock = page.getByRole('group', { name: '台股' });
@@ -307,7 +307,7 @@ test.describe('桌機 投資 › 目標配置', () => {
 
   test('在列上調目標：現金自動、即時預覽、儲存送四個鍵；取消還原', async ({ page }) => {
     let body: Record<string, unknown> | null = null;
-    await openView(page, 'invest/targets', DESKTOP, {
+    await openView(page, 'invest/allocation', DESKTOP, {
       overrides: {
         'POST /api/targets': async (route) => {
           body = route.request().postDataJSON();
@@ -346,13 +346,29 @@ test.describe('桌機 投資 › 目標配置', () => {
     await expect(page.getByRole('dialog', { name: '再平衡試算' })).toBeVisible();
   });
 
-  test('沒設目標：hero「—」、空狀態的設定目標開目標視窗；沒有試算', async ({ page }) => {
+  test('一整頁：目標配置 → 資產配置 → 再平衡監控；標題與目標比例不重複', async ({ page }) => {
+    await openView(page, 'invest/allocation', DESKTOP);
+    const headings = await page.locator('.alloc-page h2').allTextContents();
+    expect(headings).toEqual(['類別配置', '再平衡建議', '資產配置', '再平衡監控']);
+    // 目標比例只在摘要列講一次（再平衡監控標題旁的那一行在配置頁不顯示）
+    await expect(page.locator('.rbm .wb-card-meta')).toBeHidden();
+    // 區塊不是外框卡片
+    for (const sel of ['.alloc', '.rbm', '.iv-tg-cats', '.iv-tg-rb']) {
+      expect(await page.locator(sel).first().evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px');
+    }
+    await expect(page.getByRole('region', { name: '資產配置分析' })).toBeVisible();
+    await page.getByRole('region', { name: '再平衡監控' }).scrollIntoViewIfNeeded();
+    await shoot(page, 'desktop-allocation-bottom');
+  });
+
+  test('沒設目標：沒有摘要列、空狀態的設定目標開目標視窗；沒有試算', async ({ page }) => {
     const off = {
       ...designData,
       snapshot: { ...designData.snapshot, rebalance: { ...designData.snapshot.rebalance, enabled: false } },
     };
-    await openView(page, 'invest/targets', DESKTOP, {}, off);
-    await expect(page.locator('.wb-big')).toHaveText('—');
+    await openView(page, 'invest/allocation', DESKTOP, {}, off);
+    // 沒設目標就沒有代表數字：不放摘要列，直接是空狀態
+    await expect(page.locator('.ps')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '調整目標' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '更多動作' })).toHaveCount(0);
     await page.getByRole('button', { name: '設定目標' }).click();
@@ -360,12 +376,53 @@ test.describe('桌機 投資 › 目標配置', () => {
   });
 });
 
+test.describe('桌機 投資 › 持股', () => {
+  test('摘要列：市值、未實現、今日、已領息；整寬無框表；合計列展開全部賣出試算', async ({ page }) => {
+    await openView(page, 'invest/holdings', DESKTOP);
+    const summary = page.getByRole('region', { name: '持股市值' });
+    await expect(summary.locator('.ps-value')).toContainText('NT$');
+    await expect(summary.locator('.ps-stat')).toHaveCount(3);
+    await expect(summary.locator('.ps-stat').nth(0)).toContainText('未實現損益');
+    await expect(summary.locator('.ps-stat').nth(1)).toContainText('今日');
+    await expect(summary.locator('.ps-stat').nth(2)).toContainText('累計已領息');
+    // 一顆主要動作；同步庫存是次要鈕，其餘在 ⋯
+    await expect(summary.locator('.pill.primary')).toHaveText('新增持股');
+    await expect(summary.getByRole('button', { name: '同步庫存' })).toBeVisible();
+    // 沒有舊的 eyebrow／hero 與外框卡片
+    await expect(page.locator('.wb-eyebrow, .wb-hero')).toHaveCount(0);
+    const table = page.locator('.ht.iv-ht');
+    await expect(table).not.toHaveClass(/wb-card/);
+    expect(await table.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px');
+    await expect(table.locator('.ht-row')).toHaveCount(7);
+    expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await shoot(page, 'desktop-holdings');
+
+    await table.locator('.ht-total').click();
+    await expect(page.getByRole('row', { name: '全部賣出試算' })).toContainText('實收淨額');
+    await shoot(page, 'desktop-holdings-sell');
+    await page.getByRole('button', { name: '更多動作' }).click();
+    await expect(page.getByRole('menuitem', { name: '收起全部賣出試算' })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await table.locator('.ht-row', { hasText: '2330' }).click();
+    await expect(page.getByRole('dialog', { name: /2330/ })).toBeVisible();
+  });
+
+  test('持股只看 %：摘要列的未實現與今日改成報酬率，市值遮住', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('mywallet.hideHoldingAmounts', '1'));
+    await openView(page, 'invest/holdings', DESKTOP);
+    const summary = page.getByRole('region', { name: '持股市值' });
+    await expect(summary.locator('.ps-stat').nth(0).locator('dd')).toHaveText(/^[+−-]?\d+\.\d+%$/);
+    await expect(summary.locator('.ps-value')).not.toContainText(/\d/);
+  });
+});
+
 test.describe('桌機 投資 › 股息', () => {
-  test('hero 合計／已領／待領；待領在上；展開看入帳帳戶', async ({ page }) => {
+  test('摘要列合計／已領／待領；待領在上；展開看入帳帳戶', async ({ page }) => {
     await openView(page, 'invest/dividends', DESKTOP);
-    await expect(page.locator('.wb-eyebrow')).toHaveText('投資 › 股息 · 今年');
-    await expect(page.locator('.wb-big')).toHaveText('NT$12,500');
-    await expect(page.locator('.wb-kpi').nth(1)).toContainText('待領 · 2 筆');
+    await expect(page.locator('.ps-label')).toHaveText('今年股息');
+    await expect(page.locator('.ps-value')).toHaveText('NT$12,500');
+    await expect(page.locator('.ps-stat').nth(1)).toContainText('待領 · 2 筆');
     const rows = page.locator('.iv-dt-row');
     await expect(rows).toHaveCount(4);
     await expect(rows.nth(0)).toContainText('2330');
@@ -373,7 +430,7 @@ test.describe('桌機 投資 › 股息', () => {
     await expect(rows.nth(0)).toContainText('待領');
     await expect(rows.nth(0)).toContainText('09/25');
     await expect(rows.nth(3)).toContainText('已領');
-    await expect(page.locator('.iv-dt .wb-card-foot')).toContainText('2026 合計');
+    await expect(page.locator('.iv-dt .iv-foot')).toContainText('2026 合計');
     await shoot(page, 'desktop-dividends');
 
     await rows.nth(2).click();
@@ -408,6 +465,24 @@ test.describe('桌機 投資 › 股息', () => {
 
     await page.getByRole('button', { name: '登記股利' }).click();
     await expect(page.getByRole('dialog', { name: '新增待領' })).toBeVisible();
+  });
+});
+
+test.describe('桌機 投資 › 模擬', () => {
+  test('摘要列是期末預估；動過滑桿才出現「重設為現況」；曲線｜假設兩欄', async ({ page }) => {
+    await openView(page, 'invest/simulate', DESKTOP);
+    const summary = page.getByRole('region', { name: /10 年後預估總市值/ });
+    await expect(summary.locator('.ps-value')).toContainText('NT$');
+    await expect(summary.locator('.ps-stat')).toHaveCount(4);
+    await expect(page.getByRole('button', { name: '重設為現況' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: '成長曲線' })).toBeVisible();
+    await expect(page.getByRole('group', { name: '假設' })).toBeVisible();
+    await shoot(page, 'desktop-simulate');
+
+    await page.getByLabel('模擬年數').fill('20');
+    await expect(page.getByRole('region', { name: /20 年後預估總市值/ })).toBeVisible();
+    await page.getByRole('button', { name: '重設為現況' }).click();
+    await expect(page.getByRole('region', { name: /10 年後預估總市值/ })).toBeVisible();
   });
 });
 
@@ -466,7 +541,7 @@ test.describe('手機', () => {
   });
 
   test('目標：兩條目標條、再平衡建議；⋯ 調整目標與再平衡試算', async ({ page }) => {
-    await openView(page, 'invest/targets', MOBILE);
+    await openView(page, 'invest/allocation', MOBILE);
     await expect(page.locator('.iv-mg-title')).toContainText('70 / 30');
     await expect(page.locator('.iv-mg .tgb-row')).toHaveCount(2);
     await expect(page.getByRole('group', { name: '台股' })).toContainText('比目標多 NT$68,680 · 建議賣出');
@@ -481,7 +556,7 @@ test.describe('手機', () => {
 
   test('目標：直接在列上調、儲存列黏在 tab bar 上方、儲存送四個鍵', async ({ page }) => {
     let body: Record<string, unknown> | null = null;
-    await openView(page, 'invest/targets', MOBILE, {
+    await openView(page, 'invest/allocation', MOBILE, {
       overrides: {
         'POST /api/targets': async (route) => {
           body = route.request().postDataJSON();
@@ -510,6 +585,28 @@ test.describe('手機', () => {
     await expect(save).toHaveCount(0);
     expect(body).toMatchObject({ stock: 74, usStock: 0, crypto: 0, cash: 26 });
     await expect(page.locator('.iv-mrb .rb-row').first()).toContainText('2330');
+  });
+
+  test('配置：目標配置、資產配置分析、再平衡監控都在，單欄不橫捲', async ({ page }) => {
+    await openView(page, 'invest/allocation', MOBILE);
+    await expect(page.getByRole('region', { name: '類別配置' })).toBeVisible();
+    await expect(page.getByRole('region', { name: '再平衡建議' })).toBeVisible();
+    await expect(page.getByRole('region', { name: '資產配置分析' })).toHaveCount(1);
+    await expect(page.getByRole('region', { name: '再平衡監控' })).toHaveCount(1);
+    expect(await page.locator('.iv-mstack').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.getByRole('region', { name: '再平衡監控' }).scrollIntoViewIfNeeded();
+    await shoot(page, 'mobile-allocation-bottom');
+  });
+
+  test('持股與模擬：無框清單；模擬的期末預估黏在上面', async ({ page }) => {
+    await openView(page, 'invest/holdings', MOBILE);
+    await expect(page.locator('.mh-row')).toHaveCount(7);
+    expect(await page.locator('.mh').evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px');
+    await shoot(page, 'mobile-holdings');
+    await page.getByRole('navigation', { name: '子頁' }).getByRole('button', { name: '模擬' }).click();
+    await expect(page.locator('.sim.is-mobile .sim-kpi')).toHaveCount(4);
+    await expect(page.locator('.sim-sticky-bar')).toBeVisible();
+    await shoot(page, 'mobile-simulate');
   });
 
   test('股息：點待領開明細 → 領取；⋯ 登記股利', async ({ page }) => {

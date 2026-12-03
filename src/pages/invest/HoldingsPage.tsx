@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import HoldingsTable from '../../components/HoldingsTable';
 import MoreMenu, { type MoreItem } from '../../components/wb/MoreMenu';
-import WbHero from '../../components/wb/WbHero';
-import { pct, twdSigned } from '../../format';
-import { holdingCostTotals, holdingViews, sortHoldings, trendOf, type HoldSort, type HoldSortKey } from '../../selectors/holdings';
+import PageSummary, { type SummaryStat } from '../../components/wb/PageSummary';
+import { pct, twdMoney, twdSigned } from '../../format';
+import { dayPlKnown, holdingCostTotals, holdingViews, sortHoldings, trendOf, type HoldSort, type HoldSortKey } from '../../selectors/holdings';
 import { holdingsMenu, syncState } from '../pageActions';
 import type { PageProps } from '../types';
 import AnimatedNumber from '../../components/AnimatedNumber';
-import { HoldingMasked, Masked } from '../../components/TotalsPrivacy';
+import { HoldingMasked } from '../../components/TotalsPrivacy';
 import { useHoldingAmountsHidden } from '../../privacy';
 import { PlusGlyph } from '../../navIcons';
 
@@ -76,33 +76,39 @@ export default function HoldingsPage({
     { withAdd: false },
   );
 
+  // 設定「持股只看 %」：金額換成報酬率，說明不再重複一次 %
+  const plStat: SummaryStat = {
+    key: 'pl',
+    caption: hideAmounts ? '未實現損益' : <>未實現損益 <span className="num">{pct(pl.pct)}</span></>,
+    value: hideAmounts ? pct(pl.pct) : twdSigned(pl.amount),
+    tone: trendOf(hideAmounts ? pl.pct : pl.amount),
+    title: '（今日現價 − 買進成本）× 股數；不含股息與費稅',
+  };
+  const dayKnown = dayPlKnown(snap.stocks) && snap.stocks.length > 0;
+  const dayStat: SummaryStat = {
+    key: 'day',
+    caption: dayKnown && !hideAmounts ? <>今日 <span className="num">{pct(t.dayPlPct)}</span></> : '今日',
+    value: !dayKnown ? '—' : hideAmounts ? pct(t.dayPlPct) : twdSigned(t.dayPl),
+    tone: dayKnown ? trendOf(t.dayPl) : undefined,
+  };
+  const divStat: SummaryStat = {
+    key: 'div',
+    caption: '累計已領息',
+    value: twdMoney(t.dividends),
+    title: '各檔持有期間已入帳的現金股利合計',
+  };
+
   return (
-    <div className="wb-page">
-      <WbHero
+    <div className="wb-page iv-page iv-holdings">
+      <PageSummary
         maskValue
-        eyebrow="投資 › 持股 · 市值"
+        label="持股市值"
         value={
           <HoldingMasked>
-            <Masked>
-              <AnimatedNumber value={t.stockMarketValue} />
-            </Masked>
+            <AnimatedNumber value={t.stockMarketValue} />
           </HoldingMasked>
         }
-        kpis={[
-          {
-            key: 'pl',
-            // 設定「持股只看 %」：大字改放報酬率，說明不再重複一次 %
-            value: hideAmounts ? pct(pl.pct) : twdSigned(pl.amount),
-            caption: hideAmounts ? (
-              '未實現損益'
-            ) : (
-              <>
-                未實現損益 <span className="num">{pct(pl.pct)}</span>
-              </>
-            ),
-            tone: trendOf(hideAmounts ? pl.pct : pl.amount),
-          },
-        ]}
+        stats={[plStat, dayStat, divStat]}
         actions={
           <>
             <MoreMenu items={more} />
