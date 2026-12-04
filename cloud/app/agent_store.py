@@ -797,6 +797,21 @@ async def import_all(
         except ValueError as exc:
             raise PayloadError(str(exc)) from exc
 
+    # 個人資料：部分更新（只改有帶的欄位），不影響持倉。本機從沒設定過就不會帶這個鍵。
+    profile_result: dict[str, Any] | None = None
+    raw_profile = payload.get("profile")
+    if raw_profile is not None:
+        import profile_logic
+
+        from . import profile_store as profile_store_mod
+
+        try:
+            profile_result = await profile_store_mod.update(
+                session, user_id, raw_profile, commit=False
+            )
+        except profile_logic.ProfileError as exc:
+            raise PayloadError(str(exc)) from exc
+
     row.version = expected + 1
     row.updated_at = datetime.now(timezone.utc)
     await session.commit()
@@ -817,6 +832,7 @@ async def import_all(
         "expenseCategories": category_result,
         "incomes": income_result,
         "recurringExpenses": recurring_expense_result,
+        "profile": profile_result,
         "pruned": prune,
     }
 
@@ -877,6 +893,8 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
     income_payload = await income_store_mod.load(session, user_id)
     from . import recurring_expense_store as recurring_expense_store_mod
     recurring_expense_payload = await recurring_expense_store_mod.load(session, user_id)
+    from . import profile_store as profile_store_mod
+    profile_payload = await profile_store_mod.load(session, user_id)
 
     liabilities = (
         (
@@ -957,6 +975,7 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         "incomeOccurrences": income_payload["occurrences"],
         "recurringExpenses": recurring_expense_payload["rules"],
         "expenseOccurrences": recurring_expense_payload["occurrences"],
+        "profile": profile_payload,
         # 歷史只回摘要 —— 兩千筆逐筆比對沒有意義，日期集合對得起來就夠了
         "history": {
             "count": len(dates),
@@ -997,4 +1016,6 @@ async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str
         "incomeOccurrences": raw.get("incomeOccurrences") or [],
         "recurringExpenses": raw.get("recurringExpenses") or [],
         "expenseOccurrences": raw.get("expenseOccurrences") or [],
+        # schema 20：顯示名稱＋頭像。從沒設定過時 updatedAt 為 null，本機會保留自己的快取
+        "profile": raw["profile"],
     }

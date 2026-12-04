@@ -79,6 +79,7 @@ for _name in (
     "recurring_expenses.json",
     "expense_occurrences.jsonl",
     "cloud_meta.json",
+    "profile.json",
 ):
     p = SANDBOX / _name
     if not p.exists():
@@ -111,6 +112,7 @@ import liabilities  # noqa: E402
 import portfolio  # noqa: E402
 import price_history  # noqa: E402
 import trades  # noqa: E402
+import user_profile  # noqa: E402
 
 # 匯率釘死，不打外部 API。
 #
@@ -154,6 +156,7 @@ incomes.RULES_PATH = SANDBOX / "recurring_incomes.json"
 incomes.OCCURRENCES_PATH = SANDBOX / "income_occurrences.jsonl"
 recurring_expenses.RULES_PATH = SANDBOX / "recurring_expenses.json"
 recurring_expenses.OCCURRENCES_PATH = SANDBOX / "expense_occurrences.jsonl"
+user_profile.PROFILE_PATH = SANDBOX / "profile.json"
 
 portfolio.save(
     {
@@ -799,6 +802,47 @@ try:
         get("/api/snapshot").json()["version"] == before_recurring_expense_version,
     )
 
+    # ── 個人資料（顯示名稱＋頭像；不改 portfolio）──────────────────────────
+    before_profile_version = get("/api/snapshot").json()["version"]
+    check(
+        "GET /api/profile 預設值",
+        get("/api/profile").json() == {"displayName": "", "avatar": "", "updatedAt": None},
+    )
+    _avatar = "data:image/png;base64,iVBORw0KGgo="
+    profile_res = put("/api/profile", {"displayName": "  沙盒使用者  ", "avatar": _avatar})
+    check(
+        "PUT /api/profile",
+        profile_res.status_code == 200
+        and profile_res.json().get("displayName") == "沙盒使用者"
+        and profile_res.json().get("avatar") == _avatar
+        and bool(profile_res.json().get("updatedAt")),
+        profile_res.text[:120],
+    )
+    check(
+        "PUT /api/profile 部分更新只改有帶的欄位",
+        put("/api/profile", {"avatar": ""}).json() == {
+            **get("/api/profile").json(),
+            "displayName": "沙盒使用者",
+            "avatar": "",
+        },
+    )
+    check(
+        "PUT /api/profile 名稱超過 24 字 → 400",
+        put("/api/profile", {"displayName": "字" * 25}).status_code == 400,
+    )
+    check(
+        "PUT /api/profile 非物件 → 400",
+        put("/api/profile", ["nope"]).status_code == 400,
+    )
+    check(
+        "PUT /api/profile 頭像不是圖片 data URL → 400",
+        put("/api/profile", {"avatar": "https://example.com/a.png"}).status_code == 400,
+    )
+    check(
+        "個人資料不改 portfolio.version",
+        get("/api/snapshot").json()["version"] == before_profile_version,
+    )
+
     # ── 券商與同步（沒有 SDK，走的是錯誤路徑，但路由必須在）─────────────────
     check("POST 未知券商登出 → 404", post("/api/providers/nope/logout").status_code == 404)
     check("GET 未知券商 plan → 404", get("/api/sync/nope/plan").status_code == 404)
@@ -844,9 +888,9 @@ try:
     # 券商自動登入開關 +1 → 100；富邦帳務原始回傳 /api/debug/fubon/positions +1 → 101；
     # 持股視窗試算 /api/holdings/preview +1 → 102；各券商手續費率 /api/settings/fees +1 → 103。
     # 移除直接入帳股息（POST /api/dividends、/api/dividends/preview）與舊版登入／登出（/api/login、/api/logout）-4 → 99。
-    # 拆股 /api/stocks/{id}/split +1 → 100。
+    # 拆股 /api/stocks/{id}/split +1 → 100。個人資料 GET／PUT /api/profile +2 → 102。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 100", _n_ops == 100, str(_n_ops))
+    check("端點總數 102", _n_ops == 102, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

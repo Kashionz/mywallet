@@ -11,6 +11,7 @@
 | `debt` | 負債 CRUD、還款流水帳 |
 | `ledger` | 消費紀錄、交易紀錄、已領股息、換匯／轉帳 |
 | `export` | 資料匯出：把前端組好的檔案存到「下載」資料夾（不讀、不改資料） |
+| `profile` | 使用者個人資料（顯示名稱＋頭像），雲端同步時以雲端為 SoT |
 
 **檔名刻意跟 `backend/` 底下的同名模組錯開**（`debt` 不叫 `liabilities`、
 `ledger` 不叫 `trades`）。Python 3 的絕對 import 其實不會搞混
@@ -23,7 +24,19 @@
 
 from fastapi import FastAPI
 
-from . import cash, cashsync, debt, epassbook, export, insights, ledger, providers, stocks, system
+from . import (
+    cash,
+    cashsync,
+    debt,
+    epassbook,
+    export,
+    insights,
+    ledger,
+    profile,
+    providers,
+    stocks,
+    system,
+)
 
 # 掛載順序不影響行為（路徑沒有重疊），排成跟上表一樣方便對照
 ROUTERS = (
@@ -37,6 +50,7 @@ ROUTERS = (
     ledger.router,
     insights.router,
     export.router,
+    profile.router,
 )
 
 

@@ -20,6 +20,14 @@ import portfolio
 import tw_closes
 
 
+class CloudEndpointMissing(HTTPException):
+    """雲端回 405：多半是還沒部署新端點。
+
+    仍是一般的 502 HTTPException（既有端點行為不變）；子類別只是讓個別路由能
+    **精準地**接住這一種情況改走本機（例如 `PUT /api/profile`），不必去比對 detail 字串。
+    """
+
+
 # --------------------------------------------------------------------------
 # 雲端樂觀鎖 version
 # --------------------------------------------------------------------------
@@ -143,7 +151,7 @@ def cloud_write(rt: Any, path: str, method: str, body: dict[str, Any] | None = N
         )
     # 405：多半是雲端還沒部署新端點（舊映像的 StaticFiles 對 POST 回 Method Not Allowed）
     if res.status_code == 405:
-        raise HTTPException(
+        raise CloudEndpointMissing(
             status_code=502,
             detail=(
                 f"雲端尚不支援 {method_u} {path}。"

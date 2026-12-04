@@ -55,6 +55,7 @@ REQUIRED=(
   backend/recurring_expense_logic.py
   backend/ai_analysis.py
   backend/remote_sync_contract.py
+  backend/profile_logic.py
 )
 
 probe=$(mktemp)

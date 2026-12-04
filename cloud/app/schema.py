@@ -51,8 +51,9 @@
 | 17 | 對外 bot API 擴充：批次記帳、現金流總結、淨值歷史走勢、待領股息、近期應繳總覽、流水帳日期篩選、唯讀成交與 AI 健檢報告 |
 | 18 | 遷移匯入補齊已領股息（`dividends`）與換匯轉帳（`fxTransfers`）；還款與換匯試算支援 `excludeId` 反轉編輯筆 |
 | 19 | 拆股／反向分割：`POST /api/stocks/{id}/split`（`ratioFrom`→`ratioTo`，共用 `portfolio.split_stock`）。舊雲端回 404／405 而不是靜默丟資料，`REQUIRED_CLOUD_SCHEMA` 不跟 |
+| 20 | 使用者個人資料（`user_profile` 表：顯示名稱＋頭像 data URL，不沿用每次 Google 登入都會被蓋掉的 `User.name`／`picture`）：`GET`／`PUT /api/profile`、agent pull 與遷移匯入的 `profile`。舊雲端時桌面版改存本機、pull 缺鍵保留本機，不掉資料，`REQUIRED_CLOUD_SCHEMA` 不跟 |
 """
 
 from __future__ import annotations
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20

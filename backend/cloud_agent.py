@@ -48,6 +48,7 @@
 - `data/portfolio.json`（stocks / cash / targets + version）
 - `data/trades.jsonl`（整份覆寫）
 - `data/expenses.jsonl` 等流水帳（整份覆寫）
+- `data/profile.json`（顯示名稱＋頭像；雲端從沒設定過時保留本機）
 - `data/cloud_meta.json`（`{ "version": N }`，給 Task 7 snapshot 注入用）
 """
 
@@ -524,6 +525,18 @@ class CloudAgent:
             if not isinstance(recurring_expense_rules, list) or not isinstance(expense_occurrences, list):
                 raise RuntimeError("雲端 portfolio 的固定支出資料必須是陣列")
             recurring_expense_mod.replace_all(recurring_expense_rules, expense_occurrences)
+
+        # schema 20 才有個人資料；舊雲端缺鍵時保留本機資料。
+        # 雲端從沒設定過（updatedAt 為 null）也保留本機 —— 雲端尚未部署這個端點
+        # 期間，桌面版是先存在本機的，升級雲端後的第一次 pull 不該把它清掉。
+        if "profile" in body:
+            import user_profile
+
+            cloud_profile = body["profile"]
+            if not isinstance(cloud_profile, dict):
+                raise RuntimeError("雲端 portfolio 的 profile 必須是物件")
+            if cloud_profile.get("updatedAt"):
+                user_profile.replace(cloud_profile)
 
         portfolio.private_write(
             META_PATH,

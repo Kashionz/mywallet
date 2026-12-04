@@ -357,6 +357,25 @@ class ExpenseCategoryConfig(Base):
     categories: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
 
 
+class UserProfile(Base):
+    """使用者自訂的顯示名稱與頭像（data URL）。
+
+    **不放在 `User.name` / `User.picture`** —— 那兩欄每次 Google 登入都會被蓋回
+    Google 帳號的值。從沒設定過就沒有這一列（`updated_at` 也就是 null）。
+    """
+
+    __tablename__ = "user_profile"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True
+    )
+    display_name: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    avatar: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
+    updated_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), nullable=True
+    )
+
+
 class RecurringIncome(Base):
     """固定收入規則；不連動現金或 portfolio。"""
 

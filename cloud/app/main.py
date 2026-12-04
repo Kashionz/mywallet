@@ -37,6 +37,7 @@ from .routers import (
     jobs as jobs_router,
     ledger as ledger_router,
     portfolio as portfolio_router,
+    profile as profile_router,
     recurring as recurring_router,
 )
 from .schema import SCHEMA_VERSION
@@ -270,6 +271,7 @@ app.include_router(debt_router.router)
 app.include_router(portfolio_router.router)
 app.include_router(agent_router.router)
 app.include_router(jobs_router.router)
+app.include_router(profile_router.router)
 
 
 # ── 前端 ────────────────────────────────────────────────────────────────

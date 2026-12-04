@@ -58,6 +58,7 @@ import liabilities  # noqa: E402
 import portfolio  # noqa: E402
 import settings  # noqa: E402
 import trades  # noqa: E402
+import user_profile  # noqa: E402
 
 if sys.platform == "win32":
     try:
@@ -180,6 +181,14 @@ def local_expenses() -> list[dict[str, Any]]:
 
 def local_expense_categories() -> list[str]:
     return expenses.load_categories()
+
+
+def local_profile() -> dict[str, str] | None:
+    """本機設定過的個人資料（顯示名稱＋頭像）；從沒設定過回 None，不送預設值去蓋雲端。"""
+    value = user_profile.load()
+    if not value.get("updatedAt"):
+        return None
+    return {"displayName": value["displayName"], "avatar": value["avatar"]}
 
 
 def local_incomes() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -565,6 +574,7 @@ def cmd_push(session, base: str, prune: bool) -> int:
     expense_categories = local_expense_categories()
     income_rules, income_occurrences = local_incomes()
     recurring_expense_rules, expense_occurrences = local_recurring_expenses()
+    profile_value = local_profile()
 
     cloud_info = call(session, "GET", f"{base}/api/agent/export")
     if int(cloud_info.get("schemaVersion") or 0) < 13:
@@ -579,6 +589,10 @@ def cmd_push(session, base: str, prune: bool) -> int:
         raise SystemExit("雲端 schema 低於 8，尚不支援固定收入；請先部署最新版 cloud")
     if (recurring_expense_rules or expense_occurrences) and int(cloud_info.get("schemaVersion") or 0) < 9:
         raise SystemExit("雲端 schema 低於 9，尚不支援固定支出；請先部署最新版 cloud")
+    if profile_value is not None and int(cloud_info.get("schemaVersion") or 0) < 20:
+        # 個人資料不是帳務資料，不值得為它擋下整個遷移；本機快取會保留
+        print("雲端 schema 低於 20，尚不支援個人資料；這次略過顯示名稱與頭像\n")
+        profile_value = None
 
     if prune:
         # 刪除前先把要刪的逐筆列出來 —— 不是印一個「將刪除 4 列」的數字
@@ -616,6 +630,7 @@ def cmd_push(session, base: str, prune: bool) -> int:
             "incomeOccurrences": income_occurrences,
             "recurringExpenses": recurring_expense_rules,
             "expenseOccurrences": expense_occurrences,
+            **({"profile": profile_value} if profile_value is not None else {}),
             "prune": prune,
         },
     )
@@ -638,6 +653,8 @@ def cmd_push(session, base: str, prune: bool) -> int:
     print(f"換匯　新增 {fx_r.get('created', 0)}、更新 {fx_r.get('updated', 0)}")
     print(f"待領股息　新增 {dvr.get('created', 0)}、更新 {dvr.get('updated', 0)}")
     print(f"消費　新增 {exp.get('created', 0)}、更新 {exp.get('updated', 0)}")
+    if result.get("profile") is not None:
+        print("個人資料　已寫入顯示名稱與頭像")
     if prune:
         print(f"刪除　{removed.get('stocks', 0)} 檔、{removed.get('lots', 0)} 批、"
               f"{removed.get('cash', 0)} 筆現金")

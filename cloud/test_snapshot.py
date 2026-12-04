@@ -79,7 +79,7 @@ class SharedModuleTest(unittest.TestCase):
 
     # 共用模組在容器裡能用到的東西：標準函式庫 + 彼此
     ALLOWED = {
-        "copy", "json", "math", "os", "shutil", "threading", "time", "uuid", "pathlib", "typing",
+        "copy", "json", "math", "os", "re", "shutil", "threading", "time", "uuid", "pathlib", "typing",
         "datetime", "calendar", "__future__", "brokers", "fees", "trade_logic",
         "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "income_logic",
         "recurring_expense_logic", "remote_sync_contract",
@@ -103,7 +103,7 @@ class SharedModuleTest(unittest.TestCase):
         )
 
     def test_shared_modules_are_self_contained(self) -> None:
-        for name in ("fees", "brokers", "trade_logic", "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "income_logic", "recurring_expense_logic", "ai_analysis", "remote_sync_contract"):
+        for name in ("fees", "brokers", "trade_logic", "fx_logic", "liability_logic", "dividend_logic", "expense_logic", "income_logic", "recurring_expense_logic", "ai_analysis", "remote_sync_contract", "profile_logic"):
             source = (REPO / "backend" / f"{name}.py").read_text("utf-8")
             found = set()
             for node in ast.walk(ast.parse(source)):

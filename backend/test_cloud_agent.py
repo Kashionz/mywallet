@@ -23,6 +23,7 @@ import recurring_expenses
 import liabilities
 import portfolio
 import trades
+import user_profile
 from cloud_agent import CloudAgent
 
 
@@ -136,6 +137,11 @@ PULL_BODY = {
         "status": "paid", "paidDate": "2026-08-05", "amount": 18000,
         "itemName": "房租", "category": "房租居住", "merchant": "房東", "currency": "TWD", "note": "",
     }],
+    "profile": {
+        "displayName": "雲端名字",
+        "avatar": "data:image/png;base64,iVBORw0KGgo=",
+        "updatedAt": "2026-12-01T00:00:00.000Z",
+    },
 }
 
 
@@ -339,6 +345,7 @@ class PullCacheTest(unittest.TestCase):
         self._recurring_expense_rules_path = recurring_expenses.RULES_PATH
         self._expense_occurrences_path = recurring_expenses.OCCURRENCES_PATH
         self._meta_path = cloud_agent.META_PATH
+        self._profile_path = user_profile.PROFILE_PATH
         portfolio.DATA_PATH = root / "portfolio.json"
         trades.DATA_PATH = root / "trades.jsonl"
         liabilities.DATA_PATH = root / "repayments.jsonl"
@@ -349,6 +356,7 @@ class PullCacheTest(unittest.TestCase):
         recurring_expenses.RULES_PATH = root / "recurring_expenses.json"
         recurring_expenses.OCCURRENCES_PATH = root / "expense_occurrences.jsonl"
         cloud_agent.META_PATH = root / "cloud_meta.json"
+        user_profile.PROFILE_PATH = root / "profile.json"
         self.agent = CloudAgent()
         self.agent._base = "https://cloud.example"
         self.agent._token = "tok"
@@ -364,6 +372,7 @@ class PullCacheTest(unittest.TestCase):
         recurring_expenses.RULES_PATH = self._recurring_expense_rules_path
         recurring_expenses.OCCURRENCES_PATH = self._expense_occurrences_path
         cloud_agent.META_PATH = self._meta_path
+        user_profile.PROFILE_PATH = self._profile_path
         self.tmp.cleanup()
 
     def test_apply_writes_portfolio_trades_and_meta(self) -> None:
@@ -388,6 +397,40 @@ class PullCacheTest(unittest.TestCase):
 
         meta = json.loads(cloud_agent.META_PATH.read_text(encoding="utf-8"))
         self.assertEqual(meta, {"version": 7})
+        self.assertEqual(user_profile.load(), PULL_BODY["profile"])
+
+    def test_apply_without_profile_key_keeps_local_profile(self) -> None:
+        """舊雲端（schema < 20）不帶 profile，本機存的名字與頭像不能被 pull 洗掉。"""
+        local = user_profile.update({"displayName": "本機名字"})
+        body = {k: v for k, v in PULL_BODY.items() if k != "profile"}
+        self.agent._apply_portfolio_cache(body)
+        self.assertEqual(user_profile.load(), local)
+
+    def test_apply_profile_never_set_on_cloud_keeps_local_profile(self) -> None:
+        """雲端剛升級、從沒設定過（updatedAt null）時，舊雲端期間存在本機的資料要留著。"""
+        local = user_profile.update({"displayName": "本機名字"})
+        body = {
+            **PULL_BODY,
+            "profile": {"displayName": "", "avatar": "", "updatedAt": None},
+        }
+        self.agent._apply_portfolio_cache(body)
+        self.assertEqual(user_profile.load(), local)
+
+    def test_apply_cloud_profile_overwrites_local_cache(self) -> None:
+        user_profile.update({"displayName": "舊名字", "avatar": "data:image/jpeg;base64,AAAA"})
+        body = {
+            **PULL_BODY,
+            "profile": {"displayName": "", "avatar": "", "updatedAt": "2026-12-02T00:00:00.000Z"},
+        }
+        self.agent._apply_portfolio_cache(body)
+        self.assertEqual(
+            user_profile.load(),
+            {"displayName": "", "avatar": "", "updatedAt": "2026-12-02T00:00:00.000Z"},
+        )
+
+    def test_apply_rejects_non_object_profile(self) -> None:
+        with self.assertRaises(RuntimeError):
+            self.agent._apply_portfolio_cache({**PULL_BODY, "profile": "nope"})
 
     def test_apply_rewrites_trades_not_appends(self) -> None:
         trades.replace_all([{"id": "trd-old", "side": "buy", "symbol": "0050"}])
