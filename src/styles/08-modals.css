@@ -1249,6 +1249,14 @@
   box-shadow: none;
 }
 
+/* 焦點由外框（.rec-amount:focus-within）畫：裡面的輸入框不再自己畫一圈，
+   不然打字（鍵盤模式）時會變成框裡又一個框 */
+:root .rec-amount .fm-input.rec-amount-input:focus,
+:root .rec-amount .fm-input.rec-amount-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 @media (max-width: 720px) {
   /*
    * 股數／成交價（`rec-qty`）：手機彈出不渲染手續費／證交稅，那一列**實際只有

@@ -181,9 +181,17 @@
   color: var(--ink);
 }
 
-:is(.rec-modal, .rx-cash) .rec-amount .rec-ccy:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+/* 幣別藥丸不畫焦點框：選完幣別焦點會回到它身上，一圈藍框看起來像「被選取」。
+   用鍵盤移過來時改成底色深一階（跟滑過一樣），還是看得出焦點在哪 */
+:root .rec-amount select.rec-ccy:focus,
+:root .rec-amount select.rec-ccy:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+:root[data-input='keyboard'] .rec-amount select.rec-ccy:focus-visible {
+  background-color: var(--fill-3);
+  color: var(--ink);
 }
 
 :is(.rec-modal, .rx-cash) .rec-amount .fm-input.rec-amount-input,
