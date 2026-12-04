@@ -185,15 +185,17 @@ const NOT_DESTRUCTIVE = /^(略過|確認|繼續|套用|儲存)/;
 function rich(text: string): ReactNode {
   const parts = text.split(/「([^」]+)」/);
   if (parts.length === 1) return withNums(text);
-  return parts.map((part, i) =>
-    i % 2 === 1 ? (
-      <strong key={i} className="confirm-name">
+  return parts.map((part, i) => {
+    if (i % 2 === 0) return <Fragment key={i}>{withNums(part)}</Fragment>;
+    // 引號拿掉之後名稱會黏著前後的日期、金額（「2026-11-27釜山住宿−NT$4,484」）：
+    // 前後有字的那一側留一點空隙；在段落開頭或結尾的那一側不留
+    const gap = [parts[i - 1] ? 'gap-l' : '', parts[i + 1] ? 'gap-r' : ''].filter(Boolean).join(' ');
+    return (
+      <strong key={i} className={gap ? `confirm-name ${gap}` : 'confirm-name'}>
         {withNums(part)}
       </strong>
-    ) : (
-      <Fragment key={i}>{withNums(part)}</Fragment>
-    ),
-  );
+    );
+  });
 }
 
 /** 金額、股數、日期、代號…：數字一律 --mono + tabular-nums */

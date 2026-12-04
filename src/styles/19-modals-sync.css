@@ -1659,6 +1659,15 @@ td.num .sy-sub {
   color: var(--ink);
 }
 
+/* 名稱前後有字時留四分之一字寬（約一個半形空白），不再黏著日期與金額 */
+.confirm-name.gap-l {
+  margin-left: 0.25em;
+}
+
+.confirm-name.gap-r {
+  margin-right: 0.25em;
+}
+
 /* 補充（無法復原、哪些會保留）：淡一階的小字 */
 .modal--confirm .confirm-note {
   font-size: 12.5px;
