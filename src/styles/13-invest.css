@@ -424,45 +424,128 @@
   color: var(--ink-2);
 }
 
+/* 合計佔前兩欄（股數那欄在合計列本來就是空格）：「合計 N 檔」＋賣出試算開關才放得下，
+   不會被切掉 */
+.ht.iv-ht .ht-total .t-label {
+  grid-column: span 2;
+  gap: 10px;
+  overflow: visible;
+}
+
+.ht.iv-ht .ht-total > .t-label + [role='cell']:empty {
+  display: none;
+}
+
+/* 合計列的「賣出試算」開關：跟「更多」同一種淡主色膠囊＋會轉的 chevron。
+   整列都能點（div 本身是開關），這顆只是看得見的提示 */
 .ht.iv-ht .ht-sell-cue {
-  margin-left: 10px;
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px 0 10px;
   border-radius: var(--r-pill);
-  background: var(--fill-2);
-  color: var(--ink-3);
-  font-size: 12px;
-  font-weight: 500;
+  background: transparent;
+  color: var(--btn-tint-ink);
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 550;
+  letter-spacing: 0;
+  transition:
+    background-color 0.15s ease-out,
+    color 0.15s ease-out;
 }
 
-.ht.iv-ht .ht-total:hover .ht-sell-cue {
-  color: var(--ink);
+.ht.iv-ht .ht-sell-cue svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.4s var(--btn-ease);
 }
 
+.ht.iv-ht .ht-total:hover .ht-sell-cue,
+.ht.iv-ht .ht-total[aria-expanded='true'] .ht-sell-cue {
+  background: var(--btn-tint);
+  color: var(--btn-tint-ink);
+}
+
+.ht.iv-ht .ht-total[aria-expanded='true'] .ht-sell-cue svg {
+  transform: rotate(180deg);
+}
+
+/* 展開的全部賣出試算：淡底圓角面板，左邊標題、右邊四格（小標在上、數字在下），
+   格與格之間一條髮絲線 */
+/* 上面留 6px：合計列滑過的底色不會跟這塊黏在一起 */
 .ht.iv-ht .ht-sell {
-  margin: 0 8px 4px;
-  padding: 10px 12px;
+  margin: 6px 8px 8px;
+  padding: 14px 4px;
   border: 0;
-  border-radius: var(--r-btn);
+  border-radius: 14px;
   background: var(--fill-1);
 }
 
 .ht.iv-ht .ht-sell-cell {
-  gap: 24px;
-  font-size: 13px;
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 0;
   color: var(--ink-3);
 }
 
+.ht.iv-ht .ht-sell-head,
+.ht.iv-ht .ht-sell-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 18px;
+}
+
+.ht.iv-ht .ht-sell-item {
+  border-left: 1px solid var(--line);
+}
+
 .ht.iv-ht .ht-sell .k {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0;
   color: var(--ink);
 }
 
+.ht.iv-ht .ht-sell .s,
+.ht.iv-ht .ht-sell .c {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-3);
+}
+
 .ht.iv-ht .ht-sell b {
-  margin-left: 4px;
+  margin-left: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 15px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ink);
+}
+
+/* 扣掉的費用用次要字色，實收淨額與損益才是重點 */
+.ht.iv-ht .ht-sell-item.is-cost b {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.ht.iv-ht .ht-sell b .pp {
+  margin-left: 2px;
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 .ht.iv-ht .ht-sell b.up {
@@ -471,6 +554,12 @@
 
 .ht.iv-ht .ht-sell b.down {
   color: var(--down);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ht.iv-ht .ht-sell-cue svg {
+    transition: none;
+  }
 }
 
 /* ==========================================================================

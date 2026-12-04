@@ -25,7 +25,8 @@ import { GroupScreen, groupMenu } from './pages/routes';
 import { askVia } from './pages/pageActions';
 import { todoCount, useTodos } from './pages/overview/todos';
 import NoticeToast from './components/shell/NoticeToast';
-import Sidebar, { type ConnState } from './components/shell/Sidebar';
+import Sidebar from './components/shell/Sidebar';
+import QuoteStatus, { type ConnState } from './components/shell/QuoteStatus';
 import PageHeader from './components/shell/PageHeader';
 import { TotalsToggle } from './components/TotalsPrivacy';
 import MobileHero from './components/shell/MobileHero';
@@ -44,6 +45,7 @@ import { usePortfolioBootstrap } from './hooks/usePortfolioBootstrap';
 import { useFlowMonth } from './state/flowMonth';
 import { restartLocalBackend } from './backendRestart';
 import { remoteJob } from './remoteSync';
+import { startProfileSync } from './profileSync';
 import type { Ledgers, PageProps, Pending, ScreenProps } from './pages/types';
 import type { SettingsView } from './modalTypes';
 
@@ -280,6 +282,8 @@ export default function App() {
     }, 250);
     return () => window.clearTimeout(id);
   }, [shownKey]);
+  // 顯示名稱與頭貼跟後端（開了雲端同步就是雲端）同步
+  useEffect(() => startProfileSync(), []);
   // 換群組一律回到第一個子分頁（桌機窄軌、手機底部 tab 都一樣）
   const gotoGroup = (group: Group) => goto({ group, sub: firstSub(group, isMobile) });
   const gotoSub = (sub: SubId) => goto({ group: shown.group, sub });
@@ -478,7 +482,7 @@ export default function App() {
 
   if (needLogin) return <LoginScreen error={error} />;
 
-  const openSettings = () => openModal({ kind: 'settings' });
+  const openSettings = (view?: SettingsView) => openModal(view ? { kind: 'settings', view } : { kind: 'settings' });
 
   const now = new Date();
   const shell = groupShell(
@@ -734,7 +738,8 @@ export default function App() {
         busy={busy}
         onRefresh={manualRefresh}
         // 外觀（主題／漲跌色）人人都要；券商連線等分頁在 Settings 裡依 canBroker 隱藏
-        onSettings={openSettings}
+        // （包一層：onClick 會把事件傳進來，不能當成要開的分類）
+        onSettings={() => openSettings()}
         alert={cloudAlert}
         more={mobileMore}
         showTotalsToggle
@@ -753,6 +758,19 @@ export default function App() {
     </div>
   );
 
+  // 頁首右上的行情狀態（側欄不放）：設定頁也有，換頁不會消失
+  const quoteStatus = (
+    <QuoteStatus
+      busy={busy}
+      onRefresh={manualRefresh}
+      sourceLabel={connLabel}
+      connState={connState}
+      connTitle={connTitle}
+      updatedAt={updatedAt}
+      failed={!snap && Boolean(error) && !connecting}
+    />
+  );
+
   const desktopShell = (
     <div className="wb">
       {skipLink}
@@ -764,20 +782,13 @@ export default function App() {
           badges={{ overview: todoCount(todos) }}
           // snapshot 還沒回來：「記一筆」的位置先留著（不能按），回來之後下面的項目不會被擠下去
           recordPending={!snap}
-          busy={busy}
-          onRefresh={manualRefresh}
           onSettings={openSettings}
           settingsActive={Boolean(settings)}
           alert={cloudAlert}
-          sourceLabel={connLabel}
-          connState={connState}
-          connTitle={connTitle}
-          updatedAt={updatedAt}
-          failed={!snap && Boolean(error) && !connecting}
         />
         {settingsPage ? (
           <main id="main" tabIndex={-1} ref={mainRef} className="wb-main wb-main--settings" aria-label="設定內容">
-            <PageHeader title="設定" subs={[]} sub={shown.sub} onSub={gotoSub} />
+            <PageHeader title="設定" subs={[]} sub={shown.sub} onSub={gotoSub} status={quoteStatus} />
             {banners}
             {settingsPage}
           </main>
@@ -789,6 +800,7 @@ export default function App() {
               subs={subsFor(shown.group)}
               sub={shown.sub}
               onSub={gotoSub}
+              status={quoteStatus}
               // 每一頁的動作（⋯、新增）在頁面自己的標題列；頁首只放全站共用的隱藏總資產
               actions={<TotalsToggle className="ph-icon" subject={MOBILE_TOTALS_SUBJECT[shown.group]} />}
             />

@@ -25,7 +25,22 @@ import { setHoldingAmountsHidden, useHoldingAmountsHidden } from '../../privacy'
 import { getAutostart, setAutostart } from '../../tauri';
 import { useIsMobile } from '../../hooks/useMediaQuery';
 import DataExportPanel from '../DataExportPanel';
-import { FormSegmented, cx } from '../form';
+import { FormSegmented, TextInput, cx } from '../form';
+import {
+  DEFAULT_DISPLAY_NAME,
+  DISPLAY_NAME_INPUT_ID,
+  DISPLAY_NAME_MAX,
+  pickImageFile,
+  removeAvatar,
+  setAvatar,
+  setDisplayName,
+  undoRemoveAvatar,
+  useAvatar,
+  useCanUndoAvatar,
+  useDisplayNameInput,
+} from '../../displayName';
+import Avatar from '../shell/Avatar';
+import AvatarCropper from './AvatarCropper';
 import ConnectionView, { type Credentials } from './ConnectionView';
 import UpdatesView from './UpdatesView';
 import CloudView from './CloudView';
@@ -168,6 +183,15 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
   const [appearance, setAppearance] = useState<Appearance>(loadAppearance);
   const [trend, setTrend] = useState<TrendPalette>(loadTrendPalette);
   const holdingAmountsHidden = useHoldingAmountsHidden();
+  const displayName = useDisplayNameInput();
+  const avatar = useAvatar();
+  const canUndoAvatar = useCanUndoAvatar();
+  // 選好的圖片（object URL）：開著裁切視窗
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const closeCrop = () => {
+    if (cropSrc) URL.revokeObjectURL(cropSrc);
+    setCropSrc(null);
+  };
   const [density, setDensity] = useState<Density>(loadDensity);
   const [interval, setIntervalSeconds] = useState<number | null>(null);
   // 行情來源按下去就換，不等 status 重讀回來（送出中不停用那排鈕，見 useLatest）
@@ -455,6 +479,65 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
 
   const appearancePane = (
     <>
+      <SettingGroup title="帳號">
+        <SettingRow label="頭貼" desc="選一張照片，可以自己調整位置與大小；開了雲端同步，其他裝置也會換成這張">
+          {(id, desc) => (
+            <div className="stp-avatar-ctrl" role="group" aria-labelledby={id} aria-describedby={desc}>
+              <Avatar size="xl" />
+              <button
+                type="button"
+                className="pill"
+                onClick={() =>
+                  pickImageFile(
+                    (file) => setCropSrc(URL.createObjectURL(file)),
+                    (text) => setMsg({ kind: 'err', text }),
+                  )
+                }
+              >
+                {avatar ? '更換圖片' : '選擇圖片'}
+              </button>
+              {avatar && (
+                <button type="button" className="pill" onClick={removeAvatar}>
+                  移除
+                </button>
+              )}
+              {!avatar && canUndoAvatar && (
+                <button type="button" className="pill" onClick={undoRemoveAvatar}>
+                  復原剛移除的頭貼
+                </button>
+              )}
+            </div>
+          )}
+        </SettingRow>
+        <SettingRow label="顯示名稱" desc="顯示在帳號鈕上（電腦版在側欄左下、手機版在右上角）；開了雲端同步會跟其他裝置一致">
+          {(id, desc) => (
+            <TextInput
+              id={DISPLAY_NAME_INPUT_ID}
+              className="stp-name-input"
+              aria-labelledby={id}
+              aria-describedby={desc}
+              value={displayName}
+              maxLength={DISPLAY_NAME_MAX}
+              placeholder={DEFAULT_DISPLAY_NAME}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setDisplayName(e.target.value)}
+            />
+          )}
+        </SettingRow>
+      </SettingGroup>
+
+      {cropSrc && (
+        <AvatarCropper
+          src={cropSrc}
+          onCancel={closeCrop}
+          onDone={(dataUrl) => {
+            if (!setAvatar(dataUrl)) setMsg({ kind: 'err', text: '這張圖片存不進這台電腦（空間不足），這次開著的期間先用著。' });
+            closeCrop();
+          }}
+        />
+      )}
+
       <SettingGroup title="顏色">
         <SettingRow label="主題色系" desc="按鈕、選取與連結的顏色">
           {(id) => (

@@ -1,15 +1,17 @@
 import type { ReactNode } from 'react';
 import type { SubDef, SubId } from '../../nav';
-import { GearGlyph, RefreshGlyph } from '../../navIcons';
+import { RefreshGlyph } from '../../navIcons';
+import Avatar from './Avatar';
 import { toneClass } from '../../selectors/holdings';
 import { Masked, TotalsToggle } from '../TotalsPrivacy';
 import MoreMenu, { type MoreItem } from '../wb/MoreMenu';
 import SegThumb from '../wb/SegThumb';
 
 /**
- * 手機頂部：eyebrow ＋ 設定齒輪、主數字、兩個 KPI、子頁 segmented。
+ * 手機頂部：eyebrow ＋ 帳號頭像（點了開設定）、主數字、兩個 KPI、子頁 segmented。
  *
- * 設計稿只有齒輪；「立即更新」是既有功能，手機沒有窄軌可放，所以擺在齒輪旁邊。
+ * 右上角原本是齒輪，換成帳號頭像：手機上也看得到自己取的名稱與頭貼（電腦版在側欄左下）。
+ * 無障礙名稱照舊是「設定」。「立即更新」是既有功能，手機沒有窄軌可放，所以擺在頭像旁邊。
  */
 
 export interface HeroKpi {
@@ -80,13 +82,13 @@ export default function MobileHero({
           {onSettings && (
             <button
               type="button"
-              className="m-round-btn"
+              className="m-round-btn m-avatar-btn"
               title={alert ? '設定（雲端同步已連續失敗超過 30 分鐘）' : '設定'}
               aria-label={alert ? '設定（雲端同步異常）' : '設定'}
               data-focus-key="settings"
               onClick={onSettings}
             >
-              <GearGlyph />
+              <Avatar />
               {alert && <span className="alert-dot" aria-hidden="true" />}
             </button>
           )}

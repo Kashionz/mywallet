@@ -31,6 +31,7 @@ import type {
   DividendsResponse,
   ExpensesResponse,
   FxTransfersResponse,
+  Profile,
   History,
   IncomesResponse,
   RecurringExpensesResponse,
@@ -73,6 +74,8 @@ export interface ApiData {
   fxTransfers?: FxTransfersResponse;
   brokers?: { suggestions: BrokerOption[] };
   aiAnalyses?: AiAnalysesResponse;
+  /** `GET/PUT /api/profile` 的起始值；PUT 會改這份（同一個 test 內重新整理還在） */
+  profile?: Profile;
 }
 
 export type RouteHandler = (route: Route, request: Request) => Promise<void> | void;
@@ -311,6 +314,21 @@ function defaultGets(data: ApiData): Record<string, Handler> {
         repayments: limitRows(all, intParam(url, 'limit')),
         summary: { count: all.length },
       } satisfies RepaymentsResponse);
+    },
+
+    'GET /api/profile': (_, route) =>
+      json(route, data.profile ?? ({ displayName: '', avatar: '', updatedAt: null } satisfies Profile)),
+
+    'PUT /api/profile': async (_, route, request) => {
+      // profile_store.update：只改有給的欄位，名稱去頭尾空白
+      const body = (request.postDataJSON() ?? {}) as Partial<Profile>;
+      const prev = data.profile ?? { displayName: '', avatar: '', updatedAt: null };
+      data.profile = {
+        displayName: typeof body.displayName === 'string' ? body.displayName.trim() : prev.displayName,
+        avatar: typeof body.avatar === 'string' ? body.avatar : prev.avatar,
+        updatedAt: new Date().toISOString(),
+      };
+      return json(route, data.profile);
     },
 
     // 刻意沒有 `/api/jobs`：指令佇列只有雲端有，本機後端打了是 404。給預設的話，

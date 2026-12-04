@@ -41,6 +41,8 @@ import type {
   RecurringExpensesResponse,
   AiAnalysis,
   AiAnalysesResponse,
+  Profile,
+  ProfilePatch,
 } from './types';
 import { clearAuthToken, getAuthToken, ensureAuthUnlocked } from './authToken';
 import { isCloudShell } from './cloudShell';
@@ -116,7 +118,14 @@ async function resolveLocalToken(): Promise<string> {
   return localTokenPromise;
 }
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** 後端回的 HTTP 狀態碼；連不上、逾時之類沒有回應的是 undefined */
+  status?: number;
+  constructor(message?: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 /** 尚未登入（或 session 過期）。只有雲端會發生，桌面版的本機後端沒有身分。 */
 export class AuthError extends ApiError {}
@@ -253,9 +262,9 @@ async function send<T>(url: string, init: RequestInit, token: string | null): Pr
       /* ignore */
     }
     if (res.status === 409) {
-      throw new ConflictError(detail);
+      throw new ConflictError(detail, 409);
     }
-    throw new ApiError(detail);
+    throw new ApiError(detail, res.status);
   }
   return (await res.json()) as T;
 }
@@ -447,6 +456,11 @@ export const api = {
     request<{ categories: string[] }>('/api/expense-categories', json({ name }, 'POST')),
   deleteExpenseCategory: (name: string) =>
     request<{ categories: string[] }>('/api/expense-categories', json({ name }, 'DELETE')),
+
+  /** 顯示名稱與頭貼。開了雲端同步就是雲端那份（桌面版經本機後端轉送）。 */
+  profile: () => request<Profile>('/api/profile'),
+  /** 只改有給的欄位；`avatar: ''` = 移除頭貼 */
+  setProfile: (patch: ProfilePatch) => request<Profile>('/api/profile', json(patch, 'PUT')),
 
   /** 固定收入純流水帳；確認收到也不改現金。 */
   incomes: (year = 0, q = '', signal?: AbortSignal) => {

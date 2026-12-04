@@ -184,22 +184,23 @@ test.describe('殼層', () => {
     const sidebar = page.getByRole('navigation', { name: '主導覽' });
     const names = async () =>
       sidebar.getByRole('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? (e as HTMLElement).innerText.trim()));
-    // 總覽旁邊的「5」是待辦數字；設定接在收支下面、最下面是行情鈕（名字是來源＋立即更新）
+    // 總覽旁邊的「5」是待辦數字；最下面是帳號鈕（設定收在它的選單裡）。行情狀態不在側欄，在頁首
     const expanded = await names();
     expect(expanded[0]).toBe('記一筆');
     expect(expanded.slice(1, 5).map((n) => n.split('\n')[0])).toEqual(['總覽', '投資', '帳戶', '收支']);
-    expect(expanded[5]).toBe('設定');
-    expect(expanded[6]).toMatch(/立即更新$/);
+    expect(expanded[5]).toMatch(/帳號選單$/);
+    expect(expanded).toHaveLength(6);
+    await expect(page.locator('.ph .ph-sync')).toHaveAccessibleName(/立即更新$/);
 
-    // 窄軌只剩圖示：群組鈕要有 title（滑過看得到名字），行情與設定本來就有
+    // 窄軌只剩圖示：群組鈕要有 title（滑過看得到名字），帳號鈕的 title 是顯示名稱
     await openView(page, 'overview/home', { 'mywallet.sidebarWidth': '68' });
     await expect(sidebar).toHaveClass(/is-compact/);
     const titles = await sidebar
       .locator('button[title]')
       .evaluateAll((els) => els.map((e) => e.getAttribute('title')));
     expect(titles.slice(0, 4)).toEqual(['總覽', '投資', '帳戶', '收支']);
-    expect(titles.at(-2)).toBe('設定');
-    expect(titles.at(-1)).toMatch(/點一下立即更新）$/);
+    expect(titles.at(-1)).toBe('MyWallet');
+    expect(titles).toHaveLength(5);
   });
 
   test('換群組回到第一個子分頁；子分頁位置會記住', async ({ page }) => {

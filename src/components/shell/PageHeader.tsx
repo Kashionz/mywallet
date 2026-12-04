@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { SubDef, SubId } from '../../nav';
 
 /**
- * 桌機頁首：群組名稱＋一行說明，下面是子分頁標籤；右側放這一頁的動作
- * （隱藏總資產、⋯ 選單）。標籤是 tablist 的樣子，但切換的是頁面，所以用
+ * 桌機頁首：群組名稱＋一行說明，下面是子分頁標籤；右側是行情狀態（一行小字）與
+ * 這一頁的動作（隱藏總資產）。標籤是 tablist 的樣子，但切換的是頁面，所以用
  * 導覽語意（aria-current），不是 role=tab。
  */
 interface Props {
@@ -13,6 +13,8 @@ interface Props {
   sub: SubId;
   onSub: (sub: SubId) => void;
   actions?: ReactNode;
+  /** 行情狀態（QuoteStatus），放在動作的左邊 */
+  status?: ReactNode;
 }
 
 /** 選中標籤底下那條線的位置（滑過去，不是直接跳） */
@@ -35,7 +37,7 @@ function useIndicator(sub: SubId, count: number) {
   return { navRef, box };
 }
 
-export default function PageHeader({ title, meta, subs, sub, onSub, actions }: Props) {
+export default function PageHeader({ title, meta, subs, sub, onSub, actions, status }: Props) {
   const { navRef, box } = useIndicator(sub, subs.length);
   return (
     <header className="ph">
@@ -44,7 +46,12 @@ export default function PageHeader({ title, meta, subs, sub, onSub, actions }: P
           {title}
           {meta && <span className="ph-meta">{meta}</span>}
         </h1>
-        {actions && <div className="ph-actions">{actions}</div>}
+        {(actions || status) && (
+          <div className="ph-actions">
+            {status}
+            {actions}
+          </div>
+        )}
       </div>
       {subs.length > 1 && (
         <nav className="ph-tabs" aria-label={`${title}分頁`} ref={navRef}>

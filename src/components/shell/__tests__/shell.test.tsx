@@ -2,45 +2,84 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import MobileHero from '../MobileHero';
 import NoticeToast from '../NoticeToast';
+import QuoteStatus from '../QuoteStatus';
 import Sidebar from '../Sidebar';
 import RelativeTime from '../../RelativeTime';
+import { setDisplayName } from '../../../displayName';
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  setDisplayName('');
 });
 
 const railProps = {
   group: 'overview' as const,
   onGroup: vi.fn(),
+  onSettings: vi.fn(),
+};
+const Rail = Sidebar;
+
+const statusProps = {
   busy: false,
   onRefresh: vi.fn(),
-  onSettings: vi.fn(),
   sourceLabel: '永豐金行情',
   connState: 'live' as const,
   connTitle: '永豐金行情 · 券商訊息',
   updatedAt: Date.now(),
 };
-const Rail = Sidebar;
 
-describe('側欄：設定頁是一頁', () => {
-  it('正在看設定：設定標成目前頁，群組都不標；沒在看就照群組標', () => {
+/** Radix 選單在 jsdom 裡用鍵盤打開（指標事件 jsdom 不完整） */
+function openAccountMenu() {
+  const trigger = screen.getByRole('button', { name: /帳號選單/ });
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: 'Enter' });
+  return trigger;
+}
+
+describe('側欄：設定收在帳號選單', () => {
+  it('側欄沒有設定鈕、也沒有行情狀態；正在看設定時群組都不標，帳號鈕也不一直亮著', () => {
     const { rerender } = render(<Rail {...railProps} settingsActive />);
-    expect(screen.getByRole('button', { name: '設定' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('button', { name: '設定' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /立即更新/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /帳號選單/ })).not.toHaveClass('is-active');
     expect(screen.getByRole('button', { name: '總覽' })).not.toHaveAttribute('aria-current');
     rerender(<Rail {...railProps} />);
-    expect(screen.getByRole('button', { name: '設定' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('button', { name: '總覽' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('帳號鈕顯示自己取的名稱與第一個字；沒設定時是 MyWallet', () => {
+    const { container, rerender } = render(<Rail {...railProps} />);
+    expect(screen.getByRole('button', { name: 'MyWallet，帳號選單' })).toBeInTheDocument();
+    act(() => setDisplayName('kashion 的帳本'));
+    rerender(<Rail {...railProps} />);
+    expect(screen.getByRole('button', { name: 'kashion 的帳本，帳號選單' })).toBeInTheDocument();
+    expect(container.querySelector('.sb-avatar')).toHaveTextContent('K');
+  });
+
+  it('選單：設定、資料匯出各自開到對的分類；有版本號', () => {
+    const onSettings = vi.fn();
+    render(<Rail {...railProps} onSettings={onSettings} />);
+    openAccountMenu();
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(
+      expect.arrayContaining(['設定', '資料匯出']),
+    );
+    expect(screen.getByText(/^MyWallet \d+\.\d+\.\d+$/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: '資料匯出' }));
+    expect(onSettings).toHaveBeenCalledWith('export');
+    openAccountMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: '設定' }));
+    expect(onSettings).toHaveBeenLastCalledWith();
   });
 });
 
 describe('立即更新：更新中也留著焦點', () => {
-  it('側欄：busy 時是 aria-disabled（不是 disabled），再按不會重送，焦點不會掉到 body', () => {
+  it('頁首的行情狀態：busy 時是 aria-disabled（不是 disabled），再按不會重送，焦點不會掉到 body', () => {
     const onRefresh = vi.fn();
-    const { rerender } = render(<Rail {...railProps} onRefresh={onRefresh} />);
+    const { rerender } = render(<QuoteStatus {...statusProps} onRefresh={onRefresh} />);
     const btn = screen.getByRole('button', { name: '永豐金行情，立即更新' });
     btn.focus();
-    rerender(<Rail {...railProps} onRefresh={onRefresh} busy />);
+    rerender(<QuoteStatus {...statusProps} onRefresh={onRefresh} busy />);
     expect(btn).toHaveAttribute('aria-disabled', 'true');
     expect(btn).toHaveAttribute('aria-busy', 'true');
     expect(btn).not.toBeDisabled();
@@ -82,9 +121,12 @@ describe('雲端同步異常的紅點講得出來', () => {
     expect(container.querySelector('.alert-dot')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('桌機側欄：同一個名稱', () => {
-    render(<Rail {...railProps} alert />);
-    expect(screen.getByRole('button', { name: '設定（雲端同步異常）' })).toBeInTheDocument();
+  it('桌機側欄：帳號鈕的名稱帶「雲端同步異常」，選單裡的設定也寫出來', () => {
+    const { container } = render(<Rail {...railProps} alert />);
+    expect(screen.getByRole('button', { name: 'MyWallet，帳號選單（雲端同步異常）' })).toBeInTheDocument();
+    expect(container.querySelector('.sb-avatar .alert-dot')).not.toBeNull();
+    openAccountMenu();
+    expect(screen.getByRole('menuitem', { name: /設定/ })).toHaveTextContent('雲端同步異常');
   });
 
   it('手機的頁首是 h1（螢幕報讀器用標題跳轉）', () => {
@@ -131,27 +173,32 @@ describe('RelativeTime', () => {
   });
 });
 
-describe('連線燈在側欄底部，跟來源名稱放在一起', () => {
-  it('文字就是燈的說明；hover 有完整訊息；點一下立即更新', () => {
+describe('行情狀態在頁首右上，一行小字', () => {
+  it('正常：小點＋多久前更新；hover 有完整訊息；點一下立即更新', () => {
     const onRefresh = vi.fn();
-    const { container, rerender } = render(<Rail {...railProps} onRefresh={onRefresh} />);
-    const src = container.querySelector('.sb-sync')!;
-    // 側欄只顯示來源，「行情」兩字省掉；完整說明在 title／無障礙名稱
-    expect(src.querySelector('.src')).toHaveTextContent('永豐金');
-    expect(src.querySelector('.src')).not.toHaveTextContent('行情');
-    expect(src).toHaveClass('conn-live');
-    expect(src.getAttribute('title')).toContain('永豐金行情 · 券商訊息');
-    expect(src.querySelector('.conn-dot')).not.toBeNull();
-    fireEvent.click(src);
+    const { container, rerender } = render(<QuoteStatus {...statusProps} onRefresh={onRefresh} />);
+    const btn = container.querySelector('.ph-sync')!;
+    expect(btn).toHaveClass('conn-live');
+    // 剛更新完寫「剛剛更新」，之後才是「N 秒前更新」；多久前更新也是無障礙描述（報讀器唸得到）
+    expect(btn).toHaveTextContent(/(剛剛|秒前)更新$/);
+    expect(btn).toHaveAccessibleDescription(/(剛剛|秒前)更新$/);
+    // 正常時不寫來源名稱（不搶眼），來源在 title 與無障礙名稱
+    expect(btn).not.toHaveTextContent('永豐金');
+    expect(btn.getAttribute('title')).toContain('永豐金行情 · 券商訊息');
+    expect(btn.querySelector('.conn-dot')).not.toBeNull();
+    fireEvent.click(btn);
     expect(onRefresh).toHaveBeenCalled();
 
-    rerender(<Rail {...railProps} connState="off" sourceLabel="本機未連線" />);
-    expect(container.querySelector('.sb-sync')).toHaveClass('conn-off');
-    expect(container.querySelector('.sb-logo .brand-logo-tile')).not.toBeNull();
+    rerender(<QuoteStatus {...statusProps} connState="off" sourceLabel="本機未連線" connTitle="本機未連線" />);
+    expect(container.querySelector('.ph-sync')).toHaveClass('conn-off');
+    expect(container.querySelector('.ph-sync .state')).toHaveTextContent('本機未連線');
   });
+});
 
-  it('群組旁的待辦數字；記一筆有快捷鍵提示', () => {
-    render(<Rail {...railProps} badges={{ overview: 3 }} onRecord={vi.fn()} />);
+describe('側欄', () => {
+  it('群組旁的待辦數字；記一筆有快捷鍵提示；品牌標誌在最上面', () => {
+    const { container } = render(<Rail {...railProps} badges={{ overview: 3 }} onRecord={vi.fn()} />);
+    expect(container.querySelector('.sb-logo .brand-logo-tile')).not.toBeNull();
     expect(screen.getByLabelText('3 件待辦')).toHaveTextContent('3');
     expect(screen.getByRole('button', { name: /記一筆/ })).toHaveTextContent('N');
   });

@@ -410,7 +410,7 @@ test.describe('桌機', () => {
     const data = structuredClone(designData);
     data.snapshot.capabilities = { ...data.snapshot.capabilities!, edit: false };
     await start(page, 'overview/all', DESKTOP, { data });
-    await expect(page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '設定' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: /帳號選單/ })).toBeVisible();
     await expect(railRecord(page)).toHaveCount(0);
   });
 });

@@ -145,7 +145,7 @@ describe('設定頁：外觀（舊主畫面）', () => {
     expect(items.map((b) => b.textContent)).toEqual(['外觀', '券商連線', '集保', '幣安', '手續費', '雲端同步', '更新', '資料匯出']);
     expect(within(nav()).getByRole('button', { name: '外觀' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { level: 2, name: '外觀' })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['顏色', '表格', '隱私']);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['帳號', '顏色', '表格', '隱私']);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('button', { name: '完成' })).toBeNull();
     await waitFor(() => expect(api.status).toHaveBeenCalledTimes(1));

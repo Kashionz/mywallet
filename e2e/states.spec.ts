@@ -735,9 +735,9 @@ test.describe('寫入失敗：表單被關掉之後由殼層提示講', () => {
 test.describe('snapshot 還沒回來：不是 0、不是「未安裝 SDK」、不邀人記帳', () => {
   test('讀取中：投資 meta「—」（不是 0 檔）、底部不說未安裝 SDK、窄軌沒有可以按的「記一筆」', async ({ page }) => {
     await start(page, 'invest/holdings', DESKTOP, { overrides: { 'GET /api/snapshot': hang }, pending: true });
-    // 頁首標題旁的 meta；連線狀態在側欄底部（行情來源那一行）
+    // 頁首標題旁的 meta；連線狀態在頁首右上（一行小字）
     await expect(page.locator('.ph-meta')).toHaveText('—');
-    const conn = page.getByRole('navigation', { name: '主導覽' }).locator('.sb-sync');
+    const conn = page.locator('.ph .ph-sync');
     await expect(conn).not.toContainText('未安裝 SDK');
     await expect(conn).toHaveAccessibleName(/^連線中…/);
     await expect(page.getByRole('button', { name: '記一筆' })).toHaveCount(0);
@@ -806,8 +806,8 @@ test.describe('開機與後端掛掉', () => {
     await boot(page, 'flow/ledger', { 'GET /api/snapshot': fail() });
     await page.clock.runFor(11_000);
     await expect(page.locator('.banner.err')).toBeVisible();
-    // 燈號在側欄底部（行情來源那一行）
-    const conn = page.getByRole('navigation', { name: '主導覽' }).locator('.sb-sync');
+    // 燈號在頁首右上（行情狀態那一行小字）
+    const conn = page.locator('.ph .ph-sync');
     await expect(conn).toContainText('後端未連線');
     await expect(conn).not.toContainText('未安裝 SDK');
     await expect(conn).not.toContainText('載入中…');

@@ -164,96 +164,226 @@
   background: var(--danger);
 }
 
-/* 底部：一條分隔線，下面是行情狀態卡 */
+/* 底部：一條分隔線，下面是帳號鈕（頭像＋顯示名稱，點開帳號選單） */
 .sb-foot {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid var(--line-soft);
 }
 
-/* 行情狀態卡：第一行燈號＋來源、第二行多久前更新；右側重新整理圖示跨兩行置中 */
-.sb-sync {
-  display: grid;
+.sb-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   min-width: 0;
-  grid-template-columns: 8px minmax(0, 1fr) 16px;
-  grid-template-areas:
-    'dot src ico'
-    '.   ago ico';
-  align-items: center;
-  column-gap: 10px;
-  row-gap: 1px;
-  padding: 8px 10px 8px 12px;
-  border: 1px solid var(--line-soft);
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
   border-radius: var(--r-list);
-  background: var(--surface-solid);
-  color: var(--ink-3);
-  text-align: left;
-  transition:
-    border-color 120ms ease-out,
-    background-color 120ms ease-out;
-}
-
-.sb-sync:hover {
-  border-color: var(--line);
-}
-
-.sb-sync .conn-dot {
-  grid-area: dot;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ink-4);
-}
-
-.sb-sync .src {
-  grid-area: src;
-  overflow: hidden;
+  background: transparent;
   color: var(--ink);
+  text-align: left;
+  transition: background-color 120ms ease-out;
+}
+
+.sb-account:hover,
+.sb-account[data-state='open'] {
+  background: var(--fill-2);
+}
+
+.sb-avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-solid));
+  color: var(--accent-ink);
   font-size: 13px;
-  font-weight: 550;
-  line-height: 18px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  font-weight: 600;
+  line-height: 1;
 }
 
-.sb-sync .ago {
-  grid-area: ago;
+.sb-avatar.is-lg {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+}
+
+.sb-avatar.is-xl {
+  width: 52px;
+  height: 52px;
+  font-size: 20px;
+}
+
+/* 頭貼：圖片自己裁圓（外層不能 overflow: hidden，紅點會被切掉） */
+.sb-avatar.has-img {
+  background: var(--fill-2);
+}
+
+.sb-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* 雲端同步連續失敗：頭像右上一個紅點（外圈用側欄底色切開） */
+.sb-avatar .alert-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--side, var(--canvas));
+}
+
+.sb-account-name {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
-  color: var(--ink-3);
-  font-size: 11.5px;
-  line-height: 16px;
-  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 550;
   text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.sb-sync .ico {
-  grid-area: ico;
+.sb-account-chev {
+  flex: none;
   width: 16px;
   height: 16px;
-  color: var(--ink-4);
-  transition: color 120ms ease-out;
+  fill: none;
+  stroke: var(--ink-4);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.sb-sync:hover .ico {
-  color: var(--accent);
+/* 帳號選單（Radix，portal 到 body；外框與項目的基本樣式沿用 .wb-menu） */
+.sb-menu {
+  min-width: 236px;
+  padding: 6px;
 }
 
-.sb-sync.conn-live .conn-dot {
-  background: var(--ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent);
+/* 第一列：頭像＋名稱＋「更改名稱與頭貼…」，整列可以按（不是只重複名稱） */
+.wb-menu .sb-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 10px;
 }
 
-.sb-sync.conn-warn .conn-dot {
-  background: var(--warn);
+.sb-menu-who {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
 }
 
-.sb-sync.conn-off .conn-dot {
+.sb-menu-who b {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sb-menu-who span {
+  color: var(--accent-ink);
+  font-size: 12.5px;
+}
+
+/* 帳號選單的項目高一點、字大一點（側欄的主要入口，不是 ⋯ 的次要動作） */
+.sb-menu .wb-menu-item {
+  min-height: 36px;
+  font-size: 13.5px;
+}
+
+.sb-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line-soft);
+}
+
+.sb-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sb-menu-item svg.ico {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--ink-3);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sb-menu-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.sb-menu-note.is-alert {
+  color: var(--danger);
+}
+
+.sb-menu-note.is-alert i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
   background: var(--danger);
+}
+
+.sb-menu-more {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--ink-4);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sb-menu-check {
+  display: grid;
+  margin-left: auto;
+}
+
+.sb-menu-check svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sb-menu-foot {
+  padding: 6px 10px 4px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 內容欄 ---------- */
@@ -306,6 +436,71 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* 頁首右上的行情狀態（QuoteStatus）：一行小字，平常只是淡灰「2 秒前更新」；
+   斷線或只有部分行情時，點與狀態字換成琥珀／紅 */
+.ph-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+
+.ph-sync:hover {
+  background: var(--fill-1);
+  color: var(--ink-2);
+}
+
+.ph-sync .conn-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-4);
+}
+
+.ph-sync.conn-live .conn-dot {
+  background: var(--ok);
+}
+
+.ph-sync.conn-warn .conn-dot {
+  background: var(--warn);
+}
+
+.ph-sync.conn-off .conn-dot {
+  background: var(--danger);
+}
+
+.ph-sync.conn-warn .state {
+  color: var(--warn);
+}
+
+.ph-sync.conn-off .state {
+  color: var(--danger);
+}
+
+.ph-sync .ico {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-4);
+  transition: color 120ms ease-out;
+}
+
+.ph-sync:hover .ico {
+  color: var(--accent);
 }
 
 .ph-icon {
@@ -567,8 +762,19 @@
 }
 
 .wb-menu {
+  /* 項目之間留 2px：滑過的底色一塊一塊分開，看得出指到哪一項 */
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   border: 1px solid var(--line);
   box-shadow: 0 12px 32px rgb(var(--shadow-rgb) / 0.12), 0 2px 6px rgb(var(--shadow-rgb) / 0.06);
+}
+
+/* 滑過／鍵盤指到（含子選單開著的那一項）：底色要明顯得出來 */
+.wb-menu .wb-menu-item[data-highlighted],
+.wb-menu .wb-menu-item[data-state='open'] {
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--ink);
 }
 .m-home { gap: 14px; }
 
@@ -662,57 +868,6 @@
 }
 
 
-/* ---------- 「設定」列：接在群組下面，跟群組列同款 ---------- */
-
-.sb-gear {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--r-list);
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 14px;
-  text-align: left;
-  transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out;
-}
-
-.sb-gear .ico {
-  display: block;
-  flex: none;
-  color: var(--ink-3);
-}
-
-.sb-gear:hover {
-  background: var(--fill-2);
-  color: var(--ink);
-}
-
-.sb-gear[aria-current='page'] {
-  background: var(--side-active);
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.sb-gear[aria-current='page'] .ico {
-  color: var(--accent);
-}
-
-/* 展開時紅點靠右（跟群組的待辦數字同位置）；窄軌時改疊在圖示右上角 */
-.sb-gear .alert-dot {
-  width: 7px;
-  height: 7px;
-  margin: 0 0 0 auto;
-  border-radius: 50%;
-  background: var(--danger);
-}
-
 /* ---------- 側欄右緣：拖曳調寬 ---------- */
 
 .sb-resize {
@@ -772,9 +927,8 @@
 .sb.is-compact .sb-item .t,
 .sb.is-compact .sb-record span,
 .sb.is-compact .sb-record kbd,
-.sb.is-compact .sb-sync .src,
-.sb.is-compact .sb-sync .ago,
-.sb.is-compact .sb-sync .ico {
+.sb.is-compact .sb-account-name,
+.sb.is-compact .sb-account-chev {
   display: none;
 }
 
@@ -813,48 +967,21 @@
 .sb.is-compact .sb-foot {
   align-items: center;
   align-self: stretch;
-  gap: 6px;
 }
 
-.sb.is-compact .sb-sync {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin: 0;
-  padding: 0;
-  /* 只剩燈號：單欄置中 */
-  grid-template-columns: 1fr;
-  grid-template-areas: 'dot';
-  justify-items: center;
-}
-
-.sb.is-compact .sb-gear .t {
-  display: none;
-}
-
-.sb.is-compact .sb-gear {
+.sb.is-compact .sb-account {
   justify-content: center;
   width: 40px;
+  height: 40px;
   padding: 0;
 }
-
-.sb.is-compact .sb-gear .alert-dot {
-  position: absolute;
-  top: 6px;
-  right: 7px;
-  box-shadow: 0 0 0 2px var(--side);
-}
-
 
 /* 側欄文字：收成窄軌時淡出、展開時淡入（不是瞬間消失） */
 .sb .sb-name,
 .sb .sb-item .t,
 .sb .sb-record span,
 .sb .sb-record kbd,
-.sb .sb-sync .src,
-.sb .sb-sync .ago,
-.sb .sb-gear .t {
+.sb .sb-account-name {
   white-space: nowrap;
   animation: sb-label-in 0.28s ease-out;
 }
@@ -874,9 +1001,7 @@
   .sb .sb-item .t,
   .sb .sb-record span,
   .sb .sb-record kbd,
-  .sb .sb-sync .src,
-  .sb .sb-sync .ago,
-  .sb .sb-gear .t {
+  .sb .sb-account-name {
     animation: none;
   }
 }
@@ -886,13 +1011,24 @@
 /* 側欄所有圖示同一個尺寸（群組、記一筆、設定、窄軌），並排時大小一致 */
 .sb .sb-item .ico,
 .sb .sb-record .ico,
-.sb .sb-gear .ico,
 .sb.is-compact .sb-record .ico {
   width: 20px;
   height: 20px;
 }
 
-.sb .sb-sync .ico {
-  width: 16px;
-  height: 16px;
+/* 手機頁首右上：帳號頭像（取代齒輪，點了開設定）。紅點疊在頭像右上 */
+.m-round-btn.m-avatar-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.m-round-btn.m-avatar-btn .sb-avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
 }

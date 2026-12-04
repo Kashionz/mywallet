@@ -152,7 +152,10 @@ export function buildDataExport(
               totalProfitLoss: rounded(stock.totalPl),
             }
           : {}),
-        ...(lots.some((lot) => Object.keys(lot).length > 0) ? { lots } : {}),
+        // 隱藏金額後什麼都不剩的批次整筆拿掉（不輸出空的 {}，看起來像壞掉）
+        ...(lots.some((lot) => Object.keys(lot).length > 0)
+          ? { lots: lots.filter((lot) => Object.keys(lot).length > 0) }
+          : {}),
       };
     });
   }

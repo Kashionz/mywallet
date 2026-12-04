@@ -1004,7 +1004,7 @@
   max-height: min(340px, 50vh);
   overflow-y: auto;
   outline: none;
-  scrollbar-width: thin;
+  /* 捲軸用全站的樣式（01-tokens.css）；這裡設 scrollbar-width 會讓 Chromium 退回系統捲軸 */
 }
 
 .fm-menu-opt {

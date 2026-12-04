@@ -320,6 +320,8 @@ export const intervalLabel = (seconds: number): string => {
 
 export const timeAgo = (ts: number): string => {
   const diff = Math.max(0, Date.now() / 1000 - ts);
+  // 「0 秒前」讀起來很機械：5 秒內一律「剛剛」
+  if (diff < 5) return '剛剛';
   if (diff < 60) return `${Math.floor(diff)} 秒前`;
   if (diff < 3600) return `${Math.floor(diff / 60)} 分鐘前`;
   return `${Math.floor(diff / 3600)} 小時前`;

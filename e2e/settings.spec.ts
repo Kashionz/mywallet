@@ -95,7 +95,15 @@ test.afterEach(() => {
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
-const gear = (page: Page) => page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '設定' });
+/** 側欄左下的帳號鈕（2026-12 起設定收在它的選單裡，側欄沒有設定鈕） */
+const account = (page: Page) => page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: /帳號選單/ });
+/** 開設定：帳號選單 → 設定 */
+const gear = (page: Page) => ({
+  click: async () => {
+    await account(page).click();
+    await page.getByRole('menuitem', { name: /^設定/ }).click();
+  },
+});
 const mobileGear = (page: Page) => page.getByRole('button', { name: '設定', exact: true });
 /** 桌機：設定頁的內容欄 */
 const settingsMain = (page: Page) => page.getByRole('main', { name: '設定內容' });
@@ -200,13 +208,13 @@ for (const size of [DESKTOP, MOBILE]) {
 }
 
 test.describe('桌機', () => {
-  test('側欄設定：整頁（不是對話框），設定標成目前頁；左分類右內容；點群組回到頁面', async ({ page }) => {
+  test('帳號選單的設定：整頁（不是對話框），群組都不標、帳號鈕也不一直亮著；左分類右內容；點群組回到頁面', async ({ page }) => {
     await start(page, DESKTOP);
     await gear(page).click();
     await expect(settingsMain(page)).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(settingsMain(page).getByRole('heading', { level: 1 })).toHaveText('設定');
-    await expect(gear(page)).toHaveAttribute('aria-current', 'page');
+    await expect(account(page)).not.toHaveClass(/is-active/);
     await expect(page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '總覽' })).not.toHaveAttribute(
       'aria-current',
     );
@@ -215,7 +223,7 @@ test.describe('桌機', () => {
     ]);
     await expect(sectionNav(page).getByRole('button', { name: '外觀' })).toHaveAttribute('aria-current', 'page');
     await expect(pane(page).getByRole('heading', { level: 2 })).toHaveText('外觀');
-    await expect(pane(page).getByRole('heading', { level: 3 })).toHaveText(['顏色', '表格', '隱私']);
+    await expect(pane(page).getByRole('heading', { level: 3 })).toHaveText(['帳號', '顏色', '表格', '隱私']);
     // 沒有「完成」：設定一按就生效
     await expect(page.getByRole('button', { name: '完成' })).toHaveCount(0);
     // 平鋪的列，不是外框卡片
@@ -226,8 +234,33 @@ test.describe('桌機', () => {
     await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '總覽' }).click();
     await expect(settingsMain(page)).toHaveCount(0);
     await expect(page.getByRole('main', { name: '總覽內容' })).toBeVisible();
-    await expect(gear(page)).not.toHaveAttribute('aria-current');
+    await expect(account(page)).not.toHaveClass(/is-active/);
     expect(writes).toEqual([]);
+  });
+
+  test('顯示名稱與頭貼跟後端同步：開起來用後端那份；改名稱停手後推一次 PUT /api/profile', async ({ page }) => {
+    const PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    await start(page, DESKTOP, {
+      data: { ...designData, profile: { displayName: '小明', avatar: PNG, updatedAt: '2026-09-21T08:00:00Z' } },
+      overrides: {
+        'PUT /api/profile': async (route) => {
+          const body = bodyOf(route);
+          writes.push({ key: keyOf(route), body });
+          await fulfillJson(route, { displayName: '小明', avatar: PNG, ...body, updatedAt: '2026-09-22T08:00:00Z' });
+        },
+      },
+    });
+    await expect(account(page)).toHaveAccessibleName('小明，帳號選單');
+    await expect(account(page).locator('.sb-avatar img')).toHaveAttribute('src', PNG);
+
+    await gear(page).click();
+    const name = pane(page).getByRole('textbox', { name: '顯示名稱' });
+    await expect(name).toHaveValue('小明');
+    await name.fill('家裡的帳本');
+    await expect(account(page)).toHaveAccessibleName('家裡的帳本，帳號選單');
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes).toEqual([{ key: 'PUT /api/profile', body: { displayName: '家裡的帳本' } }]);
   });
 
   test('主題色系：換色立即套用；重新整理之後還是那一色', async ({ page }) => {
@@ -408,7 +441,7 @@ test.describe('桌機', () => {
     expect(writes.filter((w) => w.key.endsWith('/logout')).length).toBe(1);
   });
 
-  test('雲端同步與資料匯出：各自一類；匯出的「選擇資料」「隱私處理」是卡片上方的組名，選項本身是分組卡', async ({ page }) => {
+  test('雲端同步與資料匯出：各自一類；匯出頁左邊選資料與隱私，右邊的檔案卡預覽真的內容、跟著隱私開關變', async ({ page }) => {
     await start(page, DESKTOP);
     await gear(page).click();
     await goTo(page, '雲端同步');
@@ -424,15 +457,28 @@ test.describe('桌機', () => {
     await expect(exp.getByRole('heading', { level: 2 })).toHaveText('資料匯出');
     await expect(exp.getByRole('button', { name: '匯出 CSV' })).toBeEnabled();
     expect(await exp.ariaSnapshot()).not.toMatch(unnamed);
-    const legend = await exp.locator('.export-fieldset legend').first().evaluate((el) => {
-      const cs = getComputedStyle(el);
-      const box = getComputedStyle(el.parentElement!);
-      return { fontSize: cs.fontSize, fontWeight: cs.fontWeight, line: cs.borderBottomWidth, border: box.borderTopWidth };
-    });
-    expect(legend).toEqual({ fontSize: '13px', fontWeight: '600', line: '0px', border: '0px' });
-    // 隱私處理：一張圓角分組卡（語意仍是 checkbox）
-    await expect(exp.locator('.export-privacy-list')).toHaveCSS('border-top-left-radius', '16px');
+    // 兩組選項仍是 fieldset／legend（一組 checkbox 的語意），每類一張磚寫著數量
+    await expect(exp.getByRole('group', { name: /^選擇資料/ })).toBeVisible();
+    await expect(exp.getByRole('group', { name: /^隱私處理/ })).toBeVisible();
+    await expect(exp.getByRole('checkbox', { name: /持股/ }).first()).toBeChecked();
+    await expect(exp.locator('.xp-tile', { hasText: '持股' }).first().locator('.xp-tile-n')).toHaveText('7檔');
     await expect(exp.getByRole('checkbox', { name: /匿名金融機構/ })).toBeVisible();
+
+    // 檔案卡：檔名、壓縮檔裡的檔案與列數、實際內容的前幾列
+    const file = exp.getByRole('region', { name: '匯出內容預覽' });
+    await expect(file.locator('.xp-file-name')).toHaveText(/^mywallet-data-export-\d{4}-\d{2}-\d{2}\.zip$/);
+    // 每個檔都寫中文名稱（「持股 holdings.csv」）與列數
+    await expect(file.getByRole('button', { name: /^持股\s*holdings\.csv/ })).toContainText('7 列');
+    const peek = file.getByRole('table', { name: /holdings\.csv/ });
+    await expect(peek.getByRole('cell').first()).toHaveText('2330');
+    // 開「隱藏持股名稱與代碼」：預覽當場換成代稱，不用匯出才知道
+    await exp.getByRole('checkbox', { name: /隱藏持股名稱/ }).check();
+    await expect(peek.getByRole('cell').first()).toHaveText('持股 1');
+    await expect(file.locator('.xp-chip', { hasText: '持股代稱' })).toBeVisible();
+    // 換 JSON：檔名與按鈕跟著換
+    await file.getByRole('radio', { name: 'JSON' }).click();
+    await expect(file.locator('.xp-file-name')).toHaveText(/\.json$/);
+    await expect(file.getByRole('button', { name: '匯出 JSON' })).toBeVisible();
   });
 
   test('資料匯出：CSV 打包成 zip 存到「下載」，畫面講出完整路徑', async ({ page }) => {
@@ -625,7 +671,7 @@ test.describe('桌機', () => {
     const before = await settled(statusCalls);
     await gear(page).click();
     await expect(sectionNav(page).getByRole('button')).toHaveText(['外觀', '手續費', '資料匯出']);
-    await expect(pane(page).getByRole('heading', { level: 3 })).toHaveText(['顏色', '表格', '隱私']);
+    await expect(pane(page).getByRole('heading', { level: 3 })).toHaveText(['帳號', '顏色', '表格', '隱私']);
     await goTo(page, '手續費');
     await expect(pane(page).getByRole('radiogroup', { name: '券商' }).getByRole('radio')).toHaveText([
       '國泰', '永豐', '富邦', '其他券商',

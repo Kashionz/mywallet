@@ -319,103 +319,215 @@
   flex: 1;
 }
 
-/* ---------- 資料匯出（舊元件）---------- */
+/* ---------- 資料匯出（DataExportPanel，class `xp-`）----------
+   左邊選資料（每類一張磚，數量是主角）＋隱私開關；右邊是「檔案卡」：檔名、格式、
+   壓縮檔裡有哪些檔、實際內容的前幾列 —— 開隱私開關，預覽當場跟著變，看得到真的會
+   離開這台電腦的是什麼。照設計方向不用陰影：白底＋髮絲線框，跟左邊的淡色卡分開。
+   900px 以上一律左右兩欄（開關跟預覽要同時看得到）；手機上匯出鈕黏在底部。 */
 
-.stp-body--export .data-export {
+/* 這一頁比較寬：右邊要放檔案卡 */
+.stp:has(.stp-body--export) {
+  grid-template-columns: 200px minmax(0, 1080px);
+}
+
+.xp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+  gap: 28px;
+  align-items: start;
+}
+
+.xp-main {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 28px;
+  min-width: 0;
 }
 
-/* 分類標題已經寫了「資料匯出」 */
-.stp-body--export .data-export-intro h4 {
-  display: none;
-}
-
-.stp-body--export .data-export-intro .pane-hint {
+.xp-lede {
   margin: 0;
   font-size: 13px;
   line-height: 20px;
   color: var(--ink-3);
 }
 
-/* fieldset／legend 留著（一組 checkbox 的正確語意），外觀換成組名 */
-.stp-body--export .export-fieldset {
+/* fieldset／legend 留著（一組 checkbox 的正確語意）；WebKit 的 legend 要 float 才排得成一行 */
+.xp-set {
   display: flow-root;
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
-  background: none;
 }
 
-/* WebKit 不吃 legend 的 display，要用 float 才排得成一行 */
-.stp-body--export .export-fieldset legend {
+.xp-legend {
   float: left;
   width: 100%;
   margin: 0;
-  padding: 0 var(--set-pad) 8px;
-  border: 0;
+  padding: 0 var(--set-pad) 10px;
   font-size: 13px;
   font-weight: 600;
   line-height: 18px;
   color: var(--ink-3);
 }
 
-/* 選項清單要清掉上面浮動的 legend，不然會被擠進 0px 寬的縫（見 08-modals.css 同一段） */
-.stp-body--export .export-fieldset .export-option-grid,
-.stp-body--export .export-fieldset .export-privacy-list {
+.xp-legend-n {
+  margin-left: 8px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+.xp-set {
+  position: relative;
+}
+
+/* 全選／全不選：組名那一行的右邊 */
+.xp-all {
+  position: absolute;
+  top: -5px;
+  right: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--btn-tint-ink);
+  font-size: 13px;
+  font-weight: 550;
+  transition: background-color 0.15s ease-out;
+}
+
+.xp-all:hover {
+  background: var(--btn-tint);
+}
+
+.xp-tiles,
+.xp-privacy {
   clear: both;
 }
 
-/* 選擇資料：兩欄可勾選的卡（勾了＝主色框＋淡底，跟外觀的圖示卡同一套語言） */
-.stp-body--export .export-option-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* 每類一張磚：圖示＋數量（主角）在上，名稱與一行說明在下；右上角是勾選框 */
+.xp-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   gap: 10px;
 }
 
-.stp-body--export .export-option-grid .export-option {
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 16px;
+.xp-tile {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'ico n'
+    'label label'
+    'hint hint';
+  /* 同一排的磚內容一律從上面排（置中的話名稱高低會不一樣） */
+  align-content: start;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 2px;
+  min-width: 0;
+  padding: 14px 14px 13px;
   border: 1.5px solid transparent;
   border-radius: 14px;
   background: var(--set-card);
+  cursor: pointer;
   transition:
     border-color 0.15s ease-out,
-    background-color 0.15s ease-out;
+    background-color 0.15s ease-out,
+    transform 0.3s var(--btn-ease);
 }
 
-.stp-body--export .export-option-grid .export-option:hover {
+.xp-tile:hover {
   border-color: rgb(var(--ink-rgb) / 0.12);
-  background: var(--set-card);
 }
 
-/* 勾了：淡淡的主色底＋淡框；八張全勾也不會變成一整片藍框 */
-.stp-body--export .export-option-grid .export-option:has(input:checked) {
-  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface-solid));
+.xp-tile:active {
+  transition-duration: 0.12s;
+  transform: scale(0.985);
 }
 
-.stp-body--export .export-option strong {
-  font-size: 14px;
-  font-weight: 550;
-  line-height: 20px;
+.xp-tile:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
-.stp-body--export .export-option small {
-  font-size: 12.5px;
-  line-height: 18px;
+.xp-tile.is-on {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface-solid));
 }
 
-/* 自己畫的勾選框：圓角方塊，勾了填主色＋白勾。
-   勾用背景圖畫（不用 ::after —— input 的偽元素在各家 WebView 位置不一致，會歪） */
-.stp-body--export .export-option-grid input[type='checkbox'] {
-  appearance: none;
-  box-sizing: border-box;
-  flex: none;
+.xp-tile-ico {
+  grid-area: ico;
   width: 20px;
-  min-width: 20px;
   height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--ink-3);
+  transition: color 0.15s ease-out;
+}
+
+.xp-tile.is-on .xp-tile-ico {
+  color: var(--accent-ink);
+}
+
+.xp-tile-n {
+  grid-area: n;
+  padding-right: 26px;
+  white-space: nowrap;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.xp-tile-n small {
+  margin-left: 3px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
+.xp-tile-n em {
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 550;
+  color: var(--danger);
+}
+
+.xp-tile-label {
+  grid-area: label;
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--ink);
+}
+
+.xp-tile-hint {
+  grid-area: hint;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+
+/* 勾選框：右上角的圓角方塊，勾了填主色＋白勾（勾用背景圖畫，::after 在 WebView2 會歪） */
+.xp-tile input[type='checkbox'] {
+  appearance: none;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
   margin: 0;
   padding: 0;
   border: 1.5px solid var(--ink-5);
@@ -428,44 +540,69 @@
     background-size 0.25s var(--btn-ease);
 }
 
-.stp-body--export .export-option-grid input[type='checkbox']:checked {
+.xp-tile input[type='checkbox']:checked {
   border-color: var(--accent);
   background-color: var(--accent);
-  background-size: 12px;
+  background-size: 11px;
 }
 
-/* 隱私處理：一張分組卡，每列右邊一個開關（checkbox 換成 switch 的樣子，語意不變） */
-.stp-body--export .export-privacy-list {
+.xp-tile input[type='checkbox']:focus-visible {
+  outline: none;
+}
+
+.xp-switch:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 隱私處理：一張分組卡，每列右邊一個開關（checkbox 換成開關的樣子，語意不變） */
+.xp-privacy {
   display: flex;
   flex-direction: column;
-  gap: 0;
   padding: 0 var(--set-pad);
   border-radius: var(--set-radius);
   background: var(--set-card);
 }
 
-.stp-body--export .export-privacy-list .export-option {
-  flex-direction: row-reverse;
+.xp-switch-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
   padding: 14px 0;
   border-bottom: 1px solid var(--set-sep);
-  border-radius: 0;
+  cursor: pointer;
 }
 
-.stp-body--export .export-privacy-list .export-option:last-child {
+.xp-switch-row:last-child {
   border-bottom: 0;
 }
 
-.stp-body--export .export-privacy-list .export-option:hover {
-  background: none;
+.xp-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.stp-body--export .export-privacy-list input[type='checkbox'] {
+.xp-switch-text strong {
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 20px;
+  color: var(--ink);
+}
+
+.xp-switch-text small {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--ink-3);
+}
+
+/* 開關：圓鈕畫在背景上（兩層：白鈕＋很淡的影子），不用 ::after */
+.xp-switch {
   appearance: none;
-  box-sizing: border-box;
   flex: none;
+  box-sizing: border-box;
   width: 38px;
   min-width: 38px;
   height: 22px;
@@ -473,8 +610,6 @@
   padding: 0;
   border: 0;
   border-radius: 999px;
-  /* 圓鈕畫在背景上（不用 ::after：input 的偽元素位置在各家 WebView 不一致，會歪）。
-     兩層：白色圓鈕＋底下一圈很淡的影子 */
   background:
     radial-gradient(circle closest-side, #fff 94%, transparent) 2px 50% / 18px 18px no-repeat,
     radial-gradient(circle closest-side, rgb(15 23 38 / 0.18), transparent) 2px calc(50% + 1px) / 20px 20px no-repeat,
@@ -485,27 +620,452 @@
     background-position 0.28s var(--btn-ease);
 }
 
-.stp-body--export .export-privacy-list input[type='checkbox']:checked {
+.xp-switch:checked {
   background-color: var(--accent);
   background-position:
     18px 50%,
     17px calc(50% + 1px);
 }
 
-.stp-body--export .export-option input[type='checkbox']:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+/* ---------- 右邊的檔案卡 ---------- */
+
+.xp-file {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface-solid);
 }
 
-.stp-body--export .data-export-summary {
-  padding: 0 var(--set-pad);
-  font-size: 13px;
-  line-height: 20px;
+.xp-file-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
 }
 
-.stp-body--export .data-export-actions {
-  padding-top: 16px;
+/* 檔案圖示：右上角折起來的一張紙，主色（綠色留給漲跌，不拿來裝飾）；ZIP／JSON 靠字分 */
+.xp-file-ico {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: end center;
+  width: 42px;
+  height: 50px;
+  padding-bottom: 8px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  clip-path: polygon(0 0, 68% 0, 100% 26%, 100% 100%, 0 100%);
+  transition: background-color 0.25s ease-out;
+}
+
+.xp-file-ico::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 32%;
+  height: 26%;
+  background: rgb(255 255 255 / 0.35);
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+
+.xp-file-ico.is-json {
+  background: var(--accent-2, var(--accent));
+}
+
+.xp-file-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.xp-file-name {
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.xp-file-meta > span {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+.xp-format-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stp .fm-seg.xp-format {
+  width: 100%;
+}
+
+.xp-format-hint {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink-3);
+}
+
+/* 已套用的隱私處理：一排小盾牌膠囊 */
+.xp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.xp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-ink);
+  font-size: 12.5px;
+  font-weight: 550;
+  transition: background-color 0.15s ease-out;
+}
+
+button.xp-chip:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.xp-chip svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.xp-chip.is-off {
+  padding-left: 9px;
+  background: var(--fill-2);
+  color: var(--ink-3);
+}
+
+/* 壓縮檔裡的檔案：點一個看它的內容 */
+.xp-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 桌機：檔案多的時候限高、可捲，底部淡出（看得出下面還有） */
+.xp-files-wrap.has-more .xp-files {
+  max-height: 214px;
+  padding-bottom: 18px;
+  overflow-y: auto;
+  mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+}
+
+.xp-fileitem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  text-align: left;
+  transition: background-color 0.12s ease-out;
+}
+
+.xp-fileitem:hover {
+  background: var(--fill-1);
+}
+
+.xp-fileitem.is-on {
+  background: var(--fill-2);
+  color: var(--ink);
+}
+
+.xp-fileitem .n {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.xp-fileitem .n small {
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+}
+
+.xp-fileitem .c {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+/* 實際內容的前幾列：等寬字的小表格（JSON 是開頭幾行，底部淡出） */
+.xp-peek {
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  background: rgb(var(--ink-rgb) / 0.035);
+}
+
+.xp-peek-cap {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* 欄位全部列出、不截斷：放不下就橫向捲 */
+.xp-table-scroll {
+  overflow-x: auto;
+}
+
+.xp-table {
+  display: table;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+
+.xp-tr {
+  display: table-row;
+}
+
+.xp-tr > span {
+  display: table-cell;
+  padding: 6px 14px 6px 0;
+  border-bottom: 1px solid var(--set-sep);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+
+.xp-tr:last-child > span {
+  border-bottom: 0;
+}
+
+.xp-tr.is-head > span {
+  font-family: var(--font);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.xp-json {
+  max-height: 228px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre;
+  mask-image: linear-gradient(#000 70%, transparent);
+}
+
+.xp-peek-empty,
+.xp-empty {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.xp-empty {
+  padding: 28px 12px;
+  border: 1.5px dashed var(--line);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.xp-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stp .xp-actions .btn.primary {
+  flex: 1;
+  height: 40px;
+}
+
+/* 看實際可用的寬度（不是視窗寬度：左邊還有側欄與設定分類清單）。
+   夠寬就左右並排、開關跟預覽同時看得到；中等寬度檔案卡收窄到 300px、磚排兩欄；
+   再窄就上下排（順序：選資料 → 隱私開關 → 檔案卡，開關就在預覽正上方） */
+.stp-body--export .stp-pane {
+  container: xp / inline-size;
+}
+
+@container xp (max-width: 880px) {
+  .xp {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 20px;
+  }
+
+  .xp-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container xp (max-width: 700px) {
+  .xp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .xp-file {
+    position: static;
+  }
+
+  .xp-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+
+/* 匯出失敗：原始訊息收在「詳細」裡 */
+.xp-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.xp-detail summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.xp-detail code {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* 手機：檔案清單收起來，只寫「N 個檔案 · 正在預覽 X」 */
+.xp-files-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill-1);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+}
+
+.xp-files-toggle span {
+  display: flex;
+  flex-direction: column;
+}
+
+.xp-files-toggle small {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.xp-files-toggle svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.4s var(--btn-ease);
+}
+
+.xp-files-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.xp-files-m .xp-files {
+  padding-top: 6px;
+}
+
+/* 手機：匯出鈕黏在畫面底部（檔案卡裡就不再放一份） */
+.xp-mbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -16px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
+  background: var(--canvas);
+}
+
+.xp-mbar-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink-3);
+}
+
+.xp-mbar .btn {
+  min-height: 44px;
+}
+
+.stp--mobile .xp {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stp--mobile .xp-file {
+  position: static;
+}
+
+.stp--mobile .xp-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xp-tile,
+  .xp-tile input[type='checkbox'],
+  .xp-switch {
+    transition: none;
+  }
 }
 
 /* ---------- 手續費：每個市場一張卡，卡名在卡裡 ---------- */
@@ -942,9 +1502,7 @@
   flex-basis: 100%;
 }
 
-.stp--mobile .stp-body--export .export-option-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
+
 
 /* 手機寬度放不下「名稱 ＋ segmented」並排：segmented 換到名稱底下、撐滿 */
 .stp--mobile .stp-row {
@@ -1197,4 +1755,191 @@
 .st-conn-tabs .brand-ico {
   width: 16px;
   height: 16px;
+}
+
+/* 外觀 › 帳號 › 顯示名稱：跟右邊的控制項同寬，不撐滿整列 */
+.stp-row-ctrl .fm-input.stp-name-input {
+  width: 240px;
+  max-width: 100%;
+  min-height: 36px;
+}
+
+.stp--mobile .stp-row:has(.stp-name-input) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.stp--mobile .stp-row-ctrl .fm-input.stp-name-input {
+  width: 100%;
+}
+
+/* 外觀 › 帳號 › 頭貼：預覽＋更換／移除 */
+.stp-avatar-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stp-avatar-ctrl .sb-avatar {
+  margin-right: 4px;
+}
+
+/* 手機的輸入框要 44px（點擊區至少 40px） */
+.stp--mobile .stp-row-ctrl .fm-input.stp-name-input {
+  min-height: 44px;
+}
+
+/* 手機：檔案清單每一項也要 40px 的點擊區 */
+.stp--mobile .xp-fileitem {
+  min-height: 40px;
+}
+
+.stp--mobile .xp-files {
+  max-height: none;
+}
+
+/* 手機的預覽：欄位一列一個，右邊是前幾筆的值；長的值（名稱）可以換行，不橫向捲 */
+.xp-table.is-transposed {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+}
+
+.xp-table.is-transposed .xp-tr > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.xp-table.is-transposed .xp-tr > span[role='rowheader'] {
+  width: 34%;
+  font-family: var(--font);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+/* 手機：全選鈕與隱私膠囊也要 40px 的點擊區 */
+.stp--mobile .xp-all {
+  top: -11px;
+  min-height: 40px;
+}
+
+.stp--mobile button.xp-chip {
+  min-height: 40px;
+  padding: 0 12px 0 10px;
+}
+
+/* ==========================================================================
+   換頭貼的裁切視窗（settings/AvatarCropper）
+   正方形取景框，圓形以外壓暗；照片拖曳移動、下面一排縮放
+   ========================================================================== */
+
+.av-crop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 0 8px;
+}
+
+.av-crop-view {
+  position: relative;
+  width: min(280px, 100%);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--fill-2);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.av-crop-view.is-dragging {
+  cursor: grabbing;
+}
+
+.av-crop-view:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.av-crop-view img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+/* 圓形取景：圓外壓暗，圓邊一圈白線 */
+.av-crop-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 999px rgb(15 23 38 / 0.5),
+    inset 0 0 0 2px rgb(255 255 255 / 0.9);
+  pointer-events: none;
+}
+
+.av-crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(280px, 100%);
+}
+
+.av-crop-zoom input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* 滑桿不是文字欄位：不要全站輸入框的光暈；鍵盤操作時才畫外框 */
+.av-crop-zoom input[type='range']:focus {
+  box-shadow: none;
+}
+
+:root[data-input='pointer'] .av-crop-zoom input[type='range']:focus-visible {
+  outline: none;
+}
+
+.av-crop-zbtn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fill-1);
+  color: var(--ink-2);
+  transition: background-color 0.15s ease-out;
+}
+
+.av-crop-zbtn:hover {
+  background: var(--fill-2);
+}
+
+.av-crop-zbtn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* 手機：縮放鈕也要 40px 的點擊區 */
+.modal--sheet .av-crop-zbtn {
+  width: 40px;
+  height: 40px;
 }

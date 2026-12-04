@@ -144,7 +144,13 @@ for (const viewport of viewports) {
     }
 
     // 設定是整頁（2026-12 起不是對話框）：桌機在內容欄，手機自己一整頁
-    await page.getByRole('button', { name: '設定', exact: true }).click();
+    // 手機是 hero 的齒輪；桌機收在側欄左下的帳號選單
+    if (isMobile(viewport.width)) {
+      await page.getByRole('button', { name: '設定', exact: true }).click();
+    } else {
+      await page.getByRole('button', { name: /帳號選單/ }).click();
+      await page.getByRole('menuitem', { name: /^設定/ }).click();
+    }
     await expect(page.getByRole('main', { name: /^設定/ })).toBeVisible();
 
     await page.screenshot({

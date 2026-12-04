@@ -240,11 +240,17 @@ button {
   cursor: pointer;
 }
 
-/* ---------- 捲軸：全站統一，細、無軌道、只在需要時看得見 ---------- */
+/* ---------- 捲軸：全站統一，細、無軌道、滑鼠移進那一塊才出現 ----------
+   注意：Chromium（WebView2）只要元素設了 scrollbar-width／scrollbar-color，
+   ::-webkit-scrollbar 整組就失效、退回系統的細捲軸 —— 所以標準屬性只給沒有
+   ::-webkit-scrollbar 的瀏覽器（Firefox）。要藏捲軸的地方照舊用
+   `scrollbar-width: none`（兩邊都吃）。 */
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(var(--ink-rgb) / 0.17) transparent;
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--ink-rgb) / 0.2) transparent;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -257,20 +263,38 @@ button {
   background: transparent;
 }
 
-/* 4px 透明邊 + content-box 讓實際可見寬度只有 4px，貼在內容邊緣不佔視覺重量 */
-::-webkit-scrollbar-thumb {
-  background: rgb(var(--ink-rgb) / 0.17);
-  background-clip: content-box;
-  border: 4px solid transparent;
-  border-radius: 99px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgb(var(--ink-rgb) / 0.32);
-  background-clip: content-box;
-}
-
 ::-webkit-scrollbar-button {
   display: none;
+}
+
+/* 3px 透明邊 + content-box：看得見的只有中間 6px 的淡色膠囊，貼著內容邊緣。
+   （試過「滑鼠移進捲動區才出現」：Chromium 不會因為容器的 :hover 重畫捲軸，
+   捲軸就一直不見，所以平常就淡淡地顯示。） */
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 99px;
+  background-color: rgb(var(--ink-rgb) / 0.16);
+  background-clip: content-box;
+}
+
+/* 最短 40px，內容很長時也抓得到。只能照方向寫：直的捲軸設 min-width（或橫的設
+   min-height）會比 12px 的軌道寬，Chromium 就整個不畫 */
+::-webkit-scrollbar-thumb:vertical {
+  min-height: 40px;
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+  min-width: 40px;
+}
+
+/* 直接指著捲軸：深一點、粗到 8px，比較好抓 */
+::-webkit-scrollbar-thumb:hover {
+  border-width: 2px;
+  background-color: rgb(var(--ink-rgb) / 0.36);
+}
+
+::-webkit-scrollbar-thumb:active {
+  border-width: 2px;
+  background-color: rgb(var(--ink-rgb) / 0.48);
 }
 

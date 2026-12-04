@@ -242,8 +242,12 @@ export default function HoldingsTable({
         >
           <span role="cell" className="t-label">
             合計 {snap.stocks.length} 檔
+            {/* 字固定、箭頭轉向（跟「更多」同一個 chevron）；開合狀態由 aria-expanded 報讀 */}
             <span className="ht-sell-cue" aria-hidden="true">
-              {showSell ? '收起試算 ⌃' : '賣出試算 ⌄'}
+              賣出試算
+              <svg viewBox="0 0 24 24">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
             </span>
           </span>
           <span role="cell" />
@@ -275,21 +279,31 @@ export default function HoldingsTable({
           螢幕報讀器會把「手續費」唸成「股數」欄 */}
       <Collapse open={invest && showSell}>
         <div className="ht-sell" role="row" aria-label="全部賣出試算">
+          {/* 左邊標題，右邊四格「小標在上、數字在下」。小標與數字之間保留一個空白字元：
+              排版用 flex 不受影響，報讀與文字內容照舊是「手續費 −NT$…」 */}
           <span role="cell" aria-colspan={columns.length} className="ht-sell-cell">
-            <span className="k">全部賣出試算</span>
-            <span>
-              手續費 <b>−{twdMoney(sell.fee)}</b>
+            <span className="ht-sell-head">
+              <span className="k">全部賣出試算</span> <span className="s">今天全部賣出的估算</span>
             </span>
-            <span>
-              證交稅 <b>−{twdMoney(sell.tax)}</b>
+            <span className="ht-sell-item is-cost">
+              <span className="c">手續費</span> <b>−{twdMoney(sell.fee)}</b>
             </span>
-            <span>
-              實收淨額 <b><HoldingMasked>{twdMoney(sell.netProceeds)}</HoldingMasked></b>
+            <span className="ht-sell-item is-cost">
+              <span className="c">證交稅</span> <b>−{twdMoney(sell.tax)}</b>
             </span>
-            <span>
-              實收損益{' '}
+            <span className="ht-sell-item">
+              <span className="c">實收淨額</span> <b><HoldingMasked>{twdMoney(sell.netProceeds)}</HoldingMasked></b>
+            </span>
+            <span className="ht-sell-item">
+              <span className="c">實收損益</span>{' '}
               <b className={trendOf(sell.netUnrealized)}>
-                {hideAmounts ? pct(sell.netUnrealizedPct) : `${twdSigned(sell.netUnrealized)} ${pctParen(sell.netUnrealizedPct)}`}
+                {hideAmounts ? (
+                  pct(sell.netUnrealizedPct)
+                ) : (
+                  <>
+                    {twdSigned(sell.netUnrealized)} <span className="pp">{pctParen(sell.netUnrealizedPct)}</span>
+                  </>
+                )}
               </b>
             </span>
           </span>

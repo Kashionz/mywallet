@@ -1289,3 +1289,13 @@ export interface FxPreview {
   warning: string;
   note: string;
 }
+
+/** GET/PUT /api/profile：使用者自己取的顯示名稱與頭貼（160px JPEG data URL） */
+export interface Profile {
+  displayName: string;
+  avatar: string;
+  /** 從沒設定過是 null */
+  updatedAt: string | null;
+}
+
+export type ProfilePatch = Partial<Pick<Profile, 'displayName' | 'avatar'>>;

@@ -1,18 +1,17 @@
 import type { Group } from '../../nav';
 import { GROUPS } from '../../nav';
-import { BrandMark, GearGlyph, GroupGlyph, PlusGlyph, RefreshGlyph } from '../../navIcons';
-import RelativeTime from '../RelativeTime';
+import type { SettingsView } from '../../modalTypes';
+import { BrandMark, GroupGlyph, PlusGlyph } from '../../navIcons';
+import AccountMenu from './AccountMenu';
 import { SIDEBAR_COMPACT, SIDEBAR_MAX, useSidebarWidth } from './useSidebarWidth';
 
 /**
  * 桌機唯一的導覽：側欄（預設 232px，右緣可拖曳調寬；拖到很窄收成只剩圖示的窄軌）。
  *
- * 由上到下：品牌、記一筆（快捷鍵 N）、四個群組＋同款的「設定」；底部隔一條線是行情狀態卡
- * （燈號＋來源、第二行多久前更新，點一下立即更新）。
+ * 由上到下：品牌、記一筆（快捷鍵 N）、四個群組；底部是帳號鈕（頭像＋顯示名稱，點開是
+ * 帳號選單：設定、資料匯出、外觀）。行情狀態不在這裡，在頁首右上一行小字（QuoteStatus）。
  * 子分頁不在這裡，在頁首的分頁標籤（PageHeader）。
  */
-
-export type ConnState = 'live' | 'warn' | 'off';
 
 interface Props {
   group: Group;
@@ -23,20 +22,11 @@ interface Props {
   recordPending?: boolean;
   /** 群組旁的數字（總覽＝待辦件數）；0 或省略不顯示 */
   badges?: Partial<Record<Group, number>>;
-  busy: boolean;
-  onRefresh: () => void;
-  onSettings?: () => void;
-  /** 正在看設定頁：設定標成目前頁，群組都不標 */
+  onSettings?: (view?: SettingsView) => void;
+  /** 正在看設定頁：帳號鈕標成目前位置，群組都不標 */
   settingsActive?: boolean;
-  /** 雲端推送連續失敗超過 30 分鐘：設定旁點一個紅點 */
+  /** 雲端推送連續失敗超過 30 分鐘：帳號頭像點一個紅點 */
   alert?: boolean;
-  /** 「永豐行情」之類的來源名稱 */
-  sourceLabel: string;
-  connState: ConnState;
-  connTitle: string;
-  updatedAt: number;
-  /** 後端從一開始就連不上：更新時間寫「—」 */
-  failed?: boolean;
 }
 
 export default function Sidebar({
@@ -45,16 +35,9 @@ export default function Sidebar({
   onRecord,
   recordPending = false,
   badges,
-  busy,
-  onRefresh,
   onSettings,
   settingsActive = false,
   alert = false,
-  sourceLabel,
-  connState,
-  connTitle,
-  updatedAt,
-  failed = false,
 }: Props) {
   const { width, compact, dragging, handleProps } = useSidebarWidth();
   return (
@@ -96,47 +79,13 @@ export default function Sidebar({
             </button>
           );
         })}
-        {/* 設定跟群組同款，接在收支下面 */}
-        {onSettings && (
-          <button
-            type="button"
-            className="sb-gear"
-            data-focus-key="settings"
-            aria-current={settingsActive ? 'page' : undefined}
-            aria-label={alert ? '設定（雲端同步異常）' : '設定'}
-            title={alert ? '設定（雲端同步已連續失敗超過 30 分鐘）' : '設定'}
-            onClick={onSettings}
-          >
-            <GearGlyph className="ico" />
-            <span className="t" aria-hidden="true">
-              設定
-            </span>
-            {alert && <span className="alert-dot" aria-hidden="true" />}
-          </button>
-        )}
       </div>
 
-      <div className="sb-foot">
-        {/* 更新中不用 disabled：鍵盤按下去之後鈕變 disabled，焦點會掉到 body */}
-        <button
-          type="button"
-          className={`sb-sync conn-${connState}`}
-          title={`${connTitle}（點一下立即更新）`}
-          aria-label={`${sourceLabel}，立即更新`}
-          aria-disabled={busy || undefined}
-          aria-busy={busy || undefined}
-          onClick={() => {
-            if (!busy) onRefresh();
-          }}
-        >
-          <span className="conn-dot" aria-hidden="true" />
-          {/* 側欄只寫來源（「永豐」），「行情」兩字省掉；完整說明在 title 與無障礙名稱 */}
-          <span className="src">{sourceLabel.replace(/行情$/, '')}</span>
-          {/* 第二行：多久前更新（單獨一行，側欄變窄也不用把它收掉） */}
-          <RelativeTime timestamp={updatedAt} className="ago" prefix="" tickMs={5_000} failed={failed} />
-          <RefreshGlyph className={`ico${busy ? ' spin' : ''}`} />
-        </button>
-      </div>
+      {onSettings && (
+        <div className="sb-foot">
+          <AccountMenu onSettings={onSettings} alert={alert} compact={compact} />
+        </div>
+      )}
 
       {/* 右緣的分隔線：拖曳調寬、雙擊回預設，鍵盤 ←／→ */}
       <div
