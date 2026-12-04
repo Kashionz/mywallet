@@ -280,6 +280,9 @@
   gap: 10px;
   min-height: 52px;
   padding: 6px 10px;
+  /* 標頭不是選項：沒有滑過底色、游標是一般箭頭、字也不能反白選取 */
+  cursor: default;
+  user-select: none;
 }
 
 .sb-menu-who {

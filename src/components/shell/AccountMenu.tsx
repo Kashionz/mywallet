@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import * as Menu from 'radix-ui/dropdown-menu';
 import type { SettingsView } from '../../modalTypes';
-import { DISPLAY_NAME_INPUT_ID, useDisplayName } from '../../displayName';
+import { useDisplayName } from '../../displayName';
 import { APPEARANCES, applyAppearance, loadAppearance, saveAppearance, type Appearance } from '../../theme';
 import { GearGlyph } from '../../navIcons';
 import pkg from '../../../package.json';
@@ -22,18 +22,6 @@ interface Props {
   alert?: boolean;
   /** 側欄收成只剩圖示的窄軌：只畫頭像，選單往右開 */
   compact?: boolean;
-}
-
-/** 設定頁打開之後把焦點放到顯示名稱欄位（頁面是下一格才畫出來，最多等半秒） */
-function focusNameField(tries = 10): void {
-  const el = document.getElementById(DISPLAY_NAME_INPUT_ID) as HTMLInputElement | null;
-  if (el) {
-    el.focus();
-    el.select();
-    el.scrollIntoView?.({ block: 'center' });
-  } else if (tries > 0) {
-    setTimeout(() => focusNameField(tries - 1), 50);
-  }
 }
 
 export default function AccountMenu({ onSettings, alert = false, compact = false }: Props) {
@@ -76,16 +64,11 @@ export default function AccountMenu({ onSettings, alert = false, compact = false
           collisionPadding={12}
         >
           {/* 第一列：頭像＋名稱，點了直接去設定改名稱與頭貼 */}
-          <Menu.Item
-            className="wb-menu-item sb-menu-head"
-            onSelect={() => {
-              onSettings('main');
-              focusNameField();
-            }}
-          >
+          {/* 誰的帳本：只是標頭，不能點、不會被方向鍵選到（改名稱與頭貼在 設定 › 外觀） */}
+          <Menu.Label className="sb-menu-head">
             <Avatar size="lg" />
             <b className="sb-menu-who">{name}</b>
-          </Menu.Item>
+          </Menu.Label>
           <Menu.Separator className="sb-menu-sep" />
           <Menu.Item className="wb-menu-item sb-menu-item" onSelect={() => onSettings()}>
             <GearGlyph className="ico" />

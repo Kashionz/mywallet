@@ -569,11 +569,6 @@ export default function DataExportPanel({ snapshot }: Props) {
               { value: 'json', label: 'JSON' },
             ]}
           />
-          <p className="xp-format-hint">
-            {format === 'csv'
-              ? '用 Excel 或 Numbers 打開，一類資料一個檔。'
-              : '一個檔案裝全部資料，給程式或 AI 讀。'}
-          </p>
         </div>
 
         <div className="xp-chips">

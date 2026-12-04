@@ -97,7 +97,7 @@ export default function RecurringExpenseModal({ row, categories, onClose, onSave
               currencies={CURRENCIES}
             />
           </Field>
-          <Field label="每月付款日" hint="小月自動算月底" error={errorFor('day')}>
+          <Field label="每月付款日" error={errorFor('day')}>
             <NumberInput
               inputMode="numeric"
               value={day}

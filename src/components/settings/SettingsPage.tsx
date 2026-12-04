@@ -480,7 +480,7 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
   const appearancePane = (
     <>
       <SettingGroup title="帳號">
-        <SettingRow label="頭貼" desc="選一張照片，可以自己調整位置與大小；開了雲端同步，其他裝置也會換成這張">
+        <SettingRow label="頭貼">
           {(id, desc) => (
             <div className="stp-avatar-ctrl" role="group" aria-labelledby={id} aria-describedby={desc}>
               <Avatar size="xl" />
@@ -509,7 +509,7 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
             </div>
           )}
         </SettingRow>
-        <SettingRow label="顯示名稱" desc="顯示在帳號鈕上（電腦版在側欄左下、手機版在右上角）；開了雲端同步會跟其他裝置一致">
+        <SettingRow label="顯示名稱">
           {(id, desc) => (
             <TextInput
               id={DISPLAY_NAME_INPUT_ID}

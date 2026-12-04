@@ -78,7 +78,7 @@ export default function CashModal({ row, rates, onClose, onSave }: Props) {
           />
         </Field>
 
-        <Field label="餘額" hint={row ? '直接改成目前的實際餘額；不會留下流水紀錄。' : undefined}>
+        <Field label="餘額">
           <CurrencyAmount
             amount={amount}
             onAmount={setAmount}

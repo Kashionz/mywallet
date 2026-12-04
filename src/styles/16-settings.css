@@ -717,14 +717,6 @@
   width: 100%;
 }
 
-.xp-format-hint {
-  margin: 0;
-  padding: 0 4px;
-  font-size: 12.5px;
-  line-height: 18px;
-  color: var(--ink-3);
-}
-
 /* 已套用的隱私處理：一排小盾牌膠囊 */
 .xp-chips {
   display: flex;
