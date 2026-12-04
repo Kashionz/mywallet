@@ -200,11 +200,17 @@
 }
 
 /* 破壞性確認（刪除、清除）：唯一用實心的地方，一眼看得出後果比較重 */
-.modal-actions .btn.primary.danger-fill,
-.modal-actions .btn.primary.danger-fill:hover {
+.modal-actions .btn.primary.danger-fill {
   background: var(--danger);
   color: #fff;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--danger) 22%, transparent);
+  box-shadow: none;
+}
+
+/* 跟其他鈕一樣平面：滑過只把底色壓深一階，不浮起、不加光暈 */
+.modal-actions .btn.primary.danger-fill:hover {
+  background: color-mix(in srgb, var(--danger) 86%, #000);
+  color: #fff;
+  box-shadow: none;
 }
 
 .modal-actions .btn.danger:not(.primary),

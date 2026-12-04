@@ -328,6 +328,15 @@
   transition: opacity 0.12s ease;
 }
 
+.fl-cat-pick:hover .n {
+  color: var(--ink);
+}
+
+/* 選了一個分類、其他淡掉時：滑過的那一個先亮回來一點，看得出點下去會換成它 */
+.fl-cats-picking .fl-cat-pick:not([aria-pressed='true']):hover {
+  opacity: 0.75;
+}
+
 .fl-cat-pick:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;

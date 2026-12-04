@@ -46,8 +46,12 @@ describe('ConfirmDialog', () => {
     const nums = [...body.querySelectorAll('.num')].map((el) => el.textContent);
     expect(nums).toContain('2026-09-18');
     expect(nums).toContain('2330');
-    // 換行照舊（pre-line 不受子元素影響）
-    expect(body.textContent).toContain(['', '', '不會還原持股或現金。'].join('\n'));
+    // 引號裡的名稱：拿掉引號、粗體
+    expect(body.querySelector('.confirm-name')).toHaveTextContent('台積電 2330');
+    expect(body.textContent).not.toContain('「');
+    // 空一行之後是另一段（淡一階的補充）
+    expect(body.querySelector('.confirm-lead')).toHaveTextContent('確定要刪除 2026-09-18台積電 2330這筆買進嗎？');
+    expect(body.querySelector('.confirm-note')).toHaveTextContent('不會還原持股或現金。');
   });
 });
 

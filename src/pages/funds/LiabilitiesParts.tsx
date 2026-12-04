@@ -61,7 +61,7 @@ export async function ackDue(ctx: Ctx, l: Liability): Promise<void> {
 }
 
 export function removeLiability(ctx: Ctx, l: Liability): void {
-  ctx.ask('刪除負債', `確定要刪除「${l.institution}」嗎？\n\n既有的還款紀錄會保留，不會跟著刪。`, async () => {
+  ctx.ask('刪除負債', `「${l.institution}」會從負債清單移除。\n\n既有的還款紀錄會保留，不會跟著刪。`, async () => {
     try {
       ctx.apply(await api.deleteLiability(l.id, ctx.snap?.version));
     } catch (e) {

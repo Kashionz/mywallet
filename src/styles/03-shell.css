@@ -2636,6 +2636,15 @@ button.wb-aside-item[aria-pressed='true'] {
   background: var(--accent);
 }
 
+/* 滑過：軌道深一階（關著的灰軌、開著的主色都是），看得出點得下去 */
+.wb-switch:not(:disabled):not([data-readonly]):hover .track {
+  background: rgb(var(--ink-rgb) / 0.26);
+}
+
+.wb-switch[aria-checked='true']:not(:disabled):not([data-readonly]):hover .track {
+  background: var(--accent-hover);
+}
+
 .wb-switch .knob {
   position: absolute;
   top: 2px;

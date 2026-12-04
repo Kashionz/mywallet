@@ -789,6 +789,15 @@
   font-weight: 600;
 }
 
+.sim-legend button {
+  transition: background-color 0.15s ease-out, color 0.15s ease-out;
+}
+
+.sim-legend button:hover {
+  background: rgb(var(--ink-rgb) / 0.05);
+  color: var(--ink);
+}
+
 .sim-legend button[aria-pressed="false"] {
   color: var(--ink-4);
   text-decoration: line-through;

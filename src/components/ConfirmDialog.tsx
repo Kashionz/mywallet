@@ -117,8 +117,15 @@ export default function ConfirmDialog({
 
                   <div className="modal-body">
                     <AlertDialog.Description asChild>
-                      {/* pre-line：讓呼叫端可以用換行逐條列出將被刪除的東西 */}
-                      <p className="confirm-body">{withNums(body)}</p>
+                      {/* 第一段是重點（深色），空一行之後的是補充說明（淡一階）；
+                          段內的換行照舊（pre-line），可以逐條列出將被刪除的東西 */}
+                      <div className="confirm-body">
+                        {body.split(/\n{2,}/).map((para, i) => (
+                          <p key={i} className={i === 0 ? 'confirm-lead' : 'confirm-note'}>
+                            {rich(para)}
+                          </p>
+                        ))}
+                      </div>
                     </AlertDialog.Description>
 
                     {err && (
@@ -170,6 +177,24 @@ export default function ConfirmDialog({
 
 /** 不是破壞性的確認鈕字（之後還能補記、恢復） */
 const NOT_DESTRUCTIVE = /^(略過|確認|繼續|套用|儲存)/;
+
+/**
+ * 「台積電 2330」這種引號裡的名稱：拿掉引號、改成粗體深色 —— 一眼看到要刪的是哪一個，
+ * 不用在一整句裡找。裡面的數字照樣等寬。
+ */
+function rich(text: string): ReactNode {
+  const parts = text.split(/「([^」]+)」/);
+  if (parts.length === 1) return withNums(text);
+  return parts.map((part, i) =>
+    i % 2 === 1 ? (
+      <strong key={i} className="confirm-name">
+        {withNums(part)}
+      </strong>
+    ) : (
+      <Fragment key={i}>{withNums(part)}</Fragment>
+    ),
+  );
+}
 
 /** 金額、股數、日期、代號…：數字一律 --mono + tabular-nums */
 const NUM_RUN = /(\d[\d,./-]*)/g;

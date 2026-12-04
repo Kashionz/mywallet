@@ -71,7 +71,7 @@ export function holdingsMenu(ctx: Ctx, extra: MoreItem[] = [], opts: { withAdd?:
 }
 
 export function deleteAccount(ctx: Ctx, account: CashRow): void {
-  ctx.ask('刪除帳戶', `確定要刪除「${account.institution}」嗎？此動作無法復原。`, async () => {
+  ctx.ask('刪除帳戶', `「${account.institution}」會從帳戶清單移除。\n\n刪除後無法復原。`, async () => {
     try {
       ctx.apply(await api.deleteCash(account.id, ctx.snap?.version));
     } catch (e) {

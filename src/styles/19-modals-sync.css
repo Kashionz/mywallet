@@ -1635,8 +1635,44 @@ td.num .sy-sub {
 }
 
 .modal--confirm .confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   white-space: pre-line;
   text-wrap: pretty;
+}
+
+.modal--confirm .confirm-body p {
+  margin: 0;
+}
+
+/* 重點那一句：句子本身中灰、要刪的名字最深最粗 —— 對比落在名字上，一眼看到刪的是哪一個
+   （中文字體多半只有一般與粗體兩階，650 這種中間值看起來跟一般差不多） */
+.modal--confirm .confirm-lead {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.confirm-name {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* 補充（無法復原、哪些會保留）：淡一階的小字 */
+.modal--confirm .confirm-note {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+/* 有驚嘆號的確認框：內文跟標題文字對齊（往右讓出圖示 32px＋間距 12px），不是貼在圖示底下 */
+.modal--confirm-danger .modal-body {
+  padding-left: calc(24px + 44px);
+}
+
+.modal--confirm-danger.modal--sheet .modal-body {
+  padding-left: calc(20px + 44px);
 }
 
 .modal--confirm .confirm-err {

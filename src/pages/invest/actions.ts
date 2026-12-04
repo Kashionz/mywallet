@@ -29,9 +29,9 @@ export function deleteTrade(
 ): void {
   ask(
     '刪除交易紀錄',
-    `確定要刪除 ${row.date}「${row.name} ${row.symbol}」這筆${
+    `${row.date}「${row.name} ${row.symbol}」這筆${
       row.side === 'buy' ? '買進' : '賣出'
-    }嗎？\n\n刪除只會移除流水帳紀錄，不會還原持股或現金；若記錯，請先到持股／現金頁手動調整，再重新記錄。`,
+    }紀錄會被刪除。\n\n只會移除流水帳紀錄，不會還原持股或現金；記錯的話，先到持股／現金頁手動調整，再重新記錄。`,
     async () => {
       try {
         await api.deleteTrade(row.id);

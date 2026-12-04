@@ -170,7 +170,7 @@ export default function ModalHost({
                 open({
                   kind: 'confirm',
                   title: '刪除持股',
-                  body: `確定要刪除「${row.name} ${row.symbol}」嗎？此動作無法復原。`,
+                  body: `「${row.name} ${row.symbol}」與它的所有批次會一起刪除。\n\n刪除後無法復原。`,
                   back: { kind: 'stockDetail', stockId: row.id },
                   run: async () => {
                     try {
