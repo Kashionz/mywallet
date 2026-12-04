@@ -157,6 +157,23 @@
   min-width: 0;
 }
 
+/* 備註：名稱右邊的一行淡灰小字（不加底色），太長就截斷，名稱優先 */
+.fd-acct .memo {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fd-acct[aria-pressed='true'] .memo {
+  color: var(--ink-2);
+}
+
 .fd-acct .t {
   overflow: hidden;
   font-size: 14px;
@@ -449,7 +466,8 @@
 }
 
 .fd-thead {
-  padding: 10px 0 8px;
+  /* 左右 12px：列滑過會上底色，字不能貼著色塊邊；表頭跟著縮，欄位才對得齊 */
+  padding: 10px 12px 8px;
   border-bottom: 1px solid var(--line);
   font-size: 12px;
   font-weight: 500;
@@ -462,7 +480,7 @@
 
 .fd-tr {
   min-height: 44px;
-  padding: var(--rpy) 0;
+  padding: var(--rpy) 12px;
   border-bottom: 1px solid var(--line-soft);
   font-size: 13.5px;
   font-variant-numeric: tabular-nums;

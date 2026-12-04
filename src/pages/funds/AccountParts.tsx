@@ -117,12 +117,13 @@ function AccountRow({
         <span className="n">
           <span className="t">{row.institution}</span>
           {foreign && <span className="ccy">{row.currency}</span>}
+          {/* 備註（「工作」「活存 0021」）是這個帳戶的標籤：跟名稱放一起，下面那行只講同步 */}
+          {row.note && <span className="memo">{row.note}</span>}
         </span>
         <span className="s">
-          {row.note && <span className="note">{row.note}</span>}
           {sync ? (
             <span className="src" title={`同步自 ${sync.label}`}>
-              <StatusDot tone={sync.tone} />
+              {/* 正常就不點燈（綠燈只是雜訊），有狀況才亮 */}{sync.tone !== 'ok' && <StatusDot tone={sync.tone} />}
               {sync.label} · {syncAgo(sync.lastSyncedAt)}
             </span>
           ) : (

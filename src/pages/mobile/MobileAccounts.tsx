@@ -93,11 +93,11 @@ export default function MobileAccounts(props: Props) {
                 </span>
                 {sync ? (
                   <span className="src">
-                    <StatusDot tone={sync.tone} />
+                    {/* 正常就不點燈（綠燈只是雜訊），有狀況才亮 */}{sync.tone !== 'ok' && <StatusDot tone={sync.tone} />}
                     {sync.label} · {syncAgo(sync.lastSyncedAt)}
                   </span>
                 ) : (
-                  <span>手動維護餘額</span>
+                  <span>手動</span>
                 )}
               </span>
             </div>

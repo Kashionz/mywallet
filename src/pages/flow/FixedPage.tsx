@@ -55,13 +55,13 @@ function DueRows({ due, props }: { due: DueRow[]; props: FixedPageProps }) {
           <span className="c" role="cell">
             預定 <span className="num">{mmdd(d.dueDate)}</span>
           </span>
-          <span className={`x ${d.state}`} role="cell">
-            {dueStateLabel(d.state)}
+          <span className="x" role="cell">
+            <span className={`st is-${d.state}`}>{dueStateLabel(d.state)}</span>
           </span>
           <span className="acts" role="cell">
             {props.canEdit && (
               <>
-                <button type="button" className="pill sm" onClick={() => skipDue(props, props.ledgers, d)}>
+                <button type="button" className="fl-skip" onClick={() => skipDue(props, props.ledgers, d)}>
                   略過
                 </button>
                 <button type="button" className="pill sm primary" onClick={() => confirmDue(props, d)}>
@@ -95,6 +95,11 @@ function DoneRows({ done, props }: { done: DoneRow[]; props: FixedPageProps }) {
           </span>
           <span className="c" role="cell" />
           <span className="x done" role="cell">
+            {!d.skipped && (
+              <svg className="ok" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m5 12.5 4.5 4.5L19 7.5" />
+              </svg>
+            )}
             {doneLabel(d)}
           </span>
           <span className="acts" role="cell">
@@ -221,7 +226,6 @@ export default function FixedPage(props: FixedPageProps) {
             <h2 className="fl-h">
               本期<span className="cnt">{monthLabel(month, true)}</span>
             </h2>
-            <span className="fl-sec-meta">確認只寫進流水，不動現金；還款會開記帳視窗</span>
           </div>
           <div className="fl-ptable" role="table" aria-label="本期收付">
             <DueRows due={due} props={props} />
@@ -233,7 +237,6 @@ export default function FixedPage(props: FixedPageProps) {
       <section className="fl-sec fl-fixed" aria-label="固定收支">
         <div className="fl-sec-head">
           <h2 className="fl-h">規則</h2>
-          <span className="fl-sec-meta">點一列編輯；關掉開關就是停用</span>
         </div>
         <div className="fl-ftable" role="table" aria-label="固定收支規則">
           {RULE_HEAD}

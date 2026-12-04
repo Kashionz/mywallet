@@ -492,7 +492,8 @@ describe('總覽首頁（桌機）', () => {
       '未實現損益',
     ]);
     expect(within(table).queryAllByRole('button', { name: /市值/ })).toHaveLength(0);
-    expect(table.querySelector('.ht-total')).toHaveTextContent('合計成本 NT$1,372,400NT$1,395,60073.6%+NT$23,200(+1.69%)');
+    // 成本是市值底下的第二行小字；合計旁邊是檔數
+    expect(table.querySelector('.ht-total')).toHaveTextContent('合計 7 檔NT$1,395,600成本 NT$1,372,40073.6%+NT$23,200(+1.69%)');
     expect(table).toHaveTextContent('持股 共 7 檔');
     const row = table.querySelector('.ht-row') as HTMLElement;
     fireEvent.click(row);

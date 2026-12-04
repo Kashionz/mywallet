@@ -298,7 +298,8 @@
 }
 
 .fl-ledger .fl-head {
-  padding: 12px 0 8px;
+  /* 左右 12px：列滑過會上底色，字不能貼著色塊邊 */
+  padding: 12px 12px 8px;
   border-bottom: 1px solid var(--line);
   font-size: 12px;
   font-weight: 500;
@@ -308,7 +309,7 @@
 
 .fl-ledger .fl-row {
   min-height: calc(var(--rpy) * 2 + 28px);
-  padding: 0;
+  padding: 0 12px;
   border-bottom: 1px solid var(--line);
   font-family: var(--font);
 }
@@ -388,7 +389,7 @@
 }
 
 .fl-fixed-page .fl-fhead {
-  padding: 12px 0 8px;
+  padding: 12px 12px 8px;
   border-bottom: 1px solid var(--line);
   font-size: 12px;
   font-weight: 500;
@@ -403,7 +404,8 @@
 .fl-fixed-page .fl-frow,
 .fl-prow {
   min-height: calc(var(--rpy) * 2 + 30px);
-  padding: 0;
+  /* 左右留 12px：滑過時整列上底色，字不能貼著色塊的邊 */
+  padding: 0 12px;
   border-bottom: 1px solid var(--line);
   font-family: var(--font);
 }
@@ -439,9 +441,7 @@
   white-space: nowrap;
 }
 
-.fl-fixed-page .fl-frow .x.overdue,
-.fl-prow .x.overdue,
-.fl-prow .x.due {
+.fl-fixed-page .fl-frow .x.overdue {
   color: var(--warn);
   font-weight: 500;
 }
@@ -468,12 +468,76 @@
   flex-direction: column;
 }
 
-/* 底色往外多 12px，列本身不縮：欄位跟下面的規則表對齊 */
+/* 待確認：不再整塊淡藍底 —— 狀態膠囊（逾期琥珀、待確認淡灰）跟右邊的「確認」就夠醒目 */
 .fl-due {
-  margin: 12px -12px 0;
-  padding: 4px 12px;
-  border-radius: 10px;
-  background: var(--accent-soft);
+  margin: 4px 0 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.fl-due .fl-prow:hover,
+.fl-done .fl-prow:hover {
+  background: var(--fill-1);
+}
+
+.fl-prow .x .st {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.fl-prow .x .st.is-overdue,
+.fl-prow .x .st.is-due {
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface-solid));
+  color: var(--warn);
+}
+
+/* 略過：安靜的文字鈕（滑過出淡底），主要動作留給「確認」 */
+.fl-skip {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: background-color 0.15s ease-out, color 0.15s ease-out;
+}
+
+.fl-skip:hover {
+  background: var(--fill-2);
+  color: var(--ink);
+}
+
+.fl-skip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.fl-done-row .x.done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fl-done-row .x.done svg.ok {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .fl-due-title {
@@ -486,11 +550,7 @@
 }
 
 .fl-due .fl-prow {
-  border-bottom: 1px solid color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-.fl-due .fl-prow:last-child {
-  border-bottom: 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .fl-due-row .n,
@@ -518,12 +578,8 @@
   font-size: 13px;
 }
 
-.fl-due-row .pill.sm:not(.primary) {
-  background: var(--surface-solid);
-}
-
 .fl-done {
-  margin-top: 4px;
+  margin-top: 0;
 }
 
 .fl-done-row .x.done {
@@ -558,7 +614,7 @@
 }
 
 .fl-chead {
-  padding: 12px 0 8px;
+  padding: 12px 12px 8px;
   border-bottom: 1px solid var(--line);
   font-size: 12px;
   font-weight: 500;
@@ -576,6 +632,7 @@
 
 .fl-crow {
   min-height: calc(var(--rpy) * 2 + 30px);
+  padding: 0 12px;
   border-bottom: 1px solid var(--line);
   font-size: 14px;
 }
@@ -1131,23 +1188,53 @@
 }
 
 .fl-m-sec .fl-m-due {
-  margin: 12px 0 4px;
-  padding: 4px 12px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-}
-
-.fl-m-sec .fl-m-due-title {
-  padding: 8px 0 4px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--accent);
+  margin: 4px 0 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
 }
 
 .fl-m-sec .fl-m-due-row {
   gap: 12px;
-  padding: 8px 0;
+  min-height: 60px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fl-m-sec .fl-m-due-row .t {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* 狀態膠囊（跟桌機同一個樣子）：逾期／今日到期琥珀、本月待確認淡灰 */
+.fl-m-due-row .st {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.fl-m-due-row .st.is-overdue,
+.fl-m-due-row .st.is-due {
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface-solid));
+  color: var(--warn);
+}
+
+.fl-m-sec .fl-m-due-row .acts {
+  display: flex;
+  align-items: center;
+}
+
+.fl-m-sec .fl-m-due-row .fl-skip {
+  height: 40px;
+  padding: 0 12px;
 }
 
 .fl-m-sec .fl-m-due-row .t,
@@ -1172,9 +1259,6 @@
   font-size: 13px;
 }
 
-.fl-m-sec .fl-m-due-row .pill.sm:not(.primary) {
-  background: var(--surface-solid);
-}
 
 .fl-m-done-row {
   display: flex;

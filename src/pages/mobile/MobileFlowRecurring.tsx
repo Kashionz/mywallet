@@ -89,24 +89,20 @@ export default function MobileFlowRecurring(props: FixedPageProps) {
           </div>
           {due.length > 0 && (
             <div className="fl-m-due" role="group" aria-label="待確認">
-              <div className="fl-m-due-title">
-                待確認 · <span className="num">{due.length}</span> 筆
-              </div>
               {due.map((d) => (
                 <div key={d.key} className="fl-m-due-row">
                   <span className="who">
                     <span className="t">
                       {d.name} <span className="num p">{d.period.replace('-', '/')}</span>
+                      <span className={`st is-${d.state}`}>{dueStateLabel(d.state)}</span>
                     </span>
                     <span className="s">
-                      預定 <span className="num">{mmdd(d.dueDate)}</span> ·{' '}
-                      <span className={`st ${d.state}`}>{dueStateLabel(d.state)}</span> ·{' '}
-                      <span className="num">{ccySigned(d.amount, d.currency)}</span>
+                      預定 <span className="num">{mmdd(d.dueDate)}</span> · <span className="num">{ccySigned(d.amount, d.currency)}</span>
                     </span>
                   </span>
                   {canEdit && (
                     <span className="acts">
-                      <button type="button" className="pill sm" onClick={() => skipDue(props, ledgers, d)}>
+                      <button type="button" className="fl-skip" onClick={() => skipDue(props, ledgers, d)}>
                         略過
                       </button>
                       <button type="button" className="pill sm primary" onClick={() => confirmDue(props, d)}>

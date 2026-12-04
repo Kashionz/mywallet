@@ -208,11 +208,11 @@ function AccountDetail(
             {' · '}
             {sync ? (
               <span className="src">
-                <StatusDot tone={sync.tone} />
+                {/* 正常就不點燈（綠燈只是雜訊），有狀況才亮 */}{sync.tone !== 'ok' && <StatusDot tone={sync.tone} />}
                 同步自 {sync.label} · {syncAgo(sync.lastSyncedAt)}
               </span>
             ) : (
-              '手動維護餘額'
+              '手動'
             )}
           </span>
         </div>

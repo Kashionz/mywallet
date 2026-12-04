@@ -251,8 +251,12 @@ export default function HoldingsTable({
             </span>
           </span>
           <span role="cell" />
-          <span role="cell" aria-colspan={3} className="t-cost">投入成本 {holdingTwdMoney(t.stockCostValue)}</span>
-          <span role="cell" className="t-mv"><HoldingMasked>{holdingTwdMoney(t.stockMarketValue)}</HoldingMasked></span>
+          <span role="cell" aria-colspan={3} className="t-cost" />
+          {/* 投入成本放在市值底下一行（跟損益的 % 一樣是第二行小字）：成本跟市值本來就是一組 */}
+          <span role="cell" className="t-mv">
+            <span className="value"><HoldingMasked>{holdingTwdMoney(t.stockMarketValue)}</HoldingMasked></span>
+            <span className="sub">成本 <HoldingMasked>{holdingTwdMoney(t.stockCostValue)}</HoldingMasked></span>
+          </span>
           <span role="cell" className="t-share">{totalShare}</span>
           <span role="cell" className={`t-pl ${trendOf(totalPl.amount)}`}>
             <PlCell amount={totalPl.amount} pct={totalPl.pct} />
@@ -264,10 +268,15 @@ export default function HoldingsTable({
       {/* 總覽 › 全部的合計列：只是數字，不開賣出試算（那在投資頁） */}
       {variant === 'overview' && (
         <div className="ht-total" role="row">
-          <span role="cell" className="t-label">合計</span>
+          <span role="cell" className="t-label">
+            合計 <span className="t-n">{snap.stocks.length} 檔</span>
+          </span>
           <span role="cell" />
-          <span role="cell" aria-colspan={3} className="t-cost">成本 {holdingTwdMoney(t.stockCostValue)}</span>
-          <span role="cell" className="t-mv"><HoldingMasked>{holdingTwdMoney(t.stockMarketValue)}</HoldingMasked></span>
+          <span role="cell" aria-colspan={3} className="t-cost" />
+          <span role="cell" className="t-mv">
+            <span className="value"><HoldingMasked>{holdingTwdMoney(t.stockMarketValue)}</HoldingMasked></span>
+            <span className="sub">成本 <HoldingMasked>{holdingTwdMoney(t.stockCostValue)}</HoldingMasked></span>
+          </span>
           <span role="cell" className="t-share">{totalShare}</span>
           <span role="cell" className={`t-pl ${trendOf(totalPl.amount)}`}>
             <PlCell amount={totalPl.amount} pct={totalPl.pct} />

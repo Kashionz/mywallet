@@ -1547,6 +1547,7 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .c-day,
+.ht-total .t-mv,
 .ht-total .t-pl,
 .ht-total .t-day {
   display: flex;
@@ -1573,6 +1574,21 @@ button.wb-aside-item[aria-pressed='true'] {
 .ht-total .t-day .pp {
   font-size: 10.5px;
   opacity: 0.8;
+}
+
+/* 合計列：市值底下的「成本」與「合計」旁的檔數，都是淡一階的小字 */
+.ht-total .t-mv .sub,
+.ht-total .t-label .t-n {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.ht-total .t-mv .value,
+.ht-total .t-mv .sub {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .c-pl .pp:empty,
