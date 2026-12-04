@@ -10,13 +10,13 @@ import type {
   SyncPlan,
   SyncResult,
 } from '../types';
-import { ccyAmount, twdMoney, twdPrice, sheetLabel } from '../format';
+import { twdMoney, twdPrice, sheetLabel } from '../format';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
 import InventorySyncSources, { ACCOUNT_PROVIDER_LABELS, type InventorySyncSource } from './InventorySyncSources';
-import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
+import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SameList, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
 
 interface Props {
   /** 要同步哪一家券商的台股庫存；切換來源由 onSourceChange 重開視窗 */
@@ -32,6 +32,8 @@ interface Props {
    */
   remote?: boolean;
   onSourceChange?: (source: InventorySyncSource) => void;
+  /** 打開設定 › 券商連線。券商沒登入時，狀態列的按鈕就是「重新登入」而不是「重新查詢」 */
+  onLogin?: () => void;
   onClose: () => void;
   onApplied: (snap: Snapshot) => void;
 }
@@ -49,6 +51,7 @@ export default function SyncModal({
   connection,
   remote = false,
   onSourceChange,
+  onLogin,
   onClose,
   onApplied,
 }: Props) {
@@ -121,14 +124,24 @@ export default function SyncModal({
     put(next);
   };
 
-  // 目前這家券商的狀態一句話。權限沒開／SDK 沒裝的時候，錯誤才不會只藏在 tooltip 裡。
+  // 查詢失敗時講一句重點＋要做什麼。權限沒開／SDK 沒裝的時候，錯誤才不會只藏在 tooltip 裡。
+  // 後端的原因本身已經帶「請…」就不再接一次
+  const loggedOut = Boolean(connection?.providers?.[provider]?.sdk_installed && !connection.providers[provider]?.logged_in);
+  // 沒登入、而且能開設定：按鈕直接是「重新登入」，這句就只講原因
+  const loginAction = loggedOut && !remote && onLogin ? onLogin : undefined;
   const providerNote = useMemo(() => {
     const st = connection?.providers?.[provider];
     if (!st) return '';
-    if (!st.sdk_installed) return `${st.label}：SDK 未安裝`;
-    if (!st.logged_in) return `${st.label}：${st.message || '未登入'}`;
+    if (!st.sdk_installed) return `${st.label}：SDK 未安裝，無法同步。`;
+    if (!st.logged_in) {
+      const why = st.message || '未登入';
+      // 只是「尚未登入」：標題已經講了，按鈕就是重新登入，不用再一行
+      if (loginAction && /^尚?未登入$/.test(why)) return '';
+      if (why.includes('請') || loginAction) return `${st.label}：${why}。`;
+      return `${st.label}：${why}，請到設定重新登入。`;
+    }
     return '';
-  }, [connection, provider]);
+  }, [connection, provider, loginAction]);
 
   // 選單上選的那一家的名字（plan 回來之前、重新比對的空檔也要講得出來）
   const providerLabel = ACCOUNT_PROVIDER_LABELS[provider];
@@ -223,9 +236,7 @@ export default function SyncModal({
   const nextStep =
     busy || applied || !plan?.ok
       ? stepError
-        ? providerNote
-          ? `${providerNote}。先到設定登入${label}，再重新查詢。`
-          : '確認券商連線正常後再重新查詢。'
+        ? providerNote || (loginAction ? undefined : '確認券商連線正常後再重新查詢。')
         : undefined
       : syncable.length > 0 || (gone.length > 0 && !remote)
         ? `勾選要處理的項目後按「套用」${gone.length > 0 && !remote ? '；券商已無部位的不會預設勾選，勾了會再確認一次' : ''}。`
@@ -314,20 +325,15 @@ export default function SyncModal({
     <>
       <Modal
         title={remote ? '請本機同步券商庫存' : '同步庫存'}
-        description={
-          remote
-            ? '指令送到那台電腦執行，先比對再套用，只處理勾選的項目。'
-            : '先比對再套用，只處理勾選的項目。'
-        }
+        description={remote ? '指令送到那台電腦執行。' : undefined}
         maxWidth={620}
-        height={720}
+        // 跟著內容伸縮，最多 720：結果只有一兩列時底下不會空一大塊
+        maxHeight={720}
         className="mf-modal sy-modal"
         onClose={onClose}
         footer={
           <>
-            {/* 重新比對時 plan 是 null：還是講得出是哪一家（選單上選的那一家） */}
             <span className="footer-note sy-foot">
-              <span>只替換 {label} 的批次</span>
               {plan?.ok && (
                 <ChangeSummary parts={[
                     ['新增', selectedAdd],
@@ -381,9 +387,15 @@ export default function SyncModal({
               next={nextStep}
               action={
                 stepError ? (
-                  <button type="button" className="btn sm" onClick={() => void load(provider)}>
-                    重新查詢
-                  </button>
+                  loginAction ? (
+                    <button type="button" className="btn sm primary" onClick={loginAction}>
+                      重新登入
+                    </button>
+                  ) : (
+                    <button type="button" className="btn sm" onClick={() => void load(provider)}>
+                      重新查詢
+                    </button>
+                  )
                 ) : undefined
               }
             >
@@ -405,17 +417,8 @@ export default function SyncModal({
             </SyncNote>
           )}
 
-          {plan?.balance?.ok && typeof plan.balance.amount === 'number' && (
-            <dl className="sy-facts">
-              <div>
-                <dt>該券商交割帳戶餘額</dt>
-                <dd className="num">{ccyAmount(plan.balance.amount, plan.balance.currency)}</dd>
-              </div>
-            </dl>
-          )}
-
           {syncable.length > 0 && (
-            <DiffGroup title="可同步" count={syncable.length} note={`勾選的項目會用${label}回報的股數與均價取代這裡${label}的批次。`}>
+            <DiffGroup title="可同步" count={syncable.length}>
               {table(syncable)}
             </DiffGroup>
           )}
@@ -450,7 +453,23 @@ export default function SyncModal({
 
           {same.length > 0 && (
             <DiffGroup title="一致" count={same.length} folded>
-              {table(same)}
+              <SameList
+                label="跟券商一致的持股"
+                rows={same.map((it) => {
+                  const v = it.broker ?? it.local;
+                  return {
+                    key: it.symbol,
+                    name: (
+                      <div className="sy-name">
+                        <span className="c">{it.symbol}</span>
+                        <span className="n">{it.name}</span>
+                      </div>
+                    ),
+                    value: v ? sheetLabel(v.shares) : '—',
+                    sub: v ? `均價 ${twdPrice(v.avgCost)}` : undefined,
+                  };
+                })}
+              />
             </DiffGroup>
           )}
 
@@ -465,11 +484,6 @@ export default function SyncModal({
               <span>一併匯入券商的除息金額（會覆蓋手動填的股利）</span>
             </label>
           )}
-
-          {/* 範圍說明放最後：每次都一樣的字，不該把差異表擠到下面 */}
-          <p className="sy-footnote">
-            股票庫存支援永豐、富邦（台股現股與融資；複委託不在券商 API 裡）。元大、國泰、凱基等批次靠手動維護，永遠不會被動到。
-          </p>
         </div>
       </Modal>
 

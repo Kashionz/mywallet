@@ -543,6 +543,7 @@ export default function ModalHost({
             connection={snap?.connection}
             remote={!canBroker}
             onSourceChange={(canBroker || snap?.capabilities?.remoteSyncTools) && canEdit ? (source) => open({ kind: 'sync', source }) : undefined}
+            onLogin={canBroker ? () => open({ kind: 'settings', view: 'connection' }) : undefined}
             onClose={close}
             onApplied={(next) => apply(next)}
           />
@@ -558,7 +559,6 @@ export default function ModalHost({
             remote={!canBroker}
             version={snap?.version}
             target={modal.target}
-            cashLinks={snap?.cashLinks}
             liabilityLinks={snap?.liabilityLinks}
             onClose={close}
             onApplied={(next) => apply(next)}

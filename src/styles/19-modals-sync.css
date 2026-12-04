@@ -109,19 +109,6 @@ input.sy-checkbox:focus-visible {
   background: var(--ink-5);
 }
 
-.sy-src-state {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-  font-weight: 500;
-  color: var(--ink-2);
-}
-
-.sy-src-state.is-off {
-  color: var(--warn);
-}
-
 /* ---------- 步驟列 ---------- */
 
 .sy-steps {
@@ -224,6 +211,13 @@ input.sy-checkbox:focus-visible {
   color: #fff;
 }
 
+/* 同步視窗跟著內容長高（展開「一致」、查到結果）：置中的話每長一次整個視窗往上跳，
+   箭頭、按鈕都跟著移位。改成上緣固定在「720 高的視窗置中時」的位置，只往下長 */
+.modal-pos:has(.modal.sy-modal:not(.modal--sheet)) {
+  place-items: start center;
+  padding-top: max(24px, calc((100dvh - 720px) / 2));
+}
+
 /* ---------- 狀態列（這一步的結果＋下一步） ---------- */
 
 .sy-status {
@@ -283,6 +277,15 @@ input.sy-checkbox:focus-visible {
   flex: none;
   align-self: center;
   gap: 8px;
+}
+
+/* 只有一行訊息、右邊有按鈕：整列置中對齊（不然字貼上緣、按鈕在中間，看起來歪一邊） */
+.sy-status:has(.sy-status-action):not(:has(.sy-status-next)) {
+  align-items: center;
+}
+
+.sy-status:has(.sy-status-action):not(:has(.sy-status-next)) .sy-status-icon {
+  margin-top: 0;
 }
 
 .sy-status.is-busy .sy-status-icon {
@@ -367,32 +370,6 @@ input.sy-checkbox:focus-visible {
   gap: 12px;
 }
 
-/* 交割帳戶餘額這種單一事實：一行，名稱左、數字右 */
-.sy-facts {
-  margin: 0;
-}
-
-.sy-facts > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--line-soft);
-  border-bottom: 1px solid var(--line-soft);
-  font-size: 13px;
-}
-
-.sy-facts dt {
-  color: var(--ink-3);
-}
-
-.sy-facts dd {
-  margin: 0;
-  font-weight: 600;
-  color: var(--ink);
-}
-
 /* ---------- 差異分組 ---------- */
 
 .sy-group {
@@ -403,7 +380,8 @@ input.sy-checkbox:focus-visible {
 
 .sy-group-head {
   display: flex;
-  align-items: baseline;
+  /* 數量膠囊跟標題字的中線對齊（baseline 會讓膠囊看起來往下掉） */
+  align-items: center;
   gap: 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
@@ -445,32 +423,49 @@ input.sy-checkbox:focus-visible {
   gap: 0;
 }
 
-.sy-group--folded .fm-more-toggle {
-  width: 100%;
-  padding: 0 0 8px;
+/* 開關長得跟其他組的標題一樣：一條底線，不是膠囊鈕（滑過不出底色、不縮放） */
+.sy-group--folded .fm-more-toggle,
+.modal.modal--sheet .sy-group--folded .fm-more-toggle {
+  align-self: stretch;
+  /* 箭頭、字、數量膠囊對齊同一條中線；上下內距湊滿 40px 觸控高度，字離底線 8px */
+  align-items: center;
+  min-height: 40px;
+  padding: 10px 0 8px;
   border-bottom: 1px solid var(--line);
+  border-radius: 0;
   color: var(--ink-2);
   font-size: 15px;
   font-weight: 600;
 }
 
-.sy-group--folded .fm-more-toggle:hover {
+.sy-group--folded .fm-more-toggle:hover,
+.sy-group--folded .fm-more-toggle:active {
+  background: none;
   color: var(--ink);
+  transform: none;
 }
 
-.sy-group--folded .fm-more-summary {
-  min-width: 20px;
-  margin-left: 0;
-  padding: 1px 7px;
-  border-radius: var(--r-pill);
-  background: var(--fill-2);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-3);
+.sy-group--folded .fm-more-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
+/* 展開的表格直接接在標題下，跟其他組一樣（不再包一層灰底面板） */
 .sy-group--folded .fm-more-body {
-  padding-top: 0;
+  margin-top: 0;
+  padding: 8px 0 0;
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-mode='dark'] .sy-group--folded .fm-more-body {
+  background: none;
+}
+
+/* 一致的列沒有東西可勾：勾選欄整欄拿掉，帳戶名稱對齊標題 */
+.sy-group--folded .sy-diff .sy-check {
+  display: none;
 }
 
 /* ---------- 差異表 ---------- */
@@ -545,6 +540,61 @@ input.sy-checkbox:focus-visible {
   font-weight: 500;
   color: var(--ink-2);
   white-space: nowrap;
+}
+
+/* 「一致」：兩邊一樣只寫一次，列緊一點、置中對齊；數字不用比差異表搶眼 */
+/* 「一致」：不用比的東西不排成表格。一塊淡底清單，一列一個項目：
+   左邊名稱，右邊數量（下面一行小字均價），沒有表頭 */
+.sy-same {
+  margin: 0;
+  padding: 2px 14px;
+  border-radius: 12px;
+  background: var(--fill-1);
+  list-style: none;
+}
+
+.sy-same > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+  padding: 8px 0;
+}
+
+.sy-same > li + li {
+  border-top: 1px solid var(--line-soft);
+}
+
+.sy-same-name {
+  min-width: 0;
+  font-size: 13.5px;
+}
+
+.sy-same-val {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sy-same-main {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.sy-same-sub {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+:root[data-mode='dark'] .sy-same {
+  background: rgb(var(--ink-rgb) / 0.05);
 }
 
 /* 來源回報那一欄是「套用後」：比這裡記的深一階 */
@@ -636,6 +686,287 @@ td.num .sy-sub {
 }
 
 /* 未對應：下拉＋「忽略」同一列 */
+/* ---------- 金額不同：勾選｜名稱｜這裡記的 → 來源回報（下面差額） ---------- */
+.sy-upd-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sy-upd-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 60px;
+  padding: 10px 0;
+}
+
+.sy-upd-row + .sy-upd-row {
+  border-top: 1px solid var(--line-soft);
+}
+
+.sy-upd-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sy-upd-name .n {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.sy-upd-name .n .wb-badge {
+  font-size: 11px;
+}
+
+.sy-upd-name .t {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sy-upd-name .d {
+  font-size: 11.5px;
+  color: var(--ink-4);
+}
+
+.sy-upd-val {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sy-upd-cmp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+}
+
+.sy-upd-cmp .old {
+  color: var(--ink-3);
+}
+
+.sy-upd-cmp svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--ink-4);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sy-upd-cmp .new {
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+
+/* 沒勾的列：新值不搶眼（不會套用） */
+.sy-upd-row:not(.is-checked) .sy-upd-cmp .new {
+  color: var(--ink-2);
+}
+
+.sy-upd-diff {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+/* 手機：數字放不下一行時換到名稱下面 */
+.modal--sheet .sy-upd-row {
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-areas: 'chk name' '. val';
+  row-gap: 6px;
+}
+
+.modal--sheet .sy-upd-row > .sy-checkbox {
+  grid-area: chk;
+}
+
+.modal--sheet .sy-upd-name {
+  grid-area: name;
+}
+
+.modal--sheet .sy-upd-val {
+  grid-area: val;
+  align-items: flex-start;
+}
+
+/* ---------- 待綁定：一列一個來源帳戶 ----------
+   名稱（下面一行末四碼、幣別）｜來源回報的金額｜綁到哪一列（小膠囊）｜忽略。
+   金額欄固定寬，幾列的數字才上下對齊；0 元淡一階（多半是沒在用的外幣戶）。 */
+.sy-bind-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sy-bind-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px 180px auto;
+  align-items: center;
+  column-gap: 14px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+
+.sy-bind-row + .sy-bind-row {
+  border-top: 1px solid var(--line-soft);
+}
+
+.sy-bind-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sy-bind-name .n {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sy-bind-name .t {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+.sy-bind-amt {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.sy-bind-amt.is-zero {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.sy-pick-wrap {
+  display: flex;
+  width: 100%;
+}
+
+/* 綁定選單：小膠囊，不是一整條輸入框。選了之後換成淡主色，一眼看出哪幾列會套用 */
+:root .sy-bind-row select.sy-pick {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 28px 0 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-pill);
+  background-color: var(--fill-2);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2356708a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease-out;
+}
+
+:root .sy-bind-row select.sy-pick:hover {
+  background-color: var(--fill-3);
+}
+
+:root .sy-bind-row select.sy-pick.is-set {
+  background-color: var(--btn-tint);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232f5fd0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  color: var(--btn-tint-ink);
+  font-weight: 600;
+}
+
+:root .sy-bind-row select.sy-pick:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+:root[data-mode='dark'] .sy-bind-row select.sy-pick:not(.is-set) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a9b6cb' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+}
+
+.sy-bind-ignore {
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.sy-bind-ignore:hover {
+  color: var(--ink);
+}
+
+.sy-bind-ignore:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* 手機：名稱｜金額一行，下面選單＋忽略一行（點擊高度 40px） */
+.modal--sheet .sy-bind-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name amt' 'pick ign';
+  row-gap: 8px;
+  padding: 12px 0;
+}
+
+.modal--sheet .sy-bind-name {
+  grid-area: name;
+}
+
+.modal--sheet .sy-bind-amt {
+  grid-area: amt;
+}
+
+.modal--sheet .sy-pick-wrap {
+  grid-area: pick;
+}
+
+.modal--sheet .sy-bind-ignore {
+  grid-area: ign;
+}
+
+:root .modal--sheet .sy-bind-row select.sy-pick,
+.modal--sheet .sy-bind-ignore {
+  height: 40px;
+}
+
 .sy-bind {
   display: flex;
   align-items: center;
@@ -813,19 +1144,6 @@ td.num .sy-sub {
 .sy-foot-change {
   font-weight: 600;
   color: var(--ink-2);
-}
-
-.sy-foot-change.is-empty {
-  font-weight: 400;
-  color: var(--ink-4);
-}
-
-.sy-footnote {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--ink-4);
-  text-wrap: pretty;
 }
 
 /* ---------- 只讀明細：關鍵數字列 ---------- */

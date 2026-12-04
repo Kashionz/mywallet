@@ -152,7 +152,7 @@ def build_cash_plan(
                 item["action"] = "no-rate"
                 item["hint"] = f"目前沒有 {currency} 的匯率"
             else:
-                item["hint"] = "尚未對應到現金帳戶：可綁到既有帳戶或新增一列"
+                item["hint"] = "尚未綁定現金帳戶：可綁到既有帳戶或建立新帳戶"
         items.append(item)
 
     # 本地綁了、來源這次沒回報的
@@ -255,7 +255,7 @@ def apply_cash_plan_to_data(
         if cid in bound_cash and key_to_cash.get(key) != cid:
             raise ValueError("同一個現金帳戶不能綁到兩個來源帳戶")
         if cid in bound_elsewhere:
-            raise ValueError("這個現金帳戶已綁定到其他來源，請改選別的帳戶或新增一列")
+            raise ValueError("這個現金帳戶已綁定到其他來源，請改選別的帳戶或建立新帳戶")
         if cid not in cash_by_id:
             raise ValueError("要綁定的現金帳戶不存在")
         key_to_cash[key] = cid
@@ -263,7 +263,7 @@ def apply_cash_plan_to_data(
 
     for key in creates:
         if key in key_to_cash:
-            raise ValueError(f"{key} 已有對應的現金帳戶，不能再新增一列")
+            raise ValueError(f"{key} 已有對應的現金帳戶，不能再建立新帳戶")
 
     updated: list[dict[str, Any]] = []
     created: list[dict[str, Any]] = []

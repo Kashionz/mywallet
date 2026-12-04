@@ -162,6 +162,29 @@ describe('CashSyncModal', () => {
     expect(screen.queryByLabelText(/集保 e 存摺密碼/)).toBeNull();
   });
 
+  it('套用時集保登入才失效（428）：重查一次，出現集保登入區、底部套用列收起來', async () => {
+    const user = userEvent.setup();
+    const tdccPlan: CashSyncPlan = { ...updatePlan, source: 'tdcc', recommended: ['sinopac:settlement:TWD'] };
+    const needLogin: CashSyncPlan = { ...plan, source: 'tdcc', ok: false, error: '集保的登入已失效，請重新登入', errorCode: 'TDCC_NEEDS_VERIFICATION', items: [], candidates: {} };
+    let tdccCalls = 0;
+    vi.spyOn(api, 'cashSyncPlan').mockImplementation(async (src) => (src === 'tdcc' ? (++tdccCalls === 1 ? tdccPlan : needLogin) : plan));
+    vi.spyOn(api, 'tdccStatus').mockResolvedValue({
+      status: 'needs_action', configured: true, hasSession: false, secretStoreAvailable: true, cryptoAvailable: true,
+      awaitingOtp: false, otpChannel: null, otpExpiresAt: null, otpResendAvailableAt: null,
+      lastSyncAt: null, lastErrorCode: null, lastError: null, lastErrorAt: null,
+    });
+    const { ApiError } = await import('../../api');
+    vi.spyOn(api, 'cashSyncApply').mockRejectedValue(new ApiError('集保的登入已失效，請重新登入', 428));
+    render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
+    await user.click(await screen.findByRole('radio', { name: '集保 e 存摺' }));
+    await user.click(await screen.findByRole('button', { name: /套用 1 個項目/ }));
+
+    expect(await screen.findByRole('button', { name: '登入集保' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/集保 e 存摺密碼/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /套用 \d+ 個項目/ })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('shows the source error instead of a plan when the query fails', async () => {
     vi.spyOn(api, 'cashSyncPlan').mockResolvedValue({ ...plan, ok: false, error: '永豐尚未登入', items: [] });
     render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);

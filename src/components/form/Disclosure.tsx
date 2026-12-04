@@ -49,6 +49,13 @@ export default function Disclosure({
   const [closing, setClosing] = useState(false);
   const [expanded, setExpanded] = useState(isOpen);
   const first = useRef(true);
+  // 一關起來的**同一次 render** 就標成收合中：要是先 render 一次 hidden（display:none）
+  // 再在 effect 裡補 closing，瀏覽器量到的是「從 none 出現」，1fr → 0fr 的過渡根本不會跑
+  const [prevOpen, setPrevOpen] = useState(isOpen);
+  if (prevOpen !== isOpen) {
+    setPrevOpen(isOpen);
+    if (!isOpen) setClosing(true);
+  }
 
   useLayoutEffect(() => {
     if (first.current) {

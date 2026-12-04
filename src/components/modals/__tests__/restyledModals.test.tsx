@@ -638,7 +638,7 @@ describe('SyncModal（安全語意不變）', () => {
     const during = screen.getByRole('alertdialog');
     expect(during).toHaveAccessibleName('移除 1 檔的 永豐部位');
     expect(during).toHaveTextContent('大立光（3008）');
-    expect(screen.getByText(/只替換 永豐 的批次/)).toBeInTheDocument();
+    expect(screen.queryByText(/只替換/)).toBeNull();
   });
 
   it('遠端：已無部位的那一列沒有勾選框（遠端不能移除）', async () => {
@@ -678,7 +678,6 @@ describe('SyncModal（安全語意不變）', () => {
       await u.click(await screen.findByRole('checkbox', { name: '同步 台積電' }));
       expect(planCall).toHaveBeenCalledWith('fubon');
       expect(checked('同步來源')).toHaveAccessibleName('富邦');
-      expect(screen.getByText(/只替換 富邦 的批次/)).toBeInTheDocument();
       expect(screen.getByText(/2603（融券／借券部位不同步）、2884（缺成本）/)).toBeInTheDocument();
       expect(screen.queryByRole('checkbox', { name: /一併匯入券商的除息金額/ })).toBeNull();
       await u.click(screen.getByRole('button', { name: '套用 1 檔' }));

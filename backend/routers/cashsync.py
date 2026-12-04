@@ -246,7 +246,7 @@ def cash_sync_apply(source: str, body: dict[str, Any] = Body(...)) -> dict[str, 
     card_binds = {str(k): str(v) for k, v in (body.get("cardBinds") or {}).items() if v} if isinstance(body.get("cardBinds"), dict) else {}
     card_creates = _creates(body.get("cardCreates"), "lia")
     if set(binds) & set(creates) or set(card_binds) & set(card_creates):
-        raise HTTPException(status_code=400, detail="同一個帳戶不能同時綁定既有列又新增一列")
+        raise HTTPException(status_code=400, detail="同一個帳戶不能同時綁定既有帳戶又建立新帳戶")
 
     accounts = _fetch_accounts(source) if keys else []
     cards = _fetch_cards(source) if card_keys else []

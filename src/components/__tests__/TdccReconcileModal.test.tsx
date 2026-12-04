@@ -64,7 +64,7 @@ describe('TdccReconcileModal', () => {
       lastSyncAt: null, lastErrorCode: 'T8000', lastError: null, lastErrorAt: null,
     };
     const reconcile = vi.spyOn(api, 'tdccReconcile')
-      .mockRejectedValueOnce(new Error('集保的登入已失效（閒置一段時間或在手機 App 登入都會被登出）：請輸入集保密碼重新登入'))
+      .mockRejectedValueOnce(new Error('集保的登入已失效，請重新登入'))
       .mockResolvedValueOnce(report);
     vi.spyOn(api, 'tdccStatus').mockResolvedValue(status);
     const connect = vi.spyOn(api, 'tdccConnect').mockResolvedValue({ ...status, status: 'healthy', hasSession: true, snapshotAt: Date.now() / 1000 });

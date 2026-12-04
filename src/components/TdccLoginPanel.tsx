@@ -63,7 +63,8 @@ export default function TdccLoginPanel({ status, onChanged, onConnected, variant
   const run = async (label: string, task: () => Promise<TdccStatus>) => {
     if (busy) return null;
     setBusy(true);
-    setMsg({ kind: 'info', text: `${label}中…` });
+    // 進行中不另外跳一行「登入中…」：按鈕上已經寫了，只清掉上一次的訊息
+    setMsg(null);
     try {
       const next = await task();
       setMsg(null);
@@ -129,7 +130,10 @@ export default function TdccLoginPanel({ status, onChanged, onConnected, variant
 
   const blocked = !st.cryptoAvailable || !st.secretStoreAvailable;
   const box = variant === 'settings' ? 'st-conn-panel' : 'mf-stack';
-  const grid = variant === 'settings' ? 'st-grid-2' : 'rec-grid-2';
+  // 視窗裡（inline）只有一個欄位時整排滿寬，不要縮在半欄；兩個欄位（含身分證字號）才並排
+  const grid = (pair: boolean) => (variant === 'settings' ? 'st-grid-2' : pair ? 'rec-grid-2' : 'mf-stack');
+  const actions = variant === 'settings' ? 'modal-actions' : 'sy-form-actions';
+  const actionsStyle = variant === 'settings' ? { padding: 0, border: 0 } : undefined;
   const resendIn = st.otpResendAvailableAt ? Math.max(0, Math.ceil(st.otpResendAvailableAt - now)) : 0;
   const otpLeft = st.otpExpiresAt ? Math.max(0, Math.ceil(st.otpExpiresAt - now)) : 0;
 
@@ -147,7 +151,7 @@ export default function TdccLoginPanel({ status, onChanged, onConnected, variant
               </>
             )}
           </p>
-          <div className={grid}>
+          <div className={grid(false)}>
             <Field label="驗證碼">
               <TextInput
                 value={otp}
@@ -159,7 +163,7 @@ export default function TdccLoginPanel({ status, onChanged, onConnected, variant
               />
             </Field>
           </div>
-          <div className="modal-actions" style={{ padding: 0, border: 0 }}>
+          <div className={actions} style={actionsStyle}>
             <button type="button" className="btn" onClick={() => void resend()} aria-disabled={busy || resendIn > 0 || undefined} disabled={resendIn > 0}>
               {resendIn > 0 ? `重新寄送（${resendIn}s）` : '重新寄送'}
             </button>
@@ -192,7 +196,7 @@ export default function TdccLoginPanel({ status, onChanged, onConnected, variant
             只讀取餘額與庫存。首次連線需要 Email 驗證碼，手機上的集保 App 之後可能要重新驗證。
           </div>
         )}
-        <div className={grid}>
+        <div className={grid(askId)}>
           {askId && (
             <Field label="身分證字號">
               <TextInput
@@ -204,7 +208,19 @@ export default function TdccLoginPanel({ status, onChanged, onConnected, variant
               />
             </Field>
           )}
-          <Field label="集保 e 存摺密碼" hint="不會被記住；登入後立刻查好餘額與庫存">
+          <Field
+            label="集保 e 存摺密碼"
+            aside={
+              // 視窗裡：改身分證字號的連結放在密碼欄名右邊，操作列只留登入鈕
+              variant === 'inline' &&
+              st.configured &&
+              !changeId && (
+                <button type="button" className="fm-link" disabled={busy} onClick={() => setChangeId(true)}>
+                  更換身分證字號
+                </button>
+              )
+            }
+          >
             <TextInput
               type="password"
               value={password}
@@ -215,9 +231,9 @@ export default function TdccLoginPanel({ status, onChanged, onConnected, variant
             />
           </Field>
         </div>
-        <div className="modal-actions" style={{ padding: 0, border: 0 }}>
+        <div className={actions} style={actionsStyle}>
           {/* 第一次存下的身分證字號打錯的話，之後每次都會送錯的：給一個改的地方 */}
-          {st.configured && !changeId && (
+          {variant === 'settings' && st.configured && !changeId && (
             <button type="button" className="m-link" disabled={busy} onClick={() => setChangeId(true)}>
               更換身分證字號
             </button>

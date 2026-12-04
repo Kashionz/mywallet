@@ -20,21 +20,24 @@ interface Props {
 
 type SourceState = 'ok' | 'off' | 'missing' | null;
 
-/** 一家券商的連線狀態（chip 上的小點與下面那一行）；沒有連線資訊（幣安、舊後端）= null */
-function stateOf(connection: Connection | undefined, value: InventorySyncSource): { state: SourceState; text: string } {
-  if (value === 'binance') return { state: null, text: '' };
+/**
+ * 一家券商的連線狀態，只畫成 chip 上的小點（滑過有 title）；不在下面另外寫一行
+ * 「富邦：尚未登入」—— 查詢失敗時狀態列會講清楚要先登入。沒有連線資訊（幣安、舊後端）= null
+ */
+function stateOf(connection: Connection | undefined, value: InventorySyncSource): SourceState {
+  if (value === 'binance') return null;
   const st = connection?.providers?.[value];
-  if (!st) return { state: null, text: '' };
-  if (!st.sdk_installed) return { state: 'missing', text: `${st.label}：SDK 未安裝，無法同步` };
-  if (!st.logged_in) return { state: 'off', text: `${st.label}：${st.message || '未登入'}` };
-  return { state: 'ok', text: `${st.label}：已登入` };
+  if (!st) return null;
+  if (!st.sdk_installed) return 'missing';
+  if (!st.logged_in) return 'off';
+  return 'ok';
 }
 
 export default function InventorySyncSources({ source, connection, disabled, hint, onChange, brokersOnly }: Props) {
   const brokers = (Object.keys(ACCOUNT_PROVIDER_LABELS) as AccountProvider[]).map((value) => {
     const st = connection?.providers?.[value];
     const label = ACCOUNT_PROVIDER_LABELS[value];
-    const { state } = stateOf(connection, value);
+    const state = stateOf(connection, value);
     return {
       value,
       // 小點只是視覺提示；無障礙名稱維持券商名（狀態由下面那一行講）
@@ -52,23 +55,12 @@ export default function InventorySyncSources({ source, connection, disabled, hin
   const options = [...brokers, ...(brokersOnly ? [] : [{ value: 'binance' as const, label: '幣安現貨' }])].filter(
     (option) => onChange || option.value === source,
   );
-  const current = stateOf(connection, source);
 
   return (
     <Field
       label="同步來源"
       kind="group"
-      hint={
-        <>
-          {current.state && (
-            <span className={`sy-src-state is-${current.state}`}>
-              <i className={`sy-src-dot is-${current.state}`} aria-hidden="true" />
-              {current.text}
-            </span>
-          )}
-          {hint}
-        </>
-      }
+      hint={hint}
     >
       <Chips<InventorySyncSource>
         options={options}

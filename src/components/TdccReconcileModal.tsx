@@ -167,7 +167,7 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
               busy
                 ? undefined
                 : msg.needsLogin && !remote
-                  ? '在下方重新登入集保，成功後會自動重新比對。'
+                  ? undefined
                   : unmapped > 0
                     ? '在「券商對應」選好每個代號是哪家券商，再按「儲存對應並重新比對」。'
                     : issues.length > 0

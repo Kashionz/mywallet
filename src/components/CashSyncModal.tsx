@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import * as Dialog from 'radix-ui/dialog';
-import { api } from '../api';
+import { ApiError, api } from '../api';
 import { remoteApply, remoteJob } from '../remoteSync';
-import { ccyAmount, timeAgo } from '../format';
+import { ccyAmount } from '../format';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import type {
   CardSyncItem,
@@ -15,36 +15,27 @@ import type {
 import Modal from './Modal';
 import TdccLoginPanel from './TdccLoginPanel';
 import Badge from './wb/Badge';
-import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
+import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SameList, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
 import { Chips, Field, Select, TextInput } from './form';
+import SelectInput from './form/SelectInput';
 
 interface Props {
   remote?: boolean;
   version?: number;
   /** 'liabilities'：負債頁的「同步負債」，只處理信用卡 */
   target?: 'cash' | 'liabilities';
-  cashLinks?: Record<string, CashLinkInfo>;
+  /** 信用卡綁到哪幾個來源：同步負債時預選已經綁過卡的那一家 */
   liabilityLinks?: Record<string, CashLinkInfo>;
   onClose: () => void;
   onApplied: (snap: Snapshot) => void;
 }
 
-const SOURCES: { code: CashSource; label: string; hint: string; cards?: boolean }[] = [
-  { code: 'sinopac', label: '永豐證券交割戶', hint: '台幣交割戶' },
-  { code: 'fubon', label: '富邦證券交割戶', hint: '台幣交割戶；交割銀行是台北富邦或 LINE Bank 才查得到' },
-  { code: 'tdcc', label: '集保 e 存摺', hint: '交割戶的銀行帳戶，含外幣；集保登入失效時在這裡輸入密碼重新登入' },
-  {
-    code: 'esun',
-    cards: true,
-    label: '玉山銀行',
-    hint: '存款與信用卡，每次需輸入網銀密碼',
-  },
-  {
-    code: 'cathay',
-    cards: true,
-    label: '國泰世華',
-    hint: '存款與信用卡，每次需輸入網銀密碼',
-  },
+const SOURCES: { code: CashSource; label: string; cards?: boolean }[] = [
+  { code: 'sinopac', label: '永豐證券交割戶' },
+  { code: 'fubon', label: '富邦證券交割戶' },
+  { code: 'tdcc', label: '集保 e 存摺' },
+  { code: 'esun', cards: true, label: '玉山銀行' },
+  { code: 'cathay', cards: true, label: '國泰世華' },
 ];
 
 /**
@@ -77,7 +68,7 @@ type Choice = { kind: 'create' } | { kind: 'bind'; id: string } | null;
 const BADGE: Record<CashSyncItem['action'] | CardSyncItem['action'], { label: string; tone: 'neutral' | 'warn' }> = {
   update: { label: '更新', tone: 'neutral' },
   same: { label: '一致', tone: 'neutral' },
-  unbound: { label: '未對應', tone: 'warn' },
+  unbound: { label: '待綁定', tone: 'warn' },
   ignored: { label: '已忽略', tone: 'neutral' },
   'link-missing': { label: '已刪除', tone: 'warn' },
   'source-missing': { label: '來源查無', tone: 'warn' },
@@ -99,7 +90,18 @@ const BADGE: Record<CashSyncItem['action'] | CardSyncItem['action'], { label: st
  * 玉山這種每次都要密碼的來源：先在這裡輸入密碼查一次（後端登入一次、抓回活存與
  * 信用卡快照），比對與套用都用那份快照，不會登入第二次。密碼送出後就從畫面清掉。
  */
-export default function CashSyncModal({ remote = false, version, target = 'cash', cashLinks, liabilityLinks, onClose, onApplied }: Props) {
+/**
+ * 「永豐銀行交割戶 …4104（USD）」→ 名稱「永豐銀行交割戶」＋小字「…4104 · USD」。
+ * 看不出格式就整串當名稱。
+ */
+export function splitAccountLabel(label: string): { name: string; tail: string } {
+  const m = /^(.*?)\s*(…\S+?)?\s*(?:（([A-Z]{3})）)?$/.exec(label.trim());
+  const name = m?.[1]?.trim();
+  if (!m || !name) return { name: label, tail: '' };
+  return { name, tail: [m[2], m[3]].filter(Boolean).join(' · ') };
+}
+
+export default function CashSyncModal({ remote = false, version, target = 'cash', liabilityLinks, onClose, onApplied }: Props) {
   const cardsOnly = target === 'liabilities';
   const sources = cardsOnly ? SOURCES.filter((s) => s.cards) : SOURCES;
   // 同步負債：預設停在已經綁過卡片的那一家銀行
@@ -176,7 +178,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     const updates = (cardsOnly ? 0 : result.actionable.length) + (result.cards?.actionable.length ?? 0);
     setMsg(
       unbound > 0
-        ? { kind: 'info', text: `有 ${unbound} 個來源帳戶還沒對應，請先選擇要綁到哪一列` }
+        ? { kind: 'info', text: `有 ${unbound} 個來源帳戶待綁定，請先選擇要綁到哪一列` }
         : updates > 0
           ? { kind: 'info', text: `有 ${updates} 個項目的金額與這裡不同` }
           : { kind: 'ok', text: cardsOnly ? '信用卡應繳與銀行一致，沒有需要更新的項目' : '餘額與來源一致，沒有需要更新的項目' },
@@ -349,13 +351,19 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
       const c = snap.cardSyncResult;
       const parts: string[] = [];
       if (r?.updated.length) parts.push(`更新 ${r.updated.length} 個現金帳戶`);
-      if (r?.created.length) parts.push(`新增 ${r.created.length} 列現金`);
+      if (r?.created.length) parts.push(`新增 ${r.created.length} 個現金帳戶`);
       if (c?.updated.length) parts.push(`更新 ${c.updated.length} 筆信用卡負債`);
       if (c?.created.length) parts.push(`新增 ${c.created.length} 筆信用卡負債`);
       setMsg({ kind: 'ok', text: parts.length ? `已${parts.join('、')}` : '沒有任何變更' });
       setApplied(true);
       await load(source, true);
     } catch (e) {
+      // 428：查到結果之後來源的登入失效了（集保閒置被登出、網銀要重新輸入密碼）。
+      // 不要只留一行紅字：重新查一次，畫面就回到該來源的登入狀態（集保登入區、網銀密碼欄）
+      if (!remote && e instanceof ApiError && e.status === 428) {
+        await load(source);
+        return;
+      }
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '更新失敗' });
     } finally {
       setBusy(false);
@@ -389,14 +397,14 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
   };
 
   const total = payload.keys.length + payload.cardKeys.length;
-  // 銀行還沒登入（要輸入密碼或驗證碼）：沒有東西可套用
-  const loggingIn = needCreds || otpStage !== null;
+  // 銀行還沒登入（要輸入密碼或驗證碼）、集保登入失效：沒有東西可套用，底部套用列整列拿掉
+  const loggingIn = needCreds || otpStage !== null || plan?.errorCode === 'TDCC_NEEDS_VERIFICATION';
   // 查詢還沒回來也算「沒有結果」：切換來源時先清空 plan、把 needCreds 重設掉，
   // 用 loggingIn 判斷的話會在回應到之前閃一下底部列
   const hasPlan = plan !== null && !loggingIn;
-  // 套用前須知。信用卡那條要等查到結果才講（登入前還沒有東西可套用）
+  // 套用前須知：要等查到結果才講（登入前還沒有東西可套用）
   const notes = [
-    !cardsOnly && (
+    !cardsOnly && hasPlan && (
       <li key="replace">
         套用會以查到的金額<strong>取代</strong>目前餘額；交割中的帳戶先別勾。
       </li>
@@ -406,15 +414,6 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     ),
     ...(plan?.ok ? (plan.notes ?? []).map((note) => <li key={note}>{note}</li>) : []),
   ].filter(Boolean);
-  const links = useMemo(
-    () => Object.values((cardsOnly ? liabilityLinks : cashLinks) ?? {}).filter((l) => l.source === source),
-    [cashLinks, liabilityLinks, cardsOnly, source],
-  );
-  const syncedAt = useMemo(() => {
-    const ts = links.filter((l) => l.lastSyncedAt).map((l) => l.lastSyncedAt as number);
-    return ts.length ? Math.max(...ts) : null;
-  }, [links]);
-
   // 步驟：登入／查詢 →（國泰）驗證碼 → 勾選差異 → 套用
   const bank = source === 'esun' || source === 'cathay';
   const steps = [
@@ -438,20 +437,14 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
         : otpStage === 'code'
           ? '輸入收到的驗證碼後按「送出驗證碼」。'
           : !remote && source === 'tdcc' && plan?.errorCode === 'TDCC_NEEDS_VERIFICATION'
-            ? '在下方重新登入集保，成功後會自動重新查詢。'
+            ? undefined
             : stepError
               ? '確認來源的登入狀態後再重新查詢。'
               : hasPlan && !applied && unboundCount > 0 && !remote
-                ? '每個未對應的來源帳戶選好要綁到哪一列，才會勾選起來。'
+                ? undefined
                 : hasPlan && !applied && total + unboundCount > 0
                   ? '勾選要更新的項目後按「套用」。'
                   : undefined;
-
-  // 這個來源目前綁了幾列、多久前同步：切換來源時一眼看出這家有沒有設定過
-  const sourceState =
-    links.length > 0
-      ? `已對應 ${links.length} ${cardsOnly ? '張卡' : '個帳戶'}${syncedAt ? ` · 上次同步 ${timeAgo(syncedAt)}` : ''}`
-      : '還沒對應任何一列，第一次查詢後要選每個來源帳戶綁到哪一列';
 
   /**
    * 一列（現金或卡片）的表格列。兩種只差在「對應到哪一列」的候選來源與解除綁定打哪支 API，
@@ -516,7 +509,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
                 }}
               >
                 <option value="">— 對應到哪一列 —</option>
-                <option value="__create">{kind === 'cash' ? `新增一列「${it.label}」` : `新增債務「${it.label}」`}</option>
+                <option value="__create">{kind === 'cash' ? `建立新帳戶「${it.label}」` : `新增債務「${it.label}」`}</option>
                 {candidates.map((c) => (
                   <option key={c.id} value={c.id}>
                     綁到 {c.institution}（{ccyAmount(c.amount, it.currency)}）
@@ -553,6 +546,98 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     );
   };
 
+  /**
+   * 待綁定的一列（不排成表格，也沒有勾選框）：左邊銀行名稱＋下面一行小字（末四碼、幣別），
+   * 中間來源回報的金額，右邊一顆小膠囊選「綁到哪一列」與「忽略」。選了就會套用，
+   * 改回「不綁定」就不套用 —— 跟勾選框是同一件事，不必再勾一次。
+   */
+  const bindRow = (it: CashSyncItem) => {
+    const ch = choices[it.key];
+    const { name, tail } = splitAccountLabel(it.label);
+    const zero = it.sourceAmount === 0;
+    return (
+      <li key={it.key} className={`sy-bind-row${ch ? ' is-set' : ''}`}>
+        <div className="sy-bind-name">
+          <span className="n">{name}</span>
+          {tail && <span className="t">{tail}</span>}
+        </div>
+        <span className={`sy-bind-amt${zero ? ' is-zero' : ''}`}>
+          {it.sourceAmount != null ? ccyAmount(it.sourceAmount, it.currency) : '—'}
+        </span>
+        {!remote && (
+          <>
+            <SelectInput
+              className={`sy-pick${ch ? ' is-set' : ''}`}
+              wrapClassName="sy-pick-wrap"
+              aria-label={`${it.label} 對應到`}
+              value={ch?.kind === 'create' ? '__create' : ch?.kind === 'bind' ? ch.id : ''}
+              disabled={busy}
+              onChange={(e) => {
+                const v = e.target.value;
+                chooseIn(selected, setSelected, setChoices)(it.key, v === '' ? null : v === '__create' ? { kind: 'create' } : { kind: 'bind', id: v });
+              }}
+            >
+              <option value="">{ch ? '不綁定' : '選擇綁定…'}</option>
+              <option value="__create">建立新帳戶</option>
+              {(plan?.candidates[it.key] ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  綁到 {c.institution}（{ccyAmount(c.amount, it.currency)}）
+                </option>
+              ))}
+            </SelectInput>
+            <button type="button" className="sy-bind-ignore" disabled={busy} onClick={() => void ignore(it.key, true)}>
+              忽略
+            </button>
+          </>
+        )}
+      </li>
+    );
+  };
+
+  /**
+   * 金額不同的一列：勾選框｜名稱（下面一行末四碼與綁到的那一列）｜「這裡記的 → 來源回報」，
+   * 下面一行小字是差額。上次同步後這裡又記過帳的話，名稱下面多一行講變動，解釋為什麼會不同。
+   */
+  const updateRow = (it: CashSyncItem) => {
+    const { name, tail } = splitAccountLabel(it.label);
+    const checked = selected.has(it.key);
+    const drift = it.localDrift != null && Math.abs(it.localDrift) >= 0.005 ? it.localDrift : null;
+    const sub = [tail, it.institution && it.institution !== name ? `→ ${it.institution}` : ''].filter(Boolean).join(' · ');
+    return (
+      <li key={it.key} className={`sy-upd-row${checked ? ' is-checked' : ''}`}>
+        <input
+          type="checkbox"
+          className="sy-checkbox"
+          checked={checked}
+          onChange={() => toggleIn(selected, setSelected)(it.key)}
+          aria-label={`更新 ${it.label}`}
+        />
+        <div className="sy-upd-name">
+          <span className="n">
+            {name}
+            {it.recentLedger && (
+              <Badge tone="warn" title={it.hint}>
+                近期有記帳
+              </Badge>
+            )}
+          </span>
+          {sub && <span className="t">{sub}</span>}
+          {drift != null && <span className="d">上次同步後 {ccyAmount(drift, it.currency, { signed: true })}</span>}
+        </div>
+        <div className="sy-upd-val">
+          <span className="sy-upd-cmp">
+            <span className="old">{it.localAmount != null ? ccyAmount(it.localAmount, it.currency) : '—'}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12h13m-5-5 5 5-5 5" />
+            </svg>
+            <span className="new">{it.sourceAmount != null ? ccyAmount(it.sourceAmount, it.currency) : '—'}</span>
+          </span>
+          {it.diff != null && <span className="sy-upd-diff">差 {ccyAmount(it.diff, it.currency, { signed: true })}</span>}
+        </div>
+      </li>
+    );
+  };
+
   const table = (head: string, rows: React.ReactNode) => (
     <DiffTable narrow={narrow} item={head} local="這裡記的" remote="來源回報">
       {rows}
@@ -583,7 +668,6 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
         !hasPlan ? undefined : (
           <>
             <span className="footer-note sy-foot">
-              {syncedAt && <span>上次同步 {timeAgo(syncedAt)}</span>}
               <ChangeSummary parts={[
                   ['更新', total - selectedCreates - selectedBinds],
                   ['綁定', selectedBinds],
@@ -607,15 +691,6 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
         <Field
           label="來源"
           kind="group"
-          hint={
-            <>
-              <span className={`sy-src-state ${links.length > 0 ? 'is-ok' : 'is-off'}`}>
-                <i className={`sy-src-dot ${links.length > 0 ? 'is-ok' : 'is-off'}`} aria-hidden="true" />
-                {sourceState}
-              </span>
-              {cardsOnly ? undefined : sources.find((s) => s.code === source)?.hint}
-            </>
-          }
         >
           <Chips<CashSource>
             options={sources.map((s) => ({ value: s.code, label: s.label }))}
@@ -672,18 +747,19 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
             )}
             <Field
               label="網銀密碼"
-              hint="只用這一次，不會被記住"
               error={credentialProblem(source, password, account.trim()) ?? undefined}
+              aside={
+                // 第一次存下的身分證字號／代號打錯的話，之後每次都會送錯的：給一個改的地方
+                !needIdentity && (
+                  <button type="button" className="fm-link" disabled={busy} onClick={() => setNeedIdentity(true)}>
+                    更換身分證字號／{ACCOUNT_LABEL[source]?.replace('網銀', '') ?? '使用者代號'}
+                  </button>
+                )
+              }
             >
               <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" data-1p-ignore autoFocus />
             </Field>
             <div className="sy-form-actions">
-              {/* 第一次存下的身分證字號／代號打錯的話，之後每次都會送錯的：給一個改的地方 */}
-              {!needIdentity && (
-                <button type="button" className="btn sm ghost" disabled={busy} onClick={() => setNeedIdentity(true)}>
-                  更換身分證字號／{ACCOUNT_LABEL[source]?.replace('網銀', '') ?? '使用者代號'}
-                </button>
-              )}
               <span className="grow" />
               <button type="submit" className="btn primary" disabled={busy || !password || Boolean(credentialProblem(source, password, account.trim()))}>
                 {busy ? '查詢中…' : '登入並查詢'}
@@ -769,19 +845,18 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
         )}
 
         {cashUnbound.length > 0 && (
-          <DiffGroup
-            title="還沒對應"
-            count={cashUnbound.length}
-            tone="warn"
-            note={remote ? '首次綁定請在 Windows 完成。' : '選好要綁到哪一列（或新增一列）後才會勾選；不想同步的按「忽略」。'}
-          >
-            {table('來源帳戶', cashUnbound.map((it) => cashRow(it, false)))}
+          <DiffGroup title="待綁定" count={cashUnbound.length} tone="warn" note={remote ? '首次綁定請在 Windows 完成。' : undefined}>
+            <ul className="sy-bind-list" aria-label="待綁定的來源帳戶">
+              {cashUnbound.map((it) => bindRow(it))}
+            </ul>
           </DiffGroup>
         )}
 
         {cashUpdate.length > 0 && (
-          <DiffGroup title="金額不同" count={cashUpdate.length} note="勾選的帳戶會改成來源回報的金額。">
-            {table('來源帳戶', cashUpdate.map((it) => cashRow(it, false)))}
+          <DiffGroup title="金額不同" count={cashUpdate.length}>
+            <ul className="sy-upd-list" aria-label="金額不同的帳戶">
+              {cashUpdate.map((it) => updateRow(it))}
+            </ul>
           </DiffGroup>
         )}
 
@@ -793,7 +868,22 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
 
         {cashSame.length > 0 && (
           <DiffGroup title="一致" count={cashSame.length} folded>
-            {table('來源帳戶', cashSame.map((it) => cashRow(it, false)))}
+            <SameList
+              label="跟來源一致的帳戶"
+              rows={cashSame.map((it) => ({
+                key: it.key,
+                name: (
+                  <>
+                    <div className="sy-name">
+                      <span className="n">{it.label}</span>
+                    </div>
+                    {/* 綁到的那一列跟來源同名就不再寫一次 */}
+                    {it.institution && it.institution !== it.label && <div className="sy-sub">→ {it.institution}</div>}
+                  </>
+                ),
+                value: it.sourceAmount != null ? ccyAmount(it.sourceAmount, it.currency) : '—',
+              }))}
+            />
           </DiffGroup>
         )}
 

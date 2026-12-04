@@ -195,14 +195,14 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
   return <>
     <Modal
       title="同步庫存"
-      description="讀取現貨帳戶的可用量與鎖定量；先比對再套用，只替換幣安批次。"
+      description="讀取現貨帳戶的可用量與鎖定量。"
       maxWidth={620}
-      height={720}
+      // 跟著內容伸縮，最多 720（跟券商同步同一個視窗，大小規則一樣）
+      maxHeight={720}
       className="mf-modal sy-modal"
       onClose={onClose}
       footer={<>
         <span className="footer-note sy-foot">
-          <span>買入成本不會由幣安餘額提供</span>
           {plan && (
             <ChangeSummary parts={[
                 ['新增', selectedAdd],

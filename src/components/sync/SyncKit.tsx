@@ -134,11 +134,16 @@ export interface DiffGroupProps {
 
 export function DiffGroup({ title, count, note, tone, folded = false, children }: DiffGroupProps) {
   if (folded) {
+    // 數量放在標題裡、展開收起都在：放 summary 的話只在收起時出現，一展開整列重排，箭頭會跟著動
     return (
       <Disclosure
         className="sy-group sy-group--folded"
-        label={title}
-        summary={<span className="num">{count}</span>}
+        label={
+          <>
+            {title}
+            {count != null && <span className="sy-group-count num">{count}</span>}
+          </>
+        }
       >
         {children}
       </Disclosure>
@@ -186,6 +191,33 @@ export function DiffTable({ narrow, check = true, item, local, remote, children 
       </thead>
       <tbody>{children}</tbody>
     </table>
+  );
+}
+
+/**
+ * 「一致」那組：兩邊數字一樣，沒有東西要比，就不排成表格。一塊淡底清單，
+ * 左邊名稱、右邊數值（股票是數量＋下面一行均價，現金是餘額）。
+ */
+export function SameList({
+  label,
+  rows,
+}: {
+  /** 清單的無障礙名稱 */
+  label: string;
+  rows: readonly { key: string; name: ReactNode; value: ReactNode; sub?: ReactNode }[];
+}) {
+  return (
+    <ul className="sy-same" aria-label={label}>
+      {rows.map((r) => (
+        <li key={r.key}>
+          <div className="sy-same-name">{r.name}</div>
+          <div className="sy-same-val">
+            <span className="sy-same-main">{r.value}</span>
+            {r.sub != null && <span className="sy-same-sub">{r.sub}</span>}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -244,12 +276,9 @@ export function DiffCells({
   );
 }
 
-/** 套用前的變更摘要（操作列左側）：「將新增 1 · 更新 2 · 移除 1」，0 的不列；什麼都沒勾就淡一階 */
+/** 套用前的變更摘要（操作列左側）：「將新增 1 · 更新 2 · 移除 1」，0 的不列；什麼都沒勾就不顯示（套用鈕已寫 0 個項目） */
 export function ChangeSummary({ parts }: { parts: readonly [label: string, n: number][] }) {
   const shown = parts.filter(([, n]) => n > 0).map(([label, n]) => `${label} ${n}`);
-  return (
-    <span className={shown.length ? 'sy-foot-change' : 'sy-foot-change is-empty'}>
-      {shown.length ? `將${shown.join(' · ')}` : '尚未勾選'}
-    </span>
-  );
+  if (!shown.length) return null;
+  return <span className="sy-foot-change">將{shown.join(' · ')}</span>;
 }

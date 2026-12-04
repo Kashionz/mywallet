@@ -26,10 +26,10 @@ describe('SyncKit', () => {
     expect(screen.getByRole('status')).toHaveTextContent('已同步，但重新讀取失敗');
   });
 
-  it('變更摘要：0 的不列，什麼都沒勾講「尚未勾選」', () => {
-    const { rerender } = render(<ChangeSummary parts={[['新增', 1], ['更新', 0], ['移除', 2]]} />);
-    expect(screen.getByText('將新增 1 · 移除 2')).not.toHaveClass('is-empty');
+  it('變更摘要：0 的不列，什麼都沒勾就不顯示', () => {
+    const { container, rerender } = render(<ChangeSummary parts={[['新增', 1], ['更新', 0], ['移除', 2]]} />);
+    expect(screen.getByText('將新增 1 · 移除 2')).toBeInTheDocument();
     rerender(<ChangeSummary parts={[['新增', 0]]} />);
-    expect(screen.getByText('尚未勾選')).toHaveClass('is-empty');
+    expect(container).toBeEmptyDOMElement();
   });
 });
