@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useId,
   useRef,
   useState,
@@ -52,6 +53,25 @@ export default function SelectInput({
 }: SelectInputProps) {
   const selRef = useRef<HTMLSelectElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * 清單是 portal 到 body 的，在對話框（Radix Dialog）外面。對話框的捲動鎖
+   * （react-remove-scroll）在 document 上攔 wheel／touchmove，凡是從對話框外面來的就
+   * preventDefault —— 清單整個滾不動。清單自己把這兩個事件擋在 document 之前，
+   * 背後的頁面還是鎖著（事件本來就只會捲清單）。
+   */
+  const bindList = useCallback((el: HTMLDivElement | null) => {
+    const prev = listRef.current as (HTMLDivElement & { __unbindScroll?: () => void }) | null;
+    prev?.__unbindScroll?.();
+    listRef.current = el;
+    if (!el) return;
+    const stop = (e: Event) => e.stopPropagation();
+    el.addEventListener('wheel', stop, { passive: true });
+    el.addEventListener('touchmove', stop, { passive: true });
+    (el as HTMLDivElement & { __unbindScroll?: () => void }).__unbindScroll = () => {
+      el.removeEventListener('wheel', stop);
+      el.removeEventListener('touchmove', stop);
+    };
+  }, []);
   const [open, setOpen] = useState(false);
   const [opts, setOpts] = useState<Opt[]>([]);
   const [active, setActive] = useState(0);
@@ -166,12 +186,15 @@ export default function SelectInput({
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
-            selRef.current?.focus();
+            // 收合動畫結束才會呼叫：這段時間使用者可能已經點到別的欄位（例如選完幣別馬上點金額），
+            // 那就別把焦點搶回選單；只有焦點還沒去別的地方（在清單裡或掉到 body）才還給 select
+            const active = document.activeElement;
+            if (!active || active === document.body || listRef.current?.contains(active)) selRef.current?.focus();
           }}
           style={{ minWidth: 'var(--radix-popover-trigger-width)' }}
         >
           <div
-            ref={listRef}
+            ref={bindList}
             className="fm-menu-list"
             role="listbox"
             tabIndex={-1}
