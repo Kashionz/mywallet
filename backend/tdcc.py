@@ -54,7 +54,7 @@ OTP_VERIFY_COOLDOWN = 15 * 60
 PREFETCH_AFTER_LOGIN = True
 
 NEEDS_LOGIN = "集保尚未連線：請輸入集保 e 存摺密碼登入"
-SESSION_EXPIRED = "集保的登入已失效（閒置一段時間或在手機 App 登入都會被登出）：請輸入集保密碼重新登入"
+SESSION_EXPIRED = "集保的登入已失效，請重新登入"
 
 STATUSES = ("unconfigured", "awaiting_otp", "healthy", "needs_action", "broken")
 

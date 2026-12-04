@@ -86,8 +86,8 @@ describe('cloudSummary', () => {
   });
 
   it('連續失敗 → err；短暫失敗 → warn；推過 → 正常；從沒推過 → warn', () => {
-    expect(cloudSummary(cloud({ alert: true, lastError: 'x' })).text).toBe('連續失敗');
-    expect(cloudSummary(cloud({ lastError: 'timeout' }))).toEqual({ text: '重試中', tone: 'warn' });
+    expect(cloudSummary(cloud({ alert: true, lastError: 'x' })).text).toBe('連不上');
+    expect(cloudSummary(cloud({ lastError: 'timeout' }))).toEqual({ text: '重新連線中', tone: 'warn' });
     expect(cloudSummary(cloud())).toEqual({ text: '正常', tone: 'ok' });
     expect(cloudSummary(cloud({ lastPushAt: null }))).toEqual({ text: '尚未推送', tone: 'warn' });
   });

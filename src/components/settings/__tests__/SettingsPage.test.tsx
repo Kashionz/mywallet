@@ -470,7 +470,8 @@ describe('設定頁：其他分類', () => {
     await user.click(item);
     expect(screen.getByRole('heading', { level: 2, name: '雲端同步' })).toBeInTheDocument();
     expect(screen.getByText('https://wallet.example.com')).toBeInTheDocument();
-    expect(screen.getByText(/已經連續失敗超過 30 分鐘/)).toBeInTheDocument();
+    expect(screen.getByText(/已經超過 30 分鐘連不上雲端/)).toBeInTheDocument();
+    expect(screen.getByText('401')).toBeInTheDocument();
   });
 
   it('資料匯出：同一個匯出面板（預設 CSV；切到 JSON 才有「複製」）', async () => {

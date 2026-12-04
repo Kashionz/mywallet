@@ -113,8 +113,8 @@ export type CloudTone = 'ok' | 'warn' | 'err' | 'off';
 export function cloudSummary(cloud: CloudStatus | undefined | null): { text: string; tone: CloudTone } {
   if (!cloud?.enabled) return { text: '未啟用', tone: 'off' };
   if (cloud.schemaDrift) return { text: '版本落後', tone: 'err' };
-  if (cloud.alert) return { text: '連續失敗', tone: 'err' };
-  if (cloud.lastError) return { text: '重試中', tone: 'warn' };
+  if (cloud.alert) return { text: '連不上', tone: 'err' };
+  if (cloud.lastError) return { text: '重新連線中', tone: 'warn' };
   if (cloud.lastPushAt) return { text: '正常', tone: 'ok' };
   return { text: '尚未推送', tone: 'warn' };
 }

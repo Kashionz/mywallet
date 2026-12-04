@@ -230,7 +230,8 @@ def _verify_pfx_locally(path: str, password: str) -> str:
     try:
         pkcs12.load_key_and_certificates(data, password.encode("utf-8") if password else None)
     except Exception:  # noqa: BLE001 — 密碼錯誤與檔案損毀都不重送登入
-        return "憑證密碼不正確或憑證檔損毀，已在本機驗證失敗，未送出登入（避免鎖定帳號）"
+        # 在本機就擋下、沒有送出登入（避免鎖定帳號）；給使用者的只講原因
+        return "憑證密碼不正確或憑證檔損毀"
     return ""
 
 

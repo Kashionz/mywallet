@@ -117,7 +117,9 @@ def cloud_write(rt: Any, path: str, method: str, body: dict[str, Any] | None = N
                 url, headers=headers, json=body if body is not None else {}, timeout=20, allow_redirects=False
             )
     except requests.RequestException as exc:
-        raise HTTPException(status_code=502, detail=f"連不上雲端：{exc}") from exc
+        from cloud_agent import describe_cloud_error
+
+        raise HTTPException(status_code=502, detail=describe_cloud_error(exc, retrying=False)) from exc
 
     detail = ""
     invalid_json = False

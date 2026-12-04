@@ -890,5 +890,50 @@ class JobDispatchTest(unittest.TestCase):
             jobs.run("place.order", {"provider": "fubon"})
 
 
+
+
+class DescribeCloudErrorTest(unittest.TestCase):
+    """設定頁看到的是一句中文，不是 requests 的例外字串。"""
+
+    def test_network_errors_become_plain_sentences(self) -> None:
+        import requests
+
+        ssl = requests.exceptions.SSLError(
+            "HTTPSConnectionPool(host='x.ts.net', port=443): Max retries exceeded with url: /api/agent/state "
+            "(Caused by SSLError(SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred')))"
+        )
+        self.assertEqual(cloud_agent.describe_cloud_error(ssl), "與雲端的加密連線中斷，稍後會自動重試")
+        self.assertEqual(cloud_agent.describe_cloud_error(ssl, retrying=False), "與雲端的加密連線中斷，請再試一次")
+        self.assertEqual(
+            cloud_agent.describe_cloud_error(requests.exceptions.ConnectTimeout("timed out")),
+            "連線雲端逾時，稍後會自動重試",
+        )
+        self.assertEqual(
+            cloud_agent.describe_cloud_error(requests.exceptions.ConnectionError("Failed to resolve 'x.ts.net' (getaddrinfo failed)")),
+            "找不到雲端主機，請確認網路或 Tailscale 已連線",
+        )
+        self.assertEqual(
+            cloud_agent.describe_cloud_error(requests.exceptions.ConnectionError("[WinError 10061] actively refused")),
+            "雲端服務沒有回應，請確認雲端主機已開機",
+        )
+        self.assertEqual(
+            cloud_agent.describe_cloud_error(requests.exceptions.ConnectionError("boom")),
+            "連不上雲端，請確認網路或 Tailscale 已連線",
+        )
+
+    def test_own_messages_pass_through(self) -> None:
+        msg = "雲端拒絕了 agent token，請確認 config.ini 與 AGENT_TOKEN_HASH"
+        self.assertEqual(cloud_agent.describe_cloud_error(RuntimeError(msg)), msg)
+        self.assertEqual(cloud_agent.describe_cloud_error(RuntimeError()), "RuntimeError")
+
+    def test_mark_failed_stores_plain_sentence(self) -> None:
+        import requests
+
+        agent = CloudAgent()
+        agent._mark_failed(requests.exceptions.SSLError("SSLEOFError(8, ...)"))
+        self.assertEqual(agent.status()["lastError"], "與雲端的加密連線中斷，稍後會自動重試")
+        agent._mark_ok()
+        self.assertEqual(agent.status()["lastError"], "")
+
 if __name__ == "__main__":
     unittest.main()

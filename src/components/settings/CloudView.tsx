@@ -46,7 +46,7 @@ export default function CloudView({ cloud }: { cloud: CloudStatus | undefined })
           <StatusCard
             icon={<SectionIcon id="cloud" />}
             title="雲端同步"
-            status={cloud.alert ? '連續推送失敗' : cloud.lastError ? '最近有失敗' : '運作中'}
+            status={cloud.alert ? '連不上雲端' : cloud.lastError ? '重新連線中' : '運作中'}
             tone={cloud.alert || cloud.schemaDrift ? 'err' : cloud.lastError ? 'warn' : 'ok'}
             sub={`最後一次成功推送 ${cloud.lastPushAt ? timeAgo(cloud.lastPushAt) : '從未成功'}`}
           />
@@ -54,7 +54,9 @@ export default function CloudView({ cloud }: { cloud: CloudStatus | undefined })
             <KvRow name="雲端位址" mono>
               {cloud.baseUrl || '—'}
             </KvRow>
-            <KvRow name="最近一次錯誤">{cloud.lastError || '無'}</KvRow>
+            {/* 原因只在連續失敗夠久時才列：短暫斷線會自己重試、下次成功就消失，
+                一直掛著一行錯誤只會讓人以為壞了 */}
+            {cloud.alert && cloud.lastError && <KvRow name="原因">{cloud.lastError}</KvRow>}
             {/* schema 版本：雲端與本機是分開部署的，落後時新欄位會被靜靜丟掉。
                 查「線上到底跑哪一版」就是看這一行。 */}
             <KvRow name="Schema 版本">
@@ -73,15 +75,10 @@ export default function CloudView({ cloud }: { cloud: CloudStatus | undefined })
 
           {cloud.alert && (
             <div className="notice warn st-notice">
-              已經連續失敗超過 30 分鐘。遠端看到的數字會停在最後一次成功推送的時間，
-              而且會顯示成「這台電腦沒有開機」—— 先確認 <code>agent_token</code>{' '}
-              跟雲端的 <code>AGENT_TOKEN_HASH</code> 是同一組。
+              已經超過 30 分鐘連不上雲端，遠端看到的數字會停在最後一次成功同步的時間。
+              網路與雲端主機都正常的話，確認 <code>agent_token</code> 跟雲端的{' '}
+              <code>AGENT_TOKEN_HASH</code> 是同一組。
             </div>
-          )}
-          {!cloud.alert && cloud.lastError && (
-            <p className="st-note">
-              短暫失敗會自己重試，不用理它。連續失敗超過 30 分鐘才會在設定圖示上出現紅點。
-            </p>
           )}
         </>
       )}

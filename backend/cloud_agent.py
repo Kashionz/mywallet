@@ -643,9 +643,43 @@ class CloudAgent:
     def _mark_failed(self, exc: Exception) -> None:
         with self._lock:
             # 錯誤訊息寫重點就好，使用者看到的是一行字不是 traceback
-            self.last_error = str(exc) or type(exc).__name__
+            self.last_error = describe_cloud_error(exc)
             if not self.failing_since:
                 self.failing_since = time.time()
+
+
+def describe_cloud_error(exc: BaseException, *, retrying: bool = True) -> str:
+    """連雲端失敗的原因，翻成使用者看得懂的一句話。
+
+    requests 的例外字串是給工程師看的（`HTTPSConnectionPool(host=…): Max retries
+    exceeded … SSLEOFError(8, '[SSL: UNEXPECTED_EOF_WHILE_READING] …')`），設定頁上
+    只要講「哪一類問題、要不要處理」。我們自己丟的 RuntimeError（401、雲端回 5xx）
+    本來就是中文，照原樣。
+
+    `retrying`：背景同步會自己重試（「稍後會自動重試」）；使用者按下去的寫入不會，
+    要請他再按一次。
+    """
+    try:
+        import requests
+    except ImportError:  # pragma: no cover — 後端一定有 requests
+        requests = None  # type: ignore[assignment]
+
+    again = "稍後會自動重試" if retrying else "請再試一次"
+    text = str(exc)
+    low = text.lower()
+    if requests is not None and isinstance(exc, requests.RequestException):
+        if isinstance(exc, requests.exceptions.SSLError):
+            return f"與雲端的加密連線中斷，{again}"
+        if isinstance(exc, requests.exceptions.Timeout):
+            return f"連線雲端逾時，{again}"
+        if isinstance(exc, requests.exceptions.ConnectionError):
+            if any(k in low for k in ("name resolution", "getaddrinfo", "nodename nor servname", "name or service not known", "failed to resolve")):
+                return "找不到雲端主機，請確認網路或 Tailscale 已連線"
+            if any(k in low for k in ("refused", "10061", "actively refused")):
+                return "雲端服務沒有回應，請確認雲端主機已開機"
+            return "連不上雲端，請確認網路或 Tailscale 已連線"
+        return f"連線雲端失敗，{again}"
+    return text or type(exc).__name__
 
 
 AGENT = CloudAgent()

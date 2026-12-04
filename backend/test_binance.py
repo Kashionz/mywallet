@@ -44,6 +44,37 @@ class BinanceAccountTest(unittest.TestCase):
         self.assertEqual(get.call_args.kwargs["headers"], {"X-MBX-APIKEY": "KEY"})
 
 
+    def test_errors_say_the_cause_not_the_exception_class(self):
+        import requests
+
+        def http_error(status, body=None):
+            res = Mock()
+            res.status_code = status
+            if body is None:
+                res.json.side_effect = ValueError("no json")
+            else:
+                res.json.return_value = body
+            return requests.HTTPError(response=res)
+
+        cases = [
+            (http_error(401, {"code": -2015, "msg": "Invalid API-key"}), "幣安拒絕了這組 API Key"),
+            (http_error(400, {"code": -1021}), "時間跟幣安差太多"),
+            (http_error(429), "限制查詢次數"),
+            (http_error(502), "幣安暫時無法回應"),
+            (http_error(400, {"code": -1100}), "幣安回應錯誤（400）"),
+            (requests.Timeout(), "連線幣安逾時"),
+            (requests.ConnectionError(), "連不上幣安"),
+            (ValueError("bad json"), "格式不正確"),
+        ]
+        for exc, expected in cases:
+            with self.subTest(expected=expected), patch("binance_account.requests.get", side_effect=exc):
+                with self.assertRaises(binance_account.BinanceAccountError) as ctx:
+                    binance_account.positions("KEY", "SECRET")
+                self.assertIn(expected, str(ctx.exception))
+                self.assertNotIn("Error", str(ctx.exception))
+                self.assertNotIn("SECRET", str(ctx.exception))
+
+
 class BinanceSyncTest(unittest.TestCase):
     def setUp(self):
         self.assertNotIn("binance", brokers.API_PROVIDERS)
