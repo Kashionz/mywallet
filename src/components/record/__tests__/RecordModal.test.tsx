@@ -613,7 +613,7 @@ describe('記一筆 › 消費：分類清單還沒讀到（null ≠ 空）', ()
     await user.click(within(dialog()).getByRole('button', { name: '其他分類' }));
     await user.type(within(dialog()).getByLabelText('新分類名稱'), '餐飲');
     await user.click(save());
-    await waitFor(() => expect(onSaveExpense).toHaveBeenCalledWith(expect.objectContaining({ category: '餐飲', amount: 100 })));
+    await waitFor(() => expect(onSaveExpense).toHaveBeenCalledWith(expect.objectContaining({ category: '餐飲', amount: 100 }), { addCategory: true }));
   });
 });
 
@@ -640,7 +640,7 @@ describe('記一筆 › 消費', () => {
       currency: 'JPY',
       amount: 1320,
       note: '',
-    });
+    }, { addCategory: false });
   });
 
   it('分類預設第一個；「＋」記清單外的分類；對象可自由輸入', async () => {
@@ -656,7 +656,11 @@ describe('記一筆 › 消費', () => {
     await user.type(within(dialog()).getByLabelText('項目'), '鏡頭');
     await user.type(within(dialog()).getByLabelText('金額'), '5000');
     await user.click(save());
-    expect(onSaveExpense).toHaveBeenCalledWith(expect.objectContaining({ category: '攝影器材', merchant: '相機行', currency: 'TWD' }));
+    expect(onSaveExpense).toHaveBeenCalledWith(
+      expect.objectContaining({ category: '攝影器材', merchant: '相機行', currency: 'TWD' }),
+      // 「＋」新打的消費分類：存檔時一併加進分類清單
+      { addCategory: true },
+    );
   });
 
   it('對象：最近最常用的 4 個', () => {
@@ -689,6 +693,7 @@ describe('記一筆 › 消費', () => {
     await user.click(save());
     expect(onSaveExpense).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'income', title: '舊筆電', category: '物品出售', merchant: '拍賣', amount: 8000 }),
+      { addCategory: false },
     );
   });
 
@@ -707,6 +712,7 @@ describe('記一筆 › 消費', () => {
     await user.click(save());
     expect(onSaveExpense).toHaveBeenCalledWith(
       expect.objectContaining({ title: '房租', category: '居住', merchant: '房東', amount: 18000, note: '九月' }),
+      { addCategory: false },
     );
   });
 });

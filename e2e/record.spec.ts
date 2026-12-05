@@ -100,6 +100,9 @@ async function start(
       })),
       'POST /api/expenses': record((body) => ({ expense: { id: 'exp-new', ts: 1, ...body } })),
       'PUT /api/expenses/:id': record((body) => ({ expense: { id: 'exp-x', ts: 1, ...body } })),
+      'POST /api/expense-categories': record((body) => ({
+        categories: [...(designData.expenses?.categories ?? []), body.name],
+      })),
       ...opts.overrides,
     },
   });
@@ -632,7 +635,9 @@ test.describe('舊功能都還在（桌機）', () => {
     await dlg.getByLabel('幣別').selectOption('USD');
     await dlg.getByRole('button', { name: '儲存' }).click();
     await expect(dlg).toHaveCount(0);
+    // 「＋」新打的分類先加進分類清單，再記這一筆
     expect(writes).toEqual([
+      { key: 'POST /api/expense-categories', body: { name: '寵物' } },
       {
         key: 'POST /api/expenses',
         body: { kind: 'expense', date: '2026-09-22', title: '貓砂', category: '寵物', merchant: '動物醫院', currency: 'USD', amount: 1250.5, note: '' },
@@ -691,6 +696,7 @@ test.describe('舊功能都還在（桌機）', () => {
     await expect(edit).toHaveCount(0);
     const id = designData.expenses!.expenses.find((e) => e.title === '午餐')!.id;
     expect(writes).toEqual([
+      { key: 'POST /api/expense-categories', body: { name: '外食' } },
       {
         key: `PUT /api/expenses/${id}`,
         body: expect.objectContaining({ title: '午餐', currency: 'JPY', category: '外食', note: '出差', amount: 180 }),

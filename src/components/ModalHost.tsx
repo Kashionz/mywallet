@@ -419,9 +419,12 @@ export default function ModalHost({
                 await writeFailed(e);
               }
             }}
-            onSaveExpense={async (payload) => {
+            onSaveExpense={async (payload, opts) => {
               const editing = modal.kind === 'expense' ? modal.row : null;
               try {
+                // 用「＋」新打的消費分類先加進分類清單（已存在時後端不重複加），
+                // 這樣下次記帳、固定支出、管理分類都看得到；失敗就整筆不送，不留半套
+                if (opts?.addCategory) await api.createExpenseCategory(String(payload.category));
                 if (editing?.id) await api.updateExpense(editing.id, payload);
                 else await api.createExpense(payload);
               } catch (e) {
@@ -488,7 +491,9 @@ export default function ModalHost({
       {modal.kind === 'expenseRule' && (
         <RecurringExpenseModal
           row={modal.row}
-          categories={recurringExpenses.data?.categories ?? expenses.data?.categories ?? ['房租居住', '其他']}
+          // 使用者自己維護的消費分類優先：固定支出端點回的是後端寫死的預設清單，
+          // 用它的話「管理分類」新增的分類永遠不會出現在建議裡
+          categories={expenses.data?.categories ?? recurringExpenses.data?.categories ?? ['房租居住', '其他']}
           onClose={close}
           onSave={async (payload) => {
             try {

@@ -32,7 +32,8 @@ interface Props {
   /** 最近的消費，用來挑「對象」的常用 chips */
   expenses: readonly Expense[];
   autoFocus?: boolean;
-  onSave: (payload: Record<string, unknown>) => Promise<void>;
+  /** `opts.addCategory`：分類是用「＋」新打的消費分類，存檔時一併加進分類清單 */
+  onSave: (payload: Record<string, unknown>, opts?: { addCategory?: boolean }) => Promise<void>;
   onState: (state: FormState) => void;
 }
 
@@ -47,7 +48,7 @@ interface Props {
  * 不並排；預設今天，放在填完主要內容之後。
  * 消費流水帳**沒有帳戶欄位、也不動現金**，所以設計稿的「付款帳戶」那排換成
  * 「對象」（商家）：最近最常用的 4 個 ＋ 自由輸入（已核可的偏離）。
- * 分類的「＋」打開一格輸入框記一個清單外的分類（只用在這一筆，不會加進分類清單）。
+ * 分類的「＋」打開一格輸入框記一個清單外的分類；消費存檔時一併加進分類清單（收入的分類是固定的，不加）。
  * 幣別收在金額欄左邊，備註收在「更多」。
  */
 export default function ExpenseForm({
@@ -137,7 +138,7 @@ export default function ExpenseForm({
         currency,
         amount: value,
         note: note.trim(),
-      });
+      }, { addCategory: adding && !income });
     } catch (e2) {
       setError({ field: '', message: e2 instanceof Error ? e2.message : '儲存失敗' });
     } finally {
@@ -341,16 +342,20 @@ function CategoryField({
     onNewCategory('');
   };
 
-  const hint = adding ? (customHint ?? '只用在這一筆；要加進分類清單，請到收支 › ⋯ › 管理分類。') : status;
+  const hint = adding ? (customHint ?? '存檔時會一併加進分類清單，下次記帳就能直接點選。') : status;
 
+  // 分類多到改用下拉時，新分類是一整格輸入框（跟下拉同寬同高）；
+  // 只有接在 chips 後面時才用膠囊形的小輸入框。放在直排的 Field 裡用膠囊樣式，
+  // flex-basis 會變成高度，整格被撐成一個圓。
+  const inList = options.length > CATEGORY_CHIP_MAX;
   const newInput = (
     <TextInput
       ref={input}
-      className="rec-inline-input"
+      className={inList ? undefined : 'rec-inline-input'}
       aria-label="新分類名稱"
       value={newCategory}
       onChange={(e) => onNewCategory(e.target.value)}
-      placeholder="新分類"
+      placeholder={inList ? '輸入分類名稱' : '新分類'}
       onKeyDown={(e) => {
         // Esc 先收掉這格輸入，不要一路冒泡上去關掉整個記一筆
         if (e.key === 'Escape') {
@@ -362,7 +367,7 @@ function CategoryField({
     />
   );
 
-  if (options.length > CATEGORY_CHIP_MAX) {
+  if (inList) {
     if (adding) {
       return (
         <Field

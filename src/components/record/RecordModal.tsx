@@ -29,7 +29,7 @@ export interface RecordModalProps {
   expenses: readonly Expense[];
   onClose: () => void;
   onSaveTrade: (payload: Record<string, unknown>) => Promise<void>;
-  onSaveExpense: (payload: Record<string, unknown>) => Promise<void>;
+  onSaveExpense: (payload: Record<string, unknown>, opts?: { addCategory?: boolean }) => Promise<void>;
 }
 
 /** 分頁標籤前的小圖示（24×24 線條，跟 navIcons 同一套筆觸）：交易 = 一來一往的箭頭、消費 = 收據 */
