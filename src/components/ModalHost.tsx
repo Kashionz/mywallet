@@ -411,7 +411,6 @@ export default function ModalHost({
                 // 使用者不會預期記一筆帳會讓某檔從清單上消失，所以要明說。
                 const text = tradeNotice(next.tradeResult);
                 trades.setNotice(text);
-                notify(text);
 
                 await trades.reload();
                 close();
@@ -440,7 +439,6 @@ export default function ModalHost({
                   ? '已新增收入；現金餘額未變更。'
                   : '已新增支出；現金餘額未變更。';
               expenses.setNotice(text);
-              notify(text);
               await expenses.reload();
               close();
             }}

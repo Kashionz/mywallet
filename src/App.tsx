@@ -205,18 +205,19 @@ export default function App() {
   const needs = ledgerNeeds(shown, modal?.kind ?? null);
   const on = (id: LedgerId) => hasSnap && needs.has(id);
 
-  const trades = useLedger(LEDGER_LABELS.trades, (signal) => api.trades(0, '', signal), on('trades'));
-  const expenses = useLedger(LEDGER_LABELS.expenses, (signal) => api.expenses(0, {}, signal), on('expenses'));
-  const incomes = useLedger(LEDGER_LABELS.incomes, (signal) => api.incomes(0, '', signal), on('incomes'));
+  const trades = useLedger(LEDGER_LABELS.trades, (signal) => api.trades(0, '', signal), on('trades'), notify);
+  const expenses = useLedger(LEDGER_LABELS.expenses, (signal) => api.expenses(0, {}, signal), on('expenses'), notify);
+  const incomes = useLedger(LEDGER_LABELS.incomes, (signal) => api.incomes(0, '', signal), on('incomes'), notify);
   const recurringExpenses = useLedger(
     LEDGER_LABELS.recurringExpenses,
     (signal) => api.recurringExpenses(0, '', signal),
     on('recurringExpenses'),
+    notify,
   );
-  const fx = useLedger(LEDGER_LABELS.fx, (signal) => api.fxTransfers(0, signal), on('fx'));
-  const repayments = useLedger(LEDGER_LABELS.repayments, (signal) => api.liabilities(0, signal), on('repayments'));
-  const dividends = useLedger(LEDGER_LABELS.dividends, (signal) => api.dividends(0, '', signal), on('dividends'));
-  const rewards = useLedger(LEDGER_LABELS.rewards, (signal) => api.dividendRewards(signal), on('rewards'));
+  const fx = useLedger(LEDGER_LABELS.fx, (signal) => api.fxTransfers(0, signal), on('fx'), notify);
+  const repayments = useLedger(LEDGER_LABELS.repayments, (signal) => api.liabilities(0, signal), on('repayments'), notify);
+  const dividends = useLedger(LEDGER_LABELS.dividends, (signal) => api.dividends(0, '', signal), on('dividends'), notify);
+  const rewards = useLedger(LEDGER_LABELS.rewards, (signal) => api.dividendRewards(signal), on('rewards'), notify);
 
   // 本月收支（淨流入、分類、筆數）：四本帳合成一份。任一本還沒回來就是 null，
   // 殼層顯示「—」而不是一個少算了一本的數字。

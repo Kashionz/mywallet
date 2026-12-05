@@ -2529,15 +2529,21 @@ button.wb-aside-item[aria-pressed='true'] {
   height: 15px;
 }
 
-/* 殼層提示：桌機右下、手機在 tab bar 上方。
-   桌機墊高到卡片釘在底部的合計列（TOTAL、今年已還、支出合計）上面 —— 存完一筆
-   之後使用者要看的正是那一列剛更新的數字，提示不能在那 8 秒蓋住它 */
+/* 殼層提示：內容區底部正中央的膠囊（不含左邊的側欄，對齊的是使用者正在看的
+   那塊）。桌機墊高到卡片釘在底部的合計列（TOTAL、今年已還、支出合計）上面 ——
+   存完一筆之後使用者要看的正是那一列剛更新的數字，提示不能蓋住它。
+   底色跟主題走：淺色是淡灰底深字、深色是深底淺字，靠髮絲框與陰影跟底下的
+   內容分開。 */
 .wb-toast-wrap {
   position: fixed;
-  right: 24px;
+  /* 側欄可拖寬、收成窄軌：useSidebarWidth 把寬度寫在 :root 的 --sb-w，跟殼層 grid 同一個值 */
+  left: var(--sb-w, 232px);
+  right: 0;
   bottom: 72px;
   z-index: 110;
-  max-width: min(460px, calc(100vw - 48px));
+  display: flex;
+  justify-content: center;
+  padding: 0 24px;
   pointer-events: none;
 }
 
@@ -2545,41 +2551,48 @@ button.wb-aside-item[aria-pressed='true'] {
   left: 14px;
   right: 14px;
   bottom: calc(96px + env(safe-area-inset-bottom, 0px));
-  max-width: none;
+  padding: 0;
 }
 
 .wb-toast {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 11px 12px 11px 14px;
-  border: 1px solid var(--stroke);
-  border-radius: var(--r-tile);
-  background: rgb(var(--surface-rgb) / 0.94);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
-  box-shadow: 0 12px 32px rgb(var(--shadow-rgb) / 0.18);
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, 100%);
+  min-height: 40px;
+  padding: 9px 18px 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  /* 底色混一點字色：淺色是淡灰、深色比頁面亮一階，兩邊都浮得起來 */
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface-solid));
   color: var(--ink);
-  font-size: 12.5px;
-  line-height: 1.55;
+  box-shadow:
+    0 2px 6px rgb(var(--shadow-rgb) / 0.08),
+    0 10px 26px rgb(var(--shadow-rgb) / 0.16);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  cursor: pointer;
   pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.wb-toast > .i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .wb-toast .t {
   flex: 1;
-}
-
-.wb-toast .x {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--fill-2);
-  color: var(--ink-3);
-  font-size: 13px;
-  line-height: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ==========================================================================

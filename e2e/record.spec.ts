@@ -192,7 +192,7 @@ test.describe('桌機', () => {
       broker: 'sinopac',
       version: designData.snapshot.version,
     });
-    await expect(page.getByText('已記錄交易。').first()).toBeVisible();
+    await expect(page.locator('.wb-toast')).toHaveText('已記錄交易');
     expect(api.requests.filter((r) => r.startsWith('GET /api/trades')).length).toBeGreaterThan(tradesBefore);
   });
 
@@ -284,7 +284,7 @@ test.describe('桌機', () => {
         },
       },
     ]);
-    await expect(page.getByText('已新增支出；現金餘額未變更。').first()).toBeVisible();
+    await expect(page.locator('.wb-toast')).toHaveText('已新增支出；現金餘額未變更');
     expect(api.requests.filter((r) => r.startsWith('GET /api/expenses')).length).toBeGreaterThan(before);
   });
 
@@ -313,7 +313,7 @@ test.describe('桌機', () => {
         body: expect.objectContaining({ title: '午餐', category: '餐飲', merchant: '自助餐', amount: 1250, currency: 'TWD' }),
       },
     ]);
-    await expect(page.getByText('已更新支出。').first()).toBeVisible();
+    await expect(page.locator('.wb-toast')).toHaveText('已更新支出');
   });
 
   test('資金 › 帳戶「記一筆」：帶入這個台幣帳戶（「更多」自動展開）', async ({ page }) => {
@@ -672,7 +672,7 @@ test.describe('舊功能都還在（桌機）', () => {
         },
       },
     ]);
-    await expect(page.getByText('已新增收入；現金餘額未變更。').first()).toBeVisible();
+    await expect(page.locator('.wb-toast')).toHaveText('已新增收入；現金餘額未變更');
   });
 
   test('編輯消費：改幣別、清單外分類、備註都走 PUT', async ({ page }) => {

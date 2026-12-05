@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import MobileHero from '../MobileHero';
-import NoticeToast from '../NoticeToast';
+import NoticeToast, { noticeDuration } from '../NoticeToast';
 import QuoteStatus from '../QuoteStatus';
 import Sidebar from '../Sidebar';
 import RelativeTime from '../../RelativeTime';
@@ -148,19 +148,36 @@ describe('側欄的「記一筆」在還不知道能不能記帳時', () => {
 });
 
 describe('NoticeToast：modal 開著時先收著', () => {
-  it('suspended 時不顯示、不倒數；關掉 modal 之後才出來、8 秒後消失', () => {
+  it('suspended 時不顯示、不倒數；關掉 modal 之後才出來，依字數倒數後消失', () => {
     // 只假 setTimeout：motion 的畫格迴圈用 rAF，一起假掉的話後面的動畫都卡住
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const onDone = vi.fn();
     const notice = { id: 1, text: '已新增支出；現金餘額未變更。' };
     const { rerender } = render(<NoticeToast notice={notice} onDone={onDone} mobile suspended />);
-    expect(screen.queryByText(notice.text)).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
     act(() => vi.advanceTimersByTime(20_000));
     expect(onDone).not.toHaveBeenCalled();
     rerender(<NoticeToast notice={notice} onDone={onDone} mobile />);
-    expect(screen.getByText(notice.text)).toBeInTheDocument();
-    act(() => vi.advanceTimersByTime(8_000));
+    // 膠囊裡不留句尾的「。」
+    expect(screen.getByRole('status')).toHaveTextContent(/^已新增支出；現金餘額未變更$/);
+    act(() => vi.advanceTimersByTime(noticeDuration(notice.text) - 1));
+    expect(onDone).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
     expect(onDone).toHaveBeenCalled();
+  });
+
+  it('沒有 ×：點膠囊任何地方都收掉', () => {
+    const onDone = vi.fn();
+    render(<NoticeToast notice={{ id: 1, text: '已更新支出。' }} onDone={onDone} mobile={false} />);
+    expect(screen.queryByRole('button')).toBeNull();
+    fireEvent.click(screen.getByText('已更新支出'));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('停留時間跟字數走：短句 4 秒、長的後果說明最多 8 秒', () => {
+    expect(noticeDuration('已更新支出。')).toBe(4_000);
+    expect(noticeDuration('已刪除紀錄（現金與累計已領股利未還原）。')).toBeGreaterThan(4_000);
+    expect(noticeDuration('字'.repeat(200))).toBe(8_000);
   });
 });
 

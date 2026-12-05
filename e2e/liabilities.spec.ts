@@ -401,7 +401,7 @@ test.describe('桌機 1440×900', () => {
     await shoot(page, 'liabilities-desktop-delete-confirm');
     await confirm.getByRole('button', { name: '確定刪除' }).click();
     await expect(repRows(page)).toHaveCount(4);
-    await expect(page.getByText('已刪除還款紀錄（現金與負債餘額未還原）。')).toBeVisible();
+    await expect(page.locator('.wb-toast')).toHaveText('已刪除還款紀錄（現金與負債餘額未還原）');
     await expect(stat(page, '今年已還')).toHaveText('NT$27,340');
     await expect(repMeta(page)).toContainText('共 4 筆');
     expect(deleted).toBe(designData.repayments!.repayments.find((r) => r.date === '2026-09-05')!.id);

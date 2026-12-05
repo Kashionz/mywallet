@@ -207,7 +207,7 @@ test.describe('桌機 收支 › 流水', () => {
     await confirm.getByRole('button', { name: '確定刪除' }).click();
     await expect(confirm).toHaveCount(0);
     expect(writes).toEqual(['DELETE /api/expenses/' + designData.expenses!.expenses.find((e) => e.title === '午餐')!.id]);
-    await expect(page.getByText('已刪除支出。')).toBeVisible();
+    await expect(page.locator('.wb-toast')).toHaveText('已刪除支出');
 
     const loan = ledgerRows(page).filter({ hasText: '學貸還款' });
     await loan.hover();

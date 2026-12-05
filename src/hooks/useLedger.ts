@@ -42,13 +42,24 @@ export function useLedger<T>(
   label: string,
   fetcher: (signal?: AbortSignal) => Promise<T>,
   active: boolean,
+  /**
+   * 給了就把提示轉給殼層的浮動提示（App 傳 `notify`），`notice` 永遠是空字串，
+   * 卡片上方不再重複同一句。清除（空字串）不轉：殼層提示有自己的倒數。
+   */
+  onNotice?: (text: string) => void,
 ): Ledger<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
   const [notice, setNoticeState] = useState('');
   const noticeTimer = useRef<number | null>(null);
+  const onNoticeRef = useRef(onNotice);
+  onNoticeRef.current = onNotice;
 
   const setNotice = useCallback((text: string) => {
+    if (onNoticeRef.current) {
+      if (text) onNoticeRef.current(text);
+      return;
+    }
     if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
     noticeTimer.current = null;
     setNoticeState(text);

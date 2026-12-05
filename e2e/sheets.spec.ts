@@ -1295,16 +1295,18 @@ test.describe('手機殼層：不同寬度', () => {
     expect(Math.round((await item.boundingBox())!.height)).toBe(32);
   });
 
-  test('提示（toast）的 × 也點得到', async ({ page }) => {
+  test('提示（toast）沒有 ×，點膠囊本身就收掉', async ({ page }) => {
     await start(page, 'flow/ledger');
     await menu(page, '記一筆收支');
     const dlg = page.getByRole('dialog', { name: '記一筆' });
     await dlg.getByLabel('金額').fill('320');
     await dlg.getByLabel('項目').fill('晚餐');
     await dlg.getByRole('button', { name: '儲存' }).click();
-    await page.locator('.wb-toast').waitFor();
-    const small = tooSmall(await shellControls(page, '.wb-toast'));
-    expect(small, JSON.stringify(small)).toEqual([]);
+    const toast = page.locator('.wb-toast');
+    await toast.waitFor();
+    await expect(toast.getByRole('button')).toHaveCount(0);
+    await toast.click();
+    await expect(toast).toHaveCount(0);
   });
 
   /**

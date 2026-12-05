@@ -3119,9 +3119,9 @@ input.mf-checkbox:focus-visible {
   inset: -4px;
 }
 
-/* 提示（toast）要在 tab bar 上面，不是壓在它身上 */
+/* 提示（toast）要在 tab bar 上面，不是壓在它身上；中間的 ＋ 往上凸 20px，再讓過它 */
 .wb-toast-wrap.mobile {
-  bottom: calc(55px + max(26px, env(safe-area-inset-bottom, 0px)) + 12px);
+  bottom: calc(55px + max(26px, env(safe-area-inset-bottom, 0px)) + 30px);
 }
 
 /*
@@ -3161,20 +3161,6 @@ input.mf-checkbox:focus-visible {
   content: '';
   position: absolute;
   inset: -6px;
-}
-
-/* 關掉提示的 ×：20px 太小。圓圈維持 32px（那是它在提示條上的樣子），再撐 4px */
-.wb-toast-wrap.mobile .wb-toast .x {
-  position: relative;
-  width: 32px;
-  height: 32px;
-  font-size: 16px;
-}
-
-.wb-toast-wrap.mobile .wb-toast .x::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
 }
 
 /*

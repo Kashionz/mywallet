@@ -14,9 +14,19 @@ interface Props {
 }
 
 /**
- * 殼層的一行提示：記完一筆交易「有批次已全部賣出並移除」「累計股利也跟著
- * 消失」「已撥入現金」這類結果，不管是從哪一頁記的都要看得到。
- * 8 秒後自己消失，也可以點掉。
+ * 停留時間跟字數走：「已更新支出」這種一眼就懂的 4 秒就收；「已刪除紀錄（現金與
+ * 累計已領股利未還原）」這類後果說明要讀完：超過 12 個字的部分每字多 0.2 秒，最多 8 秒。
+ */
+export function noticeDuration(text: string): number {
+  return Math.min(8_000, 4_000 + Math.max(0, text.length - 12) * 200);
+}
+
+/**
+ * 殼層的一行提示：記完一筆、刪掉一列、略過一期之後「發生了什麼」，不管是從哪一頁
+ * 做的都在同一個地方講 —— 內容區底部正中央的深色膠囊。各本流水帳的 `setNotice`
+ * 也轉到這裡（`useLedger` 的 `onNotice`），卡片上方只留讀取錯誤。
+ *
+ * 不放 ×：點膠囊任何地方都會收掉，不點也會依字數自己收。
  */
 export default function NoticeToast({ notice, onDone, mobile, suspended = false }: Props) {
   const reduce = useReducedMotion();
@@ -24,9 +34,9 @@ export default function NoticeToast({ notice, onDone, mobile, suspended = false 
   const shown = suspended && !urgent ? null : notice;
   useEffect(() => {
     if (!shown) return;
-    const id = window.setTimeout(onDone, 8_000);
+    const id = window.setTimeout(onDone, urgent ? 8_000 : noticeDuration(shown.text));
     return () => window.clearTimeout(id);
-  }, [shown, onDone]);
+  }, [shown, urgent, onDone]);
 
   const wrapCls = ['wb-toast-wrap', mobile ? 'mobile' : '', urgent && suspended ? 'urgent' : ''].filter(Boolean).join(' ');
 
@@ -43,11 +53,13 @@ export default function NoticeToast({ notice, onDone, mobile, suspended = false 
             animate="animate"
             exit="exit"
             transition={tweenFade}
+            onClick={onDone}
           >
-            <span className="t">{shown.text}</span>
-            <button type="button" className="x" aria-label="關閉提示" onClick={onDone}>
-              ×
-            </button>
+            <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+              {urgent ? <path d="M12 8v5M12 16.5v.01" /> : <path d="M5.5 12.5l4 4 9-9" />}
+            </svg>
+            {/* 句尾的「。」在膠囊裡是多的：一行提示不是一段文章 */}
+            <span className="t">{shown.text.replace(/。$/, '')}</span>
           </motion.div>
         )}
       </AnimatePresence>

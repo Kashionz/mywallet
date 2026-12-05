@@ -225,13 +225,13 @@ button.wb-aside-item.is-clickable[aria-pressed='true'] .aside-chev {
 .wb-toast-wrap.urgent {
   top: 16px;
   bottom: auto;
-  right: 50%;
-  transform: translateX(50%);
+  left: 0;
   z-index: 90;
 }
 
-.wb-toast.urgent {
-  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+.wb-toast.urgent > .i {
+  stroke: var(--warn);
+  stroke-width: 2.6;
 }
 
 /* ---------- 5. 成長模擬 Sticky 摘要條（僅手機顯示） ---------- */
