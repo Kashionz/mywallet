@@ -1637,7 +1637,7 @@ td.num .sy-sub {
 .modal--confirm .confirm-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
   white-space: pre-line;
   text-wrap: pretty;
 }
@@ -1668,8 +1668,11 @@ td.num .sy-sub {
   margin-right: 0.25em;
 }
 
-/* 補充（無法復原、哪些會保留）：淡一階的小字 */
+/* 補充（無法復原、哪些會保留）：次要資訊，淡一階的小字收進淡底框 */
 .modal--confirm .confirm-note {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fill-1);
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--ink-3);
@@ -1682,6 +1685,15 @@ td.num .sy-sub {
 
 .modal--confirm-danger.modal--sheet .modal-body {
   padding-left: calc(20px + 44px);
+}
+
+/* 兩顆鈕等寬撐滿：卡片只有 380px，右靠的小鈕看起來鬆散 */
+.modal--confirm:not(.modal--sheet) .modal-actions {
+  padding: 20px 24px 22px;
+}
+
+.modal--confirm:not(.modal--sheet) .modal-actions .btn {
+  flex: 1;
 }
 
 .modal--confirm .confirm-err {

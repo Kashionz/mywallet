@@ -398,6 +398,7 @@ test.describe('桌機 1440×900', () => {
     await tools.getByRole('button', { name: '刪除還款紀錄' }).click();
     const confirm = page.getByRole('alertdialog');
     await expect(confirm).toContainText('不還原現金與負債');
+    await shoot(page, 'liabilities-desktop-delete-confirm');
     await confirm.getByRole('button', { name: '確定刪除' }).click();
     await expect(repRows(page)).toHaveCount(4);
     await expect(page.getByText('已刪除還款紀錄（現金與負債餘額未還原）。')).toBeVisible();
@@ -509,6 +510,7 @@ test.describe('手機 390×844', () => {
     await expect(tools.getByRole('button', { name: '編輯' })).toBeVisible();
     await tools.getByRole('button', { name: '刪除' }).click();
     await expect(page.getByRole('alertdialog')).toContainText('不還原現金與負債');
+    await shoot(page, 'liabilities-mobile-delete-confirm');
     await page.getByRole('alertdialog').getByRole('button', { name: '取消' }).click();
   });
 
