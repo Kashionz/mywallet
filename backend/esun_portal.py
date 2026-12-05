@@ -141,19 +141,41 @@ _PORTAL_FETCH = """async ({path, body, reset, txnTime}) => {
   return data;
 }"""
 
-# 上游 clickVisibleControl：文字完全相符、而且有大小（看得見）的 button／a
-_VISIBLE_CONTROL = """(label) => [...document.querySelectorAll('button, a')].some(e => {
-  const b = e.getBoundingClientRect();
-  return (e.textContent || '').trim() === label && b.width > 0 && b.height > 0;
-})"""
+# 上游 clickVisibleControl：文字完全相符、而且有大小（看得見）的控制項。
+# 不限 button／a：登入成功的判斷（get_by_text exact）接受任何元素，這裡只認 button／a 的話，
+# 首頁把「刷卡明細」改成 div／span 時會登入成功、卻在開信用卡網站這步逾時。
+# 同名的取最內層（子元素最少）那個，點它最近的可點祖先（沒有就點它自己）。
+_FIND_CONTROL = """(label) => {
+  const norm = s => (s || '').replace(/\\s+/g, ' ').trim();
+  const shown = e => {
+    const b = e.getBoundingClientRect();
+    if (!(b.width > 0 && b.height > 0)) return false;
+    const st = getComputedStyle(e);
+    return st.visibility !== 'hidden' && st.display !== 'none';
+  };
+  const hits = [...document.querySelectorAll('body *')]
+    .filter(e => norm(e.textContent) === label && shown(e))
+    .sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length);
+  const el = hits[0];
+  if (!el) return null;
+  return el.closest('button, a, [role=button], [role=link], [role=tab], [onclick], li') || el;
+}"""
+
+_VISIBLE_CONTROL = "(label) => !!(" + _FIND_CONTROL + ")(label)"
 
 _CLICK_CONTROL = """(label) => {
-  const e = [...document.querySelectorAll('button, a')].find(e => {
-    const b = e.getBoundingClientRect();
-    return (e.textContent || '').trim() === label && b.width > 0 && b.height > 0;
-  });
+  const e = (""" + _FIND_CONTROL + """)(label);
   if (e) e.click();
   return !!e;
+}"""
+
+# 找不到控制項時的線索：頁面路徑（SPA 的 hash）、同名元素有幾個（含看不見的）。
+# 不回任何畫面內容 —— 首頁上有帳號與金額
+_CONTROL_HINT = """(label) => {
+  const norm = s => (s || '').replace(/\\s+/g, ' ').trim();
+  const same = [...document.querySelectorAll('body *')].filter(e => norm(e.textContent) === label).length;
+  const contains = (document.body && document.body.innerText || '').includes(label);
+  return {path: location.pathname + location.hash.split('?')[0], same, contains};
 }"""
 
 # 信用卡網站畫面出來了（上游等的是「未入帳」那個選單）
@@ -400,9 +422,9 @@ class PortalSession:
         失敗時才看得出卡在哪。"""
         page = self.page
         try:
-            page.wait_for_function(_VISIBLE_CONTROL, arg="刷卡明細", timeout=IESC_TIMEOUT)
+            page.wait_for_function(_VISIBLE_CONTROL, arg="刷卡明細", timeout=IESC_TIMEOUT, polling=250)
         except PlaywrightTimeout as exc:
-            raise PortalError("TIMEOUT", "網銀首頁找不到「刷卡明細」", "開信用卡網站") from exc
+            raise PortalError("TIMEOUT", "網銀首頁找不到「刷卡明細」" + self._control_hint("刷卡明細"), "開信用卡網站") from exc
         page.evaluate(_CLICK_CONTROL, "刷卡明細")
         deadline = time.monotonic() + IESC_TIMEOUT / 1000
         iesc = None
@@ -422,6 +444,26 @@ class PortalSession:
         except PlaywrightTimeout as exc:
             raise PortalError("TIMEOUT", "信用卡網站沒有完成登入（拿不到存取憑證）", "開信用卡網站") from exc
         return iesc
+
+    def _control_hint(self, label: str) -> str:
+        """「找不到某顆按鈕」時附在訊息後面的線索：在哪一頁、同名元素幾個、有沒有對話框擋著。"""
+        parts: list[str] = []
+        try:
+            hint = self.page.evaluate(_CONTROL_HINT, label) or {}
+            parts.append(f"頁面 {hint.get('path') or '?'}")
+            same = int(hint.get("same") or 0)
+            if same:
+                parts.append(f"同名元素 {same} 個都看不見")
+            elif hint.get("contains"):
+                parts.append("頁面上有這幾個字但不是單獨一顆按鈕")
+            else:
+                parts.append("頁面上沒有這幾個字")
+        except Exception:  # noqa: BLE001
+            pass
+        message = self._visible_message()
+        if message:
+            parts.append(f"畫面訊息：{message[:80]}")
+        return f"（{'；'.join(parts)}）" if parts else ""
 
     def cards(self) -> dict[str, Any]:
         """信用卡：網銀總覽（盡力而為）＋ 信用卡網站的帳單摘要。"""
