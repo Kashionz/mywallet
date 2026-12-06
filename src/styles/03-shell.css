@@ -238,8 +238,8 @@
 
 /* 手機的圓鈕尺寸由 .m-round-btn 決定 */
 .totals-eye.m-round-btn {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--stroke);
   border-radius: 999px;
   background: rgb(var(--surface-rgb) / 0.78);

@@ -2956,18 +2956,18 @@ input.mf-checkbox:focus-visible {
 }
 
 /*
- * hero 右上的圓鈕維持設計稿的 30×30，感應區用 ::after 撐到 40×40。
- * 間距一起從 8px 開到 10px —— 每顆往外撐 5px，剛好接在一起而不重疊
+ * hero 右上的圓鈕外觀是 32×32，感應區用 ::after 撐到 44×44（觸控建議下限）。
+ * 間距一起開到 12px —— 每顆往外撐 6px，剛好接在一起而不重疊
  * （重疊的話邊界上那幾 px 會點到隔壁那顆）。
  */
 .m-hero-actions {
-  gap: 10px;
+  gap: 12px;
 }
 
 .m-round-btn::after {
   content: '';
   position: absolute;
-  inset: -5px;
+  inset: -6px;
 }
 
 /*

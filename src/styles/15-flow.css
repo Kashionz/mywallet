@@ -1086,9 +1086,12 @@
 .fl-m-share .fl-share-legend {
   flex-wrap: nowrap;
   margin: 0 -16px;
-  padding: 0 8px;
+  /* 右緣淡出：被切到的那項看得出還能往右滑，而不是排版壞掉；
+     尾端多留 28px，滑到底時最後一項不會落在淡出區裡 */
+  padding: 0 28px 0 8px;
   overflow-x: auto;
   scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
 }
 
 .fl-m-share .fl-share-legend::-webkit-scrollbar {

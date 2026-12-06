@@ -284,11 +284,12 @@
   font-weight: 600;
 }
 
-.ht.iv-ht .c-sym {
+/* 首頁持股（.oh-hold）是同一份資料，儲存格字級與顏色跟投資頁一致 */
+:is(.ht.iv-ht, .oh-hold .ht) .c-sym {
   gap: 10px;
 }
 
-.ht.iv-ht .c-sym .code {
+:is(.ht.iv-ht, .oh-hold .ht) .c-sym .code {
   flex: none;
   /* 台股代號最長 6 碼（009816），40px 裝不下會把名稱往右推；用 ch 讓每列名稱起點一致 */
   min-width: 6ch;
@@ -298,32 +299,32 @@
   color: var(--ink-3);
 }
 
-.ht.iv-ht .c-sym .name {
+:is(.ht.iv-ht, .oh-hold .ht) .c-sym .name {
   font-size: 13.5px;
   font-weight: 500;
   color: var(--ink);
 }
 
-.ht.iv-ht .c-qty,
-.ht.iv-ht .c-price {
+:is(.ht.iv-ht, .oh-hold .ht) .c-qty,
+:is(.ht.iv-ht, .oh-hold .ht) .c-price {
   font-size: 13.5px;
   font-weight: 400;
   color: var(--ink-2);
 }
 
-.ht.iv-ht .c-avg,
-.ht.iv-ht .c-div {
+:is(.ht.iv-ht, .oh-hold .ht) .c-avg,
+:is(.ht.iv-ht, .oh-hold .ht) .c-div {
   font-size: 13.5px;
   color: var(--ink-3);
 }
 
-.ht.iv-ht .c-mv {
+:is(.ht.iv-ht, .oh-hold .ht) .c-mv {
   font-size: 13.5px;
   font-weight: 500;
   color: var(--ink);
 }
 
-.ht.iv-ht .c-share {
+:is(.ht.iv-ht, .oh-hold .ht) .c-share {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -332,7 +333,7 @@
   color: var(--ink-2);
 }
 
-.ht.iv-ht .c-pl {
+:is(.ht.iv-ht, .oh-hold .ht) .c-pl {
   flex-direction: row;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -342,14 +343,14 @@
   font-weight: 600;
 }
 
-.ht.iv-ht .c-pl .pp,
-.ht.iv-ht .ht-total .t-pl .pp {
+:is(.ht.iv-ht, .oh-hold .ht) .c-pl .pp,
+:is(.ht.iv-ht, .oh-hold .ht) .ht-total .t-pl .pp {
   font-size: 12px;
   font-weight: 500;
   opacity: 0.8;
 }
 
-.ht.iv-ht .day-candle-pct {
+:is(.ht.iv-ht, .oh-hold .ht) .day-candle-pct {
   font-size: 12.5px;
   font-weight: 500;
 }

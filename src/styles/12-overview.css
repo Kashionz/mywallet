@@ -901,12 +901,33 @@
   white-space: nowrap;
 }
 
+/* 代號固定成 6 碼（009816）的寬度，名稱每列從同一個位置開始；名稱過長自己截斷 */
+.oh-mh .who .t {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
 .oh-mh .who .code {
+  flex: none;
+  min-width: 6ch;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .oh-mh .who .n {
+  overflow: hidden;
+  min-width: 0;
+  font-size: 13.5px;
   color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 均價與單日漲跌：原本 10–10.5px，手機上至少 12px */
+.oh-mh .who .avg,
+.oh-mh .day-candle-pct {
+  font-size: 12px;
 }
 
 .oh-mh .who .s {

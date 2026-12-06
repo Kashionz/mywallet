@@ -1084,6 +1084,18 @@
     grid-column: 1 / -1;
   }
 
+  /* 手機字級下限 12px：桌機的 10.5px 標籤、9px 括號百分比在手機上讀不動 */
+  .alloc-i-top > .wb-badge,
+  .alloc-i-facts dt,
+  .alloc-i-facts dd .pct-in,
+  .alloc-i-share {
+    font-size: 12px;
+  }
+
+  .alloc-i-facts dd {
+    font-size: 13px;
+  }
+
   .sim.wb-card {
     border-radius: var(--r-m-card);
   }

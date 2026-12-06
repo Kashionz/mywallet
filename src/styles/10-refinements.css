@@ -214,11 +214,10 @@ button.wb-aside-item.is-clickable[aria-pressed='true'] .aside-chev {
   white-space: nowrap;
 }
 
-/* 可展開列（交易／股息／負債）左緣展開指示 */
-.iv-tt-row.open,
-.iv-dt-row.open,
+/* 可展開列（交易／股息／負債）：展開中用整列淡底表示，不畫左緣色條
+   （交易／股息的淡底在 13-invest.css，這裡補負債列） */
 .lb-row.open {
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: var(--fill-1);
 }
 
 /* 409 樂觀鎖衝突：站內緊急提示，modal 開著時置頂顯示不蓋欄位 */
