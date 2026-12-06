@@ -40,18 +40,18 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (!error) return this.props.children;
 
     return (
-      <div className="login-screen">
-        <div className="glass panel login-card">
+      <div className="crash-screen">
+        <div className="glass panel crash-card">
           <h1>畫面出錯了</h1>
           <p className="sub">資料沒有受影響，重新載入通常就好。</p>
 
           <pre className="crash-detail">{error.message || String(error)}</pre>
 
-          <button className="btn primary login-btn" onClick={() => window.location.reload()}>
+          <button className="btn primary crash-btn" onClick={() => window.location.reload()}>
             重新載入
           </button>
 
-          <p className="login-note">
+          <p className="crash-note">
             重載後還是一樣的話，把上面那行訊息記下來 —— 主控台（F12）裡有完整堆疊。
           </p>
         </div>

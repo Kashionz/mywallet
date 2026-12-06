@@ -886,7 +886,7 @@ test.describe('瀏覽器版：還沒登入／session 過期', () => {
         overrides: { 'GET /api/snapshot': (route) => fulfillJson(route, { detail: '尚未登入' }, 401) },
       });
       await expect(page.getByRole('heading', { name: 'MyWallet' })).toBeVisible();
-      await expect(page.getByText('用 Google 帳號登入以查看資產配置。')).toBeVisible();
+      await expect(page.getByRole('button', { name: '使用 Google 登入' })).toBeVisible();
       await expect(page.getByText('畫面出錯了')).toHaveCount(0);
     });
   }

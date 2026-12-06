@@ -971,9 +971,153 @@ select:focus {
   }
 }
 
-/* ---------- 登入畫面（只有瀏覽器版會看到） ---------- */
+/* ---------- 登入畫面（只有瀏覽器版會看到） ----------
+   放大的 logo 分段環從右側出血、內容靠左；手機改成環從右上角出血、內容貼左下。
+   四段弧用 --chart-1..4，跟著主題走；載入時依序畫出，是整頁唯一的動態。 */
 
 .login-screen {
+  --login-pad: clamp(28px, 9.4vw, 120px);
+  --login-ring: clamp(760px, 130vh, 1200px);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  padding: 48px var(--login-pad);
+  background: var(--canvas);
+}
+
+/* 環的中心在右緣往內 200px、垂直置中；視窗窄時往右推，不壓到左欄（內容寬 440 + 留白） */
+.login-ring {
+  position: absolute;
+  top: calc(50% - var(--login-ring) / 2);
+  left: max(calc(100% - 200px - var(--login-ring) / 2), calc(var(--login-pad) + 460px));
+  width: var(--login-ring);
+  height: var(--login-ring);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.login-arc {
+  fill: none;
+  stroke: var(--arc-color);
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-dasharray: var(--arc) calc(100 - var(--arc));
+  animation: login-arc-draw 900ms cubic-bezier(0.22, 1, 0.36, 1) var(--arc-delay) both;
+}
+
+@keyframes login-arc-draw {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+
+.login-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+}
+
+.login-col h1 {
+  margin: 0;
+  font-size: clamp(48px, 6.9vw, 88px);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  color: var(--ink);
+}
+
+.login-intro {
+  margin: 18px 0 40px;
+  font-size: clamp(15px, 1.4vw, 18px);
+  line-height: 1.6;
+  color: var(--ink-2);
+  text-wrap: balance;
+}
+
+.login-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: min(360px, 100%);
+  min-height: 54px;
+  padding: 0 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-solid);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(var(--shadow-rgb) / 0.06);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.login-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: var(--accent-soft);
+}
+
+.login-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.login-btn:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.login-g {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.login-error {
+  margin: 16px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--warn);
+}
+
+/* 手機：環 640px、中心在右緣往內 60px；內容貼左下。環的位置跟著底部走
+   （844 高時頂端在 -110px），矮螢幕整個往上推，弧線不會壓到標題 */
+@media (max-width: 759px) {
+  .login-screen {
+    --login-ring: 640px;
+    justify-content: flex-end;
+    padding: 48px 28px max(44px, env(safe-area-inset-bottom));
+  }
+
+  .login-ring {
+    top: calc(100% - 954px);
+    left: calc(100% - 60px - var(--login-ring) / 2);
+  }
+
+  .login-btn {
+    width: 100%;
+    min-height: 50px;
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-arc {
+    animation: none;
+  }
+}
+
+/* ---------- 錯誤邊界（畫面出錯時的整頁卡片） ---------- */
+
+.crash-screen {
   display: grid;
   place-items: center;
   min-height: 100vh;
@@ -981,43 +1125,34 @@ select:focus {
   padding: 24px;
 }
 
-.login-card {
+.crash-card {
   width: min(380px, 100%);
   padding: 34px 30px 28px;
   text-align: center;
 }
 
-.login-mark {
-  width: 52px;
-  height: 52px;
-  margin-bottom: 14px;
-}
-
-.login-card h1 {
+.crash-card h1 {
   font-size: 21px;
   margin: 0 0 6px;
 }
 
-.login-card .sub {
+.crash-card .sub {
   display: block;
   margin-bottom: 22px;
 }
 
-/* a 元素套 .btn 時沒有按鈕的置中行為，這裡補回來 */
-.login-btn {
+.crash-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   padding: 11px 16px;
-  text-decoration: none;
 }
 
-.login-note {
+.crash-note {
   margin: 20px 0 0;
   font-size: 11.5px;
   line-height: 1.7;
-  /* 原本寫 var(--muted)，這個 token 從來沒有定義過 → 繼承成主文字色 */
   color: var(--ink-3);
 }
 
