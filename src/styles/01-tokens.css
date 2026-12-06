@@ -28,6 +28,20 @@
     U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* 中文：本機有裝 Noto Sans TC（思源黑體）就用它，不打包（全字集太大）。
+   它原生的上下行距比 Geist 高一截，直接混排會讓 align-items: center 的中文與數字錯開基線、
+   line-height: normal 的列被撐高；這裡把 ascent／descent 覆寫成 Geist 的值（1005／295），
+   中英數混排同一條基線、行高不變。local() 對到的是可變字型，500／650 這類字重照樣有效。 */
+@font-face {
+  font-family: 'MyWallet TC';
+  font-style: normal;
+  font-weight: 100 900;
+  src: local('Noto Sans TC');
+  ascent-override: 100.5%;
+  descent-override: 29.5%;
+  line-gap-override: 0%;
+}
+
 :root {
   /* 文字：Copilot 的海軍藍。次要字它用 70%／50% 透明度，50% 只有 2.9:1，
      這裡改成實色並壓到淡藍畫布上也過 AA（ink-3 ≈ 72%） */
@@ -86,11 +100,13 @@
   --r-md: 14px;
   --r-sm: 10px;
 
-  --font: 'Geist', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Microsoft JhengHei UI',
-    'Microsoft JhengHei', 'Noto Sans TC', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  /* 中文：Noto（MyWallet TC）排在微軟正黑體前面。正黑體在 Windows 小字號 hinting 很重、
+     沒有 500/600 字重（只能假粗體），側欄這種 14px 字看起來粗糙；沒裝 Noto 的機器照舊退回正黑體 */
+  --font: 'Geist', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'MyWallet TC',
+    'Microsoft JhengHei UI', 'Microsoft JhengHei', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
   /* 數字也用 Geist（表格數字），不用等寬字當「技術感」的裝飾 */
-  --mono: 'Geist', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Microsoft JhengHei UI',
-    'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+  --mono: 'Geist', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'MyWallet TC',
+    'Microsoft JhengHei UI', 'Microsoft JhengHei', sans-serif;
 
   --glass-rail: var(--side);
   --glass-list: var(--side);
