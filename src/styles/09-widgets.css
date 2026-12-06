@@ -617,6 +617,15 @@
   min-width: 0;
 }
 
+/* 代號徽章寬度跟著字數走，名稱起點就每列不同；固定成 6 碼（009816）的寬度 */
+.alloc-i-top > .wb-badge {
+  flex: none;
+  box-sizing: border-box;
+  min-width: calc(6ch + 16px);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 .alloc-i-name {
   flex: 1;
   min-width: 0;

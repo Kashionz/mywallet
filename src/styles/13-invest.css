@@ -173,8 +173,10 @@
 .iv-tt-row .code,
 .iv-dt-row .code {
   flex: none;
-  min-width: 40px;
+  /* 台股代號最長 6 碼（009816），40px 裝不下會把名稱往右推；用 ch 讓每列名稱起點一致 */
+  min-width: 6ch;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
   color: var(--ink-3);
 }
@@ -288,8 +290,10 @@
 
 .ht.iv-ht .c-sym .code {
   flex: none;
-  min-width: 40px;
+  /* 台股代號最長 6 碼（009816），40px 裝不下會把名稱往右推；用 ch 讓每列名稱起點一致 */
+  min-width: 6ch;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
   color: var(--ink-3);
 }
