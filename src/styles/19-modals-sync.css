@@ -214,8 +214,15 @@ input.sy-checkbox:focus-visible {
 /* 同步視窗跟著內容長高（展開「一致」、查到結果）：置中的話每長一次整個視窗往上跳，
    箭頭、按鈕都跟著移位。改成上緣固定在「720 高的視窗置中時」的位置，只往下長 */
 .modal-pos:has(.modal.sy-modal:not(.modal--sheet)) {
+  --sy-top: max(24px, calc((100dvh - 720px) / 2));
   place-items: start center;
-  padding-top: max(24px, calc((100dvh - 720px) / 2));
+  padding-top: var(--sy-top);
+}
+
+/* 上緣往下移了，高度上限也要跟著扣：共用的 `100dvh − 48px` 是以「上下各 24」置中算的，
+   上緣在 --sy-top 時內容一長（個股明細批次多）底部就伸出視窗被裁掉、捲不到 */
+.modal.sy-modal:not(.modal--sheet) {
+  max-height: calc(100dvh - var(--sy-top) - 24px);
 }
 
 /* ---------- 狀態列（這一步的結果＋下一步） ---------- */
