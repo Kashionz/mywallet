@@ -11,7 +11,7 @@ E2E_PORT=1437 npx playwright test # e2e；一律指定 port，1420 常被正在�
 npm run app:fresh                 # 桌面版（先收掉舊實例；撞到 port 被佔用就用這個）
 cd backend && python -m unittest discover -p "test_*.py"
 cd backend && python tools/verify_endpoints.py      # 真的起服務打 HTTP，沙盒設定
-cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs test_body_limit test_expenses test_incomes test_recurring_expenses test_rewards test_ai_analysis test_bot_store test_bot_tools_ledger test_bot_tools_portfolio test_bot_app
+cd cloud && .venv/Scripts/python -m unittest test_auth test_agent_auth test_snapshot test_import test_trades test_writes test_liabilities test_jobs test_body_limit test_expenses test_incomes test_recurring_expenses test_ai_analysis test_bot_store test_bot_tools_ledger test_bot_tools_portfolio test_bot_app
 ./scripts/check-build-context.sh  # Docker build context 的體積與機密
 ```
 
