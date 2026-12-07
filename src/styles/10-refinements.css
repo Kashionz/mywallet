@@ -94,7 +94,6 @@
 
 .wb-card.ht:not(.ov-ht),
 .wb-card.iv-tt,
-.wb-card.iv-dt,
 .wb-card.af,
 .wb-card.lb,
 .wb-card.fl-fixed {
@@ -104,7 +103,6 @@
 
 .wb-card.ht:not(.ov-ht) .ht-body,
 .wb-card.iv-tt .iv-tt-body,
-.wb-card.iv-dt .iv-dt-body,
 .wb-card.af .af-body,
 .wb-card.lb .lb-body,
 .wb-card.lb .lb-rbody,
@@ -214,8 +212,8 @@ button.wb-aside-item.is-clickable[aria-pressed='true'] .aside-chev {
   white-space: nowrap;
 }
 
-/* 可展開列（交易／股息／負債）：展開中用整列淡底表示，不畫左緣色條
-   （交易／股息的淡底在 13-invest.css，這裡補負債列） */
+/* 可展開列（交易／負債）：展開中用整列淡底表示，不畫左緣色條
+   （交易的淡底在 13-invest.css，這裡補負債列） */
 .lb-row.open {
   background: var(--fill-1);
 }

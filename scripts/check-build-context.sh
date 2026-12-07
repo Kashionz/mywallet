@@ -49,7 +49,6 @@ REQUIRED=(
   backend/trade_logic.py
   backend/fx_logic.py
   backend/liability_logic.py
-  backend/dividend_logic.py
   backend/expense_logic.py
   backend/income_logic.py
   backend/recurring_expense_logic.py

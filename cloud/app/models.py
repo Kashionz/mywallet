@@ -479,55 +479,6 @@ class AiAnalysisRecord(Base):
     )
 
 
-class Dividend(Base):
-    """一筆已領股息。對齊本機 `dividends.jsonl`。
-
-    寫入時已加過 stock.dividends 與 cash；刪除不還原。
-    stock_id / cash_id 不是 FK，只是記錄當下指向。
-    """
-
-    __tablename__ = "dividend"
-
-    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
-    user_id: Mapped[int] = mapped_column(
-        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    ts: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
-    date: Mapped[date] = mapped_column(sa.Date, nullable=False)
-    stock_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
-    symbol: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
-    name: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
-    cash_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
-    cash_institution: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
-    amount: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
-    note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
-
-    __table_args__ = (sa.Index("ix_dividend_user_date", "user_id", "date"),)
-
-
-class DividendReward(Base):
-    """一筆待領股息。對齊本機 `dividend_rewards.jsonl`。
-
-    建立時不動現金與 stock.dividends；領取後寫入 Dividend 並刪掉本列。
-    stock_id 不是 FK，只是建立當下的指向。
-    """
-
-    __tablename__ = "dividend_reward"
-
-    id: Mapped[str] = mapped_column(sa.Text, primary_key=True)
-    user_id: Mapped[int] = mapped_column(
-        BigInt, sa.ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    ts: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
-    stock_id: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
-    symbol: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
-    name: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
-    amount: Mapped[float] = mapped_column(sa.Numeric(18, 4), nullable=False, default=0)
-    note: Mapped[str] = mapped_column(sa.Text, nullable=False, default="")
-
-    __table_args__ = (sa.Index("ix_dividend_reward_user_ts", "user_id", "ts"),)
-
-
 class FxTransfer(Base):
     """一筆換匯／轉帳。對齊本機 `fx_transfers.jsonl`。"""
 

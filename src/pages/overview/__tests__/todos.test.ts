@@ -15,7 +15,7 @@ import {
 
 const NOW = new Date('2026-09-22T12:00:00+08:00');
 const snap = designData.snapshot;
-const LEDGERS = { rewards: designData.dividendRewards, incomes: designData.incomes };
+const LEDGERS = { incomes: designData.incomes };
 
 const input = (over: Partial<TodoInput> = {}): TodoInput => ({
   snap,
@@ -52,17 +52,15 @@ afterEach(() => {
 });
 
 describe('todoItems', () => {
-  it('設計稿資料：快到期的卡費、兩筆待領股利、5 天後的薪資、配置偏離；沒有急件', () => {
+  it('設計稿資料：快到期的卡費、5 天後的薪資、配置偏離；沒有急件', () => {
     const items = todoItems(input());
     expect(items.map((i) => [i.kind, i.title, i.urgent])).toEqual([
       ['liability', '信用卡 繳款', false],
-      ['reward', '2330 股利', false],
-      ['reward', '2412 股利', false],
       ['income', '薪資', false],
       ['drift', '目標配置偏離', false],
     ]);
     expect(featuredTodo(items)).toBeNull();
-    expect(todoCount(items)).toBe(5);
+    expect(todoCount(items)).toBe(3);
   });
 
   it('同步出問題的排最前面；最急而且有動作的是帶底色那一項', () => {
@@ -136,12 +134,9 @@ describe('todoItems', () => {
   });
 
   it('帳還沒讀到：佔位排最後、不算進數字', () => {
-    const items = todoItems(input({ ledgers: { rewards: null, incomes: null, failed: { incomes: true } } }));
-    expect(items.slice(-2).map((i) => [i.kind, i.title, i.sub])).toEqual([
-      ['placeholder', '待領股息', '讀取中…'],
-      ['placeholder', '固定收入', '讀取失敗'],
-    ]);
-    expect(todoCount(items)).toBe(items.length - 2);
+    const items = todoItems(input({ ledgers: { incomes: null, failed: { incomes: true } } }));
+    expect(items.slice(-1).map((i) => [i.kind, i.title, i.sub])).toEqual([['placeholder', '固定收入', '讀取失敗']]);
+    expect(todoCount(items)).toBe(items.length - 1);
   });
 
   it('沒有目標或沒有偏離：不列配置', () => {

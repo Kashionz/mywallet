@@ -28,7 +28,6 @@ from sqlalchemy.orm import selectinload
 
 from .models import (
     CashAccount,
-    Dividend,
     FxTransfer,
     HistoryPoint,
     Liability,
@@ -386,63 +385,6 @@ async def _write_repayments(
     return {"created": created, "updated": updated}
 
 
-async def _write_dividends(
-    session: AsyncSession, user_id: int, dividends: list[dict[str, Any]]
-) -> dict[str, int]:
-    """遷移用：依 dividend `id` upsert。不 re-apply 現金與累計股息。"""
-    if not isinstance(dividends, list):
-        raise PayloadError("dividends 必須是陣列")
-
-    existing: dict[str, Dividend] = {
-        r.id: r
-        for r in (
-            await session.execute(select(Dividend).where(Dividend.user_id == user_id))
-        )
-        .scalars()
-        .all()
-    }
-    created = updated = 0
-    for item in dividends:
-        if not isinstance(item, dict):
-            raise PayloadError("dividends 的每一筆都必須是物件")
-        did = str(item.get("id") or "").strip()
-        if not did:
-            raise PayloadError("每一筆股息都要有 id")
-        day_raw = item.get("date")
-        if not day_raw:
-            raise PayloadError(f"股息 {did} 缺少 date")
-        try:
-            day = date_cls.fromisoformat(str(day_raw).strip())
-        except ValueError as exc:
-            raise PayloadError(f"股息 {did} 的 date 看不懂：{day_raw}") from exc
-        ts_raw = item.get("ts")
-        if isinstance(ts_raw, (int, float)) and not isinstance(ts_raw, bool):
-            ts = datetime.fromtimestamp(float(ts_raw), tz=timezone.utc)
-        else:
-            ts = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
-
-        div_row = existing.get(did)
-        if div_row is None:
-            div_row = Dividend(id=did, user_id=user_id, ts=ts, date=day, amount=0)
-            session.add(div_row)
-            existing[did] = div_row
-            created += 1
-        else:
-            updated += 1
-        div_row.ts = ts
-        div_row.date = day
-        div_row.stock_id = str(item.get("stockId") or "")
-        div_row.symbol = str(item.get("symbol") or "")
-        div_row.name = str(item.get("name") or "")
-        div_row.cash_id = str(item.get("cashId") or "")
-        div_row.cash_institution = str(item.get("cashInstitution") or "")
-        div_row.amount = _num(item.get("amount")) or 0.0
-        div_row.note = str(item.get("note") or "")
-
-    await session.flush()
-    return {"created": created, "updated": updated}
-
-
 async def _write_fx_transfers(
     session: AsyncSession, user_id: int, transfers: list[dict[str, Any]]
 ) -> dict[str, int]:
@@ -730,23 +672,10 @@ async def import_all(
     if raw_repayments:
         repay_result = await _write_repayments(session, user_id, raw_repayments)
 
-    dividend_result = {"created": 0, "updated": 0}
-    raw_dividends = payload.get("dividends")
-    if raw_dividends:
-        dividend_result = await _write_dividends(session, user_id, raw_dividends)
-
     fx_result = {"created": 0, "updated": 0}
     raw_fx = payload.get("fxTransfers")
     if raw_fx:
         fx_result = await _write_fx_transfers(session, user_id, raw_fx)
-
-    # 待領股息：依 id upsert，**不入帳**
-    reward_result = {"created": 0, "updated": 0}
-    raw_rewards = payload.get("dividendRewards")
-    if raw_rewards:
-        from . import reward_store as reward_store_mod
-
-        reward_result = await reward_store_mod.replace_all(session, user_id, raw_rewards)
 
     # 消費只 upsert 流水列，不修改 portfolio 或 version。
     expense_result = {"created": 0, "updated": 0}
@@ -825,9 +754,7 @@ async def import_all(
         "trades": trades_result,
         "liabilities": lia_result,
         "repayments": repay_result,
-        "dividends": dividend_result,
         "fxTransfers": fx_result,
-        "dividendRewards": reward_result,
         "expenses": expense_result,
         "expenseCategories": category_result,
         "incomes": income_result,
@@ -878,16 +805,12 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
     from . import broker_deal_store
 
     broker_deals_payload = await broker_deal_store.load(session, user_id)
-    from . import dividend_store as dividend_store_mod
     from . import expense_store as expense_store_mod
     from . import fx_store as fx_store_mod
     from . import liability_store as liability_store_mod
-    from . import reward_store as reward_store_mod
 
     fx_payload = await fx_store_mod.load(session, user_id)
     repay_payload = await liability_store_mod.load(session, user_id)
-    div_payload = await dividend_store_mod.load(session, user_id)
-    reward_payload = await reward_store_mod.load(session, user_id)
     expense_payload = await expense_store_mod.load(session, user_id)
     from . import income_store as income_store_mod
     income_payload = await income_store_mod.load(session, user_id)
@@ -967,8 +890,6 @@ async def export_all(session: AsyncSession, user_id: int) -> dict[str, Any]:
         "brokerDeals": broker_deals_payload["deals"],
         "fxTransfers": fx_payload["transfers"],
         "repayments": repay_payload["repayments"],
-        "dividends": div_payload["dividends"],
-        "dividendRewards": reward_payload["rewards"],
         "expenses": expense_payload["expenses"],
         "expenseCategories": expense_payload["categories"],
         "recurringIncomes": income_payload["rules"],
@@ -1008,8 +929,6 @@ async def export_portfolio_pull(session: AsyncSession, user_id: int) -> dict[str
         "brokerDeals": raw.get("brokerDeals") or [],
         "fxTransfers": raw.get("fxTransfers") or [],
         "repayments": raw.get("repayments") or [],
-        "dividends": raw.get("dividends") or [],
-        "dividendRewards": raw.get("dividendRewards") or [],
         "expenses": raw.get("expenses") or [],
         "expenseCategories": raw.get("expenseCategories") or [],
         "recurringIncomes": raw.get("recurringIncomes") or [],

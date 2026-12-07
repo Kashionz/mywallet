@@ -2,7 +2,7 @@ import { useCallback, useState, type KeyboardEvent } from 'react';
 
 /**
  * 表格列展開狀態與鍵盤操作（Enter / Space 切換）。
- * 交易紀錄、股息、負債等可展開明細的表格共用。
+ * 交易紀錄、負債等可展開明細的表格共用。
  */
 export function useExpandableRows(onExpand?: (key: string, opening: boolean) => void) {
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());

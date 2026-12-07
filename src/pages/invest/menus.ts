@@ -4,9 +4,9 @@ import type { Rebalance } from '../../types';
 import type { PageProps } from '../types';
 
 /**
- * 投資群組 › 交易紀錄／目標配置／股息的「⋯」。桌機在 hero 右上，手機在 hero
+ * 投資群組 › 交易紀錄／目標配置的「⋯」。桌機在 hero 右上，手機在 hero
  * 右上的圓鈕 —— 同一份清單，兩邊不會各自漏掉一項。手機沒有 hero 按鈕列，
- * 桌機 hero 上已經有的主鈕（調整目標、登記股利）手機要收進來。
+ * 桌機 hero 上已經有的主鈕（調整目標）手機要收進來。
  */
 
 type Open = PageProps['open'];
@@ -23,12 +23,6 @@ export function targetsMenu(open: Open, canEdit: boolean, r: Rebalance | undefin
       : []),
     ...(r.enabled ? [{ key: 'sim', label: '再平衡試算', onSelect: () => open({ kind: 'rebalanceSim' }) }] : []),
   ];
-}
-
-export function dividendsMenu(open: Open, canEdit: boolean, mobile: boolean): MoreItem[] {
-  return mobile && canEdit
-    ? [{ key: 'add', label: '登記股利', onSelect: () => open({ kind: 'dividendReward' }) }]
-    : [];
 }
 
 /**

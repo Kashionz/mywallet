@@ -44,7 +44,7 @@ const cashflow: CashflowExportData = {
 };
 
 const privateOptions: ExportOptions = {
-  sections: { holdings: true, cash: true, liabilities: true, cashflow: true, trades: true, dividends: true, repayments: true, fxTransfers: true },
+  sections: { holdings: true, cash: true, liabilities: true, cashflow: true, trades: true, repayments: true, fxTransfers: true },
   privacy: { hideInstitutions: true, hideSecurities: true, hideAmounts: true, monthOnly: true, hideDescriptions: true },
 };
 
@@ -75,7 +75,7 @@ describe('data export', () => {
 
   it('未隱藏時保留可供分析的欄位，但仍不包含 id', () => {
     const output = buildDataExport(snapshot, cashflow, {
-      sections: { holdings: true, cash: false, liabilities: false, cashflow: true, trades: false, dividends: false, repayments: false, fxTransfers: false },
+      sections: { holdings: true, cash: false, liabilities: false, cashflow: true, trades: false, repayments: false, fxTransfers: false },
       privacy: { hideInstitutions: false, hideSecurities: false, hideAmounts: false, monthOnly: false, hideDescriptions: false },
     }) as {
       schemaVersion: number;
@@ -123,7 +123,6 @@ const ledgers: ExportLedgers = {
       amount: 1000, fee: 1, tax: 0, net: 1001, broker: '', note: '', stockId: 'stk-x', lotId: 'lot-x', costBasis: null, realized: null,
     },
   ],
-  dividends: [{ id: 'div-secret', ts: 6, date: '2026-08-01', stockId: 'stk-secret', symbol: '2330', name: '台積電', cashId: 'cash-secret', cashInstitution: '私人銀行', amount: 120, note: '私人股息備註' }],
   repayments: [{
     id: 'rep-secret', ts: 7, date: '2026-09-15', liabilityId: 'lia-secret', liabilityName: '私人銀行', cashId: 'cash-secret',
     cashInstitution: '私人銀行', currency: 'TWD', amount: 500, interest: 50, principal: 450, note: '私人還款備註',
@@ -134,41 +133,39 @@ const ledgers: ExportLedgers = {
   }],
 };
 
-const allSections = { holdings: true, cash: true, liabilities: true, cashflow: true, trades: true, dividends: true, repayments: true, fxTransfers: true };
+const allSections = { holdings: true, cash: true, liabilities: true, cashflow: true, trades: true, repayments: true, fxTransfers: true };
 
-describe('交易、股息、還款、換匯', () => {
+describe('交易、還款、換匯', () => {
   it('全隱藏：代稱跨類別一致，金額、日期與備註都移除，比率與匯率留著', () => {
     const out = buildDataExport(snapshot, ledgers, { ...privateOptions, sections: allSections }, 'x') as {
       data: Record<string, Record<string, unknown>[]>;
       overview: Record<string, number>;
     };
     const text = JSON.stringify(out);
-    for (const secret of ['trd-secret', 'div-secret', 'rep-secret', 'fx-secret', '台積電', '2330', '0050', '私人銀行', '外幣銀行', '私人交易備註', '私人股息備註', '私人還款備註', '私人換匯備註', '2026-09-10']) {
+    for (const secret of ['trd-secret', 'rep-secret', 'fx-secret', '台積電', '2330', '0050', '私人銀行', '外幣銀行', '私人交易備註', '私人還款備註', '私人換匯備註', '2026-09-10']) {
       expect(text).not.toContain(secret);
     }
     const holdingLabel = out.data.holdings[0].label;
     expect(out.data.trades[0]).toMatchObject({ label: holdingLabel, side: 'sell', month: '2026-09', realizedPercent: 23.48 });
     expect(out.data.trades[0]).not.toHaveProperty('net');
-    expect(out.data.dividends[0]).toMatchObject({ label: holdingLabel });
-    expect(out.data.dividends[0]).not.toHaveProperty('amount');
     // 現金那家銀行在還款、換匯裡是同一個代稱
     const bank = (out.data.cash[0] as { institution: string }).institution;
     expect(out.data.repayments[0]).toMatchObject({ liability: bank, account: bank });
     expect(out.data.fxTransfers[0]).toMatchObject({ kind: 'fx', fromInstitution: bank, rate: 0.03125 });
     expect(out.data.fxTransfers[0]).not.toHaveProperty('fromAmount');
-    expect(out.overview).toMatchObject({ tradesCount: 2, dividendsCount: 1, repaymentsCount: 1, fxTransfersCount: 1 });
+    expect(out.overview).toMatchObject({ tradesCount: 2, repaymentsCount: 1, fxTransfersCount: 1 });
   });
 
   it('不隱藏：交易新的在前、帶金額；沒勾的類別不出現', () => {
     const out = buildDataExport(snapshot, ledgers, {
-      sections: { ...allSections, dividends: false },
+      sections: { ...allSections, fxTransfers: false },
       privacy: { hideInstitutions: false, hideSecurities: false, hideAmounts: false, monthOnly: false, hideDescriptions: false },
     }, 'x') as { data: Record<string, Record<string, unknown>[]> };
     expect(out.data.trades.map((t) => t.date)).toEqual(['2026-09-10', '2025-01-02']);
     expect(out.data.trades[0]).toMatchObject({ symbol: '2330', net: 3087, costBasis: 2500, realized: 587, note: '私人交易備註' });
     expect(out.data.trades[1]).not.toHaveProperty('realized');
     expect(out.data.repayments[0]).toMatchObject({ amount: 500, interest: 50, principal: 450 });
-    expect(out.data).not.toHaveProperty('dividends');
+    expect(out.data).not.toHaveProperty('fxTransfers');
   });
 });
 
@@ -187,7 +184,7 @@ describe('CSV', () => {
     const files = exportCsvFiles(out);
     expect(files.map((f) => f.name)).toEqual([
       'summary.csv', 'holdings.csv', 'holding_lots.csv', 'cash.csv', 'liabilities.csv', 'trades.csv',
-      'dividends.csv', 'repayments.csv', 'fx_transfers.csv', 'cashflow.csv', 'recurring_incomes.csv',
+      'repayments.csv', 'fx_transfers.csv', 'cashflow.csv', 'recurring_incomes.csv',
       'recurring_expenses.csv',
     ]);
     expect(files.find((f) => f.name === 'summary.csv')!.content).toContain('固定收入項目數,1');

@@ -1,14 +1,13 @@
-"""流水帳：純消費、交易、已領股息、待領股息、換匯／轉帳。
+"""流水帳：純消費、交易、換匯／轉帳。
 
 共同性質，改之前先看懂：
 
-- 除了純消費紀錄外，記一筆／領取通常會同時改動持倉／現金。
+- 除了純消費紀錄外，記一筆通常會同時改動持倉／現金。
 - **刪一筆不還原任何東西。** 紀錄寫下之後那批 lot 可能已被同步收合、被手動
   編輯、甚至整檔移除，「反向套用」在那些情況下不是失敗就是安靜地寫錯數字。
   UI 的確認框有義務把這件事講出來。
 - 所以刪除走 `runtime.proxy_ledger_delete()`（不 bump version），
-  記錄／領取走 `runtime.proxy_write()`（帶樂觀鎖）。
-- **待領建立／丟棄**不動持倉、不 bump version。
+  記錄走 `runtime.proxy_write()`（帶樂觀鎖）。
 
 **`trades.py` 是記帳，不是下單。** UI 文案用「記錄」不用「賣出」。
 """
@@ -19,8 +18,6 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException
 
-import dividend_rewards
-import dividends
 import broker_deals
 import expenses
 import fx_transfers
@@ -450,107 +447,6 @@ def remove_trade(trade_id: str) -> dict[str, Any]:
         return trades.delete(trade_id)
     except trades.TradeError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-
-# --------------------------------------------------------------------------
-# 已領股息
-# --------------------------------------------------------------------------
-
-
-@router.get("/api/dividends")
-def list_dividends(limit: int = 0, symbol: str = "") -> dict[str, Any]:
-    return dividends.load(limit=limit, symbol=symbol)
-
-
-@router.delete("/api/dividends/{dividend_id}")
-def remove_dividend(dividend_id: str) -> dict[str, Any]:
-    """只刪流水，不還原現金與累計已領股利。"""
-    proxied = runtime.proxy_ledger_delete(
-        f"/api/dividends/{dividend_id}", dividend_id, lambda: dividends.delete(dividend_id)
-    )
-    if proxied is not None:
-        return proxied
-
-    try:
-        return dividends.delete(dividend_id)
-    except dividends.DividendError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-
-# --------------------------------------------------------------------------
-# 股息待領（領取前佇列）
-# --------------------------------------------------------------------------
-
-
-@router.get("/api/dividend-rewards")
-def list_dividend_rewards() -> dict[str, Any]:
-    return dividend_rewards.load()
-
-
-@router.post("/api/dividend-rewards")
-def create_dividend_reward(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    """新增待領；不動現金。雲端開啟時轉送後 pull 對齊本地佇列。"""
-    if runtime.CFG.cloud_ready:
-        res = runtime.cloud_write("/api/dividend-rewards", "POST", body or {})
-        try:
-            runtime.AGENT.pull_now()
-        except Exception as exc:  # noqa: BLE001
-            print(f"[mywallet] 新增待領後 pull 失敗：{exc}")
-            reward = res.get("reward") if isinstance(res, dict) else None
-            if isinstance(reward, dict) and reward.get("id"):
-                try:
-                    rows = dividend_rewards.load().get("rewards") or []
-                    if not any(str(r.get("id")) == str(reward["id"]) for r in rows):
-                        rows = list(rows) + [reward]
-                        dividend_rewards.replace_all(rows)
-                except Exception:  # noqa: BLE001
-                    pass
-        return res if isinstance(res, dict) else {"reward": res}
-
-    try:
-        return dividend_rewards.create(body)
-    except dividend_rewards.DividendError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@router.delete("/api/dividend-rewards/{reward_id}")
-def discard_dividend_reward(reward_id: str) -> dict[str, Any]:
-    """丟棄待領；不動現金。"""
-    proxied = runtime.proxy_ledger_delete(
-        f"/api/dividend-rewards/{reward_id}",
-        reward_id,
-        lambda: dividend_rewards.discard(reward_id),
-    )
-    if proxied is not None:
-        return proxied
-
-    try:
-        return dividend_rewards.discard(reward_id)
-    except dividend_rewards.DividendError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-
-@router.post("/api/dividend-rewards/{reward_id}/claim")
-def claim_dividend_reward(reward_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    """領取：全額入指定台幣帳戶，寫已入帳流水，清掉待領。"""
-    proxied = runtime.proxy_write(
-        f"/api/dividend-rewards/{reward_id}/claim",
-        "POST",
-        body,
-        result_key="dividendResult",
-    )
-    if proxied is not None:
-        return proxied
-
-    try:
-        outcome = dividend_rewards.claim(reward_id, body or {})
-    except dividend_rewards.DividendError as exc:
-        code = 404 if "找不到這筆待領" in str(exc) else 400
-        raise HTTPException(status_code=code, detail=str(exc)) from exc
-
-    snapshot = runtime.snapshot()
-    snapshot["dividendResult"] = outcome
-    return snapshot
 
 
 # --------------------------------------------------------------------------

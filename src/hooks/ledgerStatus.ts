@@ -22,8 +22,6 @@ export const LEDGER_LABELS: Readonly<Record<LedgerId, string>> = {
   recurringExpenses: '固定支出',
   fx: '換匯紀錄',
   repayments: '還款紀錄',
-  dividends: '股息紀錄',
-  rewards: '待領股息',
 };
 
 /** 每一本都有資料了（讀取中或讀取失敗都不算） */

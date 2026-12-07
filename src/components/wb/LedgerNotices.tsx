@@ -1,7 +1,7 @@
 import type { Ledger } from '../../hooks/useLedger';
 import { ledgerErrors } from '../../hooks/ledgerStatus';
 
-/** 一本帳 ＋ 它在畫面上的名字（「支出流水」「股息紀錄」…，跟 App 傳給 useLedger 的同一個） */
+/** 一本帳 ＋ 它在畫面上的名字（「支出流水」「交易紀錄」…，跟 App 傳給 useLedger 的同一個） */
 export interface NamedLedger {
   label: string;
   ledger: Pick<Ledger<unknown>, 'notice' | 'error' | 'reload'>;

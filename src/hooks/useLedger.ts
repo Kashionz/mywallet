@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, isAbortError } from '../api';
 
 /**
- * 一本流水帳的載入狀態（交易／換匯／還款／股息）。
+ * 一本流水帳的載入狀態（交易／換匯／還款…）。
  *
  * 四本帳原本各有一份幾乎一樣的 `useState ×3 + useCallback + useEffect`，
  * 連 404 的提示文字都是複製的。差別只有端點與名稱兩個字。

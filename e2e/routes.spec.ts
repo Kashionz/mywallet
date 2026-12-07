@@ -1,5 +1,5 @@
 /**
- * 兩層導覽：每一個群組 × 子分頁（2026-12 改版：4 群組 × 13 頁，桌機手機同一份）都要
+ * 兩層導覽：每一個群組 × 子分頁（2026-12 改版：4 群組 × 12 頁，桌機手機同一份）都要
  * 走得到、停得對、沒有 console error、沒有漏 mock 的請求。餵的是設計稿資料集（README 的數字）。
  *
  * 要順便存截圖（跟設計稿並排比對用）時：
@@ -37,7 +37,6 @@ const DESKTOP_ROUTES: Route[] = [
   { group: 'overview', groupLabel: '總覽', sub: 'ai', subLabel: 'AI 健檢', marker: '即時分析資產配置' },
   { group: 'invest', groupLabel: '投資', sub: 'holdings', subLabel: '持股', marker: '持股市值' },
   { group: 'invest', groupLabel: '投資', sub: 'trades', subLabel: '交易', marker: '今年已實現損益' },
-  { group: 'invest', groupLabel: '投資', sub: 'dividends', subLabel: '股息', marker: '今年股息' },
   { group: 'invest', groupLabel: '投資', sub: 'allocation', subLabel: '配置', marker: '再平衡建議' },
   { group: 'invest', groupLabel: '投資', sub: 'simulate', subLabel: '模擬', marker: '10 年後預估總市值' },
   { group: 'funds', groupLabel: '帳戶', sub: 'accounts', subLabel: '帳戶與同步', marker: '近期流水' },
@@ -53,7 +52,6 @@ const MOBILE_ROUTES: Route[] = [
   { group: 'overview', groupLabel: '總覽', sub: 'ai', subLabel: 'AI 健檢', marker: '即時分析資產配置' },
   { group: 'invest', groupLabel: '投資', sub: 'holdings', subLabel: '持股', marker: '點一列看股數' },
   { group: 'invest', groupLabel: '投資', sub: 'trades', subLabel: '交易', marker: '今年已實現' },
-  { group: 'invest', groupLabel: '投資', sub: 'dividends', subLabel: '股息', marker: '今年合計' },
   { group: 'invest', groupLabel: '投資', sub: 'allocation', subLabel: '配置', marker: '再平衡建議' },
   { group: 'invest', groupLabel: '投資', sub: 'simulate', subLabel: '模擬', marker: '財富成長模擬' },
   { group: 'funds', groupLabel: '帳戶', sub: 'accounts', subLabel: '帳戶與同步', marker: '近期流水' },

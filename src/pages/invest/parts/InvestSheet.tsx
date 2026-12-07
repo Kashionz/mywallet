@@ -8,13 +8,6 @@ import { UnitAmount } from '../../../components/modals/parts';
 import Badge from '../../../components/wb/Badge';
 import { isEtfSymbol, twdMoney, pct, pctParen, ratioPct, signed, twdSigned } from '../../../format';
 import type { Ledger } from '../../../hooks/useLedger';
-import {
-  dividendFacts,
-  pendingRow,
-  perShareText,
-  receivedRow,
-  type DividendRow,
-} from '../../../selectors/dividends';
 import { isoYear } from '../../../selectors/dates';
 import { TARGET_COLORS, TARGET_LABELS, ppText, targetPctText } from '../../../selectors/rebalance';
 import { sellTotals, trendOf } from '../../../selectors/holdings';
@@ -29,15 +22,13 @@ import {
 } from '../../../selectors/trades';
 import type {
   AssetCategory,
-  DividendRewardsResponse,
-  DividendsResponse,
   Snapshot,
   Trade,
   TradesResponse,
 } from '../../../types';
 import { askVia } from '../../pageActions';
 import type { Pending } from '../../types';
-import { deleteDividend, deleteTrade, discardReward } from '../actions';
+import { deleteTrade } from '../actions';
 import { HoldingMasked } from '../../../components/TotalsPrivacy';
 import { DetailFigs, DetailHero, DetailRows, DetailSection, type Row } from '../../../components/detail/DetailKit';
 import { useHoldingAmountsHidden } from '../../../privacy';
@@ -52,12 +43,10 @@ interface Props {
   close: () => void;
   handleConflict: (e: unknown) => Promise<boolean>;
   trades: Ledger<TradesResponse>;
-  dividends: Ledger<DividendsResponse>;
-  rewards: Ledger<DividendRewardsResponse>;
 }
 
 /**
- * 投資群組的彈出視窗（手機是底部彈出）：交易／股息的列明細、交易累計統計、
+ * 投資群組的彈出視窗（手機是底部彈出）：交易的列明細、交易累計統計、
  * 再平衡試算。掛在 ModalHost —— 刪除確認要**取代**這個視窗（Pending 是聯集），
  * 所以確認走 `open({ kind: 'confirm' })`，不是頁面的 `ask`。
  */
@@ -66,8 +55,6 @@ export default function InvestSheet(props: Props) {
   switch (modal.kind) {
     case 'tradeDetail':
       return <TradeDetailSheet {...props} tradeId={modal.tradeId} />;
-    case 'dividendDetail':
-      return <DividendDetailSheet {...props} status={modal.status} id={modal.id} />;
     case 'tradeStats':
       return <TradeStatsSheet {...props} />;
     case 'rebalanceSim':
@@ -174,109 +161,6 @@ function TradeDetailSheet({ tradeId, snap, canEdit, open, close, handleConflict,
           <DetailSection title="紀錄">
             <DetailRows rows={record} />
           </DetailSection>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-/* ---------- 股息明細 ---------- */
-
-function DividendDetailSheet({
-  status,
-  id,
-  canEdit,
-  open,
-  close,
-  dividends,
-  rewards,
-}: Props & { status: 'pending' | 'received'; id: string }) {
-  const source = status === 'pending' ? rewards.data : dividends.data;
-  let row: DividendRow | null = null;
-  if (status === 'pending') {
-    const r = rewards.data?.rewards.find((x) => x.id === id);
-    row = r ? pendingRow(r) : null;
-  } else {
-    const d = dividends.data?.dividends.find((x) => x.id === id);
-    row = d ? receivedRow(d) : null;
-  }
-  if (!row) return source ? <CloseNow close={close} /> : null;
-  const pending = row.status === 'pending';
-  const facts = dividendFacts(row);
-
-  return (
-    <Modal
-      title={`${row.symbol} ${row.name} 股息`}
-      head={
-        <div className="sd-head">
-          <div className="sd-title">
-            <span className="code">{row.symbol}</span> <span className="name">{row.name}</span>
-          </div>
-          <div className="sd-sub">{pending ? '待領 · 還沒入帳' : '已領 · 已入帳'}</div>
-        </div>
-      }
-      onClose={close}
-      className="sd-modal sy-modal sy-detail"
-      /* 跟個股明細同一個形狀：主要動作釘在操作列（次要的一次寬、主要的撐滿） */
-      footer={
-        canEdit && pending && row.reward ? (
-          <>
-            <span className="footer-note">丟棄只從佇列移除，不動現金。</span>
-            <button
-              type="button"
-              className="btn danger"
-              onClick={() => discardReward(askVia(open, { kind: 'dividendDetail', status, id }), rewards, row.reward!)}
-            >
-              丟棄
-            </button>
-            <button
-              type="button"
-              className="btn primary"
-              onClick={() => open({ kind: 'dividendClaim', rewardId: row.id })}
-            >
-              領取
-            </button>
-          </>
-        ) : canEdit && !pending && row.dividend ? (
-          <>
-            <span className="footer-note">刪除紀錄不會還原現金餘額與該檔累計已領股利。</span>
-            <button
-              type="button"
-              className="btn danger"
-              onClick={() => deleteDividend(askVia(open, { kind: 'dividendDetail', status, id }), dividends, row.dividend!)}
-            >
-              刪除這筆紀錄
-            </button>
-          </>
-        ) : undefined
-      }
-    >
-      <div className="sd sy-detail-wrap">
-        <div className="sy-summary">
-          <DetailHero
-            className="sd-num iv-sheet-num"
-            label={pending ? '待領金額' : '入帳金額'}
-            value={twdMoney(row.amount)}
-            side={<Badge tone={pending ? 'warn' : 'neutral'}>{pending ? '待領' : '已領'}</Badge>}
-          />
-          <DetailFigs
-            figs={[
-              { key: 'per', label: '每股', value: perShareText(row.perShare) },
-              { key: 'shares', label: '股數', value: row.shares === null ? '—' : row.shares.toLocaleString('zh-TW') },
-              { key: 'date', label: pending ? '預計發放' : '入帳日', value: row.date ?? (pending ? '備註未寫' : '—') },
-            ]}
-          />
-        </div>
-        <div className="sy-detail-body">
-          <DetailSection title={pending ? '登記' : '入帳'}>
-            <DetailRows
-              rows={[
-                { key: 'kind', label: '種類', value: row.kind, text: true },
-                ...pick(facts, ['ts', 'cash', 'note']),
-              ]}
-            />
-          </DetailSection>
-          {canEdit && pending && <p className="sy-detail-hint">領取時再選入帳的台幣帳戶。</p>}
         </div>
       </div>
     </Modal>

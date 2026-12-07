@@ -2,8 +2,6 @@ import { expect, test } from '@playwright/test';
 import type { Snapshot, TradePreview, TradesResponse } from '../src/types';
 import { collectPageErrors, fulfillJson, mockApi, type MockApi } from './fixtures/mock-api';
 import {
-  dividendRewardsFixture,
-  dividendsFixture,
   historyFixture,
   snapshotFixture,
   statusFixture,
@@ -75,8 +73,6 @@ test.beforeEach(async ({ page }) => {
       snapshot: tradeSnapshot,
       history: historyFixture,
       status: statusFixture,
-      dividends: dividendsFixture,
-      dividendRewards: dividendRewardsFixture,
       trades: tradesResponse,
     },
     {

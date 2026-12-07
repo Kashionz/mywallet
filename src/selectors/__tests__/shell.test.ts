@@ -12,8 +12,6 @@ const INFO = (code?: string) => ({ label: code === 'sinopac' ? '永豐金' : cod
 
 const NO_LEDGERS: ShellLedgers = {
   trades: null,
-  dividends: null,
-  rewards: null,
   incomes: null,
   recurringExpenses: null,
 };
@@ -30,8 +28,6 @@ const DESIGN_FLOW = flowRows(
 
 const DESIGN_LEDGERS: ShellLedgers = {
   trades: designData.trades!,
-  dividends: designData.dividends!,
-  rewards: designData.dividendRewards!,
   incomes: designData.incomes!,
   recurringExpenses: designData.recurringExpenses!,
   flow: DESIGN_FLOW,
@@ -199,7 +195,7 @@ describe('groupShell', () => {
     });
   });
 
-  it('總覽：待繳排在沒有日期的待領股利前面；固定收入還沒讀到 → 佔位「—」', () => {
+  it('總覽：待繳在前；固定收入還沒讀到 → 佔位「—」', () => {
     const card = {
       id: 'l1',
       kind: 'card',
@@ -209,33 +205,22 @@ describe('groupShell', () => {
       dueDay: 5,
       due: { tracked: true, pending: true, dueDate: '2026-10-05', suggested: 28_457 },
     } as unknown as Liability;
-    const shell = groupShell('overview', snap({ liabilities: [card] }), {
-      ...NO_LEDGERS,
-      rewards: {
-        rewards: [{ id: 'r1', ts: 0, stockId: 's', symbol: '2330', name: '台積電', amount: 3_500, note: '' }],
-        summary: { count: 1, totalAmount: 3_500 },
-      },
-    }, NOW, INFO);
+    const shell = groupShell('overview', snap({ liabilities: [card] }), NO_LEDGERS, NOW, INFO);
     expect(shell.meta).toBe('2026-09-22');
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.tone])).toEqual([
       ['信用卡', 'NT$28,457', '10/05 · 13 天後', 'warn'],
-      ['2330 股利', 'NT$3,500', '待領', 'default'],
       ['固定收入', '—', '讀取中…', 'default'],
     ]);
   });
 
   it('總覽：帳讀取失敗 → 佔位說「讀取失敗」；什麼都沒有 → 「近期沒有待辦」', () => {
-    const failed = groupShell('overview', snap({}), { ...NO_LEDGERS, failed: { rewards: true } }, NOW, INFO);
-    expect(failed.asides[0]!.items.map((a) => [a.name, a.amount, a.sub])).toEqual([
-      ['待領股息', '—', '讀取失敗'],
-      ['固定收入', '—', '讀取中…'],
-    ]);
+    const failed = groupShell('overview', snap({}), { ...NO_LEDGERS, failed: { incomes: true } }, NOW, INFO);
+    expect(failed.asides[0]!.items.map((a) => [a.name, a.amount, a.sub])).toEqual([['固定收入', '—', '讀取失敗']]);
     const none = groupShell(
       'overview',
       snap({}),
       {
         ...NO_LEDGERS,
-        rewards: { rewards: [], summary: { count: 0, totalAmount: 0 } },
         incomes: { ...designData.incomes!, rules: [] },
       },
       NOW,
@@ -246,31 +231,25 @@ describe('groupShell', () => {
     expect(groupShell('overview', null, NO_LEDGERS, NOW, INFO).asides[0]!.empty).toBeUndefined();
   });
 
-  it('投資：交易紀錄與股息的筆數是今年的（跟頁面一樣），股息兩本帳都讀到才數', () => {
+  it('投資：交易紀錄的筆數是今年的（跟頁面一樣）', () => {
     const shell = groupShell('invest', designData.snapshot, DESIGN_LEDGERS, NOW, INFO);
     expect(shell.meta).toBe('7 檔 · 7 筆');
-    expect(shell.counts).toMatchObject({ trades: '7', dividends: '4' });
-    // 股息那本讀不到：不拿待領的 2 筆冒充
-    expect(groupShell('invest', designData.snapshot, { ...DESIGN_LEDGERS, dividends: null }, NOW, INFO).counts.dividends).toBeUndefined();
+    expect(shell.counts).toMatchObject({ trades: '7' });
     // 跨年：去年的紀錄不算今年的
     const jan1 = new Date(2027, 0, 1, 0, 10, 0);
     const next = groupShell('invest', designData.snapshot, DESIGN_LEDGERS, jan1, INFO);
     expect(next.meta).toBe('7 檔 · 0 筆');
     expect(next.counts.trades).toBeUndefined();
-    // 待領跟著今年，還是 2 筆
-    expect(next.counts.dividends).toBe('2');
   });
 
   it('沒有 snapshot 時總額是 null', () => {
     expect(groupShell('overview', null, NO_LEDGERS, NOW, INFO).total).toBeNull();
   });
 
-  it('總覽（設計稿資料）：即將發生四筆（信用卡 → 2330／2412 股利 → 薪資）', () => {
+  it('總覽（設計稿資料）：即將發生兩筆（信用卡 → 薪資）', () => {
     const shell = groupShell('overview', designData.snapshot, DESIGN_LEDGERS, NOW, INFO);
     expect(shell.asides[0]!.items.map((a) => [a.name, a.amount, a.sub, a.tone])).toEqual([
       ['信用卡', 'NT$28,457', '10/05 · 13 天後', 'warn'],
-      ['2330 股利', 'NT$3,500', '09/25 · 3 天後', 'default'],
-      ['2412 股利', 'NT$4,000', '10/12 · 20 天後', 'default'],
       ['薪資', 'NT$68,000', '10/05 · 固定收入', 'default'],
     ]);
   });

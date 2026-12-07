@@ -21,7 +21,6 @@ const ledger = <T>(data: T | null, error = ''): Ledger<T> => ({
 
 const ok = (): AccountLedgerProps => ({
   trades: ledger(designData.trades!),
-  dividends: ledger(designData.dividends!),
   repayments: ledger(designData.repayments!),
   fx: ledger(designData.fxTransfers!),
 });
@@ -44,7 +43,7 @@ describe('ledgerStatus', () => {
     expect(
       ledgerErrors([
         { label: '交易紀錄', ledger: { error: '暫時性錯誤' } },
-        { label: '股息紀錄', ledger: { error: '' } },
+        { label: '支出流水', ledger: { error: '' } },
         { label: '換匯紀錄', ledger: { error: '暫時性錯誤' } },
         { label: '還款紀錄', ledger: { error: '還款紀錄 API 不存在。' } },
       ]),

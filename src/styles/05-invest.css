@@ -1,5 +1,5 @@
 /* ===== stage2:invest ===== */
-/* 投資 › 交易紀錄／目標配置／股息（桌機＋手機）與它們的彈出視窗。
+/* 投資 › 交易紀錄／目標配置（桌機＋手機）與它們的彈出視窗。
    表格欄寬照設計稿固定 px；列高走 --rpy（表格密度）；金額、股數、日期一律等寬右對齊。 */
 
 /* ---------- hero ---------- */
@@ -18,7 +18,7 @@
   margin-top: 10px;
 }
 
-/* ---------- 桌機表格：交易紀錄／股息 ---------- */
+/* ---------- 桌機表格：交易紀錄 ---------- */
 
 /* 多出來的寬度按比例分給各欄（股票最多，名稱長），不是全部塞給最後一欄或
    股票欄 —— 否則不是右半邊空一大塊、就是名稱和股數之間空一大塊 */
@@ -27,21 +27,14 @@
     minmax(56px, 0.6fr) minmax(92px, 1fr) minmax(128px, 1.3fr) minmax(64px, 0.6fr);
 }
 
-.iv-dt {
-  --iv-cols: 118px 86px 82px 74px 96px minmax(0, 1fr);
-}
-
 .iv-tt-head,
-.iv-tt-row,
-.iv-dt-head,
-.iv-dt-row {
+.iv-tt-row {
   display: grid;
   grid-template-columns: var(--iv-cols);
   gap: 12px;
 }
 
-.iv-tt-head,
-.iv-dt-head {
+.iv-tt-head {
   flex: none;
   padding: 13px 16px 8px;
   border-bottom: 1px solid var(--sep);
@@ -51,8 +44,7 @@
   color: var(--ink-3);
 }
 
-.iv-tt-head .r,
-.iv-dt-head .r {
+.iv-tt-head .r {
   text-align: right;
 }
 
@@ -64,15 +56,13 @@
   min-height: 0;
 }
 
-.iv-tt-body,
-.iv-dt-body {
+.iv-tt-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
 }
 
-.iv-tt-row,
-.iv-dt-row {
+.iv-tt-row {
   position: relative;
   align-items: center;
   padding: var(--rpy) 16px;
@@ -84,26 +74,21 @@
 }
 
 .iv-tt-row:hover,
-.iv-dt-row:hover,
-.iv-tt-row.open,
-.iv-dt-row.open {
+.iv-tt-row.open {
   background: rgb(var(--surface-rgb) / 0.62);
 }
 
-.iv-tt-row:focus-visible,
-.iv-dt-row:focus-visible {
+.iv-tt-row:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
-.iv-tt-row > span,
-.iv-dt-row > span {
+.iv-tt-row > span {
   min-width: 0;
 }
 
 /* 設計稿的徽章是 18px 高（行高 normal），列高才會剛好 33px */
-.iv-tt-row .wb-badge,
-.iv-dt-row .wb-badge {
+.iv-tt-row .wb-badge {
   line-height: normal;
 }
 
@@ -117,8 +102,7 @@
   display: flex;
 }
 
-.iv-tt-row .stk,
-.iv-dt-row .stk {
+.iv-tt-row .stk {
   display: flex;
   align-items: baseline;
   gap: 6px;
@@ -126,15 +110,13 @@
   white-space: nowrap;
 }
 
-.iv-tt-row .code,
-.iv-dt-row .code {
+.iv-tt-row .code {
   flex: none;
   font-size: 12.5px;
   font-weight: 650;
 }
 
-.iv-tt-row .name,
-.iv-dt-row .name {
+.iv-tt-row .name {
   overflow: hidden;
   font-family: var(--font);
   font-size: 11px;
@@ -142,8 +124,7 @@
   text-overflow: ellipsis;
 }
 
-.iv-tt-row .q,
-.iv-dt-row .q {
+.iv-tt-row .q {
   font-size: 12px;
   color: var(--ink-2);
   text-align: right;
@@ -156,8 +137,7 @@
 }
 
 /* 金額：買進負、賣出正，一律中性墨色（錢進出不是漲跌） */
-.iv-tt-row .a,
-.iv-dt-row .a {
+.iv-tt-row .a {
   font-size: 12.5px;
   font-weight: 650;
   text-align: right;
@@ -205,33 +185,8 @@
   text-overflow: ellipsis;
 }
 
-.iv-dt-row .k {
-  overflow: hidden;
-  font-family: var(--font);
-  font-size: 11.5px;
-  color: var(--ink-2);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.iv-dt-row .st {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.iv-dt-row .st .wb-badge {
-  padding: 2px 9px;
-}
-
-.iv-dt-row .st .dt {
-  font-size: 11px;
-  color: var(--ink-3);
-}
-
 /* 列尾工具（刪除、領取、丟棄）：浮在右端，滑過才出現，不佔版面 */
-.iv-tt-row .row-tools,
-.iv-dt-row .row-tools {
+.iv-tt-row .row-tools {
   position: absolute;
   top: 50%;
   right: 12px;
@@ -249,34 +204,22 @@
 }
 
 .iv-tt-row:hover .row-tools,
-.iv-tt-row:focus-within .row-tools,
-.iv-dt-row:hover .row-tools,
-.iv-dt-row:focus-within .row-tools {
+.iv-tt-row:focus-within .row-tools {
   opacity: 1;
 }
 
-.iv-tt-row .row-tools .btn.icon,
-.iv-dt-row .row-tools .btn.icon {
+.iv-tt-row .row-tools .btn.icon {
   width: 24px;
   height: 22px;
 }
 
-.iv-tt-row .row-tools .btn.icon svg,
-.iv-dt-row .row-tools .btn.icon svg {
+.iv-tt-row .row-tools .btn.icon svg {
   width: 13px;
   height: 13px;
 }
 
-.iv-dt-row .row-tools .pill.sm {
-  padding: 2px 10px;
-  font-family: var(--font);
-  font-size: 11.5px;
-  box-shadow: none;
-}
-
 /* 展開列：表格沒放下的欄位，一排「標籤 值」 */
-.iv-tt-detail,
-.iv-dt-detail {
+.iv-tt-detail {
   padding: 8px 16px 10px;
   border-bottom: 1px solid var(--row-line);
   background: rgb(var(--surface-rgb) / 0.42);
@@ -407,8 +350,7 @@
   font-size: 12.5px;
 }
 
-.iv-mt-row,
-.iv-md-row {
+.iv-mt-row {
   display: grid;
   align-items: center;
   gap: 9px;
@@ -426,13 +368,7 @@
   padding: 9px 14px;
 }
 
-.iv-md-row {
-  grid-template-columns: minmax(0, 1fr) 62px 84px;
-  padding: 11px 14px;
-}
-
-.iv-mt-row:hover,
-.iv-md-row:hover {
+.iv-mt-row:hover {
   background: rgb(var(--surface-rgb) / 0.5);
 }
 
@@ -449,28 +385,18 @@
   line-height: normal;
 }
 
-.iv-md-row .wb-badge {
-  line-height: normal;
-}
-
-.iv-mt-row .who,
-.iv-md-row .who {
+.iv-mt-row .who {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
-.iv-mt-row .l1,
-.iv-md-row .l1 {
+.iv-mt-row .l1 {
   display: flex;
   align-items: baseline;
   gap: 7px;
   overflow: hidden;
   white-space: nowrap;
-}
-
-.iv-md-row .l1 {
-  gap: 8px;
 }
 
 .iv-mt-row .code {
@@ -481,16 +407,7 @@
   font-weight: 600;
 }
 
-.iv-md-row .code {
-  flex: none;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.iv-mt-row .name,
-.iv-md-row .name {
+.iv-mt-row .name {
   overflow: hidden;
   font-size: 10.5px;
   font-weight: 500;
@@ -498,12 +415,7 @@
   text-overflow: ellipsis;
 }
 
-.iv-md-row .name {
-  font-size: 11px;
-}
-
-.iv-mt-row .l2,
-.iv-md-row .l2 {
+.iv-mt-row .l2 {
   overflow: hidden;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
@@ -513,31 +425,13 @@
   text-overflow: ellipsis;
 }
 
-.iv-md-row .l2 {
-  font-size: 10.5px;
-}
-
-.iv-mt-row .a,
-.iv-md-row .a {
+.iv-mt-row .a {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   font-size: 12.5px;
   font-weight: 650;
   text-align: right;
   white-space: nowrap;
-}
-
-.iv-md-row .amt {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
-
-.iv-md-row .dt {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 10.5px;
-  color: var(--ink-3);
 }
 
 /* 手機 目標：上卡兩條目標條，下卡再平衡建議撐到 tab bar 上方 */
@@ -581,7 +475,7 @@
   font-family: var(--mono);
 }
 
-/* ---------- 彈出視窗（交易／股息明細、累計統計、再平衡試算） ---------- */
+/* ---------- 彈出視窗（交易明細、累計統計、再平衡試算） ---------- */
 
 .iv-sheet-num {
   align-items: center;

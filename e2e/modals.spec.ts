@@ -126,8 +126,6 @@ const WRITES: Record<string, RouteHandler> = {
     });
   },
   'POST /api/repayments': capture(() => snap),
-  'POST /api/dividend-rewards': capture((b) => ({ reward: { id: 'dvr-new', ts: 1, symbol: '2412', name: '中華電', ...b } })),
-  'POST /api/dividend-rewards/:id/claim': capture(() => snap),
   'POST /api/recurring-incomes': capture((b) => ({ rule: { id: 'rin-new', ts: 1, ...b } })),
   'POST /api/recurring-expenses': capture((b) => ({ rule: { id: 'rex-new', ts: 1, ...b } })),
   'POST /api/recurring-incomes/:id/periods/:period/receive': capture(() => ({ occurrence: {} })),
@@ -535,53 +533,6 @@ for (const size of ['desktop', 'mobile'] as const) {
         amount: 28457,
         interest: 0,
         note: '九月卡費',
-        version: VERSION,
-      });
-    });
-
-    test('新增待領：登記股利 → POST /api/dividend-rewards', async ({ page }) => {
-      await start(page, 'invest/dividends', size);
-      if (mobile) await menu(page, '登記股利');
-      else await page.getByRole('button', { name: '登記股利' }).click();
-      const dlg = page.getByRole('dialog', { name: '新增待領' });
-      await expectShell(page, dlg, size, 440);
-      await dlg.getByLabel('股票').selectOption(DESIGN_IDS.stock['2412']);
-      await dlg.getByLabel('金額（TWD）').fill('4000');
-      await expect(dlg.locator('.fm-summary')).toContainText('NT$4,000');
-      await expectNamedControls(dlg);
-      await shoot(page, `${size}-dividend-reward`);
-      await dlg.getByRole('button', { name: '加入待領' }).click();
-      expect(await saved(dlg, 'POST /api/dividend-rewards')).toEqual({
-        stockId: DESIGN_IDS.stock['2412'],
-        amount: 4000,
-        note: '',
-      });
-    });
-
-    test('領取待領：入帳帳戶 chips → POST /api/dividend-rewards/:id/claim', async ({ page }) => {
-      await start(page, 'invest/dividends', size);
-      let reward = designData.dividendRewards!.rewards.find((r) => r.symbol === '2412')!;
-      if (mobile) {
-        reward = designData.dividendRewards!.rewards.find((r) => r.symbol === '2330')!;
-        await page.getByRole('button', { name: /2330 台積電 待領/ }).click();
-        await page.getByRole('dialog', { name: '2330 台積電 股息' }).getByRole('button', { name: '領取' }).click();
-      } else {
-        const row = page.locator('.iv-dt-row', { hasText: '2412' });
-        await row.hover();
-        await row.getByRole('button', { name: '領取' }).click();
-      }
-      const dlg = page.getByRole('dialog', { name: `領取「${reward.name}」` });
-      await expectShell(page, dlg, size, 440);
-      await expect(chip(dlg, '入帳現金帳戶', '台新銀行')).toHaveAttribute('aria-checked', 'true');
-      await chip(dlg, '入帳現金帳戶', '國泰世華').click();
-      await expect(dlg.locator('.fm-summary')).toContainText(
-        `NT$142,000 → NT$${(142_000 + reward.amount).toLocaleString('en-US')}`,
-      );
-      await expectNamedControls(dlg);
-      await shoot(page, `${size}-dividend-claim`);
-      await dlg.getByRole('button', { name: '領取' }).click();
-      expect(await saved(dlg, `POST /api/dividend-rewards/${reward.id}/claim`)).toEqual({
-        cashId: DESIGN_IDS.cash.cathay,
         version: VERSION,
       });
     });

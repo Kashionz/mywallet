@@ -44,7 +44,6 @@ _LEGACY_DATA_NAMES = (
     "history.jsonl",
     "trades.jsonl",
     "repayments.jsonl",
-    "dividends.jsonl",
     "fx_transfers.jsonl",
     "cloud_meta.json",
     "ai_analyses.json",

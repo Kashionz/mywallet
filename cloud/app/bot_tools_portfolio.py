@@ -1,10 +1,10 @@
-"""bot 的持倉工具：現金、持股、交易紀錄、股息、待領股息、換匯、負債與還款、待辦帳單、券商成交明細。
+"""bot 的持倉工具：現金、持股、交易紀錄、換匯、負債與還款、待辦帳單、券商成交明細。
 
 只做記帳與查詢，沒有任何下單路徑。工具清單與規則見 `docs/bot-api-design.md`。
 
 - 驗證與試算都走既有 store 的 preview／record 與共用的 `*_logic`；這裡只把
   參數白名單化、補上台灣的今天、把例外轉成 `BotToolError`。
-- 寫入工具一律帶 `version`。流水帳的刪除與待領股息的新增／捨棄在 store 層不比
+- 寫入工具一律帶 `version`。流水帳的刪除在 store 層不比
   version（也不 bump），所以這裡自己先鎖再比。
 - **刻意沒有**移除持股／現金帳戶、配置目標、整包替換、同步、指令佇列的工具。
   更新持股時 lot 也只能新增或修改，不能拿掉 —— 要減少持有請記一筆賣出。
@@ -17,19 +17,16 @@ import math
 from datetime import date
 from typing import Any, Awaitable, Callable
 
-import dividend_logic
 import portfolio
 import trade_logic
 
 from . import (
     bot_registry,
     broker_deal_store,
-    dividend_store,
     fx_store,
     income_store,
     liability_store,
     recurring_expense_store,
-    reward_store,
     trade_store,
     write_store,
 )
@@ -42,8 +39,6 @@ _CONFLICT = "資料已被更新，請重新呼叫 get_portfolio 取得最新的 
 _NOT_FOUND = (
     write_store.NotFound,
     trade_store.TradeNotFound,
-    dividend_store.DividendNotFound,
-    reward_store.RewardNotFound,
     fx_store.FxNotFound,
     liability_store.LiabilityNotFound,
 )
@@ -136,24 +131,6 @@ _TRADE_PROPS: dict[str, Any] = {
     "note": _NOTE,
 }
 _TRADE_KEYS = tuple(_TRADE_PROPS)
-
-_DIVIDEND_PROPS: dict[str, Any] = {
-    "stockId": {"type": "string", "description": "持股 id（get_portfolio 的 stocks[].id）。與 symbol 擇一。"},
-    "symbol": {"type": "string", "description": "股票代碼。與 stockId 擇一，必須是目前持有的股票。"},
-    "cashId": {"type": "string", "minLength": 1, "description": "股息入帳的台幣現金帳戶 id。"},
-    "amount": {"type": "number", "exclusiveMinimum": 0, "description": "實領金額（台幣）。"},
-    "date": _DATE,
-    "note": _NOTE,
-}
-_DIVIDEND_KEYS = tuple(_DIVIDEND_PROPS)
-
-_REWARD_PROPS: dict[str, Any] = {
-    "stockId": {"type": "string", "description": "持股 id（get_portfolio 的 stocks[].id）。與 symbol 擇一。"},
-    "symbol": {"type": "string", "description": "股票代碼。與 stockId 擇一，必須是目前持有的股票。"},
-    "amount": {"type": "number", "exclusiveMinimum": 0, "description": "待領股息金額（台幣）。"},
-    "note": _NOTE,
-}
-_REWARD_KEYS = tuple(_REWARD_PROPS)
 
 _FX_PROPS: dict[str, Any] = {
     "fromCashId": {"type": "string", "minLength": 1, "description": "轉出的現金帳戶 id。"},
@@ -320,7 +297,7 @@ def _dated(args: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
 
 
 async def _check_version(ctx: BotContext, args: dict[str, Any]) -> int:
-    """先鎖再比（同 store 的寫入）。流水帳刪除與待領股息新增／捨棄在 store 層沒有這一步。"""
+    """先鎖再比（同 store 的寫入）。流水帳刪除在 store 層沒有這一步。"""
     wanted = parse_version(args)
     row = await lock_portfolio(ctx.session, ctx.user_id)
     current = int(row.version)
@@ -475,38 +452,6 @@ async def list_trades(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
 
 
 @_register(
-    "list_dividends",
-    scope="portfolio:read",
-    description=(
-        "列出已領股息紀錄，新的在前。支援依 symbol、cashId、year、startDate、endDate 篩選；"
-        "summary 是篩選後、截斷前的統計。"
-    ),
-    properties={
-        "limit": _LIMIT,
-        "symbol": _SYMBOL_FILTER,
-        "cashId": {"type": "string", "description": "只看入帳於這個現金帳戶的股息（選填）。"},
-        **_DATE_FILTERS,
-    },
-)
-async def list_dividends(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    loaded = await dividend_store.load(
-        ctx.session, ctx.user_id, limit=0, symbol=args.get("symbol") or ""
-    )
-    rows = _filter_by_date(loaded["dividends"], args)
-    if "cashId" in args:
-        cid = args["cashId"].strip()
-        rows = [r for r in rows if r.get("cashId") == cid]
-    limit = _limit(args)
-    page = await _attach_editable(ctx, "dividend", rows[:limit])
-    return {
-        "dividends": page,
-        "count": len(rows),
-        "truncated": len(rows) > limit,
-        "summary": dividend_logic.summarize(rows),
-    }
-
-
-@_register(
     "list_fx_transfers",
     scope="portfolio:read",
     description=(
@@ -580,97 +525,7 @@ async def list_repayments(ctx: BotContext, args: dict[str, Any]) -> dict[str, An
     }
 
 
-# ── 待領股息、待辦總覽與唯讀券商成交 ────────────────────────────────────
-
-
-@_register(
-    "list_dividend_rewards",
-    scope="portfolio:read",
-    description=(
-        "列出尚未領取入帳的「待領股息」清單與總額統計（summary）。"
-        "每筆有 id、stockId、symbol、name、amount、note 與 editable（是否為這個 bot 建立）。"
-        "實際入帳時請用 claim_dividend_reward。"
-    ),
-)
-async def list_dividend_rewards(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    loaded = await reward_store.load(ctx.session, ctx.user_id)
-    rewards = await _attach_editable(ctx, "dividend_reward", loaded["rewards"])
-    return {
-        "rewards": rewards,
-        "count": len(rewards),
-        "summary": loaded["summary"],
-    }
-
-
-@_register(
-    "create_dividend_reward",
-    scope="portfolio:write",
-    description=(
-        "登記一筆「待領股息」（收到配息通知但還沒入帳時先記下來，不會變動現金與持股累計股息）。"
-        "stockId 與 symbol 擇一必填，且必須是目前持有的股票；amount 是待領台幣金額。"
-        "要帶 get_portfolio 的 version。之後實際領到錢時用 claim_dividend_reward 入帳。"
-    ),
-    properties=_REWARD_PROPS,
-    required=("amount",),
-    write=True,
-)
-async def create_dividend_reward(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    version = await _check_version(ctx, args)
-    out = await reward_store.create(ctx.session, ctx.user_id, _pick(args, _REWARD_KEYS))
-    reward = out["reward"]
-    ctx.mark_created("dividend_reward", reward["id"])
-    return {"version": version, "reward": reward}
-
-
-@_register(
-    "claim_dividend_reward",
-    scope="portfolio:write",
-    description=(
-        "把一筆待領股息（list_dividend_rewards 的 id）領取入帳：轉成正式的已領股息紀錄，"
-        "累加該持股的股息並把金額加進 cashId 指定的台幣現金帳戶，同時移除該筆待領項目。"
-        "任何待領股息都可以領取入帳（含使用者在 App 建立的）；產生的股息紀錄歸這個 bot 所有。"
-        "要帶 get_portfolio 的 version。回傳新的 version 與建立的 dividend 紀錄。"
-    ),
-    properties={
-        "id": {**_ID, "description": "待領股息 id（dvr- 開頭）。"},
-        "cashId": {**_ID, "description": "股息入帳的台幣現金帳戶 id（get_portfolio 的 cash[].id）。"},
-    },
-    required=("id", "cashId"),
-    write=True,
-)
-async def claim_dividend_reward(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    reward_id = args["id"]
-    snap = await reward_store.claim(
-        ctx.session,
-        ctx.user_id,
-        reward_id,
-        {"cashId": args["cashId"], "version": args["version"]},
-    )
-    div = snap["dividendResult"]["dividend"]
-    await ctx.forget("dividend_reward", reward_id)
-    ctx.mark_created("dividend", div["id"])
-    return {"version": snap["version"], "dividend": div, "rewardId": reward_id}
-
-
-@_register(
-    "discard_dividend_reward",
-    scope="portfolio:write",
-    description=(
-        "捨棄一筆待領股息（不入帳，直接刪除待領項目）。只能捨棄這個 bot 自己用 "
-        "create_dividend_reward 建立的待領股息，其他的會回 not_owned。"
-        "要帶 get_portfolio 的 version。"
-    ),
-    properties={"id": {**_ID, "description": "待領股息 id（rew- 開頭）。"}},
-    required=("id",),
-    write=True,
-)
-async def discard_dividend_reward(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    reward_id = args["id"]
-    await ctx.require_owned("dividend_reward", reward_id)
-    version = await _check_version(ctx, args)
-    await reward_store.discard(ctx.session, ctx.user_id, reward_id)
-    await ctx.forget("dividend_reward", reward_id)
-    return {"ok": True, "removed": reward_id, "version": version}
+# ── 待辦總覽與唯讀券商成交 ────────────────────────────────────
 
 
 @_register(
@@ -680,14 +535,12 @@ async def discard_dividend_reward(ctx: BotContext, args: dict[str, Any]) -> dict
         "一次查詢近期應繳帳單與待辦事項總覽："
         "1. pendingLiabilities：本期尚未繳款且餘額 > 0 的貸款與信用卡（含 dueDate、suggested 建議應繳金額、overduePeriods 逾期期數）；"
         "2. upcomingLiabilities：有設定繳款日、本期已處理完畢的負債與下次繳款日（nextDueDate）；"
-        "3. dividendRewards：尚未領取入帳的待領股息清單；"
-        "4. 若這把 token 同時有 ledger:read 權限，一併附上 recurringIncomeDue（待收固定收入）與 recurringExpenseDue（待付固定支出）。"
+        "3. 若這把 token 同時有 ledger:read 權限，一併附上 recurringIncomeDue（待收固定收入）與 recurringExpenseDue（待付固定支出）。"
         "使用者問「我最近有哪些帳單要繳」、「有什麼待辦帳務」時優先用這個。"
     ),
 )
 async def get_upcoming_dues(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
     snap = await snapshot_api.build(ctx.session, ctx.user_id)
-    rewards = await reward_store.load(ctx.session, ctx.user_id)
 
     pending_liabilities: list[dict[str, Any]] = []
     upcoming_liabilities: list[dict[str, Any]] = []
@@ -705,8 +558,6 @@ async def get_upcoming_dues(ctx: BotContext, args: dict[str, Any]) -> dict[str, 
         "today": bot_registry.today().isoformat(),
         "pendingLiabilities": pending_liabilities,
         "upcomingLiabilities": upcoming_liabilities,
-        "dividendRewards": rewards["rewards"],
-        "dividendRewardsSummary": rewards["summary"],
     }
     if "ledger:read" in ctx.scopes:
         inc = await income_store.load(ctx.session, ctx.user_id)
@@ -778,20 +629,6 @@ async def preview_trade(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]
 
 
 @_register(
-    "preview_dividend",
-    scope="portfolio:read",
-    description=(
-        "試算一筆已領股息入帳後的累計股息與現金餘額，不寫入。"
-        "warning 不是空字串時代表照這樣記錄會被拒絕。確認後用同樣的參數呼叫 record_dividend。"
-    ),
-    properties=_DIVIDEND_PROPS,
-    required=("cashId", "amount"),
-)
-async def preview_dividend(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    return await dividend_store.preview(ctx.session, ctx.user_id, _dated(args, _DIVIDEND_KEYS))
-
-
-@_register(
     "preview_fx_transfer",
     scope="portfolio:read",
     description=(
@@ -850,25 +687,6 @@ async def record_trade(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
         "lostDividends": outcome["lostDividends"],
         "cashDelta": outcome["cashDelta"],
     }
-
-
-@_register(
-    "record_dividend",
-    scope="portfolio:write",
-    description=(
-        "記錄一筆已領到的現金股息：累加到該持股的股息，並把金額加進指定的台幣現金帳戶。"
-        "流程：get_portfolio 取 version、stockId 與 cashId → preview_dividend → record_dividend。"
-        "回傳新的 version 與建立的紀錄。"
-    ),
-    properties=_DIVIDEND_PROPS,
-    required=("cashId", "amount"),
-    write=True,
-)
-async def record_dividend(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    result = await dividend_store.record(ctx.session, ctx.user_id, _dated(args, _DIVIDEND_KEYS))
-    row = result["dividendResult"]["dividend"]
-    ctx.mark_created("dividend", row["id"])
-    return {"version": result["version"], "dividend": row}
 
 
 @_register(
@@ -944,18 +762,6 @@ async def _delete_ledger(
 )
 async def delete_trade(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
     return await _delete_ledger(ctx, args, "trade", trade_store.delete)
-
-
-@_register(
-    "delete_dividend",
-    scope="portfolio:write",
-    description="刪除一筆股息紀錄（list_dividends 的 id）。" + _DELETE_NOTE,
-    properties={"id": {**_ID, "description": "股息紀錄 id。"}},
-    required=("id",),
-    write=True,
-)
-async def delete_dividend(ctx: BotContext, args: dict[str, Any]) -> dict[str, Any]:
-    return await _delete_ledger(ctx, args, "dividend", dividend_store.delete)
 
 
 @_register(

@@ -7,7 +7,7 @@
  *   集保 e 存摺需要重新登入／等驗證碼／暫時不能用（`/api/tdcc/status`）；
  *   綁了銀行／交割戶的現金帳戶超過 {@link STALE_SYNC_DAYS} 天沒同步。
  * - **即將發生**（`selectors/upcoming`，跟原本的側欄同一份規則）：本期未繳或快到期
- *   的負債、待領股利、{@link INCOME_SOON_DAYS} 天內（或入帳日過了還沒確認）的固定收入。
+ *   的負債、{@link INCOME_SOON_DAYS} 天內（或入帳日過了還沒確認）的固定收入。
  * - **配置偏離**：超出容許帶（`driftWarn`，跟投資 › 配置同一條規則）。
  *
  * 每一項都帶著「點下去去哪」（開哪個表單、跳哪一頁）—— 只是開表單，不會自動扣款或入帳。
@@ -30,7 +30,7 @@ export const INCOME_SOON_DAYS = 14;
 /** 桌機右欄先列幾項，其餘按「顯示全部」展開 */
 export const TODO_VISIBLE = 5;
 
-export type TodoKind = 'broker' | 'tdcc' | 'cashStale' | 'liability' | 'income' | 'reward' | 'drift' | 'placeholder';
+export type TodoKind = 'broker' | 'tdcc' | 'cashStale' | 'liability' | 'income' | 'drift' | 'placeholder';
 export type TodoIcon = 'sync' | 'card' | 'coin' | 'target' | 'income' | 'wait';
 
 /** 點下去做什麼：開一個 modal，或跳到某一頁 */
@@ -192,25 +192,6 @@ function upcomingTodo(i: UpcomingItem, { canEdit }: TodoInput): TodoItem | null 
         target: canReceive
           ? { open: { kind: 'incomeReceive', rule: i.rule, period: i.period } }
           : { goto: { group: 'flow', sub: 'recurring' } },
-      };
-    }
-    case 'reward': {
-      if (!i.reward) return null;
-      // 發放日到了（或過了）就是該去登記入帳的時候；沒寫日期的只是「待領」
-      const due = i.days !== null && i.days <= 0;
-      return {
-        key: i.key,
-        kind: 'reward',
-        icon: 'coin',
-        title: i.name,
-        sub: i.sub,
-        amount,
-        urgent: due,
-        actionLabel: canEdit ? '登記入帳' : '查看',
-        hint: canEdit ? '開啟登記股利入帳' : '前往股息',
-        target: canEdit
-          ? { open: { kind: 'dividendClaim', rewardId: i.reward.id } }
-          : { goto: { group: 'invest', sub: 'dividends' } },
       };
     }
     case 'placeholder':

@@ -26,7 +26,6 @@ from fastapi import APIRouter, Body, HTTPException
 import bank_common
 import card_sync_logic
 import cash_sync_logic
-import dividends
 import fx_transfers
 import liabilities
 import portfolio
@@ -72,7 +71,7 @@ def _fetch_cards(source: str) -> list[dict[str, Any]]:
 
 
 def recent_ledger_cash_ids(days: int = RECENT_LEDGER_DAYS) -> set[str]:
-    """最近 `days` 天內，交易／換匯／股息／還款有指定到的 cashId。"""
+    """最近 `days` 天內，交易／換匯／還款有指定到的 cashId。"""
     cutoff = (date.today() - timedelta(days=days)).isoformat()
     out: set[str] = set()
 
@@ -87,9 +86,6 @@ def recent_ledger_cash_ids(days: int = RECENT_LEDGER_DAYS) -> set[str]:
             for k in ("fromCashId", "toCashId"):
                 if row.get(k):
                     out.add(str(row[k]))
-    for row in dividends.load().get("dividends") or []:
-        if recent(row) and row.get("cashId"):
-            out.add(str(row["cashId"]))
     for row in liabilities.rows():
         if recent(row) and row.get("cashId"):
             out.add(str(row["cashId"]))

@@ -17,7 +17,7 @@ type Ctx = Pick<
 export function dueLiabilities(ctx: Pick<Ctx, 'snap' | 'ledgers'>, now: Date): UpcomingItem[] {
   return upcomingItems(
     ctx.snap,
-    { rewards: ctx.ledgers.rewards.data, incomes: ctx.ledgers.incomes.data },
+    { incomes: ctx.ledgers.incomes.data },
     now,
     Number.POSITIVE_INFINITY,
   ).filter((i) => i.kind === 'liability' && i.liability);

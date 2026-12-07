@@ -1,5 +1,5 @@
 /**
- * 兩層導覽：4 個群組 × 子分頁（2026-12 改版：13 頁）。
+ * 兩層導覽：4 個群組 × 子分頁（2026-12 改版：12 頁）。
  *
  * 桌機與手機用**同一份**子分頁清單：桌機是側欄＋頁首分頁標籤，手機是底部 tab
  * ＋分段切換，名稱一樣，換斷點不會跑到別頁。子分頁用字串 id 而不是索引 ——
@@ -18,7 +18,6 @@ export type SubId =
   // 投資
   | 'holdings'
   | 'trades'
-  | 'dividends'
   | 'allocation'
   | 'simulate'
   // 帳戶（id 沿用 funds，存過的偏好對得回來）
@@ -62,7 +61,6 @@ export const SUBS: Readonly<Record<Group, readonly SubDef[]>> = {
   invest: [
     { id: 'holdings', label: '持股' },
     { id: 'trades', label: '交易' },
-    { id: 'dividends', label: '股息' },
     { id: 'allocation', label: '配置' },
     { id: 'simulate', label: '模擬' },
   ],
@@ -114,6 +112,8 @@ const MERGED: Readonly<Record<string, string>> = {
   'overview/cashflow': 'flow/cashflow',
   'invest/targets': 'invest/allocation',
   'funds/repayments': 'funds/liabilities',
+  // 2026-12 拿掉股息功能（持股累計股利仍在持股頁）
+  'invest/dividends': 'invest/holdings',
 };
 
 /** `"group/sub"` → View；格式不對或 id 不存在時回 null（交給呼叫端決定預設） */
@@ -154,9 +154,7 @@ export type LedgerId =
   | 'incomes'
   | 'recurringExpenses'
   | 'fx'
-  | 'repayments'
-  | 'dividends'
-  | 'rewards';
+  | 'repayments';
 
 /**
  * 子分頁本身要顯示的流水帳。
@@ -166,9 +164,8 @@ export type LedgerId =
  */
 const SUB_LEDGERS: Readonly<Record<string, readonly LedgerId[]>> = {
   'invest/trades': ['trades'],
-  'invest/dividends': ['dividends', 'rewards'],
-  // 帳戶的現金異動：連動現金的交易、股利、還款、換匯轉帳
-  'funds/accounts': ['fx', 'trades', 'repayments', 'dividends'],
+  // 帳戶的現金異動：連動現金的交易、還款、換匯轉帳
+  'funds/accounts': ['fx', 'trades', 'repayments'],
   'funds/liabilities': ['repayments'],
   'flow/ledger': ['expenses', 'incomes', 'recurringExpenses', 'repayments'],
   'flow/recurring': ['incomes', 'recurringExpenses'],
@@ -185,17 +182,17 @@ const FLOW_LEDGERS: readonly LedgerId[] = ['expenses', 'incomes', 'recurringExpe
  * 重抓，所以跟著群組走，不跟著子分頁走。
  */
 const GROUP_LEDGERS: Readonly<Record<Group, readonly LedgerId[]>> = {
-  // 即將發生（待繳在 snapshot 裡；待領股利、固定收入要抓）＋ 本月淨流入 KPI
-  overview: ['rewards', ...FLOW_LEDGERS],
-  // 交易紀錄／股息筆數
-  invest: ['trades', 'dividends', 'rewards'],
+  // 即將發生（待繳在 snapshot 裡；固定收入要抓）＋ 本月淨流入 KPI
+  overview: FLOW_LEDGERS,
+  // 交易紀錄筆數
+  invest: ['trades'],
   // 還款紀錄的筆數
   funds: ['repayments'],
   // 本月淨流入、流水筆數、固定收支筆數、本月分類
   flow: FLOW_LEDGERS,
 };
 
-/** 開著的 modal 需要哪本帳（分類清單、要找的那筆待領、存檔後要刷新的列表） */
+/** 開著的 modal 需要哪本帳（分類清單、固定收支規則、存檔後要刷新的列表） */
 const MODAL_LEDGERS: Readonly<Record<string, readonly LedgerId[]>> = {
   // 記一筆：交易存完要刷新交易紀錄；消費分頁要分類清單與常用對象
   record: ['trades', 'expenses'],
@@ -205,11 +202,8 @@ const MODAL_LEDGERS: Readonly<Record<string, readonly LedgerId[]>> = {
   incomeReceive: ['incomes'],
   expenseRule: ['recurringExpenses'],
   expensePay: ['recurringExpenses'],
-  dividendReward: ['rewards'],
-  dividendClaim: ['rewards', 'dividends'],
   tradeDetail: ['trades'],
   tradeStats: ['trades'],
-  dividendDetail: ['rewards', 'dividends'],
   fx: ['fx'],
   repayment: ['repayments'],
 };

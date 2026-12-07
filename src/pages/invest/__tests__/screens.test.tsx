@@ -2,10 +2,6 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ledger } from '../../../hooks/useLedger';
 import type {
-  Dividend,
-  DividendReward,
-  DividendRewardsResponse,
-  DividendsResponse,
   Rebalance,
   Snapshot,
   Trade,
@@ -14,12 +10,10 @@ import type {
 import type { PageProps, Pending } from '../../types';
 import TradesPage from '../TradesPage';
 import TargetsPage from '../TargetsPage';
-import DividendsPage from '../DividendsPage';
 import InvestSheet from '../parts/InvestSheet';
 import { YearStepper } from '../../../components/wb/Stepper';
 import MobileTrades from '../../mobile/MobileTrades';
 import MobileTargets from '../../mobile/MobileTargets';
-import MobileDividends from '../../mobile/MobileDividends';
 
 const apiMock = vi.hoisted(() => ({
   brokers: vi.fn().mockResolvedValue({
@@ -30,8 +24,6 @@ const apiMock = vi.hoisted(() => ({
   }),
   deleteTrade: vi.fn().mockResolvedValue({ ok: true }),
   brokerDeals: vi.fn().mockResolvedValue({ deals: [] }),
-  deleteDividend: vi.fn().mockResolvedValue({ ok: true }),
-  discardDividendReward: vi.fn().mockResolvedValue({ ok: true }),
   setTargets: vi.fn(),
 }));
 vi.mock('../../../api', () => ({ api: apiMock }));
@@ -132,18 +124,6 @@ const base = (over: Partial<PageProps> = {}): PageProps => ({
   goto: vi.fn(),
   ...over,
 });
-
-const dividends: Dividend[] = [
-  {
-    id: 'd1', ts: 1, date: '2026-08-05', stockId: 's3', symbol: '2882', name: '國泰金', cashId: 'ct',
-    cashInstitution: '國泰世華', amount: 2_600, note: '現金股利 每股 1.30 × 2,000 股',
-  },
-];
-const rewards: DividendReward[] = [
-  { id: 'r1', ts: 2, stockId: 's1', symbol: '2330', name: '台積電', amount: 3_500, note: '每股 7.00 × 500 股，預計 2026-09-25 發放' },
-];
-const divLedger = () => ledger<DividendsResponse>({ dividends, summary: { count: 1, totalAmount: 2_600 } });
-const rewardLedger = () => ledger<DividendRewardsResponse>({ rewards, summary: { count: 1, totalAmount: 3_500 } });
 
 describe('桌機 交易紀錄', () => {
   it('摘要列只算今年；篩選賣出；展開看已實現；刪除要確認不還原', () => {
@@ -342,51 +322,6 @@ describe('桌機 配置（目標）', () => {
   });
 });
 
-describe('桌機 股息', () => {
-  it('待領在上；列尾領取／丟棄、已領刪除；登記股利', () => {
-    const props = base();
-    const rw = rewardLedger();
-    const dv = divLedger();
-    render(<DividendsPage {...props} dividends={dv} rewards={rw} />);
-    expect(document.querySelector('.ps-value')).toHaveTextContent('NT$6,100');
-    expect(screen.getByRole('region', { name: '今年股息' })).toBeInTheDocument();
-    const rows = document.querySelectorAll('.iv-dt-row');
-    expect(rows[0]).toHaveTextContent('2330');
-    expect(rows[0]).toHaveTextContent('7.00');
-    expect(rows[0]).toHaveTextContent('09/25');
-    expect(rows[1]).toHaveTextContent('已領');
-    expect(screen.getByText('2026 合計')).toBeInTheDocument();
-
-    fireEvent.click(within(rows[0] as HTMLElement).getByRole('button', { name: '領取' }));
-    expect(props.open).toHaveBeenCalledWith({ kind: 'dividendClaim', rewardId: 'r1' });
-    fireEvent.click(screen.getByRole('button', { name: '丟棄 2330 待領' }));
-    expect(props.ask).toHaveBeenCalledWith('丟棄待領', expect.stringContaining('不會動到現金'), expect.any(Function));
-    fireEvent.click(screen.getByRole('button', { name: '刪除 2026-08-05 2882 股息紀錄' }));
-    expect(props.ask).toHaveBeenCalledWith('刪除股息紀錄', expect.stringContaining('都不會還原'), expect.any(Function));
-    fireEvent.click(screen.getByRole('button', { name: '登記股利' }));
-    expect(props.open).toHaveBeenCalledWith({ kind: 'dividendReward' });
-  });
-
-  it('展開已領列：入帳帳戶', () => {
-    render(<DividendsPage {...base()} dividends={divLedger()} rewards={rewardLedger()} />);
-    fireEvent.click(document.querySelectorAll('.iv-dt-row')[1]!);
-    expect(document.querySelector('.iv-dt-detail')).toHaveTextContent('國泰世華');
-  });
-
-  it('待領讀取失敗：已領照列，合計與待領是「—」不是 0', () => {
-    const failed = { ...ledger<DividendRewardsResponse>(null), error: '讀取待領股息失敗' };
-    render(<DividendsPage {...base()} dividends={divLedger()} rewards={failed} />);
-    expect(screen.getByText('讀取待領股息失敗')).toBeInTheDocument();
-    expect(document.querySelector('.ps-value')).toHaveTextContent('—');
-    const kpis = document.querySelectorAll('.ps-stat');
-    expect(kpis[0]).toHaveTextContent('NT$2,600');
-    expect(kpis[1]).toHaveTextContent('—');
-    expect(document.querySelectorAll('.iv-dt-row')).toHaveLength(1);
-    expect(document.querySelector('.iv-foot .v')).toHaveTextContent('—');
-    expect(screen.queryByText(/還沒有股息/)).not.toBeInTheDocument();
-  });
-});
-
 describe('手機', () => {
   it('交易：列點開明細；篩選', () => {
     const props = base();
@@ -434,26 +369,11 @@ describe('手機', () => {
     expect(off.open).toHaveBeenCalledWith({ kind: 'targets' });
   });
 
-  it('股息：每股 × 股數、今年合計、點列開明細', () => {
-    const props = base();
-    render(<MobileDividends {...props} dividends={divLedger()} rewards={rewardLedger()} />);
-    expect(document.querySelector('.iv-md-row')).toHaveTextContent('每股 NT$7.00 × 500');
-    expect(screen.getByText('今年合計')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /2882 國泰金 已領/ }));
-    expect(props.open).toHaveBeenCalledWith({ kind: 'dividendDetail', status: 'received', id: 'd1' });
-  });
-
   it('讀取失敗：合計「—」、不說「沒有」', () => {
     const failedTrades = { ...ledger<TradesResponse>(null), error: '讀取交易紀錄失敗' };
-    const { unmount } = render(<MobileTrades {...base()} trades={failedTrades} />);
+    render(<MobileTrades {...base()} trades={failedTrades} />);
     expect(screen.getByText('記帳費用 —')).toBeInTheDocument();
     expect(screen.queryByText(/還沒有交易紀錄/)).not.toBeInTheDocument();
-    unmount();
-    const failedDiv = { ...ledger<DividendsResponse>(null), error: '讀取股息失敗' };
-    render(<MobileDividends {...base()} dividends={failedDiv} rewards={rewardLedger()} />);
-    expect(document.querySelectorAll('.iv-md-row')).toHaveLength(1);
-    expect(document.querySelector('.m-card-foot .v')).toHaveTextContent('—');
-    expect(screen.queryByText(/還沒有股息/)).not.toBeInTheDocument();
   });
 });
 
@@ -466,8 +386,6 @@ describe('彈出視窗', () => {
     close: vi.fn(),
     handleConflict: vi.fn().mockResolvedValue(false),
     trades: tradesLedger(),
-    dividends: divLedger(),
-    rewards: rewardLedger(),
   });
 
   it('交易明細：實收、已實現；刪除換成確認框，確認後才打 API', async () => {
@@ -485,15 +403,6 @@ describe('彈出視窗', () => {
     expect(apiMock.deleteTrade).not.toHaveBeenCalled();
     await confirm.run();
     expect(apiMock.deleteTrade).toHaveBeenCalledWith('b');
-  });
-
-  it('待領明細：領取轉開入帳視窗', () => {
-    const open = vi.fn();
-    render(<InvestSheet {...sheetProps({ kind: 'dividendDetail', status: 'pending', id: 'r1' }, open)} />);
-    const dlg = screen.getByRole('dialog');
-    expect(dlg).toHaveTextContent('2026-09-25');
-    fireEvent.click(within(dlg).getByRole('button', { name: '領取' }));
-    expect(open).toHaveBeenCalledWith({ kind: 'dividendClaim', rewardId: 'r1' });
   });
 
   it('再平衡試算：套用建議後落在範圍內', () => {

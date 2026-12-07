@@ -87,12 +87,12 @@ const later =
     await fulfillJson(route, body(req));
   };
 
-const ACCOUNT_BOOKS = ['GET /api/trades', 'GET /api/dividends', 'GET /api/liabilities', 'GET /api/fx-transfers'];
+const ACCOUNT_BOOKS = ['GET /api/trades', 'GET /api/liabilities', 'GET /api/fx-transfers'];
 const FLOW_BOOKS = ['GET /api/expenses', 'GET /api/incomes', 'GET /api/recurring-expenses', 'GET /api/liabilities'];
 const all = (keys: string[], handler: RouteHandler) => Object.fromEntries(keys.map((k) => [k, handler]));
 
 /* ================================================================
- * 資金 › 帳戶：四本帳任一本沒有資料 → 「—」，不是 0 或少算一本的數字
+ * 資金 › 帳戶：三本帳任一本沒有資料 → 「—」，不是 0 或少算一本的數字
  * ================================================================ */
 
 test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
@@ -105,13 +105,13 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
   /** 手機：選中帳戶的本月變動（流水區塊的標頭） */
   const mDelta = (page: Page) => mFlow(page).locator('.fd-m-acct-head .r2 .num');
 
-  test('桌機：四本都失敗 → 本月變動、筆數、支出合計「—」，不說「沒有紀錄」，錯誤標出帳名', async ({ page }) => {
+  test('桌機：三本都失敗 → 本月變動、筆數、支出合計「—」，不說「沒有紀錄」，錯誤標出帳名', async ({ page }) => {
     await start(page, 'funds/accounts', DESKTOP, { overrides: all(ACCOUNT_BOOKS, fail()) });
     await expect(fig(page, '本月變動')).toHaveText('—');
     await expect(page.getByRole('group', { name: '月份' })).toContainText('9 月 · — 筆');
     await expect(detail(page).locator('.fd-foot .v')).toHaveText('—');
     await expect(detail(page).locator('.wb-inline-notice.err .t')).toHaveText(
-      '交易紀錄、股息紀錄、還款紀錄、換匯紀錄讀取失敗：暫時性錯誤（測試）',
+      '交易紀錄、還款紀錄、換匯紀錄讀取失敗：暫時性錯誤（測試）',
     );
     const table = page.getByRole('table', { name: '近期流水' });
     await expect(table).toContainText('讀取失敗');
@@ -129,7 +129,7 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     await expect(detail(page).locator('.fd-foot .v')).toHaveText('—');
   });
 
-  test('手機：四本都失敗 → 每個帳戶的本月變動「—」，流水講出錯誤', async ({ page }) => {
+  test('手機：三本都失敗 → 每個帳戶的本月變動「—」，流水講出錯誤', async ({ page }) => {
     await start(page, 'funds/accounts', MOBILE, { overrides: all(ACCOUNT_BOOKS, fail()) });
     // 改版後本月變動只寫在選中帳戶的流水標頭：四個帳戶逐一點過去，每一個都是「—」
     const accts = page.getByRole('list', { name: '帳戶' }).getByRole('button');
@@ -213,41 +213,36 @@ test.describe('總覽', () => {
   });
 
   // 改版後「即將發生」併進首頁的「待辦」（桌機右欄、手機首頁同一份清單；標題旁是件數）
-  test('待辦：待領股利帶發放日（跟投資 › 股息同一份備註），依日期排', async ({ page }) => {
+  test('待辦：即將發生依日期排', async ({ page }) => {
     await start(page, 'overview/all', DESKTOP);
     const todo = page.getByRole('region', { name: /^待辦/ });
     // 偏離配置那一項不是「即將發生」，不在這裡比
     await expect(todo.locator('.td-item:not(.kind-drift) .td-t small')).toHaveText([
       '10/05 · 13 天後',
-      '09/25 · 3 天後',
-      '10/12 · 20 天後',
       '10/05 · 固定收入',
     ]);
   });
 
-  test('待辦：待領股息與固定收入讀取失敗 → 佔位列說「讀取失敗」，不是只剩信用卡', async ({ page }) => {
+  test('待辦：固定收入讀取失敗 → 佔位列說「讀取失敗」，不是只剩信用卡', async ({ page }) => {
     await start(page, 'overview/all', DESKTOP, {
-      overrides: { 'GET /api/dividend-rewards': fail(), 'GET /api/incomes': fail() },
+      overrides: { 'GET /api/incomes': fail() },
     });
     const todo = page.getByRole('region', { name: /^待辦/ });
-    await expect(todo.locator('.td-item .td-t b')).toHaveText([/^信用卡/, '目標配置偏離', '待領股息', '固定收入']);
-    for (const name of ['待領股息', '固定收入']) {
-      const row = todo.locator('.td-item', { hasText: name });
-      await expect(row.locator('.td-t small')).toHaveText('讀取失敗');
-      await expect(row.locator('.td-v')).toHaveText('—');
-    }
+    await expect(todo.locator('.td-item .td-t b')).toHaveText([/^信用卡/, '目標配置偏離', '固定收入']);
+    const row = todo.locator('.td-item', { hasText: '固定收入' });
+    await expect(row.locator('.td-t small')).toHaveText('讀取失敗');
+    await expect(row.locator('.td-v')).toHaveText('—');
   });
 
   test('待辦：還在讀 → 「讀取中…」；什麼都沒有 → 「目前沒有待辦」', async ({ page }) => {
     await start(page, 'overview/all', DESKTOP, {
-      overrides: { 'GET /api/dividend-rewards': hang, 'GET /api/incomes': hang },
+      overrides: { 'GET /api/incomes': hang },
       pending: true,
     });
     const todo = page.getByRole('region', { name: /^待辦/ });
-    await expect(todo.locator('.td-item').filter({ hasText: '待領股息' })).toContainText('讀取中…');
+    await expect(todo.locator('.td-item').filter({ hasText: '固定收入' })).toContainText('讀取中…');
 
     const data = structuredClone(designData);
-    data.dividendRewards = { rewards: [], summary: { count: 0, totalAmount: 0 } };
     data.incomes = { ...data.incomes!, rules: [], occurrences: [], due: [] };
     for (const l of data.snapshot.liabilities) l.dueDay = 0;
     // 配置偏離現在也是一項待辦：關掉目標配置，清單才是真的空
@@ -414,7 +409,6 @@ test.describe('投資', () => {
   test('頁首筆數跟頁面同一群：去年的紀錄不算今年', async ({ page }) => {
     const data = structuredClone(designData);
     for (const t of data.trades!.trades) t.date = `2025${t.date.slice(4)}`;
-    for (const d of data.dividends!.dividends) d.date = `2025${d.date.slice(4)}`;
     await start(page, 'invest/trades', DESKTOP, { data });
     // 改版後分頁標籤不帶筆數，只剩頁首標題旁的「N 檔 · N 筆」（筆數＝今年的交易）
     await expect(page.locator('.ph-meta')).toHaveText('7 檔 · 0 筆');
@@ -601,7 +595,7 @@ test.describe('對話框與鈕', () => {
   });
 
   test('綠漲紅跌時，每一頁的刪除鈕都是 --danger（不是灰色，也不跟著 --up 變綠）', async ({ page }) => {
-    const views = ['flow/ledger', 'invest/trades', 'invest/dividends', 'funds/repayments', 'funds/accounts'];
+    const views = ['flow/ledger', 'invest/trades', 'funds/repayments', 'funds/accounts'];
     for (const view of views) {
       await start(page, view, DESKTOP, { init: { 'mywallet.trendPalette': 'green-up' } });
       const danger = await page.evaluate(() => {
@@ -680,16 +674,6 @@ test.describe('讀取失敗：一行講清楚是哪幾本帳，表身不空白',
     await start(page, 'invest/trades', DESKTOP, { overrides: { 'GET /api/trades': fail() } });
     await expect(page.locator('.iv-tt .wb-inline-notice.err')).toContainText('交易紀錄讀取失敗：暫時性錯誤（測試）');
     await expect(page.getByRole('table', { name: '交易紀錄' }).getByRole('cell', { name: '讀取失敗，見上方訊息。' })).toBeVisible();
-  });
-
-  test('投資 › 股息：兩本都失敗 → 一行、兩個帳名；表格說讀取失敗', async ({ page }) => {
-    await start(page, 'invest/dividends', DESKTOP, {
-      overrides: { 'GET /api/dividends': fail(), 'GET /api/dividend-rewards': fail() },
-    });
-    const errs = page.locator('.iv-dt .wb-inline-notice.err');
-    await expect(errs).toHaveCount(1);
-    await expect(errs).toContainText('待領股息、股息紀錄讀取失敗');
-    await expect(page.getByRole('table', { name: '股息' }).getByRole('cell', { name: '讀取失敗，見上方訊息。' })).toBeVisible();
   });
 
   test('後端回來之後，讀取失敗過的帳自己重抓（頁面上沒有一顆鈕能讓它好起來以前）', async ({ page }) => {
@@ -857,10 +841,10 @@ test.describe('開機與後端掛掉', () => {
 
 test.describe('ARIA 表格結構', () => {
   for (const edit of [true, false]) {
-    test(`${edit ? '可以改' : '唯讀'}：交易紀錄、股息、流水、固定收支、負債、持股、帳戶近期流水`, async ({ page }) => {
+    test(`${edit ? '可以改' : '唯讀'}：交易紀錄、流水、固定收支、負債、持股、帳戶近期流水`, async ({ page }) => {
       const data = structuredClone(designData);
       data.snapshot.capabilities = { ...data.snapshot.capabilities!, edit };
-      for (const view of ['invest/trades', 'invest/dividends', 'flow/ledger', 'flow/recurring', 'funds/liabilities', 'funds/repayments', 'invest/holdings', 'funds/accounts']) {
+      for (const view of ['invest/trades', 'flow/ledger', 'flow/recurring', 'funds/liabilities', 'funds/repayments', 'invest/holdings', 'funds/accounts']) {
         await start(page, view, DESKTOP, { data });
         await expect(page.locator('[role="table"]').first()).toBeVisible();
         expect(await tableProblems(page), view).toEqual([]);

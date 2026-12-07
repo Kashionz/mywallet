@@ -1047,41 +1047,6 @@ export interface RecurringExpensesResponse {
 
 export type TradeSide = 'buy' | 'sell';
 
-/** 已領股息流水帳：實領入現金並累加 stock.dividends */
-export interface Dividend {
-  id: string;
-  ts: number;
-  date: string;
-  stockId: string;
-  symbol: string;
-  name: string;
-  cashId: string;
-  cashInstitution: string;
-  amount: number;
-  note: string;
-}
-
-export interface DividendsResponse {
-  dividends: Dividend[];
-  summary: { count: number; totalAmount: number };
-}
-
-/** 待領股息：尚未入帳，領取時再選台幣帳戶 */
-export interface DividendReward {
-  id: string;
-  ts: number;
-  stockId: string;
-  symbol: string;
-  name: string;
-  amount: number;
-  note: string;
-}
-
-export interface DividendRewardsResponse {
-  rewards: DividendReward[];
-  summary: { count: number; totalAmount: number };
-}
-
 /**
  * 一筆已記錄的交易。寫下去就不再改 —— 要修正是刪掉重記。
  *

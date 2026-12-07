@@ -1,8 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { collectPageErrors, mockApi, type MockApi } from './fixtures/mock-api';
 import {
-  dividendRewardsFixture,
-  dividendsFixture,
   expensesFixture,
   historyFixture,
   snapshotFixture,
@@ -32,8 +30,6 @@ test.beforeEach(async ({ page }) => {
     snapshot: snapshotFixture,
     history: historyFixture,
     status: statusFixture,
-    dividends: dividendsFixture,
-    dividendRewards: dividendRewardsFixture,
     expenses: expensesFixture,
   });
   // 收支 › 流水一次看一個月（本月），fixture 的消費在 2026-09：時間固定在那個月

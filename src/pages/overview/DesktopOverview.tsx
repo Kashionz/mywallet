@@ -68,9 +68,8 @@ function Home(props: ScreenProps & { snap: Snapshot }) {
   const todos = useTodos({
     snap,
     ledgers: {
-      rewards: ledgers.rewards.data,
       incomes: ledgers.incomes.data,
-      failed: { rewards: Boolean(ledgers.rewards.error), incomes: Boolean(ledgers.incomes.error) },
+      failed: { incomes: Boolean(ledgers.incomes.error) },
     },
     now,
     canEdit,

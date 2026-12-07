@@ -546,7 +546,7 @@ class DiffTest(unittest.TestCase):
 
 
 class FullMigrationRegressionTest(unittest.TestCase):
-    """確認 import_all 處理負債、定期定額、股息、換匯時不會遮蔽版本遞增且欄位完整保留。"""
+    """確認 import_all 處理負債、定期定額、換匯時不會遮蔽版本遞增且欄位完整保留。"""
 
     def setUp(self) -> None:
         self.client = TestClient(app)
@@ -556,7 +556,7 @@ class FullMigrationRegressionTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.client.__exit__(None, None, None)
 
-    def test_import_liabilities_dividends_fx_and_bumps_version(self) -> None:
+    def test_import_liabilities_fx_and_bumps_version(self) -> None:
         first_body = {
             "portfolio": {
                 **PORTFOLIO,
@@ -597,22 +597,6 @@ class FullMigrationRegressionTest(unittest.TestCase):
                     "dca": True,
                 }
             ],
-            "dividends": [
-                {
-                    "id": "div-1",
-                    "ts": 1754000200,
-                    "date": "2026-08-10",
-                    "symbol": "0050",
-                    "name": "元大台灣50",
-                    "stockId": "stk-0050",
-                    "amount": 1200,
-                    "fee": 10,
-                    "net": 1190,
-                    "cashId": "cash-twd",
-                    "cashName": "某某銀行",
-                    "note": "季配息",
-                }
-            ],
             "fxTransfers": [
                 {
                     "id": "fx-1",
@@ -637,7 +621,6 @@ class FullMigrationRegressionTest(unittest.TestCase):
         )
         self.assertEqual(r1.status_code, 200, r1.text)
         res1 = r1.json()
-        self.assertEqual(res1["dividends"], {"created": 1, "updated": 0})
         self.assertEqual(res1["fxTransfers"], {"created": 1, "updated": 0})
         self.assertGreaterEqual(res1.get("schemaVersion", 0), 18)
 
@@ -646,8 +629,7 @@ class FullMigrationRegressionTest(unittest.TestCase):
         self.assertEqual(out1["liabilities"][0]["termMonths"], 240)
         self.assertTrue(out1["trades"][0]["dca"])
         self.assertEqual(out1["trades"][0]["cashId"], "cash-twd")
-        self.assertEqual(len(out1["dividends"]), 1)
-        self.assertEqual(out1["dividends"][0]["id"], "div-1")
+        self.assertNotIn("dividends", out1)
         self.assertEqual(len(out1["fxTransfers"]), 1)
         self.assertEqual(out1["fxTransfers"][0]["id"], "fx-1")
 

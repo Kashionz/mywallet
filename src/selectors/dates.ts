@@ -29,7 +29,7 @@ export function mmdd(iso: string): string {
 
 /**
  * 同一年只寫月日，跨年把年份寫出來（去年 12/10 跟今年 12/10 不能長一樣；
- * 1 月 1 日看到的去年 9 月待領股息不能寫成「09/25」）。
+ * 1 月 1 日看到的去年 9 月帳單不能寫成「09/25」）。
  */
 export function shortDate(iso: string, now: Date): string {
   if (!iso) return '—';
@@ -65,7 +65,7 @@ export function shiftMonth(ym: string, delta: number): string {
   return isoMonth(d);
 }
 
-/* ---------- 年份步進（交易紀錄、股息） ---------- */
+/* ---------- 年份步進（交易紀錄） ---------- */
 
 /**
  * 有紀錄的年份（新到舊）。今年一定在裡面 —— 今年還沒有資料時畫面停在今年、

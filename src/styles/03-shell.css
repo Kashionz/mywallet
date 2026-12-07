@@ -980,7 +980,7 @@ button.wb-aside-item[aria-pressed='true'] {
   color: var(--down);
 }
 
-/* 要注意的金額（待領股息、快到期的負債）：提醒色，不是漲跌 */
+/* 要注意的金額（快到期的負債）：提醒色，不是漲跌 */
 .wb-kpi .v.warn {
   color: var(--warn);
 }
@@ -1190,7 +1190,7 @@ button.wb-aside-item[aria-pressed='true'] {
   font-size: 12px;
 }
 
-/* 提示是卡片的第一樣東西（固定收支、負債、還款紀錄、股息）：上面沒有卡片標題列墊著，
+/* 提示是卡片的第一樣東西（固定收支、負債、還款紀錄）：上面沒有卡片標題列墊著，
    不留白的話提示框會貼齊卡片上緣，圓角與上邊被卡片的邊框與 overflow 吃掉，看起來像被裁掉 */
 .wb-card > .wb-inline-notice:first-child,
 .wb-card > .visually-hidden:first-child + .wb-inline-notice {
@@ -1315,7 +1315,7 @@ button.wb-aside-item[aria-pressed='true'] {
   box-shadow: none;
 }
 
-/* ‹ 標籤 ›：月份（收支 › 流水、資金 › 帳戶）與年份（交易紀錄、股息）的前後切換 */
+/* ‹ 標籤 ›：月份（收支 › 流水、資金 › 帳戶）與年份（交易紀錄）的前後切換 */
 .wb-stepper {
   display: inline-flex;
   align-items: center;

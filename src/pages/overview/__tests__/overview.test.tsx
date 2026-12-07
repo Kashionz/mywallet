@@ -42,8 +42,6 @@ const LEDGERS: Ledgers = {
   recurringExpenses: ledger(designData.recurringExpenses),
   fx: ledger(designData.fxTransfers),
   repayments: ledger(designData.repayments),
-  dividends: ledger(designData.dividends),
-  rewards: ledger(designData.dividendRewards),
 };
 
 const FLOW = flowRows(
@@ -407,11 +405,9 @@ describe('總覽首頁（桌機）', () => {
     const props = screenProps();
     render(<Overview {...props} />);
     const todo = screen.getByRole('region', { name: /待辦/ });
-    expect(todo.querySelector('.td-count')).toHaveTextContent('5');
+    expect(todo.querySelector('.td-count')).toHaveTextContent('3');
     expect([...todo.querySelectorAll('.td-t b')].map((b) => b.textContent)).toEqual([
       '信用卡 繳款',
-      '2330 股利',
-      '2412 股利',
       '薪資',
       '目標配置偏離',
     ]);
@@ -422,10 +418,8 @@ describe('總覽首頁（桌機）', () => {
     fireEvent.click(rows[0]!);
     expect(props.open).toHaveBeenCalledWith({ kind: 'repayment', preset: { liabilityId: DESIGN_IDS.card, amount: 28_457 } });
     fireEvent.click(rows[1]!);
-    expect(props.open).toHaveBeenCalledWith({ kind: 'dividendClaim', rewardId: expect.any(String) });
-    fireEvent.click(rows[3]!);
     expect(props.goto).toHaveBeenCalledWith({ group: 'flow', sub: 'recurring' });
-    fireEvent.click(rows[4]!);
+    fireEvent.click(rows[2]!);
     expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'allocation' });
   });
 
@@ -448,21 +442,18 @@ describe('總覽首頁（桌機）', () => {
     expect(todo.querySelectorAll('.is-act')).toHaveLength(1);
     fireEvent.click(within(act).getByRole('button', { name: '前往登入' }));
     expect(props.open).toHaveBeenCalledWith({ kind: 'settings', view: 'connection' });
-    // 6 項 > 5：先收著，「全部 6」展開
-    expect(todo.querySelectorAll('.td-item')).toHaveLength(5);
-    fireEvent.click(within(todo).getByRole('button', { name: '全部 6' }));
-    expect(todo.querySelectorAll('.td-item')).toHaveLength(6);
+    // 4 項 ≤ 5：全部直接列出，不需要「全部」
+    expect(todo.querySelectorAll('.td-item')).toHaveLength(4);
+    expect(within(todo).queryByRole('button', { name: /^全部/ })).toBeNull();
   });
 
-  it('待辦：唯讀時待繳去負債頁、股利去股息頁（不開寫入表單）', () => {
+  it('待辦：唯讀時待繳去負債頁（不開寫入表單）', () => {
     const props = screenProps({ canEdit: false });
     render(<Overview {...props} />);
     const rows = within(screen.getByRole('region', { name: /待辦/ })).getAllByRole('button');
     fireEvent.click(rows[0]!);
-    fireEvent.click(rows[1]!);
     expect(props.open).not.toHaveBeenCalled();
     expect(props.goto).toHaveBeenCalledWith({ group: 'funds', sub: 'liabilities' });
-    expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'dividends' });
   });
 
   it('隱藏總資產：淨資產、待辦金額、三個數字、走勢刻度都遮起來；百分比照常', () => {
@@ -621,7 +612,7 @@ describe('總覽首頁（手機）', () => {
     const props = screenProps({ isMobile: true });
     render(<Overview {...props} />);
     const todo = screen.getByRole('region', { name: /待辦/ });
-    expect(todo.querySelectorAll('.td-item')).toHaveLength(5);
+    expect(todo.querySelectorAll('.td-item')).toHaveLength(3);
     expect(within(todo).queryByRole('button', { name: /^全部/ })).toBeNull();
     fireEvent.click(within(todo).getAllByRole('button')[0]!);
     expect(props.open).toHaveBeenCalledWith({ kind: 'repayment', preset: { liabilityId: DESIGN_IDS.card, amount: 28_457 } });

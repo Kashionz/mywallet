@@ -8,8 +8,6 @@
 import { twdMoney, money2, pct, ratioPct, twdSigned } from '../format';
 import type { Group, SubId } from '../nav';
 import type {
-  DividendRewardsResponse,
-  DividendsResponse,
   IncomesResponse,
   RecurringExpensesResponse,
   RepaymentsResponse,
@@ -19,7 +17,6 @@ import type {
 import { cashShare } from './accounts';
 import { categoryColor, categoryShares, monthFlow, monthLabel, type FlowRow } from './cashflow';
 import { isoDate, isoMonth, isoYear } from './dates';
-import { dividendView } from './dividends';
 import type { TrendSeries } from './history';
 import { holdingCostTotals, dayPlKnown, trendOf } from './holdings';
 import { liabilityRows } from './recurring';
@@ -30,8 +27,6 @@ export type { AsideDatum, AsideTone };
 
 export interface ShellLedgers {
   trades: TradesResponse | null;
-  dividends: DividendsResponse | null;
-  rewards: DividendRewardsResponse | null;
   incomes: IncomesResponse | null;
   recurringExpenses: RecurringExpensesResponse | null;
   /** 資金 › 還款紀錄的筆數。省略 = 還沒讀（筆數不顯示） */
@@ -42,7 +37,7 @@ export interface ShellLedgers {
    */
   flow?: readonly FlowRow[] | null;
   /** 讀取失敗的帳（「即將發生」的佔位要說「讀取失敗」而不是「讀取中…」） */
-  failed?: { rewards?: boolean; incomes?: boolean };
+  failed?: { incomes?: boolean };
 }
 
 export interface AsideSection {
@@ -202,16 +197,10 @@ export function groupShell(
         ],
       };
     case 'invest': {
-      // 筆數跟頁面講的是同一群：交易紀錄與股息預設看**今年**（hero 也是今年），
+      // 筆數跟頁面講的是同一群：交易紀錄預設看**今年**（hero 也是今年），
       // 這裡不能數全部年份 —— 1 月 1 日側欄說 7 筆、頁面說今年 0 筆就對不上了。
       const year = isoYear(now);
       const trades = ledgers.trades ? tradesInYear(ledgers.trades.trades, year).length : undefined;
-      // 股息 = 今年入帳 ＋ 目前待領。兩本帳都讀到才數：少一本的筆數是錯的數字
-      const dv =
-        ledgers.dividends && ledgers.rewards
-          ? dividendView(ledgers.dividends.dividends, ledgers.rewards.rewards, year, year)
-          : null;
-      const dividendRows = dv ? (dv.receivedCount ?? 0) + (dv.pendingCount ?? 0) : undefined;
       // snapshot 還沒回來（或讀取失敗）時檔數是未知，不是 0 檔
       const nStocks = snap ? snap.stocks.length : null;
       return {
@@ -222,7 +211,6 @@ export function groupShell(
         counts: {
           holdings: count(nStocks),
           trades: count(trades),
-          dividends: count(dividendRows),
         },
         asides: [
           {
@@ -266,7 +254,7 @@ export function groupShell(
         totalSigned: true,
         counts: {
           ledger: m ? count(m.count) : undefined,
-          // 兩種規則都讀到才數（跟股息一樣，少一本的筆數不顯示）
+          // 兩種規則都讀到才數（少一本的筆數不顯示）
           recurring: ledgers.incomes && ledgers.recurringExpenses ? count(rules) : undefined,
         },
         asides: [{ title: '本月分類', items: flow ? monthCategories(flow, month) : [] }],

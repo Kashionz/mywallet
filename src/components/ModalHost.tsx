@@ -1,14 +1,12 @@
 import { lazy, Suspense, useRef } from 'react';
 import { api } from '../api';
-import { qtyLabel, twdMoney } from '../format';
+import { qtyLabel } from '../format';
 import type { Ledger } from '../hooks/useLedger';
 import type { Pending } from '../modalTypes';
 import { isInvestSheet } from '../pages/invest/parts/sheetKinds';
 import CloseNow from './CloseNow';
 import { tradeNotice } from './record/notices';
 import type {
-  DividendRewardsResponse,
-  DividendsResponse,
   ExpensesResponse,
   IncomesResponse,
   RecurringExpensesResponse,
@@ -24,8 +22,6 @@ const TdccReconcileModal = lazy(() => import('./TdccReconcileModal'));
 const CardTransactionsModal = lazy(() => import('./CardTransactionsModal'));
 const CategoriesModal = lazy(() => import('../pages/flow/parts/CategoriesModal'));
 const ConfirmDialog = lazy(() => import('./ConfirmDialog'));
-const DividendClaimModal = lazy(() => import('./DividendClaimModal'));
-const DividendRewardModal = lazy(() => import('./DividendRewardModal'));
 const ExpensePayModal = lazy(() => import('./ExpensePayModal'));
 const IncomeReceiveModal = lazy(() => import('./IncomeReceiveModal'));
 const RecurringIncomeModal = lazy(() => import('./RecurringIncomeModal'));
@@ -54,8 +50,6 @@ const WRITE_KINDS: ReadonlySet<NonNullable<Pending>['kind']> = new Set([
   'fx',
   'liability',
   'repayment',
-  'dividendReward',
-  'dividendClaim',
   'incomeRule',
   'incomeReceive',
   'expenseRule',
@@ -82,8 +76,6 @@ interface Props {
   trades: Ledger<TradesResponse>;
   fx: Ledger<FxTransfersResponse>;
   repayments: Ledger<RepaymentsResponse>;
-  dividends: Ledger<DividendsResponse>;
-  rewards: Ledger<DividendRewardsResponse>;
   expenses: Ledger<ExpensesResponse>;
   incomes: Ledger<IncomesResponse>;
   recurringExpenses: Ledger<RecurringExpensesResponse>;
@@ -110,8 +102,6 @@ export default function ModalHost({
   trades,
   fx,
   repayments,
-  dividends,
-  rewards,
   expenses,
   incomes,
   recurringExpenses,
@@ -141,11 +131,6 @@ export default function ModalHost({
     if (!formStillOpen()) notify(e instanceof Error && e.message ? e.message : '儲存失敗');
     throw e;
   };
-
-  const claimReward =
-    modal.kind === 'dividendClaim'
-      ? (rewards.data?.rewards ?? []).find((r) => r.id === modal.rewardId)
-      : undefined;
 
   return (
     <Suspense fallback={null}>
@@ -329,54 +314,6 @@ export default function ModalHost({
                 modal.row?.id ? '已更新還款紀錄。' : '已記錄還款，現金與負債餘額已更新。',
               );
               await repayments.reload();
-              close();
-            } catch (e) {
-              await writeFailed(e);
-            }
-          }}
-        />
-      )}
-
-      {modal.kind === 'dividendReward' && (
-        <DividendRewardModal
-          stocks={snap?.stocks ?? []}
-          presetStockId={modal.stockId}
-          onClose={close}
-          onSave={async (payload) => {
-            try {
-              await api.createDividendReward(payload);
-              rewards.setNotice('已加入待領。入帳時點「領取」選帳戶即可。');
-              await rewards.reload();
-              close();
-            } catch (e) {
-              await writeFailed(e);
-            }
-          }}
-        />
-      )}
-
-      {modal.kind === 'dividendClaim' && claimReward && (
-        <DividendClaimModal
-          reward={claimReward}
-          cash={snap?.cash ?? []}
-          onClose={close}
-          onClaim={async (cashId) => {
-            try {
-              const next = await api.claimDividendReward(
-                claimReward.id,
-                { cashId },
-                snap?.version,
-              );
-              apply(next);
-              const inst =
-                (next.cash ?? []).find((c) => c.id === cashId)?.institution || '';
-              const amt = claimReward.amount;
-              rewards.setNotice(
-                inst ? `已領取 ${twdMoney(amt)} → ${inst}` : `已領取 ${twdMoney(amt)}`,
-              );
-              dividends.setNotice('');
-              await rewards.reload();
-              await dividends.reload();
               close();
             } catch (e) {
               await writeFailed(e);
@@ -594,8 +531,6 @@ export default function ModalHost({
           close={close}
           handleConflict={handleConflict}
           trades={trades}
-          dividends={dividends}
-          rewards={rewards}
         />
       )}
 

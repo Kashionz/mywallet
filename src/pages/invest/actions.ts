@@ -1,19 +1,14 @@
 import { api } from '../../api';
-import { twdMoney } from '../../format';
 import type { Ledger } from '../../hooks/useLedger';
 import type { PageProps } from '../types';
 import type {
-  Dividend,
-  DividendReward,
-  DividendRewardsResponse,
-  DividendsResponse,
   TargetKey,
   Trade,
   TradesResponse,
 } from '../../types';
 
 /**
- * 投資群組三本流水帳的刪除／丟棄。桌機（`props.ask`）與手機明細彈出
+ * 投資群組交易紀錄的刪除。桌機（`props.ask`）與手機明細彈出
  * （`open({ kind: 'confirm' })`）走同一份文案 —— 確認框有義務講清楚什麼
  * **不會**還原（CLAUDE.md：刪流水帳不還原持倉／現金）。
  */
@@ -41,30 +36,6 @@ export function deleteTrade(
         if (await handleConflict(e)) return;
         throw e;
       }
-    },
-  );
-}
-
-export function deleteDividend(ask: Ask, dividends: Ledger<DividendsResponse>, row: Dividend): void {
-  ask(
-    '刪除股息紀錄',
-    `確定刪除 ${row.date}「${row.name} ${twdMoney(row.amount)}」？\n\n現金餘額與該檔累計已領股利都不會還原。`,
-    async () => {
-      await api.deleteDividend(row.id);
-      dividends.setNotice('已刪除紀錄（現金與累計已領股利未還原）。');
-      await dividends.reload();
-    },
-  );
-}
-
-export function discardReward(ask: Ask, rewards: Ledger<DividendRewardsResponse>, row: DividendReward): void {
-  ask(
-    '丟棄待領',
-    `確定丟棄「${row.name || row.symbol} ${twdMoney(row.amount)}」？\n\n只從佇列移除，不會動到現金。`,
-    async () => {
-      await api.discardDividendReward(row.id);
-      rewards.setNotice('已丟棄待領。');
-      await rewards.reload();
     },
   );
 }

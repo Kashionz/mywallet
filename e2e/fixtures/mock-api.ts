@@ -27,8 +27,6 @@ import type {
   BrokerOption,
   CloudStatus,
   TdccStatus,
-  DividendRewardsResponse,
-  DividendsResponse,
   ExpensesResponse,
   FxTransfersResponse,
   Profile,
@@ -50,7 +48,6 @@ import {
   filterIncomeOccurrences,
   newestFirst,
   previewHolding,
-  pyRound,
   sliceHistory,
   sortRules,
   summarizeExpenses,
@@ -64,8 +61,6 @@ export interface ApiData {
   status?: StatusResponse;
   trades?: TradesResponse;
   brokerDeals?: BrokerDealsResponse;
-  dividends?: DividendsResponse;
-  dividendRewards?: DividendRewardsResponse;
   expenses?: ExpensesResponse;
   incomes?: IncomesResponse;
   recurringExpenses?: RecurringExpensesResponse;
@@ -227,27 +222,6 @@ function defaultGets(data: ApiData): Record<string, Handler> {
 
     'GET /api/broker-deals': (_, route) =>
       json(route, { deals: data.brokerDeals?.deals ?? [] } satisfies BrokerDealsResponse),
-
-    'GET /api/dividends': (url, route) => {
-      const symbol = (url.searchParams.get('symbol') ?? '').trim();
-      const all = newestFirst(data.dividends?.dividends ?? []);
-      const filtered = symbol ? all.filter((d) => d.symbol === symbol) : all;
-      const total = filtered.reduce((acc, d) => acc + d.amount, 0);
-      return json(route, {
-        dividends: limitRows(filtered, intParam(url, 'limit')),
-        summary: { count: filtered.length, totalAmount: pyRound(total, 2) },
-      } satisfies DividendsResponse);
-    },
-
-    'GET /api/dividend-rewards': (_, route) => {
-      // dividend_rewards.load：ts 新到舊，summary 用全部列
-      const rewards = [...(data.dividendRewards?.rewards ?? [])].sort((a, b) => b.ts - a.ts);
-      const total = rewards.reduce((acc, r) => acc + r.amount, 0);
-      return json(route, {
-        rewards,
-        summary: { count: rewards.length, totalAmount: pyRound(total, 2) },
-      } satisfies DividendRewardsResponse);
-    },
 
     'GET /api/expenses': (url, route) => {
       const all = data.expenses?.expenses ?? [];

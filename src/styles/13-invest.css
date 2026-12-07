@@ -1,5 +1,5 @@
 /* 2026-12 改版 — 投資群組的頁面排版（只放這個群組自己的規則；共用元件在 11-app-shell.css）
-   持股／交易／股息／配置／模擬，桌機＋手機。
+   持股／交易／配置／模擬，桌機＋手機。
    原則：摘要列（PageSummary）→ 整寬無框的表；區塊靠留白、15px 標題與髮絲線分開，不疊卡片。 */
 
 /* ==========================================================================
@@ -111,7 +111,7 @@
 }
 
 /* ==========================================================================
-   整寬無框的表（持股、交易、股息共用的節奏）
+   整寬無框的表（持股、交易共用的節奏）
    列左右各留 8px 給滑過時的底色，表格整體往外推 8px，字跟摘要列對齊
    ========================================================================== */
 
@@ -121,7 +121,6 @@
 }
 
 .iv-tt-head,
-.iv-dt-head,
 .ht.iv-ht .ht-head {
   padding: 12px 12px 9px;
   border-bottom: 1px solid var(--line);
@@ -133,7 +132,6 @@
 }
 
 .iv-tt-row,
-.iv-dt-row,
 .ht.iv-ht .ht-row {
   padding: calc(var(--rpy) + 4px) 12px;
   border-bottom: 1px solid var(--line-soft);
@@ -141,37 +139,31 @@
 }
 
 .iv-tt-row:hover,
-.iv-dt-row:hover,
 .iv-tt-row.open,
-.iv-dt-row.open,
 .ht.iv-ht .ht-row:hover {
   background: var(--fill-1);
 }
 
 /* 展開中的列：跟展開內容同一塊淡底連在一起，不畫左緣色條 */
-.iv-tt-row.open,
-.iv-dt-row.open {
+.iv-tt-row.open {
   border-bottom-color: transparent;
   box-shadow: none;
 }
 
-.iv-tt-detail,
-.iv-dt-detail {
+.iv-tt-detail {
   border-bottom: 1px solid var(--line-soft);
   background: var(--fill-1);
 }
 
-/* 交易／股息：代號是次要的灰、名稱是主要的字（跟參考稿的持股列一樣） */
-.iv-tt-row .stk,
-.iv-dt-row .stk {
+/* 交易：代號是次要的灰、名稱是主要的字（跟參考稿的持股列一樣） */
+.iv-tt-row .stk {
   display: flex;
   align-items: baseline;
   gap: 10px;
   min-width: 0;
 }
 
-.iv-tt-row .code,
-.iv-dt-row .code {
+.iv-tt-row .code {
   flex: none;
   /* 台股代號最長 6 碼（009816），40px 裝不下會把名稱往右推；用 ch 讓每列名稱起點一致 */
   min-width: 6ch;
@@ -181,8 +173,7 @@
   color: var(--ink-3);
 }
 
-.iv-tt-row .name,
-.iv-dt-row .name {
+.iv-tt-row .name {
   overflow: hidden;
   font-family: var(--font);
   font-size: 13.5px;
@@ -198,23 +189,20 @@
 }
 
 .iv-tt-row .q,
-.iv-tt-row .p,
-.iv-dt-row .q {
+.iv-tt-row .p {
   font-size: 13.5px;
   font-weight: 400;
   color: var(--ink-2);
 }
 
-.iv-tt-row .a,
-.iv-dt-row .a {
+.iv-tt-row .a {
   font-size: 13.5px;
   font-weight: 500;
   color: var(--ink);
 }
 
 .iv-tt-row .f,
-.iv-tt-row .b,
-.iv-dt-row .k {
+.iv-tt-row .b {
   font-size: 13px;
   color: var(--ink-3);
 }
@@ -236,11 +224,6 @@
   opacity: 0.8;
 }
 
-.iv-dt-row .st .dt {
-  font-size: 12.5px;
-  color: var(--ink-3);
-}
-
 .iv-sec .wb-empty {
   padding: 20px 8px;
   font-size: 13.5px;
@@ -251,8 +234,7 @@
 }
 
 /* 交易／股息的列尾工具：無框表沒有卡片右緣墊著，工具鈕靠右貼齊 */
-.iv-tt-row .row-tools,
-.iv-dt-row .row-tools {
+.iv-tt-row .row-tools {
   right: 8px;
 }
 
@@ -574,16 +556,6 @@
 .iv-tt {
   --iv-cols: 52px 30px minmax(150px, 1.7fr) minmax(56px, 0.7fr) minmax(70px, 0.8fr) minmax(96px, 1fr)
     minmax(60px, 0.6fr) minmax(96px, 1fr) minmax(136px, 1.3fr) minmax(64px, 0.6fr);
-}
-
-.iv-dt {
-  --iv-cols: minmax(200px, 2.2fr) minmax(96px, 1fr) minmax(88px, 0.8fr) minmax(88px, 0.8fr) minmax(110px, 1fr) 168px;
-}
-
-.iv-dt .iv-foot .v {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ink);
 }
 
 .iv-tt .iv-sec-head .wb-seg {
@@ -1094,32 +1066,27 @@
 }
 
 /* 手機交易、股息的列 */
-.iv-flat .iv-mt-row,
-.iv-flat .iv-md-row {
+.iv-flat .iv-mt-row {
   padding-inline: 0;
   border-bottom-color: var(--line-soft);
 }
 
-.iv-flat .iv-mt-row .code,
-.iv-flat .iv-md-row .code {
+.iv-flat .iv-mt-row .code {
   font-weight: 500;
   color: var(--ink-3);
 }
 
-.iv-flat .iv-mt-row .name,
-.iv-flat .iv-md-row .name {
+.iv-flat .iv-mt-row .name {
   font-size: 14px;
   font-weight: 500;
   color: var(--ink);
 }
 
-.iv-flat .iv-mt-row .l2,
-.iv-flat .iv-md-row .l2 {
+.iv-flat .iv-mt-row .l2 {
   font-size: 12.5px;
 }
 
-.iv-flat .iv-mt-row .a,
-.iv-flat .iv-md-row .a {
+.iv-flat .iv-mt-row .a {
   font-size: 14px;
   font-weight: 500;
 }

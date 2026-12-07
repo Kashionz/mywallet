@@ -150,11 +150,11 @@ test.describe('桌機 1440×900', () => {
     await expect(comp.getByRole('img', { name: '資產組成：台股 73.6%、現金 26.4%' })).toBeVisible();
     await expect(comp.locator('.oh-comp-side')).toContainText('負債 −NT$38,957');
 
-    await expect(todo(page).locator('.td-t b')).toHaveText(['信用卡 繳款', '2330 股利', '2412 股利', '薪資', '目標配置偏離']);
-    await expect(todo(page).locator('.td-count')).toHaveText('5');
+    await expect(todo(page).locator('.td-t b')).toHaveText(['信用卡 繳款', '薪資', '目標配置偏離']);
+    await expect(todo(page).locator('.td-count')).toHaveText('3');
     await expect(page.locator('.oh-stat dd')).toHaveText(['+NT$23,200', 'NT$5,000', '+NT$20,220']);
     // 側欄「總覽」旁的數字＝待辦項數
-    await expect(page.getByRole('navigation', { name: '主導覽' }).getByLabel('5 件待辦')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: '主導覽' }).getByLabel('3 件待辦')).toBeVisible();
 
     // 右欄在 1440 寬時是 336px，跟左欄並排
     const side = (await page.locator('.oh-side').boundingBox())!;
@@ -198,7 +198,7 @@ test.describe('桌機 1440×900', () => {
     await expect(hero(page).locator('[data-kpi="range"]')).toContainText('全部 總資產');
   });
 
-  test('待辦：點卡費開記一筆還款（帶好金額）、點股利開領取、點偏離去投資 › 配置', async ({ page }) => {
+  test('待辦：點卡費開記一筆還款（帶好金額）、點偏離去投資 › 配置', async ({ page }) => {
     await openView(page, 'overview/home', DESKTOP);
     await todo(page).getByRole('button', { name: /信用卡 繳款/ }).click();
     const dialog = page.getByRole('dialog', { name: '記一筆還款' });
@@ -207,16 +207,16 @@ test.describe('桌機 1440×900', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    await todo(page).getByRole('button', { name: /2330 股利/ }).click();
-    await expect(page.getByRole('dialog', { name: /領取/ })).toBeVisible();
-    await page.keyboard.press('Escape');
-
     await todo(page).getByRole('button', { name: /目標配置偏離/ }).click();
     await expect(page.getByRole('navigation', { name: '投資分頁' }).locator('[aria-current="page"]')).toContainText('配置');
   });
 
   test('待辦：券商沒登入 → 帶底色的第一項與按鈕；超過 5 項時「全部」展開', async ({ page }) => {
-    api = await mockApi(page, { ...designData, snapshot: brokenSnapshot() }, { overrides: PREVIEW });
+    const snap = brokenSnapshot();
+    // 再兩筆本期未繳的負債，湊出超過 5 項
+    const extra = (id: string, institution: string) => ({ ...snap.liabilities[0]!, id, institution });
+    snap.liabilities.push(extra('lia-extra-1', '房貸'), extra('lia-extra-2', '車貸'));
+    api = await mockApi(page, { ...designData, snapshot: snap }, { overrides: PREVIEW });
     await openView(page, 'overview/home', DESKTOP);
     const act = todo(page).locator('.td-item.is-act');
     await expect(act).toHaveCount(1);
@@ -264,7 +264,7 @@ test.describe('桌機 1440×900', () => {
     const act = todo(page).locator('.td-item.is-act');
     await expect(act).toContainText('集保 e 存摺需要重新登入');
     await expect(act).toContainText('登入失效');
-    await expect(page.getByRole('navigation', { name: '主導覽' }).getByLabel('6 件待辦')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: '主導覽' }).getByLabel('4 件待辦')).toBeVisible();
   });
 
   test('全部持股 → 投資 › 持股；點一列開個股明細', async ({ page }) => {
@@ -343,7 +343,7 @@ test.describe('手機 390×844', () => {
     const order = await page.locator('.oh-m > *').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.className));
     expect(order).toEqual(['走勢', '資產組成', 'td', 'oh-stats', '持股']);
     await expect(page.getByRole('region', { name: '資產配置分析' })).toHaveCount(0);
-    await expect(todo(page).locator('.td-item')).toHaveCount(5);
+    await expect(todo(page).locator('.td-item')).toHaveCount(3);
     const holdings = page.getByRole('region', { name: '持股' });
     await expect(holdings.locator('.ov-mh-row')).toHaveCount(5);
     await expect(holdings.locator('.ov-mh-row').first().locator('.avg')).toHaveText('均價 NT$1,080');

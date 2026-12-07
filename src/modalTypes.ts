@@ -75,11 +75,8 @@ export type Pending =
   | { kind: 'tdccReconcile' }
   /** 點持股列開的個股明細；桌機置中彈窗，手機底部彈出 */
   | { kind: 'stockDetail'; stockId: string }
-  | { kind: 'dividendReward'; stockId?: string }
-  | { kind: 'dividendClaim'; rewardId: string }
-  /** 投資：手機點交易／股息列開的明細（桌機是就地展開）、累計統計、再平衡試算、全部賣出試算 */
+  /** 投資：手機點交易列開的明細（桌機是就地展開）、累計統計、再平衡試算、全部賣出試算 */
   | { kind: 'tradeDetail'; tradeId: string }
-  | { kind: 'dividendDetail'; status: 'pending' | 'received'; id: string }
   | { kind: 'tradeStats' }
   | { kind: 'rebalanceSim' }
   /** 手機：持股 ⋯ 的「全部賣出試算」（桌機是 TOTAL 列展開的那一條） */
@@ -101,7 +98,7 @@ export type Pending =
       /** 確認鈕的字；省略 =「確定刪除」。略過、停用這種不是刪除的動作要改寫 */
       confirmLabel?: string;
       /**
-       * 從哪一張明細開的（手機的交易／股息／個股明細）。按「取消」回到那張明細，
+       * 從哪一張明細開的（手機的交易／個股明細）。按「取消」回到那張明細，
        * 不是連明細一起關掉；確定之後照常關（那一列多半已經刪掉了）。
        */
       back?: Pending;

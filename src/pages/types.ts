@@ -1,6 +1,4 @@
 import type {
-  DividendRewardsResponse,
-  DividendsResponse,
   ExpensesResponse,
   FxTransfersResponse,
   IncomesResponse,
@@ -53,8 +51,6 @@ export interface Ledgers {
   recurringExpenses: Ledger<RecurringExpensesResponse>;
   fx: Ledger<FxTransfersResponse>;
   repayments: Ledger<RepaymentsResponse>;
-  dividends: Ledger<DividendsResponse>;
-  rewards: Ledger<DividendRewardsResponse>;
 }
 
 /**

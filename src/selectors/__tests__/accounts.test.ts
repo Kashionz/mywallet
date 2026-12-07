@@ -12,7 +12,6 @@ const ledgers = {
       { id: 't3', ts: 0, date: '2026-09-11', side: 'buy', symbol: '2882', name: '國泰金', net: 1, broker: 'cathay', cashId: '' },
     ],
   },
-  dividends: { dividends: [{ id: 'd1', ts: 0, date: '2026-08-05', symbol: '2882', name: '國泰金', amount: 2_600, cashId: 'sp' }] },
   repayments: { repayments: [{ id: 'r1', ts: 0, date: '2026-09-10', liabilityName: '學貸', amount: 1_500, cashId: 'ts' }] },
   fxTransfers: {
     transfers: [
@@ -31,7 +30,6 @@ describe('accountEvents', () => {
       ['2026-09-18', '買進', -115_164, '永豐金'],
       ['2026-09-12', '賣出', 98_562, '永豐金'],
       ['2026-09-03', '轉入', 50_000, '台新銀行'],
-      ['2026-08-05', '股利', 2_600, ''],
     ]);
     // 沒有 cashId 的交易不算任何帳戶
     expect(ev.some((e) => e.title.includes('國泰金') && e.category === '買進')).toBe(false);
@@ -49,7 +47,7 @@ describe('accountEvents', () => {
     const ev = accountEvents('sp', ledgers, label);
     expect(monthSummary(ev, '2026-09')).toEqual({ count: 3, outflow: -115_164, inflow: 148_562, net: 33_398 });
     expect(filterEvents(ev, 'out').map((e) => e.key)).toEqual(['trade-t1']);
-    expect(filterEvents(ev, 'in')).toHaveLength(3);
+    expect(filterEvents(ev, 'in')).toHaveLength(2);
   });
 });
 

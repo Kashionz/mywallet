@@ -1,6 +1,4 @@
 import type {
-  DividendRewardsResponse,
-  DividendsResponse,
   Expense,
   ExpensesResponse,
   History,
@@ -178,16 +176,6 @@ export const statusFixture: StatusResponse = {
       autoLogin: false,
     },
   },
-};
-
-export const dividendsFixture: DividendsResponse = {
-  dividends: [],
-  summary: { count: 0, totalAmount: 0 },
-};
-
-export const dividendRewardsFixture: DividendRewardsResponse = {
-  rewards: [],
-  summary: { count: 0, totalAmount: 0 },
 };
 
 export const expensesFixture: ExpensesResponse = {

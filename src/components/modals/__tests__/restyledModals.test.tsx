@@ -10,10 +10,8 @@ import * as Dialog from 'radix-ui/dialog';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../../api';
 import { designData, DESIGN_IDS } from '../../../../e2e/fixtures/design-data';
-import type { CashRow, Liability, RepaymentPreview, SyncPlan } from '../../../types';
+import type { Liability, RepaymentPreview, SyncPlan } from '../../../types';
 import CashModal from '../../CashModal';
-import DividendClaimModal from '../../DividendClaimModal';
-import DividendRewardModal from '../../DividendRewardModal';
 import ExpensePayModal from '../../ExpensePayModal';
 import IncomeReceiveModal from '../../IncomeReceiveModal';
 import LiabilityModal from '../../LiabilityModal';
@@ -512,40 +510,6 @@ describe('RepaymentModal：編輯與外幣', () => {
       cashBefore: 0, cashAfter: 0, warning: '', note: '', ...over,
     };
   }
-});
-
-describe('股息：新增待領 / 領取', () => {
-  it('新增待領：股票下拉（清單長）、金額、彙總塊；送出 stockId / amount / note', async () => {
-    const u = user();
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    render(<DividendRewardModal stocks={snap.stocks} presetStockId={DESIGN_IDS.stock['2412']} onClose={vi.fn()} onSave={onSave} />);
-    expect(screen.getByLabelText('股票')).toHaveValue(DESIGN_IDS.stock['2412']);
-    await u.type(screen.getByLabelText('金額（TWD）'), '4000');
-    expect(screen.getByText('將加入待領').closest('.fm-summary')).toHaveTextContent('NT$4,000');
-    await u.click(screen.getByRole('button', { name: /更多/ }));
-    await u.type(screen.getByLabelText('備註'), '每股 4 元');
-    await u.click(screen.getByRole('button', { name: '加入待領' }));
-    expect(onSave).toHaveBeenCalledWith({ stockId: DESIGN_IDS.stock['2412'], amount: 4000, note: '每股 4 元' });
-  });
-
-  it('領取：只列台幣帳戶（chips）、預設第一個、餘額前後在彙總塊', async () => {
-    const u = user();
-    const onClaim = vi.fn().mockResolvedValue(undefined);
-    const reward = designData.dividendRewards!.rewards[0]!;
-    const cash: CashRow[] = [
-      ...snap.cash,
-      { id: 'usd', institution: '美元戶', currency: 'USD', amount: 10, rate: 32, twdValue: 320, note: '' },
-    ];
-    render(<DividendClaimModal reward={reward} cash={cash} onClose={vi.fn()} onClaim={onClaim} />);
-    expect(radios('入帳現金帳戶').getAllByRole('radio')).toHaveLength(snap.cash.length);
-    expect(checked('入帳現金帳戶')).toHaveAccessibleName(snap.cash[0]!.institution);
-    await u.click(radios('入帳現金帳戶').getByRole('radio', { name: '國泰世華' }));
-    expect(screen.getByText('入帳金額').closest('.fm-summary')).toHaveTextContent(
-      `NT$142,000 → NT$${(142_000 + reward.amount).toLocaleString('en-US')}`,
-    );
-    await u.click(screen.getByRole('button', { name: '領取' }));
-    expect(onClaim).toHaveBeenCalledWith(DESIGN_IDS.cash.cathay);
-  });
 });
 
 describe('固定收支：確認收到 / 確認支付', () => {

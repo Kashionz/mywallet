@@ -14,7 +14,6 @@ export default function FundsScreen(props: ScreenProps) {
   const { sub, isMobile, ledgers, cashId } = props;
   const accountLedgers = {
     trades: ledgers.trades,
-    dividends: ledgers.dividends,
     repayments: ledgers.repayments,
     fx: ledgers.fx,
   };

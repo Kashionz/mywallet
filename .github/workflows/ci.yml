@@ -1,7 +1,7 @@
 name: CI
 
 # 為什麼需要這支：`portfolio.py` / `fees.py` / `brokers.py` / `trade_logic.py` /
-# `fx_logic.py` / `liability_logic.py` / `dividend_logic.py` / `expense_logic.py` /
+# `fx_logic.py` / `liability_logic.py` / `expense_logic.py` /
 # `income_logic.py` / `recurring_expense_logic.py` / `ai_analysis.py` /
 # `remote_sync_contract.py` / `profile_logic.py` 是**跨兩個部署目標共用**的（`cloud/Dockerfile` 用 COPY
 # 搬進容器，不是複製貼上）。改動時最容易只跑一邊的測試，而另一邊要到部署那一刻才會炸。
@@ -122,7 +122,7 @@ jobs:
             test_portfolio test_trades test_trade_logic \
             test_cloud_agent test_cloud_proxy test_remote_sync_jobs \
             test_liability_logic test_liabilities \
-            test_dividend_logic test_dividend_rewards test_fx_transfers test_price_history \
+            test_fx_transfers test_price_history \
             test_expense_logic test_expenses test_income_logic test_incomes \
             test_recurring_expense_logic test_recurring_expenses \
             test_ai_analysis test_ai_history \
@@ -157,7 +157,7 @@ jobs:
           python -m unittest -v \
             test_auth test_agent_auth test_snapshot test_import \
             test_trades test_writes test_liabilities test_jobs test_body_limit \
-            test_expenses test_incomes test_recurring_expenses test_rewards test_ai_analysis \
+            test_expenses test_incomes test_recurring_expenses test_ai_analysis \
             test_bot_store test_bot_tools_ledger test_bot_tools_portfolio test_bot_app \
             test_profile
 

@@ -71,9 +71,7 @@ for _name in (
     "history.jsonl",
     "trades.jsonl",
     "repayments.jsonl",
-    "dividends.jsonl",
     "fx_transfers.jsonl",
-    "dividend_rewards.jsonl",
     "recurring_incomes.json",
     "income_occurrences.jsonl",
     "recurring_expenses.json",
@@ -101,8 +99,6 @@ import settings  # noqa: E402
 # 保險：就算環境被別處清掉，load() 也必須仍指向沙盒（見下方 assert）。
 settings.CONFIG_PATH = SANDBOX / "config.ini"
 
-import dividend_rewards  # noqa: E402
-import dividends  # noqa: E402
 import fx  # noqa: E402
 import fx_transfers  # noqa: E402
 import history  # noqa: E402
@@ -150,8 +146,6 @@ price_history.DATA_PATH = SANDBOX / "price_history.json"
 trades.DATA_PATH = SANDBOX / "trades.jsonl"
 liabilities.DATA_PATH = SANDBOX / "repayments.jsonl"
 fx_transfers.DATA_PATH = SANDBOX / "fx_transfers.jsonl"
-dividends.DATA_PATH = SANDBOX / "dividends.jsonl"
-dividend_rewards.DATA_PATH = SANDBOX / "dividend_rewards.jsonl"
 incomes.RULES_PATH = SANDBOX / "recurring_incomes.json"
 incomes.OCCURRENCES_PATH = SANDBOX / "income_occurrences.jsonl"
 recurring_expenses.RULES_PATH = SANDBOX / "recurring_expenses.json"
@@ -549,35 +543,6 @@ try:
     finally:
         runtime.HUB.quotes = saved_quotes
 
-    # ── 已領股息與股息待領 ──────────────────────────────────────────────────
-    check("GET /api/dividends", get("/api/dividends").json()["summary"]["count"] == 0)
-    check("GET /api/dividend-rewards", get("/api/dividend-rewards").json()["summary"]["count"] == 0)
-    reward = post(
-        "/api/dividend-rewards",
-        {"stockId": stock_id, "amount": 1500, "note": "verify"},
-    ).json()["reward"]
-    check("POST /api/dividend-rewards", reward["amount"] == 1500, str(reward)[:120])
-    rid = reward["id"]
-    snap = post(
-        f"/api/dividend-rewards/{rid}/claim",
-        {"cashId": "cash-1"},
-    ).json()
-    check(
-        "POST /api/dividend-rewards/{id}/claim",
-        snap["dividendResult"]["dividend"]["amount"] == 1500,
-        str(snap)[:120],
-    )
-    check("claim 後佇列清空", get("/api/dividend-rewards").json()["summary"]["count"] == 0)
-    div_id = snap["dividendResult"]["dividend"]["id"]
-    check("DELETE /api/dividends/{id}", delete(f"/api/dividends/{div_id}").json()["ok"])
-    rid2 = post(
-        "/api/dividend-rewards", {"stockId": stock_id, "amount": 100}
-    ).json()["reward"]["id"]
-    check(
-        "DELETE /api/dividend-rewards/{id}",
-        delete(f"/api/dividend-rewards/{rid2}").json()["ok"],
-    )
-
     # ── 換匯／轉帳 ──────────────────────────────────────────────────────────
     check("GET /api/fx-transfers", get("/api/fx-transfers").json()["summary"]["count"] == 0)
     snap = post("/api/cash", {"institution": "外幣戶", "currency": "USD", "amount": 0}).json()
@@ -889,8 +854,9 @@ try:
     # 持股視窗試算 /api/holdings/preview +1 → 102；各券商手續費率 /api/settings/fees +1 → 103。
     # 移除直接入帳股息（POST /api/dividends、/api/dividends/preview）與舊版登入／登出（/api/login、/api/logout）-4 → 99。
     # 拆股 /api/stocks/{id}/split +1 → 100。個人資料 GET／PUT /api/profile +2 → 102。
+    # 移除股息功能（已領 GET／DELETE、待領 GET／POST／DELETE／claim）-6 → 96。
     _n_ops = sum(len(ops) for ops in spec_paths.values() if isinstance(ops, dict))
-    check("端點總數 102", _n_ops == 102, str(_n_ops))
+    check("端點總數 96", _n_ops == 96, str(_n_ops))
 
     # ── 設定 ────────────────────────────────────────────────────────────────
     check(

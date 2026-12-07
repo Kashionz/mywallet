@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 /**
- * 只讀明細彈窗（個股明細、交易明細、股息明細、交易統計、賣出試算）共用的版面。
+ * 只讀明細彈窗（個股明細、交易明細、交易統計、賣出試算）共用的版面。
  * 樣式在 `19-modals-sync.css`，class 是 `sy-hero`／`sy-figs`／`sy-sec`／`sy-rows`。
  *
  * 規則（docs/redesign-2026-12.md 彈窗第 4 條）：上面一列關鍵數字（同 PageSummary 的

@@ -216,8 +216,6 @@ export default function App() {
   );
   const fx = useLedger(LEDGER_LABELS.fx, (signal) => api.fxTransfers(0, signal), on('fx'), notify);
   const repayments = useLedger(LEDGER_LABELS.repayments, (signal) => api.liabilities(0, signal), on('repayments'), notify);
-  const dividends = useLedger(LEDGER_LABELS.dividends, (signal) => api.dividends(0, '', signal), on('dividends'), notify);
-  const rewards = useLedger(LEDGER_LABELS.rewards, (signal) => api.dividendRewards(signal), on('rewards'), notify);
 
   // 本月收支（淨流入、分類、筆數）：四本帳合成一份。任一本還沒回來就是 null，
   // 殼層顯示「—」而不是一個少算了一本的數字。
@@ -245,8 +243,6 @@ export default function App() {
     recurringExpenses,
     fx,
     repayments,
-    dividends,
-    rewards,
   };
 
   // 資金群組選中的帳戶（第二層側欄與「帳戶」子分頁共用）。存 id 不存索引 ——
@@ -386,9 +382,8 @@ export default function App() {
   const todos = useTodos({
     snap,
     ledgers: {
-      rewards: rewards.data,
       incomes: incomes.data,
-      failed: { rewards: Boolean(rewards.error), incomes: Boolean(incomes.error) },
+      failed: { incomes: Boolean(incomes.error) },
     },
     now: new Date(),
     canEdit,
@@ -491,13 +486,11 @@ export default function App() {
     snap,
     {
       trades: trades.data,
-      dividends: dividends.data,
-      rewards: rewards.data,
       incomes: incomes.data,
       recurringExpenses: recurringExpenses.data,
       repayments: repayments.data,
       flow,
-      failed: { rewards: Boolean(rewards.error), incomes: Boolean(incomes.error) },
+      failed: { incomes: Boolean(incomes.error) },
     },
     now,
     brokerInfo,
@@ -662,8 +655,6 @@ export default function App() {
       trades={trades}
       fx={fx}
       repayments={repayments}
-      dividends={dividends}
-      rewards={rewards}
       expenses={expenses}
       incomes={incomes}
       recurringExpenses={recurringExpenses}

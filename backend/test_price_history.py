@@ -483,7 +483,7 @@ class SharedModuleBoundaryTest(unittest.TestCase):
     # 跟 cloud/Dockerfile 的 COPY 清單同一份
     SHARED = (
         "portfolio", "fees", "brokers", "trade_logic", "fx_logic", "liability_logic",
-        "dividend_logic", "expense_logic", "income_logic", "recurring_expense_logic",
+        "expense_logic", "income_logic", "recurring_expense_logic",
         "ai_analysis",
     )
 

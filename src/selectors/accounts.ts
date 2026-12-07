@@ -2,14 +2,13 @@
  * 資金 › 帳戶：某一個現金帳戶的「現金異動」。純函式。
  *
  * 支出流水帳刻意不動現金（沒有帳戶欄位），所以這裡只收**真的會改到這個帳戶
- * 餘額**的紀錄：有連動現金的交易、股利入帳、還款、換匯／轉帳。金額是帳戶
+ * 餘額**的紀錄：有連動現金的交易、還款、換匯／轉帳。金額是帳戶
  * 本身的幣別，進帳為正、出帳為負。手動「編輯帳戶」沒有留紀錄，不在這裡。
  */
 
 import { ccyAmount } from '../format';
 import type {
   CashRow,
-  DividendsResponse,
   FxTransfer,
   FxTransfersResponse,
   RepaymentsResponse,
@@ -17,7 +16,7 @@ import type {
   TradesResponse,
 } from '../types';
 
-export type AccountEventKind = 'buy' | 'sell' | 'dividend' | 'repayment' | 'transferOut' | 'transferIn';
+export type AccountEventKind = 'buy' | 'sell' | 'repayment' | 'transferOut' | 'transferIn';
 
 export interface AccountEvent {
   key: string;
@@ -38,7 +37,6 @@ export interface AccountEvent {
 
 export interface AccountLedgers {
   trades: TradesResponse | null;
-  dividends: DividendsResponse | null;
   repayments: RepaymentsResponse | null;
   fxTransfers: FxTransfersResponse | null;
 }
@@ -62,20 +60,6 @@ export function accountEvents(
       category: buy ? '買進' : '賣出',
       counterparty: t.broker ? brokerLabel(t.broker) : '',
       amount: buy ? -t.net : t.net,
-    });
-  }
-
-  for (const d of ledgers.dividends?.dividends ?? []) {
-    if (!d.cashId || d.cashId !== cashId) continue;
-    out.push({
-      key: `div-${d.id}`,
-      kind: 'dividend',
-      date: d.date,
-      ts: d.ts,
-      title: `${d.symbol} ${d.name}`.trim(),
-      category: '股利',
-      counterparty: '',
-      amount: d.amount,
     });
   }
 

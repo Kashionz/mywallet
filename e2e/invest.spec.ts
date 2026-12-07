@@ -1,6 +1,6 @@
 /**
- * 投資 › 持股／交易／股息／配置／模擬（桌機 1440×900、手機 390×844）：篩選、年份、
- * 展開列、列尾工具（刪除／領取／丟棄）、⋯ 選單、彈出視窗。資料是設計稿資料集。
+ * 投資 › 持股／交易／配置／模擬（桌機 1440×900、手機 390×844）：篩選、年份、
+ * 展開列、列尾工具（刪除）、⋯ 選單、彈出視窗。資料是設計稿資料集。
  *
  * 順便存截圖：`SHOTS_DIR=/some/dir E2E_PORT=1442 npx playwright test e2e/invest.spec.ts`
  */
@@ -425,57 +425,6 @@ test.describe('桌機 投資 › 持股', () => {
   });
 });
 
-test.describe('桌機 投資 › 股息', () => {
-  test('摘要列合計／已領／待領；待領在上；展開看入帳帳戶', async ({ page }) => {
-    await openView(page, 'invest/dividends', DESKTOP);
-    await expect(page.locator('.ps-label')).toHaveText('今年股息');
-    await expect(page.locator('.ps-value')).toHaveText('NT$12,500');
-    await expect(page.locator('.ps-stat').nth(1)).toContainText('待領 · 2 筆');
-    const rows = page.locator('.iv-dt-row');
-    await expect(rows).toHaveCount(4);
-    await expect(rows.nth(0)).toContainText('2330');
-    await expect(rows.nth(0)).toContainText('7.00');
-    await expect(rows.nth(0)).toContainText('待領');
-    await expect(rows.nth(0)).toContainText('09/25');
-    await expect(rows.nth(3)).toContainText('已領');
-    await expect(page.locator('.iv-dt .iv-foot')).toContainText('2026 合計');
-    await shoot(page, 'desktop-dividends');
-
-    await rows.nth(2).click();
-    await expect(page.locator('.iv-dt-detail')).toContainText('國泰世華');
-  });
-
-  test('列尾：領取開入帳視窗、丟棄與刪除要確認；登記股利', async ({ page }) => {
-    await openView(page, 'invest/dividends', DESKTOP, {
-      overrides: { ...deleted('DELETE /api/dividend-rewards/:id'), ...deleted('DELETE /api/dividends/:id') },
-    });
-    const pending = page.locator('.iv-dt-row', { hasText: '2412' });
-    await pending.hover();
-    await shoot(page, 'desktop-dividends-hover');
-    await pending.getByRole('button', { name: '領取' }).click();
-    await expect(page.getByRole('dialog', { name: /領取「中華電」/ })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-
-    await pending.hover();
-    await pending.getByRole('button', { name: '丟棄 2412 待領' }).click();
-    const confirm = page.getByRole('alertdialog');
-    await expect(confirm).toContainText('不會動到現金');
-    await confirm.getByRole('button', { name: '確定刪除' }).click();
-    await expect(confirm).toHaveCount(0);
-    expect(api.requests.some((r) => r.startsWith('DELETE /api/dividend-rewards/'))).toBe(true);
-
-    const received = page.locator('.iv-dt-row', { hasText: '2882' });
-    await received.hover();
-    await received.getByRole('button', { name: /刪除 2026-08-05 2882/ }).click();
-    await expect(page.getByRole('alertdialog')).toContainText('都不會還原');
-    await page.getByRole('alertdialog').getByRole('button', { name: '取消' }).click();
-
-    await page.getByRole('button', { name: '登記股利' }).click();
-    await expect(page.getByRole('dialog', { name: '新增待領' })).toBeVisible();
-  });
-});
-
 test.describe('桌機 投資 › 模擬', () => {
   test('摘要列是期末預估；動過滑桿才出現「重設為現況」；曲線｜假設兩欄', async ({ page }) => {
     await openView(page, 'invest/simulate', DESKTOP);
@@ -615,26 +564,5 @@ test.describe('手機', () => {
     await expect(page.locator('.sim.is-mobile .sim-kpi')).toHaveCount(4);
     await expect(page.locator('.sim-sticky-bar')).toBeVisible();
     await shoot(page, 'mobile-simulate');
-  });
-
-  test('股息：點待領開明細 → 領取；⋯ 登記股利', async ({ page }) => {
-    await openView(page, 'invest/dividends', MOBILE);
-    await expect(page.locator('.iv-md-row')).toHaveCount(4);
-    await expect(page.locator('.iv-md-row').first()).toContainText('每股 NT$7.00 × 500');
-    await expect(page.locator('.iv-m .m-card-foot')).toContainText('今年合計');
-    await shoot(page, 'mobile-dividends');
-
-    await page.getByRole('button', { name: /2330 台積電 待領/ }).click();
-    const sheet = page.getByRole('dialog', { name: '2330 台積電 股息' });
-    await expect(sheet).toContainText('預計發放');
-    await shoot(page, 'mobile-dividend-sheet');
-    await sheet.getByRole('button', { name: '領取' }).click();
-    await expect(page.getByRole('dialog', { name: /領取「台積電」/ })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-
-    await page.getByRole('button', { name: '更多動作' }).click();
-    await page.getByRole('menuitem', { name: '登記股利' }).click();
-    await expect(page.getByRole('dialog', { name: '新增待領' })).toBeVisible();
   });
 });

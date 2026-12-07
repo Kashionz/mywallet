@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Rebalance } from '../../../types';
-import { dividendsMenu, driftHead, targetsMenu, tradesMenu } from '../menus';
+import { driftHead, targetsMenu, tradesMenu } from '../menus';
 import { movableKeys, parseAmount, simMessage, simulate, suggestedMoves } from '../parts/rebalanceSim';
 import { isInvestSheet } from '../parts/sheetKinds';
 
@@ -81,14 +81,6 @@ describe('⋯ 選單', () => {
     expect(targetsMenu(open, true, rebalance({ enabled: false }), true).map((i) => i.label)).toEqual(['設定目標']);
     expect(targetsMenu(open, true, undefined, true)).toEqual([]);
   });
-
-  it('股息：手機才放登記股利', () => {
-    const open = vi.fn();
-    expect(dividendsMenu(open, true, false)).toEqual([]);
-    dividendsMenu(open, true, true)[0]!.onSelect();
-    expect(open).toHaveBeenCalledWith({ kind: 'dividendReward' });
-    expect(dividendsMenu(open, false, true)).toEqual([]);
-  });
 });
 
 describe('目標 hero', () => {
@@ -112,7 +104,7 @@ describe('目標 hero', () => {
 describe('彈出視窗種類', () => {
   it('只認投資群組的四種', () => {
     expect(isInvestSheet({ kind: 'tradeStats' })).toBe(true);
-    expect(isInvestSheet({ kind: 'dividendDetail', status: 'pending', id: 'x' })).toBe(true);
+    expect(isInvestSheet({ kind: 'tradeDetail', tradeId: 'x' })).toBe(true);
     expect(isInvestSheet({ kind: 'targets' })).toBe(false);
     expect(isInvestSheet(null)).toBe(false);
   });

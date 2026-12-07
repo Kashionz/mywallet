@@ -2,7 +2,7 @@ import { lazy } from 'react';
 import type { MoreItem } from '../../components/wb/MoreMenu';
 import { holdingsMenu, syncItem } from '../pageActions';
 import type { ScreenProps } from '../types';
-import { dividendsMenu, targetsMenu, tradesMenu } from './menus';
+import { targetsMenu, tradesMenu } from './menus';
 
 const HoldingsPage = lazy(() => import('./HoldingsPage'));
 const MobileHoldings = lazy(() => import('../mobile/MobileHoldings'));
@@ -10,11 +10,9 @@ const TradesPage = lazy(() => import('./TradesPage'));
 const MobileTrades = lazy(() => import('../mobile/MobileTrades'));
 const AllocationPage = lazy(() => import('./AllocationPage'));
 const MobileTargets = lazy(() => import('../mobile/MobileTargets'));
-const DividendsPage = lazy(() => import('./DividendsPage'));
-const MobileDividends = lazy(() => import('../mobile/MobileDividends'));
 const SimulatePage = lazy(() => import('./SimulatePage'));
 
-/** 投資群組的子分頁：持股／交易／股息／配置／模擬 */
+/** 投資群組的子分頁：持股／交易／配置／模擬 */
 export default function InvestScreen(props: ScreenProps) {
   const { sub, isMobile, ledgers } = props;
   switch (sub) {
@@ -32,12 +30,6 @@ export default function InvestScreen(props: ScreenProps) {
       );
     case 'allocation':
       return isMobile ? <MobileTargets {...props} /> : <AllocationPage {...props} />;
-    case 'dividends':
-      return isMobile ? (
-        <MobileDividends {...props} dividends={ledgers.dividends} rewards={ledgers.rewards} />
-      ) : (
-        <DividendsPage {...props} dividends={ledgers.dividends} rewards={ledgers.rewards} />
-      );
     case 'simulate':
       return <SimulatePage {...props} />;
     default:
@@ -61,8 +53,6 @@ export function investMenu(props: ScreenProps): MoreItem[] {
       return tradesMenu(props.open, (props.ledgers.trades.data?.trades.length ?? 0) > 0);
     case 'allocation':
       return targetsMenu(props.open, props.canEdit, props.snap?.rebalance, true);
-    case 'dividends':
-      return dividendsMenu(props.open, props.canEdit, true);
     default:
       return [];
   }

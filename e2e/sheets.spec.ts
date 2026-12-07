@@ -134,15 +134,6 @@ const SHEETS: SheetCase[] = [
   { name: '同步庫存', view: 'invest/holdings', open: (p) => menu(p, '同步庫存') },
   { name: '目標配置', view: 'invest/allocation', open: (p) => menu(p, '調整目標') },
   { name: '再平衡試算', view: 'invest/allocation', open: (p) => menu(p, '再平衡試算') },
-  { name: '新增待領', view: 'invest/dividends', open: (p) => menu(p, '登記股利') },
-  {
-    name: '領取股息',
-    view: 'invest/dividends',
-    open: async (p) => {
-      await p.getByRole('button', { name: /2330 台積電 待領/ }).click();
-      await p.getByRole('button', { name: '領取' }).click();
-    },
-  },
   { name: '現金帳戶', view: 'funds/accounts', open: (p) => menu(p, '新增帳戶') },
   { name: '換匯／轉帳', view: 'funds/accounts', open: (p) => menu(p, '換匯／轉帳') },
   { name: '負債', view: 'funds/liabilities', open: (p) => menu(p, '新增債務') },
@@ -322,10 +313,10 @@ async function shellControls(page: Page, root = 'body'): Promise<Control[]> {
 
 const tooSmall = (list: Control[]) => list.filter((x) => !x.inlineLink && (x.w < TAP || x.h < TAP));
 
-/** 手機的 13 個子頁（`SUBS`，2026-12 改版後桌機手機同一份） */
+/** 手機的 12 個子頁（`SUBS`，2026-12 改版後桌機手機同一份） */
 const MOBILE_VIEWS = [
   'overview/home', 'overview/ai',
-  'invest/holdings', 'invest/trades', 'invest/dividends', 'invest/allocation', 'invest/simulate',
+  'invest/holdings', 'invest/trades', 'invest/allocation', 'invest/simulate',
   'funds/accounts', 'funds/liabilities',
   'flow/ledger', 'flow/recurring', 'flow/categories', 'flow/cashflow',
 ];
@@ -1216,8 +1207,8 @@ test.describe('手機殼層：不同寬度', () => {
    * 「一進來就看得到」的東西，這三類全部漏掉 —— 其中包含 16px 外就是「刪除」的
    * 「編輯」。這一組把它們補進同一把尺裡。
    */
-  // 每個子頁各一個 test：13 頁塞在同一個 test 裡會貼著 30 秒逾時，並行跑時常常超時
-  test.describe('13 個子頁上看得見的控制項都點得到（≥ 40px）', () => {
+  // 每個子頁各一個 test：12 頁塞在同一個 test 裡會貼著 30 秒逾時，並行跑時常常超時
+  test.describe('12 個子頁上看得見的控制項都點得到（≥ 40px）', () => {
     for (const view of MOBILE_VIEWS) {
       test(view, async ({ page }) => {
         await start(page, view);
@@ -1368,7 +1359,7 @@ test.describe('手機殼層：不同寬度', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
-  test.describe('13 個子頁裡沒有「會 focus 但沒有身分」的元素', () => {
+  test.describe('12 個子頁裡沒有「會 focus 但沒有身分」的元素', () => {
     for (const view of MOBILE_VIEWS) {
       test(view, async ({ page }) => {
         await start(page, view);
@@ -1594,14 +1585,10 @@ test.describe('最終檢查：手機彈出', () => {
 
   // 每一條路各自一個乾淨的頁面：同一頁 goto 好幾次時假時鐘會卡住退場動畫（測試環境的問題）
   const trade = designData.trades!.trades[0]!;
-  const received = designData.dividends!.dividends[0]!;
-  const pendingReward = designData.dividendRewards!.rewards[0]!;
   const BACK_CASES: [string, string, string, string, string, 'alert' | 'dialog'][] = [
     ['持股 › 刪除', 'invest/holdings', `stock:${tsmc.id}`, '2330 台積電', '刪除', 'alert'],
     ['持股 › 編輯持股', 'invest/holdings', `stock:${tsmc.id}`, '2330 台積電', '編輯持股', 'dialog'],
     ['交易 › 刪除這筆紀錄', 'invest/trades', `trade:${trade.id}`, `${trade.symbol} ${trade.name} ${trade.side === 'buy' ? '買進' : '賣出'}`, '刪除這筆紀錄', 'alert'],
-    ['已領股息 › 刪除這筆紀錄', 'invest/dividends', `dividend:${received.id}`, `${received.symbol} ${received.name} 股息`, '刪除這筆紀錄', 'alert'],
-    ['待領股息 › 丟棄', 'invest/dividends', `dividend:${pendingReward.id}`, `${pendingReward.symbol} ${pendingReward.name} 股息`, '丟棄', 'alert'],
   ];
   for (const [label, view, key, detail, action, kind] of BACK_CASES) {
     test(`明細裡的「${label}」按取消：回到那張明細，不是連明細一起關掉`, async ({ page }) => {

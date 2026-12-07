@@ -12,7 +12,6 @@ from unittest import mock
 
 from fastapi import HTTPException
 
-import dividends
 from bank_common import BankUserError
 import fx_transfers
 import liabilities
@@ -84,13 +83,12 @@ class _Base(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         root = Path(self._tmp.name)
-        self._saved = (portfolio.DATA_PATH, portfolio.BACKUP_DIR, source_links.DATA_PATH, source_links.LOG_PATH, trades.DATA_PATH, fx_transfers.DATA_PATH, dividends.DATA_PATH, liabilities.DATA_PATH, runtime.CFG)
+        self._saved = (portfolio.DATA_PATH, portfolio.BACKUP_DIR, source_links.DATA_PATH, source_links.LOG_PATH, trades.DATA_PATH, fx_transfers.DATA_PATH, liabilities.DATA_PATH, runtime.CFG)
         portfolio.DATA_PATH = root / "portfolio.json"
         portfolio.BACKUP_DIR = root / "backups"
         source_links._reset_for_tests(root)
         trades.DATA_PATH = root / "trades.jsonl"
         fx_transfers.DATA_PATH = root / "fx.jsonl"
-        dividends.DATA_PATH = root / "div.jsonl"
         liabilities.DATA_PATH = root / "rep.jsonl"
         portfolio.DATA_PATH.write_text(json.dumps(SEED), encoding="utf-8")
         runtime.CFG = Off()  # type: ignore[assignment]
@@ -106,7 +104,7 @@ class _Base(unittest.TestCase):
     def tearDown(self) -> None:
         for p in self._patches:
             p.stop()
-        (portfolio.DATA_PATH, portfolio.BACKUP_DIR, source_links.DATA_PATH, source_links.LOG_PATH, trades.DATA_PATH, fx_transfers.DATA_PATH, dividends.DATA_PATH, liabilities.DATA_PATH, runtime.CFG) = self._saved
+        (portfolio.DATA_PATH, portfolio.BACKUP_DIR, source_links.DATA_PATH, source_links.LOG_PATH, trades.DATA_PATH, fx_transfers.DATA_PATH, liabilities.DATA_PATH, runtime.CFG) = self._saved
         self._tmp.cleanup()
 
 

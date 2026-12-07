@@ -133,8 +133,8 @@ class BotRegistryTest(unittest.TestCase):
     def test_mark_created_rejects_unknown_kind(self) -> None:
         ctx = BotContext(None, 1, "bot-x", frozenset())
         ctx.mark_created("expense", "exp-1")
-        ctx.mark_created("dividend_reward", "rew-1")
-        self.assertEqual(ctx.created, [("expense", "exp-1"), ("dividend_reward", "rew-1")])
+        ctx.mark_created("trade", "trd-1")
+        self.assertEqual(ctx.created, [("expense", "exp-1"), ("trade", "trd-1")])
         with self.assertRaises(ValueError):
             ctx.mark_created("order", "o-1")
 

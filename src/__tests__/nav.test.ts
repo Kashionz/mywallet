@@ -20,7 +20,7 @@ afterEach(() => {
 describe('兩層導覽定義（2026-12：4 區 13 頁）', () => {
   it('子分頁順序', () => {
     expect(SUBS.overview.map((s) => s.label)).toEqual(['首頁', 'AI 健檢']);
-    expect(SUBS.invest.map((s) => s.label)).toEqual(['持股', '交易', '股息', '配置', '模擬']);
+    expect(SUBS.invest.map((s) => s.label)).toEqual(['持股', '交易', '配置', '模擬']);
     expect(SUBS.funds.map((s) => s.label)).toEqual(['帳戶與同步', '負債與還款']);
     expect(SUBS.flow.map((s) => s.label)).toEqual(['流水', '固定收支', '分類', '現金流']);
   });
@@ -76,6 +76,7 @@ describe('改版前的子分頁導到新位置', () => {
     ['overview/allocation', 'invest/allocation'],
     ['overview/cashflow', 'flow/cashflow'],
     ['invest/targets', 'invest/allocation'],
+    ['invest/dividends', 'invest/holdings'],
     ['funds/repayments', 'funds/liabilities'],
   ])('%s → %s', (old, expected) => {
     const view = parseView(old);
@@ -117,8 +118,8 @@ describe('loadView / saveView', () => {
 
   it('新 key 優先於舊 key', () => {
     localStorage.setItem('mywallet.page', 'liabilities');
-    saveView({ group: 'invest', sub: 'dividends' });
-    expect(loadView()).toEqual({ group: 'invest', sub: 'dividends' });
+    saveView({ group: 'invest', sub: 'allocation' });
+    expect(loadView()).toEqual({ group: 'invest', sub: 'allocation' });
   });
 
   it('新 key 壞掉時退回舊 key', () => {
@@ -140,15 +141,8 @@ describe('ledgerNeeds：子分頁 ∪ 群組 ∪ modal', () => {
     expect(ledgerNeeds({ group: 'invest', sub: 'trades' }, null).has('trades')).toBe(true);
   });
 
-  it('股息子分頁要已領與待領', () => {
-    const needs = ledgerNeeds({ group: 'invest', sub: 'dividends' }, null);
-    expect(needs.has('dividends')).toBe(true);
-    expect(needs.has('rewards')).toBe(true);
-  });
-
-  it('總覽群組為了「即將發生」要待領股利與固定收入', () => {
+  it('總覽群組為了「即將發生」要固定收入', () => {
     const needs = ledgerNeeds({ group: 'overview', sub: 'home' }, null);
-    expect(needs.has('rewards')).toBe(true);
     expect(needs.has('incomes')).toBe(true);
   });
 
@@ -175,9 +169,8 @@ describe('ledgerNeeds：子分頁 ∪ 群組 ∪ modal', () => {
     expect(ledgerNeeds({ group: 'funds', sub: 'liabilities' }, null).has('fx')).toBe(false);
   });
 
-  it('開著的 modal 需要的帳也要載入（分類清單、待領那一筆）', () => {
+  it('開著的 modal 需要的帳也要載入（分類清單、固定收入規則）', () => {
     expect(ledgerNeeds({ group: 'funds', sub: 'liabilities' }, 'expense').has('expenses')).toBe(true);
-    expect(ledgerNeeds({ group: 'funds', sub: 'accounts' }, 'dividendClaim').has('rewards')).toBe(true);
     expect(ledgerNeeds({ group: 'funds', sub: 'accounts' }, 'incomeRule').has('incomes')).toBe(true);
   });
 });

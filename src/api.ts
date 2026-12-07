@@ -28,9 +28,6 @@ import type {
   FxTransfersResponse,
   RepaymentPreview,
   RepaymentsResponse,
-  DividendReward,
-  DividendRewardsResponse,
-  DividendsResponse,
   Expense,
   ExpensesResponse,
   IncomeOccurrence,
@@ -515,33 +512,6 @@ export const api = {
     request<{ occurrence: ExpenseOccurrence }>(`/api/expense-occurrences/${id}`, json(value, 'PUT')),
   deleteExpenseOccurrence: (id: string) =>
     request<{ ok: boolean; removed: string }>(`/api/expense-occurrences/${id}`, { method: 'DELETE' }),
-
-  /**
-   * 已領股息（待領按「領取」入帳時寫入，會加現金與 stock.dividends）；delete **不**還原。
-   */
-  dividends: (limit = 0, symbol = '', signal?: AbortSignal) =>
-    request<DividendsResponse>(
-      `/api/dividends?limit=${limit}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`,
-      signal ? { signal } : undefined,
-      READ_TIMEOUT_MS,
-    ),
-  deleteDividend: (id: string) =>
-    request<{ ok: boolean }>(`/api/dividends/${id}`, { method: 'DELETE' }),
-
-  /**
-   * 股息待領佇列。建立／丟棄不動現金；claim 入帳並清掉待領。
-   */
-  dividendRewards: (signal?: AbortSignal) =>
-    request<DividendRewardsResponse>('/api/dividend-rewards', signal ? { signal } : undefined, READ_TIMEOUT_MS),
-  createDividendReward: (d: Record<string, unknown>) =>
-    request<{ reward: DividendReward }>('/api/dividend-rewards', json(d, 'POST')),
-  discardDividendReward: (id: string) =>
-    request<{ ok: boolean }>(`/api/dividend-rewards/${id}`, { method: 'DELETE' }),
-  claimDividendReward: (id: string, d: Record<string, unknown>, version?: number) =>
-    request<Snapshot>(
-      `/api/dividend-rewards/${id}/claim`,
-      json(withVersion({ ...d }, version), 'POST'),
-    ),
 
   /**
    * 換匯／轉帳。會改現金帳戶餘額；delete **不**還原。

@@ -10,7 +10,7 @@ export interface WbKpi {
   title?: string;
   /** 文字說明；數字部分請用 `<span className="num">` 包起來（等寬） */
   caption: ReactNode;
-  /** 漲跌（只給損益類的數字）；`warn` = 要注意的金額（待領、快到期），不是漲跌 */
+  /** 漲跌（只給損益類的數字）；`warn` = 要注意的金額（快到期），不是漲跌 */
   tone?: Trend | 'warn';
 }
 

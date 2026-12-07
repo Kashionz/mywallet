@@ -16,9 +16,6 @@ cloud_agent.py
 cloud_proxy.py
 config.example.ini
 dev_reload.py
-dividend_logic.py
-dividend_rewards.py
-dividends.py
 esun.py
 esun_logic.py
 esun_portal.py

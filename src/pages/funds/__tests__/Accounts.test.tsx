@@ -66,7 +66,6 @@ function props(over: Record<string, unknown> = {}) {
     handleConflict: vi.fn().mockResolvedValue(false),
     goto: vi.fn(),
     trades: ledger(designData.trades!),
-    dividends: ledger(designData.dividends!),
     repayments: ledger(designData.repayments!),
     fx: ledger(designData.fxTransfers!),
     cashId: CASH.taishin as string | null,

@@ -1,5 +1,4 @@
 import type {
-  Dividend,
   Expense,
   ExpenseOccurrence,
   FxTransfer,
@@ -18,7 +17,6 @@ export interface ExportSections {
   liabilities: boolean;
   cashflow: boolean;
   trades: boolean;
-  dividends: boolean;
   repayments: boolean;
   fxTransfers: boolean;
 }
@@ -34,7 +32,6 @@ export interface CashflowExportData {
 /** 匯出要用到的流水帳。四本新帳可省略（= 空），舊呼叫端與測試不必跟著改 */
 export interface ExportLedgers extends CashflowExportData {
   trades?: Trade[];
-  dividends?: Dividend[];
   repayments?: Repayment[];
   fxTransfers?: FxTransfer[];
 }
@@ -61,7 +58,6 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
     liabilities: true,
     cashflow: true,
     trades: true,
-    dividends: true,
     repayments: true,
     fxTransfers: true,
   },
@@ -121,7 +117,6 @@ export function buildDataExport(
   const noteOf = (note: string) => (!privacy.hideDescriptions && note ? { note } : {});
   const totalAssets = snapshot.totals.total;
   const trades = ledgers.trades ?? [];
-  const dividends = ledgers.dividends ?? [];
   const repayments = ledgers.repayments ?? [];
   const fxTransfers = ledgers.fxTransfers ?? [];
   const data: Record<string, unknown> = {};
@@ -309,16 +304,6 @@ export function buildDataExport(
     }));
   }
 
-  if (sections.dividends) {
-    data.dividends = newestFirst(dividends).map((d) => ({
-      ...when(d.date),
-      ...security(d.symbol, d.name),
-      ...(d.cashInstitution ? { account: institution(d.cashInstitution) } : {}),
-      ...(!privacy.hideAmounts ? { amount: rounded(d.amount) } : {}),
-      ...noteOf(d.note),
-    }));
-  }
-
   if (sections.repayments) {
     data.repayments = newestFirst(repayments).map((r) => ({
       ...when(r.date),
@@ -368,7 +353,6 @@ export function buildDataExport(
           }
         : {}),
       ...(sections.trades ? { tradesCount: trades.length } : {}),
-      ...(sections.dividends ? { dividendsCount: dividends.length } : {}),
       ...(sections.repayments ? { repaymentsCount: repayments.length } : {}),
       ...(sections.fxTransfers ? { fxTransfersCount: fxTransfers.length } : {}),
       ...(!privacy.hideAmounts
@@ -399,7 +383,6 @@ const CSV_FILES: readonly (readonly [key: string, file: string])[] = [
   ['cash', 'cash.csv'],
   ['liabilities', 'liabilities.csv'],
   ['trades', 'trades.csv'],
-  ['dividends', 'dividends.csv'],
   ['repayments', 'repayments.csv'],
   ['fxTransfers', 'fx_transfers.csv'],
   ['cashflow', 'cashflow.csv'],
@@ -496,7 +479,6 @@ const OVERVIEW_LABELS: Record<string, string> = {
   recurringIncomesCount: '固定收入項目數',
   recurringExpensesCount: '固定支出項目數',
   tradesCount: '交易筆數',
-  dividendsCount: '股息筆數',
   repaymentsCount: '還款筆數',
   fxTransfersCount: '換匯／轉帳筆數',
   totalAssetsTwd: '總資產（台幣）',

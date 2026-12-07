@@ -30,7 +30,7 @@
 
 | 類別 | 包含項目 | 說明 |
 |---|---|---|
-| **會上雲（SoT）** | 持股與批次（含 `lot.broker` 標記）、現金帳戶、負債、目標比例、淨值歷史（`history`）、各類流水帳（交易、股息、換匯、還款、收支、固定收支）、AI 健檢輸出紀錄 | 當 `[cloud] enabled = true` 時，PostgreSQL 是這些資料的**唯一真實來源（SoT）**，本機 JSON 轉為每 30 秒拉取的唯讀快取。 |
+| **會上雲（SoT）** | 持股與批次（含 `lot.broker` 標記）、現金帳戶、負債、目標比例、淨值歷史（`history`）、各類流水帳（交易、換匯、還款、收支、固定收支）、AI 健檢輸出紀錄 | 當 `[cloud] enabled = true` 時，PostgreSQL 是這些資料的**唯一真實來源（SoT）**，本機 JSON 轉為每 30 秒拉取的唯讀快取。 |
 | **絕不上雲** | `config.ini`（身分證字號、密碼、永豐／幣安 API Key）、富邦 `.pfx` 憑證檔、`backend/log/`、`source_links.json`、DPAPI／鑰匙圈機密 | 永遠留在 Windows 本機；雲端同步白名單與 `.dockerignore` 雙重排除。 |
 
 ### 1.2 樂觀鎖、離線行為與 Schema 版本協商
@@ -183,8 +183,8 @@ docker compose exec app python -m app.bot_tokens revoke bot-xxxxxxxx
 | `ledger:read` | 讀取收支流水、分類清單、固定收支規則與待確認期別 |
 | `ledger:write` | 新增收支與分類、建立固定收支規則、標記某期已收／已付／略過、刪改自己建立的紀錄 |
 | `summary:read` | 讀取淨資產、總資產、總負債與各資產類別佔比（**不含**逐筆持股與帳戶名稱） |
-| `portfolio:read` | 讀取持股（含 lot ID）、現金、負債、交易／股息／換匯／還款紀錄，以及執行各項費用試算 |
-| `portfolio:write` | 記錄買賣交易（賣出必指定 `lotId`）、股息、換匯、還款；新增持股／現金／負債；刪改自己建立的項目 |
+| `portfolio:read` | 讀取持股（含 lot ID）、現金、負債、交易／換匯／還款紀錄，以及執行各項費用試算 |
+| `portfolio:write` | 記錄買賣交易（賣出必指定 `lotId`）、換匯、還款；新增持股／現金／負債；刪改自己建立的項目 |
 
 **帳務與收支工具（`bot_tools_ledger.py`）：**
 - `list_categories` / `add_category`（不提供刪除分類）
@@ -195,10 +195,10 @@ docker compose exec app python -m app.bot_tokens revoke bot-xxxxxxxx
 
 **投資組合與流水工具（`bot_tools_portfolio.py`，寫入均須帶 `version`）：**
 - `get_portfolio`
-- `list_trades` / `list_dividends` / `list_fx_transfers` / `list_repayments`
-- `preview_trade` / `preview_dividend` / `preview_fx_transfer` / `preview_repayment`
-- `record_trade` / `record_dividend` / `record_fx_transfer` / `record_repayment`
-- `delete_trade` / `delete_dividend` / `delete_fx_transfer` / `delete_repayment`（刪除紀錄不還原持倉與現金）
+- `list_trades` / `list_fx_transfers` / `list_repayments`
+- `preview_trade` / `preview_fx_transfer` / `preview_repayment`
+- `record_trade` / `record_fx_transfer` / `record_repayment`
+- `delete_trade` / `delete_fx_transfer` / `delete_repayment`（刪除紀錄不還原持倉與現金）
 - `add_stock_holding` / `update_stock_holding`（僅能新增或修改批次，不能移除批次或改股票代碼）
 - `add_cash_account` / `update_cash_account`
 - `add_liability` / `update_liability` / `delete_liability`

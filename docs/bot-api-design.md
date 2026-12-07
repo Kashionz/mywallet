@@ -1,13 +1,13 @@
 # 對外 bot API 設計
 
-讓 Grok 之類的機器人直接記帳與查詢帳務：新增單筆／批次收支、標記固定收支、查詢現金流總結、淨值歷史走勢、近期應繳帳單、待領股息，以及記錄交易與還款。對外只有一個獨立的小 app，網頁與 `/api/agent/*` 仍然只在 tailnet 內。
+讓 Grok 之類的機器人直接記帳與查詢帳務：新增單筆／批次收支、標記固定收支、查詢現金流總結、淨值歷史走勢、近期應繳帳單，以及記錄交易與還款。對外只有一個獨立的小 app，網頁與 `/api/agent/*` 仍然只在 tailnet 內。
 
 ## 邊界
 
 - **獨立的 app、獨立的 port。** `cloud/app/bot_app.py` 是另一個 FastAPI app，只有健康檢查、`/mcp`、`/v1/*`，以及選配的 OAuth 端點。公網入口只指向它；主服務（`app.main`）不得 Funnel。
 - **三套憑證互不相通。** bot token（`mwb_` 開頭，表 `api_token`）只能打 bot app；session 與 agent token 打不到 bot app，bot token 也打不到主服務的任何端點。
 - **只做記帳與查詢。** 沒有下單路徑、沒有移除持倉、不派 job、不碰 `/api/portfolio/apply` 與配置目標寫入。券商連線仍然只從本機發出。
-- **bot 只能刪改自己建立的紀錄**（表 `bot_record`）。bot 會讀網頁與貼文，被注入指令時損害限於它自己記的那幾筆。例外只有三種，都是記帳本身的語意：標記固定收支的某一期（規則是使用者建的）、將待領股息領取入帳（待領項目可能是使用者建的）、賣出交易指定既有 lot。
+- **bot 只能刪改自己建立的紀錄**（表 `bot_record`）。bot 會讀網頁與貼文，被注入指令時損害限於它自己記的那幾筆。例外只有兩種，都是記帳本身的語意：標記固定收支的某一期（規則是使用者建的）、賣出交易指定既有 lot。
 - **失敗要報錯。** 輸入不合法、找不到、版本衝突都回錯誤，不回空陣列或 0。
 - 讀出去的資料會進 bot 供應商。`summary:read`、`portfolio:read` 不給就讀不到；任何工具都不回帳號、券商憑證、token 或持倉／帳戶的私人備註。
 
@@ -18,7 +18,7 @@
 | `bot_store.py` | token、稽核／冪等、「誰建立的」三張表的存取。只 flush 不 commit |
 | `bot_registry.py` | `@tool` 登記表、`BotContext`、`BotToolError`。工具模組與傳輸層之間唯一的介面 |
 | `bot_tools_ledger.py` | 收支、批次記帳、分類、固定收支、月度／年度現金流總結、資產摘要、淨值歷史走勢、歷史 AI 健檢報告 |
-| `bot_tools_portfolio.py` | 現金、持股、交易、股息、待領股息、換匯、負債與還款、近期應繳總覽、唯讀券商成交明細 |
+| `bot_tools_portfolio.py` | 現金、持股、交易、換匯、負債與還款、近期應繳總覽、唯讀券商成交明細 |
 | `bot_dispatch.py` | 驗 token → 查 scope → 限流 → 冪等 → 呼叫 handler → 稽核 |
 | `bot_app.py` | 傳輸層：MCP（Streamable HTTP）與 REST，兩者都只呼叫 dispatcher |
 | `bot_oauth.py` | OAuth 的純邏輯：回呼主機檢查、行程內的授權碼暫存、PKCE。不碰資料庫 |
@@ -33,8 +33,8 @@
 | `ledger:read` | 讀收支（支援年／月／日期區間）、分類、固定收支、月度／年度現金流總結 |
 | `ledger:write` | 新增單筆／批次收支與固定收支規則、標記某一期、刪改自己建立的 |
 | `summary:read` | 淨資產、整體損益與各類別佔比（不含逐筆持倉）、每日淨值歷史走勢、歷史 AI 健檢報告 |
-| `portfolio:read` | 持倉（含報酬率、佔比、當日損益、匯率、再平衡試算、負債到期狀態）、現金、負債、交易／股息／待領股息／換匯／還款紀錄、近期應繳總覽、唯讀券商成交明細，以及各種試算 |
-| `portfolio:write` | 記錄交易、股息、待領股息（新增／領取入帳／捨棄）、換匯、還款；新增持股、現金、負債；刪改自己建立的 |
+| `portfolio:read` | 持倉（含報酬率、佔比、當日損益、匯率、再平衡試算、負債到期狀態）、現金、負債、交易／換匯／還款紀錄、近期應繳總覽、唯讀券商成交明細，以及各種試算 |
+| `portfolio:write` | 記錄交易、換匯、還款；新增持股、現金、負債；刪改自己建立的 |
 
 ## Dispatcher 的規則
 
@@ -110,17 +110,14 @@ grok.com 的自訂連接器沒有貼 bearer token 的欄位，只會走 OAuth �
 | 工具 | scope | 說明 |
 |---|---|---|
 | `get_portfolio` | portfolio:read | `version`、持股（含 lot id、報酬率、淨損益、佔比、今日損益）、現金、負債（含 `due` 到期狀態）、匯率 `fx`、再平衡試算 `rebalance` |
-| `list_trades`／`list_dividends`／`list_fx_transfers`／`list_repayments` | portfolio:read | 各類流水帳（支援年度、日期區間與條件篩選） |
-| `list_dividend_rewards` | portfolio:read | 待領股息清單與統計 |
-| `create_dividend_reward`／`claim_dividend_reward`／`discard_dividend_reward` | portfolio:write | 待領股息登記、領取入帳（任何待領項目皆可領取，產生的股息紀錄歸這把 token）、捨棄（限自己建立的） |
-| `get_upcoming_dues` | portfolio:read | 近期應繳帳單總覽：待繳與即將到期負債、待領股息，以及（若同時有 `ledger:read`）待處理固定收支 |
+| `list_trades`／`list_fx_transfers`／`list_repayments` | portfolio:read | 各類流水帳（支援年度、日期區間與條件篩選） |
+| `get_upcoming_dues` | portfolio:read | 近期應繳帳單總覽：待繳與即將到期負債，以及（若同時有 `ledger:read`）待處理固定收支 |
 | `list_broker_deals` | portfolio:read | 唯讀查詢從本機券商 SDK 同步匯入的成交明細（支援代碼、買賣別、日期區間篩選） |
-| `preview_trade`／`preview_dividend`／`preview_fx_transfer`／`preview_repayment` | portfolio:read | 試算，不寫入 |
+| `preview_trade`／`preview_fx_transfer`／`preview_repayment` | portfolio:read | 試算，不寫入 |
 | `record_trade` | portfolio:write | 買進或賣出的**記帳**。賣出必須指定 lot |
-| `record_dividend` | portfolio:write | |
 | `record_fx_transfer` | portfolio:write | |
 | `record_repayment` | portfolio:write | |
-| `delete_trade`／`delete_dividend`／`delete_fx_transfer`／`delete_repayment` | portfolio:write | 限自己建立的。刪除紀錄不還原持倉與現金 |
+| `delete_trade`／`delete_fx_transfer`／`delete_repayment` | portfolio:write | 限自己建立的。刪除紀錄不還原持倉與現金 |
 | `add_stock_holding`／`update_stock_holding` | portfolio:write | 更新限自己建立的 |
 | `add_cash_account`／`update_cash_account` | portfolio:write | 更新限自己建立的 |
 | `add_liability`／`update_liability`／`delete_liability` | portfolio:write | 更新與刪除限自己建立的 |

@@ -349,7 +349,7 @@ def proxy_ledger_delete(
     row_id: str,
     local_delete: Callable[[], Any],
 ) -> dict[str, Any] | None:
-    """刪流水帳一列（交易／股息／換匯／還款）。未啟用雲端時回 `None`。
+    """刪流水帳一列（交易／換匯／還款）。未啟用雲端時回 `None`。
 
     **不 bump version、不改持倉**，所以拉不到快取時可以安全降級成「只刪本機
     那一列」—— 持倉與 version 都沒動過，下一次 pull 自然會對齊。

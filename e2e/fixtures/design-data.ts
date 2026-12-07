@@ -13,8 +13,6 @@
 import type {
   CloudStatus,
   Connection,
-  Dividend,
-  DividendReward,
   Expense,
   ExpenseOccurrence,
   FxTransfer,
@@ -414,53 +412,14 @@ const trades: Trade[] = (() => {
   );
 })();
 
-const dividends: Dividend[] = newestFirst([
-  {
-    id: fakeId('div', '2882-2026'),
-    ts: taipeiTs('2026-08-05', '09:30'),
-    date: '2026-08-05',
-    stockId: STOCK['2882'],
-    symbol: '2882',
-    name: '國泰金',
-    cashId: CASH.cathay,
-    cashInstitution: '國泰世華',
-    amount: 2600,
-    note: '現金股利 每股 1.30 × 2,000 股',
-  },
-  {
-    id: fakeId('div', '0050-2026H1'),
-    ts: taipeiTs('2026-07-18', '10:05'),
-    date: '2026-07-18',
-    stockId: STOCK['0050'],
-    symbol: '0050',
-    name: '元大台灣50',
-    cashId: CASH.sinopac,
-    cashInstitution: '永豐證券',
-    amount: 2400,
-    note: '現金股利 每股 3.00 × 800 股',
-  },
-]);
-
-const rewards: DividendReward[] = [
-  {
-    id: fakeId('dvr', '2330-2026Q2'),
-    ts: taipeiTs('2026-09-17', '20:15'),
-    stockId: STOCK['2330'],
-    symbol: '2330',
-    name: '台積電',
-    amount: 3500,
-    note: '現金股利 每股 7.00 × 500 股，預計 2026-09-25 發放',
-  },
-  {
-    id: fakeId('dvr', '2412-2026'),
-    ts: taipeiTs('2026-09-10', '21:40'),
-    stockId: STOCK['2412'],
-    symbol: '2412',
-    name: '中華電',
-    amount: 4000,
-    note: '現金股利 每股 4.00 × 1,000 股，預計 2026-10-12 發放',
-  },
-].sort((a, b) => b.ts - a.ts);
+/**
+ * 持股累計股利（`stock.dividends`：0050 2,400、2882 2,600）入帳的日子。
+ * 只用來讓走勢的 `totals.dividends` 照日期累加。
+ */
+const DIVIDEND_RECEIPTS: readonly { date: string; amount: number }[] = [
+  { date: '2026-08-05', amount: 2600 },
+  { date: '2026-07-18', amount: 2400 },
+];
 
 const repayments: Repayment[] = (() => {
   const loan = (date: string): Repayment => {
@@ -911,9 +870,9 @@ const COST_STEPS: [string, number][] = [
 const costAt = (date: string): number =>
   COST_STEPS.reduce((acc, [d, delta]) => (d <= date ? acc + delta : acc), 0);
 
-/** 股利累計（totals.dividends）：照股息紀錄的入帳日。 */
+/** 股利累計（totals.dividends）：照入帳日累加。 */
 const dividendsAt = (date: string): number =>
-  dividends.reduce((acc, d) => (d.date <= date ? acc + d.amount : acc), 0);
+  DIVIDEND_RECEIPTS.reduce((acc, d) => (d.date <= date ? acc + d.amount : acc), 0);
 
 /** 市場雜訊（佔市值的比例）。幾組不可公約週期的正弦 ＋ 每日小抖動。 */
 function marketWiggle(x: number): number {
@@ -1055,14 +1014,6 @@ export const designData: ApiData = {
   history: sliceHistory(historyPoints, 0),
   status,
   trades: { trades, summary: summarizeTrades(trades, DESIGN_TODAY.slice(0, 4)) },
-  dividends: {
-    dividends,
-    summary: { count: dividends.length, totalAmount: pyRound(dividends.reduce((a, d) => a + d.amount, 0), 2) },
-  },
-  dividendRewards: {
-    rewards,
-    summary: { count: rewards.length, totalAmount: pyRound(rewards.reduce((a, d) => a + d.amount, 0), 2) },
-  },
   expenses: { expenses, categories: EXPENSE_CATEGORIES, summary: summarizeExpenses(expenses) },
   incomes: {
     rules: [incomeRule],
@@ -1117,6 +1068,6 @@ export const DESIGN_IDS = { cash: CASH, stock: STOCK, lot: LOT, card: CARD_ID, l
  * - 再平衡建議：設計稿列 2330 賣 30 股／2603 賣 100 股／3008 賣 5 股（合計 68,680），
  *   後端的 `rebalance.holdings` 是依市值比例分攤到每一檔、整股捨去，所以是六檔、
  *   合計略小於 68,680（3008 分到的不足一股，不列）。照後端。
- * - 股息 0050（7/18）與 2882（8/5）的入帳日早於交易紀錄的買進日 —— 兩邊都照
+ * - 累計股利 0050（7/18）與 2882（8/5）的入帳日早於交易紀錄的買進日 —— 照
  *   設計稿；後端不驗證這個順序。
  */

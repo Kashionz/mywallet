@@ -21,7 +21,7 @@ import { useIsMobile } from '../hooks/useMediaQuery';
 interface Props { snapshot: Snapshot | null; }
 
 /** 要另外讀的流水帳。持股、現金、負債在 snapshot 裡，不用讀 */
-type Source = 'cashflow' | 'trades' | 'dividends' | 'repayments' | 'fxTransfers';
+type Source = 'cashflow' | 'trades' | 'repayments' | 'fxTransfers';
 type LoadState = 'loading' | 'ok' | 'error';
 
 const SECTION_OPTIONS: { key: keyof ExportSections; label: string; hint: string; unit: string; source?: Source }[] = [
@@ -29,7 +29,6 @@ const SECTION_OPTIONS: { key: keyof ExportSections; label: string; hint: string;
   { key: 'cash', unit: '個', label: '持有現金', hint: '幣別、餘額、占比' },
   { key: 'liabilities', unit: '筆', label: '負債', hint: '餘額、利率、月付' },
   { key: 'trades', unit: '筆', label: '交易紀錄', hint: '買賣、成交價、手續費', source: 'trades' },
-  { key: 'dividends', unit: '筆', label: '已領股息', hint: '日期、金額、帳戶', source: 'dividends' },
   { key: 'repayments', unit: '筆', label: '還款紀錄', hint: '金額、本金、利息', source: 'repayments' },
   { key: 'fxTransfers', unit: '筆', label: '換匯／轉帳', hint: '帳戶、金額、匯率', source: 'fxTransfers' },
   { key: 'cashflow', unit: '筆', label: '收支流水', hint: '收支與固定收支', source: 'cashflow' },
@@ -37,7 +36,7 @@ const SECTION_OPTIONS: { key: keyof ExportSections; label: string; hint: string;
 
 const PRIVACY_OPTIONS: { key: keyof ExportPrivacy; label: string; short: string; hint: string }[] = [
   { key: 'hideInstitutions', short: '機構匿名', label: '匿名金融機構與券商', hint: '以「金融機構 1、2…」取代，仍保留同一機構的關聯。' },
-  { key: 'hideSecurities', short: '持股代稱', label: '隱藏持股名稱與代碼', hint: '以「持股 1、2…」取代，交易與股息用同一組代稱。' },
+  { key: 'hideSecurities', short: '持股代稱', label: '隱藏持股名稱與代碼', hint: '以「持股 1、2…」取代，交易紀錄用同一組代稱。' },
   { key: 'hideAmounts', short: '不含金額', label: '隱藏精確金額與數量', hint: '移除餘額、股數、價格與交易金額，僅保留比例、報酬率與匯率。' },
   { key: 'monthOnly', short: '只到月份', label: '日期僅保留月份', hint: '所有日期改為 YYYY-MM，也會移除每月繳款日。' },
   { key: 'hideDescriptions', short: '不含備註', label: '隱藏來源、品項與備註', hint: '保留收支分類，但不匯出自由輸入的文字。' },
@@ -46,7 +45,6 @@ const PRIVACY_OPTIONS: { key: keyof ExportPrivacy; label: string; short: string;
 const SOURCE_LABEL: Record<Source, string> = {
   cashflow: '收支流水',
   trades: '交易紀錄',
-  dividends: '已領股息',
   repayments: '還款紀錄',
   fxTransfers: '換匯／轉帳',
 };
@@ -58,7 +56,6 @@ const EMPTY_LEDGERS: Required<ExportLedgers> = {
   recurringExpenseRules: [],
   recurringExpenseOccurrences: [],
   trades: [],
-  dividends: [],
   repayments: [],
   fxTransfers: [],
 };
@@ -66,7 +63,6 @@ const EMPTY_LEDGERS: Required<ExportLedgers> = {
 const ALL_LOADING: Record<Source, LoadState> = {
   cashflow: 'loading',
   trades: 'loading',
-  dividends: 'loading',
   repayments: 'loading',
   fxTransfers: 'loading',
 };
@@ -82,18 +78,12 @@ const SECTION_ICON: Record<keyof ExportSections, ReactNode> = {
   ),
   liabilities: <path d="M4 7h16M4 12h10M4 17h7M17 14l3 3-3 3" />,
   trades: <path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" />,
-  dividends: (
-    <>
-      <circle cx="12" cy="12" r="8" />
-      <path d="M12 7.5v9M9.5 10a2.5 2 0 0 1 5 0c0 2.5-5 1.5-5 4a2.5 2 0 0 0 5 0" />
-    </>
-  ),
   repayments: <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4M12 8v4l3 2" />,
   fxTransfers: <path d="M4 8h13l-3-3M20 16H7l3 3" />,
   cashflow: <path d="M3 17l5-5 4 3 8-8M15 7h5v5" />,
 };
 
-/** 每個 CSV 檔的中文名稱：檔名是英文，旁邊講清楚它是什麼（8 類資料會變成 12 個檔，多的幾個也講得出來） */
+/** 每個 CSV 檔的中文名稱：檔名是英文，旁邊講清楚它是什麼（7 類資料會變成 11 個檔，多的幾個也講得出來） */
 const FILE_LABEL: Record<string, string> = {
   'summary.csv': '總覽',
   'holdings.csv': '持股',
@@ -101,7 +91,6 @@ const FILE_LABEL: Record<string, string> = {
   'cash.csv': '持有現金',
   'liabilities.csv': '負債',
   'trades.csv': '交易紀錄',
-  'dividends.csv': '已領股息',
   'repayments.csv': '還款紀錄',
   'fx_transfers.csv': '換匯／轉帳',
   'cashflow.csv': '收支流水',
@@ -139,7 +128,6 @@ function savePrivacy(privacy: ExportPrivacy): void {
 /** 每個 CSV 檔要讀哪一本帳（還在讀的檔名旁邊寫「讀取中…」） */
 const FILE_SOURCE: Record<string, Source> = {
   'trades.csv': 'trades',
-  'dividends.csv': 'dividends',
   'repayments.csv': 'repayments',
   'fx_transfers.csv': 'fxTransfers',
   'cashflow.csv': 'cashflow',
@@ -252,7 +240,6 @@ export default function DataExportPanel({ snapshot }: Props) {
       }),
     );
     track('trades', api.trades(0, '', signal), (r) => ({ trades: r.trades }));
-    track('dividends', api.dividends(0, '', signal), (r) => ({ dividends: r.dividends }));
     track('repayments', api.liabilities(0, signal), (r) => ({ repayments: r.repayments }));
     track('fxTransfers', api.fxTransfers(0, signal), (r) => ({ fxTransfers: r.transfers }));
     return () => controller.abort();
@@ -276,7 +263,6 @@ export default function DataExportPanel({ snapshot }: Props) {
     cashflow:
       ledgers.incomes.length + ledgers.expenses.length + ledgers.recurringExpenseOccurrences.length,
     trades: ledgers.trades.length,
-    dividends: ledgers.dividends.length,
     repayments: ledgers.repayments.length,
     fxTransfers: ledgers.fxTransfers.length,
   };

@@ -27,7 +27,6 @@ from app import (
     db,
     liability_store,
     recurring_expense_store,
-    reward_store,
     trade_store,
     write_store,
 )
@@ -36,19 +35,17 @@ from app.models import MarketState
 
 READ_TOOLS = {
     "get_portfolio",
-    "list_trades", "list_dividends", "list_fx_transfers", "list_repayments",
-    "preview_trade", "preview_dividend", "preview_fx_transfer", "preview_repayment",
-    "list_dividend_rewards",
+    "list_trades", "list_fx_transfers", "list_repayments",
+    "preview_trade", "preview_fx_transfer", "preview_repayment",
     "get_upcoming_dues",
     "list_broker_deals",
 }
 WRITE_TOOLS = {
-    "record_trade", "record_dividend", "record_fx_transfer", "record_repayment",
-    "delete_trade", "delete_dividend", "delete_fx_transfer", "delete_repayment",
+    "record_trade", "record_fx_transfer", "record_repayment",
+    "delete_trade", "delete_fx_transfer", "delete_repayment",
     "add_stock_holding", "update_stock_holding",
     "add_cash_account", "update_cash_account",
     "add_liability", "update_liability", "delete_liability",
-    "create_dividend_reward", "claim_dividend_reward", "discard_dividend_reward",
 }
 
 
@@ -163,10 +160,10 @@ class RegistryTest(unittest.TestCase):
         )
         for name in tools:
             self.assertFalse([word for word in banned if word in name], name)
-        # 刪除只有流水帳、負債與待領股息（discard）
+        # 刪除只有流水帳與負債
         self.assertEqual(
             {name for name in tools if name.startswith("delete_")},
-            {"delete_trade", "delete_dividend", "delete_fx_transfer", "delete_repayment", "delete_liability"},
+            {"delete_trade", "delete_fx_transfer", "delete_repayment", "delete_liability"},
         )
         for spec in tools.values():
             text = spec.name + spec.description + json.dumps(spec.input_schema, ensure_ascii=False)
@@ -179,7 +176,7 @@ class RegistryTest(unittest.TestCase):
         for call_name in (
             "write_store.delete_stock", "write_store.delete_cash", "write_store.set_targets",
             "write_store.replace_holdings", "write_store.sync_", "job_store",
-            "broker_deal_store.import_deals", "reward_store.replace_all", "ai_store",
+            "broker_deal_store.import_deals", "ai_store",
         ):
             self.assertNotIn(call_name, source)
 
@@ -244,7 +241,7 @@ class PortfolioReadTest(BotPortfolioCase):
         self.err("invalid_request", "list_trades", {"limit": 0})
         self.err("invalid_request", "list_trades", {"limit": 100000})
         self.err("invalid_request", "list_trades", {"limit": "10"})
-        self.err("invalid_request", "list_dividends", {"symbol": 2330})
+        self.err("invalid_request", "list_trades", {"symbol": 2330})
 
 
 class HoldingsTest(BotPortfolioCase):
@@ -521,102 +518,6 @@ class TradeTest(BotPortfolioCase):
         self.err("not_owned", "delete_trade", {"id": mine_trade["id"], "version": v})
 
 
-class DividendTest(BotPortfolioCase):
-    def test_preview_record_list_delete(self) -> None:
-        cash_id = self.cash(1000)
-        stock = self.stock("2330")
-        args = {"stockId": stock["id"], "cashId": cash_id, "amount": 3500, "date": "2026-07-15"}
-
-        preview = self.call("preview_dividend", args)
-        self.assertEqual((preview["warning"], preview["cashAfter"], preview["dividendsAfter"]), ("", 4500, 3500))
-        self.assertEqual(self.call("list_dividends")["dividends"], [])
-
-        before = self.version()
-        out = self.call("record_dividend", {**args, "version": before})
-        self.assertEqual(out["version"], before + 1)
-        self.assertEqual((out["dividend"]["symbol"], out["dividend"]["amount"]), ("2330", 3500))
-        self.assertEqual(self.balance(cash_id), 4500)
-        self.assertEqual(self.holding("2330")["dividends"], 3500)
-        listed = self.call("list_dividends", {"symbol": "2330", "year": 2026, "cashId": cash_id})
-        self.assertEqual([d["id"] for d in listed["dividends"]], [out["dividend"]["id"]])
-        self.assertTrue(listed["dividends"][0]["editable"])
-        self.assertEqual(self.call("list_dividends", {"year": 2025})["dividends"], [])
-
-        v = self.version()
-        self.err("not_owned", "delete_dividend", {"id": out["dividend"]["id"], "version": v}, token=self.other)
-        self.err("conflict", "delete_dividend", {"id": out["dividend"]["id"], "version": v + 1})
-        self.call("delete_dividend", {"id": out["dividend"]["id"], "version": v})
-        self.assertEqual(self.call("list_dividends")["dividends"], [])
-        self.assertEqual(self.balance(cash_id), 4500)
-
-    def test_record_dividend_rejects_bad_input(self) -> None:
-        cash_id = self.cash(1000)
-        usd = self.cash(10, "USD", "外幣戶")
-        stock = self.stock("2330")
-        v = self.version()
-        ok = {"stockId": stock["id"], "cashId": cash_id, "amount": 100}
-        self.err("invalid_request", "record_dividend", ok)
-        self.err("conflict", "record_dividend", {**ok, "version": v + 1})
-        self.err("invalid_request", "record_dividend", {**ok, "amount": 0, "version": v})
-        self.err("invalid_request", "record_dividend", {"cashId": cash_id, "amount": 100, "version": v})
-        self.err("invalid_request", "record_dividend", {**ok, "stockId": "stk-nope", "version": v})
-        self.err("invalid_request", "record_dividend", {**ok, "cashId": usd, "version": v})
-        self.err("invalid_request", "record_dividend", {**ok, "date": "2026/07/15", "version": v})
-        self.err("invalid_request", "preview_dividend", {"stockId": stock["id"], "amount": 100})
-        self.assertEqual(self.call("list_dividends")["dividends"], [])
-        self.assertEqual(self.version(), v)
-
-
-class DividendRewardTest(BotPortfolioCase):
-    def test_create_list_discard_and_claim_reward(self) -> None:
-        cash_id = self.cash(1000)
-        stock = self.stock("2330")
-        v = self.version()
-
-        created = self.call(
-            "create_dividend_reward",
-            {"stockId": stock["id"], "amount": 2500, "note": "Q2 股息", "version": v},
-        )
-        reward = created["reward"]
-        self.assertEqual(reward["symbol"], "2330")
-        self.assertEqual(reward["amount"], 2500)
-
-        listed = self.call("list_dividend_rewards")
-        self.assertEqual([r["id"] for r in listed["rewards"]], [reward["id"]])
-        self.assertTrue(listed["rewards"][0]["editable"])
-        self.assertEqual(listed["summary"]["totalAmount"], 2500)
-
-        # 非建立者的 token 不能 discard，但可以 claim（入帳是正常記帳）
-        self.err("not_owned", "discard_dividend_reward", {"id": reward["id"], "version": v}, token=self.other)
-        self.err("conflict", "discard_dividend_reward", {"id": reward["id"], "version": v + 1})
-
-        # 測試 discard 自己建的待領
-        self.call("discard_dividend_reward", {"id": reward["id"], "version": v})
-        self.assertEqual(self.call("list_dividend_rewards")["rewards"], [])
-
-        # 使用者自己建的待領，bot 也能幫忙領取入帳，且入帳後的 dividend 歸該 bot token
-        user_reward = self.as_user(
-            reward_store.create,
-            {"stockId": stock["id"], "amount": 1800, "note": "使用者建的"},
-        )["reward"]
-        listed_user = self.call("list_dividend_rewards")
-        self.assertFalse(listed_user["rewards"][0]["editable"])
-
-        claimed = self.call(
-            "claim_dividend_reward",
-            {"id": user_reward["id"], "cashId": cash_id, "version": v},
-        )
-        self.assertEqual(claimed["version"], v + 1)
-        self.assertEqual(claimed["rewardId"], user_reward["id"])
-        self.assertEqual(claimed["dividend"]["amount"], 1800)
-        self.assertEqual(self.balance(cash_id), 2800)
-        self.assertEqual(self.call("list_dividend_rewards")["rewards"], [])
-
-        # 入帳產生的 dividend 歸這把 token，可以刪除
-        div_id = claimed["dividend"]["id"]
-        self.call("delete_dividend", {"id": div_id, "version": self.version()})
-
-
 class FxTest(BotPortfolioCase):
     def test_preview_record_list_delete(self) -> None:
         twd = self.cash(100000)
@@ -793,10 +694,6 @@ class UpcomingDuesAndBrokerDealsTest(BotPortfolioCase):
                 "monthlyPayment": 15000, "dueDay": 1, "cashId": cash_id, "version": self.version(),
             },
         )
-        self.call(
-            "create_dividend_reward",
-            {"stockId": stock["id"], "amount": 3000, "version": self.version()},
-        )
         self.as_user(
             recurring_expense_store.create_rule,
             {"name": "房租", "expectedAmount": 18000, "category": "居住", "dayOfMonth": 1, "startMonth": "2026-01"},
@@ -805,14 +702,13 @@ class UpcomingDuesAndBrokerDealsTest(BotPortfolioCase):
         # 同時具備 ledger:read 時會包含固定收支待入帳
         full = self.call("get_upcoming_dues")
         self.assertEqual(len(full["pendingLiabilities"]), 1)
-        self.assertEqual(len(full["dividendRewards"]), 1)
+        self.assertNotIn("dividendRewards", full)
         self.assertIsInstance(full["recurringExpenseDue"], list)
         self.assertGreaterEqual(len(full["recurringExpenseDue"]), 1)
 
         # 只有 portfolio:read 時不會越權讀取固定收支
         portfolio_only = self.call("get_upcoming_dues", scopes=("portfolio:read",))
         self.assertEqual(len(portfolio_only["pendingLiabilities"]), 1)
-        self.assertEqual(len(portfolio_only["dividendRewards"]), 1)
         self.assertNotIn("recurringExpenseDue", portfolio_only)
         self.assertNotIn("recurringIncomeDue", portfolio_only)
 
