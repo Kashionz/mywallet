@@ -316,8 +316,19 @@ button.wb-aside-item.is-clickable[aria-pressed='true'] .aside-chev {
   }
 
   .mh-row .pl .pp {
-    font-size: 10.5px;
+    font-size: 12px;
     line-height: 1.2;
+  }
+
+  /* 手機字級下限：交易列的買／賣徽章、卡片底部的拆帳小字（手續費＋稅等） */
+  .iv-mt-row .wb-badge {
+    font-size: 12px;
+  }
+
+  .ov-trow .k > .s,
+  .ov-abar .v > .s,
+  .m-card-foot .v > .s {
+    font-size: 11.5px;
   }
 
   /* 手機 Switch 空間更寬裕，避免任何文字被擠壓 */

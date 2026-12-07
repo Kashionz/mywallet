@@ -650,7 +650,7 @@
 
 .alloc-i-facts dt {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
 }
 
@@ -659,6 +659,11 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-2);
+}
+
+/* 括號百分比用 0.76em 會掉到 9px，這裡給 11px 當下限 */
+.alloc-i-facts dd .pct-in {
+  font-size: 11px;
 }
 
 /* 未實現損益跟著漲跌色（上面那條的權重比 .up／.down 高，要再寫一次） */
