@@ -46,6 +46,20 @@ export const pageEnter = {
   transition: { duration: 0.14, ease: [0.22, 1, 0.36, 1] } satisfies Transition,
 };
 
+/*
+ * 2026-12 UI Stacks 動畫升級：對照 uistacks.dev 的兩組彈簧。新的元件動畫從這裡拿，
+ * 不在元件裡另寫數字。
+ */
+
+/** 一般元件：滑片、展開、選中段變粗、badge 換字（UI Stacks 的 420/34） */
+export const springUi: Transition = { type: 'spring', stiffness: 420, damping: 34 };
+
+/** 小元件：開關的圓鈕、tooltip、小圓點、按下回彈（UI Stacks 的 520/34） */
+export const springSnap: Transition = { type: 'spring', stiffness: 520, damping: 34 };
+
+/** 畫線、掃圈、數字從頭數起的 ease-out（UI Stacks 的 [0.22, 1, 0.36, 1]） */
+export const easeOutSoft = [0.22, 1, 0.36, 1] as const;
+
 /** 數字 ticker */
 export const springCount: Transition = {
   type: 'spring',
