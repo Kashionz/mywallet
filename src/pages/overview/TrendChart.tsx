@@ -1,5 +1,7 @@
-import { useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { twdMoney, pct, twdSigned } from '../../format';
+import { easeOutSoft, springSnap } from '../../motion';
 import {
   hoverIndex,
   trendGeometry,
@@ -48,6 +50,24 @@ const GRID: Record<Variant, readonly number[]> = {
   mobile: [],
   hero: [],
 };
+
+/*
+ * 動畫時間表（UI Stacks line-chart／metric-morph）：
+ * - 第一次畫出來：線 1s 由左往右畫出、面積 0.5s 後淡入 0.6s、最後一點的圓點 0.85s 後彈出
+ * - 換區間（新資料回來）：新的線 0.7s 由左往右掃進來，舊的那段 0.2s 淡掉
+ * - 輪詢送來同一個區間的新資料：直接換，不重播
+ *
+ * 畫線用「裁切矩形由左往右長開」而不是 pathLength：成本基準是虛線（pathLength 靠
+ * stroke-dasharray 畫，會把虛線吃掉），而且線寬多半是 non-scaling-stroke，pathLength 的
+ * 長度換算在 preserveAspectRatio="none" 拉伸時不可靠。X 依日期單調遞增，掃開的樣子跟描線一樣。
+ */
+const DRAW_IN = { duration: 1, ease: easeOutSoft };
+const SWAP_IN = { duration: 0.7, ease: easeOutSoft };
+const AREA_IN = { duration: 0.6, ease: easeOutSoft, delay: 0.5 };
+const AREA_SWAP = { duration: 0.4, ease: easeOutSoft, delay: 0.2 };
+const SWAP_OUT = { duration: 0.2, ease: easeOutSoft };
+const DOT_IN = { ...springSnap, delay: 0.85 };
+const DOT_SWAP = { ...springSnap, delay: 0.55 };
 
 interface Props {
   variant: Variant;
@@ -102,7 +122,10 @@ export function valueGrid(y: (v: number) => number, box: ChartBox): { y: number;
 }
 
 export default function TrendChart({ variant, trend, compact = false }: Props) {
-  const { series, range, setRange, error } = trend;
+  const { series, range, setRange, error, seriesRange } = trend;
+  const reduce = useReducedMotion();
+  const still = Boolean(reduce) || import.meta.env.MODE === 'test';
+  const clipBase = `ovclip${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const box = variant === 'hero' && compact ? HERO_COMPACT : BOX[variant];
   const withCost = variant !== 'mobile';
   const [hover, setHover] = useState<number | null>(null);
@@ -112,6 +135,15 @@ export default function TrendChart({ variant, trend, compact = false }: Props) {
     () => (series ? trendGeometry(series, box, { cost: withCost }) : null),
     [series, box, withCost],
   );
+  // 第幾次「畫」：0 = 第一次有資料（進場），之後每換一個區間的資料 +1（掃進來）。
+  // 輪詢只換同一個區間的資料，代數不變、不重播。依 props 調整 state 的寫法（render 中 setState）。
+  const [draw, setDraw] = useState<{ range: string; gen: number } | null>(null);
+  if (geom && (draw === null || draw.range !== seriesRange)) {
+    setDraw({ range: seriesRange, gen: draw ? draw.gen + 1 : 0 });
+  }
+  const gen = draw?.gen ?? 0;
+  const intro = gen === 0;
+
   const heroGrid = useMemo(() => (variant === 'hero' && geom ? valueGrid(geom.y, box) : []), [variant, geom, box]);
   const n = series?.dates.length ?? 0;
   const focus = hover !== null && hover < n ? hover : null;
@@ -158,6 +190,7 @@ export default function TrendChart({ variant, trend, compact = false }: Props) {
 
   // 讀數的點：那天有淨資產就點在淨資產上，沒有（欄位出現之前）就點在總資產脈絡線上
   // 首頁的圖沒滑過時點在最後一天（「現在在這裡」）
+  const restingDot = variant === 'hero' || n === 1;
   const dotIndex = focus ?? (n === 1 ? 0 : variant === 'hero' && n > 0 ? n - 1 : null);
   const dotPoint = series && dotIndex !== null ? trendPointAt(series, dotIndex) : null;
   const dotValue = dotPoint ? (geom?.primary === 'net' ? (dotPoint.net ?? dotPoint.total) : dotPoint.total) : null;
@@ -231,12 +264,48 @@ export default function TrendChart({ variant, trend, compact = false }: Props) {
               vectorEffect="non-scaling-stroke"
             />
           ))}
+          {geom &&
+            (still ? (
+              <>
+                {geom.area && <path className="area" d={geom.area} />}
+                {geom.context && <path className="ctx" d={geom.context} vectorEffect="non-scaling-stroke" />}
+                {geom.cost && <path className="cost" d={geom.cost} vectorEffect={lineEffect} />}
+                {geom.line && <path className="main" d={geom.line} vectorEffect={lineEffect} />}
+              </>
+            ) : (
+              // 不加 initial={false}：第一代就是進場，要跑
+              <AnimatePresence>
+                <motion.g key={gen} exit={{ opacity: 0, transition: SWAP_OUT }}>
+                  {/* 線往外多留一點（圓角線頭、非縮放線寬），裁切矩形從 0 長到整個寬 */}
+                  <clipPath id={`${clipBase}-${gen}`}>
+                    <motion.rect
+                      x={-box.pad}
+                      y={-box.height}
+                      height={box.height * 3}
+                      initial={{ width: 0 }}
+                      animate={{ width: box.width + box.pad * 2 }}
+                      transition={intro ? DRAW_IN : SWAP_IN}
+                    />
+                  </clipPath>
+                  {geom.area && (
+                    <motion.path
+                      className="area"
+                      d={geom.area}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={intro ? AREA_IN : AREA_SWAP}
+                    />
+                  )}
+                  <g clipPath={`url(#${clipBase}-${gen})`}>
+                    {geom.context && <path className="ctx" d={geom.context} vectorEffect="non-scaling-stroke" />}
+                    {geom.cost && <path className="cost" d={geom.cost} vectorEffect={lineEffect} />}
+                    {geom.line && <path className="main" d={geom.line} vectorEffect={lineEffect} />}
+                  </g>
+                </motion.g>
+              </AnimatePresence>
+            ))}
           {geom && (
             <>
-              {geom.area && <path className="area" d={geom.area} />}
-              {geom.context && <path className="ctx" d={geom.context} vectorEffect="non-scaling-stroke" />}
-              {geom.cost && <path className="cost" d={geom.cost} vectorEffect={lineEffect} />}
-              {geom.line && <path className="main" d={geom.line} vectorEffect={lineEffect} />}
               {focus !== null && (
                 <line
                   className="cross"
@@ -262,7 +331,19 @@ export default function TrendChart({ variant, trend, compact = false }: Props) {
           </div>
         )}
 
-        {dot && <span className="ov-dot" style={{ left: `${dot.left}%`, top: `${dot.top}%` }} aria-hidden="true" />}
+        {/* 首頁的圖：圓點一直在（沒滑過時停在最後一天），每畫一次就在線畫完時彈出一次。
+            其他尺寸的圓點只在滑過時出現，跟著指標走，不做進場 */}
+        {dot && (
+          <motion.span
+            key={restingDot ? `dot-${gen}` : 'dot'}
+            className="ov-dot"
+            style={{ left: `${dot.left}%`, top: `${dot.top}%` }}
+            initial={restingDot && !still ? { scale: 0 } : false}
+            animate={{ scale: 1 }}
+            transition={intro ? DOT_IN : DOT_SWAP}
+            aria-hidden="true"
+          />
+        )}
 
         {point && dot && (
           <div

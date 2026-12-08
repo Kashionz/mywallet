@@ -1,5 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { compactTwd, twdMoney } from '../../../format';
+import { easeOutSoft } from '../../../motion';
 import type { SimPoint } from '../../../selectors/wealthSim';
 
 export type SimLineKey = 'reallocatedTotal' | 'statusQuoTotal' | 'vtPosition' | 'twPosition' | 'totalPrincipal';
@@ -20,6 +22,13 @@ interface Props {
   /** 遮罩總額時 y 軸與讀數都不寫數字 */
   masked: boolean;
 }
+
+/**
+ * 第一次畫出來：線與獲利帶由左往右畫開（跟總覽走勢圖同一手法：裁切矩形長開，
+ * 虛線的本金不會被 pathLength 的 dasharray 吃掉）。之後拉滑桿、切線條直接換 ——
+ * 模擬是使用者邊調邊看，每動一下都重畫只會擋住數字。
+ */
+const DRAW_IN = { duration: 1, ease: easeOutSoft };
 
 const H = 300;
 const PAD = { top: 16, right: 16, bottom: 28, left: 64 };
@@ -48,6 +57,10 @@ export default function SimChart({ points, lines, hidden, masked }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
   const [hover, setHover] = useState<number | null>(null);
+  const reduce = useReducedMotion();
+  // 畫完（或不畫）就拿掉裁切，之後改寬度不會再被裁一次
+  const [drawn, setDrawn] = useState(() => Boolean(reduce) || import.meta.env.MODE === 'test');
+  const clipId = `simclip${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -134,15 +147,30 @@ export default function SimChart({ points, lines, hidden, masked }: Props) {
             {i === 0 ? '現在' : `${points[i]!.year}年`}
           </text>
         ))}
-        {showBand && <path className="sim-band" d={geom.band} />}
-        {shown.map((l) => (
-          <path
-            key={l.key}
-            className={`sim-line${l.bold ? ' bold' : ''}${l.dashed ? ' dashed' : ''}`}
-            d={geom.path(l.key)}
-            stroke={l.color}
-          />
-        ))}
+        {!drawn && (
+          <clipPath id={clipId}>
+            <motion.rect
+              x={PAD.left - 4}
+              y={0}
+              height={H}
+              initial={{ width: 0 }}
+              animate={{ width: innerW + 8 }}
+              transition={DRAW_IN}
+              onAnimationComplete={() => setDrawn(true)}
+            />
+          </clipPath>
+        )}
+        <g clipPath={drawn ? undefined : `url(#${clipId})`}>
+          {showBand && <path className="sim-band" d={geom.band} />}
+          {shown.map((l) => (
+            <path
+              key={l.key}
+              className={`sim-line${l.bold ? ' bold' : ''}${l.dashed ? ' dashed' : ''}`}
+              d={geom.path(l.key)}
+              stroke={l.color}
+            />
+          ))}
+        </g>
         {focus !== null && (
           <g className="sim-focus">
             <line x1={geom.x(focus)} x2={geom.x(focus)} y1={PAD.top} y2={PAD.top + innerH} />
