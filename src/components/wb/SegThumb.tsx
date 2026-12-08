@@ -1,5 +1,6 @@
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { springSnap } from '../../motion';
 
 interface Props {
   /** 容器裡「選中的那一顆」的選擇器 */
@@ -15,6 +16,13 @@ interface Props {
  */
 const LEAD = { type: 'spring', stiffness: 1400, damping: 70, mass: 1 } as const;
 const TRAIL = { type: 'spring', stiffness: 900, damping: 60, mass: 1 } as const;
+
+/*
+ * 按住任一選項時滑片微微壓扁（UI Stacks fluid-segmented 的手感），放開用 springSnap 回彈。
+ * 高度縮得比寬度多一點：看得出「被按下去」，又不會像果凍。
+ */
+const PRESS_X = 0.97;
+const PRESS_Y = 0.92;
 
 /**
  * 分段切換（藥丸、表單的兩／三段、手機子頁）選中片的白底，會滑到新的位置。放在容器的
@@ -33,6 +41,8 @@ export default function SegThumb({ activeSelector, dep }: Props) {
   const width = useTransform(() => right.get() - left.get());
   const [box, setBox] = useState<{ top: number; height: number } | null>(null);
   const placed = useRef(false);
+  const scaleX = useMotionValue(1);
+  const scaleY = useMotionValue(1);
 
   useLayoutEffect(() => {
     const container = self.current?.parentElement;
@@ -90,12 +100,45 @@ export default function SegThumb({ activeSelector, dep }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dep, activeSelector, reduce]);
 
+  // 按住壓扁：聽容器的 pointerdown（容器不用改），放開聽 window —— 拖出按鈕外放開也要回彈
+  useEffect(() => {
+    const container = self.current?.parentElement;
+    if (!container || reduce) return;
+    const settle = (sx: number, sy: number) => {
+      animate(scaleX, sx, springSnap);
+      animate(scaleY, sy, springSnap);
+    };
+    const release = () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      settle(1, 1);
+    };
+    const press = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const btn = (e.target as Element | null)?.closest('button');
+      if (!btn || btn.disabled || !container.contains(btn)) return;
+      settle(PRESS_X, PRESS_Y);
+      window.addEventListener('pointerup', release);
+      window.addEventListener('pointercancel', release);
+    };
+    container.addEventListener('pointerdown', press);
+    return () => {
+      container.removeEventListener('pointerdown', press);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      scaleX.jump(1);
+      scaleY.jump(1);
+    };
+    // scaleX／scaleY 是穩定的 MotionValue
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reduce]);
+
   return (
     <motion.span
       ref={self}
       className="seg-thumb"
       aria-hidden="true"
-      style={box ? { x: left, width, top: box.top, height: box.height } : { display: 'none' }}
+      style={box ? { x: left, width, scaleX, scaleY, top: box.top, height: box.height } : { display: 'none' }}
     />
   );
 }

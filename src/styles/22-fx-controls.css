@@ -2,3 +2,49 @@
    2026-12 UI Stacks 動畫升級 — 控制元件（開關、分段滑片、月份／年份切換）
    每條工作線只改自己的檔案；減少動態效果的收尾寫在本檔檔尾。
    ========================================================================== */
+
+/* ---------- 開關（wb/Switch） ----------
+   圓鈕的位置、寬度、壓扁改由 Switch.tsx 的 motion 直接寫 transform／width（x 從軌道左緣量），
+   舊的 left:2px ＋ translateX(15px) ＋ transform 過渡在這裡關掉 —— 留著的話 CSS 過渡會
+   追在彈簧後面，圓鈕拖泥帶水。 */
+.wb-switch .knob {
+  left: 0;
+  transition: none;
+  will-change: transform, width;
+}
+
+.wb-switch[aria-checked='true'] .knob {
+  transform: none;
+}
+
+/* 軌道顏色 150ms 淡換（關↔開、滑過深一階） */
+.wb-switch .track {
+  transition: background-color 150ms ease;
+}
+
+/* ---------- 月份／年份切換（wb/Stepper） ----------
+   新舊兩份字樣疊在同一格裡交錯滑動，格子寬度取兩者較寬的，切換中不跳。
+   數字等寬；月份的格子至少放得下「12 月」，9 月 ↔ 10 月時兩邊的箭頭不跟著動。 */
+.wb-step-label {
+  display: inline-grid;
+  justify-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-step-label > .wb-step-text {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.wb-stepper:not(.wb-stepper-year) .wb-step-label {
+  min-width: 2.6em;
+}
+
+/* ---------- 減少動態效果 ----------
+   圓鈕直接到位、分段滑片不壓扁、字樣只淡入淡出 —— 都在元件裡用 useReducedMotion() 處理。
+   這裡只保險把圓鈕的 CSS 過渡關掉；顏色淡換不算「動態」，留著。 */
+@media (prefers-reduced-motion: reduce) {
+  .wb-switch .knob {
+    transition: none;
+  }
+}
