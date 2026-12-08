@@ -30,6 +30,7 @@ import QuoteStatus, { type ConnState } from './components/shell/QuoteStatus';
 import PageHeader from './components/shell/PageHeader';
 import { TotalsToggle } from './components/TotalsPrivacy';
 import MobileHero from './components/shell/MobileHero';
+import SinceLastVisit from './pages/overview/parts/SinceLastVisit';
 import MobileTabBar from './components/shell/MobileTabBar';
 import AnimatedNumber from './components/AnimatedNumber';
 import { HoldingMasked } from './components/TotalsPrivacy';
@@ -738,6 +739,7 @@ export default function App() {
         more={mobileMore}
         showTotalsToggle
         totalsSubject={MOBILE_TOTALS_SUBJECT[shown.group]}
+        note={shown.group === 'overview' ? <SinceLastVisit netWorth={snap?.totals.netWorth ?? null} /> : undefined}
       />
       <main
         id="main"

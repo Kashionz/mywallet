@@ -2,3 +2,234 @@
    2026-12 UI Stacks 第二輪 — 總覽（骨架載入、上次查看以來、走勢圖標註）
    每條工作線只改自己的檔案；減少動態效果的收尾寫在本檔檔尾。
    ========================================================================== */
+
+/* ---------- 骨架載入（components/wb/Skeleton.tsx） ---------- */
+
+/*
+ * 灰塊 ＋ 一道淡光由左往右掃：1.5s ease-in-out 掃過，停 0.3s 再掃（整個週期 1.8s，
+ * 掃的那段佔 83.33%）。光帶用 ink 的淡色：淺色主題是一道稍深的灰、深色主題是一道稍亮的灰，
+ * 不用另寫一組深色值。
+ */
+.sk {
+  position: relative;
+  display: block;
+  flex: none;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--fill-2);
+}
+
+.sk::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(var(--ink-rgb) / 0.07), transparent);
+  transform: translateX(-100%);
+  animation: sk-sweep 1.8s infinite;
+  animation-delay: var(--sk-delay, 0s);
+}
+
+@keyframes sk-sweep {
+  0% {
+    transform: translateX(-100%);
+    animation-timing-function: ease-in-out;
+  }
+  83.333% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.sk-block {
+  border-radius: var(--r-sm);
+}
+
+.sk-circle {
+  border-radius: 50%;
+}
+
+.sk-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sk-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sk-col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 總覽形狀（AI 健檢分頁還在載） */
+.sk-overview {
+  gap: 12px;
+  padding: 4px 0 8px;
+}
+
+.sk-overview .sk-big {
+  margin-bottom: 8px;
+}
+
+.sk-overview .sk-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+/* 交易紀錄的列（桌機：一格橫跨整列，裡面排出幾列的形狀） */
+.sk-table {
+  gap: 0;
+}
+
+.sk-table .sk-row {
+  justify-content: space-between;
+  min-height: 46px;
+  border-bottom: 1px solid var(--row-line);
+}
+
+.sk-table .sk-row:last-child {
+  border-bottom: 0;
+}
+
+.sk-table.mobile .sk-row {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 58px;
+}
+
+/* 桌機表格裡放骨架的那一格（一列、一格、橫跨所有欄，跟「讀取中…」那行同一個結構） */
+.sk-cell {
+  padding: 0 16px;
+}
+
+/* ---------- 自上次查看（pages/overview/parts/SinceLastVisit.tsx） ---------- */
+
+/* 中性色：淨資產的變化不是損益，不套 --up／--down */
+.slv {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.slv .num {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.m-hero .slv {
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+/* ---------- 走勢圖的交易標註（TrendChart） ---------- */
+
+/*
+ * 買賣別可以用漲跌色（AGENTS.md）：買進實心、賣出空心圈 —— 不只靠顏色分。
+ * 同一天兩邊都有：左右半邊。多筆：大一點、中間寫筆數。
+ */
+.ov-mark {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border: 1.5px solid var(--surface-solid);
+  border-radius: 50%;
+  background: var(--up);
+  box-shadow: 0 0 0 1px rgb(var(--shadow-rgb) / 0.08);
+  cursor: default;
+}
+
+.ov-mark.sell {
+  background: var(--surface-solid);
+  border: 2px solid var(--down);
+}
+
+.ov-mark.mixed {
+  background: linear-gradient(90deg, var(--up) 50%, var(--down) 50%);
+}
+
+.ov-mark.multi {
+  width: 15px;
+  height: 15px;
+  margin: -7.5px 0 0 -7.5px;
+}
+
+.ov-mark .n {
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--on-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-mark.sell .n {
+  color: var(--down);
+}
+
+/* 指標或方向鍵停在這一天：外圈一道主題色的環 */
+.ov-mark.on {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.ov-trend.hero.compact .ov-mark:not(.multi) {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+}
+
+/* 讀數裡的那一筆交易：日期列底下，一條細線隔開 */
+.ov-tip-trade {
+  margin: 2px 0 5px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.ov-tip-trade .tt-row {
+  display: block;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.ov-tip-trade .tt-row::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--up);
+}
+
+.ov-tip-trade .tt-row.sell::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--down);
+}
+
+/* ---------- 減少動態效果 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .sk::after {
+    display: none;
+    animation: none;
+  }
+}

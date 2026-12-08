@@ -3,6 +3,7 @@ import LedgerNotices from '../../components/wb/LedgerNotices';
 import { LEDGER_LABELS, pendingText } from '../../hooks/ledgerStatus';
 import Badge from '../../components/wb/Badge';
 import Segmented from '../../components/wb/Segmented';
+import { SkeletonRows } from '../../components/wb/Skeleton';
 import { brokerDealTime, isEtfSymbol, pct, twdMoney, twdSigned } from '../../format';
 import { trendOf } from '../../selectors/holdings';
 import MobileStats from '../invest/parts/MobileStats';
@@ -80,7 +81,7 @@ export default function MobileTrades({ open, trades, snap }: Props) {
       <BrokerDeals state={broker} />
 
       <div className="iv-m-body">
-        {loading && <div className="wb-empty">讀取中…</div>}
+        {loading && <SkeletonRows mobile />}
         {!ready && trades.error && <div className="wb-empty">{pendingText([trades])}</div>}
         {ready && brokerReady && rows.length === 0 && (
           <div className="wb-empty">{allInYear.length === 0 ? '這一年還沒有交易紀錄。' : '沒有符合的紀錄。'}</div>

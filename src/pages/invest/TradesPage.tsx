@@ -4,6 +4,7 @@ import IconButton from '../../components/IconButton';
 import Badge from '../../components/wb/Badge';
 import MoreMenu from '../../components/wb/MoreMenu';
 import Segmented from '../../components/wb/Segmented';
+import { SkeletonRows } from '../../components/wb/Skeleton';
 import PageSummary from '../../components/wb/PageSummary';
 import { brokerDealTime, isEtfSymbol, twdMoney, pct, pctParen, twdSigned } from '../../format';
 import { useExpandableRows } from '../../hooks/useExpandableRows';
@@ -144,7 +145,16 @@ export default function TradesPage({ canEdit, open, ask, handleConflict, snap, t
           </div>
 
           <div className="iv-tt-body" role="rowgroup">
-            {loading && <EmptyRow cols={cols}>讀取中…</EmptyRow>}
+            {loading && (
+              // 跟「讀取中…」那行同一個結構（一列、一格、橫跨所有欄），裡面畫幾列的形狀；
+              // 格子的名稱照樣是「讀取中…」（看不見的字），骨架本身 aria-hidden
+              <div role="row">
+                <div role="cell" aria-colspan={cols} aria-busy="true" className="sk-cell">
+                  <span className="visually-hidden">讀取中…</span>
+                  <SkeletonRows announce={false} />
+                </div>
+              </div>
+            )}
             {!ready && trades.error && <EmptyRow cols={cols}>{pendingText([trades])}</EmptyRow>}
             {ready && brokerReady && rows.length === 0 && (
               <EmptyRow cols={cols}>

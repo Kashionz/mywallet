@@ -163,6 +163,8 @@ export type LedgerId =
  * 需要的東西不一定一樣。
  */
 const SUB_LEDGERS: Readonly<Record<string, readonly LedgerId[]>> = {
+  // 首頁走勢圖上的交易標註（讀不到就不標，不影響走勢本身）
+  'overview/home': ['trades'],
   'invest/trades': ['trades'],
   // 帳戶的現金異動：連動現金的交易、還款、換匯轉帳
   'funds/accounts': ['fx', 'trades', 'repayments'],
