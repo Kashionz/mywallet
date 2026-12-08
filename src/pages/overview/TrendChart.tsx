@@ -12,7 +12,9 @@ import {
 import { toneClass, trendOf } from '../../selectors/holdings';
 import RangeTabs from './parts/RangeTabs';
 import { HoldingMasked, Masked } from '../../components/TotalsPrivacy';
-import { useTotalsHidden } from '../../privacy';
+import { useHoldingAmountsHidden, useTotalsHidden } from '../../privacy';
+import { MAX_TRADE_MARKS, markText, tradeMarks, type TradeMark } from '../../selectors/tradeMarks';
+import type { Trade } from '../../types';
 import type { TrendState } from './useTrend';
 
 /**
@@ -30,6 +32,10 @@ import type { TrendState } from './useTrend';
  *
  * X 依索引（交易日）平均分佈，第一點貼左邊、最後一點貼右邊：圖跟卡片一樣寬。
  * 滑過（或手指按住拖）顯示那一天的讀數；方向鍵也可以逐日移動。
+ *
+ * 給了 `trades`（首頁）：區間內記過交易的日子在線上點一個小點（UI Stacks annotated-line，
+ * 見 `selectors/tradeMarks`）。滑到那一天（或方向鍵停在那天）讀數多一段「記錄了什麼」；
+ * 讀數是 role="status"，鍵盤逐日移動時一起唸出來。
  */
 
 type Variant = 'card' | 'full' | 'mobile' | 'hero';
@@ -68,12 +74,21 @@ const AREA_SWAP = { duration: 0.4, ease: easeOutSoft, delay: 0.2 };
 const SWAP_OUT = { duration: 0.2, ease: easeOutSoft };
 const DOT_IN = { ...springSnap, delay: 0.85 };
 const DOT_SWAP = { ...springSnap, delay: 0.55 };
+/** 交易標註：線畫完（1s）之後一個接一個彈出；換區間是掃完（0.7s）之後 */
+const MARK_IN = 1;
+const MARK_SWAP = 0.7;
+const MARK_STAGGER = 0.025;
+/** 手機的圖只有 320 寬，標記上限少一點 */
+const MAX_MARKS_COMPACT = 24;
+const MARK_FADE = { duration: 0.2, ease: easeOutSoft };
 
 interface Props {
   variant: Variant;
   trend: TrendState;
   /** `hero` 的手機尺寸（320×120） */
   compact?: boolean;
+  /** 交易紀錄（首頁）：給了就在線上標出區間內的交易。null = 還沒讀到或讀取失敗，不標 */
+  trades?: readonly Trade[] | null;
 }
 
 /** 一個數字寫出來要幾位小數（0.25 → 2、2.5 → 1、5 → 0） */
@@ -121,7 +136,7 @@ export function valueGrid(y: (v: number) => number, box: ChartBox): { y: number;
   return [];
 }
 
-export default function TrendChart({ variant, trend, compact = false }: Props) {
+export default function TrendChart({ variant, trend, compact = false, trades = null }: Props) {
   const { series, range, setRange, error, seriesRange } = trend;
   const reduce = useReducedMotion();
   const still = Boolean(reduce) || import.meta.env.MODE === 'test';
@@ -130,6 +145,7 @@ export default function TrendChart({ variant, trend, compact = false }: Props) {
   const withCost = variant !== 'mobile';
   const [hover, setHover] = useState<number | null>(null);
   const hidden = useTotalsHidden();
+  const hideQty = useHoldingAmountsHidden();
 
   const geom = useMemo(
     () => (series ? trendGeometry(series, box, { cost: withCost }) : null),
@@ -148,6 +164,15 @@ export default function TrendChart({ variant, trend, compact = false }: Props) {
   const n = series?.dates.length ?? 0;
   const focus = hover !== null && hover < n ? hover : null;
   const point = series && focus !== null ? trendPointAt(series, focus) : null;
+
+  // 交易標註：依日期對到索引，一個索引最多一個標記（同一天多筆併成一個）
+  const marks = useMemo(
+    () => (series ? tradeMarks(series.dates, trades, compact ? MAX_MARKS_COMPACT : MAX_TRADE_MARKS) : []),
+    [series, trades, compact],
+  );
+  const markAt = useMemo(() => new Map(marks.map((m) => [m.index, m])), [marks]);
+  const focusMark = focus !== null ? (markAt.get(focus) ?? null) : null;
+  const focusMarkText = focusMark ? markText(focusMark, hideQty) : null;
   const last = series && n > 0 ? trendPointAt(series, n - 1) : null;
 
   const focusAt = (clientX: number, el: HTMLElement) => {
@@ -331,6 +356,21 @@ export default function TrendChart({ variant, trend, compact = false }: Props) {
           </div>
         )}
 
+        {geom && marks.length > 0 && (
+          <TradeMarks
+            marks={marks}
+            focus={focusMark}
+            gen={gen}
+            intro={intro}
+            position={(i) => {
+              const p = trendPointAt(series!, i);
+              const v = p ? (geom.primary === 'net' ? (p.net ?? p.total) : p.total) : null;
+              return v === null ? null : { left: (geom.x(i) / box.width) * 100, top: (geom.y(v) / box.height) * 100 };
+            }}
+            onHover={setHover}
+          />
+        )}
+
         {/* 首頁的圖：圓點一直在（沒滑過時停在最後一天），每畫一次就在線畫完時彈出一次。
             其他尺寸的圓點只在滑過時出現，跟著指標走，不做進場 */}
         {dot && (
@@ -352,6 +392,17 @@ export default function TrendChart({ variant, trend, compact = false }: Props) {
             role="status"
           >
             <div className="d num">{point.date}</div>
+            {focusMark && focusMarkText && (
+              <div className="ov-tip-trade">
+                {focusMarkText.title}
+                {focusMarkText.rows.map((row, i) => (
+                  <span key={i} className={`tt-row${focusMark.trades[i]?.side === 'sell' ? ' sell' : ''}`}>
+                    {row}
+                  </span>
+                ))}
+                {focusMarkText.more > 0 && <span className="tt-row more">另 {focusMarkText.more} 筆</span>}
+              </div>
+            )}
             {point.net !== null ? (
               <div className="r">
                 <span>淨資產</span>
@@ -470,5 +521,59 @@ function Stats({ series }: { series: TrendSeries }) {
       {' · '}最低 <span className="num">{twdMoney(s.min)}</span>
       {' · '}最大回撤 <span className={`num${toneClass(trendOf(s.maxDrawdownPct))}`}>{pct(s.maxDrawdownPct)}</span>
     </span>
+  );
+}
+
+/**
+ * 交易標註的小點。aria-hidden：內容由讀數（role="status"）講，不另外佔 Tab 順序 ——
+ * 一年的圖可能有幾十個點，一個一個 Tab 過去比方向鍵逐日看還慢。
+ *
+ * - 進場：線畫完之後依序彈出（`springSnap`），換區間（`gen` 變了）重播一次；
+ *   輪詢只換同一個區間的資料，key 不變（用日期不用索引：新的一天進來索引會整排位移），不重播；
+ * - 滑鼠移到點上：讀數直接跳到那一天（不必剛好對準那個索引）。
+ */
+function TradeMarks({
+  marks,
+  focus,
+  gen,
+  intro,
+  position,
+  onHover,
+}: {
+  marks: readonly TradeMark[];
+  focus: TradeMark | null;
+  gen: number;
+  intro: boolean;
+  position: (index: number) => { left: number; top: number } | null;
+  onHover: (index: number) => void;
+}) {
+  const reduce = useReducedMotion();
+  const test = import.meta.env.MODE === 'test';
+  const base = intro ? MARK_IN : MARK_SWAP;
+  return (
+    <div className="ov-marks" aria-hidden="true">
+      {marks.map((m, k) => {
+        const at = position(m.index);
+        if (!at) return null;
+        const delay = reduce ? 0 : base + Math.min(k, 16) * MARK_STAGGER;
+        return (
+          <motion.span
+            key={`${gen}:${m.from}:${m.to}`}
+            className={`ov-mark ${m.side}${m.count > 1 ? ' multi' : ''}${focus === m ? ' on' : ''}`}
+            style={{ left: `${at.left}%`, top: `${at.top}%` }}
+            initial={test ? false : reduce ? { opacity: 0 } : { opacity: 0, scale: 0 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={reduce ? { ...MARK_FADE, delay } : { ...springSnap, delay, opacity: { ...MARK_FADE, delay } }}
+            onPointerMove={(e) => {
+              if (e.pointerType !== 'mouse') return;
+              e.stopPropagation();
+              onHover(m.index);
+            }}
+          >
+            {m.count > 1 && <span className="n">{m.count > 9 ? '9+' : m.count}</span>}
+          </motion.span>
+        );
+      })}
+    </div>
   );
 }

@@ -3,6 +3,7 @@ import AnimatedNumber from '../../components/AnimatedNumber';
 import HoldingsTable from '../../components/HoldingsTable';
 import { Masked } from '../../components/TotalsPrivacy';
 import MoreMenu from '../../components/wb/MoreMenu';
+import { OverviewSkeleton } from '../../components/wb/Skeleton';
 import { monthFlow } from '../../selectors/cashflow';
 import { isoMonth } from '../../selectors/dates';
 import { holdingViews, sortHoldings, toneClass } from '../../selectors/holdings';
@@ -13,6 +14,7 @@ import { overviewActions } from './actions';
 import Composition from './parts/Composition';
 import KeyStats from './parts/KeyStats';
 import RangeTabs from './parts/RangeTabs';
+import SinceLastVisit from './parts/SinceLastVisit';
 import TodoList from './parts/TodoList';
 import { useTodos } from './todos';
 import TrendChart from './TrendChart';
@@ -28,7 +30,7 @@ export default function DesktopOverview(props: ScreenProps & { section: Overview
   if (props.section === 'ai') {
     return (
       <div className="oh-page ov-ai">
-        <Suspense fallback={<div className="wb-empty">載入中…</div>}>
+        <Suspense fallback={<OverviewSkeleton />}>
           <AiInsightsPanel snap={props.snap} />
         </Suspense>
       </div>
@@ -94,13 +96,14 @@ function Home(props: ScreenProps & { snap: Snapshot }) {
                 <Delta k={dayKpi(snap)} name="day" />
                 <Delta k={rangeKpi(trend.series, trend.seriesRange)} name="range" />
               </div>
+              <SinceLastVisit netWorth={t.netWorth} />
             </div>
             <div className="oh-hero-tools">
               <RangeTabs value={trend.range} onChange={trend.setRange} />
               <MoreMenu items={menu} />
             </div>
           </section>
-          <TrendChart variant="hero" trend={trend} />
+          <TrendChart variant="hero" trend={trend} trades={ledgers.trades.data?.trades ?? null} />
           <Composition snap={snap} />
         </div>
 

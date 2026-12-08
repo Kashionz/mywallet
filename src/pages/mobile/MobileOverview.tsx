@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import DayCandle from '../../components/wb/DayCandle';
+import { OverviewSkeleton } from '../../components/wb/Skeleton';
 import { HoldingMasked } from '../../components/TotalsPrivacy';
 import { holdingCurrencyPrice, holdingTwdMoney, holdingTwdSigned, pct, qtyLabel, ratioPct, twdMoney, twdSigned } from '../../format';
 import { useHoldingAmountsHidden } from '../../privacy';
@@ -29,7 +30,7 @@ export default function MobileOverview(props: ScreenProps & { section: MobileOve
   if (props.section === 'ai') {
     return (
       <div className="m-stack oh-m ov-mai">
-        <Suspense fallback={<div className="wb-empty">載入中…</div>}>
+        <Suspense fallback={<OverviewSkeleton />}>
           <AiInsightsPanel snap={props.snap} mobile />
         </Suspense>
       </div>
@@ -67,7 +68,7 @@ function Home(props: ScreenProps) {
           <h2 className="oh-h">淨值走勢</h2>
           <RangeTabs value={trend.range} onChange={trend.setRange} />
         </div>
-        <TrendChart variant="hero" compact trend={trend} />
+        <TrendChart variant="hero" compact trend={trend} trades={ledgers.trades.data?.trades ?? null} />
       </section>
       <Composition snap={snap} />
       <TodoList items={todos} open={open} goto={goto} all />

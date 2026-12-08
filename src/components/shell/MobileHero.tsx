@@ -39,6 +39,8 @@ interface Props {
   showTotalsToggle?: boolean;
   /** 眼睛按鈕的無障礙主題名稱（總資產／市值／可動用現金／本月淨流入） */
   totalsSubject?: string;
+  /** KPI 底下的一行小字（總覽：「自上次查看」）；沒有就不佔位 */
+  note?: ReactNode;
 }
 
 export default function MobileHero({
@@ -55,6 +57,7 @@ export default function MobileHero({
   more = [],
   showTotalsToggle = true,
   totalsSubject,
+  note,
 }: Props) {
   const subject = totalsSubject ?? (sub === 'holdings' ? '市值' : '總資產');
   return (
@@ -107,6 +110,7 @@ export default function MobileHero({
           ))}
         </div>
       )}
+      {note}
       <nav className="m-seg" aria-label="子頁">
         <SegThumb activeSelector='[aria-current="page"]' dep={sub} />
         {subs.map((s) => (
