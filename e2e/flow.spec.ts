@@ -369,6 +369,59 @@ test.describe('手機 收支', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 
+  test('流水：往左滑露出編輯／刪除；刪除照舊先確認；點別處收起、點一下照舊展開', async ({ page }) => {
+    await start(page, 'flow/ledger', MOBILE);
+    const swipeLeft = async (index: number, dx: number) => {
+      const box = (await page.locator('.fl-m-row').nth(index).boundingBox())!;
+      const y = box.y + box.height / 2;
+      const x0 = box.x + box.width - 24;
+      await page.mouse.move(x0, y);
+      await page.mouse.down();
+      await page.mouse.move(x0 - 12, y, { steps: 3 });
+      await page.mouse.move(x0 - dx, y, { steps: 8 });
+      await page.mouse.up();
+    };
+    const lunch = page.locator('.fx-swipe').filter({ hasText: '午餐' });
+    // 滑不到一半 → 彈回、後面的按鈕收掉；放手不算點一下（沒有展開）
+    await swipeLeft(0, 40);
+    await expect(lunch.locator('.fx-swipe-acts')).toHaveCount(0);
+    await expect(page.locator('.fl-m-row').first()).toHaveAttribute('aria-expanded', 'false');
+    // 滑過一半 → 停在打開；按鈕不在無障礙樹裡（不跟明細的編輯／刪除重複）
+    await swipeLeft(0, 120);
+    const acts = lunch.locator('.fx-swipe-acts');
+    await expect(acts).toHaveAttribute('aria-hidden', 'true');
+    await expect(acts.locator('button')).toHaveText(['編輯', '刪除']);
+    await expect(page.locator('.fl-m-row').first()).toHaveAttribute('aria-expanded', 'false');
+    // 另一列滑開 → 前一列收起（同時只開一列）
+    await swipeLeft(2, 120);
+    await expect(acts).toHaveCount(0);
+    // 點別處 → 收起
+    await page.locator('.fl-m-h', { hasText: '流水' }).click();
+    await expect(page.locator('.fx-swipe-acts')).toHaveCount(0);
+    // 點一下照舊展開明細
+    await page.locator('.fl-m-row').first().click();
+    await expect(page.locator('.fl-m-row').first()).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('.fl-m-row').first().click();
+    // 刪除：走原本的確認框，按了確定才打端點
+    await swipeLeft(0, 120);
+    await acts.getByText('刪除').click();
+    const confirm = page.getByRole('alertdialog', { name: '刪除支出' });
+    await expect(confirm).toContainText('現金與淨資產都不會變動');
+    expect(writes).toEqual([]);
+    await confirm.getByRole('button', { name: '確定刪除' }).click();
+    await expect(confirm).toHaveCount(0);
+    expect(writes).toEqual(['DELETE /api/expenses/' + designData.expenses!.expenses.find((e) => e.title === '午餐')!.id]);
+    // 還款列（只有「到負債頁」）不能滑
+    await expect(page.locator('.fx-swipe').filter({ hasText: '學貸還款' })).toHaveCount(0);
+  });
+
+  test('流水：桌機寬度沒有滑動列', async ({ page }) => {
+    // 手機版面的頁面在 721px 以上不會出現；這裡只確認桌機的流水表沒有被包進滑動外框
+    await start(page, 'flow/ledger', DESKTOP);
+    await expect(ledgerRows(page).first()).toBeVisible();
+    await expect(page.locator('.fx-swipe')).toHaveCount(0);
+  });
+
   test('流水：放大鏡搜尋、換月', async ({ page }) => {
     await start(page, 'flow/ledger', MOBILE);
     await page.getByRole('button', { name: '搜尋流水' }).click();

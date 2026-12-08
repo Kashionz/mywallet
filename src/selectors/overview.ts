@@ -230,3 +230,66 @@ export function cashflowBars(m: MonthFlow): FlowBar[] {
   const max = Math.max(0, ...rows.map((r) => r.amount));
   return rows.map((r) => ({ ...r, ratio: max > 0 ? Math.max(0, r.amount) / max : 0 }));
 }
+
+/* ---------- 本月現金流：橫向瀑布（CashflowCards） ---------- */
+
+export interface WaterfallBar {
+  key: 'income' | 'expense' | 'repayment' | 'net';
+  label: string;
+  /** 右欄顯示的金額：收入／支出／還款是正數，淨流入帶號 */
+  amount: number;
+  /** 這一段在軌道上的左緣、右緣（軌道寬的 %，0..100，start ≤ end） */
+  start: number;
+  end: number;
+  /**
+   * 從哪一邊長出來：`left` = 從左緣往右（收入、正的淨流入）；`right` = 從右緣
+   * 往左（支出、還款是從上一階往下掉，負的淨流入從零線往左）
+   */
+  grow: 'left' | 'right';
+}
+
+export interface Waterfall {
+  bars: WaterfallBar[];
+  /** 零線在軌道上的位置（%）；全部是 0 時在最左 */
+  zero: number;
+  /** 刻度含負的那一側（支出＋還款超過收入）→ 要畫零線 */
+  negative: boolean;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * 收入 → 支出 → 還款 → 淨流入 的橫向瀑布：收入從 0 長到收入；支出是從收入往下
+ * 掉到「收入 − 支出」的浮動段；還款再從那裡掉到「收入 − 支出 − 還款」；淨流入
+ * 從 0 到淨額。
+ *
+ * 刻度涵蓋每一階（含 0）：入不敷出時最低一階是負的，零線往右移，淨流入與跨過
+ * 零的浮動段延伸到零線左邊。全部是 0 → 每段寬 0、零線在最左。
+ */
+export function cashflowWaterfall(m: MonthFlow): Waterfall {
+  const income = m.income;
+  const afterExpense = income - m.expense;
+  const net = afterExpense - m.repayment;
+  const levels = [0, income, afterExpense, net];
+  const lo = Math.min(...levels);
+  const span = Math.max(...levels) - lo;
+  const pos = (v: number) => (span > 0 ? round2(((v - lo) / span) * 100) : 0);
+  const seg = (key: WaterfallBar['key'], label: string, amount: number, from: number, to: number): WaterfallBar => ({
+    key,
+    label,
+    amount,
+    start: pos(Math.min(from, to)),
+    end: pos(Math.max(from, to)),
+    grow: to >= from ? 'left' : 'right',
+  });
+  return {
+    bars: [
+      seg('income', '收入', m.income, 0, income),
+      seg('expense', '支出', m.expense, income, afterExpense),
+      seg('repayment', '還款', m.repayment, afterExpense, net),
+      seg('net', '淨流入', m.net, 0, net),
+    ],
+    zero: pos(0),
+    negative: lo < 0,
+  };
+}

@@ -1,7 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { api, ApiError, isAbortError } from '../api';
+import { easeOutSoft } from '../motion';
 import type { AiAnalysis, Snapshot } from '../types';
 import SelectInput from './form/SelectInput';
+
+/*
+ * 新結果浮現（UI Stacks content-resolve）：摘要、每則觀察、每條建議依序往上 8px
+ * 淡入，0.42s easeOutSoft、每塊晚 0.06s。不加模糊：毛玻璃面板多時 filter 會掉幀。
+ * 減少動態效果時只淡入、不位移（從來源拿掉 y，見 motion.ts 的 calm）。
+ */
+const RESOLVE_FROM = { opacity: 0, y: 8 };
+const RESOLVE_TO = { opacity: 1, y: 0 };
+const RESOLVE_FROM_CALM = { opacity: 0 };
+const RESOLVE_TO_CALM = { opacity: 1 };
+/** 第幾塊之後不再往後延（觀察＋建議很多時，最後一塊也在 0.7s 內出現） */
+const RESOLVE_MAX_STEP = 12;
 
 const RISK_LABEL = {
   low: '較低',
@@ -56,6 +70,15 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
+  // 哪一份分析要播浮現：按「開始／重新分析」拿到的、或從歷史紀錄切過去的。
+  // 打開面板時讀回來的最新一份不播（子分頁切換已經淡入過一次）；輪詢重畫不改它
+  const [revealId, setRevealId] = useState<string | null>(null);
+  const calm = useReducedMotion();
+
+  const show = (next: AiAnalysis) => {
+    setRevealId(next.id);
+    setAnalysis(next);
+  };
 
   useEffect(() => {
     const historyController = new AbortController();
@@ -82,7 +105,7 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
     setError(null);
     try {
       const result = await api.analyzePortfolio(next.signal);
-      setAnalysis(result);
+      show(result);
       setHistory((current) => [result, ...current.filter((item) => item.id !== result.id)].slice(0, 20));
     } catch (cause) {
       if (isAbortError(cause)) return;
@@ -93,6 +116,19 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
   };
 
   const hasAssets = snap.totals.total > 0 || snap.totals.liabilities > 0;
+
+  const reveal = analysis !== null && analysis.id === revealId && import.meta.env.MODE !== 'test';
+  /** 第 step 塊的浮現；不播時不帶任何動畫屬性（直接是最終樣子） */
+  const resolve = (step: number) =>
+    reveal
+      ? {
+          initial: calm ? RESOLVE_FROM_CALM : RESOLVE_FROM,
+          animate: calm ? RESOLVE_TO_CALM : RESOLVE_TO,
+          transition: { duration: 0.42, ease: easeOutSoft, delay: Math.min(step, RESOLVE_MAX_STEP) * 0.06 },
+        }
+      : {};
+  const highlightCount = analysis?.highlights.length ?? 0;
+  const suggestionStep = (index: number) => 1 + highlightCount + index;
 
   return (
     // 不另外做進場動畫：子分頁切換已經淡入過一次，面板再晚 90ms 滑進來是重複的第二段
@@ -119,7 +155,7 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
               value={analysis?.id ?? ''}
               onChange={(event) => {
                 const selected = history.find((item) => item.id === event.target.value);
-                if (selected) setAnalysis(selected);
+                if (selected) show(selected);
               }}
             >
               {history.map((item) => (
@@ -174,47 +210,58 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
 
       {analysis && !loading && (
         <div className="ai-result" aria-live="polite">
-          <p className="ai-summary">{analysis.summary}</p>
+          {/* 以分析 id 為 key：換一份分析才整批重掛、播浮現；live region 本身留著，
+              換歷史紀錄時讀屏照舊會念新內容 */}
+          <Fragment key={analysis.id}>
+            <motion.p className="ai-summary" {...resolve(0)}>
+              {analysis.summary}
+            </motion.p>
 
-          {analysis.highlights.length > 0 && (
-            <div className="ai-highlights">
-              {analysis.highlights.map((item, index) => (
-                <article className={`ai-highlight ${item.tone}`} key={`${item.title}-${index}`}>
-                  <span className="ai-highlight-dot" aria-hidden="true" />
+            {analysis.highlights.length > 0 && (
+              <div className="ai-highlights">
+                {analysis.highlights.map((item, index) => (
+                  <motion.article
+                    className={`ai-highlight ${item.tone}`}
+                    key={`${item.title}-${index}`}
+                    {...resolve(1 + index)}
+                  >
+                    <span className="ai-highlight-dot" aria-hidden="true" />
+                    <div>
+                      <h3>{item.title}</h3>
+                      <p>{item.detail}</p>
+                    </div>
+                  </motion.article>
+                ))}
+              </div>
+            )}
+
+            <div className="ai-suggestions">
+              {/* 小標跟第一條建議一起出現，不先孤零零掛在那裡 */}
+              <motion.h3 {...resolve(suggestionStep(0))}>下一步建議</motion.h3>
+              {analysis.suggestions.map((item, index) => (
+                <motion.article className="ai-suggestion" key={`${item.title}-${index}`} {...resolve(suggestionStep(index))}>
+                  <div className="ai-suggestion-number">{index + 1}</div>
                   <div>
-                    <h3>{item.title}</h3>
-                    <p>{item.detail}</p>
+                    <div className="ai-suggestion-title">
+                      <h4>{item.title}</h4>
+                      <span className={`ai-priority ${item.priority}`}>
+                        {PRIORITY_LABEL[item.priority]}
+                      </span>
+                    </div>
+                    <p>{item.reason}</p>
+                    <strong>{item.action}</strong>
                   </div>
-                </article>
+                </motion.article>
               ))}
             </div>
-          )}
 
-          <div className="ai-suggestions">
-            <h3>下一步建議</h3>
-            {analysis.suggestions.map((item, index) => (
-              <article className="ai-suggestion" key={`${item.title}-${index}`}>
-                <div className="ai-suggestion-number">{index + 1}</div>
-                <div>
-                  <div className="ai-suggestion-title">
-                    <h4>{item.title}</h4>
-                    <span className={`ai-priority ${item.priority}`}>
-                      {PRIORITY_LABEL[item.priority]}
-                    </span>
-                  </div>
-                  <p>{item.reason}</p>
-                  <strong>{item.action}</strong>
-                </div>
-              </article>
-            ))}
-          </div>
-
-          <footer className="ai-footnote">
-            <span>{analysis.disclaimer}</span>
-            <span>
-              已保存於 {new Date(analysis.createdAt).toLocaleString('zh-TW')} · 模型：{analysis.model}
-            </span>
-          </footer>
+            <motion.footer className="ai-footnote" {...resolve(suggestionStep(analysis.suggestions.length))}>
+              <span>{analysis.disclaimer}</span>
+              <span>
+                已保存於 {new Date(analysis.createdAt).toLocaleString('zh-TW')} · 模型：{analysis.model}
+              </span>
+            </motion.footer>
+          </Fragment>
         </div>
       )}
 
