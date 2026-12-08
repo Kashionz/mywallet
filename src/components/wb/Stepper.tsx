@@ -1,5 +1,45 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { AnimatePresence, motion, useIsPresent, useReducedMotion, type Variants } from 'motion/react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { easeOutSoft } from '../../motion';
 import { hasOtherYears, shiftMonth, stepYear } from '../../selectors/dates';
+
+/*
+ * 中間的字樣跟著翻的方向滑：往後翻（下個月）新的字從右邊 8px 滑進來、舊的往左滑出；往前翻
+ * 反過來。進場 180ms ease-out、退場 120ms 較快收掉，兩段重疊跑，總長不到 200ms。
+ * 方向從 AnimatePresence 的 custom 拿 —— 退場的那一份還留著舊的 props，要靠它才知道往哪邊走。
+ */
+const SHIFT = 8;
+const slide: Variants = {
+  enter: (dir: number) => ({ opacity: 0, x: SHIFT * dir }),
+  center: { opacity: 1, x: 0, transition: { duration: 0.18, ease: easeOutSoft } },
+  exit: (dir: number) => ({ opacity: 0, x: -SHIFT * dir, transition: { duration: 0.12, ease: [0.4, 0, 1, 1] } }),
+};
+/** 系統「減少動態效果」：只淡入淡出，不位移 */
+const fade: Variants = {
+  enter: { opacity: 0 },
+  center: { opacity: 1, transition: { duration: 0.18, ease: easeOutSoft } },
+  exit: { opacity: 0, transition: { duration: 0.12 } },
+};
+
+const skipMotion = import.meta.env.MODE === 'test';
+
+/** 一份字樣。正在退場的那份對輔助技術隱藏，不會念兩次 */
+function StepLabel({ variants, dir, children }: { variants: Variants; dir: number; children: ReactNode }) {
+  const present = useIsPresent();
+  return (
+    <motion.span
+      className="wb-step-text"
+      variants={variants}
+      custom={dir}
+      initial="enter"
+      animate="center"
+      exit="exit"
+      aria-hidden={present ? undefined : true}
+    >
+      {children}
+    </motion.span>
+  );
+}
 
 interface StepperProps {
   /** 整組的無障礙名稱（「月份」「年份」） */
@@ -11,6 +51,11 @@ interface StepperProps {
   onPrev: () => void;
   onNext: () => void;
   className?: string;
+  /**
+   * 目前顯示的值（YYYY-MM、YYYY）。有給才做換字滑動；字串比大小決定方向（變大 = 往後翻）。
+   * 同一個值重畫（輪詢、筆數變了）字樣原地更新，不重播動畫。
+   */
+  valueKey?: string;
   children: ReactNode;
 }
 
@@ -30,8 +75,18 @@ function Stepper({
   onPrev,
   onNext,
   className = '',
+  valueKey,
   children,
 }: StepperProps) {
+  const reduce = useReducedMotion();
+  // 記住上一個值，換值的那一次重畫算出方向（React 建議的「從前一次 render 推導 state」寫法）
+  const [shownKey, setShownKey] = useState(valueKey);
+  const [dir, setDir] = useState<1 | -1>(1);
+  if (valueKey !== shownKey) {
+    setShownKey(valueKey);
+    if (valueKey !== undefined && shownKey !== undefined) setDir(valueKey > shownKey ? 1 : -1);
+  }
+
   const prevRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   /** 剛剛按的是哪一顆（只在按下去那一次的重畫裡有意義） */
@@ -65,7 +120,17 @@ function Stepper({
       >
         ‹
       </button>
-      <span>{children}</span>
+      <span className="wb-step-label">
+        {valueKey === undefined || skipMotion ? (
+          children
+        ) : (
+          <AnimatePresence initial={false} custom={dir}>
+            <StepLabel key={valueKey} dir={dir} variants={reduce ? fade : slide}>
+              {children}
+            </StepLabel>
+          </AnimatePresence>
+        )}
+      </span>
       <button
         ref={nextRef}
         type="button"
@@ -110,6 +175,7 @@ export function MonthStepper({ month, min, max, onChange, className, children }:
       onPrev={() => onChange(shiftMonth(month, -1))}
       onNext={() => onChange(shiftMonth(month, 1))}
       className={className}
+      valueKey={month}
     >
       {children}
     </Stepper>
@@ -141,6 +207,7 @@ export function YearStepper({ years, year, onChange }: YearProps) {
       onPrev={() => earlier && onChange(earlier)}
       onNext={() => later && onChange(later)}
       className="wb-stepper-year"
+      valueKey={year}
     >
       <span className="num">{year}</span>
     </Stepper>

@@ -62,6 +62,26 @@ describe('Stepper', () => {
     expect(screen.getByRole('button', { name: '上個月' })).toHaveFocus();
   });
 
+  it('換月：中間只留新的字樣（測試環境不跑滑動），輪詢重畫同一個月不換字', () => {
+    const { rerender, container } = render(
+      <MonthStepper month="2026-09" min="2026-07" max="2026-09" onChange={vi.fn()}>
+        9 月 · 3 筆
+      </MonthStepper>,
+    );
+    rerender(
+      <MonthStepper month="2026-09" min="2026-07" max="2026-09" onChange={vi.fn()}>
+        9 月 · 4 筆
+      </MonthStepper>,
+    );
+    expect(container.querySelector('.wb-step-label')).toHaveTextContent(/^9 月 · 4 筆$/);
+    rerender(
+      <MonthStepper month="2026-08" min="2026-07" max="2026-09" onChange={vi.fn()}>
+        8 月 · 1 筆
+      </MonthStepper>,
+    );
+    expect(container.querySelector('.wb-step-label')).toHaveTextContent(/^8 月 · 1 筆$/);
+  });
+
   it('YearStepper 跟 MonthStepper 是同一個零件（同一組 class）', () => {
     const { container } = render(<YearStepper years={['2026', '2025']} year="2026" onChange={vi.fn()} />);
     expect(screen.getByRole('group', { name: '年份' })).toHaveClass('wb-stepper', 'wb-stepper-year');
@@ -112,6 +132,20 @@ describe('Switch', () => {
     render(<Switch checked={false} label="健身房" />);
     expect(screen.getByRole('switch')).toBeDisabled();
     expect(screen.getByRole('switch')).toHaveTextContent('停用');
+  });
+
+  it('按住只壓住圓鈕、不切換；放開後的 click 才切換', () => {
+    const onChange = vi.fn();
+    render(<Switch checked={false} label="自動連線" onChange={onChange} />);
+    const sw = screen.getByRole('switch');
+    fireEvent.pointerDown(sw, { button: 0 });
+    fireEvent.keyDown(sw, { key: ' ' });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.pointerUp(sw);
+    fireEvent.keyUp(sw, { key: ' ' });
+    fireEvent.click(sw);
+    expect(onChange).toHaveBeenCalledWith(true);
+    expect(sw.querySelector('.track .knob')).not.toBeNull();
   });
 });
 
