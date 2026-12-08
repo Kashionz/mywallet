@@ -222,7 +222,7 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
     >
       <div className="sy-stack">
         <InventorySyncSources source="binance" connection={connection} disabled={busy} onChange={onSourceChange} />
-        <SyncSteps steps={['讀取幣安', '勾選差異', '套用']} current={step} error={configured === false || failed} />
+        <SyncSteps steps={['讀取幣安', '勾選差異', '套用']} current={step} error={configured === false || failed} busy={busy} />
         {remote && <SyncNote>使用 Windows 已設定的唯讀幣安金鑰查詢；金鑰設定與移除已無部位的批次請在 Windows 操作。</SyncNote>}
         {configured === false && (
           <div className="sy-setup">

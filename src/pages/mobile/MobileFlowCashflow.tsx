@@ -9,6 +9,7 @@ import type { FlowPageProps } from '../flow/LedgerPage';
 import { monthSeries, savingsRate } from '../flow/parts/cashflow';
 import { categoryItems, drillCategory } from '../flow/parts/categories';
 import FlowMonth from '../flow/parts/FlowMonth';
+import { fillStyle } from '../../components/wb/barFill';
 
 const pctOrDash = (r: number | null): string => (r === null ? '—' : ratioPct(r));
 
@@ -42,7 +43,7 @@ export default function MobileFlowCashflow(props: FlowPageProps) {
             <div key={b.key} className={`ov-fbar ${b.key}`}>
               <span className="k">{b.label}</span>
               <span className="track">
-                <span className="fill" style={{ width: `${(b.ratio * 100).toFixed(1)}%` }} />
+                <span className="fill fx-fill" style={fillStyle(b.ratio * 100)} />
               </span>
               <span className="v num">{m ? twdMoney(b.amount) : '—'}</span>
             </div>

@@ -707,7 +707,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
           />
         </Field>
 
-        <SyncSteps steps={steps} current={step} error={stepError} />
+        <SyncSteps steps={steps} current={step} error={stepError} busy={busy} />
 
         {msg && (
           <SyncStatus

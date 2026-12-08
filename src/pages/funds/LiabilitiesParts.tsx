@@ -16,6 +16,7 @@ import {
 import type { Liability, LiabilityKind, Repayment, RepaymentsResponse } from '../../types';
 import { canCashSync } from '../pageActions';
 import type { PageProps } from '../types';
+import { fillStyle } from '../../components/wb/barFill';
 
 /**
  * 資金 › 負債：桌機與手機共用的零件與動作。
@@ -159,7 +160,7 @@ export function ProgressBar({ ratio, label }: { ratio: number; label: string }) 
       aria-valuemax={100}
       aria-valuenow={Math.round(ratio * 100)}
     >
-      <span className="fill" style={{ width: `${Math.round(ratio * 1000) / 10}%` }} />
+      <span className="fill fx-fill" style={fillStyle(ratio * 100)} />
     </span>
   );
 }

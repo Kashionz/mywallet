@@ -1,5 +1,6 @@
 import { twdMoney, ratioPct } from '../../format';
 import { categoryColor } from '../../selectors/cashflow';
+import { fillStyle } from './barFill';
 
 export interface CategoryItem {
   key: string;
@@ -50,8 +51,8 @@ export default function CategoryBars({
             </div>
             <div className="track" style={{ height: barHeight }}>
               <div
-                className="fill"
-                style={{ width: `${Math.min(100, c.share * 100).toFixed(1)}%`, background: c.color ?? categoryColor(i) }}
+                className="fill fx-fill"
+                style={fillStyle(c.share * 100, { background: c.color ?? categoryColor(i) })}
               />
             </div>
           </>

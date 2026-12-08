@@ -1,4 +1,5 @@
 import type { AsideDatum } from '../../selectors/shell';
+import { fillStyle } from '../wb/barFill';
 
 /*
  * 第二層清單下半部的情境側欄：內容跟著群組換
@@ -41,11 +42,8 @@ export default function ContextAside({ title, items, empty }: Props) {
               <span className="row2">
                 <span className="track">
                   <span
-                    className="fill"
-                    style={{
-                      width: `${Math.max(0, Math.min(1, it.ratio)) * 100}%`,
-                      ...(it.barColor ? { background: it.barColor } : null),
-                    }}
+                    className="fill fx-fill"
+                    style={fillStyle(it.ratio * 100, it.barColor ? { background: it.barColor } : undefined)}
                   />
                 </span>
                 <span className="sub">{it.sub}</span>

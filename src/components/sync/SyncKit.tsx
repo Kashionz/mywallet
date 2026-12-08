@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { tweenFade } from '../../motion';
 import { Disclosure } from '../form';
 
 /**
@@ -21,9 +23,14 @@ export interface SyncStepsProps {
   current: number;
   /** 目前這一步失敗（查詢錯誤、登入失敗） */
   error?: boolean;
+  /**
+   * 正在跑（查詢、登入、套用中）：目前這一步下面多一條細的不定進度條。
+   * 出錯（error）或全部完成時不畫。
+   */
+  busy?: boolean;
 }
 
-export function SyncSteps({ steps, current, error = false }: SyncStepsProps) {
+export function SyncSteps({ steps, current, error = false, busy = false }: SyncStepsProps) {
   return (
     <ol className="sy-steps" aria-label="同步步驟">
       {steps.map((label, i) => {
@@ -46,10 +53,33 @@ export function SyncSteps({ steps, current, error = false }: SyncStepsProps) {
               {state === 'done' && <span className="visually-hidden">（完成）</span>}
               {state === 'err' && <span className="visually-hidden">（失敗）</span>}
             </span>
+            <AnimatePresence initial={false}>
+              {busy && state === 'on' && <StepBusy key="busy" />}
+            </AnimatePresence>
           </li>
         );
       })}
     </ol>
+  );
+}
+
+/**
+ * 不定進度條：一小段亮條從左跑到右（1.3s、ease-in-out、無限，純 CSS 動畫、走合成層），
+ * 外框掛上／收掉時淡入淡出。減少動態效果時 CSS 改成整條緩慢呼吸，不左右跑
+ * （`24-fx-progress.css`）。只是視覺提示：進行中的文字由 SyncStatus 的 role=status 報讀。
+ */
+function StepBusy() {
+  return (
+    <motion.span
+      className="sy-step-busy"
+      aria-hidden="true"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={tweenFade}
+    >
+      <i />
+    </motion.span>
   );
 }
 

@@ -6,6 +6,7 @@ import { categoryCompare, deltaText, drillCategory } from '../flow/parts/categor
 import FlowMonth from '../flow/parts/FlowMonth';
 import { useFlowMonth } from '../../state/flowMonth';
 import { pendingText } from '../../hooks/ledgerStatus';
+import { fillStyle } from '../../components/wb/barFill';
 
 interface Props extends PageProps {
   flow: FlowRow[] | null;
@@ -60,8 +61,8 @@ export default function MobileFlowCategories(props: Props) {
                   </span>
                   <span className="track" aria-hidden="true">
                     <span
-                      className="fill"
-                      style={{ width: `${Math.min(100, row.share * 100).toFixed(1)}%`, background: row.color }}
+                      className="fill fx-fill"
+                      style={fillStyle(row.share * 100, { background: row.color })}
                     />
                   </span>
                   <span className="s">
