@@ -19,6 +19,7 @@ import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SameList, SyncNote, Syn
 import { Chips, Field, Select, TextInput } from './form';
 import SelectInput from './form/SelectInput';
 import Button from './Button';
+import { useResultFlash } from '../hooks/useResultFlash';
 
 interface Props {
   remote?: boolean;
@@ -119,6 +120,8 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
   const [busy, setBusy] = useState(false);
   /** busy 裡「套用」那一段（忽略、解除綁定、重新查詢也會 busy）：只有套用鈕轉圈 */
   const [applying, setApplying] = useState(false);
+  /** 套用鈕上閃一下結果（結果訊息在內容最上面，清單長時看不到） */
+  const [applyResult, flashApply] = useResultFlash();
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
   /** 剛套用完：步驟列停在「完成」，再勾一項就回到「勾選差異」 */
   const [applied, setApplied] = useState(false);
@@ -359,6 +362,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
       if (c?.updated.length) parts.push(`更新 ${c.updated.length} 筆信用卡負債`);
       if (c?.created.length) parts.push(`新增 ${c.created.length} 筆信用卡負債`);
       setMsg({ kind: 'ok', text: parts.length ? `已${parts.join('、')}` : '沒有任何變更' });
+      flashApply('done');
       setApplied(true);
       await load(source, true);
     } catch (e) {
@@ -369,6 +373,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
         return;
       }
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '更新失敗' });
+      flashApply('error');
     } finally {
       setBusy(false);
       setApplying(false);
@@ -684,7 +689,15 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
                 取消
               </button>
             </Dialog.Close>
-            <Button className="btn primary" onClick={() => void run()} disabled={busy || total === 0} busy={applying} busyLabel="處理中…">
+            <Button
+              className="btn primary"
+              onClick={() => void run()}
+              disabled={busy || total === 0}
+              status={applyResult ?? (applying ? 'busy' : 'idle')}
+              busyLabel="處理中…"
+              doneLabel="已套用"
+              errorLabel="未套用"
+            >
               {`套用 ${total} 個項目`}
             </Button>
           </>

@@ -9,6 +9,7 @@ import ConfirmDialog from './ConfirmDialog';
 import { TextInput } from './form';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import Button from './Button';
+import { useResultFlash } from '../hooks/useResultFlash';
 import InventorySyncSources, { type InventorySyncSource } from './InventorySyncSources';
 import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
 
@@ -37,6 +38,8 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
   const [applied, setApplied] = useState(false);
   const [confirm, setConfirm] = useState<{ title: string; body: string } | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  /** 套用鈕上閃一下結果（成本沒填、套用失敗的訊息在內容上面，鈕自己也搖一下） */
+  const [applyResult, flashApply] = useResultFlash();
 
   const loadPlan = async (completedMessage?: string) => {
     setBusy(true);
@@ -94,11 +97,13 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
       const next = remote ? await remoteApply('binance.apply', { symbols: [...selected], costs: newCosts, version: plan?.version }, setMessage)
         : await api.binanceApply([...selected], newCosts, [...removing], version);
       onApplied(next);
+      flashApply('done');
       const completedMessage = `已同步 ${selected.size} 種，移除 ${removing.size} 種幣安批次。`;
       setMessage(completedMessage);
       await loadPlan(completedMessage);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '同步失敗，持倉未變更');
+      flashApply('error');
       throw error;
     } finally {
       setBusy(false);
@@ -215,7 +220,8 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
         <Dialog.Close asChild><button ref={cancelRef} type="button" className="btn" disabled={busy}>取消</button></Dialog.Close>
         {/* 讀取餘額時勾選會先清空（鈕本來就停用）；有勾選又 busy 才是套用中，才轉圈 */}
         {configured && <Button className="btn primary" disabled={busy || selected.size + removing.size === 0}
-          busy={busy && selected.size + removing.size > 0} busyLabel="處理中…" onClick={apply}>
+          status={applyResult ?? (busy && selected.size + removing.size > 0 ? 'busy' : 'idle')} busyLabel="處理中…"
+          doneLabel="已套用" errorLabel="未套用" onClick={apply}>
           {`套用 ${selected.size + removing.size} 種`}
         </Button>}
       </>}

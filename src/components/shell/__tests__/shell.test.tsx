@@ -151,33 +151,130 @@ describe('NoticeToast：modal 開著時先收著', () => {
   it('suspended 時不顯示、不倒數；關掉 modal 之後才出來，依字數倒數後消失', () => {
     // 只假 setTimeout：motion 的畫格迴圈用 rAF，一起假掉的話後面的動畫都卡住
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const onDone = vi.fn();
-    const notice = { id: 1, text: '已新增支出；現金餘額未變更。' };
-    const { rerender } = render(<NoticeToast notice={notice} onDone={onDone} mobile suspended />);
+    const onDismiss = vi.fn();
+    const notices = [{ id: 1, text: '已新增支出；現金餘額未變更。' }];
+    const { rerender } = render(<NoticeToast notices={notices} onDismiss={onDismiss} mobile suspended />);
     expect(screen.queryByRole('status')).toBeNull();
     act(() => vi.advanceTimersByTime(20_000));
-    expect(onDone).not.toHaveBeenCalled();
-    rerender(<NoticeToast notice={notice} onDone={onDone} mobile />);
+    expect(onDismiss).not.toHaveBeenCalled();
+    rerender(<NoticeToast notices={notices} onDismiss={onDismiss} mobile />);
     // 膠囊裡不留句尾的「。」
     expect(screen.getByRole('status')).toHaveTextContent(/^已新增支出；現金餘額未變更$/);
-    act(() => vi.advanceTimersByTime(noticeDuration(notice.text) - 1));
-    expect(onDone).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(noticeDuration(notices[0]!.text) - 1));
+    expect(onDismiss).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));
-    expect(onDone).toHaveBeenCalled();
+    expect(onDismiss).toHaveBeenCalledWith(1);
   });
 
   it('沒有 ×：點膠囊任何地方都收掉', () => {
-    const onDone = vi.fn();
-    render(<NoticeToast notice={{ id: 1, text: '已更新支出。' }} onDone={onDone} mobile={false} />);
+    const onDismiss = vi.fn();
+    render(<NoticeToast notices={[{ id: 1, text: '已更新支出。' }]} onDismiss={onDismiss} mobile={false} />);
     expect(screen.queryByRole('button')).toBeNull();
     fireEvent.click(screen.getByText('已更新支出'));
-    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledWith(1);
   });
 
   it('停留時間跟字數走：短句 4 秒、長的後果說明最多 8 秒', () => {
     expect(noticeDuration('已更新支出。')).toBe(4_000);
     expect(noticeDuration('已刪除紀錄（現金與累計已領股利未還原）。')).toBeGreaterThan(4_000);
     expect(noticeDuration('字'.repeat(200))).toBe(8_000);
+  });
+});
+
+describe('NoticeToast：一疊提示', () => {
+  const three = [
+    { id: 1, text: '已記錄交易' },
+    { id: 2, text: '已新增支出' },
+    { id: 3, text: '已更新支出' },
+  ];
+
+  it('modal 開著時來的幾則都留著：關掉之後一起出來，最新的在最前面（.wb-toast），舊的在後面露邊', () => {
+    const { container, rerender } = render(<NoticeToast notices={three} onDismiss={vi.fn()} mobile={false} suspended />);
+    expect(screen.queryAllByRole('status')).toHaveLength(0);
+    rerender(<NoticeToast notices={three} onDismiss={vi.fn()} mobile={false} />);
+    expect(screen.getAllByRole('status')).toHaveLength(3);
+    // 前面那一張才是 .wb-toast（e2e 讀的那一則），後面的是 .wb-toast-peek
+    expect(container.querySelectorAll('.wb-toast')).toHaveLength(1);
+    expect(container.querySelector('.wb-toast')).toHaveTextContent('已更新支出');
+    expect(container.querySelectorAll('.wb-toast-peek')).toHaveLength(2);
+  });
+
+  it('每一則各自倒數、各自收；點後面那張只收那一張', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const onDismiss = vi.fn();
+    render(<NoticeToast notices={three} onDismiss={onDismiss} mobile={false} />);
+    fireEvent.click(screen.getByText('已記錄交易'));
+    expect(onDismiss).toHaveBeenLastCalledWith(1);
+    act(() => vi.advanceTimersByTime(4_000));
+    expect(onDismiss.mock.calls.map((c) => c[0]).sort()).toEqual([1, 1, 2, 3]);
+  });
+
+  it('滑鼠移上去：整疊攤開、倒數暫停；移開之後從剩下的時間接著算', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const onDismiss = vi.fn();
+    const { container } = render(<NoticeToast notices={three.slice(0, 2)} onDismiss={onDismiss} mobile={false} />);
+    const stack = container.querySelector('.wb-toast-stack')!;
+    act(() => vi.advanceTimersByTime(1_000));
+    fireEvent.pointerEnter(stack, { pointerType: 'mouse' });
+    expect(stack).toHaveClass('is-expanded');
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.pointerLeave(stack, { pointerType: 'mouse' });
+    expect(stack).not.toHaveClass('is-expanded');
+    act(() => vi.advanceTimersByTime(2_999));
+    expect(onDismiss).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onDismiss).toHaveBeenCalledTimes(2);
+  });
+
+  it('手機：疊了兩張以上時第一下是攤開、不收；攤開之後再點才收那一張', () => {
+    const onDismiss = vi.fn();
+    const { container } = render(<NoticeToast notices={three.slice(0, 2)} onDismiss={onDismiss} mobile />);
+    const front = screen.getByText('已新增支出');
+    fireEvent.pointerDown(front, { pointerType: 'touch' });
+    fireEvent.click(front);
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(container.querySelector('.wb-toast-stack')).toHaveClass('is-expanded');
+    fireEvent.pointerDown(front, { pointerType: 'touch' });
+    fireEvent.click(front);
+    expect(onDismiss).toHaveBeenCalledWith(2);
+  });
+
+  it('緊急提示在 modal 開著時照樣出來（置頂），一般的繼續排隊', () => {
+    const { container } = render(
+      <NoticeToast notices={[three[0]!, { id: 9, text: '資料已被其他裝置更新', urgent: true }]} onDismiss={vi.fn()} mobile={false} suspended />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('資料已被其他裝置更新');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(container.querySelector('.wb-toast-wrap')).toHaveClass('urgent');
+  });
+});
+
+describe('立即更新：結果閃一下', () => {
+  it('更新完：圖示換成勾、polite 區塊唸「行情已更新」；鈕的名稱不變；1.5 秒後換回箭頭', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { container, rerender } = render(<QuoteStatus {...statusProps} busy />);
+    rerender(<QuoteStatus {...statusProps} />);
+    const btn = screen.getByRole('button', { name: '永豐金行情，立即更新' });
+    expect(btn).toHaveClass('is-done');
+    expect(container.querySelector('.ph-sync-result.is-done')).not.toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('行情已更新');
+    act(() => vi.advanceTimersByTime(1_500));
+    expect(btn).not.toHaveClass('is-done');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('後端連不上（failed）：換成「!」、唸「更新失敗」', () => {
+    const { rerender } = render(<QuoteStatus {...statusProps} busy failed />);
+    rerender(<QuoteStatus {...statusProps} failed />);
+    expect(screen.getByRole('button', { name: '永豐金行情，立即更新' })).toHaveClass('is-error');
+    expect(screen.getByRole('status')).toHaveTextContent('更新失敗');
+  });
+
+  it('平常（沒有按過）不閃', () => {
+    render(<QuoteStatus {...statusProps} />);
+    expect(screen.getByRole('button', { name: '永豐金行情，立即更新' })).not.toHaveClass('is-done');
   });
 });
 

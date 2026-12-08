@@ -2,3 +2,211 @@
    2026-12 UI Stacks 第二輪 — 回饋（按鈕結果狀態、提示堆疊、複製按鈕）
    每條工作線只改自己的檔案；減少動態效果的收尾寫在本檔檔尾。
    ========================================================================== */
+
+/* ---------- 按鈕：結果狀態（Button 的 status="done"／"error"） ----------
+   原本的字與結果字（doneLabel／errorLabel）疊在同一格 grid：按鈕一直是最寬那個的寬度，
+   換字時不跳。✓／! 跟轉圈一樣是 15px；沒有圖示格的鈕，✓ 跟結果字放在一起（格子一直佔著）。 */
+
+.fx-btn-label.is-morph {
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+}
+
+.fx-btn-label.is-morph > * {
+  grid-area: 1 / 1;
+}
+
+/* 有圖示格的鈕：字貼著圖示（結果字較長時多出來的寬度留在右邊，不夾在圖示與字中間） */
+.fx-btn.has-icon .fx-btn-label.is-morph {
+  justify-items: start;
+}
+
+.fx-btn-text {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+
+.fx-btn-alt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.fx-btn-alt-ico,
+.fx-btn-result-ico {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+}
+
+.fx-btn-result-ico.is-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: -7.5px 0 0 -7.5px;
+}
+
+.btn .fx-btn-result-ico svg,
+.pill .fx-btn-result-ico svg,
+.fx-btn-result-ico svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* 一般鈕：勾用「完成」綠；主要鈕（淡主色底）跟字同色，綠在主色底上會打架。
+   失敗的「!」一律用危險紅（不是 --down：那是跌的顏色） */
+.btn:not(.primary) .fx-btn-result-ico.is-done,
+.pill:not(.primary) .fx-btn-result-ico.is-done {
+  color: var(--ok);
+}
+
+.fx-btn-result-ico.is-error {
+  color: var(--danger);
+}
+
+/* 結果亮著的那 1.5 秒，鈕可能已經停用（套用完勾選清空、「套用 0 檔」）——
+   不變淡，讓 ✓ 看得清楚；之後回到停用的樣子 */
+.btn.fx-btn.is-done:disabled,
+.pill.fx-btn.is-done:disabled,
+.btn.fx-btn.is-error:disabled,
+.pill.fx-btn.is-error:disabled,
+.btn.fx-btn.is-done[aria-disabled='true'],
+.pill.fx-btn.is-done[aria-disabled='true'],
+.btn.fx-btn.is-error[aria-disabled='true'],
+.pill.fx-btn.is-error[aria-disabled='true'] {
+  opacity: 1;
+}
+
+/* ---------- 頁首的立即更新（QuoteStatus）：箭頭 → ✓／! ----------
+   只換 14px 那一格，鈕寬不變。勾用「完成」綠、失敗用危險紅；滑過也不改成主色 */
+
+.ph-sync-ico {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.ph-sync-ico > * {
+  display: inline-grid;
+  grid-area: 1 / 1;
+  place-items: center;
+}
+
+.ph-sync .ph-sync-result.is-done .ico {
+  color: var(--ok);
+}
+
+.ph-sync .ph-sync-result.is-error .ico {
+  color: var(--danger);
+}
+
+/* 結果的 polite 區塊（.ph-sync-live，visually-hidden 是絕對定位）要有定位的祖先：
+   否則它的包含塊是整份文件，768px 時殼層在 .wb 裡橫捲，這 1px 會落在 .wb 外面、把文件撐寬 */
+.ph-actions:has(> .ph-sync-live) {
+  position: relative;
+}
+
+/* ---------- 殼層提示：一疊（NoticeToast） ----------
+   每張都絕對定位在疊的底邊（緊急置頂時是頂邊），由 motion 推到自己的位置：收合時後面的
+   往上露 10px、小 5%；攤開時一張一張往上排。疊本身不擋點擊，攤開時才整塊變成感應區
+   （在兩張之間的空隙移動不會收回去）。底邊跟以前單張時同一個位置 —— 一樣墊在 TOTAL 列、
+   手機 tab bar 上面。 */
+
+.wb-toast-stack {
+  position: relative;
+  width: min(520px, 100%);
+  pointer-events: none;
+}
+
+.wb-toast-stack.is-expanded {
+  pointer-events: auto;
+}
+
+.wb-toast-slot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.wb-toast-stack.is-top .wb-toast-slot {
+  top: 0;
+  bottom: auto;
+}
+
+/* 後面露邊的那幾張：長得跟最前面那張（.wb-toast，03-shell.css）一模一樣。
+   分兩個 class 是為了讓「那一則」只有一個（e2e、報讀器讀的是最前面那張） */
+.wb-toast-peek {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, 100%);
+  min-height: 40px;
+  padding: 9px 18px 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface-solid));
+  color: var(--ink);
+  box-shadow:
+    0 2px 6px rgb(var(--shadow-rgb) / 0.08),
+    0 10px 26px rgb(var(--shadow-rgb) / 0.16);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.wb-toast-peek > .i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wb-toast-peek .t {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wb-toast-peek.urgent > .i {
+  stroke: var(--warn);
+  stroke-width: 2.6;
+}
+
+/* 收合時後面那幾張只露邊：陰影收小，三層疊起來不會黑成一團 */
+.wb-toast-slot.is-peek > .wb-toast-peek {
+  box-shadow: 0 2px 6px rgb(var(--shadow-rgb) / 0.08);
+}
+
+/* ---------- 減少動態效果 ----------
+   位移、縮放、搖頭、畫勾都在元件裡拿掉了（useReducedMotion）：提示直接排成一列、只淡入淡出，
+   結果圖示直接出現。這裡只把 CSS 自己的過渡也收掉。 */
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-toast-slot,
+  .wb-toast-peek,
+  .fx-btn-alt,
+  .ph-sync-ico > * {
+    transition: none;
+  }
+}

@@ -5,6 +5,9 @@ import BinanceSyncModal from '../BinanceSyncModal';
 import { api } from '../../api';
 import type { BinanceSyncPlan, Snapshot } from '../../types';
 
+/** 套用鈕的結果（✓ 已套用／! 未套用）停 1.5 秒才變回原本的字 */
+const RESULT_WAIT = { timeout: 3_000 };
+
 const plan: BinanceSyncPlan = {
   ok: true,
   items: [
@@ -37,7 +40,9 @@ describe('BinanceSyncModal', () => {
     await user.click(btc);
     await user.click(screen.getByRole('button', { name: '套用 1 種' }));
     await waitFor(() => expect(applied).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole('button', { name: '套用 0 種' })).toBeDisabled());
+    // 套用鈕先變成「✓ 已套用」（名稱也是），約 1.5 秒後變回來
+    expect(await screen.findByRole('button', { name: '已套用' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '套用 0 種' })).toBeDisabled(), RESULT_WAIT);
     expect(screen.getByRole('status')).toHaveTextContent('已同步 1 種，移除 0 種幣安批次。');
     expect(screen.queryByText('正在讀取幣安現貨餘額…')).toBeNull();
   });
@@ -62,9 +67,11 @@ describe('BinanceSyncModal', () => {
     await user.click(screen.getByRole('button', { name: '套用 2 種' }));
     expect(await screen.findByText(/請填寫 SOL 的買入成本/)).toBeInTheDocument();
     expect(apply).not.toHaveBeenCalled();
+    // 套用鈕閃一下「! 未套用」（搖一下），然後變回原本的字
+    expect(screen.getByRole('button', { name: '未套用' })).toHaveAttribute('data-status', 'error');
 
     await user.type(screen.getByRole('spinbutton', { name: 'SOL 買入成本' }), '75');
-    await user.click(screen.getByRole('button', { name: '套用 2 種' }));
+    await user.click(await screen.findByRole('button', { name: '套用 2 種' }, RESULT_WAIT));
     await waitFor(() => expect(apply).toHaveBeenCalledWith(['BTC', 'SOL'], { SOL: 75 }, [], 4));
   });
 
@@ -92,7 +99,7 @@ describe('BinanceSyncModal', () => {
     expect(read).toHaveBeenCalledTimes(2);
     expect(apply).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: '取消' })).not.toBeDisabled();
-    expect(screen.getByRole('button', { name: '套用 0 種' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: '套用 0 種' }, RESULT_WAIT)).toBeDisabled();
   });
 
   it('移除完成後保留確認內容直到關閉，焦點回到仍可操作的取消按鈕', async () => {
@@ -113,7 +120,7 @@ describe('BinanceSyncModal', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     const dialog = screen.getByRole('dialog', { name: '同步庫存' });
     await waitFor(() => expect(within(dialog).getByRole('button', { name: '取消' })).toHaveFocus());
-    expect(within(dialog).getByRole('button', { name: '套用 0 種' })).toBeDisabled();
+    expect(await within(dialog).findByRole('button', { name: '套用 0 種' }, RESULT_WAIT)).toBeDisabled();
     expect(apply).toHaveBeenCalledWith([], {}, ['ETH'], undefined);
   });
 });
