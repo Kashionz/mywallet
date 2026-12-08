@@ -15,6 +15,7 @@ import { useIsMobile } from '../hooks/useMediaQuery';
 import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
+import Button from './Button';
 import InventorySyncSources, { ACCOUNT_PROVIDER_LABELS, type InventorySyncSource } from './InventorySyncSources';
 import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SameList, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
 
@@ -347,14 +348,16 @@ export default function SyncModal({
                 取消
               </button>
             </Dialog.Close>
-            <button
-              type="button"
+            {/* 查詢中 plan 是 null（鈕本來就停用）；有 plan 又 busy 才是套用中，才轉圈 */}
+            <Button
               className="btn primary"
               onClick={apply}
               disabled={busy || total === 0}
+              busy={busy && plan !== null}
+              busyLabel="處理中…"
             >
-              {busy ? '處理中…' : `套用 ${total} 檔`}
-            </button>
+              {`套用 ${total} 檔`}
+            </Button>
           </>
         }
       >

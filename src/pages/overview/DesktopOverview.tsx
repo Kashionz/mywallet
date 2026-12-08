@@ -87,7 +87,7 @@ function Home(props: ScreenProps & { snap: Snapshot }) {
               <h2 className="oh-lbl">淨資產</h2>
               <div className="oh-big ov-big num" title={t.liabilities > 0 ? '總資產 − 負債' : undefined}>
                 <Masked>
-                  <AnimatedNumber value={t.netWorth} />
+                  <AnimatedNumber value={t.netWorth} delta />
                 </Masked>
               </div>
               <div className="oh-deltas">

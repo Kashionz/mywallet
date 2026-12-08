@@ -3,6 +3,7 @@ import * as AlertDialog from 'radix-ui/alert-dialog';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { useReturnFocus } from '../hooks/useReturnFocus';
+import Button from './Button';
 import { calm, fadeScale, overlayFade, sheetSlide, springSoft, tweenFade } from '../motion';
 
 interface Props {
@@ -141,10 +142,11 @@ export default function ConfirmDialog({
                         取消
                       </button>
                     </AlertDialog.Cancel>
-                    <button
-                      type="button"
+                    <Button
                       className={danger ? 'btn primary danger-fill' : 'btn primary'}
                       disabled={busy}
+                      busy={busy}
+                      busyLabel="處理中…"
                       onClick={async () => {
                         setBusy(true);
                         setErr('');
@@ -162,8 +164,8 @@ export default function ConfirmDialog({
                         }
                       }}
                     >
-                      {busy ? '處理中…' : confirmLabel}
-                    </button>
+                      {confirmLabel}
+                    </Button>
                   </footer>
                 </motion.div>
               </AlertDialog.Content>

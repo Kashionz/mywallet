@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, TIMEOUT_MESSAGE } from '../api';
 import type { TdccStatus } from '../types';
 import { Field, TextInput } from './form';
+import Button from './Button';
 
 interface Props {
   /** 由外層管狀態（設定頁）時傳進來；不傳就自己讀一次（同步、對帳視窗裡） */
@@ -168,9 +169,9 @@ export default function TdccLoginPanel({ status, onChanged, onConnected, variant
               {resendIn > 0 ? `重新寄送（${resendIn}s）` : '重新寄送'}
             </button>
             <span className="grow" />
-            <button type="submit" className="btn primary" aria-disabled={busy || undefined}>
-              {busy ? '驗證中…' : '送出驗證碼'}
-            </button>
+            <Button type="submit" className="btn primary" aria-disabled={busy || undefined} busy={busy} busyLabel="驗證中…">
+              送出驗證碼
+            </Button>
           </div>
         </form>
       </>
@@ -239,9 +240,16 @@ export default function TdccLoginPanel({ status, onChanged, onConnected, variant
             </button>
           )}
           <span className="grow" />
-          <button type="submit" className="btn primary" aria-disabled={busy || blocked || undefined} disabled={blocked}>
-            {busy ? '登入中…' : st.configured ? '登入集保' : '連線並寄送驗證碼'}
-          </button>
+          <Button
+            type="submit"
+            className="btn primary"
+            aria-disabled={busy || blocked || undefined}
+            disabled={blocked}
+            busy={busy}
+            busyLabel="登入中…"
+          >
+            {st.configured ? '登入集保' : '連線並寄送驗證碼'}
+          </Button>
         </div>
       </form>
     </>

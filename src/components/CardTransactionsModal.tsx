@@ -12,6 +12,7 @@ import {
 } from '../selectors/cardTransactions';
 import { isoDate, mmdd } from '../selectors/dates';
 import type { CardTransaction, CardTransactionsResponse, Liability } from '../types';
+import Button from './Button';
 import Modal from './Modal';
 import Badge from './wb/Badge';
 import { FormSegmented, Select, TextInput } from './form';
@@ -152,9 +153,9 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
             <button type="button" className="btn" disabled={busy} onClick={() => setPicked(new Set())}>
               取消勾選
             </button>
-            <button type="button" className="btn primary" disabled={busy} onClick={() => void doImport()}>
-              {busy ? '匯入中…' : `匯入 ${picked.size} 筆到收支`}
-            </button>
+            <Button className="btn primary" disabled={busy} busy={busy} busyLabel="匯入中…" onClick={() => void doImport()}>
+              {`匯入 ${picked.size} 筆到收支`}
+            </Button>
           </>
         ) : (
           <>

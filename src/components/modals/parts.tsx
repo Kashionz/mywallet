@@ -3,6 +3,7 @@ import * as Dialog from 'radix-ui/dialog';
 import { Chips, Field, NumberInput, Select, cx } from '../form';
 import { groupDigits } from '../record/recordUtils';
 import SelectInput from '../form/SelectInput';
+import Button from '../Button';
 
 /*
  * 記一筆以外的 Modal 共用的幾個小零件（樣式在 styles.css 的
@@ -132,9 +133,10 @@ export function FormFooter({ formId, busy, disabled = false, label, busyLabel = 
           取消
         </button>
       </Dialog.Close>
-      <button type="submit" form={formId} className="btn primary" disabled={busy || disabled}>
-        {busy ? busyLabel : label}
-      </button>
+      {/* busy：字不換（寬度不變）、轉圈置中，busyLabel 是報讀器念的名稱 */}
+      <Button type="submit" form={formId} className="btn primary" disabled={busy || disabled} busy={busy} busyLabel={busyLabel}>
+        {label}
+      </Button>
     </>
   );
 }
