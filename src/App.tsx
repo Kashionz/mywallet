@@ -25,6 +25,7 @@ import { GroupScreen, groupMenu } from './pages/routes';
 import { askVia } from './pages/pageActions';
 import { todoCount, useTodos } from './pages/overview/todos';
 import NoticeToast from './components/shell/NoticeToast';
+import { dropNotice, pushNotice, type Notice } from './components/shell/noticeQueue';
 import Sidebar from './components/shell/Sidebar';
 import QuoteStatus, { type ConnState } from './components/shell/QuoteStatus';
 import PageHeader from './components/shell/PageHeader';
@@ -98,11 +99,19 @@ export default function App() {
     }
     setModal(next);
   }, []);
-  // 殼層層級的一行提示（存完一筆交易、409 樂觀鎖衝突），幾秒後自己消失
-  const [notice, setNotice] = useState<{ id: number; text: string; urgent?: boolean } | null>(null);
-  const notify = useCallback((text: string) => setNotice({ id: Date.now(), text }), []);
-  const notifyUrgent = useCallback((text: string) => setNotice({ id: Date.now(), text, urgent: true }), []);
-  const clearNotice = useCallback(() => setNotice(null), []);
+  // 殼層層級的提示（存完一筆交易、409 樂觀鎖衝突），一疊最多三則、各自幾秒後消失。
+  // modal 開著時來的一般提示排隊，不再互相蓋掉（noticeQueue.ts）
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const noticeSeq = useRef(0);
+  const notify = useCallback((text: string) => {
+    const id = ++noticeSeq.current;
+    setNotices((q) => pushNotice(q, { id, text }));
+  }, []);
+  const notifyUrgent = useCallback((text: string) => {
+    const id = ++noticeSeq.current;
+    setNotices((q) => pushNotice(q, { id, text, urgent: true }));
+  }, []);
+  const dismissNotice = useCallback((id: number) => setNotices((q) => dropNotice(q, id)), []);
 
   // 使用者選的位置可能是另一個斷點才有的子分頁（例如桌機的「目標偏離」），
   // 這裡對到目前這份清單。`view` 本身不改：拉回桌機時還會回到原本那一頁。
@@ -813,7 +822,7 @@ export default function App() {
       {isMobile ? mobileShell : desktopShell}
       {modals}
       {/* modal 開著時先收著：浮在彈出上面會擋住欄位，點它還會被當成點外面而關掉表單 */}
-      <NoticeToast notice={notice} onDone={clearNotice} mobile={isMobile} suspended={Boolean(modal)} />
+      <NoticeToast notices={notices} onDismiss={dismissNotice} mobile={isMobile} suspended={Boolean(modal)} />
     </>
   );
 }

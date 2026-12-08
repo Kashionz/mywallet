@@ -16,6 +16,7 @@ import * as Dialog from 'radix-ui/dialog';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
 import Button from './Button';
+import { useResultFlash } from '../hooks/useResultFlash';
 import InventorySyncSources, { ACCOUNT_PROVIDER_LABELS, type InventorySyncSource } from './InventorySyncSources';
 import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SameList, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
 
@@ -72,6 +73,8 @@ export default function SyncModal({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const reqIdRef = useRef(0);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
+  /** 套用鈕上閃一下結果：結果訊息在內容最上面，表格長時捲出畫面，眼睛停在鈕上 */
+  const [applyResult, flashApply] = useResultFlash();
 
   /**
    * `keepMsg` 是給「套用完再重新比對」用的：套用結果（移除了幾檔、略過了什麼）
@@ -179,6 +182,8 @@ export default function SyncModal({
       if (r?.removedCount) parts.push(`移除 ${r.removedCount} 檔的部位`);
       if (r?.skipped?.length) parts.push(`略過 ${r.skipped.join('、')}（有未標記批次）`);
       const skipped = Boolean(r?.skipped?.length);
+      // 有略過的不算完整成功：不打勾，讓上面那行結果訊息自己講略過了什麼
+      if (!skipped) flashApply('done');
       setApplied(true);
       setMsg({
         kind: skipped ? 'err' : 'ok',
@@ -188,6 +193,7 @@ export default function SyncModal({
       await load(provider, true);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '同步失敗' });
+      flashApply('error');
       throw e;
     } finally {
       setBusy(false);
@@ -353,8 +359,10 @@ export default function SyncModal({
               className="btn primary"
               onClick={apply}
               disabled={busy || total === 0}
-              busy={busy && plan !== null}
+              status={applyResult ?? (busy && plan !== null ? 'busy' : 'idle')}
               busyLabel="處理中…"
+              doneLabel="已套用"
+              errorLabel="未套用"
             >
               {`套用 ${total} 檔`}
             </Button>

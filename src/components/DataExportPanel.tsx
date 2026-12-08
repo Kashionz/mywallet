@@ -16,6 +16,7 @@ import type { Snapshot } from '../types';
 import { createZip, toBase64 } from '../zip';
 import { FormSegmented, cx } from './form';
 import Collapse from './Collapse';
+import CopyButton from './CopyButton';
 import { useIsMobile } from '../hooks/useMediaQuery';
 
 interface Props { snapshot: Snapshot | null; }
@@ -172,18 +173,6 @@ function parseCsv(text: string): string[][] {
 /** 預覽最多幾列（欄位全部列出，表格可以橫向捲，不截斷） */
 const PEEK_ROWS = 3;
 
-async function copyText(text: string): Promise<void> {
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
-  const field = document.createElement('textarea');
-  field.value = text;
-  field.style.position = 'fixed';
-  field.style.opacity = '0';
-  document.body.appendChild(field);
-  field.select();
-  document.execCommand('copy');
-  field.remove();
-}
-
 /** 瀏覽器版（沒有本機後端）：交給瀏覽器下載 */
 function browserDownload(bytes: Uint8Array<ArrayBuffer>, fileName: string, type: string) {
   const blob = new Blob([bytes], { type });
@@ -335,15 +324,6 @@ export default function DataExportPanel({ snapshot }: Props) {
     }
   };
 
-  const copy = async () => {
-    if (!ready) return;
-    try {
-      await copyText(serializeDataExport(exportValue!));
-      setResult({ kind: 'ok', text: 'JSON 已複製到剪貼簿。' });
-    } catch {
-      setResult({ kind: 'err', text: '複製失敗，請改用匯出檔案。' });
-    }
-  };
 
   const reveal = async (path: string) => {
     try {
@@ -415,9 +395,16 @@ export default function DataExportPanel({ snapshot }: Props) {
   );
   const copyButton =
     format === 'json' ? (
-      <button type="button" className="btn" disabled={!ready} onClick={() => void copy()}>
+      // 成功由鈕自己講（字變成「✓ 已複製」），下面的訊息只留失敗時的替代做法
+      <CopyButton
+        className="btn"
+        disabled={!ready}
+        text={() => serializeDataExport(exportValue!)}
+        onCopied={() => setResult(null)}
+        onCopyError={() => setResult({ kind: 'err', text: '複製失敗，請改用匯出檔案。' })}
+      >
         複製 JSON
-      </button>
+      </CopyButton>
     ) : null;
 
   const fileList = (
