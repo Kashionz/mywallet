@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AiInsightsPanel from '../AiInsightsPanel';
 import { api } from '../../api';
 import { designData } from '../../../e2e/fixtures/design-data';
+import type { AiAnalysis } from '../../types';
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -45,5 +46,33 @@ describe('AI 健檢面板', () => {
     await user.click(busy);
     expect(analyze).toHaveBeenCalledTimes(1);
     await act(async () => resolve(undefined as never));
+  });
+
+  it('切換歷史紀錄、重新分析：換成那一份的摘要、觀察、建議（測試環境不播浮現）', async () => {
+    const user = userEvent.setup();
+    const make = (id: string, summary: string): AiAnalysis => ({
+      id,
+      createdAt: id === 'a' ? '2026-12-01T08:00:00Z' : '2026-12-02T08:00:00Z',
+      summary,
+      riskLevel: 'medium',
+      highlights: [{ title: `${summary}觀察`, detail: '細節', tone: 'neutral' }],
+      suggestions: [{ title: `${summary}建議`, reason: '原因', action: '行動', priority: 'high' }],
+      disclaimer: '僅供參考',
+      model: 'test',
+    });
+    vi.spyOn(api, 'aiAnalyses').mockResolvedValue({ analyses: [make('b', '新的'), make('a', '舊的')], count: 2 });
+    vi.spyOn(api, 'analyzePortfolio').mockResolvedValue(make('c', '剛產生'));
+    const { container } = render(<AiInsightsPanel snap={designData.snapshot} />);
+    expect(await screen.findByText('新的')).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox'), 'a');
+    expect(screen.getByText('舊的')).toBeInTheDocument();
+    expect(screen.getByText('舊的觀察')).toBeInTheDocument();
+    expect(screen.getByText('舊的建議')).toBeInTheDocument();
+    expect(screen.queryByText('新的')).toBeNull();
+    // 測試環境不帶動畫屬性：沒有停在 opacity 0 的第一格
+    expect(container.querySelector('.ai-summary')).not.toHaveStyle({ opacity: '0' });
+    await user.click(screen.getByRole('button', { name: '重新分析' }));
+    expect(await screen.findByText('剛產生')).toBeInTheDocument();
+    expect(screen.getByText('剛產生建議')).toBeInTheDocument();
   });
 });

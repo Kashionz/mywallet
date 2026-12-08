@@ -22,11 +22,14 @@ import { useFlowMonth } from '../../state/flowMonth';
 import { useFlowCategory } from '../../state/flowCategory';
 import { pendingText } from '../../hooks/ledgerStatus';
 import Collapse from '../../components/Collapse';
+import { useIsMobile } from '../../hooks/useMediaQuery';
+import SwipeRow, { type SwipeAction } from './SwipeRow';
 
 /**
  * 手機 收支 › 流水，跟桌機同樣的順序：月份 → 支出分類（圖例可以橫滑，點了只看
  * 這個分類）→ 流水清單。淨流入在上面的 hero。清單是日期／項目＋「分類 · 對象」／
  * 金額；點一列展開：備註與編輯、刪除（手機沒有 hover 的列工具，編輯視窗裡也沒有刪除鈕）。
+ * 能編輯或刪除的列也可以往左滑，後面露出同樣的編輯／刪除（SwipeRow）。
  */
 export default function MobileFlowLedger(props: FlowPageProps) {
   const { canEdit, open, goto, flow, ledgers } = props;
@@ -34,6 +37,9 @@ export default function MobileFlowLedger(props: FlowPageProps) {
   const [cat, setCat] = useFlowCategory();
   const [filter, setFilter] = useState<FlowFilter>('all');
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // 往左滑開（或正在拖）的那一列；同時只有一列。只有手機寬度才能滑
+  const [swipeKey, setSwipeKey] = useState<string | null>(null);
+  const swipe = useIsMobile();
   // 搜尋框平常收起來（設計稿沒有），點放大鏡才出現
   const [searching, setSearching] = useState(false);
   const [q, setQ] = useState('');
@@ -135,24 +141,44 @@ export default function MobileFlowLedger(props: FlowPageProps) {
             const expanded = openKey === row.key;
             const target = canEdit ? editTarget(row) : null;
             const del = canEdit && canDelete(row);
+            const rowClass = `fl-m-row${skipped ? ' skipped' : ''}`;
+            const toggle = () => setOpenKey(expanded ? null : row.key);
+            const cells = (
+              <>
+                <span className="d">{mmdd(row.date)}</span>
+                <span className="who">
+                  <span className="t">{row.title}</span>
+                  <span className="s">
+                    {row.category || '未分類'}
+                    {row.counterparty ? ` · ${row.counterparty}` : ''}
+                  </span>
+                </span>
+                <span className={`amt${row.kind === 'income' && !skipped ? ' in' : ''}`}>{flowAmountText(row)}</span>
+              </>
+            );
+            // 往左滑露出的按鈕：跟展開明細裡的編輯／刪除走同一條路（刪除照舊先確認）
+            const swipeActions: SwipeAction[] = [
+              ...(target ? [{ key: 'edit', label: '編輯', onSelect: () => open(target) }] : []),
+              ...(del ? [{ key: 'delete', label: '刪除', danger: true, onSelect: () => deleteFlowRow(props, ledgers, row) }] : []),
+            ];
             return (
               <div key={row.key} className={`fl-m-item${expanded ? ' open' : ''}`}>
-                <button
-                  type="button"
-                  className={`fl-m-row${skipped ? ' skipped' : ''}`}
-                  aria-expanded={expanded}
-                  onClick={() => setOpenKey(expanded ? null : row.key)}
-                >
-                  <span className="d">{mmdd(row.date)}</span>
-                  <span className="who">
-                    <span className="t">{row.title}</span>
-                    <span className="s">
-                      {row.category || '未分類'}
-                      {row.counterparty ? ` · ${row.counterparty}` : ''}
-                    </span>
-                  </span>
-                  <span className={`amt${row.kind === 'income' && !skipped ? ' in' : ''}`}>{flowAmountText(row)}</span>
-                </button>
+                {swipe && swipeActions.length > 0 ? (
+                  <SwipeRow
+                    actions={swipeActions}
+                    active={swipeKey === row.key}
+                    onActiveChange={(on) => setSwipeKey((cur) => (on ? row.key : cur === row.key ? null : cur))}
+                    className={rowClass}
+                    expanded={expanded}
+                    onTap={toggle}
+                  >
+                    {cells}
+                  </SwipeRow>
+                ) : (
+                  <button type="button" className={rowClass} aria-expanded={expanded} onClick={toggle}>
+                    {cells}
+                  </button>
+                )}
                 <Collapse open={expanded}>
                   <div className="fl-m-more">
                     {(row.note || row.account) && (

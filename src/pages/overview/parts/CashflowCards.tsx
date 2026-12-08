@@ -1,11 +1,11 @@
+import type { CSSProperties } from 'react';
 import CategoryBars from '../../../components/wb/CategoryBars';
 import { twdMoney, twdSigned } from '../../../format';
 import { pendingText } from '../../../hooks/ledgerStatus';
 import type { Ledger } from '../../../hooks/useLedger';
 import { categoryColor, categoryShares, monthFlow, monthOverMonth, type FlowRow } from '../../../selectors/cashflow';
 import { isoMonth, shiftMonth } from '../../../selectors/dates';
-import { cashflowBars } from '../../../selectors/overview';
-import { fillStyle } from '../../../components/wb/barFill';
+import { cashflowWaterfall, type WaterfallBar } from '../../../selectors/overview';
 
 interface Props {
   /** 四本收支帳合成的流水；任一本還沒回來 → null */
@@ -24,9 +24,27 @@ interface Props {
 
 const monthNo = (ym: string) => Number(ym.slice(5, 7));
 
+const pctVar = (n: number) => `${Math.round(n * 100) / 100}%`;
+
 /**
- * 一個月的現金流：左邊收入／支出／還款三條與淨流入，右邊支出的分類佔比與
- * 「相較上月」。總覽與 收支 › 現金流 共用。
+ * 瀑布一段的裁切（27-fx-content.css）：填色佔滿軌道，`inset(0 r 0 l)` 露出
+ * start..end；`--wf-l0／--wf-r0` 是進場起點 —— 寬 0、貼在長出來的那一邊。
+ * `--wf-i` 是由上往下的順序（每段晚 0.06s）。
+ */
+function waterfallStyle(b: WaterfallBar, i: number): CSSProperties {
+  const anchor = b.grow === 'left' ? b.start : b.end;
+  return {
+    '--wf-l': pctVar(b.start),
+    '--wf-r': pctVar(100 - b.end),
+    '--wf-l0': pctVar(anchor),
+    '--wf-r0': pctVar(100 - anchor),
+    '--wf-i': i,
+  } as CSSProperties;
+}
+
+/**
+ * 一個月的現金流：左邊收入 → 支出 → 還款 → 淨流入的橫向瀑布（`cashflowWaterfall`）
+ * 與淨流入，右邊支出的分類佔比與「相較上月」。總覽與 收支 › 現金流 共用。
  *
  * 收入用次色，支出與還款是中性灰 —— 錢進出不是「漲跌」，淨流入與相較上月
  * 也不套漲跌色。不用外框卡片：兩個區塊靠標題下的髮絲線分開。
@@ -35,7 +53,7 @@ export default function CashflowCards({ flow, books, now, month: picked, onCateg
   const current = isoMonth(now);
   const month = picked ?? current;
   const m = flow ? monthFlow(flow, month) : null;
-  const bars = cashflowBars(m ?? { income: 0, expense: 0, repayment: 0, net: 0, count: 0, skipped: 0 });
+  const wf = cashflowWaterfall(m ?? { income: 0, expense: 0, repayment: 0, net: 0, count: 0, skipped: 0 });
   const cats = flow
     ? categoryShares(flow, month).map((c, i) => ({
         key: c.category,
@@ -55,14 +73,21 @@ export default function CashflowCards({ flow, books, now, month: picked, onCateg
         <div className="fl-sec-head">
           <h2 className="fl-h">{title}</h2>
         </div>
-        <div className="ov-fbars">
-          {bars.map((b) => (
-            <div key={b.key} className={`ov-fbar ${b.key}`}>
+        {/* 資料到了才換 key 重掛一次：進場的「長出來」在真的有數字時播（讀取中是空軌道），
+            之後輪詢重畫、換月都是同一批節點，只跑位置的過渡 */}
+        <div
+          key={m ? 'ready' : 'pending'}
+          className="ov-fbars fx-wf"
+          style={{ '--wf-zero': `${wf.zero}%` } as CSSProperties}
+        >
+          {wf.bars.map((b, i) => (
+            <div key={b.key} className={`ov-fbar ${b.key}${b.key === 'net' && b.amount < 0 ? ' neg' : ''}`}>
               <span className="k">{b.label}</span>
               <span className="track">
-                <span className="fill fx-fill" style={fillStyle(b.ratio * 100)} />
+                {wf.negative && <i className="fx-wf-zero" aria-hidden="true" />}
+                <span className="fill fx-wf-fill" style={waterfallStyle(b, i)} />
               </span>
-              <span className="v num">{m ? twdMoney(b.amount) : '—'}</span>
+              <span className="v num">{m ? (b.key === 'net' ? twdSigned(b.amount) : twdMoney(b.amount)) : '—'}</span>
             </div>
           ))}
         </div>

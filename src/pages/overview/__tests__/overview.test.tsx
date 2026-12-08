@@ -511,15 +511,25 @@ describe('CashflowCards', () => {
     return [l.expenses, l.incomes, l.recurringExpenses, l.repayments];
   };
 
-  it('收入／支出／還款三條、淨流入、分類佔比 · 9 月、相較 8 月（不上漲跌色）', () => {
+  it('收入／支出／還款／淨流入瀑布、淨流入、分類佔比 · 9 月、相較 8 月（不上漲跌色）', () => {
     const { container } = render(<CashflowCards flow={FLOW} books={books()} now={NOW} />);
     const flow = screen.getByRole('region', { name: '本月現金流' });
     expect([...flow.querySelectorAll('.ov-fbar')].map((b) => b.textContent)).toEqual([
       '收入NT$68,000',
       '支出NT$41,280',
       '還款NT$6,500',
+      '淨流入+NT$20,220',
     ]);
-    expect(flow).toHaveTextContent('淨流入+NT$20,220');
+    // 瀑布：支出從收入（右緣）往下掉到 39.29%，還款再掉到 29.74%，淨流入 0 → 29.74%
+    const fill = (key: string) => flow.querySelector<HTMLElement>(`.ov-fbar.${key} .fill`)!.style;
+    expect([fill('expense').getPropertyValue('--wf-l'), fill('expense').getPropertyValue('--wf-r')]).toEqual([
+      '39.29%',
+      '0%',
+    ]);
+    expect(fill('repayment').getPropertyValue('--wf-l')).toBe('29.74%');
+    expect(fill('net').getPropertyValue('--wf-r')).toBe('70.26%');
+    expect(flow.querySelector('.fx-wf-zero')).toBeNull();
+    expect(flow.querySelector('.ov-flow-foot')).toHaveTextContent('淨流入+NT$20,220');
     const cats = screen.getByRole('region', { name: '分類佔比' });
     expect(cats).toHaveTextContent('分類佔比 · 9 月');
     expect(cats.querySelector('.ov-flow-foot')).toHaveTextContent('相較 8 月−NT$3,140');

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOW, designFlow, designLedgers, pageProps } from '../../flow/__tests__/fixtures';
 import { resetFlowMonth, setFlowMonth } from '../../../state/flowMonth';
+import { mockViewport } from '../../../test/viewport';
 import MobileFlowCategories from '../MobileFlowCategories';
 import MobileFlowLedger from '../MobileFlowLedger';
 import MobileFlowRecurring from '../MobileFlowRecurring';
@@ -108,6 +109,37 @@ describe('手機 收支 › 流水', () => {
     expect(screen.queryByRole('button', { name: '編輯' })).toBeNull();
     expect(screen.queryByRole('button', { name: '刪除' })).toBeNull();
     expect(screen.getByText('這一列不能修改。')).toBeInTheDocument();
+  });
+
+  describe('手機寬度：可以往左滑的列', () => {
+    beforeEach(() => mockViewport('mobile'));
+    afterEach(() => mockViewport('desktop'));
+
+    it('能編輯／刪除的列包一層滑動外框，還款列（只有「到負債頁」）不包；滑開前後面的按鈕不在 DOM', () => {
+      setup();
+      const swipeRows = [...document.querySelectorAll('.fx-swipe > .fl-m-row')];
+      expect(swipeRows.length).toBeGreaterThan(0);
+      const repay = items().find((r) => r.textContent?.includes('學貸還款'))!;
+      expect(repay.closest('.fx-swipe')).toBeNull();
+      expect(document.querySelector('.fx-swipe-acts')).toBeNull();
+    });
+
+    it('點一列照舊展開，明細裡的編輯／刪除只有一份（沒有重複的 Tab 停駐點）', async () => {
+      const user = userEvent.setup();
+      const props = setup();
+      await user.click(items()[1]!); // 捷運
+      expect(items()[1]).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getAllByRole('button', { name: '刪除' })).toHaveLength(1);
+      await user.click(screen.getByRole('button', { name: '刪除' }));
+      expect(props.ask.mock.calls[0]![1]).toContain('現金與淨資產都不會變動');
+      await user.click(items()[1]!);
+      expect(items()[1]).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('唯讀：沒有可以滑的列', () => {
+      setup({ canEdit: false });
+      expect(document.querySelector('.fx-swipe')).toBeNull();
+    });
   });
 });
 

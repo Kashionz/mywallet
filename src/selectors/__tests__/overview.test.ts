@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { designData } from '../../../e2e/fixtures/design-data';
 import { sliceHistory } from '../../../e2e/fixtures/backend-logic';
-import { flowRows, monthFlow } from '../cashflow';
+import { flowRows, monthFlow, type MonthFlow } from '../cashflow';
 import { rangeDef, trendSeries, type RangeId } from '../history';
 import {
   cashflowBars,
+  cashflowWaterfall,
   dayKpi,
   driftKpi,
   keyStats,
@@ -162,5 +163,73 @@ describe('本月現金流', () => {
     const m = { income: 100, expense: 200, repayment: 0, net: -100, count: 2, skipped: 0 };
     expect(cashflowBars(m).map((b) => b.ratio)).toEqual([0.5, 1, 0]);
     expect(cashflowBars({ ...m, income: 0, expense: 0 }).map((b) => b.ratio)).toEqual([0, 0, 0]);
+  });
+});
+
+describe('本月現金流：橫向瀑布', () => {
+  type Row = [string, number, number, number, 'left' | 'right'];
+  const rows = (m: MonthFlow): Row[] =>
+    cashflowWaterfall(m).bars.map((b) => [b.label, b.amount, b.start, b.end, b.grow]);
+  const flow = (income: number, expense: number, repayment: number): MonthFlow => ({
+    income,
+    expense,
+    repayment,
+    net: income - expense - repayment,
+    count: 1,
+    skipped: 0,
+  });
+
+  it('淨流入為正（設計稿 9 月）：收入滿格、支出與還款往下掉、淨流入 0 → 29.74%；沒有零線', () => {
+    expect(rows(SEPT)).toEqual([
+      ['收入', 68_000, 0, 100, 'left'],
+      ['支出', 41_280, 39.29, 100, 'right'],
+      ['還款', 6_500, 29.74, 39.29, 'right'],
+      ['淨流入', 20_220, 0, 29.74, 'left'],
+    ]);
+    const w = cashflowWaterfall(SEPT);
+    expect(w.zero).toBe(0);
+    expect(w.negative).toBe(false);
+  });
+
+  it('入不敷出：刻度含負的一側，零線在中間；支出跨過零、還款與淨流入在零線左邊', () => {
+    const m = flow(100, 150, 50); // 收入 100 → 支出後 −50 → 還款後 −100
+    expect(rows(m)).toEqual([
+      ['收入', 100, 50, 100, 'left'],
+      ['支出', 150, 25, 100, 'right'],
+      ['還款', 50, 0, 25, 'right'],
+      ['淨流入', -100, 0, 50, 'right'],
+    ]);
+    const w = cashflowWaterfall(m);
+    expect(w.zero).toBe(50);
+    expect(w.negative).toBe(true);
+  });
+
+  it('沒有收入：收入寬 0、貼在最右的零線；其餘全在零線左邊', () => {
+    const m = flow(0, 300, 100);
+    expect(rows(m)).toEqual([
+      ['收入', 0, 100, 100, 'left'],
+      ['支出', 300, 25, 100, 'right'],
+      ['還款', 100, 0, 25, 'right'],
+      ['淨流入', -400, 0, 100, 'right'],
+    ]);
+    expect(cashflowWaterfall(m).zero).toBe(100);
+    expect(cashflowWaterfall(m).negative).toBe(true);
+  });
+
+  it('全部為 0：每段寬 0、零線在最左、不畫負的一側', () => {
+    const w = cashflowWaterfall(flow(0, 0, 0));
+    expect(w.bars.map((b) => [b.start, b.end])).toEqual([
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ]);
+    expect(w.zero).toBe(0);
+    expect(w.negative).toBe(false);
+  });
+
+  it('剛好打平：淨流入寬 0，停在零線上', () => {
+    const net = cashflowWaterfall(flow(100, 60, 40)).bars[3]!;
+    expect([net.start, net.end]).toEqual([0, 0]);
   });
 });

@@ -2,3 +2,153 @@
    2026-12 UI Stacks 第二輪 — 內容（AI 結果浮現、現金流瀑布、手機滑動列）
    每條工作線只改自己的檔案；減少動態效果的收尾寫在本檔檔尾。
    ========================================================================== */
+
+/* ---------- 本月現金流：橫向瀑布（CashflowCards） ----------
+   收入從 0 長到收入；支出、還款是從上一階往下掉的浮動段；淨流入從 0 到淨額。
+   每段的填色佔滿軌道，用帶圓角的 inset() 露出 start..end（`--wf-l`／`--wf-r`，
+   見 CashflowCards 的 waterfallStyle），跟 24-fx-progress.css 的條同一套：
+   只重畫、不重排。
+   - 進場：從長出來的那一邊（`--wf-l0`／`--wf-r0`，寬 0）長到定位，由上往下每段
+     晚 0.06s。CSS animation 只在節點掛上時跑一次 —— 輪詢重畫不重播；元件在
+     資料到了才換 key 重掛，所以是有數字時才長。fill-mode 用 backwards（只管
+     延遲期間），跑完就交回底下的值，換月時才接得上 transition。
+   - 換月：clip-path 的 transition 把每段滑到新位置。
+   - 入不敷出：刻度含負的一側，每條軌道上畫零線（`--wf-zero`），淨流入與跨過
+     零的浮動段延伸到零線左邊。 */
+
+.ov-fbars.fx-wf .track {
+  position: relative;
+  /* 零線比軌道上下各多 3px；填色自己用 clip-path 裁，不靠 overflow */
+  overflow: visible;
+}
+
+.ov-fbars.fx-wf .fill.fx-wf-fill {
+  --fx-r: 4px;
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  clip-path: inset(0 var(--wf-r, 100%) 0 var(--wf-l, 0%) round var(--fx-r));
+  /* 跟 .fill.fx-fill 一樣升成合成層：半像素位置的邊緣與遮罩一致 */
+  will-change: transform;
+  transition:
+    clip-path 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease-out;
+  animation: fx-wf-grow 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--wf-i, 0) * 0.06s);
+}
+
+@keyframes fx-wf-grow {
+  from {
+    clip-path: inset(0 var(--wf-r0, 100%) 0 var(--wf-l0, 0%) round var(--fx-r));
+  }
+}
+
+/* 淨流入：收入的次色淡一階（是結果、不是另一筆收入）；入不敷出是中性灰。
+   錢進出不是漲跌，不用 --up／--down。 */
+.ov-fbars.fx-wf .ov-fbar.net .fill {
+  background: color-mix(in srgb, var(--accent-2) 58%, var(--ink-5));
+}
+
+.ov-fbars.fx-wf .ov-fbar.net.neg .fill {
+  background: var(--ink-4);
+}
+
+.ov-fbars.fx-wf .ov-fbar.net .k {
+  color: var(--ink-3);
+}
+
+/* 零線：只在刻度含負的一側時畫；比軌道上下各長 3px，四條連起來像一條虛的基準線 */
+.fx-wf-zero {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: var(--wf-zero, 0%);
+  z-index: 1;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--ink-3);
+  opacity: 0.7;
+  pointer-events: none;
+  transition: left 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------- 手機流水：往左滑露出 編輯／刪除（SwipeRow） ----------
+   列本身用 motion 的 x 平移；後面那層貼在右邊、寬度剛好等於列讓出來的空間
+   （拉過頭時第一顆跟著變寬）。只有滑開時才裁切外框 —— 平常不加 overflow，
+   列的鍵盤焦點框不會被切掉。 */
+
+.fx-swipe {
+  position: relative;
+}
+
+.fx-swipe.is-revealed {
+  overflow: hidden;
+}
+
+/* 列蓋在按鈕層上面；平移時才看得到後面 */
+.fx-swipe > .fl-m-row {
+  position: relative;
+  z-index: 1;
+}
+
+.fx-swipe-acts {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.fx-swipe-act {
+  display: flex;
+  flex: 1 0 72px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: var(--fill-3);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 只有第一顆跟著拉過頭變寬，其餘固定 72px */
+.fx-swipe-act + .fx-swipe-act {
+  flex-grow: 0;
+}
+
+.fx-swipe-act.danger {
+  /* 跟確認框的危險鈕同一套：--danger 底、--on-accent 字（深色主題是深字） */
+  background: var(--danger);
+  color: var(--on-accent);
+}
+
+.fx-swipe-act:active {
+  filter: brightness(0.94);
+}
+
+/* ---------- 減少動態效果 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  /* 瀑布：不長、不滑，各段原地淡入；換月直接換位置 */
+  .ov-fbars.fx-wf .fill.fx-wf-fill {
+    transition: none;
+    animation-name: fx-content-fade;
+  }
+
+  .fx-wf-zero {
+    transition: none;
+  }
+}
+
+@keyframes fx-content-fade {
+  from {
+    opacity: 0;
+  }
+}
