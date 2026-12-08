@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ChangeSummary, SyncStatus, SyncSteps } from '../SyncKit';
 
@@ -12,6 +12,23 @@ describe('SyncKit', () => {
     expect(items[0]).toHaveTextContent('查詢券商（完成）');
     rerender(<SyncSteps steps={['查詢券商', '勾選差異', '套用']} current={0} error />);
     expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('查詢券商（失敗）');
+  });
+
+  it('步驟列：busy 時目前這一步有不定進度條；出錯、沒在跑、全部完成都不畫', async () => {
+    const steps = ['查詢券商', '勾選差異', '套用'];
+    const { container, rerender } = render(<SyncSteps steps={steps} current={2} busy />);
+    const bars = container.querySelectorAll('.sy-step-busy');
+    expect(bars).toHaveLength(1);
+    expect(screen.getAllByRole('listitem')[2]).toContainElement(bars[0] as HTMLElement);
+    expect(bars[0]).toHaveAttribute('aria-hidden', 'true');
+
+    // 收掉時先淡出（AnimatePresence），跑完才卸載
+    rerender(<SyncSteps steps={steps} current={0} busy error />);
+    await waitFor(() => expect(container.querySelector('.sy-step-busy')).toBeNull());
+    rerender(<SyncSteps steps={steps} current={1} />);
+    expect(container.querySelector('.sy-step-busy')).toBeNull();
+    rerender(<SyncSteps steps={steps} current={3} busy />);
+    expect(container.querySelector('.sy-step-busy')).toBeNull();
   });
 
   it('狀態列：錯誤是 alert、其他是 status；重新查詢鈕在 live region 外面', () => {

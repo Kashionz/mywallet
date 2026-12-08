@@ -157,7 +157,7 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
       }
     >
       <div className="sy-stack">
-        <SyncSteps steps={['查詢集保', '確認券商對應', '看差異']} current={step} error={failed} />
+        <SyncSteps steps={['查詢集保', '確認券商對應', '看差異']} current={step} error={failed} busy={busy} />
         {remote && <SyncNote>由 Windows 沿用集保有效登入查詢；若需重新登入或 OTP，請在 Windows 的「設定 › 集保 e 存摺」完成。</SyncNote>}
         {msg && (
           <SyncStatus

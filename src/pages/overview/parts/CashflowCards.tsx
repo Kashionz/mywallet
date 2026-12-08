@@ -5,6 +5,7 @@ import type { Ledger } from '../../../hooks/useLedger';
 import { categoryColor, categoryShares, monthFlow, monthOverMonth, type FlowRow } from '../../../selectors/cashflow';
 import { isoMonth, shiftMonth } from '../../../selectors/dates';
 import { cashflowBars } from '../../../selectors/overview';
+import { fillStyle } from '../../../components/wb/barFill';
 
 interface Props {
   /** 四本收支帳合成的流水；任一本還沒回來 → null */
@@ -59,7 +60,7 @@ export default function CashflowCards({ flow, books, now, month: picked, onCateg
             <div key={b.key} className={`ov-fbar ${b.key}`}>
               <span className="k">{b.label}</span>
               <span className="track">
-                <span className="fill" style={{ width: `${(b.ratio * 100).toFixed(1)}%` }} />
+                <span className="fill fx-fill" style={fillStyle(b.ratio * 100)} />
               </span>
               <span className="v num">{m ? twdMoney(b.amount) : '—'}</span>
             </div>

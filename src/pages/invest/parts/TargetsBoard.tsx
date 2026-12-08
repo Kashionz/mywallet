@@ -15,6 +15,7 @@ import {
   targetPctText,
 } from '../../../selectors/rebalance';
 import type { Rebalance, RebalanceRow, TargetKey } from '../../../types';
+import { fillStyle } from '../../../components/wb/barFill';
 
 type Targets = Record<TargetKey, number>;
 
@@ -221,8 +222,8 @@ export default function TargetsBoard({ rebalance: r, onSave, onSimulate, mobile 
               <div className="tgb-bar">
                 <div className="band" style={{ left: `${bandLeft}%`, width: `${bandRight - bandLeft}%` }} />
                 <div
-                  className="fill"
-                  style={{ width: `${Math.min(100, row.currentPct)}%`, background: TARGET_COLORS[row.key] }}
+                  className="fill fx-fill"
+                  style={fillStyle(row.currentPct, { background: TARGET_COLORS[row.key] })}
                 />
                 <div className="tick" style={{ left: `${Math.min(100, row.targetPct)}%` }} />
               </div>

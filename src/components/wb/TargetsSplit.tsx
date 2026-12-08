@@ -12,6 +12,7 @@ import {
 import type { AssetCategory, Rebalance, RebalanceHolding, RebalanceRow } from '../../types';
 import Badge from './Badge';
 import MoreMenu, { type MoreItem } from './MoreMenu';
+import { fillStyle } from './barFill';
 
 /**
  * 目標配置：左卡是各類的目標條（實際比重 ＋ 目標刻度線）與一句建議，右卡是
@@ -61,8 +62,8 @@ export function TargetBar({ row, current, cashTo = '投入台股', size = 'lg' }
       </div>
       <div className="bar">
         <div
-          className="fill"
-          style={{ width: `${Math.min(100, row.currentPct)}%`, background: TARGET_COLORS[row.key] ?? 'var(--accent)' }}
+          className="fill fx-fill"
+          style={fillStyle(row.currentPct, { background: TARGET_COLORS[row.key] ?? 'var(--accent)' })}
         />
         <div className="tick" style={{ left: `${Math.min(100, row.targetPct)}%` }} aria-hidden="true" />
       </div>

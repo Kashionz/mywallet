@@ -10,6 +10,7 @@ import { useFlowMonth } from '../../state/flowMonth';
 import type { FlowPageProps } from './LedgerPage';
 import { categoryCompare, deltaText, drillCategory, type CategoryCompareRow } from './parts/categories';
 import FlowMonth from './parts/FlowMonth';
+import { fillStyle } from '../../components/wb/barFill';
 
 /**
  * 收支 › 分類。一個月的支出依分類拆開：金額、佔比、筆數，跟上個月比。
@@ -113,7 +114,7 @@ export default function CategoriesPage(props: FlowPageProps) {
                   </span>
                   <span className="sh" role="cell">
                     <span className="track" aria-hidden="true">
-                      <span className="fill" style={{ width: `${Math.min(100, row.share * 100).toFixed(1)}%`, background: row.color }} />
+                      <span className="fill fx-fill" style={fillStyle(row.share * 100, { background: row.color })} />
                     </span>
                     <span className="p num">{ratioPct(row.share)}</span>
                   </span>

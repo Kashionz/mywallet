@@ -123,7 +123,10 @@ describe('CategoryBars', () => {
     expect(screen.getByText('居住')).toBeInTheDocument();
     expect(screen.getByText('43.6%')).toBeInTheDocument();
     const fill = container.querySelector('.fill') as HTMLElement;
-    expect(fill.style.width).toBe('43.6%');
+    // 填色佔滿軌道、用 clip-path 露出比例（24-fx-progress.css）：比例寫在 --fx-p
+    expect(fill).toHaveClass('fx-fill');
+    expect(fill.style.getPropertyValue('--fx-p')).toBe('43.6%');
+    expect(fill.style.width).toBe('');
     expect(fill.style.background).toBe('var(--chart-1)');
   });
 });

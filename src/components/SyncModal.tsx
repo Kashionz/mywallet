@@ -368,7 +368,7 @@ export default function SyncModal({
             brokersOnly={remote}
           />
 
-          <SyncSteps steps={remote ? ['送出指令', '勾選差異', '本機套用'] : ['查詢券商', '勾選差異', '套用']} current={step} error={stepError} />
+          <SyncSteps steps={remote ? ['送出指令', '勾選差異', '本機套用'] : ['查詢券商', '勾選差異', '套用']} current={step} error={stepError} busy={busy} />
 
           {/* 遠端模式的兩件事一次講完：為什麼會等、以及為什麼不能刪。
               擺在最上面而不是等使用者去找 —— 「勾不到移除」不解釋的話看起來像壞了。 */}

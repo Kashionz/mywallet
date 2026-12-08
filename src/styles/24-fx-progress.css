@@ -2,3 +2,176 @@
    2026-12 UI Stacks 動畫升級 — 進度與空狀態（進度條、同步不定進度、空狀態）
    每條工作線只改自己的檔案；減少動態效果的收尾寫在本檔檔尾。
    ========================================================================== */
+
+/* ---------- 進度條／佔比條：clip-path 裁切，不再用 width 過渡 ----------
+   以前 20-motion.css 讓填色用 width 0.5s 滑動，每一格都觸發版面重排。現在
+   填色元素本身佔滿軌道（`.fill.fx-fill`，比例寫在 `--fx-p`，見
+   components/wb/barFill.ts），用帶圓角的 inset() 露出比例：只重畫、不重排，
+   圓角端點跟原本的窄條一樣（round 的半徑跟各處填色原本的 border-radius 相同，
+   窄到放不下時瀏覽器會照 border-radius 的規則等比縮小，跟原本的窄條一致）。
+   CSS 過渡在第一次掛上時不會跑，輪詢重畫數字沒變也不會重播；只有數值真的變了
+   才滑過去。 */
+
+.fill.fx-fill {
+  --fx-r: 999px;
+  width: 100%;
+  clip-path: inset(0 calc(100% - var(--fx-p, 0%)) 0 0 round var(--fx-r));
+  /* 獨立合成層：條落在半像素位置時，原本的背景會對齊到整數像素、clip-path 的遮罩不會，
+     邊緣會多一列半透明；升成合成層後兩者一致（逐像素比對過），裁切的過渡也交給合成器 */
+  will-change: transform;
+  transition:
+    clip-path 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease-out;
+}
+
+/* 各處填色原本的圓角（沒列的是 999px 膠囊） */
+.tg-row .fill.fx-fill,
+.tgb-bar .fill.fx-fill,
+.ov-fbar .fill.fx-fill {
+  --fx-r: 4px;
+}
+
+.iv-tg-cats .tgb-bar .fill.fx-fill,
+.fl-crow .fill.fx-fill,
+.fl-m-cat .fill.fx-fill {
+  --fx-r: 3px;
+}
+
+.fd-share .fill.fx-fill,
+.app-ctx .fill.fx-fill {
+  --fx-r: 2px;
+}
+
+/* 資產組成（.oh-bar）：好幾段並排、段間 2px 縫、每段至少 2px。以前每段用 width
+   排在 flex 裡；現在每段都蓋滿整條、各自用 inset() 裁出自己那一段（起點 `--fx-s`、
+   寬度 `--fx-w`，見 Composition.tsx），位置與縫寬跟 flex 排出來的一樣，最後一段
+   超出的部分照舊被 overflow:hidden 切掉。 */
+.oh-bar.fx-segs {
+  position: relative;
+}
+
+.oh-bar.fx-segs > i {
+  position: absolute;
+  inset: 0;
+  min-width: 0;
+  border-radius: 0;
+  clip-path: inset(
+    0 calc(100% - var(--fx-s) - var(--fx-w)) 0 var(--fx-s) round 2px
+  );
+  transition:
+    clip-path 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease-out;
+}
+
+/* ---------- 同步中的不定進度條（SyncSteps 正在進行的那一步） ----------
+   一小段亮條從左邊外面跑到右邊外面（x -100% → 250%，1.3s、ease-in-out、無限）。
+   只在真的在跑時掛上（SyncSteps 的 busy），出錯或完成就收掉。 */
+
+.sy-step.is-on {
+  position: relative;
+}
+
+.sy-step-busy {
+  position: absolute;
+  left: 28px;
+  right: 0;
+  bottom: -7px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  pointer-events: none;
+}
+
+/* 手機 sheet 的步驟列圓點與字之間是 6px */
+.modal--sheet .sy-step-busy {
+  left: 26px;
+}
+
+.sy-step-busy > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: fx-sync-run 1.3s ease-in-out infinite;
+}
+
+@keyframes fx-sync-run {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes fx-sync-breathe {
+  from {
+    opacity: 0.35;
+  }
+
+  to {
+    opacity: 0.85;
+  }
+}
+
+/* ---------- 空狀態浮現 ----------
+   「還沒有紀錄」之類的空狀態（.wb-empty，含表格裡的 EmptyRow）掛上時往上浮現。
+   純 CSS animation：只在元素掛上時跑一次，輪詢重畫（同一個節點只換字）不會重播。
+   不加模糊：毛玻璃面板多時 filter 會掉幀（motion.ts 的註記）。
+   .wb-empty 是 flex，開頭的文字是匿名 flex 項目、選不到 —— 整塊一起浮上來，
+   後面的元素（「設定目標」「新增帳戶」按鈕）各晚 0.06s 淡入，看得出先後又不會
+   疊兩次位移。 */
+
+.wb-empty {
+  animation: fx-empty-rise 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wb-empty > * {
+  animation: fx-empty-fade 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: 0.06s;
+}
+
+.wb-empty > :nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.wb-empty > :nth-child(n + 3) {
+  animation-delay: 0.18s;
+}
+
+@keyframes fx-empty-rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@keyframes fx-empty-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- 減少動態效果 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .fill.fx-fill,
+  .oh-bar.fx-segs > i {
+    transition: none;
+  }
+
+  /* 不跑來回：整條淡淡地呼吸 */
+  .sy-step-busy > i {
+    width: 100%;
+    transform: none;
+    animation: fx-sync-breathe 1.6s ease-in-out infinite alternate;
+  }
+
+  /* 空狀態只淡入、不位移 */
+  .wb-empty {
+    animation-name: fx-empty-fade;
+  }
+}

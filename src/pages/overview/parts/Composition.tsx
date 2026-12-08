@@ -3,6 +3,7 @@ import { twdMoney } from '../../../format';
 import { structureSplit } from '../../../selectors/overview';
 import { TARGET_COLORS, TARGET_LABELS } from '../../../selectors/rebalance';
 import type { Snapshot } from '../../../types';
+import { segmentStyle } from '../../../components/wb/barFill';
 
 /**
  * 資產組成：一條 8px 細條（台股、海外股、加密貨幣有才出現、現金）＋ 下方圖例
@@ -17,6 +18,7 @@ export default function Composition({ snap }: { snap: Snapshot }) {
     { key: 'stock' as const, label: TARGET_LABELS.stock, value: t.stockMarketValue, ratio: 0, text: '' },
     { key: 'cash' as const, label: TARGET_LABELS.cash, value: t.cashTwd, ratio: 0, text: '' },
   ];
+  const segs = legend.filter((s) => s.ratio > 0);
   const label = split ? split.segments.map((s) => `${s.label} ${s.text}`).join('、') : '還沒有資產';
 
   return (
@@ -34,16 +36,19 @@ export default function Composition({ snap }: { snap: Snapshot }) {
           </span>
         </span>
       </div>
-      <div className="oh-bar" role="img" aria-label={`資產組成：${label}`}>
-        {legend
-          .filter((s) => s.ratio > 0)
-          .map((s) => (
-            <i
-              key={s.key}
-              data-seg={s.key}
-              style={{ width: `${(s.ratio * 100).toFixed(2)}%`, background: TARGET_COLORS[s.key] }}
-            />
-          ))}
+      <div className="oh-bar fx-segs" role="img" aria-label={`資產組成：${label}`}>
+        {segs.map((s, i) => (
+          <i
+            key={s.key}
+            data-seg={s.key}
+            style={segmentStyle(
+              segs.map((x) => x.ratio * 100),
+              i,
+              { gapPx: 2, minPx: 2 },
+              { background: TARGET_COLORS[s.key] },
+            )}
+          />
+        ))}
       </div>
       <ul className="oh-legend num">
         {legend.map((s) => (

@@ -28,6 +28,7 @@ import type { PageProps } from '../types';
 import { PencilGlyph, PlusGlyph, RefreshGlyph } from '../../navIcons';
 import { AccountList, StatusDot, SyncSources, useSyncSources } from './AccountParts';
 import { accountSync, syncAgo } from './syncSources';
+import { fillStyle } from '../../components/wb/barFill';
 
 interface Props extends PageProps, AccountLedgerProps {
   /** 選中的帳戶（App 管：從別頁點帳戶進來時也停在那一個） */
@@ -329,8 +330,8 @@ function AccountDetail(
               </span>
               <span role="cell" className="fd-share">
                 <span
-                  className={`fill${e.amount > 0 ? ' in' : ''}`}
-                  style={{ width: `${Math.min(100, (Math.abs(e.amount) / maxAbs) * 100).toFixed(1)}%` }}
+                  className={`fill fx-fill${e.amount > 0 ? ' in' : ''}`}
+                  style={fillStyle((Math.abs(e.amount) / maxAbs) * 100)}
                 />
                 <span className="visually-hidden">{ratioPct(monthShare(e.amount, summary))}</span>
               </span>
