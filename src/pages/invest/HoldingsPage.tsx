@@ -105,7 +105,7 @@ export default function HoldingsPage({
         label="持股市值"
         value={
           <HoldingMasked>
-            <AnimatedNumber value={t.stockMarketValue} />
+            <AnimatedNumber value={t.stockMarketValue} delta />
           </HoldingMasked>
         }
         stats={[plStat, dayStat, divStat]}

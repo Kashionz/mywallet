@@ -18,6 +18,7 @@ import Badge from './wb/Badge';
 import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SameList, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
 import { Chips, Field, Select, TextInput } from './form';
 import SelectInput from './form/SelectInput';
+import Button from './Button';
 
 interface Props {
   remote?: boolean;
@@ -116,6 +117,8 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
   const [cardSelected, setCardSelected] = useState<Set<string>>(new Set());
   const [cardChoices, setCardChoices] = useState<Record<string, Choice>>({});
   const [busy, setBusy] = useState(false);
+  /** busy 裡「套用」那一段（忽略、解除綁定、重新查詢也會 busy）：只有套用鈕轉圈 */
+  const [applying, setApplying] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
   /** 剛套用完：步驟列停在「完成」，再勾一項就回到「勾選差異」 */
   const [applied, setApplied] = useState(false);
@@ -341,6 +344,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
 
   const run = async () => {
     setBusy(true);
+    setApplying(true);
     try {
       const snap = remote
         ? await remoteApply('cash.apply', { source, keys: payload.keys, cardKeys: payload.cardKeys, version: plan?.version },
@@ -367,6 +371,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '更新失敗' });
     } finally {
       setBusy(false);
+      setApplying(false);
     }
   };
 
@@ -679,9 +684,9 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
                 取消
               </button>
             </Dialog.Close>
-            <button type="button" className="btn primary" onClick={() => void run()} disabled={busy || total === 0}>
-              {busy ? '處理中…' : `套用 ${total} 個項目`}
-            </button>
+            <Button className="btn primary" onClick={() => void run()} disabled={busy || total === 0} busy={applying} busyLabel="處理中…">
+              {`套用 ${total} 個項目`}
+            </Button>
           </>
         )
       }
@@ -761,9 +766,15 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
             </Field>
             <div className="sy-form-actions">
               <span className="grow" />
-              <button type="submit" className="btn primary" disabled={busy || !password || Boolean(credentialProblem(source, password, account.trim()))}>
-                {busy ? '查詢中…' : '登入並查詢'}
-              </button>
+              <Button
+                type="submit"
+                className="btn primary"
+                disabled={busy || !password || Boolean(credentialProblem(source, password, account.trim()))}
+                busy={busy}
+                busyLabel="查詢中…"
+              >
+                登入並查詢
+              </Button>
             </div>
           </form>
         )}
@@ -837,9 +848,9 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
                 {otpChannel === 'email' ? '改寄到手機簡訊' : '改寄到 Email'}
               </button>
               <span className="grow" />
-              <button type="submit" className="btn primary" disabled={busy || otp.length !== 6 || prefixMismatch}>
-                {busy ? '驗證中…' : '送出驗證碼'}
-              </button>
+              <Button type="submit" className="btn primary" disabled={busy || otp.length !== 6 || prefixMismatch} busy={busy} busyLabel="驗證中…">
+                送出驗證碼
+              </Button>
             </div>
           </form>
         )}

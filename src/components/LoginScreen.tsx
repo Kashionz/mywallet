@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { loginUrl } from '../api';
 import { createOAuthProof } from '../authToken';
 import { isCloudShell } from '../cloudShell';
-import { tapPress } from '../motion';
+import { pressTap } from './Button';
 
 /**
  * 瀏覽器版／原生雲端殼的登入畫面。
@@ -102,7 +102,7 @@ export default function LoginScreen({ error }: { error?: string | null } = {}) {
           disabled={busy}
           aria-busy={busy}
           onClick={() => void startLogin()}
-          whileTap={reduce ? undefined : tapPress}
+          whileTap={reduce ? undefined : pressTap}
         >
           <GoogleMark />
           <span>{busy ? '開啟登入…' : '使用 Google 登入'}</span>

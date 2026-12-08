@@ -1,9 +1,9 @@
-import type { ButtonHTMLAttributes } from 'react';
+import Button, { type ButtonProps } from './Button';
 
 /** 列尾工具鈕的圖示。`close` 與 `remove` 同一個 ×（語意不同：關閉 vs 移除一列） */
 type IconName = 'edit' | 'trash' | 'close' | 'remove';
 
-interface Props extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> {
+interface Props extends Omit<ButtonProps, 'aria-label' | 'icon'> {
   label: string;
   icon: IconName;
 }
@@ -33,16 +33,19 @@ function Icon({ name }: { name: IconName }) {
   );
 }
 
+/**
+ * 列尾工具鈕（編輯、刪除、關閉）。走共用的 `Button`：按下回彈、`busy` 時圖示換成轉圈。
+ */
 export default function IconButton({ label, icon, className = '', type = 'button', children, ...props }: Props) {
   return (
-    <button
+    <Button
       {...props}
       type={type}
       className={className ? `btn ghost icon ${className}` : 'btn ghost icon'}
       aria-label={label}
+      icon={<Icon name={icon} />}
     >
-      <Icon name={icon} />
       {children}
-    </button>
+    </Button>
   );
 }

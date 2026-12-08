@@ -719,6 +719,8 @@ export default function App() {
                 key={mobileHeroData.eyebrow}
                 value={mobileHeroData.big}
                 signed={mobileHeroData.bigSigned}
+                // 淨資產與持股市值被輪詢更新時，旁邊淡入一個變化標籤（跟桌機總覽、持股頁一樣）
+                delta={shown.group === 'overview' || shown.group === 'invest'}
               />,
             )
           )

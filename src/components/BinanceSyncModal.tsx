@@ -8,6 +8,7 @@ import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
 import { TextInput } from './form';
 import { useIsMobile } from '../hooks/useMediaQuery';
+import Button from './Button';
 import InventorySyncSources, { type InventorySyncSource } from './InventorySyncSources';
 import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
 
@@ -212,10 +213,11 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
           )}
         </span>
         <Dialog.Close asChild><button ref={cancelRef} type="button" className="btn" disabled={busy}>取消</button></Dialog.Close>
-        {configured && <button type="button" className="btn primary" disabled={busy || selected.size + removing.size === 0}
-          onClick={apply}>
-          {busy ? '處理中…' : `套用 ${selected.size + removing.size} 種`}
-        </button>}
+        {/* 讀取餘額時勾選會先清空（鈕本來就停用）；有勾選又 busy 才是套用中，才轉圈 */}
+        {configured && <Button className="btn primary" disabled={busy || selected.size + removing.size === 0}
+          busy={busy && selected.size + removing.size > 0} busyLabel="處理中…" onClick={apply}>
+          {`套用 ${selected.size + removing.size} 種`}
+        </Button>}
       </>}
     >
       <div className="sy-stack">

@@ -2,3 +2,299 @@
    2026-12 UI Stacks 動畫升級 — 數字與狀態（金額變化標籤、Badge、按鈕載入狀態）
    每條工作線只改自己的檔案；減少動態效果的收尾寫在本檔檔尾。
    ========================================================================== */
+
+/* ---------- 金額變化標籤（AnimatedNumber delta） ----------
+   絕對定位在數字右邊、垂直置中：出現／消失都不推動版面。數字本身一律等寬數字，
+   滾動時寬度不抖。顏色只有 pnl 用漲跌色，其他量（淨資產、市值）是中性色。 */
+
+.an-wrap {
+  position: relative;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+.an-delta {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 10px);
+  translate: 0 -50%;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  background: var(--fill-3);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.an-delta::before {
+  content: attr(data-delta);
+}
+
+.an-delta.up {
+  background: color-mix(in srgb, var(--up) 12%, transparent);
+  color: var(--up);
+}
+
+.an-delta.down {
+  background: color-mix(in srgb, var(--down) 12%, transparent);
+  color: var(--down);
+}
+
+/* 手機 hero 的數字 34px、版面窄：標籤小一號、靠近一點 */
+.m-big .an-delta {
+  left: calc(100% + 8px);
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+/* 摘要列（持股市值）：數字右邊緊貼著統計欄，放右邊會壓到「未實現損益」。
+   改放在數字右上、跟「持股市值」標題同一行的空位（右緣對齊數字） */
+.ps-value .an-delta {
+  top: auto;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: auto;
+  translate: none;
+}
+
+/* ---------- Badge 換字 ----------
+   popLayout 把舊字抽成絕對定位（相對外框），外框用 overflow: clip 切掉上下 8px 的位移；
+   clip 不改 inline-block 的基線（hidden 會），表格裡的對齊不變。顏色 200ms 淡換。 */
+
+.wb-badge.fx-badge {
+  position: relative;
+  overflow: clip;
+  vertical-align: baseline;
+  transition:
+    background-color 0.2s ease-out,
+    color 0.2s ease-out;
+}
+
+.fx-badge-text {
+  display: inline-block;
+}
+
+.wb-badge-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.08em;
+}
+
+/* ---------- 按鈕：滑過／按下的底色層 ----------
+   原本滑過是換整顆的底色（--btn-neutral-hover、--btn-tint-hover…），跟新加的 ::before
+   疊在一起會變成兩層。統一成一種：底色不動，改由 ::before 蓋一層 --ink-rgb 的透明色。
+   主要 0.08／0.14、次要（一般鈕）0.04／0.08、ghost 0.06／0.10；危險鈕用自己的紅。
+   position / isolation 用 :where() 給 0 權重 —— 個別元件設的 position: absolute（hero 的 ⋯）照樣贏。 */
+
+:where(.btn, .pill) {
+  position: relative;
+  isolation: isolate;
+}
+
+.btn::before,
+.pill::before {
+  --fx-wash: 0;
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgb(var(--ink-rgb) / var(--fx-wash));
+  pointer-events: none;
+  transition: background-color 0.15s ease-out;
+}
+
+.btn:hover::before,
+.pill:hover::before {
+  --fx-wash: 0.04;
+}
+
+.btn:active::before,
+.pill:active::before {
+  --fx-wash: 0.08;
+  transition-duration: 0.06s;
+}
+
+.btn.primary:hover::before,
+.pill.primary:hover::before {
+  --fx-wash: 0.08;
+}
+
+.btn.primary:active::before,
+.pill.primary:active::before {
+  --fx-wash: 0.14;
+}
+
+.btn.ghost:hover::before {
+  --fx-wash: 0.06;
+}
+
+.btn.ghost:active::before {
+  --fx-wash: 0.1;
+}
+
+/* 危險：蓋一層自己的紅，不是墨色（墨色蓋在紅底上會發髒） */
+.btn.danger::before,
+.pill.danger::before {
+  background: color-mix(in srgb, currentColor calc(var(--fx-wash) * 100%), transparent);
+}
+
+.btn.danger:hover::before,
+.pill.danger:hover::before {
+  --fx-wash: 0.06;
+}
+
+.btn.danger:active::before,
+.pill.danger:active::before {
+  --fx-wash: 0.1;
+}
+
+.btn:disabled::before,
+.pill:disabled::before,
+.btn[aria-disabled='true']::before,
+.pill[aria-disabled='true']::before {
+  --fx-wash: 0;
+}
+
+/* 舊的滑過換底色收掉（底色維持靜止時的那一個），只留字色的變化。
+   一般鈕與主要鈕的滑過是讀 token，在按鈕上把 hover token 指回靜止色就好，不用跟各處的
+   :hover 規則比權重；ghost、危險鈕的滑過是寫死的顏色，個別蓋掉。 */
+:where(.btn, .pill) {
+  --btn-neutral-hover: var(--btn-neutral);
+  --btn-tint-hover: var(--btn-tint);
+}
+
+.btn.ghost:hover,
+.btn.ghost.danger:hover {
+  background: transparent;
+}
+
+.btn.danger:hover,
+.pill.danger:hover {
+  background: color-mix(in srgb, var(--danger) 9%, var(--surface-solid));
+}
+
+.modal-actions .btn.primary.danger-fill:hover {
+  background: var(--danger);
+}
+
+/* ---------- 按鈕：按下回彈（Button 元件） ----------
+   Button 用 motion 的 whileTap（0.97、springUi）。CSS 的 transform 過渡會把 motion 每一格
+   寫的 transform 再拖 0.3 秒，必須拿掉；:active 的 CSS 縮放也交給 motion。 */
+
+.btn.fx-btn,
+.pill.fx-btn {
+  transition:
+    color 0.15s ease-out,
+    background-color 0.15s ease-out,
+    border-color 0.15s ease-out,
+    opacity 0.15s ease-out;
+}
+
+.btn.fx-btn:active,
+.pill.fx-btn:active {
+  transform: none;
+}
+
+/* ---------- 按鈕：載入狀態 ----------
+   圖示格大小固定（跟圖示一樣大），轉圈疊在同一格；沒有圖示時字淡到 0、轉圈絕對置中 ——
+   兩種都不改按鈕寬度。busy 時就算 disabled 也不變淡：轉圈已經說了「在處理」。 */
+
+.fx-btn-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.fx-btn-icon > * {
+  grid-area: 1 / 1;
+}
+
+.fx-btn-glyph {
+  display: inline-grid;
+  place-items: center;
+}
+
+.fx-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+
+.fx-btn-spin {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  color: currentColor;
+  pointer-events: none;
+}
+
+.fx-btn-spin.is-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: -7.5px 0 0 -7.5px;
+}
+
+.btn .fx-btn-spin svg,
+.pill .fx-btn-spin svg,
+.fx-btn-spin svg {
+  width: 15px;
+  height: 15px;
+  animation: fx-btn-spin 0.75s linear infinite;
+}
+
+.btn.fx-btn.is-busy,
+.pill.fx-btn.is-busy,
+.btn.fx-btn.is-busy:disabled,
+.pill.fx-btn.is-busy:disabled,
+.btn.fx-btn.is-busy[aria-disabled='true'],
+.pill.fx-btn.is-busy[aria-disabled='true'] {
+  opacity: 1;
+  cursor: progress;
+}
+
+@keyframes fx-btn-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes fx-btn-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* ---------- 減少動態效果 ----------
+   轉圈不轉，改成 1.4 秒的呼吸；Badge 只換色不做位移（位移已在元件裡拿掉）。 */
+
+@media (prefers-reduced-motion: reduce) {
+  .btn .fx-btn-spin svg,
+  .pill .fx-btn-spin svg,
+  .fx-btn-spin svg {
+    animation: fx-btn-breathe 1.4s ease-in-out infinite;
+  }
+
+  .btn::before,
+  .pill::before {
+    transition: none;
+  }
+}
