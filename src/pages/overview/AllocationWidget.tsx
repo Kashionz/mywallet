@@ -1,7 +1,8 @@
-import { AnimatePresence, motion } from 'motion/react';
-import { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Badge from '../../components/wb/Badge';
-import Donut from '../../components/wb/Donut';
+import Donut, { DonutCount } from '../../components/wb/Donut';
+import { easeOutSoft } from '../../motion';
 import Segmented from '../../components/wb/Segmented';
 import { holdingCurrencyPrice, money2, pct, qtyLabel, ratioPct, twdMoney, twdSigned } from '../../format';
 import {
@@ -22,6 +23,13 @@ interface Props {
   /** 手機：放進「結構」分段的 m-card，上下堆疊 */
   mobile?: boolean;
 }
+
+/**
+ * 圖例列第一次出現：跟在甜甜圈掃圈後面，由左 4px 依序淡入（UI Stacks donut-chart）。
+ * 之後切換視角新冒出來的列直接出現，不再排隊進場。
+ */
+const LEGEND_IN = { duration: 0.35, ease: easeOutSoft };
+const legendDelay = (i: number) => 0.25 + i * 0.06;
 
 const MODES: readonly { value: AllocMode; label: string }[] = [
   { value: 'all', label: '總資產' },
@@ -54,6 +62,14 @@ export default function AllocationWidget({ snap, mobile = false }: Props) {
   };
   const summary = alloc.groups.map((g) => `${g.label} ${ratioPct(g.share)}`).join('、');
 
+  // 圖例只在第一次畫出來時進場；減少動態效果只淡入、不位移；測試環境（jsdom）不跑
+  const reduce = useReducedMotion();
+  const legendShown = useRef(import.meta.env.MODE === 'test');
+  useEffect(() => {
+    if (alloc.groups.length > 0) legendShown.current = true;
+  });
+  const legendFrom = legendShown.current ? false : reduce ? { opacity: 0 } : { opacity: 0, x: -4 };
+
   return (
     <section className={`alloc${mobile ? ' is-mobile' : ' wb-card'}`} aria-label="資產配置分析">
       <div className="wb-card-head alloc-head">
@@ -73,13 +89,18 @@ export default function AllocationWidget({ snap, mobile = false }: Props) {
               label={`資產配置：${summary}`}
             >
               <span className="alloc-c-k">{group ? group.label : mode === 'all' ? '總資產' : '已投資總市值'}</span>
-              <span className="alloc-c-v num">{twdMoney(group ? group.value : alloc.total)}</span>
+              <DonutCount className="alloc-c-v num" value={group ? group.value : alloc.total} format={twdMoney} />
               <span className="alloc-c-p num">{group ? ratioPct(group.share) : `${alloc.groups.length} 類`}</span>
             </Donut>
 
             <ul className="alloc-legend" aria-label="類別">
-              {alloc.groups.map((g) => (
-                <li key={g.key}>
+              {alloc.groups.map((g, i) => (
+                <motion.li
+                  key={g.key}
+                  initial={legendFrom}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ ...LEGEND_IN, delay: legendDelay(i) }}
+                >
                   <button
                     type="button"
                     aria-pressed={group?.key === g.key}
@@ -90,7 +111,7 @@ export default function AllocationWidget({ snap, mobile = false }: Props) {
                     <span className="p num">{ratioPct(g.share)}</span>
                     <span className="v num">{twdMoney(g.value)}</span>
                   </button>
-                </li>
+                </motion.li>
               ))}
             </ul>
           </div>
