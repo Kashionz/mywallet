@@ -135,16 +135,18 @@
   transition: transform 0.3s var(--btn-ease);
 }
 
-/* 主題、深淺色切換：底色與文字一起淡換，不是整頁閃一下 */
+/* 主題、深淺色切換：theme.ts 的 withThemeTransition 用 View Transitions 交叉淡換整頁快照
+   （合成器做，不逐格重繪）。切換期間關掉各元件自己的 transition，新畫面一步到位。 */
 :root[data-theme-switching] *,
 :root[data-theme-switching] *::before,
 :root[data-theme-switching] *::after {
-  transition:
-    background-color 0.3s ease-out,
-    border-color 0.3s ease-out,
-    color 0.3s ease-out,
-    fill 0.3s ease-out,
-    stroke 0.3s ease-out !important;
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.28s;
+  animation-timing-function: ease-out;
 }
 
 /* ---------- 焦點外框：滑鼠點完不留框，鍵盤操作才顯示 ----------
@@ -218,9 +220,8 @@
     animation: none;
   }
 
-  :root[data-theme-switching] *,
-  :root[data-theme-switching] *::before,
-  :root[data-theme-switching] *::after {
-    transition: none !important;
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
   }
 }

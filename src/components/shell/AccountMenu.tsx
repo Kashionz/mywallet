@@ -2,7 +2,7 @@ import { useState } from 'react';
 import * as Menu from 'radix-ui/dropdown-menu';
 import type { SettingsView } from '../../modalTypes';
 import { useDisplayName } from '../../displayName';
-import { APPEARANCES, applyAppearance, loadAppearance, saveAppearance, type Appearance } from '../../theme';
+import { APPEARANCES, applyAppearance, loadAppearance, saveAppearance, withThemeTransition, type Appearance } from '../../theme';
 import { GearGlyph } from '../../navIcons';
 import pkg from '../../../package.json';
 import Avatar from './Avatar';
@@ -32,7 +32,7 @@ export default function AccountMenu({ onSettings, alert = false, compact = false
   const pickAppearance = (mode: string) => {
     const next = mode as Appearance;
     setAppearance(next);
-    applyAppearance(next);
+    withThemeTransition(() => applyAppearance(next));
     saveAppearance(next);
   };
 

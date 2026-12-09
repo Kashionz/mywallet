@@ -184,25 +184,33 @@ export const getTheme = (id: string): Theme =>
 let currentTheme = DEFAULT_THEME;
 
 /**
- * 使用者在設定裡換主題／深淺色／漲跌色時，整頁的底色與文字淡換（20-motion.css 的
- * `:root[data-theme-switching]`）。第一次套用（開 App）不動畫。
+ * 使用者在設定裡換主題／深淺色／漲跌色時，整頁交叉淡換。
+ *
+ * 用 View Transitions：瀏覽器把新舊兩張畫面快照交給合成器淡換，主執行緒不用逐格重繪。
+ * 以前是對 `*` 加 color／background 的 transition，元素一多每格都要重算樣式、重繪整頁，
+ * 切換時明顯掉格。切換期間 `:root[data-theme-switching]` 關掉各元件自己的 transition
+ * （20-motion.css），免得按鈕底色在新快照裡又自己慢慢變一次。
+ * 不支援 View Transitions 或使用者要求減少動態效果時直接換，不動畫。
  */
-let themeBooted = false;
-let switchTimer: ReturnType<typeof setTimeout> | undefined;
-function markThemeSwitch(): void {
-  if (!themeBooted) {
-    themeBooted = true;
+export function withThemeTransition(update: () => void): void {
+  const root = document.documentElement;
+  const reduce =
+    typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const run = () => {
+    root.dataset.themeSwitching = '';
+    update();
+  };
+  const done = () => delete root.dataset.themeSwitching;
+  if (reduce || typeof document.startViewTransition !== 'function') {
+    run();
+    requestAnimationFrame(() => requestAnimationFrame(done));
     return;
   }
-  const root = document.documentElement;
-  root.dataset.themeSwitching = '';
-  if (switchTimer) clearTimeout(switchTimer);
-  switchTimer = setTimeout(() => delete root.dataset.themeSwitching, 380);
+  document.startViewTransition(run).finished.finally(done);
 }
 
 /** 把主題寫進 :root 的 CSS 變數，畫面會即時反應 */
 export function applyTheme(id: string): void {
-  markThemeSwitch();
   const theme = getTheme(id);
   currentTheme = theme.id;
   const root = document.documentElement;
@@ -311,7 +319,7 @@ export function applyAppearance(mode: Appearance): void {
   if (query && !systemListening) {
     systemListening = true;
     query.addEventListener?.('change', () => {
-      if (currentAppearance === 'system') applyAppearance('system');
+      if (currentAppearance === 'system') withThemeTransition(() => applyAppearance('system'));
     });
   }
 }

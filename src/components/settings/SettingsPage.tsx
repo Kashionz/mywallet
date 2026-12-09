@@ -11,6 +11,7 @@ import {
   applyAppearance,
   applyTheme,
   applyTrendPalette,
+  withThemeTransition,
   loadAppearance,
   loadTheme,
   loadTrendPalette,
@@ -274,19 +275,19 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
 
   const pickTheme = (id: string) => {
     setTheme(id);
-    applyTheme(id);
+    withThemeTransition(() => applyTheme(id));
     saveTheme(id);
   };
 
   const pickAppearance = (id: Appearance) => {
     setAppearance(id);
-    applyAppearance(id);
+    withThemeTransition(() => applyAppearance(id));
     saveAppearance(id);
   };
 
   const pickTrend = (id: TrendPalette) => {
     setTrend(id);
-    applyTrendPalette(id);
+    withThemeTransition(() => applyTrendPalette(id));
     saveTrendPalette(id);
   };
 
