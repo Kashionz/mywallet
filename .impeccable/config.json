@@ -17,6 +17,15 @@
         ],
         "createdAt": "2026-12-03T04:00:40.728Z",
         "reason": "reference sketch copied from the decision round for parallel sessions; not shipped UI, contrast is checked on the real pages"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "threads-post/cards.html"
+        ],
+        "createdAt": "2026-12-09T03:24:41.682Z",
+        "reason": "Claude: flagged .arrow divs are dashed connector lines whose labels sit 26px to the right; rendered 05.png shows ample spacing"
       }
     ]
   }

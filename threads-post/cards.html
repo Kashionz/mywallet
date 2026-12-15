@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Threads cards</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #222; font-family: "Segoe UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+  .card {
+    width: 1080px; height: 1350px; position: relative; overflow: hidden;
+    background: linear-gradient(160deg, #eef3ff 0%, #f7f9ff 45%, #e9f0ff 100%);
+    color: #14284b; margin-bottom: 40px;
+  }
+  .card.dark { background: linear-gradient(160deg, #0d1424 0%, #111a2e 60%, #0b1220 100%); color: #e8eefc; }
+  .eyebrow { font-size: 26px; font-weight: 700; letter-spacing: .12em; color: #2f6bed; }
+  .dark .eyebrow { color: #7ea6ff; }
+  h1 { font-size: 76px; line-height: 1.15; font-weight: 800; letter-spacing: -.01em; }
+  h2 { font-size: 58px; line-height: 1.2; font-weight: 800; }
+  .sub { font-size: 32px; line-height: 1.5; color: #4a5d80; margin-top: 18px; }
+  .dark .sub { color: #9fb0d0; }
+  .pad { padding: 84px 84px 0; }
+  .shot { position: absolute; border-radius: 22px; box-shadow: 0 30px 80px rgba(20, 40, 90, .25), 0 0 0 1px rgba(20,40,90,.08); background: #fff; }
+  .phone { position: absolute; border-radius: 54px; padding: 14px; background: #10182a; box-shadow: 0 40px 90px rgba(10, 25, 60, .35); }
+  .phone img { display: block; border-radius: 42px; }
+  .tag { display: inline-block; font-size: 22px; padding: 8px 18px; border-radius: 999px; background: #2f6bed; color: #fff; font-weight: 700; }
+  .foot { position: absolute; left: 84px; right: 84px; bottom: 56px; font-size: 22px; color: #56688a; display: flex; justify-content: space-between; }
+  .dark .foot { color: #9aaacb; }
+
+  /* chat */
+  .chat { position: absolute; left: 84px; right: 84px; top: 300px; display: flex; flex-direction: column; gap: 20px; }
+  .msg { max-width: 84%; font-size: 30px; line-height: 1.5; padding: 22px 28px; border-radius: 30px; }
+  .me { align-self: flex-end; background: #2f6bed; color: #fff; border-bottom-right-radius: 10px; }
+  .bot { align-self: flex-start; background: #1b2540; color: #e8eefc; border-bottom-left-radius: 10px; }
+  .who { font-size: 22px; color: #a3b2d1; margin: 0 8px -12px; }
+  .who.r { align-self: flex-end; }
+  .tool { align-self: flex-start; font-size: 22px; font-family: "Cascadia Code", Consolas, monospace; color: #8fb0ff;
+          background: rgba(47,107,237,.14); border: 1px solid rgba(126,166,255,.35); padding: 10px 18px; border-radius: 14px; }
+  .bot b { color: #fff; }
+  .bot .num { font-variant-numeric: tabular-nums; }
+  .bot .up { color: #ff7b6b; font-weight: 700; }
+  .bot ul { list-style: none; margin-top: 10px; }
+  .bot li { padding: 4px 0; }
+  .bot li::before { content: "・"; color: #7ea6ff; }
+
+  /* arch */
+  .flow { position: absolute; left: 84px; right: 84px; top: 330px; display: flex; flex-direction: column; gap: 0; }
+  .node { background: #fff; border-radius: 26px; padding: 30px 36px; box-shadow: 0 14px 40px rgba(20,40,90,.10); display: flex; gap: 28px; align-items: center; }
+  .node .ic { width: 84px; height: 84px; border-radius: 22px; background: #e7eeff; display: grid; place-items: center; font-size: 44px; flex: none; }
+  .node h3 { font-size: 36px; font-weight: 800; }
+  .node p { font-size: 26px; color: #56688a; margin-top: 6px; line-height: 1.45; }
+  .arrow { height: 64px; margin-left: 76px; border-left: 4px dashed #9db6f0; position: relative; }
+  .arrow span { position: absolute; left: 26px; top: 14px; font-size: 24px; color: #4e6db0; font-weight: 600; }
+  .node.hl { outline: 4px solid #2f6bed; }
+  .guard { margin-top: 34px; display: flex; gap: 16px; flex-wrap: wrap; }
+  .guard div { font-size: 25px; background: #fff; border: 2px solid #d5e0fa; padding: 12px 22px; border-radius: 999px; color: #2d4677; font-weight: 600; }
+  /* Grok 介面（參考真實畫面重畫，內容為假資料） */
+  .gk { position: absolute; left: 33px; top: 176px; width: 678px; height: 725px; zoom: 1.4513;
+        background: #1c1c1c; border-radius: 10px; overflow: hidden; display: flex;
+        box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px #2c2c2c;
+        font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; color: #e8e8e8; font-size: 13.5px; }
+  .gk-side { width: 196px; flex: none; background: #141414; border-right: 1px solid #262626; display: flex; flex-direction: column; padding: 12px 8px 10px; }
+  .gk-top { display: flex; justify-content: flex-end; gap: 8px; }
+  .gk-ib { width: 30px; height: 30px; border-radius: 50%; background: #262626; display: grid; place-items: center; color: #cfcfcf; font-size: 14px; }
+  .gk-me-av { margin: 6px auto 0; width: 52px; height: 52px; border-radius: 50%; background: conic-gradient(from 200deg, #ff7aa8, #8a7dff, #49c6ff, #ff7aa8); display: grid; place-items: center; font-size: 20px; color: #fff; font-weight: 700; }
+  .gk-me-name { text-align: center; font-size: 12px; color: #d8d8d8; margin: 6px 0 12px; }
+  .gk-item { display: flex; gap: 9px; align-items: center; padding: 7px 8px; border-radius: 9px; }
+  .gk-item.on { background: #2a2a2a; }
+  .gk-item svg { flex: none; }
+  .gk-item b { display: block; font-size: 12.5px; font-weight: 600; color: #f0f0f0; }
+  .gk-item small { display: block; font-size: 11px; color: #8f8f8f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 124px; }
+  .gk-user { margin-top: auto; display: flex; align-items: center; gap: 8px; padding: 8px 6px 0; border-top: 1px solid #222; font-size: 12px; }
+  .gk-user i { width: 26px; height: 26px; border-radius: 50%; background: #333; display: grid; place-items: center; font-style: normal; font-size: 11px; }
+  .gk-main { flex: 1; position: relative; display: flex; flex-direction: column; min-width: 0; }
+  .gk-bar { height: 44px; display: flex; align-items: center; justify-content: center; position: relative; }
+  .gk-pill { display: flex; align-items: center; gap: 7px; background: #262626; border-radius: 999px; padding: 4px 14px 4px 6px; font-size: 13px; font-weight: 600; }
+  .gk-share { position: absolute; right: 100px; background: #262626; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 600; }
+  .gk-win { position: absolute; right: 10px; top: 13px; color: #bdbdbd; font-size: 12px; letter-spacing: 14px; }
+  .gk-chat { flex: 1; overflow: hidden; padding: 6px 16px 90px; display: flex; flex-direction: column; gap: 10px; }
+  .gk-date { align-self: center; font-size: 11px; color: #8c8c8c; margin: 4px 0; }
+  .gk-me { align-self: flex-end; max-width: 82%; background: #d6336c; color: #fff; padding: 8px 14px; border-radius: 18px; line-height: 1.5; }
+  .gk-bot { align-self: flex-start; max-width: 94%; background: #2a2a2a; padding: 10px 14px; border-radius: 14px; line-height: 1.6; }
+  .gk-bot.short { border-radius: 18px; padding: 8px 14px; }
+  .gk-bot p + p, .gk-bot ul + p, .gk-bot p + ul { margin-top: 6px; }
+  .gk-bot ul { padding-left: 20px; }
+  .gk-bot li { margin: 2px 0; }
+  .gk-acts { align-self: flex-start; color: #9a9a9a; font-size: 13px; letter-spacing: 10px; margin: -4px 0 0 4px; }
+  .gk-input { position: absolute; left: 14px; right: 14px; bottom: 12px; height: 42px; background: #232323; border: 1px solid #333; border-radius: 22px; display: flex; align-items: center; padding: 0 6px 0 14px; gap: 10px; color: #8a8a8a; font-size: 13px; }
+  .gk-input span { flex: 1; }
+  .gk-voice { width: 30px; height: 30px; border-radius: 50%; background: #d6336c; color: #fff; display: grid; place-items: center; font-size: 13px; }
+  .gk-down { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); width: 30px; height: 30px; border-radius: 50%; background: #262626; border: 1px solid #3a3a3a; display: grid; place-items: center; color: #ddd; font-size: 14px; }
+  .gk-note { position: absolute; right: 84px; top: 96px; font-size: 22px; color: #9aaacb; }
+</style>
+</head>
+<body>
+
+<!-- 1. 封面 -->
+<section class="card" id="c1">
+  <div class="pad">
+    <div class="eyebrow">SIDE PROJECT · 自己做的</div>
+    <h1 style="margin-top:22px">資產記帳 App<br>自己寫、自己架</h1>
+    <p class="sub">股票、銀行、信用卡、收支放同一個畫面<br>再接上 Grok，用聊天就能記帳和查帳</p>
+    <p style="font-size:22px;color:#56688a;margin-top:14px">＊畫面為假資料</p>
+  </div>
+  <img class="shot" src="raw/d-overview-all.png" style="left:84px; top:640px; width:1000px;">
+  <div class="phone" style="right:60px; top:560px;"><img src="raw/m-overview-all.png" width="360"></div>
+</section>
+
+<!-- 2. Grok 記帳 -->
+<section class="card dark" id="c2">
+  <div class="pad">
+    <div class="eyebrow">用講的記帳</div>
+    <h2 style="margin-top:18px">吃完飯跟 Grok 說一聲就記好了</h2>
+  </div>
+  <div class="gk" data-preview="記好了兩筆，都記在 9/21。9 月到…">
+    <div class="gk-chat">
+      <div class="gk-date">9月21日週一 中午12:41</div>
+      <div class="gk-me">午餐自助餐 180，坐捷運 48</div>
+      <div class="gk-bot short">好，我幫你記到 MyWallet。</div>
+      <div class="gk-bot">
+        <p>記好了兩筆，日期都是 9/21：</p>
+        <ul><li>午餐 NT$180，分類「餐飲」</li><li>捷運 NT$48，分類「交通」</li></ul>
+        <p>9 月到目前為止支出 NT$41,280，收入 NT$68,000，還有 NT$20,220 的淨流入。</p>
+      </div>
+      <div class="gk-acts">☺ ↩ ⋯</div>
+      <div class="gk-date">9月21日週一 晚上9:08</div>
+      <div class="gk-me">Netflix 每個月 390，幫我設成固定支出</div>
+      <div class="gk-bot">
+        <p>設好了：每月 20 號扣 NT$390，分類是「訂閱」。</p>
+        <p>之後每期到了還沒確認，會出現在 MyWallet 首頁的待辦裡，按一下就能記成已付。</p>
+      </div>
+    </div>
+  </div>
+  <div class="gk-note">示意畫面 · 假資料</div>
+</section>
+
+<!-- 3. Grok 查帳 -->
+<section class="card dark" id="c3">
+  <div class="pad">
+    <div class="eyebrow">用問的查帳</div>
+    <h2 style="margin-top:18px">不用開 App，直接問就好</h2>
+  </div>
+  <div class="gk" data-preview="9 月到今天收入 NT$68,000、支出…">
+    <div class="gk-chat">
+      <div class="gk-date">9月22日週二 中午12:15</div>
+      <div class="gk-me">這個月花多少？最近有什麼要繳的？</div>
+      <div class="gk-bot short">好，我先查 MyWallet 這個月的現金流和待繳帳單。</div>
+      <div class="gk-bot">
+        <p>9 月到今天收入 NT$68,000、支出 NT$41,280，淨流入 NT$20,220，儲蓄率 29.7%。</p>
+        <p>花最多的三類：</p>
+        <ul><li>居住 NT$18,000（43.6%），主要是房租</li><li>生活 NT$9,400（22.8%）</li><li>餐飲 NT$6,100（14.8%）</li></ul>
+        <p>接下來要繳的：</p>
+        <ul><li>信用卡 NT$28,457，10/5 到期，還有 13 天。交割戶跟活存加起來夠付。</li><li>薪資 NT$68,000 預計 10/5 入帳，跟卡費同一天。</li></ul>
+      </div>
+      <div class="gk-acts">☺ ↩ ⋯</div>
+      <div class="gk-me">那我現在淨資產多少？</div>
+      <div class="gk-bot">
+        <p>NT$1,856,643，近 90 天多了 NT$144,643（+8.45%）。</p>
+        <p>台股佔 73.6%，比你設的目標 70% 高了 3.6 個百分點，下次加碼可以先放其他類別。</p>
+      </div>
+    </div>
+  </div>
+  <div class="gk-note">示意畫面 · 假資料</div>
+</section>
+
+<!-- 4. 手機畫面 -->
+<section class="card" id="c4">
+  <div class="pad">
+    <div class="eyebrow">記完馬上看得到</div>
+    <h2 style="margin-top:18px">剛剛講的兩筆<br>已經在流水裡</h2>
+    <p style="font-size:22px;color:#56688a;margin-top:14px">＊畫面為假資料</p>
+  </div>
+  <div class="phone" style="left:96px; top:400px;"><img src="raw/m-flow-ledger.png" width="410"></div>
+  <div class="phone" style="right:96px; top:450px;"><img src="raw/m-flow-cashflow.png" width="410"></div>
+</section>
+
+<!-- 5. 架構 -->
+<section class="card" id="c5">
+  <div class="pad">
+    <div class="eyebrow">怎麼接起來的</div>
+    <h2 style="margin-top:18px">資料在自己家裡<br>Grok 只是遙控器</h2>
+  </div>
+  <div class="flow" style="top:440px">
+    <div class="node"><div class="ic">💬</div><div><h3>Grok</h3><p>「午餐 180」「這個月花多少」</p></div></div>
+    <div class="arrow"><span>MCP 連接器 · OAuth · HTTPS</span></div>
+    <div class="node hl"><div class="ic">🤖</div><div><h3>MyWallet Bot API</h3><p>獨立的小服務，只開放記帳和查詢<br>每把 token 各自限權限、可隨時撤銷</p></div></div>
+    <div class="arrow"><span>同一個資料庫</span></div>
+    <div class="node"><div class="ic">🏠</div><div><h3>家裡的 Mac mini</h3><p>FastAPI + PostgreSQL，自己架<br>桌機、手機 App 都看同一份帳</p></div></div>
+  </div>
+  <div class="flow" style="top:1120px">
+    <div class="guard"><div>不能下單</div><div>只能改自己記的</div><div>不回傳帳號和憑證</div><div>每筆寫入都有紀錄</div></div>
+  </div>
+</section>
+
+<!-- 6. 桌機持股 -->
+<section class="card" id="c6">
+  <div class="pad">
+    <div class="eyebrow">電腦上看全貌</div>
+    <h2 style="margin-top:18px">券商庫存自動同步<br>損益、配置一眼看完</h2>
+    <p style="font-size:22px;color:#56688a;margin-top:14px">＊畫面為假資料</p>
+  </div>
+  <img class="shot" src="raw/d-invest-holdings.png" style="left:84px; top:440px; width:1300px;">
+  <img class="shot" src="raw/d-dark-all.png" style="left:84px; top:900px; width:1300px;">
+</section>
+
+<script>
+  // 兩張 Grok 圖卡共用的側欄、頂列與輸入框
+  const blob = (c) => `<svg width="30" height="30" viewBox="0 0 40 40"><path d="M20 4c9.5 0 16 5.5 16 15.5S29.5 36 20 36 4 29.5 4 19.5 10.5 4 20 4z" fill="${c}"/><ellipse cx="15" cy="18" rx="2.3" ry="3.3" fill="#141414"/><ellipse cx="25" cy="18" rx="2.3" ry="3.3" fill="#141414"/></svg>`;
+  const bots = [
+    ['#ef4a4a', '健康', '今天走了 8,214 步，比昨天多…'],
+    ['#7a7a7a', '研究室', '結論：這週市場在等三個數據…'],
+    ['#8b6cf6', '每日新聞', '【財經簡報｜2026/09/22】…'],
+    ['#f2f2f2', '特價雷達', '這款降到 6 折，是歷史低價…'],
+    ['#2fbf71', '飲食管家', '午餐蛋白質夠了，晚餐可以…'],
+    ['#ff4f9a', 'mywallet', null],
+    ['#f59e0b', '旅遊管家', '行前清單還剩 3 項沒勾…'],
+    ['#22c55e', '健身教練', '明天練腿，記得先熱身…'],
+  ];
+  document.querySelectorAll('.gk').forEach((gk) => {
+    const items = bots.map(([c, n, p]) => `<div class="gk-item${p ? '' : ' on'}">${blob(c)}<div><b>${n}</b><small>${p ?? gk.dataset.preview}</small></div></div>`).join('');
+    gk.insertAdjacentHTML('afterbegin', `<aside class="gk-side"><div class="gk-top"><div class="gk-ib">⌕</div><div class="gk-ib">＋</div></div><div class="gk-me-av">✦</div><div class="gk-me-name">我的助理</div>${items}<div class="gk-user"><i>D</i>Demo</div></aside>`);
+    const chat = gk.querySelector('.gk-chat');
+    const main = document.createElement('div');
+    main.className = 'gk-main';
+    gk.appendChild(main);
+    main.insertAdjacentHTML('beforeend', `<div class="gk-bar"><div class="gk-pill">${blob('#ff4f9a').replace(/30/g, '22')}mywallet</div><div class="gk-share">分享</div><div class="gk-win">─☐✕</div></div>`);
+    main.appendChild(chat);
+    if (chat.scrollHeight > chat.clientHeight + 4) main.insertAdjacentHTML('beforeend', '<div class="gk-down">↓</div>');
+    main.insertAdjacentHTML('beforeend', `<div class="gk-input">＋<span>傳訊息給 mywallet</span>🎙<div class="gk-voice">≋</div></div>`);
+  });
+</script>
+</body>
+</html>
