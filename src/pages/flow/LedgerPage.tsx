@@ -20,7 +20,7 @@ import {
 import { mmdd, shiftMonth } from '../../selectors/dates';
 import type { Ledgers, PageProps } from '../types';
 import { canDelete, deleteFlowRow, editTarget, ledgerMenu } from './actions';
-import { categoryItems } from './parts/categories';
+import { categoryItems, ledgerCategoryColor } from './parts/categories';
 import CategoryShare from './parts/CategoryShare';
 import FlowNotices from './parts/FlowNotices';
 import { useFlowMonth } from '../../state/flowMonth';
@@ -232,6 +232,7 @@ export default function LedgerPage(props: FlowPageProps) {
                     {row.title}
                   </span>
                   <span className="chip" role="cell">
+                    <i className="ledger-dot" aria-hidden="true" style={{ background: ledgerCategoryColor(row, cats) }} />
                     {row.category || '未分類'}
                   </span>
                   <span className="acc" role="cell">

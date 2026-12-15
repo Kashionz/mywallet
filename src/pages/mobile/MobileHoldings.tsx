@@ -1,3 +1,4 @@
+import { identityStyle } from '../../components/wb/identityStyle';
 import { holdingTwdMoney, holdingTwdSigned, pct, ratioPct, twdMoney, twdSigned } from '../../format';
 import { holdingCostPl, holdingViews, sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
 import type { PageProps } from '../types';
@@ -35,6 +36,7 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
               key={r.id}
               type="button"
               className="mh-row"
+              style={identityStyle(r.symbol)}
               data-focus-key={`stock:${r.id}`}
               onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
               aria-label={

@@ -1,3 +1,4 @@
+import { identityStyle } from '../../components/wb/identityStyle';
 import { lazy, Suspense } from 'react';
 import DayCandle from '../../components/wb/DayCandle';
 import { OverviewSkeleton } from '../../components/wb/Skeleton';
@@ -107,6 +108,7 @@ function Holdings({ snap, holdSort, open, goto }: ScreenProps) {
               <button
                 type="button"
                 className="ov-mh-row"
+                style={identityStyle(r.symbol)}
                 onClick={() => open({ kind: 'stockDetail', stockId: r.id })}
                 aria-label={
                   hideAmounts

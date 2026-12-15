@@ -14,7 +14,7 @@ import {
 import { mmdd } from '../../selectors/dates';
 import { canDelete, deleteFlowRow, editTarget } from '../flow/actions';
 import type { FlowPageProps } from '../flow/LedgerPage';
-import { categoryItems } from '../flow/parts/categories';
+import { categoryItems, ledgerCategoryColor } from '../flow/parts/categories';
 import CategoryShare from '../flow/parts/CategoryShare';
 import FlowMonth from '../flow/parts/FlowMonth';
 import FlowNotices from '../flow/parts/FlowNotices';
@@ -149,6 +149,7 @@ export default function MobileFlowLedger(props: FlowPageProps) {
                 <span className="who">
                   <span className="t">{row.title}</span>
                   <span className="s">
+                    <i className="ledger-dot" aria-hidden="true" style={{ background: ledgerCategoryColor(row, cats) }} />
                     {row.category || '未分類'}
                     {row.counterparty ? ` · ${row.counterparty}` : ''}
                   </span>

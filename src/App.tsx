@@ -715,7 +715,7 @@ export default function App() {
       </main>
     </div>
   ) : (
-    <div className="m-app">
+    <div className="m-app" data-section={shown.group}>
       {skipLink}
       <MobileHero
         eyebrow={mobileHeroData.eyebrow}
@@ -777,7 +777,7 @@ export default function App() {
   );
 
   const desktopShell = (
-    <div className="wb">
+    <div className="wb" data-section={shown.group}>
       {skipLink}
       <div className="wb-shell">
         <Sidebar

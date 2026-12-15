@@ -21,6 +21,7 @@ export default function MobileTabBar({ group, onGroup, onRecord }: Props) {
         key={id}
         type="button"
         className="m-tab"
+        data-group={id}
         aria-current={group === id ? 'page' : undefined}
         onClick={() => onGroup(id)}
       >

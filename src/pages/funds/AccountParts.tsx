@@ -1,3 +1,4 @@
+import { identityStyle } from '../../components/wb/identityStyle';
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import TdccLoginPanel from '../../components/TdccLoginPanel';
@@ -109,6 +110,7 @@ function AccountRow({
     <button
       type="button"
       className="fd-acct"
+      style={identityStyle(row.institution)}
       aria-pressed={on}
       aria-label={accountTitle(row)}
       onClick={() => onSelect(row.id)}

@@ -1,0 +1,91 @@
+/* 預設主題的分類色。其他主題沿用各自色票，漲跌與警示色獨立。 */
+:root[data-theme='indigo'] :is(.wb, .m-app) {
+  --chart-1: #5056e9;
+  --chart-2: #a16ae7;
+  --chart-3: #14b5a3;
+  --chart-4: #ff8867;
+  --chart-5: #db669f;
+  --chart-6: #359fda;
+  --chart-7: #8594ac;
+  --chart-8: #e5ac36;
+}
+
+:root[data-theme='indigo'][data-mode='dark'] :is(.wb, .m-app) {
+  --chart-1: #858aff;
+  --chart-2: #c08bff;
+}
+
+/* 配置長條、環圖與收支圖例共用相同的次色。 */
+:is(.oh-comp, .iv-tg, .alloc, .fl-page, .fl-m-page) { --accent-2: var(--chart-2); }
+:root[data-theme='indigo'] :is(.oh-comp, .ov-trend.hero, .iv-tg, .alloc) {
+  --accent: var(--chart-1);
+}
+
+[data-group='overview'] { --section-color: var(--chart-1); }
+:is([data-section='invest'], [data-group='invest'], .kind-drift, [data-kpi='unrealized']) {
+  --section-color: var(--chart-2);
+}
+:is([data-section='funds'], [data-group='funds'], .kind-income, [data-kpi='monthNet']) {
+  --section-color: var(--chart-3);
+}
+:is([data-section='flow'], [data-group='flow'], .kind-liability, [data-kpi='dividends']) {
+  --section-color: var(--chart-4);
+}
+
+.wb-main, .m-hero, .m-content {
+  --tint: var(--section-color, var(--chart-1));
+  --summary-bg: color-mix(in srgb, var(--tint) 11%, var(--surface-solid));
+  --summary-edge: color-mix(in srgb, var(--tint) 22%, var(--line-soft));
+}
+.m-hero {
+  background: linear-gradient(160deg, var(--summary-bg), transparent 85%);
+}
+.oh-main {
+  background: linear-gradient(135deg, var(--summary-bg), var(--surface-solid) 52%,
+    color-mix(in srgb, var(--chart-2) 7%, var(--surface-solid)));
+}
+.sb .sb-item .ico, .m-tab svg {
+  color: color-mix(in srgb, var(--section-color, var(--chart-1)) 80%, var(--ink));
+}
+.sb-item[aria-current='page'] {
+  background: color-mix(in srgb, var(--section-color, var(--chart-1)) 13%, transparent);
+}
+.td-item:not(.is-act) .td-ic {
+  color: color-mix(in srgb, var(--section-color, var(--chart-1)) 65%, var(--ink));
+  background: color-mix(in srgb, var(--section-color, var(--chart-1)) 15%, var(--surface-solid));
+}
+.oh-stat dt::before, .ledger-dot, .fd-acct .t::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  vertical-align: .08em;
+  border-radius: 50%;
+  background: var(--identity, var(--section-color));
+}
+.oh-legend .sw { border-radius: 50%; }
+.fl-share-bar i {
+  position: relative;
+}
+.oh-bar i::after, .fl-share-bar i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 3px, rgb(255 255 255 / 20%) 3px 4px);
+  pointer-events: none;
+}
+
+/* 代號保留固定欄寬，底色隨標的而定，損益欄維持原色。 */
+.ht .ht-row .c-sym .code, .mh.iv-flat .mh-row .mh-freeze .code, .oh-mh .who .code {
+  color: color-mix(in srgb, var(--identity) 45%, var(--ink));
+  background: color-mix(in srgb, var(--identity) 15%, var(--surface-solid));
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--identity) 15%, var(--surface-solid));
+  font-weight: 600;
+}
+.ht .ht-row .c-sym .code { text-align: center; }
+.mh.iv-flat .mh-row .mh-freeze .code { width: fit-content; }
+.ht.iv-ht .ht-w > i { background: var(--identity); }
+.fd-acct[aria-pressed='true'] { box-shadow: inset 3px 0 var(--tint); }
+.fd-side .fd-acct[aria-pressed='true'] { background: var(--summary-bg); }

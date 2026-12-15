@@ -1,3 +1,4 @@
+import { identityStyle } from './wb/identityStyle';
 import { type KeyboardEvent, type ReactNode } from 'react';
 import type { Snapshot } from '../types';
 import { holdingCurrencyPrice, holdingQty, holdingTwdMoney, holdingTwdSigned, twdMoney, pct, pctParen, ratioPct, twdSigned } from '../format';
@@ -168,6 +169,7 @@ export default function HoldingsTable({
             <div
               key={r.id}
               className="ht-row"
+              style={identityStyle(r.symbol)}
               role="row"
               tabIndex={0}
               data-focus-key={`stock:${r.id}`}

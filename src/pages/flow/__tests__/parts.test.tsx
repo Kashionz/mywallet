@@ -16,6 +16,7 @@ import {
   switchTitle,
 } from '../actions';
 import CategoriesModal from '../parts/CategoriesModal';
+import { categoryItems, ledgerCategoryColor } from '../parts/categories';
 import { fixedData, ruleDetail } from '../parts/fixed';
 import { resetFlowMonth, setFlowMonth, useFlowMonth } from '../../../state/flowMonth';
 import { pendingText } from '../../../hooks/ledgerStatus';
@@ -41,6 +42,17 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
   act(() => resetFlowMonth());
+});
+
+it('流水沿用當月支出圖例，收入、略過與缺少圖例時用中性色', () => {
+  const rows = designFlow();
+  const items = categoryItems(rows, '2026-09');
+  const row = rows.find((r) => r.kind === 'expense' && r.category === '餐飲')!;
+  const color = items.find((item) => item.key === row.category)!.color;
+  expect(ledgerCategoryColor(row, items)).toBe(color);
+  expect(ledgerCategoryColor({ ...row, kind: 'income' }, items)).toBe('var(--ink-5)');
+  expect(ledgerCategoryColor({ ...row, status: 'skipped' }, items)).toBe('var(--ink-5)');
+  expect(ledgerCategoryColor(row, [])).toBe('var(--ink-5)');
 });
 
 describe('pendingText：還沒有資料時那一行字', () => {

@@ -31,6 +31,13 @@ export interface CategoryCompareRow extends CategoryItem {
 
 const categoryOf = (row: FlowRow): string => row.category.trim() || '未分類';
 
+/** 只把支出圖例的顏色帶到對應流水，避免同名收入誤用支出色。 */
+export function ledgerCategoryColor(row: FlowRow, items: readonly CategoryItem[]): string {
+  if (row.kind !== 'expense' || row.status === 'skipped') return 'var(--ink-5)';
+  const category = categoryOf(row);
+  return items.find((item) => item.key === category)?.color ?? 'var(--ink-5)';
+}
+
 /**
  * 收支 › 分類 的表：這個月每個支出分類的金額、佔比、筆數，跟上個月比。
  *
