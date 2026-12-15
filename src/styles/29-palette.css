@@ -40,8 +40,25 @@
 .sb .sb-item .ico, .m-tab svg {
   color: color-mix(in srgb, var(--section-color, var(--chart-1)) 80%, var(--ink));
 }
-.sb-item[aria-current='page'] {
-  background: color-mix(in srgb, var(--section-color, var(--chart-1)) 9%, transparent);
+/* 選取獨立於摘要與滑過底色，讓相鄰的帳戶和分頁容易辨認。 */
+.sb-item, .m-hero, .m-tab, .fd-accts {
+  --selection-color: color-mix(in srgb, var(--section-color, var(--chart-1)) 75%, var(--accent));
+  --selection-bg: color-mix(in srgb, var(--selection-color) 32%, var(--surface-solid));
+}
+.sb-item[aria-current='page'],
+.fd-accts .fd-acct[aria-pressed='true'],
+.m-seg .seg-thumb,
+.m-seg:not(.has-thumb) button[aria-current='page'] {
+  background: var(--selection-bg);
+}
+.m-hero .m-seg button[aria-current='page'] {
+  color: var(--ink);
+}
+.m-tab[aria-current='page'] svg {
+  background: var(--selection-bg);
+  border-radius: 8px;
+  box-shadow: 0 0 0 4px var(--selection-bg);
+  color: var(--ink);
 }
 .td-item:not(.is-act) .td-ic {
   color: color-mix(in srgb, var(--section-color, var(--chart-1)) 65%, var(--ink));
@@ -70,4 +87,3 @@
 .ht .ht-row .c-sym .code { text-align: center; }
 .mh.iv-flat .mh-row .mh-freeze .code { width: fit-content; }
 .ht.iv-ht .ht-w > i { background: var(--identity); }
-.fd-side .fd-acct[aria-pressed='true'] { background: var(--summary-bg); }
