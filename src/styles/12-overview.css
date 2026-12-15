@@ -1,6 +1,4 @@
-/* 2026-12 改版 — 總覽群組的頁面排版（只放這個群組自己的規則；共用元件在 11-app-shell.css）
-   構圖照 docs/redesign-2026-12-reference.html：左欄淨資產 → 走勢 → 資產組成，右欄 336px
-   待辦 ＋ 三個數字，持股表在第一屏就開始。分區靠留白與髮絲線，不靠外框卡片。 */
+/* 總覽主欄為淨資產、走勢與關鍵數字，右欄為資產組成與待辦。 */
 
 /* 首頁整頁往下捲（不是一屏塞滿）：內容多長頁面就多長 */
 .wb-main > .page-motion:has(> .oh-page) {
@@ -10,15 +8,14 @@
 .oh-page {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 24px;
   padding-bottom: 24px;
 }
 
 .oh-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 336px;
-  gap: 48px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) clamp(296px, 31cqi, 336px);
+  gap: 20px;
 }
 
 .oh-main,
@@ -29,14 +26,17 @@
 }
 
 .oh-side {
-  gap: 4px;
+  gap: 20px;
 }
 
-/* 視窗窄（內容欄不到 960px）：右欄掉到下面，兩欄並排擠不下 */
-@container (max-width: 960px) {
+/* 主欄放不下圖表與指標時，讓組成與待辦並排在走勢下方。 */
+@container (max-width: 875px) {
   .oh-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
+  }
+  .oh-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

@@ -8,7 +8,7 @@ import MoreMenu, { type MoreItem } from '../wb/MoreMenu';
 import SegThumb from '../wb/SegThumb';
 
 /**
- * 手機頂部：eyebrow ＋ 帳號頭像（點了開設定）、主數字、兩個 KPI、子頁 segmented。
+ * 手機頂部依序顯示標題與帳號頭像、子頁切換、主數字與關鍵指標。
  *
  * 右上角原本是齒輪，換成帳號頭像：手機上也看得到自己取的名稱與頭貼（電腦版在側欄左下）。
  * 無障礙名稱照舊是「設定」。「立即更新」是既有功能，手機沒有窄軌可放，所以擺在頭像旁邊。
@@ -97,6 +97,19 @@ export default function MobileHero({
           )}
         </span>
       </div>
+      <nav className="m-seg" aria-label="子頁">
+        <SegThumb activeSelector='[aria-current="page"]' dep={sub} />
+        {subs.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            aria-current={s.id === sub ? 'page' : undefined}
+            onClick={() => onSub(s.id)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </nav>
       <div className="m-big">
         <Masked>{big}</Masked>
       </div>
@@ -111,19 +124,6 @@ export default function MobileHero({
         </div>
       )}
       {note}
-      <nav className="m-seg" aria-label="子頁">
-        <SegThumb activeSelector='[aria-current="page"]' dep={sub} />
-        {subs.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            aria-current={s.id === sub ? 'page' : undefined}
-            onClick={() => onSub(s.id)}
-          >
-            {s.label}
-          </button>
-        ))}
-      </nav>
     </header>
   );
 }

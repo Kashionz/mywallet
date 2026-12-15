@@ -558,6 +558,9 @@ test.describe('手機', () => {
   test('持股與模擬：無框清單；模擬的期末預估黏在上面', async ({ page }) => {
     await openView(page, 'invest/holdings', MOBILE);
     await expect(page.locator('.mh-row')).toHaveCount(7);
+    await expect(page.locator('.mh-row .mh-weight')).toHaveText([
+      '31.1%', '10.8%', '8.4%', '7.2%', '6.9%', '6.8%', '2.4%',
+    ]);
     expect(await page.locator('.mh').evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px');
     await shoot(page, 'mobile-holdings');
     await page.getByRole('navigation', { name: '子頁' }).getByRole('button', { name: '模擬' }).click();

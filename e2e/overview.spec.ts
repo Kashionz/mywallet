@@ -157,6 +157,8 @@ test.describe('桌機 1440×900', () => {
     await expect(page.getByRole('navigation', { name: '主導覽' }).getByLabel('3 件待辦')).toBeVisible();
 
     // 右欄在 1440 寬時是 336px，跟左欄並排
+    await expect(page.locator('.oh-side .oh-comp')).toBeVisible();
+    await expect(page.locator('.oh-main .oh-stats')).toBeVisible();
     const side = (await page.locator('.oh-side').boundingBox())!;
     expect(Math.round(side.width)).toBe(336);
     expect(side.y).toBeLessThan(220);

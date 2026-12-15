@@ -1,5 +1,5 @@
-import { holdingTwdMoney, holdingTwdSigned, pct, twdMoney, twdSigned } from '../../format';
-import { holdingCostPl, sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
+import { holdingTwdMoney, holdingTwdSigned, pct, ratioPct, twdMoney, twdSigned } from '../../format';
+import { holdingCostPl, holdingViews, sortHoldings, trendOf, type HoldSort } from '../../selectors/holdings';
 import type { PageProps } from '../types';
 import { HoldingMasked } from '../../components/TotalsPrivacy';
 import { useHoldingAmountsHidden } from '../../privacy';
@@ -15,20 +15,20 @@ interface Props extends PageProps {
 export default function MobileHoldings({ snap, open, sort }: Props) {
   const hideAmounts = useHoldingAmountsHidden();
   if (!snap) return null;
-  const rows = sortHoldings(snap.stocks, sort);
+  const rows = holdingViews(snap, sortHoldings(snap.stocks, sort));
 
   return (
     <section className="m-card mh iv-flat" aria-label="持股">
       <div className="mh-head" aria-hidden="true">
         <span className="mh-freeze">股票</span>
         <span className="mh-cols">
-          <span>市值</span>
+          <span>市值 / 佔總資產</span>
           <span>未實現損益</span>
         </span>
       </div>
       <div className="mh-body">
         {rows.length === 0 && <div className="wb-empty">還沒有持股。</div>}
-        {rows.map((r) => {
+        {rows.map(({ row: r, weight }) => {
           const pl = holdingCostPl(r);
           return (
             <button
@@ -48,7 +48,10 @@ export default function MobileHoldings({ snap, open, sort }: Props) {
                 <span className="name">{r.name}</span>
               </span>
               <span className="mh-cols">
-                <span className="mv"><HoldingMasked>{twdMoney(r.marketValue)}</HoldingMasked></span>
+                <span className="mv">
+                  <HoldingMasked>{twdMoney(r.marketValue)}</HoldingMasked>
+                  <span className="mh-weight">{ratioPct(weight)}</span>
+                </span>
                 <span className={`pl ${trendOf(pl.amount)}`}>
                   {pl.amount === null ? (
                     '—'
