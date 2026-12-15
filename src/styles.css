@@ -30,5 +30,6 @@
 @import "./styles/25-fx-overview.css";
 @import "./styles/26-fx-feedback.css";
 @import "./styles/27-fx-content.css";
-@import "./styles/28-layout.css";
-@import "./styles/29-palette.css";
+/* 由 Vite 的專案根目錄解析，避免檔案新增時沿用舊的相對路徑解析結果。 */
+@import "/src/styles/28-layout.css";
+@import "/src/styles/29-palette.css";
