@@ -38,6 +38,21 @@ src-tauri/gen/
 **/venv/
 **/.pytest_cache/
 
+# 雲端只 COPY 下列共用模組。新增共用模組時，同步更新 cloud/Dockerfile。
+backend/**
+!backend/portfolio.py
+!backend/fees.py
+!backend/brokers.py
+!backend/trade_logic.py
+!backend/fx_logic.py
+!backend/liability_logic.py
+!backend/expense_logic.py
+!backend/income_logic.py
+!backend/recurring_expense_logic.py
+!backend/ai_analysis.py
+!backend/remote_sync_contract.py
+!backend/profile_logic.py
+
 # ── 機密與本機資料，一個都不能進 build context ─────────────────────────
 backend/config.ini
 backend/data/
@@ -66,6 +81,7 @@ src/test/
 .github/
 .claude/
 docs/
+**/threads-post/
 scripts/
 **/*.md
 backend/tools/
