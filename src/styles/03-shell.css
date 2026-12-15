@@ -278,16 +278,6 @@
   transition: background-color 0.15s ease;
 }
 
-/* 左側 3×14 指示條 */
-.wb-sub::before {
-  content: '';
-  flex: none;
-  width: 3px;
-  height: 14px;
-  border-radius: 2px;
-  background: transparent;
-}
-
 .wb-sub:hover {
   background: rgb(var(--surface-rgb) / 0.5);
 }
@@ -296,10 +286,6 @@
   background: rgb(var(--surface-rgb) / 0.8);
   color: var(--ink);
   font-weight: 600;
-}
-
-.wb-sub[aria-current='page']::before {
-  background: var(--accent);
 }
 
 .wb-sub:focus-visible {

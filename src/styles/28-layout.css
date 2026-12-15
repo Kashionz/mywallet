@@ -5,7 +5,7 @@
 }
 
 .oh-main, .ps {
-  background: linear-gradient(105deg, var(--summary-bg), var(--surface-solid) 85%);
+  background: var(--summary-bg);
   border: 1px solid var(--summary-edge);
   border-radius: 16px;
   padding: 18px 22px;
@@ -52,7 +52,6 @@
 .alloc .alloc-bar { height: 7px; }
 .fd-split { gap: 26px; }
 .fd-side { padding-right: 18px; border-right: 1px solid var(--line); }
-.fd-acct[aria-pressed='true'] { box-shadow: inset 3px 0 var(--accent); }
 .fd-acct .v, .fl-ledger .fl-row .amt, .fl-m-sec .fl-m-row .amt { font-weight: 600; }
 
 /* 分類圖例同時是篩選器，保持在流水清單上方。 */

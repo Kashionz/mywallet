@@ -1,18 +1,18 @@
 /* 預設主題的分類色。其他主題沿用各自色票，漲跌與警示色獨立。 */
 :root[data-theme='indigo'] :is(.wb, .m-app) {
-  --chart-1: #5056e9;
-  --chart-2: #a16ae7;
-  --chart-3: #14b5a3;
-  --chart-4: #ff8867;
-  --chart-5: #db669f;
-  --chart-6: #359fda;
-  --chart-7: #8594ac;
-  --chart-8: #e5ac36;
+  --chart-1: #6f77d1;
+  --chart-2: #ac8ad5;
+  --chart-3: #62b8ab;
+  --chart-4: #e79884;
+  --chart-5: #d78db1;
+  --chart-6: #6baad4;
+  --chart-7: #95a3b8;
+  --chart-8: #d6b466;
 }
 
 :root[data-theme='indigo'][data-mode='dark'] :is(.wb, .m-app) {
-  --chart-1: #858aff;
-  --chart-2: #c08bff;
+  --chart-1: #969de8;
+  --chart-2: #bb9cde;
 }
 
 /* 配置長條、環圖與收支圖例共用相同的次色。 */
@@ -34,21 +34,14 @@
 
 .wb-main, .m-hero, .m-content {
   --tint: var(--section-color, var(--chart-1));
-  --summary-bg: color-mix(in srgb, var(--tint) 11%, var(--surface-solid));
-  --summary-edge: color-mix(in srgb, var(--tint) 22%, var(--line-soft));
-}
-.m-hero {
-  background: linear-gradient(160deg, var(--summary-bg), transparent 85%);
-}
-.oh-main {
-  background: linear-gradient(135deg, var(--summary-bg), var(--surface-solid) 52%,
-    color-mix(in srgb, var(--chart-2) 7%, var(--surface-solid)));
+  --summary-bg: color-mix(in srgb, var(--tint) 6%, var(--surface-solid));
+  --summary-edge: color-mix(in srgb, var(--tint) 12%, var(--line-soft));
 }
 .sb .sb-item .ico, .m-tab svg {
   color: color-mix(in srgb, var(--section-color, var(--chart-1)) 80%, var(--ink));
 }
 .sb-item[aria-current='page'] {
-  background: color-mix(in srgb, var(--section-color, var(--chart-1)) 13%, transparent);
+  background: color-mix(in srgb, var(--section-color, var(--chart-1)) 9%, transparent);
 }
 .td-item:not(.is-act) .td-ic {
   color: color-mix(in srgb, var(--section-color, var(--chart-1)) 65%, var(--ink));
@@ -65,16 +58,6 @@
   background: var(--identity, var(--section-color));
 }
 .oh-legend .sw { border-radius: 50%; }
-.fl-share-bar i {
-  position: relative;
-}
-.oh-bar i::after, .fl-share-bar i::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(90deg, transparent 0 3px, rgb(255 255 255 / 20%) 3px 4px);
-  pointer-events: none;
-}
 
 /* 代號保留固定欄寬，底色隨標的而定，損益欄維持原色。 */
 .ht .ht-row .c-sym .code, .mh.iv-flat .mh-row .mh-freeze .code, .oh-mh .who .code {
@@ -87,5 +70,4 @@
 .ht .ht-row .c-sym .code { text-align: center; }
 .mh.iv-flat .mh-row .mh-freeze .code { width: fit-content; }
 .ht.iv-ht .ht-w > i { background: var(--identity); }
-.fd-acct[aria-pressed='true'] { box-shadow: inset 3px 0 var(--tint); }
 .fd-side .fd-acct[aria-pressed='true'] { background: var(--summary-bg); }
