@@ -775,7 +775,7 @@
 /* 滑過／鍵盤指到（含子選單開著的那一項）：底色要明顯得出來 */
 .wb-menu .wb-menu-item[data-highlighted],
 .wb-menu .wb-menu-item[data-state='open'] {
-  background: rgb(var(--ink-rgb) / 0.08);
+  background: var(--dialog-selection);
   color: var(--ink);
 }
 .m-home { gap: 14px; }

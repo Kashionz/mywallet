@@ -267,10 +267,8 @@
 }
 
 .lg-ctx .ctx-row.is-on {
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  box-shadow:
-    -8px 0 0 color-mix(in srgb, var(--accent) 7%, transparent),
-    8px 0 0 color-mix(in srgb, var(--accent) 7%, transparent);
+  background: var(--dialog-selection);
+  border-radius: 8px;
 }
 
 .lg-ctx .ctx-date {

@@ -6,6 +6,12 @@
    放在 08-modals.css 之後載入：這裡蓋掉舊的玻璃外殼與舊按鈕覆寫。
    ========================================================================== */
 
+/* Radix 會將選單與日期面板掛在對話框外，從根元素共用主題色。 */
+:root {
+  --dialog-selection: color-mix(in srgb, var(--accent) 26%, var(--surface-solid));
+  --dialog-summary: color-mix(in srgb, var(--accent) 7%, var(--surface-solid));
+}
+
 /* ---------- 遮罩 ---------- */
 
 .overlay {
@@ -22,7 +28,7 @@
 
 .modal {
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--surface-solid);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -34,7 +40,7 @@
 .modal-head {
   align-items: flex-start;
   gap: 12px;
-  padding: 20px 24px 16px;
+  padding: 16px 24px 14px;
   border-bottom: 1px solid var(--line-soft);
 }
 
@@ -44,7 +50,7 @@
 }
 
 .modal h3 {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 32px;
@@ -62,8 +68,8 @@
 .modal-back {
   width: 32px;
   height: 32px;
-  border-radius: var(--r-pill);
-  background: var(--fill-2);
+  border-radius: 10px;
+  background: var(--fill-1);
   color: var(--ink-3);
   transition:
     background-color 0.2s ease-out,
@@ -73,8 +79,8 @@
 
 .modal-close svg,
 .modal-back svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 
 .modal-close:hover,
@@ -89,26 +95,27 @@
   transform: scale(0.94);
 }
 
-/* ---------- 分頁列：膠囊分段 ---------- */
+/* ---------- 分頁列：圓角分段 ---------- */
 
 .modal-tabs {
-  padding: 16px 24px 0;
+  padding: 12px 24px 0;
 }
 
 .fm-tabs.fm-tabs--seg,
 .modal.modal--sheet .fm-tabs {
   gap: 2px;
   padding: 3px;
-  border-radius: var(--r-pill);
+  border-radius: 9px;
   background: var(--fill-2);
   box-shadow: none;
 }
 
+.fm-tabs--seg:not(.has-thumb) .fm-tab.is-on,
 .fm-tabs--seg .seg-thumb,
 .modal--sheet .fm-tabs--seg .seg-thumb {
-  border-radius: var(--r-pill);
-  background: var(--surface-solid);
-  box-shadow: var(--shadow-seg);
+  border-radius: 9px;
+  background: var(--dialog-selection);
+  box-shadow: none;
 }
 
 .fm-tabs--seg .fm-tab,
@@ -116,7 +123,7 @@
   min-height: 34px;
   padding: 0 14px;
   border-bottom: 0;
-  border-radius: var(--r-pill);
+  border-radius: 9px;
   color: var(--ink-3);
   font-size: 14px;
   font-weight: 500;
@@ -148,19 +155,22 @@
 /* ---------- 內容區 ---------- */
 
 .modal-body {
-  padding: 20px 24px 24px;
+  padding: 18px 24px 22px;
+  scroll-padding-block: 16px;
+  overflow-wrap: anywhere;
 }
 
 .modal-body:not(:last-child) {
-  padding-bottom: 8px;
+  padding-bottom: 16px;
 }
 
-/* ---------- 操作列（照 Copilot 的 Dismiss／Fix both）：取消＝淡灰底，主要＝淡主色底 ---------- */
+/* ---------- 操作列：固定於可捲動的內容下方 ---------- */
 
 .modal-actions {
   gap: 10px;
-  padding: 16px 24px 20px;
-  border-top: 0;
+  padding: 12px 24px 14px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--surface-solid);
 }
 
 .modal-actions .footer-note {
@@ -169,10 +179,10 @@
 }
 
 .modal-actions .btn:not(.ghost) {
-  height: 38px;
+  height: 40px;
   padding: 0 20px;
   border: 0;
-  border-radius: var(--r-pill);
+  border-radius: 10px;
   background: var(--btn-neutral);
   background-image: none;
   box-shadow: none;
@@ -190,16 +200,16 @@
 
 .modal-actions .btn.primary,
 .modal-actions .btn.primary:hover {
-  background: var(--btn-tint);
-  color: var(--btn-tint-ink);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
 .modal-actions .btn.primary:hover {
-  background: var(--btn-tint-hover);
+  background: color-mix(in srgb, var(--accent) 90%, var(--ink));
 }
 
-/* 破壞性確認（刪除、清除）：唯一用實心的地方，一眼看得出後果比較重 */
+/* 破壞性確認（刪除、清除）：使用專屬危險色 */
 .modal-actions .btn.primary.danger-fill {
   background: var(--danger);
   color: #fff;
@@ -233,8 +243,8 @@
 }
 
 .modal-actions .btn.primary[aria-disabled='true']:hover {
-  background: var(--btn-tint);
-  color: var(--btn-tint-ink);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* ---------- 確認框 ---------- */
@@ -266,15 +276,19 @@
   padding: 6px 20px 12px;
 }
 
+.modal--sheet.modal--confirm .modal-head {
+  padding: 18px 20px 0;
+}
+
 .modal.modal--sheet h3 {
   font-size: 17px;
   line-height: 30px;
 }
 
 .modal.modal--sheet .modal-close {
-  width: 30px;
-  height: 30px;
-  background: var(--fill-2);
+  width: 32px;
+  height: 32px;
+  background: var(--fill-1);
 }
 
 .modal.modal--sheet .modal-tabs {
@@ -304,10 +318,10 @@
   gap: 6px;
 }
 
-/* 欄名從 11px 放大到 12.5px：家人（含長輩）也會用，小灰字讀不到 */
+/* 欄名從 11px 放大到 13px：家人（含長輩）也會用，小灰字讀不到 */
 .fm-label {
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 550;
   line-height: 18px;
   color: var(--ink-2);
 }
@@ -336,7 +350,7 @@
 .fm-input {
   min-height: 40px;
   padding: 9px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--ink-5);
   border-radius: 10px;
   background: var(--surface-solid);
   color: var(--ink);
@@ -347,7 +361,7 @@
 }
 
 .fm-input:hover:not(:focus):not(.is-readonly):not(:disabled) {
-  border-color: var(--ink-5);
+  border-color: var(--ink-4);
 }
 
 .fm-input:focus {
@@ -396,6 +410,7 @@
 
 .fm-chip {
   min-height: 30px;
+  border-radius: 8px;
   padding: 0 13px;
   background: var(--fill-2);
   color: var(--ink-2);
@@ -418,15 +433,15 @@
 }
 
 .fm-chip.is-on {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--dialog-selection);
+  color: var(--ink);
   font-weight: 600;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .fm-chips.is-accent2 .fm-chip.is-on {
-  background: color-mix(in srgb, var(--accent-2) 14%, var(--surface-solid));
-  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent-2) 27%, var(--surface-solid));
+  color: var(--ink);
 }
 
 /* ---------- 表單：分段（買進／賣出） ---------- */
@@ -435,14 +450,14 @@
 .fm-seg.is-two-line {
   gap: 2px;
   padding: 3px;
-  border-radius: var(--r-pill);
+  border-radius: 9px;
   background: var(--fill-2);
 }
 
 .fm-seg-opt,
 .fm-seg.is-two-line .fm-seg-opt {
   padding: 7px 0;
-  border-radius: var(--r-pill);
+  border-radius: 9px;
   color: var(--ink-3);
   font-size: 13.5px;
   font-weight: 500;
@@ -456,9 +471,11 @@
   border-radius: 13px;
 }
 
-/* 滑動的選中片（FormSegmented 的 .seg-thumb）：舊樣式寫死 7px，跟膠囊外框對不上 */
+/* 滑動選取底色與靜態選項共用圓角。 */
 .fm-seg .seg-thumb {
-  border-radius: var(--r-pill);
+  border-radius: 9px;
+  background: var(--dialog-selection);
+  box-shadow: none;
 }
 
 .fm-seg.is-two-line .seg-thumb {
@@ -470,8 +487,8 @@
 }
 
 .fm-seg-opt.is-on {
-  background: var(--surface-solid);
-  box-shadow: var(--shadow-seg);
+  background: var(--dialog-selection);
+  box-shadow: none;
   color: var(--ink);
   font-weight: 600;
 }
@@ -484,10 +501,10 @@
 
 .fm-summary {
   gap: 8px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface-solid));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--dialog-summary);
+  box-shadow: none;
 }
 
 .fm-summary-label {
@@ -652,17 +669,6 @@
 .modal--sheet .fm-chip {
   line-height: 20px;
 }
-
-/* 深色模式：選中片用比底稍亮的一層，不然跟卡片同色、看不出選了哪個 */
-:root[data-mode='dark'] .fm-tabs--seg .seg-thumb,
-:root[data-mode='dark'] .modal--sheet .fm-tabs--seg .seg-thumb,
-:root[data-mode='dark'] .fm-seg-opt.is-on,
-:root[data-mode='dark'] .fm-seg .seg-thumb,
-:root[data-mode='dark'] .fm-tabs--seg:not(.has-thumb) .fm-tab.is-on {
-  background: rgb(var(--ink-rgb) / 0.13);
-  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.08);
-}
-
 
 /* AI 健檢的歷史紀錄下拉（不是表單欄位）：跟次要按鈕同一家族的淡灰膠囊 */
 .ai-history-select {
@@ -1040,8 +1046,8 @@
 }
 
 .fm-menu-opt.is-selected {
-  background: var(--btn-tint);
-  color: var(--btn-tint-ink);
+  background: var(--dialog-selection);
+  color: var(--ink);
   font-weight: 600;
 }
 

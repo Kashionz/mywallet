@@ -701,13 +701,13 @@ for (const size of ['desktop', 'mobile'] as const) {
       await dlg.getByRole('button', { name: '新增', exact: true }).click();
       await expect.poll(() => writes).toEqual([{ key: 'POST /api/expense-categories', body: { name: '攝影器材' } }]);
       await expect(dlg.getByRole('textbox', { name: '新增分類' })).toHaveValue('');
-      // 視窗裡只有操作列的「完成」是主要樣式（2026-12 改版：淡主色底 --btn-tint）；內文的「新增」
+      // 視窗裡只有操作列的「完成」使用實心主題色；內文的「新增」
       // 是次要樣式，而且兩顆共用 .btn 的尺寸（不是頁面用的 .pill）
       await page.mouse.move(0, 0);
       const fills = await dlg.locator('.btn, .pill').evaluateAll((els) =>
         els.map((el) => ({ text: (el.textContent ?? '').trim(), bg: getComputedStyle(el).backgroundColor })),
       );
-      const rgb = await varColor(page, '--btn-tint');
+      const rgb = await varColor(page, '--accent');
       expect(fills.filter((f) => f.bg === rgb).map((f) => f.text)).toEqual(['完成']);
       await expect(dlg.locator('.pill')).toHaveCount(0);
       await dlg.getByRole('button', { name: '完成' }).click();
