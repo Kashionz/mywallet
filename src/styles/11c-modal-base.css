@@ -8,6 +8,7 @@
 
 /* Radix 會將選單與日期面板掛在對話框外，從根元素共用主題色。 */
 :root {
+  --dialog-hover: color-mix(in srgb, var(--accent) 10%, var(--surface-solid));
   --dialog-selection: color-mix(in srgb, var(--accent) 26%, var(--surface-solid));
   --dialog-summary: color-mix(in srgb, var(--accent) 7%, var(--surface-solid));
 }
@@ -85,7 +86,7 @@
 
 .modal-close:hover,
 .modal-back:hover {
-  background: var(--accent-soft);
+  background: var(--dialog-hover);
   color: var(--ink);
 }
 
@@ -130,7 +131,7 @@
 }
 
 .fm-tabs--seg .fm-tab:hover:not(.is-on):not(:disabled) {
-  background: transparent;
+  background: var(--dialog-hover);
   color: var(--ink);
 }
 
@@ -193,7 +194,7 @@
 }
 
 .modal-actions .btn:not(.ghost):hover {
-  background: var(--btn-neutral-hover);
+  background: var(--dialog-hover);
   box-shadow: none;
   color: var(--ink);
 }
@@ -206,7 +207,7 @@
 }
 
 .modal-actions .btn.primary:hover {
-  background: color-mix(in srgb, var(--accent) 90%, var(--ink));
+  background: var(--accent-hover);
 }
 
 /* 破壞性確認（刪除、清除）：使用專屬危險色 */
@@ -423,7 +424,7 @@
 }
 
 .fm-chip:hover:not(.is-on):not(:disabled) {
-  background: var(--fill-3);
+  background: var(--dialog-hover);
   color: var(--ink);
 }
 
@@ -483,6 +484,7 @@
 }
 
 .fm-seg-opt:hover:not(.is-on):not(:disabled) {
+  background: var(--dialog-hover);
   color: var(--ink);
 }
 
@@ -558,7 +560,7 @@
 }
 
 .fm-more-toggle:hover {
-  background: var(--btn-tint);
+  background: var(--dialog-hover);
   color: var(--btn-tint-ink);
 }
 
@@ -782,7 +784,11 @@
   stroke-linejoin: round;
 }
 
-.fm-date-btn:hover,
+.fm-date-btn:hover {
+  background: var(--dialog-hover);
+  color: var(--btn-tint-ink);
+}
+
 .fm-date.is-open .fm-date-btn {
   background: var(--btn-tint);
   color: var(--btn-tint-ink);
@@ -840,7 +846,7 @@
 }
 
 .fm-cal-nav:hover {
-  background: var(--btn-neutral);
+  background: var(--dialog-hover);
   color: var(--ink);
 }
 
@@ -887,7 +893,7 @@
 }
 
 .fm-cal-day:hover:not(:disabled):not(.is-selected) {
-  background: var(--btn-neutral);
+  background: var(--dialog-hover);
 }
 
 .fm-cal-day:active:not(:disabled) {
@@ -945,7 +951,7 @@
 }
 
 .fm-cal-link:hover {
-  background: var(--btn-neutral);
+  background: var(--dialog-hover);
   color: var(--ink);
 }
 
@@ -1041,7 +1047,7 @@
 }
 
 .fm-menu-opt.is-active {
-  background: var(--btn-neutral);
+  background: var(--dialog-hover);
   color: var(--ink);
 }
 
