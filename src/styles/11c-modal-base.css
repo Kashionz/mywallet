@@ -9,7 +9,6 @@
 /* Radix 會將選單與日期面板掛在對話框外，從根元素共用主題色。 */
 :root {
   --dialog-hover: color-mix(in srgb, var(--accent) 10%, var(--surface-solid));
-  --dialog-selection: color-mix(in srgb, var(--accent) 26%, var(--surface-solid));
   --dialog-summary: color-mix(in srgb, var(--accent) 7%, var(--surface-solid));
 }
 
@@ -115,8 +114,8 @@
 .fm-tabs--seg .seg-thumb,
 .modal--sheet .fm-tabs--seg .seg-thumb {
   border-radius: 9px;
-  background: var(--dialog-selection);
-  box-shadow: none;
+  background: var(--selected-segment);
+  box-shadow: var(--shadow-seg);
 }
 
 .fm-tabs--seg .fm-tab,
@@ -137,7 +136,7 @@
 
 .fm-tabs--seg .fm-tab.is-on,
 .modal.modal--sheet .fm-tab.is-on {
-  color: var(--ink);
+  color: var(--selected-text);
   font-weight: 600;
 }
 
@@ -434,15 +433,15 @@
 }
 
 .fm-chip.is-on {
-  background: var(--dialog-selection);
-  color: var(--ink);
+  --chip-color: var(--accent);
+  background: color-mix(in srgb, var(--chip-color) 6%, var(--surface-solid));
+  color: color-mix(in srgb, var(--chip-color) 68%, var(--ink));
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip-color) 72%, var(--surface-solid));
 }
 
 .fm-chips.is-accent2 .fm-chip.is-on {
-  background: color-mix(in srgb, var(--accent-2) 27%, var(--surface-solid));
-  color: var(--ink);
+  --chip-color: var(--accent-2);
 }
 
 /* ---------- 表單：分段（買進／賣出） ---------- */
@@ -475,8 +474,8 @@
 /* 滑動選取底色與靜態選項共用圓角。 */
 .fm-seg .seg-thumb {
   border-radius: 9px;
-  background: var(--dialog-selection);
-  box-shadow: none;
+  background: var(--selected-segment);
+  box-shadow: var(--shadow-seg);
 }
 
 .fm-seg.is-two-line .seg-thumb {
@@ -489,9 +488,9 @@
 }
 
 .fm-seg-opt.is-on {
-  background: var(--dialog-selection);
-  box-shadow: none;
-  color: var(--ink);
+  background: var(--selected-segment);
+  box-shadow: var(--shadow-seg);
+  color: var(--selected-text);
   font-weight: 600;
 }
 
@@ -1052,8 +1051,8 @@
 }
 
 .fm-menu-opt.is-selected {
-  background: var(--dialog-selection);
-  color: var(--ink);
+  background: var(--selected-bg);
+  color: var(--selected-text);
   font-weight: 600;
 }
 

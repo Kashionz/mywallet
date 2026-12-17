@@ -267,7 +267,7 @@
 }
 
 .lg-ctx .ctx-row.is-on {
-  background: var(--dialog-selection);
+  background: var(--selected-bg);
   border-radius: 8px;
 }
 

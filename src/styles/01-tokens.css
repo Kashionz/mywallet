@@ -68,6 +68,11 @@
   --accent-ink: color-mix(in srgb, var(--accent) 84%, var(--ink));
   /* 行動色上的文字：淺色模式主色深 → 白字；深色模式主色亮 → 近黑字 */
   --on-accent: #fff;
+
+  /* 清單用淡底，分段用獨立表面，選項靠文字與細框辨識。 */
+  --selected-bg: color-mix(in srgb, var(--accent) 14%, var(--surface-solid));
+  --selected-text: color-mix(in srgb, var(--accent) 74%, var(--ink));
+  --selected-segment: var(--surface-solid);
   --focus-ring: var(--accent);
   /* 內容區純白；淡色調在側欄（換主題時跟著換） */
   --canvas: #ffffff;
@@ -190,6 +195,7 @@
   --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface-solid));
   --accent-ink: var(--accent);
   --on-accent: #0f1726;
+  --selected-segment: color-mix(in srgb, var(--ink) 12%, var(--surface-solid));
   --btn-tint: color-mix(in srgb, var(--accent) 16%, var(--surface-solid));
   --btn-tint-hover: color-mix(in srgb, var(--accent) 22%, var(--surface-solid));
   --btn-tint-ink: var(--accent);
