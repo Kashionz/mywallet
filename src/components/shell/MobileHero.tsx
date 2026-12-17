@@ -110,20 +110,22 @@ export default function MobileHero({
           </button>
         ))}
       </nav>
-      <div className="m-big">
-        <Masked>{big}</Masked>
-      </div>
-      {kpis.length > 0 && (
-        <div className="m-kpis">
-          {kpis.map((k) => (
-            <span key={k.key} className="m-kpi">
-              <span className={`v${toneClass(k.tone)}`}>{k.value}</span>
-              <span className="s">{k.caption}</span>
-            </span>
-          ))}
+      <div className="m-summary">
+        <div className="m-big">
+          <Masked>{big}</Masked>
         </div>
-      )}
-      {note}
+        {kpis.length > 0 && (
+          <div className="m-kpis">
+            {kpis.map((k) => (
+              <span key={k.key} className="m-kpi">
+                <span className={`v${toneClass(k.tone)}`}>{k.value}</span>
+                <span className="s">{k.caption}</span>
+              </span>
+            ))}
+          </div>
+        )}
+        {note}
+      </div>
     </header>
   );
 }
