@@ -273,10 +273,10 @@ test.describe('桌機', () => {
     await expect(swatches.getByRole('button', { name: '杏桃' })).toHaveAttribute('aria-pressed', 'true');
     await expect(swatches.getByRole('button', { name: '杏桃' })).toHaveCSS(
       'box-shadow',
-      'rgb(255, 255, 255) 0px 0px 0px 2px, rgb(183, 91, 23) 0px 0px 0px 4px',
+      'rgb(255, 255, 255) 0px 0px 0px 2px, rgb(187, 84, 33) 0px 0px 0px 4px',
     );
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'amber');
-    expect(await rootVar(page, '--accent')).toBe('#b75b17');
+    expect(await rootVar(page, '--accent')).toBe('#bb5421');
 
     await page.reload({ waitUntil: 'networkidle' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'amber');

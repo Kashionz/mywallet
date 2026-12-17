@@ -82,8 +82,8 @@ export default function ChoiceCards<T extends string>({ options, value, onChange
 
 /** 外觀：迷你視窗（側欄＋幾條內容線），淺色／深色／系統（左右各半） */
 export function AppearanceArt({ mode }: { mode: 'light' | 'dark' | 'system' }) {
-  const light = { bg: '#ffffff', side: '#eef3fc', line: '#d3dce8', ink: '#9fb0c6', acc: '#3a70e3' };
-  const dark = { bg: '#16213a', side: '#0f1726', line: '#33415c', ink: '#5b6c88', acc: '#7aa5ff' };
+  const light = { bg: '#ffffff', side: '#f3f6ff', line: '#d6dce6', ink: '#9fb0c6', acc: '#4263df' };
+  const dark = { bg: '#191d27', side: '#202531', line: '#424c60', ink: '#5b6c88', acc: '#91adff' };
   const win = (c: typeof light) => (
     <>
       <rect x="0.5" y="0.5" width="71" height="47" rx="7" fill={c.bg} />

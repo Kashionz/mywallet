@@ -1,25 +1,5 @@
-/* 預設主題的分類色。其他主題沿用各自色票，漲跌與警示色獨立。 */
-:root[data-theme='indigo'] :is(.wb, .m-app) {
-  --chart-1: #6f77d1;
-  --chart-2: #ac8ad5;
-  --chart-3: #62b8ab;
-  --chart-4: #e79884;
-  --chart-5: #d78db1;
-  --chart-6: #6baad4;
-  --chart-7: #95a3b8;
-  --chart-8: #d6b466;
-}
-
-:root[data-theme='indigo'][data-mode='dark'] :is(.wb, .m-app) {
-  --chart-1: #969de8;
-  --chart-2: #bb9cde;
-}
-
 /* 配置長條、環圖與收支圖例共用相同的次色。 */
 :is(.oh-comp, .iv-tg, .alloc, .fl-page, .fl-m-page) { --accent-2: var(--chart-2); }
-:root[data-theme='indigo'] :is(.oh-comp, .ov-trend.hero, .iv-tg, .alloc) {
-  --accent: var(--chart-1);
-}
 
 [data-group='overview'] { --section-color: var(--chart-1); }
 :is([data-section='invest'], [data-group='invest'], .kind-drift, [data-kpi='unrealized']) {

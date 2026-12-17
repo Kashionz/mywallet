@@ -161,7 +161,7 @@ describe('設定頁：外觀（舊主畫面）', () => {
     expect(within(group).getByRole('button', { name: '青碧' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(group).getByRole('button', { name: '晴藍' })).toHaveAttribute('aria-pressed', 'false');
     expect(document.documentElement.dataset.theme).toBe('teal');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#0e7f76');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#087e75');
     expect(localStorage.getItem('mywallet.theme')).toBe('teal');
   });
 

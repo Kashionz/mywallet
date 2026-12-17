@@ -5,23 +5,25 @@ import { THEMES, TREND_PALETTES, applyAppearance, applyTheme, applyTrendPalette,
 
 const css = `${tokensCss}\n${baseCss}`;
 
-/**
- * 2026-12 改版（PRODUCT.md、.impeccable/surfaces/src-app-tsx.md）定下的色值。
- * 使用者解除了舊設計稿「色值不改」的規則，這裡改釘新定稿：之後誰為了對比、撞色
- * 之類的理由想調色，會先在這裡被擋下來，變成一個要跟使用者確認的決定。
- */
+function luminance(hex: string): number {
+  const rgb = hex.length === 4 ? hex.replace(/[\da-f]/g, '$&$&') : hex;
+  const linear = (offset: number) => {
+    const channel = parseInt(rgb.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5);
+}
 
 /**
- * Copilot Money 配色（2026-12 定稿）：內容區一律純白，主題色調只放在側欄。
  * 每套：[主色, hover, 次色, 深色模式主色, 畫布, 側欄]
  */
 const SPEC_THEMES: Record<string, [string, string, string, string, string, string]> = {
-  indigo: ['#3a70e3', '#2f62d1', '#6d9af5', '#7aa5ff', '#ffffff', '#f1f7fe'],
-  violet: ['#7353e8', '#6443d9', '#9b84f5', '#b9a3ff', '#ffffff', '#f5f2fe'],
-  teal: ['#0e7f76', '#0b6e66', '#3fb3a6', '#5fd4c4', '#ffffff', '#eef9f7'],
-  amber: ['#b75b17', '#a14e12', '#e08a4a', '#ffb27a', '#ffffff', '#fdf5ee'],
-  rose: ['#cc3d77', '#b7326a', '#e77aa6', '#ff9ec4', '#ffffff', '#fdf2f6'],
-  slate: ['#4f5b73', '#414b61', '#7d879c', '#c3cbd9', '#ffffff', '#f3f5f8'],
+  indigo: ['#4263df', '#3453c8', '#7895f5', '#91adff', '#ffffff', '#f3f6ff'],
+  violet: ['#7950d7', '#673ec1', '#a48bef', '#c1a4ff', '#ffffff', '#f7f4ff'],
+  teal: ['#087e75', '#076b63', '#37b7a6', '#60deca', '#ffffff', '#effaf7'],
+  amber: ['#bb5421', '#a44619', '#f2975d', '#ffb788', '#ffffff', '#fff6ee'],
+  rose: ['#c43e73', '#aa3262', '#ed84ab', '#ffa3c3', '#ffffff', '#fff4f7'],
+  slate: ['#53647b', '#435269', '#8498b3', '#bccde5', '#ffffff', '#f4f6f9'],
 };
 
 /** 主題覆寫主色、圖表色與淺色模式的畫布／側欄色調；文字、髮絲線、深色底全站固定 */
@@ -60,6 +62,18 @@ describe('主題色系照 2026-12 定稿', () => {
     expect(t.darkVars['--accent']).toBe(darkAc);
     expect(t.swatch).toBe(ac);
     expect(t.vars['--chart-1']).toBe(ac);
+    expect(t.darkVars['--chart-1']).toBe(darkAc);
+  });
+
+  it.each(THEMES)('$id：亮暗模式的主按鈕與滑過文字對比至少 4.5 倍', (theme) => {
+    const darkCss = tokensCss.split(":root[data-mode='dark'] {")[1]!;
+    const darkText = darkCss.match(/--on-accent:\s*(#[\da-f]+);/)![1]!;
+    for (const key of ['--accent', '--accent-hover']) {
+      const light = luminance(theme.vars[key]!);
+      const dark = luminance(theme.darkVars[key]!);
+      expect((luminance(rootVar('--on-accent')) + 0.05) / (light + 0.05)).toBeGreaterThanOrEqual(4.5);
+      expect((dark + 0.05) / (luminance(darkText) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it.each(THEMES.map((t) => [t.id, t] as const))('%s：只覆寫主色、hover、次色、畫布／側欄與 8 個圖表色', (_id, t) => {
@@ -77,14 +91,14 @@ describe('主題色系照 2026-12 定稿', () => {
 
 describe('中性色與狀態色照定稿', () => {
   it.each([
-    ['--ink', '#143352'],
-    ['--ink-2', '#3d5670'],
-    ['--ink-3', '#56708a'],
-    ['--ink-4', '#8b95ac'],
-    ['--ink-5', '#d3dce8'],
+    ['--ink', '#20283b'],
+    ['--ink-2', '#465268'],
+    ['--ink-3', '#606c81'],
+    ['--ink-4', '#8793a7'],
+    ['--ink-5', '#d6dce6'],
     ['--canvas', '#ffffff'],
-    ['--side', '#f1f7fe'],
-    ['--line', '#dde5ef'],
+    ['--side', '#f3f6ff'],
+    ['--line', '#dfe4ed'],
     ['--up', '#cc3c1d'],
     ['--down', '#147d50'],
     ['--warn', '#b85a00'],
@@ -93,7 +107,7 @@ describe('中性色與狀態色照定稿', () => {
     expect(rootVar(name)).toBe(value);
   });
 
-  it('預設值（:root）等於靛藍主題', () => {
+  it('預設值（:root）等於晴藍主題', () => {
     for (const [key, value] of Object.entries(THEMES[0]!.vars)) expect(rootVar(key), key).toBe(value);
   });
 
@@ -144,19 +158,19 @@ describe('外觀模式（深色）', () => {
     applyAppearance('dark');
     const root = document.documentElement;
     expect(root.dataset.mode).toBe('dark');
-    expect(root.style.getPropertyValue('--accent')).toBe('#5fd4c4');
+    expect(root.style.getPropertyValue('--accent')).toBe('#60deca');
     expect(root.style.getPropertyValue('--canvas')).toBe('');
     expect(root.style.getPropertyValue('--side')).toBe('');
     applyAppearance('light');
     expect(root.dataset.mode).toBe('light');
-    expect(root.style.getPropertyValue('--accent')).toBe('#0e7f76');
+    expect(root.style.getPropertyValue('--accent')).toBe('#087e75');
     expect(root.style.getPropertyValue('--canvas')).toBe('#ffffff');
   });
 
   it('深色模式下換主題也用亮版主色', () => {
     applyAppearance('dark');
     applyTheme('rose');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#ff9ec4');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#ffa3c3');
   });
 
   it('偏好預設跟隨系統，存得回來', () => {

@@ -1,8 +1,7 @@
 /* ------------------------------------------------------------------
    MyWallet — 設計 token
    方向：業界標準做法做到最精緻（Copilot Money／Monarch／Apple 股市的完成度）。
-   配色照 Copilot Money：純白內容區＋淡藍側欄、海軍藍文字（#143352）、明亮主色、
-   海軍藍透明度的邊框與填色、髮絲線分隔、Geist 表格數字＋系統中文字。
+   白色內容區、淡色側欄與中性灰文字，分類圖表共用主題色票。
    不用玻璃、不用模糊、不靠陰影分層。
    ------------------------------------------------------------------ */
 
@@ -43,13 +42,12 @@
 }
 
 :root {
-  /* 文字：Copilot 的海軍藍。次要字它用 70%／50% 透明度，50% 只有 2.9:1，
-     這裡改成實色並壓到淡藍畫布上也過 AA（ink-3 ≈ 72%） */
-  --ink: #143352;
-  --ink-2: #3d5670;
-  --ink-3: #56708a;
-  --ink-4: #8b95ac;
-  --ink-5: #d3dce8;
+  /* 中性灰階讓表格數字與次要文字在各色側欄上保持清楚。 */
+  --ink: #20283b;
+  --ink-2: #465268;
+  --ink-3: #606c81;
+  --ink-4: #8793a7;
+  --ink-5: #d6dce6;
 
   --up: #cc3c1d;      /* 台股：漲紅（theme.ts 依「紅漲綠跌／綠漲紅跌」覆寫） */
   --down: #147d50;    /* 台股：跌綠 */
@@ -58,10 +56,10 @@
      「紅漲綠跌／綠漲紅跌」對調，拿來當成功色會讓成功提示變紅。 */
   --ok: #1f9d68;
   --ok-ink: #147d50;
-  /* 以下由 theme.ts 在執行期覆寫，這裡是預設的「靛藍」 */
-  --accent: #3a70e3;
-  --accent-hover: #2f62d1;
-  --accent-2: #6d9af5;
+  /* 以下由 theme.ts 在執行期覆寫，這裡是預設的「晴藍」 */
+  --accent: #4263df;
+  --accent-hover: #3453c8;
+  --accent-2: #7895f5;
   /* 行動色的淡底：選取中的導覽、可處理的待辦列 */
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface-solid));
   /* 小字連結：主色在淡底上只有 4.3～4.4，稍微壓深到過 AA */
@@ -76,21 +74,21 @@
   --focus-ring: var(--accent);
   /* 內容區純白；淡色調在側欄（換主題時跟著換） */
   --canvas: #ffffff;
-  --side: #f1f7fe;
-  --side-active: #e3edfc;
+  --side: #f3f6ff;
+  --side-active: #e2eaff;
 
-  --chart-1: #3a70e3;
-  --chart-2: #6d5fe0;
-  --chart-3: #02afac;
-  --chart-4: #f58000;
-  --chart-5: #c4519f;
-  --chart-6: #4a9fe8;
-  --chart-7: #8b95ac;
-  --chart-8: #e7b10a;
+  --chart-1: #4263df;
+  --chart-2: #9673e6;
+  --chart-3: #2eb5a0;
+  --chart-4: #f28c65;
+  --chart-5: #dc72a3;
+  --chart-6: #50acd8;
+  --chart-7: #8999b2;
+  --chart-8: #e8b544;
 
   /* 舊的玻璃層 token 保留名稱，全部改成實色：分層靠底色差與髮絲線 */
-  --line: #dde5ef;
-  --line-soft: #e9eff7;
+  --line: #dfe4ed;
+  --line-soft: #ecf0f5;
   --glass: var(--surface-solid);
   --glass-strong: var(--surface-solid);
   --hairline: var(--line);
@@ -165,32 +163,32 @@
   /* 深淺色共用的通道：`rgb(var(--…-rgb) / α)` */
   --surface-rgb: 255 255 255;
   --surface-solid: #fff;
-  --ink-rgb: 20 51 82;
-  --shadow-rgb: 20 51 82;
+  --ink-rgb: 32 40 59;
+  --shadow-rgb: 32 40 59;
   color-scheme: light;
 }
 
-/* 深色模式：使用情境是晚上在家看盤、記帳。深海軍藍底（跟淺色的海軍藍文字同一個色相），分層靠底色差＋髮絲線。
+/* 深色模式：使用情境是晚上在家看盤、記帳。石墨灰底，分層靠底色差＋髮絲線。
    主色由 theme.ts 換成各主題的亮版（深底上要過對比）。 */
 :root[data-mode='dark'] {
-  --ink: #e6eef9;
-  --ink-2: #c3d0e3;
-  --ink-3: #93a3bd;
-  --ink-4: #6a7b97;
-  --ink-5: #33415c;
+  --ink: #eff2fa;
+  --ink-2: #c9d0de;
+  --ink-3: #a5b0c4;
+  --ink-4: #79869e;
+  --ink-5: #424c60;
   --up: #ff6b4a;
   --down: #34c784;
   --warn: #f59e0b;
   --ok: #22c55e;
   --ok-ink: #4ade80;
-  --canvas: #1a2230;
-  --side: #202a39;
-  --side-active: #2b384c;
-  --line: #354257;
-  --line-soft: #2a3547;
-  --surface-rgb: 36 46 63;
-  --surface-solid: #242e3f;
-  --ink-rgb: 230 238 249;
+  --canvas: #191d27;
+  --side: #202531;
+  --side-active: #323d53;
+  --line: #394152;
+  --line-soft: #303745;
+  --surface-rgb: 38 44 57;
+  --surface-solid: #262c39;
+  --ink-rgb: 239 242 250;
   --shadow-rgb: 0 0 0;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface-solid));
   --accent-ink: var(--accent);
