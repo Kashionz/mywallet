@@ -787,3 +787,37 @@ test.describe('瀏覽器版：還沒登入／session 過期', () => {
     });
   }
 });
+
+/* ================================================================
+ * 雲端：「本機目前沒有行情來源」可以關掉，設定頁不顯示
+ * ================================================================ */
+test.describe('沒有行情來源的提示', () => {
+  const costData = (): ApiData => {
+    const data = structuredClone(designData);
+    data.snapshot.freshness = { quotesAt: null, agentSeenAt: DESIGN_NOW, agent: 'online', basis: 'cost', rates: 'live', missingRates: [] };
+    return data;
+  };
+  const banner = (page: Page) => page.locator('.banner', { hasText: '本機目前沒有行情來源' });
+
+  test('手機：按 × 關掉，重新整理也不再出現；設定頁本來就不顯示', async ({ page }) => {
+    await start(page, 'overview/home', MOBILE, { data: costData() });
+    await expect(banner(page)).toBeVisible();
+    await page.locator('.mx-tabbar .mx-me').click();
+    await expect(page.locator('.mx-settings')).toBeVisible();
+    await expect(banner(page)).toHaveCount(0);
+    await page.getByRole('button', { name: '離開設定' }).click();
+    await expect(banner(page)).toBeVisible();
+    await banner(page).getByRole('button', { name: '關閉「沒有行情來源」提示' }).click();
+    await expect(banner(page)).toHaveCount(0);
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.locator('.mx-main')).toBeVisible();
+    await expect(banner(page)).toHaveCount(0);
+  });
+
+  test('桌機：一樣有 × 可以關', async ({ page }) => {
+    await start(page, 'overview/home', DESKTOP, { data: costData() });
+    await expect(banner(page)).toContainText('未實現損益會顯示為 0');
+    await banner(page).getByRole('button', { name: '關閉「沒有行情來源」提示' }).click();
+    await expect(banner(page)).toHaveCount(0);
+  });
+});

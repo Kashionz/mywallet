@@ -959,6 +959,35 @@ select:focus {
   flex: 1;
 }
 
+/* 可以關掉的橫幅：右邊一顆小 ×，顏色跟著字走 */
+.banner-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -4px -4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  opacity: 0.72;
+  cursor: pointer;
+}
+.banner-x:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.banner-x svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
 .spin {
   display: inline-block;
   transform-origin: center;

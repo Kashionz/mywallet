@@ -169,6 +169,8 @@
   .mx-main > .wb-live .banner.info::before { display: none; }
   .mx-main > .wb-live .banner .pill { position: relative; flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ink); color: var(--mx-card); font-size: 13px; font-weight: 600; box-shadow: none; }
   .mx-main > .wb-live .banner .pill::after { content: ''; position: absolute; inset: -4px; }
+  .mx-main > .wb-live .banner .banner-x { width: 36px; height: 36px; margin: 0; background: var(--mx-well); opacity: 1; color: var(--ink-2); -webkit-tap-highlight-color: transparent; }
+  .mx-main > .wb-live .banner .banner-x svg { width: 16px; height: 16px; }
   .mx-main > .wb-live .banner.err { background: color-mix(in srgb, var(--danger) 12%, var(--mx-card)); }
 
   .mx-top {

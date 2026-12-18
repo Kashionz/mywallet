@@ -65,6 +65,24 @@ const MOBILE_TOTALS_SUBJECT: Record<Group, string> = {
  * `hooks/useLedger`，要載哪幾本由 `nav.ledgerNeeds()` 決定。這裡只留
  * 「所有分頁都需要」的東西 —— 判斷標準是：加一個新子分頁時要不要動到它。
  */
+/** 關掉「沒有行情來源」橫幅：只記在這個分頁（sessionStorage），重開 App 會再講一次 */
+const COST_BANNER_KEY = 'mywallet.costBannerHidden';
+function readFlag(key: string): boolean {
+  try {
+    return sessionStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+function writeFlag(key: string, on: boolean) {
+  try {
+    if (on) sessionStorage.setItem(key, '1');
+    else sessionStorage.removeItem(key);
+  } catch {
+    // 無痕模式等拿不到 storage：只在這次畫面裡關掉
+  }
+}
+
 export default function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -200,6 +218,14 @@ export default function App() {
   // 跟 canBroker 是兩件事 —— 舊後端沒有這個欄位，視為不支援。
   const canRemoteSync = snap?.capabilities?.remoteSync ?? false;
   const fresh = snap?.freshness;
+  // 「沒有行情來源」可以關掉：同一個分頁裡不再出現，直到行情回來過、又斷掉才再講一次
+  const [costHidden, setCostHidden] = useState(() => readFlag(COST_BANNER_KEY));
+  const costBasis = fresh?.basis;
+  useEffect(() => {
+    if (costBasis === undefined || costBasis === 'cost') return;
+    setCostHidden(false);
+    writeFlag(COST_BANNER_KEY, false);
+  }, [costBasis]);
 
   // 流水帳不跟 snapshot 一起回來 —— 目前畫面（子分頁 ∪ 群組 ∪ 開著的 modal）
   // 需要的才抓。用 hasSnap 而不是 snap 本身，避免輪詢換 snapshot 時重複請求。
@@ -550,7 +576,8 @@ export default function App() {
             報價是正常的。心跳還在跳就代表本機也拿不到更新的價。 */}
         {!error && fresh && (
           <>
-            {fresh.basis === 'cost' && (
+            {/* 設定頁不講：在那裡改設定，跟「市值怎麼算」無關 */}
+            {fresh.basis === 'cost' && !costHidden && !settings && (
               <div className="banner">
                 <span className="grow">
                   {/* 手機的未實現損益在沒報價時寫「—」，不是 0；桌機照舊 */}
@@ -558,6 +585,20 @@ export default function App() {
                     ? '本機目前沒有行情來源，市值以成本價估算，未實現損益暫時無法計算。'
                     : '本機目前沒有行情來源，市值以成本價估算，未實現損益會顯示為 0。'}
                 </span>
+                <button
+                  type="button"
+                  className="banner-x"
+                  aria-label="關閉「沒有行情來源」提示"
+                  title="關閉"
+                  onClick={() => {
+                    setCostHidden(true);
+                    writeFlag(COST_BANNER_KEY, true);
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
               </div>
             )}
             {fresh.agent === 'offline' && (
