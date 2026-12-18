@@ -1,4 +1,4 @@
-/* 手機 帳戶：可動用現金、皮夾與口袋（負債在 liabilities.css） */
+/* 手機 帳戶：可動用現金與一疊帳戶卡（負債在 liabilities.css） */
 @media (max-width: 720px) {
   /* ---------- 整頁（負債那一段也在 .mx-acct 裡） ---------- */
   /* --warn 只有在純白面上夠深；提醒字也會落在冷灰底與提醒色的淡底上 */
@@ -25,7 +25,7 @@
 
   .mx-acct .mx-empty .mx-link:not(.is-primary) { background: var(--mx-well); }
 
-  /* ---------- 皮夾：選中的那張插進口袋，其他的整張站在旁邊 ---------- */
+  /* ---------- 錢包：像 Apple 錢包一樣疊起來，點哪張攤開哪張 ---------- */
 
   /* 帳戶的顏色：取識別色的色相，明度壓到白字讀得清楚、在底色上也看得見的位置
      （識別色有深有淺，不能直接鋪）。刻度與卡片用同一組，才對得起來 */
@@ -63,71 +63,80 @@
     }
   }
 
-  .mx-wallet { --w: min(79cqi, 330px); --tuck: 19px; min-width: 0; }
   .mx-purse-bar { padding: 2px 0; margin: -2px 0; }
   .mx-purse .mx-dots { height: 34px; }
-  /* 間隔跟頁邊一樣寬：貼到左緣時，前一張剛好整張出畫面，不會留一條細邊 */
+
+  /* 每張卡一樣高（--card），疊著時只佔 --peek：後一張往上蓋住前一張，只露出名稱與餘額那一條。
+     攤開的那張佔滿整張的高度，後面的跟著往下讓；最後一張沒攤開時也收成一條，畫面上只有一張是整張的 */
   .mx-purse-cards {
-    display: flex; gap: var(--mx-gutter); margin: 0 calc(-1 * var(--mx-gutter)); padding: 0 var(--mx-gutter); list-style: none;
-    overflow: auto hidden; scroll-snap-type: x mandatory; scroll-padding-inline: var(--mx-gutter); scrollbar-width: none;
+    --card: 198px; --peek: 60px; --ease: cubic-bezier(.32, .72, 0, 1);
+    display: grid; margin: 0; padding: 0; list-style: none;
   }
-  .mx-purse-cards::-webkit-scrollbar { display: none; }
-  .mx-purse-cards li { flex: 0 0 var(--w); scroll-snap-align: start; }
-  /* 最後一張也要能貼到左緣，不然「滑到哪張就是哪張」在尾巴不成立 */
-  .mx-purse-cards::after { content: ''; flex: 0 0 calc(100cqi - var(--w) - 3 * var(--mx-gutter)); }
-  .mx-purse-cards li:only-child { flex-basis: 100%; }
-  .mx-purse-cards:has(li:only-child)::after { display: none; }
+  .mx-purse-cards li { position: relative; height: var(--peek); transition: height .5s var(--ease); }
+  .mx-purse-cards li.is-open { height: var(--card); }
+  .mx-purse-cards li.is-last:not(.is-open) { height: calc(var(--peek) + 6px); }
 
-  /* 沒選中的收成一張四角圓滑的完整卡片，停在口袋上緣之上：口袋沒有蓋到螢幕邊，
-     卡片要是一樣長，右邊會露出一塊被切平的底 */
   .mx-bank {
-    position: relative; display: flex; flex-direction: column; width: 100%; height: calc(180px + var(--tuck)); padding: 20px 18px calc(var(--tuck) + 18px);
-    border: 0; border-radius: 0; background: var(--f); color: var(--eo-stock); text-align: left;
-    clip-path: inset(7px 0 calc(var(--tuck) + 8px) round 20px);
-    transition: clip-path .38s var(--btn-ease), filter .12s;
+    position: absolute; inset: 0 0 auto; display: flex; flex-direction: column; height: var(--card); padding: 18px 18px 17px;
+    border: 0; border-radius: 22px; background: var(--f); color: var(--eo-stock); text-align: left;
+    /* 卡片上緣一道往上的陰影：疊起來時分得出哪張壓著哪張 */
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 -6px 18px -8px rgb(0 0 0 / .45);
+    clip-path: inset(0 0 0 round 22px); transition: clip-path .5s var(--ease), filter .12s;
+    -webkit-tap-highlight-color: transparent;
   }
-  .mx-bank[aria-pressed='true'] { clip-path: inset(0 0 0 round var(--mx-r) var(--mx-r) 0 0); }
-  .is-moving .mx-bank[aria-pressed='true'] { clip-path: inset(0 0 calc(var(--tuck) + 2px) round var(--mx-r)); transition-duration: .22s, .12s; }
+  .mx-purse-cards li:first-child .mx-bank { box-shadow: inset 0 1px 0 rgb(255 255 255 / .14); }
+  /* 收著的卡裁到只比露出來的那條多一個圓角：下一張剛好蓋住，不會從最後一張底下露出來。
+     卡片本身一直是整張的高度，金額待在原位，攤開時是把裁掉的部分放出來，不是把字擠上來 */
+  .mx-purse-cards li:not(.is-open) .mx-bank { clip-path: inset(0 0 calc(var(--card) - var(--peek) - 24px) round 22px); }
+  .mx-purse-cards li.is-last:not(.is-open) .mx-bank { clip-path: inset(0 0 calc(var(--card) - var(--peek) - 6px) round 22px); }
   .mx-bank:active { filter: brightness(.93); }
-  /* 焦點框畫在卡片裡面（外面會被裁掉），而且避開口袋蓋住的那一截 */
   :root .mx-app .mx-bank:focus-visible { outline: 2px solid transparent; outline-offset: -6px; }
-  .mx-bank:focus-visible::after { content: ''; position: absolute; inset: 12px 6px calc(var(--tuck) + 13px); border: 2px solid currentColor; border-radius: 15px; }
-  .mx-bank[aria-pressed='true']:focus-visible::after { inset: 6px 6px calc(var(--tuck) + 6px); border-radius: 18px; }
+  .mx-bank:focus-visible::after { content: ''; position: absolute; inset: 5px 5px auto; height: calc(var(--peek) - 10px); border: 2px solid currentColor; border-radius: 17px; }
+  .mx-bank[aria-pressed='true']:focus-visible::after { height: calc(var(--card) - 10px); }
 
-  .mx-bank-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
-  .mx-bank .who { display: grid; gap: 1px; min-width: 0; }
+  /* 上緣那一條：名稱（備註跟在後面）、右邊是疊著時看得到的餘額 */
+  .mx-bank-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; min-height: 26px; }
+  .mx-bank .who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .mx-bank .who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mx-bank .t { font-size: 18px; line-height: 1.35; font-weight: 650; }
-  .mx-bank .memo { font-size: 13.5px; opacity: .88; }
-  .mx-bank .chip { flex: none; width: 36px; height: 28px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.3; opacity: .62; }
+  .mx-bank .t { flex: none; max-width: 100%; font-size: 17px; line-height: 1.5; font-weight: 650; }
+  .mx-bank .memo { font-size: 13px; opacity: .84; }
+  .mx-bank .peek { flex: none; font-size: 16px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; transition: opacity .25s; }
+  .mx-bank .peek .cur { margin-right: .08em; font-size: .78em; opacity: .9; }
+  .mx-bank[aria-pressed='true'] .peek { opacity: 0; }
+  /* 攤開的那張右上角留給編輯鈕 */
+  .mx-bank[aria-pressed='true'] .mx-bank-top { padding-right: 44px; }
+
   /* 外幣的約當台幣跟在金額後面；放不下才換到下一行 */
   .mx-bank-amt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-top: auto; white-space: nowrap; }
-  .mx-bank .amt { font-size: 30px; line-height: 1.15; font-weight: 550; letter-spacing: -.03em; }
-  .mx-bank .amt .cur { margin-right: .08em; font-size: .56em; letter-spacing: -.01em; }
+  .mx-bank .amt { font-size: 32px; line-height: 1.15; font-weight: 550; letter-spacing: -.03em; }
+  .mx-bank .amt .cur { margin-right: .08em; font-size: .52em; letter-spacing: -.01em; opacity: .9; }
   .mx-bank .twd { font-size: 13.5px; opacity: .92; }
   .mx-bank-bot { display: flex; align-items: center; gap: 10px; min-height: 20px; margin-top: 6px; font-size: 13px; white-space: nowrap; }
   .mx-bank .src { display: flex; align-items: center; gap: 5px; min-width: 0; }
-  .mx-bank .src > span { overflow: hidden; text-overflow: ellipsis; opacity: .92; }
+  .mx-bank .src > span { overflow: hidden; text-overflow: ellipsis; opacity: .9; }
   .mx-bank .src .mx-i { width: 16px; height: 16px; }
   .mx-bank .src.is-warn > span { font-weight: 600; opacity: 1; }
   .mx-bank .share { flex: none; margin-left: auto; font-weight: 600; }
 
-  /* 口袋：蓋住卡片下緣，中間挖一個拇指缺口，透出那張卡的顏色 */
-  .mx-pocket {
-    position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: calc(-1 * var(--tuck));
-    padding: 26px 14px 16px 18px; border-radius: 18px 18px var(--mx-r) var(--mx-r); background: var(--mx-card);
-    -webkit-mask: radial-gradient(34px 17px at calc(var(--w) / 2) 0, transparent 97%, black);
-    mask: radial-gradient(34px 17px at calc(var(--w) / 2) 0, transparent 97%, black);
+  /* 編輯鈕：攤開那張卡右上角的一顆半透明圓鈕，卡片換了它跟著淡入 */
+  .mx-app .mx-bank-edit {
+    position: absolute; top: 12px; right: 12px; z-index: 1; display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
+    border: 0; border-radius: 50%; background: rgb(255 255 255 / .18); color: var(--eo-stock);
+    animation: mx-edit-in .3s .18s both var(--btn-ease); -webkit-tap-highlight-color: transparent;
   }
-  .mx-pocket .who { display: grid; gap: 1px; flex: 1 1 0; min-width: 0; }
-  .mx-pocket .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink-3); }
-  .mx-pocket .net b { font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
-  .mx-pocket .mx-link { background: var(--mx-well); }
-  .mx-pocket .rate { flex-basis: 100%; font-size: 12.5px; color: var(--ink-3); }
+  .mx-bank-edit .mx-i { width: 19px; height: 19px; }
+  .mx-bank-edit:active { background: rgb(255 255 255 / .28); }
+  @keyframes mx-edit-in { from { opacity: 0; transform: scale(.8); } }
+
+  .mx-purse-note { margin: 0; font-size: 12.5px; color: var(--ink-3); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mx-purse-cards li, .mx-bank, .mx-bank .peek { transition: none; }
+    .mx-app .mx-bank-edit { animation: none; }
+  }
 
   @media (max-width: 374px) {
     .mx-bank { padding-inline: 16px; }
-    .mx-bank .amt { font-size: 27px; }
-    .mx-pocket { padding-left: 16px; }
+    .mx-bank .amt { font-size: 28px; }
   }
 }

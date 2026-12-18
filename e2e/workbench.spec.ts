@@ -254,10 +254,32 @@ test.describe('手機', () => {
     await expect(page.getByRole('menuitem', { name: '同步庫存' })).toBeVisible();
   });
 
-  test('帳戶卡點選切換', async ({ page }) => {
+  test('帳戶卡疊成一疊：點收著的那張就攤開它，攤開的卡上有編輯帳戶', async ({ page }) => {
     await openView(page, 'funds/accounts', MOBILE);
-    await page.getByRole('button', { name: /國泰世華/ }).click();
-    await expect(page.getByRole('button', { name: /國泰世華/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('region', { name: /本月變動$/ })).toContainText('國泰世華 · 活存 8814');
+    const stack = page.getByRole('list', { name: '帳戶' });
+    const items = stack.locator(':scope > li');
+    // 一次只攤開一張（預設第一張）；不是橫向捲動的一排
+    await expect(stack.locator(':scope > li.is-open')).toHaveCount(1);
+    await expect(items.first()).toHaveClass(/is-open/);
+    await expect(items.last()).toHaveClass(/is-last/);
+    expect(await stack.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+    const card = stack.getByRole('button', { name: /^國泰世華/ });
+    await expect(card).toHaveAttribute('aria-pressed', 'false');
+    // 收著的卡只露出上緣那一條（下半截被後一張蓋住）：點露出來的地方
+    await card.click({ position: { x: 40, y: 20 } });
+    await expect(card).toHaveAttribute('aria-pressed', 'true');
+    await expect(stack.locator(':scope > li.is-open')).toHaveCount(1);
+    await expect(stack.locator(':scope > li.is-open')).toContainText('國泰世華');
+    await expect(items.first()).not.toHaveClass(/is-open/);
+    // 手機沒有「本月變動」口袋了：流水在桌機
+    await expect(page.getByRole('region', { name: /本月變動$/ })).toHaveCount(0);
+
+    // 編輯鈕只在攤開的那張上
+    await expect(stack.getByRole('button', { name: /^編輯帳戶：/ })).toHaveCount(1);
+    await stack.getByRole('button', { name: /^編輯帳戶：國泰世華/ }).click();
+    const dlg = page.getByRole('dialog', { name: '編輯帳戶' });
+    await expect(dlg).toBeVisible();
+    await expect(dlg.getByLabel('帳戶名稱')).toHaveValue(/國泰世華/);
   });
 });

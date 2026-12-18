@@ -177,8 +177,6 @@
     gap: 12px;
     padding: calc(12px + env(safe-area-inset-top, 0px)) var(--mx-gutter) 6px;
   }
-  .mx-avatar { position: relative; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; }
-  .mx-avatar .sb-avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--mx-card); color: var(--accent-ink); font-size: 17px; font-weight: 600; }
   .mx-top-t { flex: 1; min-width: 0; }
   .mx-top h1 { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; }
   .mx-conn { display: flex; gap: 6px; min-width: 0; font-size: 12px; line-height: 1.35; color: var(--ink-3); white-space: nowrap; }
@@ -195,8 +193,6 @@
   }
   .mx-tool svg { width: 20px; height: 20px; }
   .mx-more { background: var(--mx-well); }
-  .mx-avatar { transition: transform .12s var(--btn-ease); }
-  .mx-avatar:active { transform: scale(.94); }
   .mx-app .mx-tool:active { transform: scale(.92); background: var(--mx-well); }
   .mx-app .mx-more:active, .mx-more[data-state='open'] { background: var(--mx-rule); }
 
@@ -217,8 +213,6 @@
     box-shadow: 0 0 0 1px var(--mx-rule), 0 10px 30px rgb(var(--shadow-rgb) / .1);
     pointer-events: auto;
   }
-  /* 還不知道能不能記帳：右邊那顆先留著位置，確定唯讀才收掉，分頁不會從手指底下移開 */
-  .mx-app:has(.mx-top.is-waiting) .mx-tabbar.no-fab::after { content: ''; flex: none; width: 62px; height: 62px; border-radius: 50%; background: var(--mx-well); }
   .mx-tab { display: grid; justify-items: center; gap: 2px; min-height: 54px; align-content: center; padding: 0; border: 0; border-radius: 27px; background: none; color: var(--ink-3); font-size: 12px; line-height: 1.35; font-weight: 550; transition: color .12s; }
   .mx-tab svg { width: 24px; height: 24px; transition: transform .16s var(--btn-ease); }
   .mx-tab:active svg { transform: scale(.84); }
@@ -226,17 +220,18 @@
   .mx-tab .solid .ln { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   .mx-tab[aria-current='page'] { color: var(--ink); background: var(--mx-well); }
   .mx-tab[aria-current='page'] svg { color: var(--accent); }
-  .mx-fab {
-    flex: none; display: grid; place-items: center; width: 62px; height: 62px; padding: 0;
-    border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent);
-    box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 32%, transparent);
-    pointer-events: auto;
-    transition: transform .16s var(--btn-ease), background-color .12s;
+  /* 右下角的頭像＝設定：跟分頁膠囊一樣浮著，頭像填滿整顆圓 */
+  .mx-me {
+    position: relative; flex: none; display: grid; place-items: center; width: 62px; height: 62px; padding: 0;
+    border: 0; border-radius: 50%; background: var(--mx-card);
+    box-shadow: 0 0 0 1px var(--mx-rule), 0 10px 30px rgb(var(--shadow-rgb) / .1);
+    pointer-events: auto; transition: transform .16s var(--btn-ease);
+    -webkit-tap-highlight-color: transparent;
   }
-  .mx-fab:active { background: var(--accent-hover); }
-  .mx-fab svg { width: 28px; height: 28px; }
+  .mx-me .sb-avatar { width: 54px; height: 54px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: 21px; font-weight: 600; }
+  .mx-me .alert-dot { position: absolute; top: 4px; right: 4px; }
   .mx-app :is(.mx-circle, .mx-link, .mx-pick) { transition: transform .12s var(--btn-ease), background-color .12s; }
-  .mx-app :is(.mx-fab, .mx-circle, .mx-link, .mx-pick, button.mx-row):active { transform: scale(.96); }
+  .mx-app :is(.mx-me, .mx-circle, .mx-link, .mx-pick, button.mx-row):active { transform: scale(.96); }
 
   /* ---------- 版面 ---------- */
   .mx-i { width: 22px; height: 22px; flex: none; }

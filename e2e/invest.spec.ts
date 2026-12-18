@@ -444,16 +444,25 @@ test.describe('桌機 投資 › 模擬', () => {
 });
 
 test.describe('手機', () => {
-  test('持股圓點：滑到哪一段就報哪一檔，放開後對應的列看得見；排序與方向分開', async ({ page }) => {
+  test('持股圓點：一開始沒有選取；滑到哪一段就報哪一檔，放開後對應的列看得見；排序與方向分開', async ({ page }) => {
     await openView(page, 'invest/holdings', MOBILE);
     const bar = page.getByRole('img', { name: /^總資產分布：台積電 31\.1%/ });
     const tip = page.locator('.mx-spread-tip');
-    await expect(tip).toHaveText('台積電31.1%');
+    // 預設沒有選取：圓點都是圓的、提示框收著（位置留著）
+    await expect(tip).toHaveClass(/is-none/);
+    await expect(tip).toBeHidden();
+    await expect(page.locator('.mx-spread-bar')).not.toHaveClass(/has-active/);
+    await expect(page.locator('.mx-spread-bar .mx-dots-grp.on')).toHaveCount(0);
+    // 底下只剩「前三大」；不再講一顆是總資產的幾 %
+    await expect(page.locator('.mx-spread-foot')).not.toContainText('一顆是');
+    await expect(page.locator('.mx-spread-foot')).toContainText('前三大佔');
     const box = (await bar.boundingBox())!;
     await page.mouse.move(box.x + box.width * 0.1, box.y + 50);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.36, box.y + 50, { steps: 4 });
     await expect(tip).toHaveText('長榮10.8%');
+    await expect(tip).not.toHaveClass(/is-none/);
+    await expect(page.locator('.mx-spread-bar')).toHaveClass(/has-active/);
     await page.mouse.up();
     await expect(page.locator('.mx-hold-item.is-picked')).toHaveCount(1);
     await expect(page.locator('.mx-hold-item.is-picked')).toContainText('長榮');
@@ -489,7 +498,9 @@ test.describe('手機', () => {
       const y = box.y + 45;
       await swipe(page, [box.x + box.width * 0.85, y], [box.x + box.width * 0.85, y - 160]);
       await expect.poll(() => page.locator('main').evaluate((el) => el.scrollTop)).toBeGreaterThan(60);
-      await expect(tip).toHaveText('台積電31.1%');
+      // 捲頁不改選取：還是沒有選取
+      await expect(tip).toHaveClass(/is-none/);
+      await expect(page.locator('.mx-spread-bar .mx-dots-grp.on')).toHaveCount(0);
       await expect(page.locator('.is-picked')).toHaveCount(0);
 
       await page.locator('main').evaluate((el) => el.scrollTo(0, 0));
@@ -538,6 +549,9 @@ test.describe('手機', () => {
           expect(await main.evaluate((el) => el.scrollTop)).toBe(0);
           await page.touchscreen.tap(...at);
           await expect(lit).toHaveCount(0);
+          // 再點一次同一段：收回沒有選取的樣子（圓點不拉長、提示框收起來）
+          await expect(page.locator('.mx-spread-tip')).toHaveClass(/is-none/);
+          await expect(page.locator('.mx-spread-bar .mx-dots-grp.on')).toHaveCount(0);
           await expect(page.locator('[role="dialog"], [role="menu"]')).toHaveCount(0);
           expect(await main.evaluate((el) => el.scrollTop)).toBe(0);
         }

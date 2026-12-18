@@ -61,8 +61,10 @@ export default function MobileHoldings(props: Props) {
     setLit(seg.kind === 'holding' ? seg.key : null);
   };
   const release = (seg: HoldingSegment, tapped: boolean, tip: HTMLElement | null) => {
-    if (tapped && lit === seg.key) {
+    // 再點一次同一檔：收起來，回到沒有選取的樣子
+    if (tapped && picked === seg.key) {
       clearTimeout(timer.current);
+      setPicked(null);
       setLit(null);
       return;
     }
@@ -194,9 +196,12 @@ function Spread({ snap, picked, onShow, onRelease, onCancel, onOpen }: {
   const segs = holdingSegments(snap);
   if (segs.length === 0) return null;
   const counts = allocateTicks(segs.map((s) => s.weight), DOTS);
-  const index = Math.max(0, segs.findIndex((s) => s.key === picked));
-  const active = segs[index]!;
-  const mid = (counts.slice(0, index).reduce((a, n) => a + n, 0) + counts[index]! / 2) / DOTS;
+  // 預設沒有選取：圓點都是圓的，點了（或滑了）才把那一檔拉成膠囊、跳出提示框
+  const index = segs.findIndex((s) => s.key === picked);
+  const active = index < 0 ? null : segs[index]!;
+  // 沒選的時候提示框不顯示，但位置照樣留著（拿第一檔的字撐開），點下去時圓點列不會往下跳
+  const shown = active ?? segs[0]!;
+  const mid = index < 0 ? 0.5 : (counts.slice(0, index).reduce((a, n) => a + n, 0) + counts[index]! / 2) / DOTS;
   const top3 = topShare(snap);
   const ofTotal = spreadBase(snap).of === 'total';
 
@@ -251,17 +256,17 @@ function Spread({ snap, picked, onShow, onRelease, onCancel, onOpen }: {
         type="button"
         tabIndex={-1}
         aria-hidden="true"
-        className={`mx-spread-tip${active.kind === 'holding' ? '' : ' is-plain'}`}
+        className={`mx-spread-tip${shown.kind === 'holding' ? '' : ' is-plain'}${active ? '' : ' is-none'}`}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => { if (active.kind === 'holding') onOpen(active.key); }}
+        onClick={() => { if (active?.kind === 'holding') onOpen(active.key); }}
       >
-        <span className="t">{active.label}</span>
-        <b>{ratioPct(active.weight)}</b>
-        {active.kind === 'holding' && <Icon name="chevron" />}
+        <span className="t">{shown.label}</span>
+        <b>{ratioPct(shown.weight)}</b>
+        {shown.kind === 'holding' && <Icon name="chevron" />}
       </button>
       <div
         ref={bar}
-        className="mx-spread-bar mx-dots has-active"
+        className={`mx-spread-bar mx-dots${active ? ' has-active' : ''}`}
         role="img"
         aria-label={`${ofTotal ? '總資產' : '持股市值'}分布：${segs.map((s) => `${s.label} ${ratioPct(s.weight)}`).join('、')}`}
         onPointerDown={(e) => { if (e.button === 0) press.current = { x: e.clientX, y: e.clientY, before: picked, sliding: false }; }}
@@ -282,7 +287,8 @@ function Spread({ snap, picked, onShow, onRelease, onCancel, onOpen }: {
         ))}
       </div>
       <p className="mx-spread-foot">
-        <span>{ofTotal ? '一顆是總資產的 4%' : '一顆是持股市值的 4%，現金為負不計入'}</span>
+        {/* 現金是負的時候比例改用持股市值算：要講出來，不然加起來對不上總資產 */}
+        {!ofTotal && <span>佔持股市值，現金為負不計入</span>}
         {top3 !== null && <span className="top">前三大佔 <b>{ratioPct(top3)}</b></span>}
       </p>
     </div>

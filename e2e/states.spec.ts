@@ -100,10 +100,6 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
   const detail = (page: Page) => page.locator('.fd-detail');
   /** 桌機：明細上方那排數字的其中一格（「本月變動」「餘額」…） */
   const fig = (page: Page, label: string) => detail(page).locator('.fd-fig', { hasText: label }).locator('dd');
-  /** 手機：選中帳戶的口袋（區塊名稱是「{帳戶} 本月變動」；流水清單在桌機） */
-  const mFlow = (page: Page) => page.getByRole('region', { name: /本月變動$/ });
-  /** 手機：選中帳戶的本月變動（口袋上那個數字） */
-  const mDelta = (page: Page) => mFlow(page).locator('.mx-pocket .net b');
 
   test('桌機：三本都失敗 → 本月變動、筆數、支出合計「—」，不說「沒有紀錄」，錯誤標出帳名', async ({ page }) => {
     await start(page, 'funds/accounts', DESKTOP, { overrides: all(ACCOUNT_BOOKS, fail()) });
@@ -129,34 +125,7 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     await expect(detail(page).locator('.fd-foot .v')).toHaveText('—');
   });
 
-  test('手機：三本都失敗 → 每個帳戶的本月變動「—」，講出錯誤', async ({ page }) => {
-    await start(page, 'funds/accounts', MOBILE, { overrides: all(ACCOUNT_BOOKS, fail()) });
-    // 本月變動只寫在選中帳戶的口袋上：四個帳戶逐一點過去，每一個都是「—」
-    const accts = page.getByRole('list', { name: '帳戶' }).getByRole('button');
-    await expect(accts).toHaveCount(4);
-    for (let i = 0; i < 4; i += 1) {
-      await accts.nth(i).click();
-      await expect(accts.nth(i)).toHaveAttribute('aria-pressed', 'true');
-      await expect(mDelta(page)).toHaveText('—');
-    }
-    await expect(mFlow(page).locator('.wb-inline-notice.err')).toBeVisible();
-    await expect(mFlow(page)).not.toContainText('沒有連動');
-  });
-
-  test('手機：只有換匯失敗 → 台新不能安靜地顯示 −6,500（其實是 −56,500）', async ({ page }) => {
-    await start(page, 'funds/accounts', MOBILE, { overrides: { 'GET /api/fx-transfers': fail() } });
-    await expect(mFlow(page)).toHaveAccessibleName(/^台新銀行/);
-    await expect(mDelta(page)).toHaveText('—');
-    await expect(mFlow(page).locator('.wb-inline-notice.err')).toContainText('換匯紀錄讀取失敗');
-  });
-
-  test('手機：本月變動只算本月（跟桌機同一個數）', async ({ page }) => {
-    await start(page, 'funds/accounts', MOBILE);
-    await expect(mFlow(page)).toHaveAccessibleName(/^台新銀行/);
-    await expect(mDelta(page)).toHaveText('−NT$56,500');
-  });
-
-  test('手機：很長的帳戶名稱一行截斷；「編輯帳戶」不會斷成兩行', async ({ page }) => {
+  test('手機：很長的帳戶名稱一行截斷；攤開那張卡的名稱不會鑽到「編輯帳戶」底下', async ({ page }) => {
     const data = structuredClone(designData);
     data.snapshot.cash[0]!.institution = '台新國際商業銀行 Richart 數位帳戶（薪轉）';
     await start(page, 'funds/accounts', MOBILE, { data });
@@ -164,19 +133,10 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     const short = page.locator('.mx-bank .t').nth(1);
     expect((await name.boundingBox())!.height).toBe((await short.boundingBox())!.height);
     expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    // 「編輯帳戶」不能被長名稱擠成兩行。量的是**文字排了幾行**，不是鈕的高度
-    // —— 階段 5 之後它的點擊區固定 40px（觸控目標），高度不再能代表行數。
-    const head = mFlow(page).locator('.mx-pocket');
-    const link = head.getByRole('button', { name: '編輯帳戶' });
-    const lines = await link.evaluate((el) => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return range.getClientRects().length;
-    });
-    expect(lines).toBe(1);
-    // 口袋上的帳戶名稱也是一行截斷，口袋不會被撐高（名稱一行＋數字一行）
-    expect(await head.locator('.t').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    expect((await head.boundingBox())!.height).toBeLessThanOrEqual(100);
+    // 第一張（台新）預設攤開：右上角是編輯鈕，截斷的名稱停在它左邊
+    const edit = page.getByRole('button', { name: /^編輯帳戶：台新國際商業銀行/ });
+    await expect(edit).toBeVisible();
+    expect((await name.boundingBox())!.x + (await name.boundingBox())!.width).toBeLessThanOrEqual((await edit.boundingBox())!.x);
   });
 
   test('桌機：月份往前翻到這個帳戶最早有紀錄的月就停；跨年的月份帶年份', async ({ page }) => {
@@ -693,7 +653,7 @@ test.describe('snapshot 還沒回來：不是 0、不是「未安裝 SDK」、�
     });
     await page.addInitScript(() => {
       new MutationObserver(() => {
-        if (document.querySelector('button.sb-record, button.mx-fab')) (window as unknown as { __sawRecord: () => void }).__sawRecord();
+        if (document.querySelector('button.sb-record')) (window as unknown as { __sawRecord: () => void }).__sawRecord();
       }).observe(document, { childList: true, subtree: true });
     });
     await start(page, 'overview/all', DESKTOP, {

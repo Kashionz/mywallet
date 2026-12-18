@@ -152,12 +152,18 @@ test.describe('手機 390×844', () => {
     await page.setViewportSize(MOBILE);
   });
 
-  test('底部只有三個分頁（總覽、持股、帳戶），沒有子頁列；記一筆在分頁旁邊', async ({ page }) => {
+  test('底部只有三個分頁（總覽、持股、帳戶），沒有子頁列；分頁旁邊是頭像（設定），沒有記一筆', async ({ page }) => {
     await openView(page, 'overview/home');
     const tabs = page.getByRole('navigation', { name: '主選單' });
     await expect(tabs.locator('.mx-tabs > button')).toHaveText(['總覽', '持股', '帳戶']);
     await expect(page.getByRole('navigation', { name: '子頁' })).toHaveCount(0);
-    await expect(tabs.getByRole('button', { name: '記一筆' })).toBeVisible();
+    // 手機只拿來看資產：記帳在桌機
+    await expect(page.getByRole('button', { name: '記一筆' })).toHaveCount(0);
+    // 設定從頁首搬到底部右邊；頁首不再有頭像
+    await expect(tabs.getByRole('button', { name: '設定' })).toBeVisible();
+    await expect(page.locator('.mx-top').getByRole('button', { name: /^設定/ })).toHaveCount(0);
+    await tabs.getByRole('button', { name: '設定' }).click();
+    await expect(page.getByRole('main', { name: '設定' })).toBeVisible();
   });
 
   MOBILE_ROUTES.forEach((r, i) => {

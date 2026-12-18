@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { designData, DESIGN_IDS } from '../../../../e2e/fixtures/design-data';
 import type { Ledger } from '../../../hooks/useLedger';
@@ -54,6 +54,9 @@ const tdcc = (status: TdccStatus['status']): TdccStatus => ({
 function ledger<T>(data: T): Ledger<T> {
   return { data, error: '', notice: '', setNotice: vi.fn(), reload: vi.fn().mockResolvedValue(undefined) };
 }
+
+/** 手機錢包裡的卡（不含攤開那張右上角的編輯鈕） */
+const bankCards = () => within(screen.getByRole('list', { name: '帳戶' })).getAllByRole('button').filter((b) => b.classList.contains('mx-bank'));
 
 function props(over: Record<string, unknown> = {}) {
   return {
@@ -212,7 +215,7 @@ describe('帳戶 › 帳戶與同步（桌機）', () => {
 });
 
 describe('帳戶 › 帳戶與同步（手機）', () => {
-  it('一頁由上到下：可動用現金 → 帳戶（皮夾與口袋）→ 負債；流水與同步來源在桌機；點帳戶切換', async () => {
+  it('一頁由上到下：可動用現金 → 帳戶（一疊卡）→ 負債；流水與同步來源在桌機；點帳戶切換', async () => {
     const p = props();
     render(<MobileAccounts {...p} />);
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['帳戶', '負債']);
@@ -235,11 +238,11 @@ describe('帳戶 › 帳戶與同步（手機）', () => {
     expect(p.open).toHaveBeenCalledWith({ kind: 'repayment', preset: expect.objectContaining({ amount: 28_457 }) });
   });
 
-  it('皮夾：卡片寫原幣、來源與佔現金；外幣寫台幣約值；100 格刻度照佔比分', async () => {
+  it('錢包：卡片寫原幣、來源與佔現金；外幣寫台幣約值；25 顆圓點照佔比分', async () => {
     const usd = { id: 'usd', institution: 'Wise', currency: 'USD', amount: 1_000, rate: 32, twdValue: 32_000, note: '' };
     const snap: Snapshot = { ...local, cash: [...local.cash, usd] };
     const { container } = render(<MobileAccounts {...props({ snap })} />);
-    const cards = within(screen.getByRole('list', { name: '帳戶' })).getAllByRole('button');
+    const cards = bankCards();
     expect(cards[0]).toHaveAttribute('aria-pressed', 'true');
     expect(cards[0]).toHaveTextContent('NT$268,400');
     expect(cards[0]).toHaveTextContent('集保 e 存摺 · 20 分鐘前');
@@ -266,8 +269,7 @@ describe('帳戶 › 帳戶與同步（手機）', () => {
 
   it('來源出了問題：那張卡講出是什麼事，不只換顏色', async () => {
     render(<MobileAccounts {...props()} />);
-    const accounts = screen.getByRole('list', { name: '帳戶' });
-    const first = within(accounts).getAllByRole('button')[0]!;
+    const first = bankCards()[0]!;
     expect(await within(first).findByText('需要重新登入')).toBeInTheDocument();
     expect(first.querySelector('.src')).toHaveClass('is-warn');
   });
@@ -292,16 +294,34 @@ describe('帳戶 › 帳戶與同步（手機）', () => {
     expect(screen.getAllByText('手動')).toHaveLength(4);
   });
 
-  it('口袋：選中帳戶「本月」的變動（這個月沒有紀錄就是 NT$0）與編輯帳戶；流水清單不在手機', () => {
-    vi.setSystemTime(new Date(2027, 0, 1, 9, 0, 0));
+  it('疊卡：選中的那張攤開，右上角是編輯帳戶；手機不寫本月變動、沒有流水', () => {
     const p = props({ snap: base });
     const { container } = render(<MobileAccounts {...p} />);
-    const pocket = screen.getByRole('region', { name: /本月變動$/ });
-    expect(pocket.querySelector('.mx-pocket')).toHaveTextContent('本月變動');
-    expect(pocket.querySelector('.mx-pocket .net')).toHaveTextContent('NT$0');
+    const items = [...screen.getByRole('list', { name: '帳戶' }).children];
+    expect(items.map((li) => li.classList.contains('is-open'))).toEqual([true, false, false, false]);
+    expect(items.at(-1)).toHaveClass('is-last');
+    expect(screen.queryByText(/本月變動/)).toBeNull();
     expect(container.querySelector('.mx-acct-ev')).toBeNull();
-    fireEvent.click(within(pocket).getByRole('button', { name: '編輯帳戶' }));
+    // 編輯鈕只在攤開的那張上
+    const edit = screen.getByRole('button', { name: '編輯帳戶：台新銀行 · 活存 0021' });
+    expect(items[0]).toContainElement(edit);
+    fireEvent.click(edit);
     expect(p.open).toHaveBeenCalledWith({ kind: 'cash', row: expect.objectContaining({ id: CASH.taishin }) });
+  });
+
+  it('點另一張卡就換成攤開那張；點已經攤開的不再選一次', () => {
+    const p = props({ snap: base });
+    const { rerender } = render(<MobileAccounts {...p} />);
+    fireEvent.click(bankCards()[1]!);
+    expect(p.onSelect).toHaveBeenLastCalledWith(CASH.cathay);
+    rerender(<MobileAccounts {...p} cashId={CASH.cathay} />);
+    expect(bankCards()[1]).toHaveAttribute('aria-pressed', 'true');
+    expect(bankCards()[0]).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('list', { name: '帳戶' }).children[1]).toContainElement(screen.getByRole('button', { name: /^編輯帳戶/ }));
+    // 已經是選中的那張：再點不用再選一次
+    p.onSelect.mockClear();
+    fireEvent.click(bankCards()[1]!);
+    expect(p.onSelect).not.toHaveBeenCalled();
   });
 
   it('信用卡溢繳（負債合計是負的）：寫成正的，不是兩個負號', () => {
@@ -316,72 +336,16 @@ describe('帳戶 › 帳戶與同步（手機）', () => {
     expect(screen.getByRole('status')).toHaveTextContent('讀取中…');
   });
 
-  it('滑動皮夾：手指還按著就不選定、資料更新也不動它；放手停下來才換帳戶', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOW);
-    const p = props({ snap: base });
-    const { rerender } = render(<MobileAccounts {...p} />);
-    const strip = screen.getByRole('list', { name: '帳戶' });
-    [...strip.children].forEach((li, i) => Object.defineProperty(li, 'offsetLeft', { value: 16 + i * 324 }));
-    fireEvent.touchStart(strip);
-    strip.scrollLeft = 200;
-    fireEvent.scroll(strip);
-    act(() => vi.advanceTimersByTime(1_000));
-    expect(p.onSelect).not.toHaveBeenCalled();
-    // 輪詢回來：每次都是新的陣列
-    rerender(<MobileAccounts {...p} snap={structuredClone(base)} />);
-    expect(strip.scrollLeft).toBe(200);
-    expect(within(strip).getAllByRole('button')[1]).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.touchEnd(strip);
-    act(() => vi.advanceTimersByTime(200));
-    expect(p.onSelect).toHaveBeenCalledExactlyOnceWith(CASH.cathay);
-    rerender(<MobileAccounts {...p} cashId={CASH.cathay} />);
-    // 對齊交給 scroll-snap，選取不再回寫捲動位置
-    expect(strip.scrollLeft).toBe(200);
-  });
-
-  it('鍵盤走過卡片沒有選取：焦點還在皮夾裡就停在那張，離開整個皮夾才捲回選中的', () => {
-    const p = props({ snap: base });
-    render(<MobileAccounts {...p} />);
-    const strip = screen.getByRole('list', { name: '帳戶' });
-    [...strip.children].forEach((li, i) => Object.defineProperty(li, 'offsetLeft', { value: 16 + i * 324 }));
-    const scrollTo = vi.fn((o?: ScrollToOptions) => { strip.scrollLeft = o?.left ?? 0; });
-    strip.scrollTo = scrollTo as typeof strip.scrollTo;
-    const cards = within(strip).getAllByRole('button');
-    strip.scrollLeft = 972; // 已經用 Tab 走到第四張
-    fireEvent.blur(cards[2]!, { relatedTarget: cards[3] });
-    expect(scrollTo).not.toHaveBeenCalled();
-    fireEvent.blur(cards[3]!, { relatedTarget: screen.getByRole('button', { name: '編輯帳戶' }) });
-    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ left: 0 }));
-    expect(p.onSelect).not.toHaveBeenCalled();
-  });
-
-  it('焦點移進皮夾時瀏覽器自己先捲到那張：晚到的捲動事件不算選取', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOW);
-    const p = props({ snap: base });
-    render(<MobileAccounts {...p} />);
-    const strip = screen.getByRole('list', { name: '帳戶' });
-    [...strip.children].forEach((li, i) => Object.defineProperty(li, 'offsetLeft', { value: 16 + i * 324 }));
-    const last = within(strip).getAllByRole('button')[3]!;
-    vi.spyOn(last, 'matches').mockReturnValue(true);
-    strip.scrollLeft = 972;
-    fireEvent.focus(last);
-    fireEvent.scroll(strip);
-    act(() => vi.advanceTimersByTime(1_000));
-    expect(p.onSelect).not.toHaveBeenCalled();
-  });
-
-  it('隱藏總額：皮夾與口袋的金額都遮住', () => {
+  it('隱藏總額：錢包裡疊著與攤開的金額都遮住', () => {
     setTotalsHidden(true);
     const { container } = render(<MobileAccounts {...props({ snap: base })} />);
-    for (const sel of ['.mx-hero', '.mx-purse', '.mx-pocket', '.mx-lia']) expect(container.querySelector(sel)!.textContent).not.toMatch(/\d{1,3},\d{3}/);
+    for (const sel of ['.mx-hero', '.mx-purse', '.mx-lia']) expect(container.querySelector(sel)!.textContent).not.toMatch(/\d{1,3},\d{3}/);
   });
 
   it('唯讀：沒有任何寫入的入口', () => {
     render(<MobileAccounts {...props({ canEdit: false, snap: base, canBroker: false })} />);
     for (const name of ['換匯轉帳', '新增帳戶', '同步帳戶', '編輯帳戶', '編輯轉帳', '刪除轉帳', '新增債務']) {
-      expect(screen.queryByRole('button', { name })).toBeNull();
+      expect(screen.queryByRole('button', { name: new RegExp(`^${name}`) })).toBeNull();
     }
   });
 });

@@ -419,10 +419,12 @@ test.describe('桌機', () => {
 });
 
 test.describe('手機', () => {
-  test('FAB → 記一筆（底部彈出、交易分頁）；點遮罩關閉、焦點回到 FAB', async ({ page }) => {
-    await start(page, 'overview/today', MOBILE);
-    const fab = page.locator('.mx-fab');
-    await fab.click();
+  // 手機殼層沒有記一筆的入口（2026-12 起手機只拿來看資產）；還開得到的只剩個股明細的加碼／賣出
+  test('個股明細「記錄加碼」→ 記一筆（底部彈出、交易分頁）；點遮罩關閉、焦點回到那一列', async ({ page }) => {
+    await start(page, 'invest/holdings', MOBILE);
+    const row = page.getByRole('button', { name: '2330 台積電 明細' });
+    await row.click();
+    await page.getByRole('dialog', { name: '2330 台積電' }).getByRole('button', { name: '記錄加碼' }).click();
     const dlg = recordDialog(page);
     await expect(dlg).toBeVisible();
     await expect(dlg).toHaveClass(/modal--sheet/);
@@ -434,7 +436,7 @@ test.describe('手機', () => {
     await expect(dlg).toBeVisible();
     await page.mouse.click(195, 40);
     await expect(dlg).toHaveCount(0);
-    await expect(fab).toBeFocused();
+    await expect(row).toBeFocused();
   });
 
   test('個股明細「記錄賣出」→ 記一筆帶好賣出、代號與那一批', async ({ page }) => {
@@ -454,13 +456,19 @@ test.describe('手機', () => {
     expect(writes[0]!.body).toMatchObject({ side: 'sell', symbol: '2603', shares: 1000, lotId: DESIGN_IDS.lot.evergreen });
   });
 
-  test('唯讀（edit:false）：沒有 FAB', async ({ page }) => {
+  test('殼層沒有記一筆（可以改資料時也沒有）；唯讀時個股明細也沒有加碼／賣出', async ({ page }) => {
+    await start(page, 'overview/today', MOBILE);
+    await expect(page.getByRole('navigation').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: '記一筆' })).toHaveCount(0);
+
     const data = structuredClone(designData);
     data.snapshot.capabilities = { ...data.snapshot.capabilities!, edit: false };
-    await start(page, 'overview/today', MOBILE, { data });
-    await expect(page.getByRole('navigation').first()).toBeVisible();
-    await expect(page.locator('.mx-fab')).toHaveCount(0);
+    await start(page, 'invest/holdings', MOBILE, { data });
     await expect(page.getByRole('button', { name: '記一筆' })).toHaveCount(0);
+    await page.getByRole('button', { name: '2330 台積電 明細' }).click();
+    const sheet = page.getByRole('dialog', { name: '2330 台積電' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole('button', { name: /^記錄(加碼|賣出)$/ })).toHaveCount(0);
   });
 
   test('個股明細「加碼」→ 買進、帶好代號與現價；Esc 關閉後焦點回到那一列', async ({ page }) => {
@@ -481,12 +489,12 @@ test.describe('手機', () => {
   });
 
   test('底部彈出：多批賣出內容很長時，操作列仍在畫面內、內容區自己捲', async ({ page }) => {
-    await start(page, 'overview/today', MOBILE);
-    await page.locator('.mx-fab').click();
+    await start(page, 'invest/holdings', MOBILE);
+    await page.getByRole('button', { name: '2330 台積電 明細' }).click();
+    await page.getByRole('dialog', { name: '2330 台積電' }).getByRole('button', { name: '記錄賣出' }).click();
     const dlg = recordDialog(page);
-    await dlg.getByRole('radio', { name: '賣出' }).click();
-    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
-    await dlg.getByRole('option', { name: /2330/ }).click();
+    await expect(dlg.getByRole('radio', { name: '賣出' })).toHaveAttribute('aria-checked', 'true');
+    await expect(dlg.getByRole('combobox', { name: '股票' })).toHaveValue('2330');
     await dlg.getByRole('button', { name: '全部賣出' }).click();
     await dlg.getByRole('button', { name: /更多/ }).click();
     const box = (await dlg.boundingBox())!;
@@ -798,10 +806,11 @@ test.describe('階段 4 檢討修掉的坑', () => {
     for (const size of [DESKTOP, MOBILE]) {
       const data = structuredClone(designData);
       data.expenses!.categories = [...EXPENSE_DEFAULT_CATEGORIES];
-      // 手機沒有收支頁：從記一筆圓鈕進來，切到收支
-      await start(page, size === MOBILE ? 'overview/home' : 'flow/ledger', size, { data });
+      // 手機沒有收支頁、也沒有記一筆圓鈕：從個股明細的「記錄加碼」進來，切到收支
+      await start(page, size === MOBILE ? 'invest/holdings' : 'flow/ledger', size, { data });
       if (size === MOBILE) {
-        await page.locator('.mx-fab').click();
+        await page.getByRole('button', { name: '2330 台積電 明細' }).click();
+        await page.getByRole('dialog', { name: '2330 台積電' }).getByRole('button', { name: '記錄加碼' }).click();
         await recordDialog(page).getByRole('tab', { name: '收支' }).click();
       } else {
         await page.locator('.wb-main').getByRole('button', { name: '記一筆' }).first().click();

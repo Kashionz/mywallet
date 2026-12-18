@@ -1,6 +1,6 @@
 import { type JSX, type ReactNode } from 'react';
 import { MOBILE_GROUPS, type Group } from '../../nav';
-import { GroupGlyph, PlusGlyph, RefreshGlyph } from '../../navIcons';
+import { GroupGlyph, RefreshGlyph } from '../../navIcons';
 import { scrollBehavior } from '../mx/scroll';
 import { useMenuShield } from '../mx/useMenuShield';
 import MoreMenu, { type MoreItem } from '../wb/MoreMenu';
@@ -10,7 +10,7 @@ import Avatar from './Avatar';
 import type { ConnState } from './QuoteStatus';
 
 /**
- * 手機殼層（≤720px）：頁首（頭像＝設定、群組名稱與資料新舊、動作膠囊）→ 內容 → 底部分頁列。
+ * 手機殼層（≤720px）：頁首（群組名稱與資料新舊、動作膠囊）→ 內容 → 底部分頁列（三個分頁＋頭像＝設定）。
  * 手機只拿來看資產：三個分頁各一頁，沒有子頁。頁首跟著內容捲走，長清單把高度讓給資料。
  */
 
@@ -26,35 +26,20 @@ interface TopBarProps {
   failed?: boolean;
   busy: boolean;
   onRefresh: () => void;
-  onSettings: () => void;
-  /** 雲端同步連續失敗：頭像上一個紅點 */
-  alert?: boolean;
   /** 眼睛遮的是哪個數字（總資產／市值／可動用現金／本月淨流入） */
   totalsSubject: string;
   /** 目前子頁的其他動作；空的就不顯示 ⋯ */
   more: readonly MoreItem[];
 }
 
-export function MobileTopBar({ title, sourceLabel, connState, updatedAt, failed, busy, onRefresh, onSettings, alert, totalsSubject, more }: TopBarProps) {
+export function MobileTopBar({ title, sourceLabel, connState, updatedAt, failed, busy, onRefresh, totalsSubject, more }: TopBarProps) {
   useMenuShield();
   /*
-   * 還沒拿到第一份資料：不知道能不能記帳、有沒有其他動作。⋯ 與底部的「＋」先留著位置
-   * （底部那格靠 CSS 看 `.is-waiting`），資料回來時旁邊的鈕不會從手指底下移開。
+   * 還沒拿到第一份資料：不知道有沒有其他動作。⋯ 先留著位置，資料回來時旁邊的鈕不會從手指底下移開。
    */
   const waiting = updatedAt === 0;
   return (
     <header className={`mx-top${waiting ? ' is-waiting' : ''}`}>
-      <button
-        type="button"
-        className="mx-avatar"
-        title={alert ? '設定（雲端同步已連續失敗超過 30 分鐘）' : '設定'}
-        aria-label={alert ? '設定（雲端同步異常）' : '設定'}
-        data-focus-key="settings"
-        onClick={onSettings}
-      >
-        <Avatar />
-        {alert && <span className="alert-dot" aria-hidden="true" />}
-      </button>
       <div className="mx-top-t">
         <h1>{title}</h1>
         {/* 「連線中…」是正常的開機過程，不用錯誤色；確定連不上才變紅 */}
@@ -111,11 +96,12 @@ const SOLID: Partial<Record<Group, JSX.Element>> = {
 interface TabBarProps {
   group: Group;
   onGroup: (group: Group) => void;
-  /** 省略 = 不能記帳，中間那顆不顯示 */
-  onRecord?: () => void;
+  onSettings: () => void;
+  /** 雲端同步連續失敗：頭像上一個紅點 */
+  alert?: boolean;
 }
 
-export function MobileTabBar({ group, onGroup, onRecord }: TabBarProps) {
+export function MobileTabBar({ group, onGroup, onSettings, alert }: TabBarProps) {
   const tab = (id: Group, label: string): ReactNode => {
     const on = group === id;
     return (
@@ -136,15 +122,21 @@ export function MobileTabBar({ group, onGroup, onRecord }: TabBarProps) {
       </button>
     );
   };
-  // 三個分頁一顆膠囊，記一筆是旁邊獨立的圓鈕：主動作不擠在分頁中間，左右也不會一邊多一邊少
+  // 三個分頁一顆膠囊，頭像（設定）是右邊獨立的圓鈕：手機只看資產，記帳在桌機
   return (
-    <nav className={`mx-tabbar${onRecord ? '' : ' no-fab'}`} aria-label="主選單">
+    <nav className="mx-tabbar" aria-label="主選單">
       <div className="mx-tabs">{MOBILE_GROUPS.map((g) => tab(g.id, g.label))}</div>
-      {onRecord && (
-        <button type="button" className="mx-fab" title="記一筆" aria-label="記一筆" data-focus-key="record" onClick={onRecord}>
-          <PlusGlyph strokeWidth={2.4} />
-        </button>
-      )}
+      <button
+        type="button"
+        className="mx-me"
+        title={alert ? '設定（雲端同步已連續失敗超過 30 分鐘）' : '設定'}
+        aria-label={alert ? '設定（雲端同步異常）' : '設定'}
+        data-focus-key="settings"
+        onClick={onSettings}
+      >
+        <Avatar />
+        {alert && <span className="alert-dot" aria-hidden="true" />}
+      </button>
     </nav>
   );
 }

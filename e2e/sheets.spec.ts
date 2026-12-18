@@ -7,7 +7,7 @@
  * 2. **每一個彈出都裝得進手機**：390×844 為主，另外用 360×640（小螢幕）與
  *    430×932（大螢幕）各掃一次 —— 沒有橫向捲動、操作列在畫面內、看得見的控制項
  *    都有名字而且點得到（≥ 40px）。
- * 3. **手機殼層**：tab bar／FAB 的安全區、內容不被它們蓋住、三個分頁各自記住捲動位置、
+ * 3. **手機殼層**：tab bar／頭像的安全區、內容不被它們蓋住、三個分頁各自記住捲動位置、
  *    沒有只剩 hover 才看得到的資訊。
  *
  * 最後一塊是**桌機沒有退步**：1440×900 仍是置中卡片、沒有把手、欄位比手機小（14px）。
@@ -107,6 +107,18 @@ const menu = async (page: Page, item: string) => {
   await page.getByRole('menuitem', { name: item }).click();
 };
 
+/**
+ * 手機殼層沒有記一筆的入口（2026-12 起手機只拿來看資產，底部的圓鈕拿掉了）；還開得到記一筆的
+ * 只剩持股頁個股明細的「記錄加碼」—— 帶好 2330、買進，焦點在股數。
+ */
+const openRecord = async (page: Page) => {
+  await page.getByRole('button', { name: '2330 台積電 明細' }).click();
+  await page.getByRole('dialog', { name: '2330 台積電' }).getByRole('button', { name: '記錄加碼' }).click();
+  const dlg = page.getByRole('dialog', { name: '記一筆' });
+  await dlg.waitFor();
+  return dlg;
+};
+
 /* ---------- 每一個彈出怎麼開 ---------- */
 
 interface SheetCase {
@@ -120,7 +132,7 @@ interface SheetCase {
 }
 
 const SHEETS: SheetCase[] = [
-  { name: '記一筆', view: 'invest/holdings', open: (p) => p.locator('.mx-fab').click() },
+  { name: '記一筆', view: 'invest/holdings', dialog: '記一筆', open: async (p) => void (await openRecord(p)) },
   { name: '個股明細', view: 'invest/holdings', open: (p) => p.getByRole('button', { name: '2330 台積電 明細' }).click() },
   // 設定 2026-12 起是整頁（不是彈出），改在下面「設定頁」那一組掃
   {
@@ -152,9 +164,9 @@ const SHEETS: SheetCase[] = [
   {
     name: '記一筆 · 消費',
     view: 'invest/holdings',
+    dialog: '記一筆',
     open: async (p) => {
-      await p.locator('.mx-fab').click();
-      await p.getByRole('tab', { name: '收支' }).click();
+      await (await openRecord(p)).getByRole('tab', { name: '收支' }).click();
     },
   },
 ];
@@ -440,14 +452,11 @@ test.describe('底部彈出：外殼', () => {
   });
 
   test('拖曳不會搶走輸入框與捲動：在內容區裡往下拉是捲動，在欄位上拖是選字', async ({ page }) => {
-    await start(page, 'overview/home');
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
-    await dlg.waitFor();
+    await start(page, 'invest/holdings');
+    const dlg = await openRecord(page);
     // 內容長到會捲（多批賣出）
     await dlg.getByRole('radio', { name: '賣出' }).click();
-    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
-    await dlg.getByRole('option', { name: /2330/ }).click();
+    await pickStock(dlg, '2330');
     await dlg.getByRole('button', { name: '全部賣出' }).click();
     const body = dlg.locator('.modal-body');
     await expect.poll(() => body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
@@ -534,10 +543,8 @@ test.describe('底部彈出：外殼', () => {
    * ref 在 effect 跑的時候還是 null）。所以這裡改 `visualViewport` 本身。
    */
   test('鍵盤推上來（visualViewport 變矮）時，定位層讓開、面板改用看得到的高度', async ({ page }) => {
-    await start(page, 'overview/home');
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
-    await dlg.waitFor();
+    await start(page, 'invest/holdings');
+    const dlg = await openRecord(page);
     await dlg.getByRole('tab', { name: '收支' }).click();
     const amount = dlg.getByLabel('金額');
     await amount.click();
@@ -583,12 +590,10 @@ test.describe('底部彈出：外殼', () => {
    * 那個自訂屬性 —— 量的是「hook 有沒有把它算進去」，那正是壞掉的那一段。
    */
   test('鍵盤把面板頂到最高時，上緣要留瀏海的空間', async ({ page }) => {
-    await start(page, 'overview/home');
+    await start(page, 'invest/holdings');
     // 選擇器要跟本來那條一樣具體（`.modal-pos.modal-pos--sheet`），不然蓋不掉
     await page.addStyleTag({ content: '.modal-pos.modal-pos--sheet { --sheet-safe-top: 47px; }' });
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
-    await dlg.waitFor();
+    const dlg = await openRecord(page);
     // 內容長到超過上限，面板才會真的頂上去
     await dlg.getByRole('button', { name: /^更多/ }).click();
 
@@ -616,10 +621,8 @@ test.describe('底部彈出：外殼', () => {
   });
 
   test('可見區真的變小（轉向、分割畫面）時，欄位與操作列都還看得到', async ({ page }) => {
-    await start(page, 'overview/home');
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
-    await dlg.waitFor();
+    await start(page, 'invest/holdings');
+    const dlg = await openRecord(page);
     await dlg.getByRole('tab', { name: '收支' }).click();
     const amount = dlg.getByLabel('金額');
     await amount.click();
@@ -672,8 +675,7 @@ test.describe('設計稿的三張彈出', () => {
     await expect(dlg.getByRole('radiogroup', { name: '券商' })).toBeVisible();
 
     // 收據：合計 22px，手續費自己一列（前端不自己算費率）
-    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
-    await dlg.getByRole('option', { name: /2330/ }).click();
+    await pickStock(dlg, '2330');
     await shares.fill('100');
     await price.fill('1180');
     await expect(dlg.locator('.fm-summary')).toContainText('手續費');
@@ -742,12 +744,10 @@ test.describe('設計稿的三張彈出', () => {
 
   test('記一筆 · 消費：金額是第一格、置中的超大輸入；分類是圖示格、對象是 chips', async ({ page }) => {
     await start(page, 'invest/holdings');
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    const dlg = await openRecord(page);
     await dlg.getByRole('tab', { name: '收支' }).click();
-    await dlg.waitFor();
     await expect(dlg.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
-    // 手機從記一筆圓鈕進來、自己切到收支：焦點留在分頁鈕上（直接開在收支、金額先拿焦點的入口在桌機）
+    // 手機從個股明細進來、自己切到收支：焦點留在分頁鈕上（直接開在收支、金額先拿焦點的入口在桌機）
     const amount = dlg.getByLabel('金額');
     const size = () => amount.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(await size()).toBe(60);
@@ -932,37 +932,40 @@ for (const size of [PHONE, SMALL, LARGE]) {
 /* ========== 4. 手機殼層 ========== */
 
 test.describe('手機殼層', () => {
-  test('tab bar 與 FAB 避開底部安全區；內容的最後一列不會被它們蓋住', async ({ page }) => {
+  test('tab bar 與頭像（設定）避開底部安全區；內容的最後一列不會被它們蓋住', async ({ page }) => {
     await start(page, 'invest/holdings');
+    // 手機只拿來看：底部沒有記一筆，右邊那顆圓鈕是頭像（設定），頁首也不再放頭像
+    await expect(page.locator('.mx-tabbar').getByRole('button', { name: '設定' })).toBeVisible();
+    await expect(page.locator('.mx-top').getByRole('button', { name: /^設定/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '記一筆' })).toHaveCount(0);
     const m = await page.evaluate(() => {
       const content = document.querySelector('.mx-main')!;
       const bar = document.querySelector('.mx-tabbar')!.getBoundingClientRect();
       const tabs = document.querySelector('.mx-tabs')!.getBoundingClientRect();
-      const fab = document.querySelector('.mx-fab')!.getBoundingClientRect();
+      const me = document.querySelector('.mx-tabbar .mx-me')!.getBoundingClientRect();
       return {
         contentBottom: content.getBoundingClientRect().bottom - parseFloat(getComputedStyle(content).paddingBottom),
         barTop: bar.top,
         barBottom: bar.bottom,
         tabs: { top: tabs.top, bottom: tabs.bottom, right: tabs.right },
-        fab: { top: fab.top, bottom: fab.bottom, left: fab.left, right: fab.right },
+        me: { top: me.top, bottom: me.bottom, left: me.left, right: me.right },
       };
     });
     expect(Math.round(m.barBottom)).toBe(PHONE.height);
-    // 分頁膠囊與記一筆圓鈕都離螢幕底緣至少 14px（沒有安全區時的最小值）
+    // 分頁膠囊與頭像都離螢幕底緣至少 14px（沒有安全區時的最小值）
     expect(m.tabs.bottom).toBeLessThanOrEqual(PHONE.height - 14);
-    expect(m.fab.bottom).toBeLessThanOrEqual(PHONE.height - 14);
-    // 記一筆是分頁膠囊右邊獨立的圓鈕：同一條中線、不疊在膠囊上、不超出右緣
-    expect(m.fab.left).toBeGreaterThanOrEqual(m.tabs.right);
-    expect(Math.abs((m.fab.top + m.fab.bottom) / 2 - (m.tabs.top + m.tabs.bottom) / 2)).toBeLessThanOrEqual(1);
-    expect(m.fab.right).toBeLessThanOrEqual(PHONE.width);
+    expect(m.me.bottom).toBeLessThanOrEqual(PHONE.height - 14);
+    // 頭像是分頁膠囊右邊獨立的圓鈕：同一條中線、不疊在膠囊上、不超出右緣
+    expect(m.me.left).toBeGreaterThanOrEqual(m.tabs.right);
+    expect(Math.abs((m.me.top + m.me.bottom) / 2 - (m.tabs.top + m.tabs.bottom) / 2)).toBeLessThanOrEqual(1);
+    expect(m.me.right).toBeLessThanOrEqual(PHONE.width);
     // 內容的可用底緣在整條 tab bar（含上面的漸層）上面
-    expect(m.contentBottom).toBeLessThanOrEqual(Math.min(m.barTop, m.tabs.top, m.fab.top));
+    expect(m.contentBottom).toBeLessThanOrEqual(Math.min(m.barTop, m.tabs.top, m.me.top));
   });
 
   test('提示（toast）浮在 tab bar 上面，不是壓在它身上', async ({ page }) => {
     await start(page, 'invest/holdings');
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    const dlg = await openRecord(page);
     await dlg.getByRole('tab', { name: '收支' }).click();
     await dlg.getByLabel('金額').fill('320');
     await dlg.getByLabel('項目').fill('晚餐');
@@ -1046,7 +1049,8 @@ test.describe('手機殼層', () => {
     await page.clock.setFixedTime(DESIGN_NOW);
     await page.addInitScript(() => localStorage.setItem('mywallet.view', 'funds/accounts'));
     await page.goto('/', { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: /^外幣帳戶/ }).click();
+    // 疊著的卡只露出上緣那一條（下半截被後一張蓋住）：點露出來的地方
+    await page.getByRole('button', { name: /^外幣帳戶/ }).click({ position: { x: 40, y: 20 } });
     const twd = page.locator('.mx-bank', { hasText: '外幣帳戶' }).locator('.twd');
     await expect(twd).toHaveText('≈ NT$96,000');
     await expect(twd).toHaveCSS('font-variant-numeric', 'tabular-nums');
@@ -1190,8 +1194,7 @@ test.describe('手機殼層：不同寬度', () => {
 
   test('提示（toast）沒有 ×，點膠囊本身就收掉', async ({ page }) => {
     await start(page, 'invest/holdings');
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    const dlg = await openRecord(page);
     await dlg.getByRole('tab', { name: '收支' }).click();
     await dlg.getByLabel('金額').fill('320');
     await dlg.getByLabel('項目').fill('晚餐');
@@ -1329,6 +1332,8 @@ const hittable = (loc: Locator) =>
 
 async function pickStock(dlg: Locator, symbol: string) {
   const combo = dlg.getByRole('combobox', { name: '股票' });
+  // 從個股明細進來的已經帶好一檔：同一個值再填一次不算輸入，清單不會打開
+  await combo.fill('');
   await combo.fill(symbol);
   await dlg.getByRole('option', { name: new RegExp(symbol) }).first().click();
 }
@@ -1351,11 +1356,9 @@ test.describe('底部彈出：手指的動作', () => {
     await send('touchEnd');
     await page.waitForTimeout(400);
   }
-  /** 從記一筆圓鈕打開（預設開在交易）；`expense` 再切到收支分頁 */
-  const openRecord = async (page: Page, expense = true) => {
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
-    await dlg.waitFor();
+  /** 從個股明細的「記錄加碼」打開（開在交易）；`expense` 再切到收支分頁 */
+  const openSheetRecord = async (page: Page, expense = true) => {
+    const dlg = await openRecord(page);
     if (expense) await dlg.getByRole('tab', { name: '收支' }).click();
     await page.waitForTimeout(400);
     return dlg;
@@ -1363,8 +1366,8 @@ test.describe('底部彈出：手指的動作', () => {
   const scrollTop = (dlg: Locator) => dlg.locator('.modal-body').evaluate((el) => el.scrollTop);
 
   test('從下拉上開始往上捲：內容捲動、清單不打開；點一下才打開', async ({ page }) => {
-    await start(page, 'overview/home', { width: 390, height: 700 });
-    const dlg = await openRecord(page);
+    await start(page, 'invest/holdings', { width: 390, height: 700 });
+    const dlg = await openSheetRecord(page);
     const box = (await dlg.getByLabel('幣別').boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
@@ -1377,8 +1380,8 @@ test.describe('底部彈出：手指的動作', () => {
   });
 
   test('內容在最上面時往下拉會關；已經往下捲過時只是捲回來', async ({ page }) => {
-    await start(page, 'overview/home', { width: 390, height: 700 });
-    const dlg = await openRecord(page);
+    await start(page, 'invest/holdings', { width: 390, height: 700 });
+    const dlg = await openSheetRecord(page);
     const top = (await dlg.boundingBox())!.y;
     await dlg.locator('.modal-body').evaluate((el) => el.scrollTo(0, 120));
     await swipe(page, 60, top + 250, top + 320);
@@ -1390,8 +1393,8 @@ test.describe('底部彈出：手指的動作', () => {
   });
 
   test('填到一半誤觸遮罩：不關，問要不要捨棄；月曆開著時只收月曆', async ({ page }) => {
-    await start(page, 'overview/home');
-    const dlg = await openRecord(page);
+    await start(page, 'invest/holdings');
+    const dlg = await openSheetRecord(page);
     await dlg.getByRole('button', { name: '開啟月曆' }).first().click();
     await expect(page.locator('.fm-cal')).toBeVisible();
     await page.touchscreen.tap(PHONE.width / 2, 30);
@@ -1409,7 +1412,9 @@ test.describe('底部彈出：手指的動作', () => {
 
   test('捲到下面按儲存：第一個錯誤捲回看得到的地方、拿到焦點', async ({ page }) => {
     await start(page, 'invest/holdings');
-    const dlg = await openRecord(page, false);
+    const dlg = await openSheetRecord(page, false);
+    // 從明細進來的已經帶好股票：清掉它，第一個錯誤才是最上面那一格
+    await dlg.getByRole('combobox', { name: '股票' }).fill('');
     await dlg.getByRole('button', { name: /^更多/ }).click();
     await dlg.locator('.modal-body').evaluate((el) => el.scrollTo(0, 9999));
     await dlg.getByRole('button', { name: '儲存' }).click();
@@ -1454,8 +1459,7 @@ test.describe('最終檢查：手機彈出', () => {
       { 'GET /api/expenses': (r) => fulfillJson(r, { detail: '暫時性錯誤（測試）' }, 500) },
       HTTP_ERRORS,
     );
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    const dlg = await openRecord(page);
     await dlg.getByRole('tab', { name: '收支' }).click();
     await expect(dlg).toContainText('分類讀取失敗：暫時性錯誤（測試）');
     const gets = () => api.requests.filter((r) => r.startsWith('GET /api/expenses')).length;
@@ -1472,16 +1476,14 @@ test.describe('最終檢查：手機彈出', () => {
 
   test('記一筆 › 消費：分類還在讀 → 說「讀取分類中…」，不是一排空的 chips', async ({ page }) => {
     await startWith(page, 'invest/holdings', PHONE, { 'GET /api/expenses': () => new Promise<void>(() => {}) });
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    const dlg = await openRecord(page);
     await dlg.getByRole('tab', { name: '收支' }).click();
     await expect(dlg).toContainText('讀取分類中…');
   });
 
   test('提示在彈出開著時先收著：不蓋在欄位上，點原本的位置不會關掉填到一半的表單', async ({ page }) => {
     await start(page, 'invest/holdings');
-    await page.locator('.mx-fab').click();
-    let dlg = page.getByRole('dialog', { name: '記一筆' });
+    let dlg = await openRecord(page);
     await dlg.getByRole('tab', { name: '收支' }).click();
     await dlg.getByLabel('金額').fill('320');
     await dlg.getByLabel('項目').fill('午餐');
@@ -1490,17 +1492,15 @@ test.describe('最終檢查：手機彈出', () => {
     await expect(toast).toBeVisible();
     const box = (await toast.boundingBox())!;
 
-    await page.locator('.mx-fab').click();
-    dlg = page.getByRole('dialog', { name: '記一筆' });
-    await dlg.waitFor();
+    dlg = await openRecord(page);
     await expect(toast).toHaveCount(0);
-    // 切到交易分頁測試表單填寫不被點擊關閉
+    // 交易分頁（明細帶好了 2330）改填另一檔，測試表單填寫不被點擊關閉
     await dlg.getByRole('tab', { name: '交易' }).click();
-    await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
+    await dlg.getByRole('combobox', { name: '股票' }).fill('2603');
     await page.keyboard.press('Escape'); // 先收清單
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(dlg).toBeVisible();
-    await expect(dlg.getByRole('combobox', { name: '股票' })).toHaveValue('2330');
+    await expect(dlg.getByRole('combobox', { name: '股票' })).toHaveValue('2603');
     // 關掉之後提示才出來
     await page.keyboard.press('Escape');
     await expect(dlg).toHaveCount(0);
@@ -1515,8 +1515,7 @@ test.describe('最終檢查：手機彈出', () => {
       { 'POST /api/trades': (r) => fulfillJson(r, { detail: '後端拒絕：股數不足' }, 400) },
       HTTP_ERRORS,
     );
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    const dlg = await openRecord(page);
     await pickStock(dlg, '2330');
     await dlg.getByLabel('股數', { exact: true }).fill('200');
     await dlg.getByRole('button', { name: '儲存' }).click();
@@ -1528,10 +1527,10 @@ test.describe('最終檢查：手機彈出', () => {
 
   test('小手機＋鍵盤：股票建議清單放進看得到的那一截，第一個選項點得到', async ({ page }) => {
     await start(page, 'invest/holdings', SMALL);
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
-    await dlg.waitFor();
+    const dlg = await openRecord(page);
+    // 明細帶好了 2330、焦點在股數：清掉股票欄重新打
     const combo = dlg.getByRole('combobox', { name: '股票' });
+    await combo.fill('');
     await expect(combo).toBeFocused();
     await page.evaluate((kb) => {
       const vv = window.visualViewport!;
@@ -1552,8 +1551,7 @@ test.describe('最終檢查：手機彈出', () => {
 
   test('視窗整個變矮（分割畫面）：正在填的股數不會躲在釘住的操作列底下', async ({ page }) => {
     await start(page, 'invest/holdings', SMALL);
-    await page.locator('.mx-fab').click();
-    const dlg = page.getByRole('dialog', { name: '記一筆' });
+    const dlg = await openRecord(page);
     await pickStock(dlg, '2330');
     const shares = dlg.getByLabel('股數', { exact: true });
     await shares.click();
@@ -1585,7 +1583,7 @@ test.describe('最終檢查：手機彈出', () => {
     });
   }
 
-  test('明細開著跨過 720px 再回來：關掉之後焦點回到那一列；記一筆回到記一筆的入口（都不是 body）', async ({ page }) => {
+  test('明細開著跨過 720px 再回來：關掉之後焦點回到那一列；從明細轉開的記一筆跨到桌機，也回到那一檔（都不是 body）', async ({ page }) => {
     await start(page, 'invest/holdings');
     const key = `[data-focus-key="stock:${tsmc.id}"]`;
     await page.locator(key).click();
@@ -1599,14 +1597,14 @@ test.describe('最終檢查：手機彈出', () => {
     await expect(dlg).toHaveCount(0);
     await expect(page.locator(key)).toBeFocused();
 
-    await page.locator('.mx-fab').click();
-    const rec = page.getByRole('dialog', { name: '記一筆' });
-    await rec.waitFor();
+    // 手機沒有記一筆的入口：從明細的「記錄加碼」轉開。轉開它的鈕跟著明細不見了、手機殼層
+    // 又整個換成桌機 —— 照名字（stock:<id>）找到桌機持股表的同一檔
+    const rec = await openRecord(page);
     await page.setViewportSize(DESKTOP);
     await page.waitForTimeout(300);
     await page.keyboard.press('Escape');
     await expect(rec).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '記一筆' })).toBeFocused();
+    await expect(page.locator(key)).toBeFocused();
   });
 });
 

@@ -112,8 +112,8 @@ describe('立即更新：更新中也留著焦點', () => {
 });
 
 describe('雲端同步異常的紅點講得出來', () => {
-  it('手機：頭像的名稱帶「雲端同步異常」，紅點本身對輔助科技隱藏', () => {
-    const { container } = render(<MobileTopBar {...topProps} alert />);
+  it('手機：右下角頭像的名稱帶「雲端同步異常」，紅點本身對輔助科技隱藏', () => {
+    const { container } = render(<MobileTabBar group="overview" onGroup={vi.fn()} onSettings={vi.fn()} alert />);
     expect(screen.getByRole('button', { name: '設定（雲端同步異常）' })).toBeInTheDocument();
     expect(container.querySelector('.alert-dot')).toHaveAttribute('aria-hidden', 'true');
   });
@@ -152,21 +152,24 @@ describe('手機殼層', () => {
     expect(container.querySelectorAll('.mx-top-acts > .mx-tool')).toHaveLength(2);
   });
 
-  it('底部只有三個分頁（總覽、持股、帳戶），記一筆是膠囊外面獨立的圓鈕；不能記帳就沒有那顆', () => {
-    const onRecord = vi.fn();
-    const { container, rerender } = render(<MobileTabBar group="invest" onGroup={vi.fn()} onRecord={onRecord} />);
+  it('底部只有三個分頁（總覽、持股、帳戶），頭像（設定）是膠囊外面右邊獨立的圓鈕；手機沒有記一筆', () => {
+    const onSettings = vi.fn();
+    const { container } = render(<MobileTabBar group="invest" onGroup={vi.fn()} onSettings={onSettings} />);
     const nav = screen.getByRole('navigation', { name: '主選單' });
     const tabs = container.querySelectorAll('.mx-tabs > button');
     expect([...tabs].map((b) => b.textContent)).toEqual(['總覽', '持股', '帳戶']);
     expect(screen.getByRole('button', { name: '持股' })).toHaveAttribute('aria-current', 'page');
-    const fab = screen.getByRole('button', { name: '記一筆' });
-    expect(fab.closest('.mx-tabs')).toBeNull();
-    expect(fab.parentElement).toBe(nav);
-    fireEvent.click(fab);
-    expect(onRecord).toHaveBeenCalledTimes(1);
-    rerender(<MobileTabBar group="invest" onGroup={vi.fn()} />);
+    const me = screen.getByRole('button', { name: '設定' });
+    expect(me.closest('.mx-tabs')).toBeNull();
+    expect(nav.lastElementChild).toBe(me);
+    fireEvent.click(me);
+    expect(onSettings).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: '記一筆' })).toBeNull();
-    expect(nav).toHaveClass('no-fab');
+  });
+
+  it('頁首不再有頭像：設定只在右下角', () => {
+    render(<MobileTopBar {...topProps} />);
+    expect(screen.queryByRole('button', { name: '設定' })).toBeNull();
   });
 
   it('再點一次目前的分頁：捲回頂端；點別的照常換頁', () => {
@@ -174,7 +177,7 @@ describe('手機殼層', () => {
     const onGroup = vi.fn();
     render(
       <main id="main" ref={(el) => void (el && Object.assign(el, { scrollTo }))}>
-        <MobileTabBar group="overview" onGroup={onGroup} />
+        <MobileTabBar group="overview" onGroup={onGroup} onSettings={vi.fn()} />
       </main>,
     );
     fireEvent.click(screen.getByRole('button', { name: '持股' }));

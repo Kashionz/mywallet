@@ -711,17 +711,20 @@ export default function App() {
           failed={!snap && Boolean(error) && !connecting}
           busy={busy}
           onRefresh={manualRefresh}
-          // 外觀（主題／漲跌色）人人都要；券商連線等分類在設定裡依 canBroker 隱藏
-          // （包一層：onClick 會把事件傳進來，不能當成要開的分類）
-          onSettings={() => openSettings()}
-          alert={cloudAlert}
           totalsSubject={MOBILE_TOTALS_SUBJECT[shown.group]}
           more={mobileMore}
         />
         {banners}
         {page}
       </main>
-      <MobileTabBar group={shown.group} onGroup={gotoGroup} onRecord={openRecord} />
+      <MobileTabBar
+        group={shown.group}
+        onGroup={gotoGroup}
+        // 外觀（主題／漲跌色）人人都要；券商連線等分類在設定裡依 canBroker 隱藏
+        // （包一層：onClick 會把事件傳進來，不能當成要開的分類）
+        onSettings={() => openSettings()}
+        alert={cloudAlert}
+      />
     </div>
   );
 
