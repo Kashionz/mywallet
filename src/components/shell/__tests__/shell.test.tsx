@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import MobileHero from '../MobileHero';
+import { MobileTabBar, MobileTopBar } from '../MobileShell';
 import NoticeToast, { noticeDuration } from '../NoticeToast';
 import QuoteStatus from '../QuoteStatus';
 import Sidebar from '../Sidebar';
@@ -19,6 +19,18 @@ const railProps = {
   onSettings: vi.fn(),
 };
 const Rail = Sidebar;
+
+const topProps = {
+  title: '總覽',
+  sourceLabel: '永豐金行情',
+  connState: 'live' as const,
+  updatedAt: Date.now(),
+  busy: false,
+  onRefresh: vi.fn(),
+  onSettings: vi.fn(),
+  totalsSubject: '總資產',
+  more: [],
+};
 
 const statusProps = {
   busy: false,
@@ -88,11 +100,9 @@ describe('立即更新：更新中也留著焦點', () => {
     expect(onRefresh).not.toHaveBeenCalled();
   });
 
-  it('手機 hero：同一個規則', () => {
+  it('手機工具列：同一個規則', () => {
     const onRefresh = vi.fn();
-    render(
-      <MobileHero eyebrow="淨資產 · TWD" big="1" kpis={[]} subs={[]} sub="home" onSub={vi.fn()} busy onRefresh={onRefresh} />,
-    );
+    render(<MobileTopBar {...topProps} busy onRefresh={onRefresh} />);
     const btn = screen.getByRole('button', { name: '立即更新' });
     expect(btn).toHaveAttribute('aria-disabled', 'true');
     expect(btn).not.toBeDisabled();
@@ -102,21 +112,8 @@ describe('立即更新：更新中也留著焦點', () => {
 });
 
 describe('雲端同步異常的紅點講得出來', () => {
-  it('手機：齒輪的名稱帶「雲端同步異常」，紅點本身對輔助科技隱藏', () => {
-    const { container } = render(
-      <MobileHero
-        eyebrow="淨資產 · TWD"
-        big="1"
-        kpis={[]}
-        subs={[]}
-        sub="home"
-        onSub={vi.fn()}
-        busy={false}
-        onRefresh={vi.fn()}
-        onSettings={vi.fn()}
-        alert
-      />,
-    );
+  it('手機：頭像的名稱帶「雲端同步異常」，紅點本身對輔助科技隱藏', () => {
+    const { container } = render(<MobileTopBar {...topProps} alert />);
     expect(screen.getByRole('button', { name: '設定（雲端同步異常）' })).toBeInTheDocument();
     expect(container.querySelector('.alert-dot')).toHaveAttribute('aria-hidden', 'true');
   });
@@ -130,8 +127,89 @@ describe('雲端同步異常的紅點講得出來', () => {
   });
 
   it('手機的頁首是 h1（螢幕報讀器用標題跳轉）', () => {
-    render(<MobileHero eyebrow="淨資產 · TWD" big="1" kpis={[]} subs={[]} sub="home" onSub={vi.fn()} busy={false} onRefresh={vi.fn()} />);
-    expect(screen.getByRole('heading', { level: 1, name: '淨資產 · TWD' })).toBeInTheDocument();
+    render(<MobileTopBar {...topProps} />);
+    expect(screen.getByRole('heading', { level: 1, name: '總覽' })).toBeInTheDocument();
+  });
+
+  it('手機：行情正常只寫多久前更新；沒連上時把狀態寫出來', () => {
+    const { container, rerender } = render(<MobileTopBar {...topProps} />);
+    expect(container.querySelector('.mx-conn')).not.toHaveTextContent('永豐金行情');
+    rerender(<MobileTopBar {...topProps} connState="off" sourceLabel="後端未連線" updatedAt={0} />);
+    expect(container.querySelector('.mx-conn')).toHaveTextContent(/^後端未連線$/);
+  });
+});
+
+describe('手機殼層', () => {
+  it('連線中不是錯誤：第一份資料還沒回來是中性的狀態，確定連不上才是 off；⋯ 先留位置', () => {
+    const { container, rerender } = render(<MobileTopBar {...topProps} connState="off" sourceLabel="連線中…" updatedAt={0} />);
+    expect(container.querySelector('.mx-conn')).toHaveClass('is-pending');
+    expect(container.querySelector('.mx-top')).toHaveClass('is-waiting');
+    expect(container.querySelectorAll('.mx-top-acts > .mx-tool')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: '更多動作' })).toBeNull();
+    rerender(<MobileTopBar {...topProps} connState="off" sourceLabel="後端未連線" updatedAt={0} failed />);
+    expect(container.querySelector('.mx-conn')).toHaveClass('is-off');
+    rerender(<MobileTopBar {...topProps} />);
+    expect(container.querySelectorAll('.mx-top-acts > .mx-tool')).toHaveLength(2);
+  });
+
+  it('底部只有三個分頁（總覽、持股、帳戶），記一筆是膠囊外面獨立的圓鈕；不能記帳就沒有那顆', () => {
+    const onRecord = vi.fn();
+    const { container, rerender } = render(<MobileTabBar group="invest" onGroup={vi.fn()} onRecord={onRecord} />);
+    const nav = screen.getByRole('navigation', { name: '主選單' });
+    const tabs = container.querySelectorAll('.mx-tabs > button');
+    expect([...tabs].map((b) => b.textContent)).toEqual(['總覽', '持股', '帳戶']);
+    expect(screen.getByRole('button', { name: '持股' })).toHaveAttribute('aria-current', 'page');
+    const fab = screen.getByRole('button', { name: '記一筆' });
+    expect(fab.closest('.mx-tabs')).toBeNull();
+    expect(fab.parentElement).toBe(nav);
+    fireEvent.click(fab);
+    expect(onRecord).toHaveBeenCalledTimes(1);
+    rerender(<MobileTabBar group="invest" onGroup={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: '記一筆' })).toBeNull();
+    expect(nav).toHaveClass('no-fab');
+  });
+
+  it('再點一次目前的分頁：捲回頂端；點別的照常換頁', () => {
+    const scrollTo = vi.fn();
+    const onGroup = vi.fn();
+    render(
+      <main id="main" ref={(el) => void (el && Object.assign(el, { scrollTo }))}>
+        <MobileTabBar group="overview" onGroup={onGroup} />
+      </main>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '持股' }));
+    expect(onGroup).toHaveBeenLastCalledWith('invest');
+    fireEvent.click(screen.getByRole('button', { name: '帳戶' }));
+    expect(onGroup).toHaveBeenLastCalledWith('funds');
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '總覽' }));
+    expect(onGroup).toHaveBeenLastCalledWith('overview');
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 0 }));
+  });
+
+  it('⋯ 開著時點外面：那一下只關選單，不按到底下的東西；下一次點才算', () => {
+    const under = vi.fn();
+    render(
+      <>
+        <MobileTopBar {...topProps} more={[{ key: 'a', label: '調整目標配置', onSelect: vi.fn() }]} />
+        <button type="button" onClick={under}>底下的列</button>
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: '更多動作' });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    const row = screen.getByText('底下的列');
+    const tap = () => {
+      fireEvent.pointerDown(row);
+      fireEvent.click(row, { detail: 1 });
+    };
+    tap();
+    expect(under).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    tap();
+    expect(under).toHaveBeenCalledTimes(1);
   });
 });
 

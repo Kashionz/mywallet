@@ -87,8 +87,7 @@
 .oh-link:focus-visible,
 .td-row:focus-visible,
 .td-btn:focus-visible,
-.oh-page .ov-ranges button:focus-visible,
-.oh-m .ov-ranges button:focus-visible {
+.oh-page .ov-ranges button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -173,8 +172,7 @@
 }
 
 /* 區間：segmented（淡底，選中的是白底＋主色字） */
-.oh-page .ov-ranges,
-.oh-m .ov-ranges {
+.oh-page .ov-ranges {
   display: flex;
   gap: 0;
   padding: 2px;
@@ -182,8 +180,7 @@
   background: var(--fill-2);
 }
 
-.oh-page .ov-ranges button,
-.oh-m .ov-ranges button {
+.oh-page .ov-ranges button {
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -198,13 +195,11 @@
   cursor: pointer;
 }
 
-.oh-page .ov-ranges button:hover,
-.oh-m .ov-ranges button:hover {
+.oh-page .ov-ranges button:hover {
   color: var(--ink);
 }
 
-.oh-page .ov-ranges button[aria-pressed='true'],
-.oh-m .ov-ranges button[aria-pressed='true'] {
+.oh-page .ov-ranges button[aria-pressed='true'] {
   background: var(--surface-solid);
   /* 跟其他分段切換一樣：選中是深色字（不用主色） */
   color: var(--ink);
@@ -640,8 +635,7 @@
 
 /* ---------- AI 健檢：不是卡片，內容直接從頁面開始 ---------- */
 
-.ov-ai .ai-insights,
-.ov-mai .ai-insights {
+.ov-ai .ai-insights {
   overflow: visible;
   padding: 0;
   border: 0;
@@ -649,40 +643,34 @@
   background: none;
 }
 
-.ov-ai .ai-insights-head,
-.ov-mai .ai-insights-head {
+.ov-ai .ai-insights-head {
   gap: 12px;
   margin-bottom: 24px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--line);
 }
 
-.ov-ai .ai-eyebrow,
-.ov-mai .ai-eyebrow {
+.ov-ai .ai-eyebrow {
   display: none;
 }
 
-.ov-ai .ai-insights-head h2,
-.ov-mai .ai-insights-head h2 {
+.ov-ai .ai-insights-head h2 {
   margin: 0;
   font-size: 20px;
   font-weight: 600;
 }
 
-.ov-ai .ai-insights-head .sub,
-.ov-mai .ai-insights-head .sub {
+.ov-ai .ai-insights-head .sub {
   margin-top: 6px;
   font-size: 13px;
   color: var(--ink-3);
 }
 
-.ov-ai .ai-history-select,
-.ov-mai .ai-history-select {
+.ov-ai .ai-history-select {
   font-size: 12px;
 }
 
-.ov-ai .ai-history-select select,
-.ov-mai .ai-history-select select {
+.ov-ai .ai-history-select select {
   border-color: var(--line);
   border-radius: var(--r-btn);
   background: var(--surface-solid);
@@ -690,10 +678,7 @@
 
 .ov-ai .ai-privacy,
 .ov-ai .ai-loading,
-.ov-ai .ai-empty,
-.ov-mai .ai-privacy,
-.ov-mai .ai-loading,
-.ov-mai .ai-empty {
+.ov-ai .ai-empty {
   padding: 12px 0;
   border: 0;
   border-radius: 0;
@@ -701,8 +686,7 @@
   font-size: 13px;
 }
 
-.ov-ai .ai-summary,
-.ov-mai .ai-summary {
+.ov-ai .ai-summary {
   max-width: 760px;
   margin-bottom: 24px;
   font-size: 15px;
@@ -715,8 +699,7 @@
   margin-bottom: 32px;
 }
 
-.ov-ai .ai-highlight,
-.ov-mai .ai-highlight {
+.ov-ai .ai-highlight {
   padding: 12px 0;
   border: 0;
   border-top: 1px solid var(--line);
@@ -724,23 +707,18 @@
   background: none;
 }
 
-.ov-ai .ai-highlight h3,
-.ov-mai .ai-highlight h3 {
+.ov-ai .ai-highlight h3 {
   font-size: 14px;
   font-weight: 600;
 }
 
 .ov-ai .ai-highlight p,
-.ov-mai .ai-highlight p,
 .ov-ai .ai-suggestion p,
-.ov-mai .ai-suggestion p,
-.ov-ai .ai-suggestion strong,
-.ov-mai .ai-suggestion strong {
+.ov-ai .ai-suggestion strong {
   font-size: 13px;
 }
 
-.ov-ai .ai-suggestions > h3,
-.ov-mai .ai-suggestions > h3 {
+.ov-ai .ai-suggestions > h3 {
   margin-bottom: 0;
   padding-bottom: 10px;
   font-size: 15px;
@@ -748,16 +726,14 @@
   color: var(--ink);
 }
 
-.ov-ai .ai-suggestion,
-.ov-mai .ai-suggestion {
+.ov-ai .ai-suggestion {
   grid-template-columns: 28px minmax(0, 1fr);
   gap: 12px;
   padding: 14px 0;
   border-top-color: var(--line);
 }
 
-.ov-ai .ai-suggestion-number,
-.ov-mai .ai-suggestion-number {
+.ov-ai .ai-suggestion-number {
   width: 28px;
   height: 28px;
   border-radius: var(--r-sm);
@@ -767,214 +743,24 @@
   font-weight: 600;
 }
 
-.ov-ai .ai-suggestion h4,
-.ov-mai .ai-suggestion h4 {
+.ov-ai .ai-suggestion h4 {
   font-size: 14px;
   font-weight: 600;
 }
 
-.ov-ai .ai-suggestion strong,
-.ov-mai .ai-suggestion strong {
+.ov-ai .ai-suggestion strong {
   font-weight: 500;
 }
 
-.ov-ai .ai-priority,
-.ov-mai .ai-priority {
+.ov-ai .ai-priority {
   padding: 1px 8px;
   font-size: 12px;
 }
 
-.ov-ai .ai-footnote,
-.ov-mai .ai-footnote {
+.ov-ai .ai-footnote {
   margin-top: 8px;
   padding-top: 14px;
   border-top-color: var(--line);
   font-size: 12px;
   color: var(--ink-3);
-}
-
-/* ---------- 手機（≤720px）：同一份內容順序，單欄 ---------- */
-
-.oh-m {
-  gap: 32px;
-  padding-top: 8px;
-}
-
-.oh-m .oh-comp {
-  margin-top: 0;
-}
-
-.oh-m .oh-sec-head {
-  align-items: center;
-}
-
-.oh-m .oh-comp-side .tot {
-  display: none;
-}
-
-.oh-m .oh-legend {
-  gap: 8px 20px;
-}
-
-/* 手機的區間鈕：點擊範圍上下撐到 40px（本體 26px） */
-.oh-m .ov-ranges button::after {
-  content: '';
-  position: absolute;
-  inset: -7px 0;
-}
-
-.oh-m .td-item.is-act {
-  flex-wrap: wrap;
-}
-
-.oh-m .td-item.is-act .td-t {
-  flex-basis: calc(100% - 44px);
-}
-
-.oh-m .td-item.is-act .td-btn {
-  width: 100%;
-  height: 40px;
-}
-
-.oh-m .td-row {
-  min-height: 56px;
-}
-
-.oh-m .oh-stats {
-  margin-top: -16px;
-}
-
-.oh-m .oh-stat dd {
-  font-size: 15px;
-}
-
-/* 手機沒有 hover：桌機 title 裡的說明（扣費後、含息報酬、收支拆帳）畫在數字底下 */
-.oh-m .oh-stat dd.oh-stat-note {
-  margin-top: 4px;
-  font-size: 11.5px;
-  font-weight: 400;
-  line-height: 1.45;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-3);
-  white-space: normal;
-  /* 照空白斷行（「＝ 未實現損益」不要從中間切開），一段塞不下才硬斷 */
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-.oh-mh {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.oh-mh li + li {
-  border-top: 1px solid var(--line);
-}
-
-.oh-mh .ov-mh-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.oh-mh .who {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.oh-mh .who .t {
-  overflow: hidden;
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 代號固定成 6 碼（009816）的寬度，名稱每列從同一個位置開始；名稱過長自己截斷 */
-.oh-mh .who .t {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.oh-mh .who .code {
-  flex: none;
-  min-width: 6ch;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.oh-mh .who .n {
-  overflow: hidden;
-  min-width: 0;
-  font-size: 13.5px;
-  color: var(--ink-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 均價與單日漲跌：原本 10–10.5px，手機上至少 12px */
-.oh-mh .who .avg,
-.oh-mh .day-candle-pct {
-  font-size: 12px;
-}
-
-.oh-mh .who .s {
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--ink-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.oh-mh .amt {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
-  white-space: nowrap;
-}
-
-.oh-mh .amt .mv {
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.oh-mh .amt .pl {
-  font-size: 12px;
-}
-
-.oh-mh .amt .pl.up {
-  color: var(--up);
-}
-
-.oh-mh .amt .pl.down {
-  color: var(--down);
-}
-
-.oh-mh .ov-mh-row:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-  border-radius: var(--r-sm);
-}
-
-@container (max-width: 360px) {
-  .oh-mh .ov-mh-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .oh-mh .day-candle {
-    display: none;
-  }
 }

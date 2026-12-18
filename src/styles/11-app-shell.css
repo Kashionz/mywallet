@@ -748,9 +748,7 @@
 }
 
 /* 原本靠磨砂玻璃與底下內容分開的浮層：沒有模糊之後改成實色，不然會透出底下的字 */
-.m-tabbar,
 .wb-menu,
-.mh-head,
 .sim-tip,
 .sim-sticky-bar,
 .glass {
@@ -759,9 +757,7 @@
   -webkit-backdrop-filter: none;
 }
 
-.m-tabbar {
-  border-top-color: var(--line);
-}
+
 
 .wb-menu {
   /* 項目之間留 2px：滑過的底色一塊一塊分開，看得出指到哪一項 */
@@ -778,7 +774,7 @@
   background: var(--dialog-hover);
   color: var(--ink);
 }
-.m-home { gap: 14px; }
+
 
 /* ---------- 頁面摘要列（PageSummary）：取代 WbHero ---------- */
 
@@ -1016,21 +1012,4 @@
 .sb.is-compact .sb-record .ico {
   width: 20px;
   height: 20px;
-}
-
-/* 手機頁首右上：帳號頭像（取代齒輪，點了開設定）。紅點疊在頭像右上 */
-.m-round-btn.m-avatar-btn {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.m-round-btn.m-avatar-btn .sb-avatar {
-  width: 32px;
-  height: 32px;
-  font-size: 14px;
 }

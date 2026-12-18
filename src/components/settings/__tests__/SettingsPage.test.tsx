@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SettingsPage from '../SettingsPage';
 import type { SettingsView } from '../../../modalTypes';
 import { api, ApiError, TIMEOUT_MESSAGE } from '../../../api';
+import { setDisplayName } from '../../../displayName';
+import { setHoldingAmountsHidden } from '../../../privacy';
+import { applyAppearance } from '../../../theme';
 import { restartBrokerBackend } from '../../../tauri';
 import { mockViewport } from '../../../test/viewport';
 import type { Connection, Snapshot, StatusResponse } from '../../../types';
@@ -13,6 +16,7 @@ vi.mock('../../../tauri', () => ({
   getAutostart: vi.fn().mockResolvedValue(false),
   setAutostart: vi.fn(async (enabled: boolean) => enabled),
   restartBrokerBackend: vi.fn().mockResolvedValue('new-token'),
+  syncNativeTheme: vi.fn(async () => undefined),
 }));
 
 const connection: Connection = {
@@ -218,12 +222,16 @@ describe('設定頁：手機', () => {
     const { onExit } = renderPage({ initialView: null });
     expect(screen.getByRole('heading', { level: 1, name: '設定' })).toBeInTheDocument();
     const list = screen.getByRole('group', { name: '設定分類' });
-    expect(within(list).getAllByRole('button').map((b) => b.querySelector('.st-row-name')?.textContent)).toEqual([
-      '外觀', '券商連線', '集保', '幣安', '手續費', '雲端同步', '更新', '資料匯出',
+    // 外觀在最上面，其餘分「連線」「記帳與資料」兩組
+    expect(within(list).getAllByRole('button').map((b) => b.querySelector('.mx-set-tx .n')?.textContent)).toEqual([
+      '外觀', '券商連線', '集保', '幣安', '雲端同步', '手續費', '更新', '資料匯出',
     ]);
-    expect(within(list).getByRole('button', { name: /^券商連線/ })).toHaveTextContent('已登入');
+    expect(within(list).getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['連線', '記帳與資料']);
+    expect(within(list).getByRole('button', { name: /^外觀/ })).toHaveTextContent('跟隨系統、晴藍');
+    // 每家各講一個狀態，不是只說「有一家登入了」
+    expect(within(list).getByRole('button', { name: '券商連線，永豐 已連線、富邦 未連線' })).toBeInTheDocument();
     expect(await within(list).findByRole('button', { name: '幣安，已設定' })).toBeInTheDocument();
-    expect(within(list).getByRole('button', { name: /^更新/ }).querySelector('.st-row-value')).toHaveTextContent('30 分鐘');
+    expect(within(list).getByRole('button', { name: /^更新/ })).toHaveTextContent('30 分鐘');
     await waitFor(() => expect(api.status).toHaveBeenCalled());
 
     await user.click(within(list).getByRole('button', { name: /^外觀/ }));
@@ -238,6 +246,63 @@ describe('設定頁：手機', () => {
     expect(onExit).toHaveBeenCalled();
   });
 
+  it('有問題的連線離開原本那一組、浮到「需要處理」；講得出是什麼問題', async () => {
+    mockViewport('mobile');
+    vi.mocked(api.status).mockResolvedValue({
+      ...status(),
+      cloud: { enabled: true, baseUrl: 'https://wallet.example.com', lastPushAt: null, lastError: '401', alert: true },
+    });
+    renderPage({ initialView: null });
+    const cloud = await screen.findByRole('button', { name: '雲端同步，連不上' });
+    expect(cloud.closest('.mx-set-group')).toContainElement(screen.getByRole('heading', { level: 2, name: '需要處理' }));
+    expect(screen.getAllByRole('button', { name: /^雲端同步/ })).toHaveLength(1);
+  });
+
+  it('個人區 → 名稱與頭貼自己一頁：改名稱立即生效，返回焦點回到個人區', async () => {
+    mockViewport('mobile');
+    const user = userEvent.setup();
+    renderPage({ initialView: null });
+    await user.click(screen.getByRole('button', { name: 'MyWallet，編輯名稱與頭貼' }));
+    expect(screen.getByRole('heading', { level: 1, name: '名稱與頭貼' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '返回設定' })).toHaveFocus();
+    expect(within(screen.getByRole('group', { name: '頭貼' })).getByRole('button', { name: '選擇圖片' })).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: '顯示名稱' }), '小明');
+    expect(localStorage.getItem('mywallet.displayName')).toBe('小明');
+    await user.click(screen.getByRole('button', { name: '返回設定' }));
+    expect(screen.getByRole('button', { name: '小明，編輯名稱與頭貼' })).toHaveFocus();
+    act(() => setDisplayName(''));
+  });
+
+  it('外觀：深淺、主題縮圖、漲跌色、持股金額都是一按就生效', async () => {
+    mockViewport('mobile');
+    const user = userEvent.setup();
+    renderPage();
+    const themes = within(screen.getByRole('group', { name: '主題色系' })).getAllByRole('button');
+    expect(themes.map((b) => b.getAttribute('aria-label'))).toEqual(['晴藍', '紫羅蘭', '青碧', '杏桃', '櫻花粉', '石墨']);
+    await user.click(themes[2]!);
+    expect(themes[2]).toHaveAttribute('aria-pressed', 'true');
+    expect(localStorage.getItem('mywallet.theme')).toBe('teal');
+
+    await user.click(within(screen.getByRole('radiogroup', { name: '外觀模式' })).getByRole('radio', { name: '深色' }));
+    expect(document.documentElement.dataset.mode).toBe('dark');
+    // 六張縮圖跟著翻成深色
+    expect(document.querySelectorAll('.mx-set-shots .mx-shot.is-dark')).toHaveLength(6);
+
+    const trend = screen.getByRole('radiogroup', { name: '漲跌色' });
+    within(trend).getByRole('radio', { name: /紅漲綠跌/ }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(within(trend).getByRole('radio', { name: /綠漲紅跌/ })).toHaveAttribute('aria-checked', 'true');
+    expect(within(trend).getByRole('radio', { name: /綠漲紅跌/ })).toHaveFocus();
+    expect(localStorage.getItem('mywallet.trendPalette')).toBe('green-up');
+
+    await user.click(within(screen.getByRole('radiogroup', { name: '持股金額' })).getByRole('radio', { name: '只看 %' }));
+    expect(localStorage.getItem('mywallet.hideHoldingAmounts')).toBe('1');
+    act(() => {
+      setHoldingAmountsHidden(false);
+      applyAppearance('light');
+    });
+  });
+
   it('深連結直接開在那一類（橫幅的前往設定 → 券商連線），返回是回清單', async () => {
     mockViewport('mobile');
     const user = userEvent.setup();
@@ -246,6 +311,72 @@ describe('設定頁：手機', () => {
     await waitFor(() => expect(api.status).toHaveBeenCalled());
     await user.click(screen.getByRole('button', { name: '返回設定' }));
     expect(screen.getByRole('group', { name: '設定分類' })).toBeInTheDocument();
+  });
+});
+
+describe('設定頁：手機的讀取失敗與操作結果', () => {
+  const open = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) =>
+    user.click(within(screen.getByRole('group', { name: '設定分類' })).getByRole('button', { name }));
+
+  it('狀態讀不到：首頁講「讀不到」、留著重試；雲端同步不會叫人去改 config.ini；重試成功就收掉', async () => {
+    mockViewport('mobile');
+    const user = userEvent.setup();
+    vi.mocked(api.status).mockRejectedValue(new Error('後端還沒起來'));
+    renderPage({ initialView: null });
+    expect(await screen.findByRole('alert')).toHaveTextContent('後端還沒起來');
+    expect(screen.getByRole('button', { name: '雲端同步，讀不到' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '集保，讀不到' })).toBeInTheDocument();
+
+    await open(user, /^雲端同步/);
+    expect(screen.getByText('讀不到雲端狀態')).toBeInTheDocument();
+    expect(screen.queryByText(/尚未啟用/)).toBeNull();
+    vi.mocked(api.status).mockResolvedValue(status());
+    await user.click(screen.getByRole('button', { name: '重試' }));
+    expect(await screen.findByText('雲端同步尚未啟用')).toBeInTheDocument();
+  });
+
+  it('券商連線：狀態讀不到時照 snapshot 的連線顯示，跟首頁講同一件事', async () => {
+    mockViewport('mobile');
+    vi.mocked(api.status).mockRejectedValue(new Error('後端還沒起來'));
+    renderPage({ initialView: 'connection' });
+    expect(await screen.findByRole('alert')).toHaveTextContent('讀不到最新狀態');
+    expect(screen.getByRole('tab', { name: /永豐金/ })).toHaveTextContent('已連線');
+    expect(screen.getByText('9A95-0000123')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '登出' })).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('雲端短暫斷線會自己重試：只寫狀態，不浮到「需要處理」', async () => {
+    mockViewport('mobile');
+    vi.mocked(api.status).mockResolvedValue({
+      ...status(),
+      cloud: { enabled: true, baseUrl: 'https://wallet.example.com', lastPushAt: 1, lastError: 'timed out', alert: false },
+    });
+    renderPage({ initialView: null });
+    expect(await screen.findByRole('button', { name: '雲端同步，重新連線中' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '需要處理' })).toBeNull();
+  });
+
+  it('改間隔失敗、重讀也失敗：退回確認過的值，講清楚沒有改成', async () => {
+    mockViewport('mobile');
+    const user = userEvent.setup();
+    renderPage({ initialView: 'updates' });
+    await waitFor(() => expect(api.status).toHaveBeenCalled());
+    vi.mocked(api.status).mockRejectedValue(new Error('斷線'));
+    vi.spyOn(api, 'setRefreshSeconds').mockRejectedValue(new Error('斷線'));
+    await user.click(screen.getByRole('radio', { name: '1 小時' }));
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.some((a) => a.textContent?.includes('沒有改成，仍是每 30 分鐘'))).toBe(true);
+    expect(screen.getByRole('radio', { name: '30 分鐘' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('操作結果放在底部的操作列裡', async () => {
+    mockViewport('mobile');
+    const user = userEvent.setup();
+    vi.spyOn(api, 'loginSinopac').mockResolvedValue({ ok: true, message: '永豐登入成功' });
+    renderPage({ initialView: 'connection' });
+    await user.click(screen.getByRole('button', { name: '登入 / 重新連線' }));
+    const said = await screen.findByText('永豐登入成功');
+    expect(said.closest('.mx-set-acts')).toContainElement(screen.getByRole('button', { name: '登入 / 重新連線' }));
   });
 });
 

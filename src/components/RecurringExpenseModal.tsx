@@ -1,11 +1,13 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { RecurringExpense } from '../types';
 import Modal from './Modal';
-import { Disclosure, Field, NumberInput, Textarea, TextInput, useFieldError } from './form';
+import { Disclosure, Field, NumberInput, Textarea, TextInput, useDirty, useFieldError } from './form';
 import { CURRENCIES, NOTE_MAX } from './modals/constants';
+import { Cells, StageAmount } from './modals/mobile';
 import { CurrencyAmount, FormError, FormFooter } from './modals/parts';
 import { PeriodFields } from './modals/recurring';
 import { currentMonth, groupDigits } from './record/recordUtils';
+import { useIsMobile } from '../hooks/useMediaQuery';
 
 interface Props {
   row?: RecurringExpense | null;
@@ -35,6 +37,8 @@ export default function RecurringExpenseModal({ row, categories, onClose, onSave
   const [note, setNote] = useState(row?.note ?? '');
   const [busy, setBusy] = useState(false);
   const { err, setErr, errorFor, clearErr } = useFieldError<FieldKey>();
+  const mobile = useIsMobile();
+  const dirty = useDirty([name, amount, day, category, merchant, note]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -62,85 +66,111 @@ export default function RecurringExpenseModal({ row, categories, onClose, onSave
 
   const moreSummary = [merchant.trim() ? `收款對象 ${merchant.trim()}` : '收款對象', note.trim() ? '備註（已填）' : '備註'].join(' · ');
 
+  const dayField = (
+    <Field label="每月付款日" error={errorFor('day')}>
+      <NumberInput
+        inputMode="numeric"
+        value={day}
+        onChange={(e) => {
+          setDay(e.target.value);
+          clearErr('day');
+        }}
+      />
+    </Field>
+  );
+
   return (
     <Modal
       title={row ? '編輯固定支出' : '新增固定支出'}
-      description="建立每月待確認項目；確認支付後只寫入流水，不會扣除現金。"
+      description={mobile ? '每月列成待確認，確認後只寫流水，不扣現金。' : '建立每月待確認項目；確認支付後只寫入流水，不會扣除現金。'}
       maxWidth={560}
       className="mf-modal lg-modal lg-rule"
+      dirty={dirty}
+      busy={busy}
       onClose={onClose}
       footer={<FormFooter formId={formId} busy={busy} label="儲存" />}
     >
       <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="固定支出">
-        <Field label="支出名稱" error={errorFor('name')}>
-          <TextInput
-            autoFocus
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              clearErr('name');
-            }}
-            placeholder="例如：每月房租"
-          />
-        </Field>
-
-        <div className="lg-pair">
-          <Field label="每月預期金額" error={errorFor('amount')}>
-            <CurrencyAmount
-              amount={amount}
-              onAmount={(text) => {
-                setAmount(text);
-                clearErr('amount');
-              }}
-              currency={currency}
-              onCurrency={setCurrency}
-              currencies={CURRENCIES}
-            />
-          </Field>
-          <Field label="每月付款日" error={errorFor('day')}>
-            <NumberInput
-              inputMode="numeric"
-              value={day}
+        <Cells>
+          <Field label="支出名稱" error={errorFor('name')}>
+            <TextInput
+              autoFocus
+              value={name}
               onChange={(e) => {
-                setDay(e.target.value);
-                clearErr('day');
+                setName(e.target.value);
+                clearErr('name');
               }}
+              placeholder="例如：每月房租"
             />
           </Field>
-        </div>
+        </Cells>
 
-        {/* 分類可以自由輸入，建議清單（二十個）用 datalist —— 排成 chips 會是一整面牆 */}
-        <Field label="分類">
-          <TextInput list={listId} value={category} onChange={(e) => setCategory(e.target.value)} />
-        </Field>
-        <datalist id={listId}>
-          {categories.map((value) => (
-            <option key={value} value={value} />
-          ))}
-        </datalist>
+        {mobile ? (
+          <StageAmount
+            label="每月預期金額"
+            error={errorFor('amount')}
+            amount={amount}
+            onAmount={(text) => {
+              setAmount(text);
+              clearErr('amount');
+            }}
+            currency={currency}
+            onCurrency={setCurrency}
+            currencies={CURRENCIES}
+          />
+        ) : (
+          <div className="lg-pair">
+            <Field label="每月預期金額" error={errorFor('amount')}>
+              <CurrencyAmount
+                amount={amount}
+                onAmount={(text) => {
+                  setAmount(text);
+                  clearErr('amount');
+                }}
+                currency={currency}
+                onCurrency={setCurrency}
+                currencies={CURRENCIES}
+              />
+            </Field>
+            {dayField}
+          </div>
+        )}
 
-        <PeriodFields
-          startMonth={startMonth}
-          onStart={(v) => {
-            setStartMonth(v);
-            clearErr('period');
-          }}
-          endMonth={endMonth}
-          onEnd={(v) => {
-            setEndMonth(v);
-            clearErr('period');
-          }}
-          error={errorFor('period')}
-        />
-
-        <Disclosure summary={moreSummary} defaultOpen={Boolean(row?.note || row?.merchant)}>
-          <Field label="收款對象">
-            <TextInput value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="例如：房東" />
+        <Cells>
+          {mobile && dayField}
+          {/* 分類可以自由輸入，建議清單（二十個）用 datalist —— 排成 chips 會是一整面牆 */}
+          <Field label="分類">
+            <TextInput list={listId} value={category} onChange={(e) => setCategory(e.target.value)} />
           </Field>
-          <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>
-            <Textarea rows={3} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-        </Disclosure>
+          <datalist id={listId}>
+            {categories.map((value) => (
+              <option key={value} value={value} />
+            ))}
+          </datalist>
+
+          <PeriodFields
+            startMonth={startMonth}
+            onStart={(v) => {
+              setStartMonth(v);
+              clearErr('period');
+            }}
+            endMonth={endMonth}
+            onEnd={(v) => {
+              setEndMonth(v);
+              clearErr('period');
+            }}
+            error={errorFor('period')}
+          />
+
+          <Disclosure summary={moreSummary} defaultOpen={Boolean(row?.note || row?.merchant)}>
+            <Field label="收款對象">
+              <TextInput value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="例如：房東" />
+            </Field>
+            <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>
+              <Textarea rows={3} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+          </Disclosure>
+        </Cells>
 
         <FormError>{err && !err.field ? err.message : ''}</FormError>
       </form>

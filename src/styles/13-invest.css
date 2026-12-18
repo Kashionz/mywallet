@@ -691,8 +691,7 @@
   color: var(--ink-3);
 }
 
-.iv-tg-rb .rb-foot.wb-card-foot,
-.iv-tg-rb .rb-foot.m-card-foot {
+.iv-tg-rb .rb-foot.wb-card-foot {
   padding: 12px 0 0;
   border-top: 0;
   background: none;
@@ -720,9 +719,7 @@
 
 /* 資產配置分析、再平衡監控：在配置頁不是卡片，是一般的區塊 */
 .iv-alloc .alloc.wb-card,
-.iv-alloc .rbm.wb-card,
-.iv-mstack .alloc.is-mobile,
-.iv-mstack .rbm.is-mobile {
+.iv-alloc .rbm.wb-card {
   overflow: visible;
   border: 0;
   border-radius: 0;
@@ -731,9 +728,7 @@
 }
 
 .iv-alloc .alloc > .wb-card-head,
-.iv-alloc .rbm > .wb-card-head,
-.iv-mstack .alloc > .wb-card-head,
-.iv-mstack .rbm > .wb-card-head {
+.iv-alloc .rbm > .wb-card-head {
   gap: 12px;
   min-height: 32px;
   padding: 0 0 10px;
@@ -741,9 +736,7 @@
 }
 
 .iv-alloc .alloc .wb-card-title,
-.iv-alloc .rbm .wb-card-title,
-.iv-mstack .alloc .wb-card-title,
-.iv-mstack .rbm .wb-card-title {
+.iv-alloc .rbm .wb-card-title {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0;
@@ -752,13 +745,11 @@
 
 /* 「依目標配置 台股 70% · 現金 30%」跟摘要列（手機：目標配置的標題）的目標比例重複，
    配置頁不再講一次 */
-.iv-alloc .rbm > .wb-card-head .wb-card-meta,
-.iv-mstack .rbm > .wb-card-head .wb-card-meta {
+.iv-alloc .rbm > .wb-card-head .wb-card-meta {
   display: none;
 }
 
-.iv-alloc .rbm-edit,
-.iv-mstack .rbm-edit {
+.iv-alloc .rbm-edit {
   margin-left: auto;
   padding: 5px 10px;
   border: 1px solid var(--line);
@@ -769,8 +760,7 @@
   font-weight: 500;
 }
 
-.iv-alloc .rbm-edit:hover,
-.iv-mstack .rbm-edit:hover {
+.iv-alloc .rbm-edit:hover {
   background: var(--fill-1);
   color: var(--ink);
 }
@@ -781,131 +771,98 @@
   padding: 20px 0 0;
 }
 
-.iv-alloc .rbm .rbm-body,
-.iv-mstack .rbm.is-mobile .rbm-body {
+.iv-alloc .rbm .rbm-body {
   gap: 20px;
   padding: 16px 0 0;
 }
 
-.iv-alloc .rbm .rbm-settings,
-.iv-mstack .rbm.is-mobile .rbm-settings {
+.iv-alloc .rbm .rbm-settings {
   margin: 16px 0 0;
   border-color: var(--line);
   background: var(--surface-solid);
 }
 
 /* 手機：三個數字還是一排（各 ~110px，放得下七位數） */
-.iv-mstack .rbm-idle {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.iv-mstack .rbm-idle > div {
-  padding-right: 8px;
-}
-
-.iv-mstack .rbm-idle > div + div {
-  padding-left: 10px;
-}
-
-.iv-mstack .rbm-idle dd {
-  font-size: 15px;
-}
 
 .iv-alloc .rbm-block {
   max-width: 760px;
 }
 
-.iv-alloc .rbm-h,
-.iv-mstack .rbm-h {
+.iv-alloc .rbm-h {
   font-size: 14px;
   font-weight: 600;
 }
 
-.iv-alloc .rbm-h small,
-.iv-mstack .rbm-h small {
+.iv-alloc .rbm-h small {
   font-size: 12.5px;
   font-weight: 400;
 }
 
 /* 尚可投入：三個數字一排，靠髮絲線分隔，不是三個小框 */
-.iv-alloc .rbm-idle,
-.iv-mstack .rbm-idle {
+.iv-alloc .rbm-idle {
   gap: 0;
   border-top: 1px solid var(--line-soft);
 }
 
-.iv-alloc .rbm-idle > div,
-.iv-mstack .rbm-idle > div {
+.iv-alloc .rbm-idle > div {
   padding: 12px 16px 0 0;
   border: 0;
   border-radius: 0;
   background: none;
 }
 
-.iv-alloc .rbm-idle > div + div,
-.iv-mstack .rbm-idle > div + div {
+.iv-alloc .rbm-idle > div + div {
   padding-left: 16px;
   border-left: 1px solid var(--line-soft);
 }
 
-.iv-alloc .rbm-idle dt,
-.iv-mstack .rbm-idle dt {
+.iv-alloc .rbm-idle dt {
   font-size: 12.5px;
   font-weight: 400;
 }
 
-.iv-alloc .rbm-idle dd,
-.iv-mstack .rbm-idle dd {
+.iv-alloc .rbm-idle dd {
   margin-top: 3px;
   font-size: 16px;
   font-weight: 600;
 }
 
-.iv-alloc .rbm-idle .hl dd,
-.iv-mstack .rbm-idle .hl dd {
+.iv-alloc .rbm-idle .hl dd {
   color: var(--ink);
 }
 
-.iv-alloc .rbm-deploy,
-.iv-mstack .rbm-deploy {
+.iv-alloc .rbm-deploy {
   font-size: 13.5px;
 }
 
-.iv-alloc .rbm-deploy li,
-.iv-mstack .rbm-deploy li {
+.iv-alloc .rbm-deploy li {
   padding: 9px 0;
   border-bottom-color: var(--line-soft);
 }
 
 .iv-alloc .rbm-deploy .k,
-.iv-alloc .rbm-deploy .v,
-.iv-mstack .rbm-deploy .k,
-.iv-mstack .rbm-deploy .v {
+.iv-alloc .rbm-deploy .v {
   font-weight: 500;
 }
 
-.iv-alloc .rbm-deploy .t,
-.iv-mstack .rbm-deploy .t {
+.iv-alloc .rbm-deploy .t {
   font-size: 12.5px;
 }
 
-.iv-alloc .rbm-note,
-.iv-mstack .rbm-note {
+.iv-alloc .rbm-note {
   font-size: 12.5px;
   line-height: 1.6;
 }
 
 /* 停利建議：要處理的那一列上淡色底（跟參考稿的待辦一樣），不是琥珀框 */
-.iv-alloc .rbm-alert,
-.iv-mstack .rbm-alert {
+.iv-alloc .rbm-alert {
   padding: 12px 14px;
   border: 0;
   border-radius: var(--r-tile);
   background: color-mix(in srgb, var(--warn) 8%, var(--surface-solid));
 }
 
-.iv-alloc .rbm-alert p,
-.iv-mstack .rbm-alert p {
+.iv-alloc .rbm-alert p {
   font-size: 13px;
 }
 
@@ -958,292 +915,5 @@
   margin: 0;
   padding: 0;
   font-size: 12.5px;
-  color: var(--ink-3);
-}
-
-/* ==========================================================================
-   手機：同樣的內容順序、單欄；清單不包卡片，靠標題與髮絲線分段
-   ========================================================================== */
-
-/* 交易／股息的摘要數字：三格一排 */
-.iv-mstats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  flex: none;
-  margin: 4px 0 14px;
-}
-
-.iv-mstats > div {
-  min-width: 0;
-  padding-right: 10px;
-}
-
-.iv-mstats > div + div {
-  padding-left: 12px;
-  border-left: 1px solid var(--line);
-}
-
-.iv-mstats dt {
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.iv-mstats dd {
-  margin: 3px 0 0;
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.iv-mstats dd.up {
-  color: var(--up);
-}
-
-.iv-mstats dd.down {
-  color: var(--down);
-}
-
-.iv-mstats dd.warn {
-  color: var(--warn);
-}
-
-/* 無框：去掉卡片的框、底色與圓角；也不撐滿到 tab bar（合計列跟著最後一列） */
-.m-card.iv-flat {
-  flex: 0 0 auto;
-  overflow: visible;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.m-card.iv-flat > .m-card-title {
-  min-height: 40px;
-  padding: 0 0 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--ink);
-}
-
-.iv-flat .iv-m-title {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--ink);
-}
-
-.m-card.iv-flat > .m-card-foot {
-  padding: 12px 0 0;
-  border-top: 0;
-  background: none;
-  font-size: 12.5px;
-}
-
-.m-card.iv-flat > .m-card-foot .k,
-.m-card.iv-flat > .m-card-foot .hint {
-  font-size: 12.5px;
-  font-weight: 400;
-  letter-spacing: 0;
-  color: var(--ink-3);
-}
-
-.m-card.iv-flat > .m-card-foot .v {
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.iv-flat .wb-empty {
-  padding: 18px 0;
-  font-size: 13.5px;
-}
-
-/* 手機交易、股息的列 */
-.iv-flat .iv-mt-row {
-  padding-inline: 0;
-  border-bottom-color: var(--line-soft);
-}
-
-.iv-flat .iv-mt-row .code {
-  font-weight: 500;
-  color: var(--ink-3);
-}
-
-.iv-flat .iv-mt-row .name {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.iv-flat .iv-mt-row .l2 {
-  font-size: 12.5px;
-}
-
-.iv-flat .iv-mt-row .a {
-  font-size: 14px;
-  font-weight: 500;
-}
-
-/* 手機持股：凍結欄不需要框線（整列不橫捲） */
-.m-card.mh.iv-flat .mh-head {
-  border-bottom: 1px solid var(--line);
-  background: none;
-}
-
-.m-card.mh.iv-flat .mh-freeze {
-  border-right: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.m-card.mh.iv-flat .mh-head .mh-freeze,
-.m-card.mh.iv-flat .mh-head .mh-cols {
-  font-family: var(--font);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-
-.m-card.mh.iv-flat .mh-head .mh-freeze {
-  padding: 0 0 8px;
-}
-
-.m-card.mh.iv-flat .mh-head .mh-cols {
-  padding: 0 0 8px;
-}
-
-.m-card.mh.iv-flat .mh-row {
-  border-bottom-color: var(--line-soft);
-}
-
-.m-card.mh.iv-flat .mh-row .mh-freeze {
-  padding-left: 0;
-}
-
-.m-card.mh.iv-flat .mh-row .mh-cols {
-  padding-right: 0;
-}
-
-.m-card.mh.iv-flat .mh-row .code {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ink-3);
-}
-
-.m-card.mh.iv-flat .mh-row .name {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink);
-}
-
-/* 手機配置：三段上下疊，段與段之間 32px */
-.m-stack.iv-mstack {
-  gap: 32px;
-}
-
-.iv-tg.sm {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 32px;
-}
-
-.iv-tg.sm .tgb-row {
-  border-bottom-color: var(--line-soft);
-}
-
-.iv-tg.sm .iv-mg-title .num {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-3);
-}
-
-.iv-tg.sm .tg-head {
-  flex-wrap: wrap;
-  row-gap: 6px;
-}
-
-.iv-tg.sm .tgb-legend {
-  margin-left: 0;
-  font-size: 11.5px;
-}
-
-.iv-tg.sm .iv-sec-link.fm-link {
-  min-width: 40px;
-  min-height: 40px;
-  margin: -10px 0 -10px auto;
-  text-align: right;
-}
-
-.iv-mstack .alloc.is-mobile .alloc-body {
-  padding: 16px 0 0;
-}
-
-.iv-mstack .alloc.is-mobile > .wb-card-head,
-.iv-mstack .rbm.is-mobile > .wb-card-head {
-  padding: 0 0 10px;
-}
-
-/* 手機模擬：數字格無框，兩欄 */
-.m-stack.sim-page .sim.is-mobile {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.sim.is-mobile .sim-head {
-  flex-wrap: wrap;
-}
-
-.sim.is-mobile .sim-kpis {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0;
-  padding: 0;
-}
-
-.sim.is-mobile .sim-kpi {
-  padding: 10px 12px 10px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line-soft);
-  border-radius: 0;
-  background: none;
-}
-
-.sim.is-mobile .sim-kpi:nth-child(even) {
-  padding-left: 12px;
-  border-left: 1px solid var(--line-soft);
-}
-
-.sim.is-mobile .sim-kpi-k {
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.sim.is-mobile .sim-kpi b {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.sim.is-mobile .sim-kpi small {
-  font-size: 11.5px;
-}
-
-.sim.is-mobile .sim-body {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  padding: 0;
-}
-
-.sim.is-mobile .sim-foot {
-  margin: 0;
-  padding: 0;
-  font-size: 12px;
   color: var(--ink-3);
 }

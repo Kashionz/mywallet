@@ -1,0 +1,315 @@
+/* 手機 彈出：記一筆、帳戶、換匯、負債、收支規則 */
+@media (max-width: 720px) {
+  /* 支出分類的固定色（categoryColors.ts；記一筆的分類格用）。六套主題共用一組，
+     跟資產類別色一樣：換主題時「餐飲」不該變成另一個顏色。淺色對底都在 3.3:1 以上，深色在 5:1 以上 */
+  body {
+    --cat-1: #dd5a24; --cat-2: #0a9477; --cat-3: #cf4a8c; --cat-4: #8f5be8;
+    --cat-5: #2279d4; --cat-6: #a3720a; --cat-7: #0b87a0; --cat-8: #c2453f;
+    --cat-9: #5f8420; --cat-10: #5b62cf; --cat-11: #b03fb4; --cat-12: #8c6244;
+    --cat-rest: #737d94;
+  }
+  :root[data-mode='dark'] body {
+    --cat-1: #f5906a; --cat-2: #2fbf94; --cat-3: #ee8ab8; --cat-4: #a68bf7;
+    --cat-5: #56a8f0; --cat-6: #dfb34d; --cat-7: #47c3da; --cat-8: #ef7f78;
+    --cat-9: #a3c45c; --cat-10: #969cf5; --cat-11: #d98ade; --cat-12: #c9a07f;
+    --cat-rest: #7b979c;
+  }
+
+  /* ---------- 金額舞台 ---------- */
+  .modal--sheet .mx-stage { align-items: center; gap: 0; padding: 4px 0 8px; text-align: center; }
+  .modal--sheet .mx-stage .fm-label-row { justify-content: center; }
+  .modal--sheet .mx-stage .fm-label { font-size: 14px; color: var(--ink-3); }
+  .mx-stage-box { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; container-type: inline-size; }
+  .modal--sheet .rec-form .fm-input.mx-stage-input {
+    width: 100%; min-height: 72px; padding: 0; border-radius: var(--mx-r-in); background: none;
+    font-size: min(60px, calc(100cqi / (var(--len, 5) * .62))); line-height: 72px; font-weight: 500; letter-spacing: -.04em; text-align: center; caret-color: var(--accent);
+  }
+  .modal--sheet .fm-input.mx-stage-input::placeholder { color: var(--ink-4); font-weight: 500; }
+  .modal--sheet .fm-input.mx-stage-input:is(:focus, [aria-invalid='true']) { box-shadow: none; }
+  .modal--sheet .fm-input.mx-stage-input[aria-invalid='true'] { color: var(--danger); }
+  .modal--sheet .fm-input.mx-stage-input[aria-invalid='true']::placeholder { color: color-mix(in srgb, var(--danger) 55%, var(--mx-ground)); }
+  .mx-stage-ccy {
+    appearance: none; -webkit-appearance: none; min-height: 40px; padding: 0 34px 0 16px; border: 0; border-radius: 999px;
+    background: var(--mx-card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b879c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 15px;
+    color: var(--ink-2); font: inherit; font-size: 16px; font-weight: 550; letter-spacing: .01em; line-height: 40px; box-shadow: none; outline-offset: 2px;
+  }
+  .mx-stage-ccy.is-fixed { min-height: 0; padding: 0; background: none; color: var(--ink-3); font-size: 14px; line-height: 20px; }
+  .modal--sheet .mx-stage > :is(.fm-hint, .fm-error) { margin-top: 8px; text-wrap: balance; }
+  .modal--sheet .mx-stage .fm-link { min-height: 40px; gap: 5px; }
+
+  /* 欄位裡的大數字：--num 是一般大小，位數多了照容器寬度縮（--len 由 AmountInput 算） */
+  .mx-num { display: block; min-width: 0; width: 100%; container-type: inline-size; }
+  .modal--sheet:not(#_) .mx-num .fm-input { width: 100%; font-size: min(var(--num, 26px), calc(100cqi / (var(--len, 4) * .6))); font-variant-numeric: tabular-nums; }
+
+  /* ---------- 記一筆：分頁跟標題同一列 ---------- */
+  .rec-modal.modal--sheet.modal--tabbed .modal-tabs { position: absolute; top: 21px; right: calc(var(--mx-gutter) + 48px); z-index: 2; padding: 0; }
+  /* 換一張單子（交易／收支）比單子裡的方向安靜一階：浮起的小塊，不用實心黑 */
+  body .rec-modal.modal.modal--sheet .fm-tabs.fm-tabs--seg { padding: 3px; background: var(--fill-2); }
+  .rec-modal.modal--sheet .fm-tabs--seg .seg-thumb { background: var(--mx-raise); }
+  body .rec-modal.modal.modal--sheet .fm-tabs--seg .fm-tab.is-on { color: var(--ink); }
+  body .rec-modal.modal.modal--sheet .fm-tabs--seg:not(.has-thumb) .fm-tab.is-on { background: var(--mx-raise); }
+  body .rec-modal.modal.modal--sheet .fm-tabs--seg .fm-tab { flex: none; min-height: 40px; padding: 0 14px; gap: 5px; font-size: 14px; }
+  /* 標題只佔自己的字寬，不墊到分頁底下 */
+  .rec-modal.modal--sheet .modal-head h3 { width: fit-content; }
+  .rec-modal.modal--sheet .fm-tab-ico { width: 17px; height: 17px; }
+
+  /* 方向：支出／收入是金額上方的小切換；買進／賣出決定整張單子，撐滿 */
+  .rec-modal.modal--sheet .rx-side > .fm-label-row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rec-modal.modal--sheet .mx-trade .rx-side .fm-seg { width: 100%; }
+  .rec-modal.modal--sheet .mx-trade .rx-side .fm-seg-opt { min-height: 44px; font-size: 15.5px; }
+  .rec-modal.modal--sheet .rx-side .fm-seg-opt.is-on:is(.tone-up, .tone-down) { color: var(--mx-card); }
+  .rec-modal.modal--sheet .mx-spend .rx-side { align-items: center; margin-bottom: -6px; }
+  .rec-modal.modal--sheet .mx-spend .rx-side .fm-seg { width: auto; }
+  .rec-modal.modal--sheet .mx-spend .rx-side .fm-seg-opt { min-width: 76px; }
+  .rec-modal.modal--sheet .mx-spend .mx-stage .fm-label-row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* ---------- 分類圖示格 ---------- */
+  .modal--sheet .mx-cat > .fm-label-row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .modal--sheet .mx-cat > :is(.fm-hint, .fm-error) { text-align: center; }
+  .mx-cat-body { display: grid; gap: 12px; }
+  .mx-cat-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 0; }
+  .mx-cat-set { display: contents; }
+  .mx-cat-opt { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: 13px; line-height: 18px; }
+  .mx-cat-opt .t { max-width: 100%; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mx-cat-ic {
+    display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%;
+    background: color-mix(in srgb, var(--c, var(--ink-3)) 20%, var(--mx-card)); color: color-mix(in srgb, var(--c, var(--ink-2)) 80%, var(--ink));
+    transition: background-color .18s, color .18s, transform .18s var(--btn-ease);
+  }
+  .mx-cat-ic svg { transition: transform .22s var(--btn-ease); }
+  .mx-cat-ic.is-up svg { transform: rotate(180deg); }
+  .mx-cat-opt.is-tool { color: var(--ink-3); }
+  .mx-cat-opt.is-tool .mx-cat-ic { background: var(--mx-card); color: var(--ink-2); }
+  .mx-cat-opt.is-on { color: var(--ink); font-weight: 650; }
+  .mx-cat-opt.is-on .mx-cat-ic { background: var(--c); color: var(--mx-card); box-shadow: 0 0 0 3px var(--mx-ground), 0 0 0 5px var(--c); }
+  .mx-cat-opt:active .mx-cat-ic { transform: scale(.93); }
+  .mx-cat-new { position: relative; }
+  .modal--sheet .mx-cat-new .fm-input { width: 100%; min-height: 52px; padding: 12px 56px 12px 18px; border-radius: 999px; }
+  .mx-cat-new button { position: absolute; inset: 6px 6px auto auto; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--mx-well); color: var(--ink-2); }
+  .mx-cat-new button svg { width: 17px; height: 17px; }
+
+  /* 對象：跟「項目」同一個排法（名稱在左、直接打在右邊），常用的在下面排一列 */
+  .rec-modal.modal--sheet .mx-cells .fm-field.mx-party { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; padding: 5px 0; }
+  .modal--sheet .mx-party .fm-chips-line { display: contents; }
+  .modal--sheet .mx-party .fm-chips { grid-column: 1 / -1; flex-wrap: nowrap; padding: 2px 0 9px; }
+  .modal--sheet .mx-party .fm-chips:empty { display: none; }
+  .rec-modal.modal--sheet .mx-cells .mx-party .fm-input.rec-inline-input { grid-area: 1 / 2; width: 100%; min-height: 44px; padding: 8px 0; border-radius: 0; background: none; font-size: 16px; text-align: right; }
+  /* 其他膠囊後面接的輸入（券商名稱） */
+  .rec-modal.modal--sheet .mx-cells .fm-input.rec-inline-input {
+    flex: 1 1 112px; width: auto; min-width: 0; min-height: 40px; padding: 8px 6px; border-radius: 0; background: none; font-size: 16px; text-align: left;
+  }
+  .modal--sheet .mx-cells .fm-chips-line { flex-wrap: wrap; }
+  .modal--sheet .mx-inline .fm-chips-line:has(.rec-inline-input) { width: 100%; }
+
+  /* 日期：名稱、今天／昨天、完整日期同一列 */
+  .modal--sheet .mx-date .fm-aside .fm-chips { flex-wrap: nowrap; gap: 4px; }
+  .modal--sheet .mx-date .fm-aside .fm-chip { padding: 0 10px; font-size: 13.5px; }
+
+  /* ---------- 交易：股票 ---------- */
+  .rec-modal.modal--sheet .rec-stock {
+    position: relative; display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 8px;
+    min-height: 68px; padding: 6px 56px 6px 70px; border: 0; border-radius: var(--mx-r); background: var(--mx-card); box-shadow: none;
+  }
+  .rec-modal.modal--sheet .rec-stock:focus-within, .rec-modal.modal--sheet .rec-stock:hover { border: 0; box-shadow: none; }
+  .rec-modal.modal--sheet .rec-stock:has(> [aria-invalid='true']) { box-shadow: 0 0 0 2px var(--danger); }
+  .rec-modal.modal--sheet .rec-form > .fm-field:has(> .rec-stock) > .fm-label-row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mx-stock-lead { position: absolute; left: 14px; top: 12px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--mx-well); color: var(--ink-2); }
+  .mx-stock-lead:has(.mx-tile) { background: none; }
+  .rec-modal.modal--sheet .rec-stock .rec-stock-code, .rec-modal.modal--sheet .rec-stock .rec-stock-code:focus { min-height: 28px; padding: 0; font-size: 18px; line-height: 28px; font-weight: 650; letter-spacing: -.01em; }
+  .rec-modal.modal--sheet .rec-stock:not(:has(.rec-stock-name)) .rec-stock-code { flex: 1 1 100%; }
+  .rec-modal.modal--sheet .rec-stock .rec-stock-code::placeholder { color: var(--ink-3); font-size: 16px; font-weight: 500; }
+  .rec-modal.modal--sheet .rec-stock .rec-stock-name { flex: 1 1 0; align-self: baseline; min-width: 0; font-size: 16px; line-height: 28px; font-weight: 550; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rec-modal.modal--sheet .rec-stock .rec-stock-meta { flex: 1 0 100%; margin: 0; padding: 0; background: none; font-size: 13px; line-height: 20px; color: var(--ink-3); font-weight: 400; }
+  .rec-modal.modal--sheet .rec-stock.is-new .rec-stock-meta { color: var(--accent-ink); font-weight: 550; }
+  .rec-modal.modal--sheet .rec-stock-list { top: calc(100% + 8px); padding: 6px; border: 0; border-radius: 22px; background: var(--mx-raise); box-shadow: 0 18px 48px rgb(var(--shadow-rgb) / .24); scrollbar-width: none; }
+  .rec-modal.modal--sheet .rec-stock-opt { grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; min-height: 48px; padding: 8px 12px; border-radius: 16px; font-size: 15px; }
+  .mx-stock-clear { position: absolute; top: 14px; right: 10px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-3); }
+  .mx-stock-clear:active { background: var(--fill-2); }
+  .mx-stock-clear svg { width: 18px; height: 18px; }
+  .rec-modal.modal--sheet .rec-stock-opt { position: relative; }
+  .rec-stock-opt .tick { position: absolute; left: 50px; width: 16px; height: 16px; color: var(--accent-ink); }
+  .rec-modal.modal--sheet .rec-stock-opt.is-active { background: var(--fill-2); }
+  .rec-modal.modal--sheet .rec-stock-opt .meta { font-size: 13.5px; color: var(--ink-3); }
+
+  /* 股數｜成交價：兩個大欄位，中間一條髮絲線 */
+  .rec-modal.modal--sheet .rec-qty { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; padding: 12px 0 6px; border-radius: var(--mx-r); background: var(--mx-card); }
+  .rec-modal.modal--sheet .rec-qty .fm-field { gap: 0; min-width: 0; padding: 0 var(--mx-cell-x); align-content: start; }
+  /* 「1 張」出現時欄名列不能長高，不然兩個大數字不在同一條線上 */
+  .rec-modal.modal--sheet .rec-qty .fm-label-row { height: 20px; min-height: 20px; }
+  .rec-modal.modal--sheet .rec-qty .fm-aside { line-height: 20px; }
+  .rec-modal.modal--sheet .rec-qty .fm-field + .fm-field { border-left: 1px solid var(--line-soft); }
+  .rec-modal.modal--sheet .rec-qty .fm-label { color: var(--ink-3); }
+  .rec-modal.modal--sheet .rec-qty .fm-field:focus-within .fm-label { color: var(--accent-ink); }
+  .rec-modal.modal--sheet .rec-qty .fm-input { height: 48px; min-height: 48px; padding: 4px 0; border-radius: 0; background: none; line-height: 40px; letter-spacing: -.03em; }
+  .rec-modal.modal--sheet .rec-qty .fm-input:is(:focus, [aria-invalid='true']) { box-shadow: none; }
+  .rec-modal.modal--sheet .rec-qty .fm-input::placeholder { color: var(--ink-4); font-weight: 500; }
+  .rec-modal.modal--sheet .rec-qty .fm-error { padding-bottom: 6px; }
+  /* 常用張數貼在股數正下方 */
+  .rec-modal.modal--sheet .mx-trade > .fm-field:has(> .rec-sheets) { margin-top: -6px; }
+  .rec-modal.modal--sheet .mx-trade > .fm-field:has(> .rec-sheets) > .fm-label-row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rec-modal.modal--sheet .rec-sheets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .rec-modal.modal--sheet .rec-sheets .fm-mini { justify-content: center; padding: 0; white-space: nowrap; }
+
+  /* ---------- 賣出：從哪些批次 ---------- */
+  .rec-modal.modal--sheet .rec-lots { padding: 6px var(--mx-cell-x) 12px; border-radius: var(--mx-r); background: var(--mx-card); }
+  .rec-modal.modal--sheet .rec-lots-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 4px 0 8px; border: 0; }
+  .rec-modal.modal--sheet .rec-lots-title { font-size: 15.5px; font-weight: 600; color: var(--ink); line-height: 20px; align-self: end; }
+  .rec-modal.modal--sheet .rec-lots-sub { grid-row: 2; font-size: 12.5px; align-self: start; }
+  .rec-modal.modal--sheet .rec-lots-head .fm-link { grid-area: 1 / 2 / 3; }
+  .rec-modal.modal--sheet .rec-lot { grid-template-columns: minmax(0, 1fr) minmax(84px, 36%) auto; gap: 2px 12px; padding: 10px 0; border: 0; border-top: 1px solid var(--line-soft); }
+  .rec-modal.modal--sheet .rec-lot-who { display: grid; gap: 1px; }
+  .rec-modal.modal--sheet .rec-lot-who { min-width: 0; }
+  .rec-modal.modal--sheet .rec-lot-who .b { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+  .rec-modal.modal--sheet .rec-lot :is(.c, .rec-lot-hold, .rec-lot-status) { font-size: 12.5px; color: var(--ink-3); }
+  .rec-modal.modal--sheet .rec-lot .fm-input.rec-lot-input { min-height: 44px; padding: 8px 10px; border-radius: var(--mx-r-in); background: var(--mx-well); }
+  .modal--sheet .rec-lot .mx-num { --num: 17px; }
+  .modal--sheet:not(#_) .rec-lot .mx-num .fm-input { font-size: min(17px, calc((100cqi - 20px) / (var(--len, 4) * .6))); }
+  .rec-modal.modal--sheet .rec-lot.is-over .fm-input.rec-lot-input { box-shadow: 0 0 0 2px var(--danger); }
+  .rec-modal.modal--sheet .rec-lot.is-over .rec-lot-status { color: var(--danger); }
+  /* 28px 寬的兩個字緊貼著輸入框，容易點成輸入框：往外側補到 44px，字的位置不變 */
+  .modal--sheet .rec-lot > .fm-link { justify-content: flex-end; min-width: 44px; min-height: 44px; margin-right: -10px; padding-right: 10px; margin-left: -6px; }
+  .modal--sheet .fm-more-body .fm-label-row .fm-link { min-width: 44px; min-height: 44px; margin: 0 -10px; padding: 0 10px; }
+  .rec-modal.modal--sheet .rec-lots-foot { margin: 0; padding: 10px 0 0; border-top: 1px solid var(--line-soft); font-size: 13px; }
+  .rec-modal.modal--sheet .rec-lot-one { min-height: 56px; margin: 0; padding: 6px 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+
+  /* ---------- 換匯／轉帳：從（上）到（下），中間的節點整組對調 ---------- */
+  .mx-fx { display: grid; gap: 8px; position: relative; }
+  .mx-fx-side { display: grid; gap: 4px; min-width: 0; padding: 14px var(--mx-cell-x) 12px; border-radius: var(--mx-r); background: var(--mx-card); }
+  .mx-fx-side:last-child { padding-top: 24px; }
+  .mx-fx-side:first-child { padding-bottom: 24px; }
+  .modal--sheet .mx-fx .fm-label { color: var(--ink-3); }
+  .modal--sheet .mx-fx .fm-chip { background: var(--mx-well); }
+  .modal--sheet .mx-fx .fm-field:has(> .mx-num) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 10px; margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
+  .modal--sheet .mx-fx .fm-field > :is(.fm-hint, .fm-error) { grid-column: 1 / -1; }
+  .modal--sheet .mx-fx .fm-field:focus-within > .fm-label-row .fm-label { color: var(--accent-ink); }
+  .modal--sheet .mx-fx .mx-num { --num: 28px; }
+  .modal--sheet .mx-fx .fm-input.fm-num { height: 48px; min-height: 48px; padding: 0; border-radius: 0; background: none; line-height: 48px; letter-spacing: -.035em; text-align: right; box-shadow: none; }
+  .modal--sheet .mx-fx .fm-input.fm-num::placeholder { color: var(--ink-4); font-weight: 500; }
+  .modal--sheet .mx-fx .fm-selectbox > .fm-select { background-color: var(--mx-well); text-overflow: ellipsis; }
+  .modal--sheet .mx-fx .fm-label-row .fm-link { min-height: 40px; margin: 0; }
+  .modal--sheet .mx-fx .fm-label-row { gap: 10px; }
+  .mx-fx-swap {
+    justify-self: center; display: grid; place-items: center; width: 52px; height: 52px; margin: -24px 0; padding: 0; z-index: 1;
+    border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 6px var(--mx-ground); transition: transform .2s var(--btn-ease);
+  }
+  .mx-fx-swap:active { transform: rotate(180deg) scale(.94); }
+
+  /* ---------- 負債：期數、利率、月付三格 ---------- */
+  .modal--sheet .mx-cells .mf-calc { padding: 14px 0; border-radius: 0; background: none; }
+  .modal--sheet .mx-cells .mf-calc .rec-grid-3 { display: grid; grid-template-columns: 1.15fr .85fr 1fr; gap: 0; }
+  .modal--sheet .mx-cells .mf-calc .fm-field { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; min-height: 0; padding: 0; border: 0; }
+  .modal--sheet .mx-cells .mf-calc .fm-field + .fm-field { padding-left: 12px; border-left: 1px solid var(--line-soft); }
+  .modal--sheet .mx-cells .mf-calc .fm-field:not(:last-child) { padding-right: 12px; }
+  .modal--sheet .mx-cells .mf-calc .fm-label { font-size: 13px; white-space: nowrap; letter-spacing: -.02em; }
+  .modal--sheet .mx-cells .mf-calc .fm-input { font-size: 18px; letter-spacing: -.02em; }
+  .modal--sheet .mx-cells .mf-calc .fm-input::placeholder { font-size: 14px; letter-spacing: 0; }
+  .modal--sheet .mx-cells .mf-row-hint { margin: 8px 0 0; }
+
+  /* ---------- 固定收支：執行期間 ---------- */
+  .modal--sheet .mx-cells .mf-period { min-width: 0; margin: 0; padding: 0; border-inline: 0; border-bottom: 0; }
+  .modal--sheet .mf-period > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .modal--sheet .mx-cells .mf-period .rec-grid-2 { display: block; }
+  .modal--sheet .mx-cells .mf-period .fm-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; min-height: 56px; padding: 6px 0; }
+  .modal--sheet .mx-cells .mf-period .fm-field + .fm-field { border-top: 1px solid var(--line-soft); }
+  .modal--sheet .mx-cells .mf-period .fm-label-row { min-height: 40px; gap: 14px; }
+  .modal--sheet .mx-cells .mf-month { display: grid; grid-template-columns: auto auto; gap: 12px; }
+  .modal--sheet .mx-cells .mf-month .fm-select { width: auto; padding: 8px 20px 8px 0; background-size: 15px; background-position: right 0 center; }
+  .modal--sheet .mx-cells .mf-open-ended { min-height: 44px; padding: 0; border: 0; background: none; font-size: 14px; color: var(--ink-3); text-align: right; justify-content: flex-end; }
+  .modal--sheet .mx-cells .mf-period > .fm-error { margin: 0; padding-bottom: 12px; }
+  .modal--sheet .mf-check.mf-check-sm { gap: 8px; font-size: 13.5px; white-space: nowrap; }
+  .modal--sheet .mx-cells .mf-period .fm-label { white-space: nowrap; }
+
+  /* ---------- 持股：一批一張 ---------- */
+  .rx-stock.modal--sheet .mf-lots { display: grid; gap: 8px; }
+  .rx-stock.modal--sheet .mf-lots-head { align-items: center; min-height: 28px; padding: 6px 2px 2px; }
+  .rx-stock.modal--sheet .mf-lots-head .fm-label { font-size: 18px; font-weight: 650; color: var(--ink); }
+  .rx-stock.modal--sheet .mf-lots-head .fm-aside { font-size: 13px; }
+  .rx-stock.modal--sheet .mf-lot.mf-lot-cols { display: none; }
+  .rx-stock.modal--sheet .mf-lots .mf-lot:not(.mf-lot-cols) {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 44px auto 44px auto; gap: 0; margin: 0; padding: 4px var(--mx-cell-x) 6px; position: relative;
+    border: 0; border-radius: var(--mx-r); background: var(--mx-card);
+  }
+  .mx-lot-names { display: contents; font-size: 13px; color: var(--ink-3); }
+  .mx-lot-names b { grid-area: 1 / 1 / 2 / 3; align-self: center; font-size: 15.5px; font-weight: 600; color: var(--ink); }
+  .mx-lot-names span { align-self: end; }
+  .mx-lot-names span:nth-of-type(1) { grid-area: 2 / 1; }
+  .mx-lot-names span:nth-of-type(2) { grid-area: 2 / 2; padding-left: 14px; }
+  /* 上緣的 6px 留白只在輸入框那邊有：欄名跟著讓，兩邊的字才同一條中線 */
+  .mx-lot-names span:nth-of-type(3) { grid-area: 4 / 1 / 5 / 2; align-self: center; margin-top: 7px; font-size: 14.5px; line-height: 24px; }
+  .rx-stock.modal--sheet .mf-lots .mf-lot .fm-input { height: 44px; min-height: 44px; padding: 4px 0; border-radius: 0; background: none; box-shadow: none; text-align: right; letter-spacing: -.02em; }
+  .rx-stock.modal--sheet .mf-lot .mx-num { --num: 22px; }
+  .rx-stock.modal--sheet .mf-lots .mf-lot .fm-num::placeholder { color: var(--ink-4); font-weight: 500; }
+  .rx-stock.modal--sheet .mf-lots .mf-lot > .mx-num:nth-of-type(1) { grid-area: 3 / 1; padding-right: 14px; }
+  .rx-stock.modal--sheet .mf-lots .mf-lot > .mx-num:nth-of-type(2) { grid-area: 3 / 2; padding-left: 14px; border-left: 1px solid var(--line-soft); }
+  .rx-stock.modal--sheet .mf-lots .mf-lot > .fm-input { grid-area: 4 / 1 / 5 / 3; height: 52px; margin-top: 6px; padding: 0 0 0 104px; border-top: 1px solid var(--line-soft); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: 0; }
+  .rx-stock.modal--sheet .mf-lots .mf-lot > .fm-input:focus { color: var(--ink); caret-color: var(--accent); }
+  .rx-stock.modal--sheet .mf-lots .mf-lot .btn.icon.mf-lot-remove { grid-area: 1 / 2; justify-self: end; align-self: center; width: 40px; height: 40px; min-height: 40px; margin-right: -10px; background: none; border: 0; color: var(--ink-3); }
+  .rx-stock.modal--sheet .mf-lot .mf-check { min-height: 48px; border-top: 1px solid var(--line-soft); }
+  .mx-lot-undo { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 var(--mx-cell-x); border-radius: 18px; background: var(--fill-2); font-size: 14px; color: var(--ink-2); }
+  .modal--sheet .rx-add-row svg { width: 18px; height: 18px; }
+  .rx-stock.modal--sheet .rx-add-row:active { opacity: .6; }
+  .rx-stock.modal--sheet .rx-add-row { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 52px; margin: 0; border: 0; border-radius: 999px; background: var(--mx-card); color: var(--ink); font-size: 14.5px; font-weight: 550; }
+  .rx-stock.modal--sheet .rx-lots-hint { margin: 2px 2px 0; }
+
+  /* ---------- 信用卡明細 ---------- */
+  .lg-ctx.modal--sheet .mf-stack { --ctx-x: 14px; display: flex; flex-direction: column; gap: var(--form-gap); }
+  .lg-ctx.modal--sheet .lg-kpis { grid-template-columns: 1fr 1fr; gap: 0; padding: 4px var(--mx-cell-x); border: 0; border-radius: var(--mx-r); background: var(--mx-card); }
+  .lg-ctx.modal--sheet .lg-kpis > div { position: relative; gap: 0; padding: 12px 0; }
+  .lg-ctx.modal--sheet .lg-kpis > div:nth-child(n + 3) { border-top: 1px solid var(--line-soft); }
+  .lg-ctx.modal--sheet .lg-kpis dt { font-size: 13px; font-weight: 400; }
+  .lg-ctx.modal--sheet .lg-kpis dd { font-size: 19px; letter-spacing: -.02em; }
+  .lg-ctx.modal--sheet .lg-kpis dd small { font-size: 12.5px; letter-spacing: 0; }
+  .lg-ctx.modal--sheet .lg-kpis dd.lg-kpi-text { font-size: 15.5px; color: var(--ink); }
+  .mx-ctx-again { position: absolute; top: 50%; right: -6px; display: grid; place-items: center; width: 44px; height: 44px; margin-top: -22px; padding: 0; border: 0; border-radius: 50%; background: var(--mx-well); color: var(--ink); }
+  .mx-ctx-again:active { background: var(--mx-rule); }
+  .mx-ctx-again svg { width: 19px; height: 19px; }
+  .lg-ctx.modal--sheet .ctx-tools { display: grid; gap: 8px; }
+  .lg-ctx.modal--sheet .ctx-tools :is(.fm-seg, .ctx-search) { width: 100%; max-width: none; }
+  .lg-ctx.modal--sheet .ctx-search { border-radius: 999px; padding-inline: 18px; }
+  .lg-ctx.modal--sheet .ctx-count { color: inherit; opacity: .75; }
+  .lg-ctx.modal--sheet .ctx-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; margin: -4px 0 -12px; padding-inline: var(--ctx-x); font-size: 13.5px; color: var(--ink-3); }
+  .lg-ctx.modal--sheet .ctx-bar .m-link { min-height: 40px; font-size: 13.5px; font-weight: 600; color: var(--accent-ink); }
+  .lg-ctx.modal--sheet .ctx-month + .ctx-month { margin-top: 12px; }
+  /* 標題列跟下面的列同一組內距：勾選框、金額都落在同一條線 */
+  .lg-ctx.modal--sheet .ctx-month-head { padding: 4px var(--ctx-x) 10px; border: 0; background: none; font-size: 16px; font-weight: 650; }
+  .lg-ctx.modal--sheet .ctx-month-name { gap: 12px; }
+  .lg-ctx.modal--sheet .ctx-month-head > .num { font-size: 15px; font-weight: 600; color: var(--ink-2); }
+  .lg-ctx.modal--sheet .ctx-month-n { margin-left: -4px; font-size: 13px; font-weight: 400; }
+  .lg-ctx.modal--sheet .ctx-list { overflow: hidden; margin: 0; padding: 0; border-radius: var(--mx-r); background: var(--mx-card); }
+  .mx-ctx-row { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 64px; padding: 10px var(--ctx-x); cursor: pointer; transition: background-color .12s; }
+  .ctx-list > li + li > .mx-ctx-row::before { content: ''; position: absolute; inset: 0 0 auto calc(var(--ctx-x) + 36px); border-top: 1px solid var(--line-soft); }
+  .mx-ctx-row:not(.is-still):active { background: var(--fill-2); }
+  .mx-ctx-row.is-on { background: var(--accent-soft); }
+  .mx-ctx-row.is-still { cursor: default; }
+  .mx-ctx-row .pick { display: grid; place-items: center; }
+  .mx-ctx-row .pick .mx-i { width: 18px; height: 18px; color: var(--ink-4); }
+  .mx-ctx-row .who { display: grid; gap: 2px; min-width: 0; }
+  .mx-ctx-row .t { overflow: hidden; font-size: 15px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+  .mx-ctx-row .s { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12.5px; line-height: 18px; color: var(--ink-3); }
+  .mx-ctx-row .s .warn { font-weight: 550; color: color-mix(in srgb, var(--warn) 82%, var(--ink)); }
+  .mx-ctx-row .ctx-amt { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .lg-ctx.modal--sheet .ctx-cat { display: flex; align-items: center; gap: 12px; font-size: 14.5px; white-space: nowrap; }
+  .lg-ctx.modal--sheet .ctx-cat .fm-selectbox { flex: 1; min-width: 0; }
+
+  .lg-modal.modal--sheet .lg-kind > .fm-label-row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lg-modal.modal--sheet .lg-ccy { color: var(--ink-3); font-size: 13px; font-weight: 500; letter-spacing: 0; }
+
+  @media (max-width: 374px) {
+    .rec-modal.modal--sheet .fm-tab-ico { display: none; }
+    body .rec-modal.modal.modal--sheet .fm-tabs--seg .fm-tab { padding: 0 13px; }
+    .mx-cat-ic { width: 46px; height: 46px; }
+    .mx-cat-opt { font-size: 12.5px; }
+    body { --mx-cell-x: 14px; }
+    .modal--sheet .fm-summary-value { font-size: 20px; }
+    .modal--sheet .is-rate .fm-summary-value { font-size: 16px; }
+    .rx-sheets, .mx-ctx-row .tm { display: none; }
+    .modal--sheet .mx-cells .mf-period .fm-field:has(.mf-month):has(.mf-check) { grid-template-columns: minmax(0, 1fr); justify-items: end; }
+    .modal--sheet .mx-cells .mf-period .fm-field:has(.mf-month):has(.mf-check) .fm-label-row { justify-self: stretch; justify-content: space-between; }
+    .modal--sheet .mx-cells .mf-open-ended { font-size: 13px; }
+    /* 一列塞不下「日期 今天 昨天 2026/09/22」：快捷掉到下一行 */
+    .modal--sheet .mx-cells .mx-date { grid-template-columns: auto minmax(0, 1fr); }
+    .modal--sheet .mx-cells .mx-date > .fm-label-row { display: contents; }
+    .modal--sheet .mx-cells .mx-date .fm-aside { grid-area: 2 / 1 / 3 / 3; margin: 0; padding-bottom: 6px; }
+    .modal--sheet .mx-cells .mx-date > .fm-date { grid-area: 1 / 2; }
+  }
+}

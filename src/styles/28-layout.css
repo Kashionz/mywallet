@@ -1,5 +1,5 @@
 /* 摘要與明細共用同一組分隔色，深淺主題跟隨現有色票。 */
-.wb-main, .m-hero, .m-content {
+.wb-main {
   --summary-bg: color-mix(in srgb, var(--accent) 5%, var(--surface-solid));
   --summary-edge: color-mix(in srgb, var(--accent) 12%, var(--line-soft));
 }
@@ -43,7 +43,7 @@
 .ps-stats { flex-wrap: wrap; gap: 10px 22px; padding: 0; }
 .ps-stat { border-left: 1px solid var(--summary-edge); padding-left: 18px; }
 .ps-actions { padding: 0; }
-.wb-main .ht-head, .fl-ledger .fl-head, .mh .mh-head {
+.wb-main .ht-head, .fl-ledger .fl-head {
   background: var(--fill-1);
 }
 .wb-main .ht-row:hover, .fl-ledger .fl-row:hover { background: var(--summary-bg); }
@@ -52,116 +52,15 @@
 .alloc .alloc-bar { height: 7px; }
 .fd-split { gap: 26px; }
 .fd-side { padding-right: 18px; border-right: 1px solid var(--line); }
-.fd-acct .v, .fl-ledger .fl-row .amt, .fl-m-sec .fl-m-row .amt { font-weight: 600; }
+.fd-acct .v, .fl-ledger .fl-row .amt { font-weight: 600; }
 
 /* 分類圖例同時是篩選器，保持在流水清單上方。 */
 .fl-ledger-page { gap: 18px; }
-.fl-cats, .fl-cats .fl-share, .fl-m-share .fl-share { gap: 8px; }
-.fl-cats .fl-sec-head, .fl-m-share .fl-m-sec-head { padding-bottom: 0; border: 0; }
+.fl-cats, .fl-cats .fl-share { gap: 8px; }
+.fl-cats .fl-sec-head { padding-bottom: 0; border: 0; }
 .fl-cats .fl-sec-head { min-height: 24px; }
-.fl-m-share .fl-share { padding-top: 6px; }
-.fl-m-page:has(.fl-m-share) { gap: 14px; }
-
-/* 手機主頁：摘要固定，明細沿用原有捲動容器與安全區。 */
-.m-app[data-section] {
-  --gutter: clamp(8px, 2.8vw, 16px);
-  --inset: clamp(10px, 3.6vw, 18px);
-  --panel-radius: 18px;
-  background: color-mix(in srgb, var(--ink) 4%, var(--canvas));
-}
-
-.m-hero {
-  padding: calc(6px + env(safe-area-inset-top, 0px)) var(--gutter) 10px;
-}
-.m-hero-top { padding-inline: 5px; }
-.m-hero .m-eyebrow { font-size: 13px; letter-spacing: .035em; color: var(--ink-2); }
-.m-hero .m-round-btn:not(.m-avatar-btn) { background: var(--surface-solid); border: 0; }
-.m-hero .m-seg { margin: 5px 0 10px; }
-.m-hero .m-seg, .m-hero .m-seg button, .m-seg .seg-thumb { border-radius: 12px; }
-.m-hero .m-seg button { font-size: 13px; }
-
-.m-summary {
-  padding: 14px var(--inset);
-  background: var(--surface-solid);
-  border-radius: var(--panel-radius);
-}
-.m-summary .m-big {
-  margin: 0;
-  font-size: clamp(28px, 9vw, 40px);
-  font-weight: 550;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.m-summary .m-kpis { margin-top: 10px; gap: 8px; flex-wrap: wrap; }
-.m-summary .m-kpi { flex: 1 0 auto; gap: 3px; }
-.m-summary .m-kpi .s { order: -1; font-size: 11.5px; }
-.m-summary .m-kpi .v { font-size: 14px; font-weight: 600; }
-
-.m-app[data-section] .m-content { padding-inline: var(--gutter); }
-.m-app[data-section] :is(.m-stack, .fd-m, .fl-m-page, .iv-tg.sm) { gap: 12px; }
-.m-content :is(.oh-m > section, .oh-m > .oh-stats, .fd-m-sec, .fl-m-sec, .iv-mstack .iv-sec, .m-card.iv-flat) {
-  min-width: 0;
-  background: var(--surface-solid);
-  border-radius: var(--panel-radius);
-  padding: 14px var(--inset);
-}
-.m-content :is(.oh-h, .fd-m-title, .fl-m-h, .iv-sec-title) { font-size: 16px; letter-spacing: 0; }
-.m-content :is(.fd-m-head, .fl-m-sec-head, .oh-sec-head) { border-bottom: 0; }
-.m-content .fl-m-bar { padding-inline: 4px; }
-.fd-m-sec .fd-m-panel { border: 0; border-radius: 10px; }
-.fd-m-sec .fd-m-head { padding: 0; }
-.fd-m-sec .fd-m-panel .fd-acct { padding-inline: 10px; }
-
-/* 負債頁保留五筆還款與年度小計的空間。 */
-.m-content .fd-m:has(#fd-m-lia) .fd-m-sec {
-  padding-block: 10px;
-  gap: 4px;
-}
-.fd-m-sec .fd-m-lia { padding: 9px 4px; gap: 5px; }
-.fd-m-sec .fd-m-row { min-height: 46px; padding: 5px 4px; }
-.fd-m-sec .fd-m-foot { padding: 8px 4px 2px; }
-
-/* 走勢緊接固定摘要；有提示橫幅時保留兩張獨立卡片。 */
-.m-content .oh-m:has(.oh-m-trend) { padding-top: 0; }
-.m-app:has(.oh-m-trend):not(:has(.wb-live:not(:empty))) .m-hero { padding-bottom: 0; }
-.m-app:has(.oh-m-trend):not(:has(.wb-live:not(:empty))) .m-summary {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-.m-content:not(:has(.wb-live:not(:empty))) .oh-m > .oh-m-trend {
-  border-radius: 0 0 var(--panel-radius) var(--panel-radius);
-  padding-top: 0;
-}
-.oh-m-trend .oh-sec-head { border: 0; padding: 0; }
-.oh-m .ov-trend.hero.compact .ov-plot { height: clamp(126px, 18dvh, 178px); }
-.m-content .oh-m .oh-bar { height: 14px; margin: 12px 0 4px; border-radius: 5px; }
-.m-content .oh-m .oh-legend li { min-height: 40px; }
-.m-content .oh-m .oh-legend li:last-child { border-bottom: 0; }
 
 /* 持股表保留可用寬度，小手機也能同時比較市值與損益。 */
-.m-content .m-card.mh.iv-flat { padding-inline: 10px; }
-.m-app[data-section] .m-tabbar { border-radius: 18px 18px 0 0; }
-.m-app[data-section] .m-fab { box-shadow: 0 0 0 4px var(--surface-solid); margin-top: -16px; }
-.m-app[data-section] .m-tab span { font-size: 11.5px; }
 
-@media (max-height: 730px) {
-  .m-summary { padding-block: 9px; }
-  .m-summary .m-kpis { margin-top: 5px; }
-  .m-hero .m-seg { margin-block: 2px 6px; }
-}
-
-.oh-m .oh-stats { margin: 0; grid-template-columns: 1fr; }
-.oh-m .oh-stats .oh-stat {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  padding: 10px 0;
-  border-left: 0;
-  border-bottom: 1px solid var(--line-soft);
-}
-.oh-m .oh-stat dd { margin: 0; text-align: right; }
-.oh-m .oh-stat dd.oh-stat-note { grid-column: 1 / -1; text-align: left; }
-.mh .mh-row .mv { display: grid; gap: 2px; font-weight: 600; }
-.mh-weight { font-size: 12px; color: var(--ink-3); font-weight: 400; }
 .iv-tg-cats .tgb-bar { height: 11px; }
 .iv-tg-cats .tgb-bot .v { font-weight: 600; }

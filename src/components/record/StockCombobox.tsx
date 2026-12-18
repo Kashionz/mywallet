@@ -2,6 +2,10 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import type { StockRow } from '../../types';
 import { holdingCurrencyPrice, sheetLabel } from '../../format';
 import { cx } from '../form';
+import { Tile } from '../mx/Kit';
+import { Icon } from '../mx/icons';
+import { identityStyle } from '../wb/identityStyle';
+import { useIsMobile } from '../../hooks/useMediaQuery';
 import { textWidthCh } from './recordUtils';
 
 interface Props {
@@ -68,6 +72,9 @@ export default function StockCombobox({
   const list = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const mobile = useIsMobile();
+  /** 手機：已經選好一檔又點回來，還沒打字 —— 多半是要換一檔，清單要給全部而不是只剩它自己 */
+  const [fresh, setFresh] = useState(false);
 
   const q = value.trim();
   const hit = useMemo(() => stocks.find((s) => s.symbol === q) ?? null, [stocks, q]);
@@ -75,9 +82,18 @@ export default function StockCombobox({
   // 清單本身有最大高度、會捲動（上下鍵移動時把那一列捲進來）。
   const options = useMemo(() => {
     if (!q) return stocks;
+    if (mobile && fresh && hit) return [hit, ...stocks.filter((s) => s !== hit)];
     const lower = q.toLowerCase();
     return stocks.filter((s) => s.symbol.toLowerCase().startsWith(lower) || s.name.toLowerCase().includes(lower));
-  }, [stocks, q]);
+  }, [stocks, q, mobile, fresh, hit]);
+
+  const reopen = () => {
+    setOpen(true);
+    if (!mobile || open || !hit) return;
+    setFresh(true);
+    // 全選：直接打字就能取代，不用先退格四次
+    input.current?.select();
+  };
 
   const expanded = open && options.length > 0;
   const optionId = (i: number) => `${listId}-opt-${i}`;
@@ -107,6 +123,11 @@ export default function StockCombobox({
     onPick(s.symbol);
     setOpen(false);
     setActive(-1);
+    // 手機：選完就到下一格（股數）。等清單收掉、數字帶進去再移
+    if (mobile) {
+      const form = input.current?.form;
+      requestAnimationFrame(() => form?.querySelector<HTMLInputElement>('.rec-qty input')?.focus());
+    }
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -162,10 +183,16 @@ export default function StockCombobox({
         if (e.target !== input.current) {
           e.preventDefault();
           input.current?.focus();
-          setOpen(true);
+          reopen();
         }
       }}
     >
+      {mobile && (
+        // 選到之前是放大鏡，選到之後換成那一檔的字牌（跟持股清單同一個顏色）
+        <span className="mx-stock-lead" style={hit ? identityStyle(hit.symbol) : undefined} aria-hidden="true">
+          {hit ? <Tile text={hit.symbol} color="var(--identity)" /> : <Icon name="search" />}
+        </span>
+      )}
       <input
         ref={input}
         id={inputId}
@@ -185,10 +212,11 @@ export default function StockCombobox({
         autoFocus={autoFocus}
         onChange={(e) => {
           onChange(e.target.value);
+          setFresh(false);
           setOpen(true);
           setActive(-1);
         }}
-        onClick={() => setOpen(true)}
+        onClick={reopen}
         onBlur={() => {
           setOpen(false);
           setActive(-1);
@@ -206,6 +234,27 @@ export default function StockCombobox({
         </span>
       )}
 
+      {mobile && value && (
+        <button
+          type="button"
+          className="mx-stock-clear"
+          aria-label="清除股票"
+          // 輸入框不失焦，鍵盤才不會收起來又彈出
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onClick={() => {
+            onChange('');
+            setFresh(false);
+            setOpen(true);
+            input.current?.focus();
+          }}
+        >
+          <Icon name="close" />
+        </button>
+      )}
+
       <ul ref={list} id={listId} role="listbox" aria-label="持股" className="rec-stock-list" hidden={!expanded}>
         {expanded &&
           options.map((s, i) => (
@@ -221,6 +270,8 @@ export default function StockCombobox({
             >
               <span className="code">{s.symbol}</span>
               <span className="name">{s.name}</span>
+              {/* 選中的那一檔排第一，用勾跟其他的分開 */}
+              {mobile && s === hit && <Icon name="check" className="mx-i tick" />}
               <span className="meta">
                 {mode === 'sell' ? sheetLabel(s.shares) : holdingCurrencyPrice(s.price, s)}
               </span>

@@ -1,10 +1,11 @@
-import { useCallback, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 // 用子路徑匯入而非 `from 'radix-ui'`：統一入口會把所有 primitive 都拉進 bundle
 import * as Dialog from 'radix-ui/dialog';
 import * as VisuallyHidden from 'radix-ui/visually-hidden';
-import { AnimatePresence, motion, useDragControls, useMotionValue, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useDragControls, useMotionValue, useMotionValueEvent, useReducedMotion } from 'motion/react';
 import { useIsMobile } from '../hooks/useMediaQuery';
 import { useReturnFocus } from '../hooks/useReturnFocus';
+import { revealFirstError, useSheetBody } from '../hooks/useSheetBody';
 import { useSheetViewport } from '../hooks/useSheetViewport';
 import { calm, fadeScale, overlayFade, sheetSlide, sheetSnapBack, springSoft, tweenFade } from '../motion';
 
@@ -12,6 +13,13 @@ import { calm, fadeScale, overlayFade, sheetSlide, sheetSnapBack, springSoft, tw
 const DISMISS_DISTANCE = 90;
 /** 或者甩得夠快（px/s）—— 短距離的快速下滑也是「關掉」 */
 const DISMISS_VELOCITY = 700;
+
+/*
+ * 手機的進場：整片從螢幕底下滑上來，跟退場同一個方向。彈簧會衝過頭，面板底部離開螢幕底
+ * 一兩格，露出一條壓暗的底；這條曲線（iOS 的 sheet）不回衝。
+ */
+const slideUp = { ...sheetSlide, initial: { y: '100%' } };
+const slideUpTransition = { duration: 0.36, ease: [0.32, 0.72, 0, 1] as const };
 
 /** 手指放在這些東西上是要用它們，不是要拖面板 */
 const INTERACTIVE =
@@ -51,6 +59,13 @@ interface Props {
   backLabel?: string;
   /** 加在卡片上的 class（各 Modal 的變體樣式用，例如 `rec-modal`） */
   className?: string;
+  /**
+   * 有還沒儲存的內容。手機上點遮罩、往下甩都很容易誤觸，這時面板不關，操作列換成
+   * 「捨棄｜繼續填寫」。「取消」「×」「Esc」是明確的動作，照樣直接關。桌機不看這個值
+   */
+  dirty?: boolean;
+  /** 正在送出：手機上 ×、遮罩、拖曳、Esc 都不關 —— 失敗時表單還在，內容才不會跟著不見 */
+  busy?: boolean;
   onClose: () => void;
   children: ReactNode;
 }
@@ -88,6 +103,8 @@ export default function Modal({
   onBack,
   backLabel = '返回',
   className,
+  dirty = false,
+  busy = false,
   onClose,
   children,
 }: Props) {
@@ -104,6 +121,23 @@ export default function Modal({
   const reduce = useReducedMotion();
 
   const requestClose = useCallback(() => setOpen(false), []);
+
+  const locked = sheet && busy;
+  const [asking, setAsking] = useState(false);
+  const guarded = sheet && dirty;
+  const asks = asking && guarded && !locked;
+
+  // 面板往下走多少，遮罩就跟著亮多少：拖著的時候看得出「放手就回到後面那一頁」
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  useMotionValueEvent(sheetY, 'change', (y: number | string) => {
+    const n = typeof y === 'number' ? y / (cardRef.current?.offsetHeight || window.innerHeight) : Number.parseFloat(y) / 100;
+    if (Number.isFinite(n)) overlayRef.current?.style.setProperty('--sheet-dim', String(1 - Math.min(Math.max(n, 0), 1)));
+  });
+
+  // 月曆、下拉開著時點外面：這一下只收最上面那一層。按下的當下就要記，等 Radix 通知時它可能已經收掉了
+  const popoverOpen = useRef(false);
+  const setBodyNode = useSheetBody(sheet, (e) => drag.start(e), dragEligible);
 
   /**
    * 把手與面板的「非內容」部分（標題列、分頁列、操作列的空白處）可以拖著關掉。
@@ -125,7 +159,7 @@ export default function Modal({
     <Dialog.Root
       open={open}
       onOpenChange={(next) => {
-        if (!next) requestClose();
+        if (!next && !locked) requestClose();
       }}
     >
       <AnimatePresence onExitComplete={onClose}>
@@ -133,6 +167,10 @@ export default function Modal({
           <Dialog.Portal forceMount>
             <Dialog.Overlay asChild forceMount>
               <motion.div
+                ref={overlayRef}
+                onPointerDownCapture={() => {
+                  popoverOpen.current = Boolean(document.querySelector('.fm-cal, .fm-menu'));
+                }}
                 className={sheet ? 'overlay overlay--sheet' : 'overlay'}
                 variants={overlayFade}
                 initial="initial"
@@ -156,12 +194,18 @@ export default function Modal({
                   e.preventDefault();
                   (e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
                 }}
+                onPointerDownOutside={(e) => {
+                  if (!sheet) return;
+                  if (popoverOpen.current || locked || guarded) e.preventDefault();
+                  if (!popoverOpen.current && guarded && !locked) setAsking(true);
+                }}
                 onEscapeKeyDown={(e) => {
                   // 下拉清單（combobox）開著時，Esc 是關清單，不是關整個視窗
-                  if (expandedCombobox()) e.preventDefault();
+                  if (expandedCombobox() || locked) e.preventDefault();
                 }}
               >
                 <motion.div
+                  ref={cardRef}
                   className={cardClass}
                   style={
                     sheet
@@ -172,11 +216,11 @@ export default function Modal({
                           ...(maxHeight ? { maxHeight: `min(${maxHeight}px, calc(100dvh - 48px))` } : null),
                         }
                   }
-                  variants={reduce ? (sheet ? calm.sheetSlide : calm.fadeScale) : sheet ? sheetSlide : fadeScale}
+                  variants={reduce ? (sheet ? calm.sheetSlide : calm.fadeScale) : sheet ? slideUp : fadeScale}
                   initial="initial"
                   animate="animate"
                   exit="exit"
-                  transition={springSoft}
+                  transition={!sheet ? springSoft : reduce ? tweenFade : slideUpTransition}
                   onPointerDown={startDrag}
                   {...(sheet
                     ? {
@@ -189,6 +233,11 @@ export default function Modal({
                         dragTransition: sheetSnapBack,
                         onDragEnd: (_e: unknown, info: { offset: { y: number }; velocity: { y: number } }) => {
                           if (info.offset.y > DISMISS_DISTANCE || info.velocity.y > DISMISS_VELOCITY) {
+                            if (locked) return;
+                            if (guarded) {
+                              setAsking(true);
+                              return;
+                            }
                             // 放手時 motion 已經開始把 sheet 彈回 0；要關的話先停在手指放開的位置，
                             // 退場再從這裡往下滑。不停的話，等 React 重畫、退場接手之前那幾格
                             // 會先往上彈一段（CPU 忙的時候 30–45px）才往下走
@@ -243,7 +292,7 @@ export default function Modal({
                     </div>
 
                     <Dialog.Close asChild>
-                      <button type="button" className="modal-close" aria-label="關閉" title="關閉">
+                      <button type="button" className="modal-close" aria-label="關閉" title="關閉" disabled={locked}>
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                           <path d="M6 6l12 12M18 6L6 18" />
                         </svg>
@@ -253,9 +302,38 @@ export default function Modal({
 
                   {tabs && <div className="modal-tabs">{tabs}</div>}
 
-                  <div className="modal-body">{children}</div>
+                  <div
+                    className="modal-body"
+                    {...(sheet
+                      ? {
+                          ref: setBodyNode,
+                          // 回頭繼續填就是答案，不用再按一次「繼續填寫」
+                          onFocus: () => setAsking(false),
+                          onSubmit: (e: { currentTarget: HTMLDivElement }) => {
+                            const body = e.currentTarget;
+                            requestAnimationFrame(() => revealFirstError(body));
+                          },
+                        }
+                      : null)}
+                  >
+                    {children}
+                  </div>
 
-                  {footer && <footer className="modal-actions">{footer}</footer>}
+                  {asks ? (
+                    <footer className="modal-actions is-asking">
+                      <p className="modal-ask" role="alert">
+                        填到一半的內容還沒儲存
+                      </p>
+                      <button type="button" className="btn danger" onClick={requestClose}>
+                        捨棄
+                      </button>
+                      <button type="button" className="btn primary" autoFocus onClick={() => setAsking(false)}>
+                        繼續填寫
+                      </button>
+                    </footer>
+                  ) : (
+                    footer && <footer className="modal-actions">{footer}</footer>
+                  )}
                 </motion.div>
               </Dialog.Content>
             </div>
@@ -276,6 +354,8 @@ export default function Modal({
 function dragEligible(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (target.closest(INTERACTIVE)) return false;
+  // 內容自己要用拖曳的（例如頭貼裁切）：標上 data-no-sheet-drag，不必各自擋 pointerdown／touchstart
+  if (target.closest('[data-no-sheet-drag]')) return false;
   const body = target.closest('.modal-body');
   return !body || body.scrollHeight <= body.clientHeight + 1;
 }

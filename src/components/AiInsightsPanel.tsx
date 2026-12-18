@@ -31,9 +31,21 @@ const PRIORITY_LABEL = {
 
 interface Props {
   snap: Snapshot;
-  /** 手機：卡片用 m-card 那一層（圓角 18px），桌機是 wb-card */
-  mobile?: boolean;
 }
+
+/** 歷史紀錄的名稱：哪一天幾點分析的 */
+const stamp = (createdAt: string): string =>
+  new Date(createdAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+const failText = (cause: unknown): string => (cause instanceof ApiError ? cause.message : '產生分析時發生錯誤');
+
+/** API Key 沒設定時，告訴使用者去哪裡設定 */
+const KeyHint = () => (
+  <small>
+    本機請在 <code>backend/config.ini</code> 的 <code>[openai]</code> 設定；
+    雲端請設定 <code>OPENAI_API_KEY</code> secret。
+  </small>
+);
 
 /** 眉標前的小星芒（inline SVG：符號字元在 Windows 上會被字型替補成大小不一的字） */
 function SparkGlyph() {
@@ -64,7 +76,7 @@ function LockGlyph() {
 }
 
 /** 按需產生的 AI 健檢。結果保存為獨立歷史，不寫進資產或帳務資料。 */
-export default function AiInsightsPanel({ snap, mobile = false }: Props) {
+export default function AiInsightsPanel({ snap }: Props) {
   const [analysis, setAnalysis] = useState<AiAnalysis | null>(null);
   const [history, setHistory] = useState<AiAnalysis[]>([]);
   const [loading, setLoading] = useState(false);
@@ -85,8 +97,12 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
     void api
       .aiAnalyses(20, historyController.signal)
       .then((result) => {
-        setHistory(result.analyses);
-        setAnalysis(result.analyses[0] ?? null);
+        // 歷史讀得慢時，新的分析可能已經先回來了：合併，不要把剛做好的那份蓋掉
+        setHistory((current) => {
+          const have = new Set(current.map((item) => item.id));
+          return [...current, ...result.analyses.filter((item) => !have.has(item.id))].slice(0, 20);
+        });
+        setAnalysis((current) => current ?? result.analyses[0] ?? null);
       })
       .catch((cause) => {
         if (!isAbortError(cause)) setError('讀取已保存的分析紀錄失敗');
@@ -109,7 +125,7 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
       setHistory((current) => [result, ...current.filter((item) => item.id !== result.id)].slice(0, 20));
     } catch (cause) {
       if (isAbortError(cause)) return;
-      setError(cause instanceof ApiError ? cause.message : '產生分析時發生錯誤');
+      setError(failText(cause));
     } finally {
       if (controller.current === next) setLoading(false);
     }
@@ -132,8 +148,8 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
 
   return (
     // 不另外做進場動畫：子分頁切換已經淡入過一次，面板再晚 90ms 滑進來是重複的第二段
-    // 跟其他內容卡同一層玻璃（桌機 wb-card、手機 m-card），不是舊版的 .glass.panel
-    <section className={mobile ? 'm-card ai-insights mobile' : 'wb-card ai-insights'}>
+    // 跟其他內容卡同一層（wb-card），不是舊版的 .glass.panel
+    <section className="wb-card ai-insights">
       <div className="panel-head ai-insights-head">
         <div>
           <div className="ai-eyebrow">
@@ -160,12 +176,7 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
             >
               {history.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {new Date(item.createdAt).toLocaleString('zh-TW', {
-                    month: 'numeric',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                  {stamp(item.createdAt)}
                 </option>
               ))}
             </SelectInput>
@@ -199,12 +210,7 @@ export default function AiInsightsPanel({ snap, mobile = false }: Props) {
       {error && (
         <div className="notice err ai-error" role="alert">
           {error}
-          {error.includes('API Key') && (
-            <small>
-              本機請在 <code>backend/config.ini</code> 的 <code>[openai]</code> 設定；
-              雲端請設定 <code>OPENAI_API_KEY</code> secret。
-            </small>
-          )}
+          {error.includes('API Key') && <KeyHint />}
         </div>
       )}
 

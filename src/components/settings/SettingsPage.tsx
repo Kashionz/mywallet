@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { api, TIMEOUT_MESSAGE } from '../../api';
 import { restartLocalBackend } from '../../backendRestart';
 import type { ProviderMode, ProviderName, Snapshot, StatusResponse, TdccStatus } from '../../types';
@@ -47,9 +47,10 @@ import UpdatesView from './UpdatesView';
 import CloudView from './CloudView';
 import TdccView from './TdccView';
 import BinanceView, { type BinanceFormState } from './BinanceView';
-import FeesView, { type FeesFormState } from './FeesView';
-import { Chevron, DrillRow, Notice, SettingGroup, SettingRow, type Msg } from './parts';
-import { FEE_ROWS, cloudSummary, type FeeCode } from './settingsText';
+import FeesView, { type FeeDraft, type FeesFormState } from './FeesView';
+import { Notice, NoticeSlot, ReadFail, SettingGroup, SettingRow, type Msg, type ReadState } from './parts';
+import { FEE_ROWS, brokerLine, cloudSummary, feesLine, type FeeCode } from './settingsText';
+import { MobileAppearance, MobileHead, MobileIndex, MobileProfile, type IndexItem } from './MobileSettings';
 import ChoiceCards, { AppearanceArt, DensityArt, TrendArt } from './ChoiceCards';
 import { SectionIcon } from './icons';
 
@@ -87,7 +88,7 @@ const SECTIONS: readonly { id: SettingsView; nav: string; title: string; local: 
   { id: 'export', nav: '資料匯出', title: '資料匯出', local: false },
 ];
 
-/** 分類標題底下的一句話；沒寫的那幾頁內容自己就有開場白 */
+/** 桌機：分類標題底下的一句話；沒寫的那幾頁內容自己就有開場白。手機的頁首已經是分類名，直接看內容 */
 const SECTION_DESC: Partial<Record<SettingsView, string>> = {
   main: '存在這台裝置，按下去立即生效。',
   connection: '行情來源，以及永豐、富邦的登入。',
@@ -143,8 +144,8 @@ function tdccStatusText(t: TdccStatus): string {
 /**
  * 設定（2026-12 改版：從 Modal 改成整頁，跟 Monarch／Copilot／macOS 設定一樣）。
  *
- * 桌機：左邊分類清單、右邊那個分類的內容。手機：先是分類清單，點進去是那一類，
- * 左上 ‹ 返回清單。每一類的內容是平鋪的髮絲線列（左名稱＋說明、右控制項）。
+ * 桌機：左邊分類清單、右邊那個分類的內容，每一類是平鋪的髮絲線列（左名稱＋說明、右控制項）。
+ * 手機：設定首頁（個人區＋分組清單，MobileSettings.tsx）→ 點進去是那一類，左上圓鈕返回。
  *
  * 行為跟舊 Modal 一樣：外觀一按就生效（寫 localStorage）；間隔、行情來源、自動連線
  * 一按就打後端（排隊、只送最後一次）；券商登入、幣安金鑰、費率要明確按鈕才送。
@@ -161,8 +162,12 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
   const meta = current ? SECTIONS.find((s) => s.id === current)! : null;
 
   // 換分類之後焦點去哪：手機點進去 → 返回鈕；手機返回清單 → 剛剛那一列
-  const focusNext = useRef<'back' | SettingsView | null>(null);
+  const focusNext = useRef<'back' | 'profile' | SettingsView | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  // 手機的「名稱與頭貼」自己一頁（桌機在外觀裡）。只有設定首頁點得進去，不是一個分類，
+  // 所以不放進 SettingsView；App 換了分類就以分類為準
+  const [profileOpen, setProfileOpen] = useState(false);
+  const page: SettingsView | 'profile' | null = current ?? (profileOpen ? 'profile' : null);
 
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [tdcc, setTdcc] = useState<TdccStatus | null>(null);
@@ -201,6 +206,17 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
   // 自動連線開關按下去就換，不等 status 重讀回來（跟行情來源一樣排隊、只算最後一次）
   const [pendingAutoLogin, setPendingAutoLogin] = useState<Partial<Record<ProviderName, boolean>>>({});
   const [creds, setCreds] = useState<Credentials>(EMPTY_CREDS);
+  // 手機：改到一半的費率，每一家各留一份；儲存成功才清掉那一家的
+  const [feeDrafts, setFeeDrafts] = useState<Partial<Record<FeeCode, FeeDraft>>>({});
+  const onFeeDraft = useCallback(
+    (code: FeeCode, draft: FeeDraft | undefined) => setFeeDrafts((cur) => (cur[code] === draft ? cur : { ...cur, [code]: draft })),
+    [],
+  );
+  // 手機：操作結果放進底部操作列的這一格（見 Notice）
+  const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
+  // 「還在讀」跟「讀不到」分開記。讀不到是持續的狀態，不放在 msg（那是操作結果，換頁就清掉）
+  const [statusRead, setStatusRead] = useState<{ state: ReadState; text: string }>({ state: 'loading', text: '' });
+  const [tdccState, setTdccState] = useState<ReadState>('loading');
   const onCreds = useCallback((patch: Partial<Credentials>) => setCreds((cur) => ({ ...cur, ...patch })), []);
 
   const reload = async () => {
@@ -209,14 +225,20 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
       setStatus(s);
       // 富邦帳號與憑證路徑只拿得到遮罩值，不預填 —— 留空送出，後端就沿用已存的
       setIntervalSeconds(s.settings.refreshSeconds);
+      savedInterval.current = s.settings.refreshSeconds;
+      setStatusRead({ state: 'ok', text: '' });
     } catch (e) {
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : '讀取狀態失敗' });
+      const text = e instanceof Error ? e.message : '讀取狀態失敗';
+      setStatusRead({ state: 'error', text });
+      if (!isMobile) setMsg({ kind: 'err', text });
     }
     // 集保狀態是另一支端點；舊後端沒有它時只是那一類顯示「—」，不影響其他設定
     try {
       setTdcc(await api.tdccStatus());
+      setTdccState('ok');
     } catch {
       setTdcc(null);
+      setTdccState('error');
     }
   };
 
@@ -246,48 +268,71 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
   }, [showBrokerSettings]);
 
   // 換分類：上一類的訊息不帶過去，內容捲回頂端；手機再把焦點放好
-  const lastView = useRef(current);
-  useEffect(() => {
-    if (lastView.current === current) return;
-    lastView.current = current;
+  const lastView = useRef(page);
+  const scrollerOf = () => rootRef.current?.closest<HTMLElement>('.wb-main, .mx-main');
+  // 手機設定首頁離開時捲到哪：返回時還原，剛剛點的那一列才會在原本的位置
+  const indexTop = useRef(0);
+  useLayoutEffect(() => {
+    if (lastView.current === page) return;
+    lastView.current = page;
     setMsg(null);
-    const scroller = rootRef.current?.closest<HTMLElement>('.wb-main, .m-content');
-    if (scroller) scroller.scrollTop = 0;
+    const scroller = scrollerOf();
+    if (scroller) scroller.scrollTop = page === null ? indexTop.current : 0;
     const target = focusNext.current;
     focusNext.current = null;
     if (!target) return;
     const el =
       target === 'back'
-        ? rootRef.current?.querySelector<HTMLElement>('.stp-back')
+        ? rootRef.current?.querySelector<HTMLElement>('.mx-set-back')
         : rootRef.current?.querySelector<HTMLElement>(`[data-st-row="${target}"]`);
-    el?.focus();
-  }, [current]);
+    el?.focus(page === null ? { preventScroll: true } : undefined);
+  }, [page]);
 
   const select = (next: SettingsView) => {
-    if (isMobile) focusNext.current = 'back';
+    if (isMobile) {
+      focusNext.current = 'back';
+      indexTop.current = scrollerOf()?.scrollTop ?? 0;
+    }
     onView(next);
   };
 
   const backToList = () => {
-    focusNext.current = current;
-    onView(null);
+    focusNext.current = page;
+    setProfileOpen(false);
+    if (current) onView(null);
   };
+
+  const openProfile = () => {
+    focusNext.current = 'back';
+    indexTop.current = scrollerOf()?.scrollTop ?? 0;
+    setProfileOpen(true);
+  };
+
+  const pickAvatar = () =>
+    pickImageFile(
+      (file) => setCropSrc(URL.createObjectURL(file)),
+      (text) => setMsg({ kind: 'err', text }),
+    );
+
+  // 手機不用整頁的 View Transition：它播的 0.28 秒裡整頁接不到點擊，而這一頁就是拿來一個接一個
+  // 點著比較的。底色的柔和過渡交給 CSS（settings.css），隨時可以被下一次點擊打斷
+  const recolor = isMobile ? (update: () => void) => update() : withThemeTransition;
 
   const pickTheme = (id: string) => {
     setTheme(id);
-    withThemeTransition(() => applyTheme(id));
+    recolor(() => applyTheme(id));
     saveTheme(id);
   };
 
   const pickAppearance = (id: Appearance) => {
     setAppearance(id);
-    withThemeTransition(() => applyAppearance(id));
+    recolor(() => applyAppearance(id));
     saveAppearance(id);
   };
 
   const pickTrend = (id: TrendPalette) => {
     setTrend(id);
-    withThemeTransition(() => applyTrendPalette(id));
+    recolor(() => applyTrendPalette(id));
     saveTrendPalette(id);
   };
 
@@ -308,18 +353,29 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
   };
 
   const runInterval = useLatest();
+  // 後端確認過的間隔。寫不進去時退回這個值，不靠重讀 —— 後端斷線時重讀也會失敗，
+  // 畫面就會停在一個根本沒存進去的間隔
+  const savedInterval = useRef<number | null>(null);
   const pickInterval = (seconds: number) => {
     setIntervalSeconds(seconds);
     runInterval(async (isLatest) => {
       try {
         await api.setRefreshSeconds(seconds);
+        savedInterval.current = seconds;
         if (!isLatest()) return;
         await reload();
         onChanged();
         setMsg({ kind: 'ok', text: `自動更新間隔已改為每 ${intervalLabel(seconds)}` });
       } catch (e) {
         if (!isLatest()) return;
-        setMsg({ kind: 'err', text: e instanceof Error ? e.message : '設定失敗' });
+        const reason = e instanceof Error ? e.message : '設定失敗';
+        if (isMobile) {
+          const back = savedInterval.current ?? snapshot?.refreshSeconds ?? null;
+          setIntervalSeconds(back);
+          setMsg({ kind: 'err', text: back ? `沒有改成，仍是每 ${intervalLabel(back)}（${reason}）` : reason });
+        } else {
+          setMsg({ kind: 'err', text: reason });
+        }
         await reload();
       }
     });
@@ -368,7 +424,7 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
   const doLogin = async () => {
     if (busy) return;
     setBusy(true);
-    setMsg({ kind: 'info', text: '連線中，可能需要幾秒…' });
+    setMsg({ kind: 'info', text: '連線中，可能需要幾秒…', wait: true });
     try {
       const r =
         tab === 'fubon'
@@ -405,7 +461,7 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
 
   const doLogout = async () => {
     // aria-disabled 不會擋住點擊，所以兩個條件都要自己擋（跟 doLogin 一樣）
-    if (busy || !status?.providers[tab]?.logged_in) return;
+    if (busy || !tabStatus?.logged_in) return;
     setBusy(true);
     try {
       await api.logoutProvider(tab);
@@ -422,7 +478,7 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
   const doRestartBrokerBackend = async () => {
     if (busy) return;
     setBusy(true);
-    setMsg({ kind: 'info', text: '正在重啟本機服務…' });
+    setMsg({ kind: 'info', text: '正在重啟本機服務…', wait: true });
     try {
       await restartLocalBackend();
       await reload();
@@ -437,6 +493,8 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
 
   // status 還沒回來前先用 snapshot 帶的連線狀態，不要一開就一片「讀取中」
   const conn = status ?? snapshot?.connection ?? null;
+  // 手機：登出能不能按，跟畫面上那張券商卡看同一份
+  const tabStatus = (isMobile ? conn : status)?.providers?.[tab];
   const mode: ProviderMode = pendingMode ?? conn?.provider ?? 'auto';
   const shownInterval = interval ?? snapshot?.refreshSeconds ?? null;
   const fees = savedFees ?? snapshot?.fees;
@@ -459,16 +517,16 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
       }
       case 'tdcc':
         return {
-          text: tdcc ? tdccStatusText(tdcc) : status ? '—' : null,
+          text: tdcc ? tdccStatusText(tdcc) : tdccState === 'error' ? '讀不到' : null,
           tone: tdcc?.status === 'needs_action' || tdcc?.status === 'broken' ? 'warn' : undefined,
         };
       case 'binance':
         return {
-          text: binanceLoading ? null : binanceConfigured === null ? '—' : binanceConfigured ? '已設定' : '尚未設定',
+          text: binanceLoading ? null : binanceConfigured === null ? '讀不到' : binanceConfigured ? '已設定' : '尚未設定',
         };
       case 'cloud':
         return {
-          text: status ? cloud.text : null,
+          text: status ? cloud.text : statusRead.state === 'error' ? '讀不到' : null,
           tone: !status ? undefined : cloud.tone === 'err' ? 'err' : cloud.tone === 'warn' ? 'warn' : undefined,
         };
       case 'updates':
@@ -478,7 +536,43 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
     }
   };
 
-  const appearancePane = (
+  const cropper = cropSrc && (
+    <AvatarCropper
+      src={cropSrc}
+      onCancel={closeCrop}
+      onDone={(dataUrl) => {
+        if (!setAvatar(dataUrl)) setMsg({ kind: 'err', text: '這張圖片存不進這台電腦（空間不足），這次開著的期間先用著。' });
+        closeCrop();
+      }}
+    />
+  );
+
+  const remoteNote = !showBrokerSettings && snapshot?.capabilities?.remoteSyncTools && (
+    <SettingGroup title="Windows 同步端">
+      <Notice
+        pinned
+        msg={{
+          kind: 'info',
+          text: '行情、永豐庫存與成交、幣安、銀行帳戶與信用卡、集保對帳由 Windows 執行。請保持 Windows 的 MyWallet 開啟；券商／幣安金鑰、銀行登入與 OTP、首次帳戶綁定請在 Windows 設定。',
+        }}
+      />
+    </SettingGroup>
+  );
+
+  const appearancePane = isMobile ? (
+    <>
+      <MobileAppearance
+        theme={theme}
+        onTheme={pickTheme}
+        appearance={appearance}
+        onAppearance={pickAppearance}
+        trend={trend}
+        onTrend={pickTrend}
+        snapshot={snapshot}
+      />
+      {remoteNote}
+    </>
+  ) : (
     <>
       <SettingGroup title="帳號">
         <SettingRow label="頭貼">
@@ -488,12 +582,7 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
               <button
                 type="button"
                 className="pill"
-                onClick={() =>
-                  pickImageFile(
-                    (file) => setCropSrc(URL.createObjectURL(file)),
-                    (text) => setMsg({ kind: 'err', text }),
-                  )
-                }
+                onClick={pickAvatar}
               >
                 {avatar ? '更換圖片' : '選擇圖片'}
               </button>
@@ -528,16 +617,7 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
         </SettingRow>
       </SettingGroup>
 
-      {cropSrc && (
-        <AvatarCropper
-          src={cropSrc}
-          onCancel={closeCrop}
-          onDone={(dataUrl) => {
-            if (!setAvatar(dataUrl)) setMsg({ kind: 'err', text: '這張圖片存不進這台電腦（空間不足），這次開著的期間先用著。' });
-            closeCrop();
-          }}
-        />
-      )}
+      {cropper}
 
       <SettingGroup title="顏色">
         <SettingRow label="主題色系" desc="按鈕、選取與連結的顏色">
@@ -594,26 +674,24 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
         </SettingRow>
       </SettingGroup>
 
-      {/* 表格密度只管桌機表格的列高；手機列高固定（density.ts），那裡不給這個選項 */}
-      {!isMobile && (
-        <SettingGroup title="表格">
-          <SettingRow label="表格密度" desc="桌機表格的列高">
-            {(id, desc) => (
-              <ChoiceCards
-                aria-labelledby={id}
-                aria-describedby={desc}
-                options={DENSITIES.map((d) => ({
-                  value: d.id,
-                  label: d.label,
-                  icon: <DensityArt gap={d.id === 'comfortable' ? 4 : d.id === 'compact' ? 0 : 2} />,
-                }))}
-                value={density}
-                onChange={pickDensity}
-              />
-            )}
-          </SettingRow>
-        </SettingGroup>
-      )}
+      {/* 表格密度只管桌機表格的列高；手機列高固定（density.ts），那裡沒有這個選項 */}
+      <SettingGroup title="表格">
+        <SettingRow label="表格密度" desc="桌機表格的列高">
+          {(id, desc) => (
+            <ChoiceCards
+              aria-labelledby={id}
+              aria-describedby={desc}
+              options={DENSITIES.map((d) => ({
+                value: d.id,
+                label: d.label,
+                icon: <DensityArt gap={d.id === 'comfortable' ? 4 : d.id === 'compact' ? 0 : 2} />,
+              }))}
+              value={density}
+              onChange={pickDensity}
+            />
+          )}
+        </SettingRow>
+      </SettingGroup>
 
       {/* 持股的市值與未實現損益金額遮起來，損益只留 %（只是畫面遮罩，跟「隱藏總資產」的眼睛各自獨立） */}
       <SettingGroup title="隱私">
@@ -634,28 +712,30 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
         </SettingRow>
       </SettingGroup>
 
-      {!showBrokerSettings && snapshot?.capabilities?.remoteSyncTools && (
-        <SettingGroup title="Windows 同步端">
-          <Notice
-            msg={{
-              kind: 'info',
-              text: '行情、永豐庫存與成交、幣安、銀行帳戶與信用卡、集保對帳由 Windows 執行。請保持 Windows 的 MyWallet 開啟；券商／幣安金鑰、銀行登入與 OTP、首次帳戶綁定請在 Windows 設定。',
-            }}
-          />
-        </SettingGroup>
-      )}
+      {remoteNote}
     </>
   );
+
+  // 操作列的鈕：手機是整寬大鈕、黏在畫面底部
+  const btn = {
+    plain: isMobile ? 'mx-set-btn' : 'pill',
+    danger: isMobile ? 'mx-set-btn is-danger' : 'pill danger',
+    primary: isMobile ? 'mx-set-btn is-primary' : 'pill primary',
+  };
+  const grow = !isMobile && <span className="grow" />;
+  // 手機用 aria-disabled：剛按下的鈕一送出就 disabled 的話焦點會掉到 body。點了由表單自己的 canSubmit 擋
+  const off = (no: boolean) => (isMobile ? { 'aria-disabled': no || undefined } : { disabled: no });
 
   let pane: ReactNode = null;
   let actions: ReactNode = null;
   if (current === 'main') {
     pane = appearancePane;
   } else if (current === 'connection') {
-    const cur = status?.providers[tab];
+    const cur = tabStatus;
     pane = (
       <ConnectionView
         status={status}
+        conn={isMobile ? conn : status}
         mode={mode}
         tab={tab}
         onTab={setTab}
@@ -671,7 +751,7 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
         {tab === 'sinopac' && cur?.restartRequired && (
           <button
             type="button"
-            className="pill"
+            className={btn.plain}
             onClick={() => void doRestartBrokerBackend()}
             aria-disabled={busy || undefined}
           >
@@ -683,36 +763,47 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
             doLogin／doLogout 開頭的 guard 擋。 */}
         <button
           type="button"
-          className="pill danger"
+          className={btn.danger}
           onClick={() => void doLogout()}
           aria-disabled={busy || !cur?.logged_in || undefined}
         >
           登出
         </button>
-        <span className="grow" />
-        <button type="button" className="pill primary" onClick={() => void doLogin()} aria-disabled={busy || undefined}>
+        {grow}
+        <button type="button" className={btn.primary} onClick={() => void doLogin()} aria-disabled={busy || undefined}>
           {busy ? '連線中…' : '登入 / 重新連線'}
         </button>
       </>
     );
   } else if (current === 'fees') {
+    const feeOptions = FEE_ROWS.map((r) => ({
+      value: r.code,
+      label: feeDrafts[r.code] ? <>{r.name}<span className="mx-set-unsaved"><span className="visually-hidden">（未儲存）</span></span></> : r.name,
+    }));
     pane = (
       <>
-        <SettingGroup>
-          <SettingRow label="券商" desc="沒列出的券商都用「其他券商」">
-            {(id, desc) => (
-              <FormSegmented<FeeCode>
-                aria-labelledby={id}
-                aria-describedby={desc}
-                options={FEE_ROWS.map((r) => ({ value: r.code, label: r.name }))}
-                value={feeCode}
-                onChange={setFeeCode}
-                className="st-seg stp-fee-seg"
-              />
-            )}
-          </SettingRow>
-        </SettingGroup>
+        {isMobile ? (
+          <FormSegmented<FeeCode> aria-label="券商" options={feeOptions} value={feeCode} onChange={setFeeCode} className="mx-set-fee-seg" />
+        ) : (
+          <SettingGroup>
+            <SettingRow label="券商" desc="沒列出的券商都用「其他券商」">
+              {(id, desc) => (
+                <FormSegmented<FeeCode>
+                  aria-labelledby={id}
+                  aria-describedby={desc}
+                  options={feeOptions}
+                  value={feeCode}
+                  onChange={setFeeCode}
+                  className="st-seg stp-fee-seg"
+                />
+              )}
+            </SettingRow>
+          </SettingGroup>
+        )}
         <FeesView
+          key={isMobile ? feeCode : undefined}
+          saved={isMobile ? feeDrafts[feeCode] : undefined}
+          onDraft={isMobile ? onFeeDraft : undefined}
           code={feeCode}
           fees={fees ?? undefined}
           editable={showBrokerSettings}
@@ -725,11 +816,12 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
         />
       </>
     );
-    if (showBrokerSettings) {
+    // 手機：費率還沒讀到就沒有東西可存，不留一顆停用的鈕
+    if (showBrokerSettings && (!isMobile || fees)) {
       actions = (
         <>
-          <span className="grow" />
-          <button type="submit" form={feesFormId} className="pill primary" disabled={!feesFormState.canSubmit}>
+          {grow}
+          <button type="submit" form={feesFormId} className={btn.primary} {...off(!feesFormState.canSubmit)}>
             {feesFormState.busy ? '儲存中…' : '儲存'}
           </button>
         </>
@@ -739,8 +831,8 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
     pane = <BinanceView formId={binanceFormId} onState={setBinanceFormState} onChanged={setBinanceConfigured} />;
     actions = (
       <>
-        <span className="grow" />
-        <button type="submit" form={binanceFormId} className="pill primary" disabled={!binanceFormState.canSubmit}>
+        {grow}
+        <button type="submit" form={binanceFormId} className={btn.primary} {...off(!binanceFormState.canSubmit)}>
           {binanceFormState.busy ? '儲存中…' : '儲存'}
         </button>
       </>
@@ -749,6 +841,8 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
     pane = (
       <TdccView
         status={tdcc}
+        state={tdccState}
+        onRetry={reload}
         onChanged={(next) => {
           setTdcc(next);
           onChanged();
@@ -767,64 +861,91 @@ export default function SettingsPage({ view, onView, onExit, onChanged, showBrok
       />
     );
   } else if (current === 'cloud') {
-    pane = <CloudView cloud={status?.cloud} />;
+    pane = <CloudView cloud={status?.cloud} state={statusRead.state} onRetry={reload} />;
   } else if (current === 'export') {
     pane = <DataExportPanel snapshot={snapshot} />;
   }
 
   const desc = current ? SECTION_DESC[current] : undefined;
+  const notice = msg && <Notice msg={msg} />;
+
+  if (isMobile) {
+    const items: IndexItem[] = sections.filter((s) => s.id !== 'main').map((s) => {
+      const st = sectionStatus(s.id);
+      const broker = brokerLine(conn);
+      switch (s.id) {
+        case 'connection':
+          return { id: s.id, name: s.nav, status: broker.text, alert: broker.alert };
+        case 'fees':
+          return { id: s.id, name: s.nav, status: feesLine(fees) };
+        case 'updates':
+          return { id: s.id, name: s.nav, status: shownInterval ? `每 ${intervalLabel(shownInterval)}` : '—' };
+        case 'export':
+          return { id: s.id, name: s.nav, status: 'CSV 或 JSON 檔' };
+        default:
+          // 雲端短暫斷線會自己重試、使用者沒有事可做：只有連續失敗或版本落後才浮上來
+          return { id: s.id, name: s.nav, status: st.text ?? null, alert: s.id === 'cloud' ? st.tone === 'err' : Boolean(st.tone) };
+      }
+    });
+    // 這幾頁的內容靠 /api/status；雲端同步自己會講讀不到
+    const usesStatus = !meta ? !profileOpen : meta.id === 'connection' || meta.id === 'updates';
+    const readFail = statusRead.state === 'error' && usesStatus && <ReadFail text={statusRead.text} onRetry={reload} />;
+    const bar = (
+      <div className={cx('mx-set-acts', !actions && 'is-bare')}>
+        <div className="mx-set-msg" ref={setNoticeSlot} />
+        {actions}
+      </div>
+    );
+    return (
+      <NoticeSlot value={noticeSlot}>
+      <div ref={rootRef} className="mx-set">
+        <MobileHead
+          title={meta ? meta.title : profileOpen ? '名稱與頭貼' : '設定'}
+          backLabel={page ? '返回設定' : '離開設定'}
+          onBack={page ? backToList : onExit}
+        />
+        {meta ? (
+          <div key={meta.id} className={cx('mx-set-body', `is-${meta.id}`)}>
+            {notice}
+            {readFail}
+            {pane}
+            {/* 匯出頁自己有一條操作列 */}
+            {meta.id !== 'export' && bar}
+          </div>
+        ) : profileOpen ? (
+          <div className="mx-set-body">
+            {notice}
+            <MobileProfile avatar={avatar} canUndo={canUndoAvatar} onPick={pickAvatar} onRemove={removeAvatar} onUndo={undoRemoveAvatar} />
+            {cropper}
+            {bar}
+          </div>
+        ) : (
+          <MobileIndex
+            items={items}
+            theme={theme}
+            appearance={appearance}
+            snapshot={snapshot}
+            onOpen={select}
+            onProfile={openProfile}
+            notice={<>{notice}{readFail}</>}
+          />
+        )}
+      </div>
+      </NoticeSlot>
+    );
+  }
+
   const content = meta && (
     <div key={meta.id} className={cx('stp-body', `stp-body--${meta.id}`)}>
-      {!isMobile && (
-        <header className="stp-head">
-          <h2 className="stp-title">{meta.title}</h2>
-          {desc && <p className="stp-desc">{desc}</p>}
-        </header>
-      )}
-      {isMobile && desc && <p className="stp-desc">{desc}</p>}
-      {msg && <Notice msg={msg} />}
+      <header className="stp-head">
+        <h2 className="stp-title">{meta.title}</h2>
+        {desc && <p className="stp-desc">{desc}</p>}
+      </header>
+      {notice}
       <div className="stp-pane">{pane}</div>
       {actions && <div className="stp-actions">{actions}</div>}
     </div>
   );
-
-  if (isMobile) {
-    return (
-      <div ref={rootRef} className="stp stp--mobile">
-        <header className="stp-mhead">
-          <button
-            type="button"
-            className="pill icon stp-back"
-            aria-label={current ? '返回設定' : '離開設定'}
-            onClick={current ? backToList : onExit}
-          >
-            <Chevron />
-          </button>
-          <h1 className="stp-mtitle">{meta ? meta.title : '設定'}</h1>
-        </header>
-        {meta ? (
-          content
-        ) : (
-          <div className="st-list stp-index" role="group" aria-label="設定分類">
-            {sections.map((s) => {
-              const st = sectionStatus(s.id);
-              return (
-                <DrillRow
-                  key={s.id}
-                  rowKey={s.id}
-                  name={s.nav}
-                  status={st.text}
-                  statusTone={st.tone}
-                  value={st.value}
-                  onClick={() => select(s.id)}
-                />
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  }
 
   return (
     <div ref={rootRef} className="stp">

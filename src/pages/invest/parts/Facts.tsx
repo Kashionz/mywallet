@@ -16,17 +16,3 @@ export function FactStrip({ facts }: { facts: readonly Fact[] }) {
     </div>
   );
 }
-
-/** 手機明細彈出：左標籤、右值（右對齊）的清單 */
-export function FactList({ facts }: { facts: readonly Fact[] }) {
-  return (
-    <dl className="sd-list iv-factlist">
-      {facts.map((f) => (
-        <div key={f.key} className={f.key === 'note' ? 'note' : undefined}>
-          <dt>{f.label}</dt>
-          <dd className={valueClass(f)}>{f.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}

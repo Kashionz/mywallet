@@ -15,7 +15,9 @@ import type { CardTransaction, CardTransactionsResponse, Liability } from '../ty
 import Button from './Button';
 import Modal from './Modal';
 import Badge from './wb/Badge';
-import { FormSegmented, Select, TextInput } from './form';
+import { FormSegmented, Select, TextInput, cx } from './form';
+import { Icon } from './mx/icons';
+import { useIsMobile } from '../hooks/useMediaQuery';
 
 interface Props {
   remote?: boolean;
@@ -32,11 +34,49 @@ function fetchedLabel(ts: number): string {
   return Date.now() / 1000 - ts < 86400 ? timeAgo(ts) : isoDate(new Date(ts * 1000));
 }
 
-function Label({ text, count }: { text: string; count: number }) {
+function Label({ text, count }: { text: string; count: number | null }) {
   return (
     <>
-      {text} <span className="ctx-count num">{count}</span>
+      {text} {count !== null && <span className="ctx-count num">{count}</span>}
     </>
+  );
+}
+
+/**
+ * 手機的一列：整列都是點擊區（`<label>`），商店名獨佔第一行，日期、卡號、狀態在第二行。
+ * 不能勾的列在勾選框的位置放狀態圖示，看得出是「還沒入帳」「記過了」還是退款。
+ */
+function TapRow({ t, on, onToggle }: { t: CardTransaction; on: boolean; onToggle: () => void }) {
+  const selectable = canImport(t);
+  const body = (
+    <>
+      <span className="pick">
+        {selectable ? (
+          <input type="checkbox" className="mf-checkbox" aria-label={`匯入 ${mmdd(t.date)} ${t.merchant}`} checked={on} onChange={onToggle} />
+        ) : (
+          <Icon name={t.status === 'unposted' ? 'clock' : t.imported ? 'check' : 'in'} />
+        )}
+      </span>
+      <span className="who">
+        <span className="t">{t.merchant}</span>
+        <span className="s">
+          <span className="num">
+            {mmdd(t.date)}
+            {t.time && <span className="tm"> {t.time}</span>}
+          </span>
+          {t.card && <span className="num">…{t.card}</span>}
+          {t.foreignCurrency && t.foreignAmount != null && <span className="num">{ccyAmount(t.foreignAmount, t.foreignCurrency)}</span>}
+          {t.status === 'unposted' && <span className="warn">未入帳</span>}
+          {t.imported && <span>已匯入</span>}
+          {t.possibleDuplicate && !t.imported && <span className="warn">收支可能已記</span>}
+          {t.amount < 0 && <span>退款</span>}
+        </span>
+      </span>
+      <span className="ctx-amt num">{ccyAmount(t.amount, t.currency)}</span>
+    </>
+  );
+  return (
+    <li>{selectable ? <label className={cx('mx-ctx-row', on && 'is-on')}>{body}</label> : <div className="mx-ctx-row is-still">{body}</div>}</li>
   );
 }
 
@@ -59,6 +99,7 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [category, setCategory] = useState('其他');
   const [busy, setBusy] = useState(false);
+  const mobile = useIsMobile();
 
   useEffect(() => {
     if (!liability) return;
@@ -100,7 +141,9 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
       const r = remote ? await remoteJob<import('../types').CardImportResult>('card.import', { liabilityId: liability.id, ids: [...picked], category, version: data?.version })
         : await api.importCardTransactions(liability.id, [...picked], category);
       setData((cur) => (cur ? { ...cur, items: r.items, fetchedAt: r.fetchedAt, partial: r.partial, version: remote ? r.version : cur.version } : cur));
-      setPicked(new Set());
+      // 手機：只寫進去一半時，沒寫進去的那幾筆留著勾，「再按一次」才真的只補剩下的
+      const done = new Set(r.items.filter((t) => t.imported).map((t) => t.id));
+      setPicked(mobile && !r.ok ? new Set([...picked].filter((id) => !done.has(id))) : new Set());
       if (r.imported > 0) onImported?.(r.imported);
       setNotice(
         r.ok
@@ -127,12 +170,32 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
     return null;
   })();
 
+  // 沒抓到的那一段是「不知道」，不是 0 筆
+  const unpostedMissing = mobile && Boolean(data?.partial) && unposted.count === 0;
+  const noticeLine = notice && (
+    <div className={`notice ${notice.kind}`} role={notice.kind === 'err' ? 'alert' : 'status'}>
+      {notice.text}
+    </div>
+  );
+  // 手機：勾選時多半已經捲到下面，匯入的結果放在操作列（拇指旁邊），不放在捲不到的最上面。
+  // 什麼都沒勾的時候沒有事情可按，操作列整條讓給明細；關閉有右上角的 ×
+  const idleFooter = noticeLine ?? (data?.linked && items.length === 0 ? (
+    <button type="button" className="btn primary" onClick={onOpenCashSync}>
+      重新查詢
+    </button>
+  ) : undefined);
+
   return (
     <Modal
       title={`${name} 刷卡明細`}
       description={
-        data?.fetchedAt != null ? '近一年＋還沒入帳的消費。勾選後可以匯入到收支，不會改任何餘額。' : undefined
+        data?.fetchedAt == null
+          ? undefined
+          : mobile
+            ? '勾選後匯入到收支，不會改任何餘額。'
+            : '近一年＋還沒入帳的消費。勾選後可以匯入到收支，不會改任何餘額。'
       }
+      busy={busy}
       maxWidth={660}
       height={680}
       className="mf-modal ctx-modal lg-modal lg-ctx"
@@ -140,6 +203,7 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
       footer={
         picked.size > 0 ? (
           <>
+            {mobile && noticeLine}
             <label className="ctx-cat">
               <span>分類</span>
               <Select aria-label="匯入的分類" value={category} disabled={busy} onChange={(e) => setCategory(e.target.value)}>
@@ -151,12 +215,14 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
               </Select>
             </label>
             <button type="button" className="btn" disabled={busy} onClick={() => setPicked(new Set())}>
-              取消勾選
+              {mobile ? '清除' : '取消勾選'}
             </button>
             <Button className="btn primary" disabled={busy} busy={busy} busyLabel="匯入中…" onClick={() => void doImport()}>
               {`匯入 ${picked.size} 筆到收支`}
             </Button>
           </>
+        ) : mobile ? (
+          idleFooter
         ) : (
           <>
             {data?.linked && (
@@ -179,11 +245,7 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
             {error}
           </div>
         )}
-        {notice && (
-          <div className={`notice ${notice.kind}`} role={notice.kind === 'err' ? 'alert' : 'status'}>
-            {notice.text}
-          </div>
-        )}
+        {!mobile && noticeLine}
         {!error && !data && liability && (
           <div className="notice info" role="status">
             讀取中…
@@ -213,9 +275,15 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
               <div>
                 <dt>未入帳</dt>
                 <dd>
-                  <span className="num">{twdMoney(unposted.total)}</span>
+                  <span className="num">{unpostedMissing ? '—' : twdMoney(unposted.total)}</span>
                   <small>
-                    <span className="num">{unposted.count}</span> 筆
+                    {unpostedMissing ? (
+                      '這次沒抓到'
+                    ) : (
+                      <>
+                        <span className="num">{unposted.count}</span> 筆
+                      </>
+                    )}
                   </small>
                 </dd>
               </div>
@@ -230,6 +298,11 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
                 <div>
                   <dt>查詢時間</dt>
                   <dd className="lg-kpi-text">{fetchedLabel(data.fetchedAt)}</dd>
+                  {mobile && data.linked && (
+                    <button type="button" className="mx-ctx-again" aria-label="重新查詢" onClick={onOpenCashSync}>
+                      <Icon name="sync" />
+                    </button>
+                  )}
                 </div>
               )}
             </dl>
@@ -242,7 +315,7 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
                 options={[
                   { value: 'all', label: <Label text="全部" count={items.length} /> },
                   { value: 'importable', label: <Label text="可匯入" count={importable.length} />, disabled: importable.length === 0 },
-                  { value: 'unposted', label: <Label text="未入帳" count={unposted.count} />, disabled: unposted.count === 0 },
+                  { value: 'unposted', label: <Label text="未入帳" count={unpostedMissing ? null : unposted.count} />, disabled: unposted.count === 0 },
                 ]}
               />
               <TextInput
@@ -267,7 +340,7 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
               )}
               {bulk(shown).length > 0 && (
                 <button type="button" className="m-link" onClick={() => toggle(bulk(shown), true)}>
-                  勾選看得到的可匯入（{bulk(shown).length}）
+                  {mobile ? `全部勾選（${bulk(shown).length}）` : `勾選看得到的可匯入（${bulk(shown).length}）`}
                 </button>
               )}
             </div>
@@ -290,7 +363,9 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
                         />
                       )}
                       {m.label}
-                      <span className="ctx-month-n">{m.items.length} 筆</span>
+                      <span className="ctx-month-n">
+                        {m.items.length} 筆{mobile && m.hasForeign && ' · 不含外幣'}
+                      </span>
                     </span>
                     <span className="num" title={m.hasForeign ? '台幣消費合計，不含外幣列' : '台幣消費合計（退款已抵）'}>
                       {twdMoney(m.total)}
@@ -298,6 +373,7 @@ export default function CardTransactionsModal({ remote = false, liability, onClo
                   </header>
                   <ul className="ctx-list">
                     {m.items.map((t) => {
+                      if (mobile) return <TapRow key={t.id} t={t} on={picked.has(t.id)} onToggle={() => toggle([t.id], !picked.has(t.id))} />;
                       const selectable = canImport(t);
                       return (
                         <li key={t.id} className={`ctx-row${picked.has(t.id) ? ' is-on' : ''}`}>

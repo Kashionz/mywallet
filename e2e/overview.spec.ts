@@ -82,12 +82,15 @@ for (const [label, size] of [['桌機', DESKTOP], ['手機', MOBILE]] as const) 
       await expect(page.getByRole('columnheader', { name: '今日損益' })).toHaveCount(0);
       await row.click();
     } else {
-      const row = page.locator('.mh-row', { hasText: '2345' });
+      const row = page.locator('.mx-hold-item', { hasText: '2345' });
       await expect(row).toHaveAttribute('aria-label', /未實現損益 −NT\$27（−0\.14%）/);
       await row.click();
     }
-    await expect(page.getByRole('dialog').locator('.sd-num')).toContainText('未實現損益 −NT$27 (−0.14%)');
-    await expect(page.getByRole('dialog').locator('.sd-num .day')).toHaveCount(0);
+    const dialog = page.getByRole('dialog');
+    const position = label === '桌機' ? dialog.locator('.sd-num') : dialog.getByRole('region', { name: '我的部位' });
+    await expect(position).toContainText('未實現損益 −NT$27 (−0.14%)');
+    await expect(position).not.toContainText('今日');
+    await expect(dialog.locator('.sd-num .day')).toHaveCount(0);
   });
 }
 
@@ -121,7 +124,7 @@ async function openView(page: Page, view: string, size: { width: number; height:
 /** 沒有橫向溢出（首頁整頁往下捲是刻意的，直向不檢查） */
 async function expectNoHorizontalScroll(page: Page) {
   const m = await page.evaluate(() => {
-    const main = document.querySelector('.wb-main') ?? document.querySelector('.m-content');
+    const main = document.querySelector('.wb-main') ?? document.querySelector('.mx-main');
     return {
       docX: document.documentElement.scrollWidth - window.innerWidth,
       mainX: main ? main.scrollWidth - main.clientWidth : 0,
@@ -339,44 +342,32 @@ test.describe('桌機 1440×900', () => {
 });
 
 test.describe('手機 390×844', () => {
-  test('首頁：走勢 → 資產組成 → 待辦 → 三個數字 → 持股；不橫向溢出', async ({ page }) => {
+  test('首頁：走勢 → 資產組成 → 損益與現金流 → 持股；待辦在桌機；不橫向溢出', async ({ page }) => {
     await openView(page, 'overview/home', MOBILE);
-    await expect(page.locator('.m-hero').getByRole('button', { name: '隱藏總資產' })).toHaveCount(1);
-    const order = await page.locator('.oh-m > *').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.className));
-    expect(order).toEqual(['走勢', '資產組成', 'td', 'oh-stats', '持股']);
+    await expect(page.getByRole('button', { name: '隱藏總資產' })).toHaveCount(1);
+    await expect(page.locator('.mx-hero .mx-big')).toHaveText('NT$1,856,643');
+    const ys: number[] = [];
+    for (const name of ['走勢', '資產組成', '損益與現金流', '持股']) ys.push((await page.getByRole('region', { name, exact: true }).boundingBox())!.y);
+    expect(ys).toEqual([...ys].sort((a, b) => a - b));
     await expect(page.getByRole('region', { name: '資產配置分析' })).toHaveCount(0);
-    await expect(todo(page).locator('.td-item')).toHaveCount(3);
-    const holdings = page.getByRole('region', { name: '持股' });
-    await expect(holdings.locator('.ov-mh-row')).toHaveCount(5);
-    await expect(holdings.locator('.ov-mh-row').first().locator('.avg')).toHaveText('均價 NT$1,080');
+    await expect(todo(page)).toHaveCount(0);
+    const holdings = page.getByRole('region', { name: '持股', exact: true });
+    await expect(holdings.locator('.mx-hold-row')).toHaveCount(5);
+    await expect(holdings.locator('.mx-hold-row').first()).toContainText('500 股');
     await expectNoHorizontalScroll(page);
     await page.setViewportSize({ width: 320, height: 844 });
     await expectNoHorizontalScroll(page);
     expect(await holdings.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   });
 
-  test('待辦：點卡費開記一筆還款；持股：點列開個股明細、全部持股去投資', async ({ page }) => {
+  test('持股：點列開個股明細、全部持股去持股分頁', async ({ page }) => {
     await openView(page, 'overview/home', MOBILE);
-    await todo(page).getByRole('button', { name: /信用卡 繳款/ }).click();
-    await expect(page.getByRole('dialog', { name: '記一筆還款' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-
     const holdings = page.getByRole('region', { name: '持股' });
     await holdings.getByRole('button', { name: /^2603 長榮 明細/ }).click();
     await expect(page.getByRole('dialog', { name: '2603 長榮' })).toBeVisible();
     await page.keyboard.press('Escape');
     await holdings.getByRole('button', { name: '全部持股' }).click();
-    await expect(page.getByRole('navigation', { name: '主選單' }).locator('[aria-current="page"]')).toContainText('投資');
-  });
-
-  test('急件：按鈕整寬、點擊範圍至少 40px', async ({ page }) => {
-    api = await mockApi(page, { ...designData, snapshot: brokenSnapshot() }, { overrides: PREVIEW });
-    await openView(page, 'overview/home', MOBILE);
-    const btn = todo(page).locator('.td-item.is-act .td-btn');
-    const box = (await btn.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(40);
-    expect(box.width).toBeGreaterThan(300);
+    await expect(page.getByRole('navigation', { name: '主選單' }).locator('[aria-current="page"]')).toHaveText('持股');
   });
 
   test('走勢：區間鈕換資料', async ({ page }) => {
@@ -394,20 +385,12 @@ test.describe('手機 390×844', () => {
     await expect(page.getByRole('menuitem')).toHaveText(['記一筆還款 · 信用卡', '調整目標配置']);
   });
 
-  test('唯讀：沒有 ⋯；點卡費去帳戶，不開記帳表單', async ({ page }) => {
+  test('唯讀：沒有 ⋯，也沒有記一筆', async ({ page }) => {
     api = await mockApi(page, READ_ONLY);
     await openView(page, 'overview/home', MOBILE);
+    await expect(page.locator('.mx-hero .mx-big')).toBeVisible();
     await expect(page.getByRole('button', { name: '更多動作' })).toHaveCount(0);
-    await todo(page).getByRole('button', { name: /信用卡 繳款/ }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('navigation', { name: '主選單' }).locator('[aria-current="page"]')).toContainText('帳戶');
+    await expect(page.getByRole('button', { name: '記一筆' })).toHaveCount(0);
   });
 
-  test('AI 健檢：直接是健檢內容，開始分析鈕整寬', async ({ page }) => {
-    await openView(page, 'overview/ai', MOBILE);
-    const run = page.getByRole('button', { name: '開始分析' });
-    await expect(run).toBeVisible();
-    expect((await run.boundingBox())!.width).toBeGreaterThan(300);
-    await expectNoHorizontalScroll(page);
-  });
 });

@@ -141,10 +141,10 @@ test('子分頁切換：新頁立刻出現、只淡入加最多 4px 位移、不
 // 2026-12 改版拿掉了桌機的第二層清單（側欄總額）；跨群組共用同一個主數字的是手機 hero
 test('換群組：手機 hero 主數字直接換成新群組的數字，不從上一個群組的總額滾過去', async ({ page }) => {
   await openView(page, 'overview/home', MOBILE);
-  const total = page.locator('.m-big');
+  const total = page.locator('.mx-big');
   await expect(total).toHaveText('NT$1,856,643');
-  await armSampler(page, '.m-big', 900);
-  await page.getByRole('navigation', { name: '主選單' }).getByRole('button', { name: '投資' }).click();
+  await armSampler(page, '.mx-big', 900);
+  await page.getByRole('navigation', { name: '主選單' }).getByRole('button', { name: '持股' }).click();
   await expect(total).toHaveText('NT$1,395,600');
   await page.waitForTimeout(900);
   // 每一格不是舊值就是新值（通常點下去那一格就已經換好了），沒有中間值

@@ -118,17 +118,10 @@
   box-shadow: 0 -1px 0 var(--sep-soft);
 }
 
-/* 手機固定收支與分類卡也依內容自然收合 */
-.m-card.fl-m-fixed,
-.m-card.fl-m-cats,
-.m-card.mh {
-  flex: 0 0 auto;
-}
 
-.m-card.fl-m-fixed .fl-m-body,
-.m-card.mh .mh-body {
-  flex: 0 0 auto;
-}
+
+
+
 
 /* ---------- 3. 總覽 › 資產配置：桌機明細限高，讓下方目標偏離同屏可見 ---------- */
 
@@ -240,94 +233,41 @@ button.wb-aside-item.is-clickable[aria-pressed='true'] .aside-chev {
 /* ---------- 6. 手機（≤720px）排版與觸控熱區修整 ---------- */
 
 @media (max-width: 720px) {
-  /* 手機收支流水：拆兩列避免月份切換器被擠壓截斷 */
-  .fl-m-head {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-    padding: 10px 12px 8px;
-  }
+  
+  
 
-  .fl-m-top {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
+  
 
-  .fl-m-top .fl-m-find {
-    margin-left: auto;
-  }
+  
 
-  .fl-m-head .wb-seg {
-    width: 100%;
-  }
+  
 
-  .fl-m-head .wb-seg button {
-    flex: 1;
-    min-height: 40px;
-    font-size: 12px;
-  }
+  
 
-  .fl-m-month {
-    gap: 2px;
-    font-size: 12px;
-  }
+  
 
-  .fl-m-month .wb-step {
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    min-height: 40px;
-    font-size: 16px;
-  }
+  
 
-  .fl-m-find {
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    min-height: 40px;
-  }
+  
 
-  .fl-m-find svg {
-    width: 16px;
-    height: 16px;
-  }
+  
 
-  /* 手機投資 › 持股：市值與未實現損益整齊右對齊、兩行呈現 */
-  .mh .mh-cols {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    gap: 10px;
-  }
+  
+  
 
-  .mh-row .mv {
-    font-size: 12.5px;
-    font-weight: 650;
-    text-align: right;
-  }
+  
 
-  .mh-row .pl {
-    gap: 2px;
-    font-size: 12px;
-    font-weight: 650;
-  }
+  
 
-  .mh-row .pl .amt {
-    line-height: 1.2;
-  }
+  
 
-  .mh-row .pl .pp {
-    font-size: 12px;
-    line-height: 1.2;
-  }
+  
 
   /* 手機字級下限：交易列的買／賣徽章、卡片底部的拆帳小字（手續費＋稅等） */
-  .iv-mt-row .wb-badge {
-    font-size: 12px;
-  }
+  
 
   .ov-trow .k > .s,
-  .ov-abar .v > .s,
-  .m-card-foot .v > .s {
+.ov-abar .v > .s {
     font-size: 11.5px;
   }
 

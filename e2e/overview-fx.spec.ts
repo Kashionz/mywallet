@@ -42,7 +42,7 @@ async function start(
   );
   if (opts.pending) {
     await page.goto('/', { waitUntil: 'load' });
-    await expect(page.locator('.wb-main, .m-content').first()).toBeVisible();
+    await expect(page.locator('.wb-main, .mx-main').first()).toBeVisible();
   } else {
     await page.goto('/', { waitUntil: 'networkidle' });
   }
@@ -93,10 +93,10 @@ test.describe('自上次查看', () => {
 
   test('手機：hero 的 KPI 底下，只在總覽群組', async ({ page }) => {
     await start(page, 'overview/home', MOBILE, { init: visit(NET + 2_000) });
-    const line = page.locator('.m-hero .slv');
+    const line = page.locator('.mx-hero .slv');
     await expect(line).toHaveText('自上次查看 −NT$2,000 · 09/21 21:30');
-    await page.getByRole('navigation', { name: '主選單' }).getByRole('button', { name: '投資', exact: true }).click();
-    await expect(page.locator('.m-hero .m-eyebrow')).toContainText('投資');
+    await page.getByRole('navigation', { name: '主選單' }).getByRole('button', { name: '持股', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('持股');
     await expect(line).toHaveCount(0);
   });
 });
@@ -143,11 +143,6 @@ test.describe('走勢圖的交易標註', () => {
 
 test.describe('骨架載入', () => {
   const hang: RouteHandler = () => new Promise<void>(() => {});
-  const shapeOk = async (page: Page, sel: string) => {
-    const group = page.locator(sel);
-    await expect(group).toHaveAttribute('aria-busy', 'true');
-    await expect(group.locator('.sk').first()).toBeVisible();
-  };
 
   test('桌機 交易紀錄：讀取中是幾列骨架，名稱照樣是「讀取中…」', async ({ page }) => {
     await start(page, 'invest/trades', DESKTOP, { overrides: { 'GET /api/trades': hang }, pending: true });
@@ -156,12 +151,6 @@ test.describe('骨架載入', () => {
     await expect(cell).toHaveAttribute('aria-busy', 'true');
     await expect(cell.locator('.sk').first()).toBeVisible();
     expect(await page.locator('.iv-table .sk-row').count()).toBeGreaterThanOrEqual(3);
-  });
-
-  test('手機 交易紀錄：讀取中是骨架列', async ({ page }) => {
-    await start(page, 'invest/trades', MOBILE, { overrides: { 'GET /api/trades': hang }, pending: true });
-    await expect(page.getByRole('status').filter({ hasText: '讀取中…' })).toHaveCount(1);
-    await shapeOk(page, '.iv-m-body [role="status"]');
   });
 
   test('讀取失敗照樣是文字，不是骨架', async ({ page }) => {

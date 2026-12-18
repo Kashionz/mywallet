@@ -1,0 +1,354 @@
+/* 手機 彈出：外殼、表單元件、確認框、月曆、下拉清單、提示。
+   欄位群組（.mx-cells）是白面，欄位之間只有髮絲線；輸入框本身沒有框。 */
+@media (max-width: 720px) {
+  body {
+    /* 白面的左右內距：同一張彈出裡每張卡的字都從同一條線開始 */
+    --mx-cell-x: 16px;
+    --form-gap: 12px;
+    /* 欄位裡選中的膠囊。實心黑留給決定整張單子的那一組（支出／收入、買進／賣出） */
+    --mx-pick: color-mix(in srgb, var(--accent) 13%, var(--mx-card));
+    --mx-danger-soft: color-mix(in srgb, var(--danger) 11%, var(--mx-card));
+  }
+  :root[data-mode='dark'] body {
+    /* 深色的選中膠囊：底色淡一點、字往白靠，violet 這種淺紫主色字底才拉得到 4.5:1 以上 */
+    --mx-pick: color-mix(in srgb, var(--accent) 22%, var(--mx-card));
+    --mx-pick-ink: color-mix(in srgb, var(--accent-ink) 78%, #fff);
+    /* 紅混進水鴨綠會互相抵消成灰：深色另外給一個紅調的面 */
+    --mx-danger-soft: #412429;
+  }
+
+  /* ---------- 外殼 ---------- */
+  /* --sheet-dim：面板往下拖多少就亮回來多少（Modal 寫的，1 = 沒在拖） */
+  .overlay.overlay--sheet { background: rgb(6 10 20 / calc(.46 * var(--sheet-dim, 1))); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :root[data-mode='dark'] .overlay.overlay--sheet { background: rgb(0 0 0 / calc(.58 * var(--sheet-dim, 1))); }
+
+  body .modal.modal--sheet {
+    position: relative;
+    max-height: var(--sheet-max, 92dvh);
+    border: 0;
+    border-radius: 28px 28px 0 0;
+    background: var(--mx-ground);
+    box-shadow: 0 -12px 40px rgb(var(--shadow-rgb) / .16);
+    color: var(--ink);
+  }
+  .modal--sheet .modal-grip { height: 20px; }
+  /* 用滑鼠拖的時候會順手選到標題的字，下一次再拖就變成拖那段文字、面板不動 */
+  .modal--sheet :is(.modal-grip, .modal-head, .modal-tabs, .modal-actions) { user-select: none; -webkit-user-select: none; }
+  .modal--sheet .modal-grip > span { background: var(--ink-5); }
+  /* 深色底跟壓暗的遮罩接近：把手再亮一階才看得出面板的上緣 */
+  :root[data-mode='dark'] .modal--sheet .modal-grip > span { background: var(--ink-4); }
+
+  body .modal.modal--sheet .modal-head { position: relative; z-index: 1; align-items: flex-start; gap: 12px; padding: 4px var(--mx-gutter) 10px; border: 0; }
+  /* 說明跟標題分兩列：用滿整個寬度，不被 × 擠到提早折行 */
+  .modal.modal--sheet .modal-head:has(> .modal-head-text > .hint) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0; }
+  .modal--sheet .modal-head-text:has(> .hint) { display: contents; }
+  .modal--sheet .modal-head-text:has(> .hint) > h3 { grid-area: 1 / 2; min-width: 0; }
+  .modal--sheet .modal-head:has(> .modal-head-text > .hint) > .modal-close { grid-area: 1 / 3; margin-left: 12px; }
+  .modal--sheet .modal-head:has(> .modal-head-text > .hint) > .modal-back { grid-area: 1 / 1; margin-right: 12px; }
+  body .modal.modal--sheet h3 { font-size: 20px; line-height: 40px; font-weight: 650; letter-spacing: -.01em; }
+  .modal.modal--sheet .modal-head .hint { grid-area: 2 / 1 / 3 / -1; margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-3); text-wrap: pretty; }
+  body .modal.modal--sheet :is(.modal-close, .modal-back) {
+    display: grid; place-items: center; flex: none; width: 40px; height: 40px; margin: 0;
+    border-radius: 50%; background: var(--mx-card); color: var(--ink);
+  }
+  body .modal.modal--sheet :is(.modal-close, .modal-back) svg { width: 19px; height: 19px; }
+  .modal.modal--sheet :is(.modal-close, .modal-back)::after { inset: -2px; }
+  .modal.modal--sheet .modal-close:disabled { opacity: .4; }
+  /* 內容捲到標題列底下時淡掉；沒捲就不畫（data-top／data-more 由 useSheetBody 寫） */
+  .modal.modal--sheet .modal-head::after {
+    content: ''; position: absolute; inset: 100% 0 auto; height: 14px; pointer-events: none; opacity: 0;
+    background: linear-gradient(var(--mx-ground), transparent); transition: opacity .16s;
+  }
+  .modal.modal--sheet[data-top] .modal-head::after { opacity: 1; }
+
+  body .modal.modal--sheet .modal-tabs { padding: 0 var(--mx-gutter) 10px; }
+  /* relative：只給報讀的隱藏文字（絕對定位）以它為準。以面板為準的話會把面板撐成可以捲，
+     一呼叫 scrollIntoView 整個標題列就被推出畫面，而且手指捲不回來 */
+  body .modal.modal--sheet .modal-body { position: relative; padding: 6px var(--mx-gutter) 16px; scroll-padding-block: 12px; scrollbar-width: none; overscroll-behavior: contain; }
+  .modal.modal--sheet .modal-body::-webkit-scrollbar { display: none; }
+  body .modal.modal--sheet .modal-body:last-child { padding-bottom: max(28px, env(safe-area-inset-bottom, 0px)); }
+  /* 桌機殼的 :not(:last-child) 只留 4px 且優先權較高；捲到底時最後一張卡會被操作列上緣的淡出蓋住，所以補回 22px */
+  body .modal.modal--sheet .modal-body:not(:last-child) { padding-bottom: 22px; }
+  body .modal.modal--sheet.modal--confirm .modal-body:not(:last-child) { padding-bottom: 12px; }
+
+  /* ---------- 操作列：取消（窄）＋ 主鈕（撐滿），52px 膠囊 ---------- */
+  body .modal.modal--sheet .modal-actions {
+    flex-wrap: wrap; gap: 8px; padding: 10px var(--mx-gutter) max(16px, env(safe-area-inset-bottom, 0px));
+    border-top: 0; background: var(--mx-ground);
+  }
+  /* 內容捲到操作列底下時淡掉，不畫線 */
+  .modal.modal--sheet .modal-actions { position: relative; }
+  .modal.modal--sheet .modal-actions::before {
+    content: ''; position: absolute; inset: -14px 0 auto; height: 14px; pointer-events: none; opacity: 0;
+    background: linear-gradient(transparent, var(--mx-ground)); transition: opacity .16s;
+  }
+  .modal.modal--sheet[data-more] .modal-actions::before { opacity: 1; }
+  .modal.modal--sheet .modal-actions .footer-note { flex: 1 0 100%; margin: 0; font-size: 12.5px; text-align: center; color: var(--ink-3); }
+  /* 舊規則用三個 :not() 疊高優先權，:not(#_) 一次蓋過（_ 這個 id 不存在，恆成立） */
+  .modal--sheet:not(#_) .modal-actions .btn {
+    height: 52px; min-height: 52px; padding: 0 22px; border: 0; border-radius: 999px;
+    background: var(--mx-card); color: var(--ink); font-size: 15.5px; font-weight: 600; line-height: 1;
+    transition: transform .12s, opacity .12s;
+  }
+  .modal--sheet:not(#_) .modal-actions .btn.primary { flex: 1; background: var(--accent); color: var(--on-accent); }
+  .modal--sheet:not(#_) .modal-actions .btn.primary.danger-fill { background: var(--danger); color: #fff; }
+  :root[data-mode='dark'] .modal--sheet:not(#_) .modal-actions .btn.primary.danger-fill { color: var(--mx-ground); }
+  .modal--sheet:not(#_) .modal-actions .btn.danger:not(.primary) { color: var(--danger); }
+  /* 在操作列問的一句話：要不要丟掉剛填的、要不要刪這個分類 */
+  .modal--sheet .modal-ask { flex: 1 0 100%; margin: 0 0 2px; padding: 2px 4px; font-size: 14px; line-height: 1.5; color: var(--ink-2); text-align: center; text-wrap: balance; }
+  .modal--sheet:not(#_) .modal-actions:has(.modal-ask) .btn { flex: 1 1 0; }
+  .modal--sheet .modal-actions .notice { flex: 1 0 100%; }
+  .modal--sheet:not(#_) .modal-actions .btn.mf-start { order: -1; flex: 1 0 100%; }
+  .modal--sheet:not(#_) .modal-actions .btn:active { transform: scale(.98); }
+  .modal--sheet:not(#_) .modal-actions .btn:disabled, .modal--sheet:not(#_) .modal-actions .btn[aria-disabled='true'] { opacity: .42; }
+
+  /* ---------- 按下去的回饋 ----------
+     彈出掛在 body，吃不到 .mx-app 的規則：不寫的話 Android 會閃一塊跟主題無關的青藍色 */
+  .modal--sheet :is(button, label, select, input, [role='button'], [role='option']), .fm-menu-opt, .fm-cal button { -webkit-tap-highlight-color: transparent; }
+  .modal--sheet :is(.fm-chip, .fm-mini, .fm-link, .m-link, .mx-stage-ccy, .fm-seg-opt, .fm-tab), .modal.modal--sheet :is(.modal-close, .modal-back), .modal--sheet .fm-date-btn, .fm-cal :is(.fm-cal-nav, .fm-cal-link) {
+    transition: transform .12s, background-color .12s, color .12s, opacity .12s;
+  }
+  .modal--sheet :is(.fm-chip, .fm-mini, .mx-stage-ccy):not(:disabled):active { transform: scale(.96); }
+  .modal--sheet :is(.fm-link, .m-link):active, .fm-cal .fm-cal-link:active { opacity: .55; }
+  .modal.modal--sheet :is(.modal-close, .modal-back):active { background: var(--mx-rule); }
+  .modal--sheet .fm-date-btn:active, .fm-cal :is(.fm-cal-nav, .fm-cal-day:not(.is-selected)):active { background: var(--fill-2); }
+  .modal--sheet :is(.fm-seg-opt, .fm-tab):not(.is-on, :disabled):active { color: var(--ink); }
+  .modal.modal--sheet .fm-more-toggle:active { transform: none; opacity: .6; }
+
+  /* 鍵盤開著時只留要緊的：說明讓出高度（useSheetViewport 寫 data-keyboard） */
+  .modal-pos[data-keyboard] .modal--sheet .footer-note { display: none; }
+  .modal-pos[data-keyboard] .modal--sheet .modal-actions { padding-block: 6px 8px; }
+  .modal-pos[data-keyboard] .modal--sheet:not(#_) .modal-actions .btn { height: 46px; min-height: 46px; }
+  .modal-pos[data-keyboard] .modal--sheet .modal-head .hint { display: none; }
+
+  /* ---------- 分段與分頁 ---------- */
+  :is(.modal--sheet, .mx-app) .fm-seg, body .modal.modal--sheet .fm-tabs.fm-tabs--seg {
+    position: relative; gap: 0; padding: 4px; border-radius: 999px; background: var(--mx-card); box-shadow: none;
+  }
+  :is(.modal--sheet, .mx-app) .fm-seg.is-two-line { border-radius: 22px; }
+  .modal--sheet :is(.mx-cells, .fm-more-body) .fm-seg, .mx-app .mx-panel .fm-seg { background: var(--mx-well); }
+  :is(.modal--sheet, .mx-app) :is(.fm-seg, .fm-tabs--seg) .seg-thumb { border-radius: 999px; background: var(--ink); box-shadow: none; }
+  :is(.modal--sheet, .mx-app) .fm-seg.is-two-line .seg-thumb { border-radius: 18px; }
+  :is(.modal--sheet, .mx-app) .fm-seg .fm-seg-opt, body .modal.modal--sheet .fm-tabs--seg .fm-tab {
+    min-height: 40px; padding: 0 12px; border-radius: 999px; background: none; box-shadow: none;
+    color: var(--ink-3); font-size: 14.5px; font-weight: 550;
+  }
+  :is(.modal--sheet, .mx-app) .fm-seg .fm-seg-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; height: auto; line-height: 20px; }
+  :is(.modal--sheet, .mx-app) .fm-seg.is-two-line .fm-seg-opt { min-height: 52px; }
+  :is(.modal--sheet, .mx-app) .fm-seg .fm-seg-opt.is-on, body .modal.modal--sheet .fm-tabs--seg .fm-tab.is-on { color: var(--mx-card); font-weight: 600; }
+  :is(.modal--sheet, .mx-app) .fm-seg:not(.has-thumb) .fm-seg-opt.is-on, body .modal.modal--sheet .fm-tabs--seg:not(.has-thumb) .fm-tab.is-on { background: var(--ink); }
+  :is(.modal--sheet, .mx-app) .fm-seg .fm-seg-opt.is-on .fm-seg-sub { color: inherit; opacity: .8; }
+  .modal--sheet .fm-tab .fm-tab-ico, .modal--sheet .fm-tab.is-on .fm-tab-ico { color: inherit; }
+
+  /* ---------- 欄位：單獨一格 ---------- */
+  .modal.modal--sheet .rec-form { display: flex; flex-direction: column; gap: var(--form-gap); }
+  .modal--sheet .fm-field { gap: 8px; }
+  :is(.modal--sheet, .mx-app) .fm-label { font-size: 14px; font-weight: 500; line-height: 20px; color: var(--ink-2); }
+  :is(.modal--sheet, .mx-app) :is(.fm-hint, .fm-aside, .fm-error) { font-size: 12.5px; line-height: 1.5; }
+  :is(.modal--sheet, .mx-app) .fm-error { color: var(--danger); font-weight: 500; }
+  :is(.modal--sheet, .mx-app) .fm-link { color: var(--accent-ink); font-size: 13.5px; font-weight: 600; text-decoration: none; }
+  :is(.modal--sheet, .mx-app) .fm-input {
+    min-height: 48px; padding: 11px 14px; border: 0; border-radius: var(--mx-r-in);
+    background-color: var(--mx-card); color: var(--ink); font-size: 16px; box-shadow: none;
+  }
+  .mx-app .mx-panel .fm-input { background-color: var(--mx-well); }
+  :is(.modal--sheet, .mx-app) .fm-input::placeholder { color: var(--ink-3); font-weight: 400; }
+  .modal--sheet .rec-form .fm-input.fm-num { font-weight: 500; }
+  :is(.modal--sheet, .mx-app) .fm-input:focus { box-shadow: 0 0 0 2px var(--accent); }
+  :is(.modal--sheet, .mx-app) .fm-input[aria-invalid='true'] { box-shadow: 0 0 0 2px var(--danger); }
+  :is(.modal--sheet, .mx-app) .fm-input.is-readonly { background-color: transparent; color: var(--ink-3); }
+  /* 打字時的焦點看游標與欄名變色。欄位裡按過空白或 Enter 之後，全站的鍵盤焦點框會在白面上
+     畫出一個直角藍框，壓到欄名 */
+  :root:is([data-input], :not([data-input])) .modal--sheet :is(.fm-input, .rec-stock-code):not(.fm-select):focus-visible { outline: none; }
+  .modal--sheet .fm-input.fm-textarea { min-height: 84px; resize: none; }
+  .modal--sheet .fm-selectbox > .fm-select { padding-right: 36px; background-position: right 12px center; background-size: 16px; }
+  .modal--sheet .fm-selectbox.is-open > .fm-select { box-shadow: 0 0 0 2px var(--accent); }
+  .modal--sheet .fm-date .fm-date-input { padding-right: 46px; }
+  .modal--sheet .fm-date-btn { width: 40px; height: 40px; right: 2px; color: var(--ink-2); }
+  .modal--sheet .fm-date-btn svg { width: 20px; height: 20px; }
+  .modal--sheet .fm-date-btn::after { content: none; }
+  .modal--sheet .fm-date.is-open .fm-date-btn { background: var(--mx-well); color: var(--accent-ink); }
+
+  /* ---------- 欄位群組：名稱在左、值靠右；塞不下的（選項、備註）才上下疊 ---------- */
+  .mx-cells { min-width: 0; padding: 0 var(--mx-cell-x); border-radius: var(--mx-r); background: var(--mx-card); }
+  .mx-cells > * + * { border-top: 1px solid var(--line-soft); }
+  :is(.mx-cells > *, .mx-cells > .rec-grid-2 > *, .fm-more-body *).fm-field { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 0 12px; min-height: 54px; padding: 5px 0; }
+  :is(.mx-cells, .fm-more-body) .fm-field > :is(.fm-hint, .fm-error) { grid-column: 1 / -1; padding-bottom: 8px; }
+  :is(.mx-cells, .fm-more-body) .fm-label-row { gap: 10px; justify-content: flex-start; min-width: 0; }
+  :is(.mx-cells, .fm-more-body) .fm-label { color: var(--ink-3); font-size: 14.5px; transition: color .16s; }
+  :is(.mx-cells, .fm-more-body) .fm-field:focus-within > .fm-label-row .fm-label { color: var(--accent-ink); }
+  :is(.mx-cells, .fm-more-body) .fm-field.has-error > .fm-label-row .fm-label { color: var(--danger); }
+  .modal--sheet :is(.mx-cells, .fm-more-body) .fm-input { min-height: 44px; padding: 8px 0; border-radius: 0; background-color: transparent; font-weight: 500; text-align: right; }
+  .modal--sheet :is(.mx-cells, .fm-more-body) .fm-input:is(:focus, [aria-invalid='true']), .modal--sheet :is(.mx-cells, .fm-more-body) .fm-selectbox.is-open > .fm-select { box-shadow: none; }
+  .modal--sheet :is(.mx-cells, .fm-more-body) .fm-selectbox > .fm-select { padding-right: 24px; background-position: right 0 center; text-align-last: right; text-overflow: ellipsis; }
+  .modal--sheet :is(.mx-cells, .fm-more-body) .fm-date { justify-content: flex-end; }
+  .modal--sheet :is(.mx-cells, .fm-more-body) .fm-date .fm-date-input { width: auto; min-width: 0; padding-right: 42px; }
+  .modal--sheet :is(.mx-cells, .fm-more-body) .fm-date-btn { right: -8px; }
+  .modal--sheet :is(.mx-cells, .fm-more-body) .fm-label-row .fm-link { min-height: 40px; margin: 0; }
+
+  :is(.mx-cells > *, .mx-cells > .rec-grid-2 > *, .fm-more-body *).fm-field:has(> :is(.fm-chips, .fm-chips-line, .fm-textarea)):not(.mx-inline) { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px 0; }
+  :is(.mx-cells > *, .mx-cells > .rec-grid-2 > *, .fm-more-body *).fm-field:has(> :is(.fm-chips, .fm-chips-line, .fm-textarea)) > :is(.fm-hint, .fm-error) { padding-bottom: 0; }
+  :is(.mx-cells, .fm-more-body) .fm-field:has(> .fm-textarea) .fm-label-row { justify-content: space-between; }
+  .modal--sheet :is(.mx-cells, .fm-more-body) .fm-input.fm-textarea { padding: 10px 12px; border-radius: var(--mx-r-in); background-color: var(--mx-well); text-align: left; font-weight: 400; }
+  :is(.mx-cells > *, .mx-cells > .rec-grid-2 > *, .fm-more-body *).fm-field.mx-inline > :is(.fm-chips, .fm-chips-line, .fm-seg) { justify-self: end; justify-content: flex-end; }
+  :is(.mx-cells > *, .mx-cells > .rec-grid-2 > *, .fm-more-body *).fm-field.mx-inline > .fm-seg .fm-seg-opt { padding: 0 14px; }
+
+  /* ---------- 選項膠囊 ---------- */
+  :is(.modal--sheet, .mx-app) :is(.fm-chips, .fm-chips-line) { gap: 6px; }
+  :is(.modal--sheet, .mx-app) .fm-chip, .modal--sheet .rec-sheets .fm-mini {
+    min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--mx-card); color: var(--ink-2);
+    font-size: 14px; font-weight: 500; line-height: 20px; box-shadow: none;
+  }
+  .modal--sheet :is(.mx-cells, .fm-more-body) :is(.fm-chip, .fm-mini), .mx-app .mx-panel .fm-chip { background: var(--mx-well); }
+  .modal--sheet :is(.mx-cells, .mx-fx) .fm-chip { padding: 0 12px; }
+  .modal--sheet:not(#_) :is(.fm-chip, .fm-mini).is-on, .mx-app:not(#_) .fm-chip.is-on { background: var(--mx-pick); color: var(--mx-pick-ink, var(--accent-ink)); font-weight: 600; box-shadow: none; }
+  :is(.modal--sheet, .mx-app) .fm-chip:disabled { opacity: .4; }
+
+  /* ---------- 勾選 ---------- */
+  /* 自己畫：系統的勾選框深色是中性灰、圓角也不吃樣式。跟同步視窗的 .sy-checkbox 同一顆，勾是鏤空的 */
+  .modal--sheet:not(#_) input.mf-checkbox {
+    display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: none;
+    appearance: none; -webkit-appearance: none; cursor: pointer;
+  }
+  .modal--sheet input.mf-checkbox::before { content: ''; box-sizing: border-box; width: 24px; height: 24px; border: 2px solid var(--ink-4); border-radius: 8px; transition: transform .12s; }
+  .modal--sheet input.mf-checkbox:active::before { transform: scale(.9); }
+  .modal--sheet input.mf-checkbox:checked::before {
+    --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 12.5 3.8 3.8 7.2-8'/%3E%3C/svg%3E");
+    border: 0; background: var(--accent);
+    -webkit-mask: var(--tick) center / 100% 100%, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: var(--tick) center / 100% 100%, linear-gradient(#000 0 0); mask-composite: exclude;
+  }
+  .modal--sheet .mf-check { gap: 8px; font-size: 13.5px; color: var(--ink-2); }
+
+  /* ---------- 「更多」 ---------- */
+  .modal--sheet .fm-more { border-radius: var(--mx-r); background: var(--mx-card); padding: 0 var(--mx-cell-x); }
+  /* 時間跟 form/Disclosure.tsx 的 OPEN_MS 一致：展開時同步把內容捲上來 */
+  @media (prefers-reduced-motion: no-preference) { .modal--sheet .fm-more-wrap { transition-duration: .28s, .2s; } }
+  @media (prefers-reduced-motion: reduce) { .modal--sheet .fm-more-wrap.is-expanded { transition: none; } }
+  .mx-cells > .fm-more { padding: 0; border-radius: 0; background: none; }
+  body .modal.modal--sheet .fm-more-toggle {
+    display: flex; align-items: center; width: 100%; min-height: 56px; gap: 10px; padding: 0; border-radius: 0; background: none; color: var(--ink-2);
+    font-size: 14.5px; font-weight: 500;
+  }
+  .modal--sheet .fm-more-toggle svg { order: 3; width: 18px; height: 18px; margin-left: auto; flex: none; color: var(--ink-3); }
+  .modal--sheet .fm-more.is-open .fm-more-toggle svg { transform: rotate(90deg); }
+  .modal--sheet .fm-more-summary { min-width: 0; font-size: 13px; color: var(--ink-3); text-align: left; }
+  /* 月曆鈕往右凸出 8px 對齊圖示，裁切層跟著放寬 */
+  .modal--sheet .fm-more-clip { margin-inline: -8px; padding-inline: 8px; }
+  .modal--sheet .fm-more .fm-more-body { gap: 0; margin: 0; padding: 0 0 6px; border-radius: 0; background: none; }
+  .modal--sheet .fm-more-body .fm-field { border-top: 1px solid var(--line-soft); }
+  .modal--sheet :is(.fm-more-body, .mx-cells) > .rec-grid-2 { display: contents; }
+  .mx-cells > .rec-grid-2 > * + * { border-top: 1px solid var(--line-soft); }
+
+  /* ---------- 結果：一張收據，合計與明細是兩截 ----------
+     合計那一截釘在內容區底部，填到哪裡都看得到；明細接在它下面，捲到底才露出來，兩截
+     的圓角相接就是收據的撕口。外層不當盒子（contents），合計才能以整張表單為範圍釘住。 */
+  .modal--sheet .fm-summary { display: contents; }
+  .modal--sheet .fm-summary-main {
+    position: sticky; bottom: 0; z-index: 2;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px;
+    min-height: 64px; padding: 12px var(--mx-cell-x);
+  }
+  /* 白卡疊在白卡上分不出來：底下墊一條滿版的底色，經過的內容在縫隙裡淡掉 */
+  .modal--sheet .fm-summary-main::before {
+    content: ''; position: absolute; z-index: -2; inset: calc(-1 * var(--form-gap)) calc(-1 * var(--mx-gutter)) 0;
+    background: linear-gradient(transparent, var(--mx-ground) var(--form-gap));
+  }
+  .modal--sheet .fm-summary-main::after { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 18px; background: var(--mx-card); }
+  .modal--sheet .fm-summary-text { display: grid; gap: 1px; min-width: 0; }
+  .modal--sheet .fm-summary-label { font-size: 14.5px; line-height: 20px; font-weight: 500; color: var(--ink-2); }
+  .modal--sheet .fm-summary-detail { font-size: 12.5px; line-height: 1.45; color: var(--ink-3); }
+  .modal--sheet .fm-summary-value { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.03em; white-space: nowrap; }
+  .modal--sheet .is-rate .fm-summary-value { font-size: 18px; letter-spacing: -.02em; }
+  .modal--sheet .fm-summary-extra {
+    position: relative; display: grid; gap: 8px; margin: calc(-1 * var(--form-gap)) 0 0; padding: 15px var(--mx-cell-x) 16px;
+    border: 0; border-radius: 18px; background: var(--mx-card);
+  }
+  .modal--sheet .fm-summary-extra::before { content: ''; position: absolute; z-index: 3; inset: -1px 20px auto; border-top: 2px dashed var(--mx-rule); }
+  .modal--sheet .fm-summary-row { gap: 12px; font-size: 13.5px; line-height: 20px; color: var(--ink-3); }
+  .modal--sheet .fm-summary-row > span:first-child { min-width: 0; }
+  .modal--sheet .fm-summary-row .fm-summary-num { font-weight: 550; white-space: nowrap; }
+  .modal--sheet .fm-summary-row .fm-summary-num:not(.up, .down) { color: var(--ink); }
+  .modal--sheet .fm-summary-row .up { color: var(--up); }
+  .modal--sheet .fm-summary-row .down { color: var(--down); }
+  .modal--sheet .fm-summary-row.rx-cash-short .fm-summary-num { color: var(--danger); }
+  .modal--sheet .fm-summary-sub { display: inline-block; color: var(--ink-3); }
+  /* 存不了的原因跟合計同一截，不用捲就看得到 */
+  .modal--sheet .fm-summary-warn { grid-column: 1 / -1; padding: 0; background: none; color: var(--danger); font-size: 13px; font-weight: 500; line-height: 1.5; text-wrap: balance; }
+  .modal--sheet .fm-summary-detail .fm-link { display: flex; gap: 4px; margin-bottom: -10px; font-size: 13px; }
+  /* 還沒填：收成一行說明，不擺一張只有「—」的卡 */
+  .modal--sheet .fm-summary[data-idle] .fm-summary-main { position: static; display: block; min-height: 0; padding: 2px 8px; text-align: center; }
+  .modal--sheet .fm-summary[data-idle] .fm-summary-main::before, .modal--sheet .fm-summary[data-idle] .fm-summary-main::after { content: none; }
+  .modal--sheet .fm-summary[data-idle] :is(.fm-summary-label, .fm-summary-value) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .modal--sheet .fm-summary[data-idle]:not(:has(.fm-summary-detail)) .fm-summary-main { display: none; }
+  .modal--sheet .fm-summary[data-idle] .fm-summary-detail { font-size: 13px; }
+  /* 釘住的位置會扣掉捲動區自己的內距，底下就漏一條：留白改放在表單上 */
+  .modal--sheet:not(#_) .modal-body:has(.fm-summary:not([data-idle])) { padding-bottom: 0; scroll-padding-bottom: 116px; }
+  .modal.modal--sheet .rec-form:has(> .fm-summary:not([data-idle])) { padding-bottom: 8px; }
+  /* 合計釘著時它自己就有淡出，操作列那條不用再畫 */
+  @media (min-height: 720px) { .modal.modal--sheet:has(.fm-summary:not([data-idle])) .modal-actions::before { content: none; } }
+  @media (min-height: 600px) { .modal-pos:not([data-keyboard]) .modal.modal--sheet:has(.fm-summary:not([data-idle])) .modal-actions::before { content: none; } }
+  /* 高度只剩一小截（小手機開著鍵盤、橫放）：讓給正在填的欄位，合計回到表單最後 */
+  @media (max-height: 599px) { .modal--sheet .fm-summary-main { position: relative; } }
+  @media (max-height: 719px) { .modal-pos[data-keyboard] .modal--sheet .fm-summary-main { position: relative; } }
+
+  .modal--sheet .notice { margin: 0; padding: 12px 14px; border: 0; border-radius: var(--mx-r-in); background: var(--mx-card); font-size: 13.5px; line-height: 1.5; }
+  .modal--sheet .notice.err { background: var(--mx-danger-soft); color: var(--danger); }
+
+  /* ---------- 確認框 ---------- */
+  body .modal.modal--sheet.modal--confirm .modal-head { align-items: center; padding: 22px var(--mx-gutter) 10px; }
+  .modal--sheet .confirm-icon { width: 44px; height: 44px; border-radius: 50%; background: var(--mx-danger-soft); color: var(--danger); }
+  /* 驚嘆號只佔 24 格裡的中間一小段，圖示放大到整個圓才有 18px 高 */
+  .modal--sheet .confirm-icon svg { width: 48px; height: 48px; margin: -2px; stroke-width: 1.4; }
+  body .modal--sheet.modal--confirm .modal-body { padding: 4px var(--mx-gutter) 12px; }
+  .modal--sheet .confirm-body { display: grid; gap: 8px; margin: 0; padding: 16px; border-radius: 20px; background: var(--mx-card); font-size: 15px; line-height: 1.6; color: var(--ink); }
+  .modal--sheet .confirm-body p { margin: 0; }
+  /* 主鈕上的「未套用」記號：紅字疊在主色底上對比只有約 1.3:1，改跟按鈕字同色，靠圖形辨識 */
+  .modal--sheet .btn.primary .fx-btn-result-ico.is-error { color: inherit; }
+  .modal--sheet .confirm-body .confirm-note { padding: 0; background: none; border: 0; font-size: 13.5px; color: var(--ink-3); }
+  .modal--sheet.modal--confirm:not(#_) .modal-actions .btn { flex: 1 1 0; }
+
+  /* ---------- 下拉清單與月曆（掛在 body，不在彈出裡） ---------- */
+  .fm-menu, .fm-cal { border: 0; background: var(--mx-raise); box-shadow: 0 18px 48px rgb(var(--shadow-rgb) / .24); }
+  .fm-menu { border-radius: 20px; }
+  .fm-menu-list { max-height: min(320px, var(--radix-popover-content-available-height, 46vh) - 12px); scrollbar-width: none; }
+  .fm-menu-opt { min-height: 44px; padding: 0 14px; border-radius: 14px; color: var(--ink); font-size: 15px; }
+  .fm-menu-opt.is-active { background: var(--fill-2); }
+  .fm-menu-opt.is-selected { background: none; color: var(--ink); }
+  .fm-menu-opt.is-selected svg { width: 18px; height: 18px; color: var(--accent-ink); }
+  .fm-cal { width: min(336px, calc(100vw - 24px)); padding: 12px; border-radius: 24px; }
+  .fm-cal { max-height: var(--radix-popover-content-available-height); overflow-y: auto; scrollbar-width: none; }
+  .fm-cal-head { padding: 0 0 6px 8px; }
+  .fm-cal-title { font-size: 16px; font-weight: 650; }
+  .fm-cal-nav { width: 44px; height: 44px; color: var(--ink); }
+  .fm-cal-nav svg { width: 19px; height: 19px; }
+  .fm-cal-week, .fm-cal-grid { gap: 0; }
+  .fm-cal-day { height: 42px; font-size: 15px; }
+  .fm-cal-day.is-today { color: var(--accent-ink); }
+  .fm-cal-day.is-selected { color: var(--on-accent); }
+  .fm-cal-foot { margin-top: 6px; padding-top: 0; border: 0; }
+  .fm-cal-link { height: 44px; padding: 0 12px; font-size: 14.5px; }
+  .fm-cal-today.btn { height: 44px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 14.5px; box-shadow: none; }
+
+  @media (max-height: 720px) {
+    .fm-cal { padding-block: 8px; }
+    .fm-cal-day { height: 36px; }
+    .fm-cal-nav { height: 40px; }
+    .fm-cal-week span { padding: 0 0 2px; }
+    .fm-cal-link, .fm-cal-today.btn { height: 40px; }
+    .fm-cal-foot { margin-top: 2px; }
+  }
+
+  /* ---------- 提示：跟圖表提示框同一個深色膠囊 ---------- */
+  .wb-toast-wrap.mobile { left: var(--mx-gutter); right: var(--mx-gutter); }
+  .wb-toast-wrap.mobile:not(.urgent) { bottom: calc(var(--mx-tabbar) + 34px); }
+  .wb-toast-wrap.mobile :is(.wb-toast, .wb-toast-peek) {
+    min-height: 48px; padding: 12px 20px 12px 16px; border: 0; border-radius: 24px;
+    background: var(--mx-tip); color: var(--mx-tip-ink); font-size: 14px; box-shadow: 0 12px 32px rgb(var(--shadow-rgb) / .26);
+  }
+  .wb-toast-wrap.mobile :is(.wb-toast, .wb-toast-peek) > .i { width: 18px; height: 18px; }
+
+  @media (max-width: 374px) {
+    :is(.modal--sheet, .mx-app) .fm-seg .fm-seg-opt { padding: 0 4px; font-size: 13.5px; white-space: nowrap; }
+  }
+}

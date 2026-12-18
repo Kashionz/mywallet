@@ -109,7 +109,7 @@ const mobileGear = (page: Page) => page.getByRole('button', { name: '設定', ex
 const settingsMain = (page: Page) => page.getByRole('main', { name: '設定內容' });
 const sectionNav = (page: Page) => page.getByRole('navigation', { name: '設定分類' });
 /** 目前那一類的內容（標題、訊息、內容、操作列） */
-const pane = (page: Page) => page.locator('.stp-body');
+const pane = (page: Page) => page.locator('.stp-body, .mx-set-body');
 /** 桌機：點左邊的分類 */
 const goTo = (page: Page, name: string) =>
   sectionNav(page).getByRole('button', { name: new RegExp(`^${name}`) }).click();
@@ -146,7 +146,7 @@ for (const size of [DESKTOP, MOBILE]) {
     await (mobile ? mobileGear(page) : gear(page)).click();
     if (mobile) {
       const row = mobileList(page).getByRole('button', { name: '幣安，尚未設定', exact: true });
-      await expect(row.locator('.st-row-name')).toHaveText('幣安');
+      await expect(row.locator('.mx-set-tx .n')).toHaveText('幣安');
       await row.click();
       await expect(page.getByRole('heading', { level: 1, name: '幣安' })).toBeVisible();
     } else {
@@ -154,18 +154,24 @@ for (const size of [DESKTOP, MOBILE]) {
       await expect(page.getByRole('heading', { level: 2, name: '幣安' })).toBeVisible();
     }
     await expect(pane(page)).toContainText('尚未設定');
-    // 儲存在內容最下面的操作列，靠右
-    const save = pane(page).locator('.stp-actions').getByRole('button', { name: '儲存', exact: true });
+    // 儲存在內容最下面的操作列：桌機靠右；手機整寬、黏在畫面底部
+    const save = pane(page).locator('.stp-actions, .mx-set-acts').getByRole('button', { name: '儲存', exact: true });
     await expect(save).toBeVisible();
     await expect(save).toBeDisabled();
     await expect(pane(page).getByRole('button', { name: /^儲存/ })).toHaveCount(1);
     const bounds = await save.evaluate((element) => {
       const button = element.getBoundingClientRect();
-      const bar = element.closest('.stp-actions')!.getBoundingClientRect();
-      return { rightGap: bar.right - button.right, leftGap: button.left - bar.left };
+      const bar = element.closest('.stp-actions, .mx-set-acts')!.getBoundingClientRect();
+      return { rightGap: bar.right - button.right, leftGap: button.left - bar.left, bottom: bar.bottom };
     });
-    expect(bounds.rightGap).toBeLessThanOrEqual(1);
-    expect(bounds.leftGap).toBeGreaterThan(bounds.rightGap);
+    if (mobile) {
+      expect(bounds.rightGap).toBe(16);
+      expect(bounds.leftGap).toBe(16);
+      expect(bounds.bottom).toBe(size.height);
+    } else {
+      expect(bounds.rightGap).toBeLessThanOrEqual(1);
+      expect(bounds.leftGap).toBeGreaterThan(bounds.rightGap);
+    }
     await expect(pane(page).getByLabel('API Key', { exact: true })).toHaveAttribute('type', 'password');
     await pane(page).getByLabel('API Key', { exact: true }).fill('EXAMPLE_KEY');
     await pane(page).getByLabel('Secret Key', { exact: true }).fill('EXAMPLE_SECRET');
@@ -691,13 +697,14 @@ test.describe('手機', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('設定');
     // 設定頁沒有底部 tab bar（返回鈕就是出口）
-    await expect(page.locator('.m-tabbar')).toHaveCount(0);
+    await expect(page.locator('.mx-tabbar')).toHaveCount(0);
     const list = mobileList(page);
-    await expect(list.locator('.st-row-name')).toHaveText([
-      '外觀', '券商連線', '集保', '幣安', '手續費', '雲端同步', '更新', '資料匯出',
+    await expect(list.locator('.mx-set-tx .n')).toHaveText([
+      '外觀', '券商連線', '集保', '幣安', '雲端同步', '手續費', '更新', '資料匯出',
     ]);
-    await expect(list.locator('.st-row-status')).toHaveText(['已登入', '未連線', '尚未設定', '未啟用']);
-    await expect(list.getByRole('button', { name: /^更新/ }).locator('.st-row-value')).toHaveText('30 分鐘');
+    await expect(list.locator('.mx-set-tx .s')).toHaveText([
+      '跟隨系統、晴藍', '永豐 已連線、富邦 未連線', '未連線', '尚未設定', '未啟用', '2.8 折 · 低收 20 元', '每 30 分鐘', 'CSV 或 JSON 檔',
+    ]);
     expect(await page.locator('#main').ariaSnapshot()).not.toMatch(unnamed);
 
     await list.getByRole('button', { name: /^外觀/ }).click();
@@ -706,12 +713,13 @@ test.describe('手機', () => {
     await expect(pane(page).getByRole('group', { name: '主題色系' }).getByRole('button')).toHaveCount(6);
     await expect(pane(page).getByRole('radiogroup', { name: '漲跌色' })).toBeVisible();
     await expect(pane(page).getByRole('radiogroup', { name: '表格密度' })).toHaveCount(0);
-    // 圖示卡換到名稱底下、撐滿分組卡的內容寬（卡片左右各 16px 內距）
-    const [seg, card] = [
-      await pane(page).getByRole('radiogroup', { name: '漲跌色' }).boundingBox(),
-      await pane(page).locator('.stp-rows').first().boundingBox(),
-    ];
-    expect(seg!.width).toBeGreaterThan(card!.width - 32 - 2);
+    // 兩張漲跌色卡撐滿內容寬（頁面左右各 16px）
+    const seg = await pane(page).getByRole('radiogroup', { name: '漲跌色' }).boundingBox();
+    expect(seg!.width).toBe(MOBILE.width - 32);
+    // 選主題：縮圖標成選中，整頁換色
+    await pane(page).getByRole('button', { name: '櫻花粉' }).click();
+    await expect(pane(page).getByRole('button', { name: '櫻花粉' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'rose');
     expect(await page.locator('#main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
     await page.getByRole('button', { name: '返回設定' }).click();
@@ -721,7 +729,146 @@ test.describe('手機', () => {
     await expect(pane(page).getByRole('button', { name: '登入 / 重新連線' })).toBeVisible();
     await page.getByRole('button', { name: '返回設定' }).click();
     await page.getByRole('button', { name: '離開設定' }).click();
-    await expect(page.locator('.m-tabbar')).toBeVisible();
+    await expect(page.locator('.mx-tabbar')).toBeVisible();
     await expect(mobileGear(page)).toBeFocused();
+  });
+
+  test('資料匯出：預覽跟著隱私開關變、可以換檔案看；存好的訊息跟匯出鈕一起在畫面內', async ({ page }) => {
+    await start(page, MOBILE, {
+      overrides: {
+        'POST /api/export/save': async (route: Route) => {
+          const body = bodyOf(route) as { fileName: string };
+          await fulfillJson(route, { path: `C:\\Users\\me\\Downloads\\${body.fileName}`, fileName: body.fileName, directory: 'C:\\Users\\me\\Downloads' });
+        },
+      },
+    });
+    await mobileGear(page).click();
+    await mobileList(page).getByRole('button', { name: /^資料匯出/ }).click();
+    const exp = pane(page);
+    await expect(exp.getByRole('checkbox', { name: '持股（7 檔）' })).toBeChecked();
+    const holdings = exp.getByRole('table', { name: /holdings\.csv/ });
+    await expect(holdings.getByRole('cell').first()).toHaveText('2330');
+    await exp.getByRole('checkbox', { name: /隱藏持股名稱/ }).check();
+    await expect(holdings.getByRole('cell').first()).toHaveText('持股 1');
+    await exp.getByRole('button', { name: /^預覽的檔案/ }).click();
+    await page.getByRole('menuitemradio', { name: /^負債/ }).click();
+    await expect(exp.getByRole('table', { name: /liabilities\.csv/ })).toBeVisible();
+
+    await page.locator('#main').evaluate((el) => el.scrollTo(0, 0));
+    await exp.getByRole('button', { name: '匯出 CSV' }).click();
+    const saved = exp.getByRole('status');
+    await expect(saved).toContainText('Downloads');
+    await expect(saved).toBeInViewport();
+    // 剛按的鈕留著焦點；訊息一行就好，不擋住還想再改的選項
+    await expect(exp.getByRole('button', { name: '匯出 CSV' })).toBeFocused();
+    expect((await exp.locator('.mx-xp-bar').boundingBox())!.height).toBeLessThanOrEqual(170);
+  });
+
+  test('按住時看得到回饋；返回首頁時剛剛那一列留在原本的位置', async ({ page }) => {
+    await start(page, { width: 390, height: 640 });
+    await mobileGear(page).click();
+    const main = page.locator('#main');
+    const row = mobileList(page).getByRole('button', { name: /^雲端同步/ });
+    const bg = () => row.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const idle = await bg();
+    const box = (await row.boundingBox())!;
+    await page.mouse.move(box.x + 60, box.y + 30);
+    await page.mouse.down();
+    await expect.poll(bg).not.toBe(idle);
+    await page.mouse.move(box.x + 60, 2);
+    await page.mouse.up();
+
+    await main.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    const fees = mobileList(page).getByRole('button', { name: /^手續費/ });
+    const before = (await fees.boundingBox())!.y;
+    await fees.click();
+    expect(await main.evaluate((el) => el.scrollTop)).toBe(0);
+    await page.getByRole('button', { name: '返回設定' }).click();
+    await expect(fees).toBeFocused();
+    expect(Math.abs((await fees.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+  });
+
+  test('操作結果放在底部、不推動內容：改間隔之後分段鈕還在手指底下', async ({ page }) => {
+    await start(page, MOBILE);
+    await mobileGear(page).click();
+    await mobileList(page).getByRole('button', { name: /^更新/ }).click();
+    const quarter = pane(page).getByRole('radio', { name: '15 分鐘' });
+    const before = (await quarter.boundingBox())!.y;
+    await quarter.click();
+    const said = pane(page).getByRole('status');
+    await expect(said).toContainText('自動更新間隔已改為每');
+    await expect(said).toBeInViewport();
+    expect((await quarter.boundingBox())!.y).toBe(before);
+    // 成功的訊息自己收掉
+    await expect(said).toHaveCount(0, { timeout: 10_000 });
+  });
+
+  test('手續費：點整列都會跳到數字；填錯時帶回那一格；沒存的修改換券商、返回都還在', async ({ page }) => {
+    const data = structuredClone(designData);
+    const one = { twDiscount: 0.28, twMinFee: 20, usRate: 0.0008, usEtfFee: 3, usMinFee: 0, ukRate: 0.0015, ukMinFee: 0, twDcaFee: null, usDcaRate: null, usDcaFee: null };
+    data.snapshot.fees = { ...data.snapshot.fees, default: one, brokers: { cathay: one, sinopac: one, fubon: one } } as typeof data.snapshot.fees;
+    await start(page, MOBILE, { data });
+    await mobileGear(page).click();
+    const open = () => mobileList(page).getByRole('button', { name: /^手續費/ }).click();
+    await open();
+    const body = pane(page);
+    const discount = body.getByLabel('手續費折扣（折）');
+    const row = (await body.locator('.fm-field').filter({ has: page.getByLabel('手續費折扣（折）') }).boundingBox())!;
+    // 名稱與數字中間的空白
+    await page.mouse.click(row.x + row.width * 0.6, row.y + row.height / 2);
+    await expect(discount).toBeFocused();
+
+    await discount.fill('99');
+    await page.locator('#main').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await body.getByRole('button', { name: '儲存' }).click();
+    await expect(body.getByText('有 1 個欄位要修正')).toBeInViewport();
+    await expect(discount).toBeFocused();
+    await expect(discount).toBeInViewport();
+
+    await discount.fill('3.3');
+    await body.getByRole('radio', { name: /^國泰/ }).click();
+    await expect(discount).not.toHaveValue('3.3');
+    const other = body.getByRole('radio', { name: /^其他券商/ });
+    await expect(other).toHaveAccessibleName(/未儲存/);
+    await other.click();
+    await expect(discount).toHaveValue('3.3');
+    await page.getByRole('button', { name: '返回設定' }).click();
+    await open();
+    await expect(discount).toHaveValue('3.3');
+  });
+
+  test('裁切頭貼：往下拖是移動照片，不會把面板拖走；移除後焦點在「復原」', async ({ page }) => {
+    await start(page, MOBILE);
+    await mobileGear(page).click();
+    await page.getByRole('button', { name: /編輯名稱與頭貼/ }).click();
+    const png = Buffer.from(await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 400;
+      c.height = 1200;
+      c.getContext('2d')!.fillRect(0, 0, 400, 1200);
+      return c.toDataURL('image/png').split(',')[1]!;
+    }), 'base64');
+    const picked = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: '選擇圖片' }).click();
+    await (await picked).setFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+    const dialog = page.getByRole('dialog', { name: '調整頭貼' });
+    const photo = dialog.locator('.av-crop-view img');
+    await expect(photo).toBeVisible();
+    await page.waitForTimeout(700);
+    const at = async () => ({ sheet: (await dialog.boundingBox())!.y, photo: (await photo.boundingBox())!.y });
+    const before = await at();
+    const view = (await dialog.locator('.av-crop-view').boundingBox())!;
+    const [x, y] = [view.x + view.width / 2, view.y + 60];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 150, { steps: 8 });
+    const during = await at();
+    expect(during.sheet).toBe(before.sheet);
+    expect(Math.round(during.photo - before.photo)).toBe(150);
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: '使用這張' }).click();
+    await page.getByRole('button', { name: '移除' }).click();
+    await expect(page.getByRole('button', { name: '復原剛移除的頭貼' })).toBeFocused();
   });
 });

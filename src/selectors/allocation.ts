@@ -89,9 +89,6 @@ export const ALLOC_COLORS: Record<AllocKey, string> = {
   fx_cash: 'var(--chart-5)',
 };
 
-const CASH_KEYS: ReadonlySet<AllocKey> = new Set(['twd_cash', 'fx_cash']);
-export const isCashKey = (key: AllocKey): boolean => CASH_KEYS.has(key);
-
 /** 持股屬於哪一類。`category` 優先；舊後端沒有 → 看 `market`（US／CRYPTO 以外都是台股） */
 export function holdingKey(row: Pick<StockRow, 'category' | 'market'>): AllocKey {
   const cat = row.category ?? (row.market === 'US' || row.market === 'UK' ? 'usStock' : row.market === 'CRYPTO' ? 'crypto' : 'stock');

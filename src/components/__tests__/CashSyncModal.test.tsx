@@ -132,6 +132,39 @@ describe('CashSyncModal', () => {
     expect(screen.getByRole('button', { name: /套用 1 個項目/ })).toBeEnabled();
   });
 
+  it('桌機：套用成功但差異沒讀回來，留著結果、清掉舊差異，不能拿舊勾選再套一次', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'cashSyncPlan').mockResolvedValueOnce(updatePlan).mockRejectedValueOnce(new Error('連線中斷')).mockResolvedValue(updatePlan);
+    const apply = vi.spyOn(api, 'cashSyncApply').mockResolvedValue({
+      cashSyncResult: { source: 'sinopac', updated: [{ cashId: 'cash-a', key: 'k', label: 'l', before: 1, after: 2 }], created: [], count: 1 },
+    } as unknown as Snapshot);
+    render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: '套用 1 個項目' }));
+
+    expect(await screen.findByText(/重新讀取差異失敗：連線中斷/)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /^更新/ })).toBeNull();
+    for (const b of screen.queryAllByRole('button', { name: /^套用/ })) expect(b).toBeDisabled();
+    expect(apply).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: '重新查詢' }));
+    expect(await screen.findByRole('checkbox', { name: '更新 永豐證券交割戶' })).toBeInTheDocument();
+  });
+
+  it('桌機：忽略一個帳戶之後，其他已經勾好的還在', async () => {
+    const user = userEvent.setup();
+    const both = { ...updatePlan, items: [...updatePlan.items, { ...plan.items[0], key: 'sinopac:new', label: '新帳戶' }], counts: { update: 2, unbound: 1 }, recommended: [] };
+    vi.spyOn(api, 'cashSyncPlan').mockResolvedValueOnce(both).mockResolvedValue({ ...both, items: updatePlan.items, counts: { update: 2 } });
+    vi.spyOn(api, 'cashSyncIgnore').mockResolvedValue({ ok: true } as never);
+    render(<CashSyncModal onClose={vi.fn()} onApplied={vi.fn()} />);
+    await user.click(await screen.findByRole('checkbox', { name: '更新 另一個' }));
+    await user.click(screen.getByRole('button', { name: /忽略/ }));
+
+    await waitFor(() => expect(screen.queryByText('新帳戶')).toBeNull());
+    expect(screen.getByRole('checkbox', { name: '更新 另一個' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '更新 永豐證券交割戶' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: '套用 1 個項目' })).toBeEnabled();
+  });
+
   it('富邦證券交割戶是一個來源：切過去就查 fubon', async () => {
     const user = userEvent.setup();
     const planFor = vi.spyOn(api, 'cashSyncPlan').mockResolvedValue(plan);

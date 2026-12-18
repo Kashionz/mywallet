@@ -2,7 +2,6 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import FixedPage from '../FixedPage';
-import MobileFlowRecurring from '../../mobile/MobileFlowRecurring';
 import { NOW, designLedgers, pageProps } from './fixtures';
 
 const api = vi.hoisted(() => ({ updateLiability: vi.fn() }));
@@ -14,7 +13,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it.each([FixedPage, MobileFlowRecurring])('到期學貸能確認或略過；略過只取消本期提醒並保留負債欄位', async (Page) => {
+it('到期學貸能確認或略過；略過只取消本期提醒並保留負債欄位', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   const props = { ...pageProps(), ledgers: designLedgers() };
@@ -22,7 +21,7 @@ it.each([FixedPage, MobileFlowRecurring])('到期學貸能確認或略過；略�
   props.snap = { ...props.snap, liabilities: [{ ...loan, due: {
     tracked: true, pending: true, dueDate: '2026-09-10', nextDueDate: '2026-09-10', suggested: 1500,
   } }] };
-  render(<Page {...props} />);
+  render(<FixedPage {...props} />);
   const strip = screen.getByLabelText('待確認');
   expect(strip).toHaveTextContent('學貸');
   const user = userEvent.setup();
@@ -52,7 +51,7 @@ it.each([FixedPage, MobileFlowRecurring])('到期學貸能確認或略過；略�
   await expect(confirm.run()).rejects.toThrow('版本衝突');
   cleanup();
   props.open.mockClear();
-  render(<Page {...props} canEdit={false} />);
+  render(<FixedPage {...props} canEdit={false} />);
   expect(screen.getByLabelText('待確認')).toHaveTextContent('學貸');
   expect(within(screen.getByLabelText('待確認')).queryByRole('button')).toBeNull();
   expect(props.open).not.toHaveBeenCalled();

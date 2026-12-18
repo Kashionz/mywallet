@@ -1,6 +1,7 @@
 /**
- * 兩層導覽：每一個群組 × 子分頁（2026-12 改版：4 群組 × 12 頁，桌機手機同一份）都要
- * 走得到、停得對、沒有 console error、沒有漏 mock 的請求。餵的是設計稿資料集（README 的數字）。
+ * 兩層導覽：桌機每一個群組 × 子分頁（4 群組 × 12 頁）、手機的三個分頁，都要走得到、停得對、
+ * 沒有 console error、沒有漏 mock 的請求。手機只拿來看資產，桌機才有的頁在手機上要導回對的那一頁。
+ * 餵的是設計稿資料集（README 的數字）。
  *
  * 要順便存截圖（跟設計稿並排比對用）時：
  *
@@ -29,8 +30,7 @@ interface Route {
 
 /**
  * 刻意寫死而不是從 src/nav.ts import：導覽改了，這份清單要跟著有意識地改，
- * 而不是默默跟著變。桌機與手機的子分頁名稱一樣，只有「這頁載好了」的字不同
- * （手機版面比較精簡）。
+ * 而不是默默跟著變。
  */
 const DESKTOP_ROUTES: Route[] = [
   { group: 'overview', groupLabel: '總覽', sub: 'home', subLabel: '首頁', marker: '全部持股' },
@@ -47,19 +47,32 @@ const DESKTOP_ROUTES: Route[] = [
   { group: 'flow', groupLabel: '收支', sub: 'cashflow', subLabel: '現金流', marker: '近 6 個月' },
 ];
 
-const MOBILE_ROUTES: Route[] = [
-  { group: 'overview', groupLabel: '總覽', sub: 'home', subLabel: '首頁', marker: '資產組成' },
-  { group: 'overview', groupLabel: '總覽', sub: 'ai', subLabel: 'AI 健檢', marker: '即時分析資產配置' },
-  { group: 'invest', groupLabel: '投資', sub: 'holdings', subLabel: '持股', marker: '點一列看股數' },
-  { group: 'invest', groupLabel: '投資', sub: 'trades', subLabel: '交易', marker: '今年已實現' },
-  { group: 'invest', groupLabel: '投資', sub: 'allocation', subLabel: '配置', marker: '再平衡建議' },
-  { group: 'invest', groupLabel: '投資', sub: 'simulate', subLabel: '模擬', marker: '財富成長模擬' },
-  { group: 'funds', groupLabel: '帳戶', sub: 'accounts', subLabel: '帳戶與同步', marker: '近期流水' },
-  { group: 'funds', groupLabel: '帳戶', sub: 'liabilities', subLabel: '負債與還款', marker: '還款紀錄' },
-  { group: 'flow', groupLabel: '收支', sub: 'ledger', subLabel: '流水', marker: '顯示 24 / 24 筆' },
-  { group: 'flow', groupLabel: '收支', sub: 'recurring', subLabel: '固定收支', marker: '啟用 4 · 停用 1' },
-  { group: 'flow', groupLabel: '收支', sub: 'categories', subLabel: '分類', marker: '分類佔比' },
-  { group: 'flow', groupLabel: '收支', sub: 'cashflow', subLabel: '現金流', marker: '近 6 個月' },
+interface MobileRoute {
+  /** 記住的位置（`mywallet.view`） */
+  view: string;
+  /** 落在哪個分頁（底部分頁的名字，也是頁首的 h1） */
+  tab: string;
+  marker: string;
+}
+
+/** 手機只有三個分頁，各一頁 */
+const MOBILE_ROUTES: MobileRoute[] = [
+  { view: 'overview/home', tab: '總覽', marker: '資產組成' },
+  { view: 'invest/holdings', tab: '持股', marker: '我的持股' },
+  { view: 'funds/accounts', tab: '帳戶', marker: '可動用現金' },
+];
+
+/** 只在桌機的頁：手機從這些位置打開（記住的位置、從桌機縮窄）要落在對的那一頁 */
+const MOBILE_REDIRECTS: MobileRoute[] = [
+  { view: 'overview/ai', tab: '總覽', marker: '資產組成' },
+  { view: 'invest/trades', tab: '持股', marker: '我的持股' },
+  { view: 'invest/allocation', tab: '持股', marker: '我的持股' },
+  { view: 'invest/simulate', tab: '持股', marker: '我的持股' },
+  { view: 'funds/liabilities', tab: '帳戶', marker: '可動用現金' },
+  { view: 'flow/ledger', tab: '總覽', marker: '資產組成' },
+  { view: 'flow/recurring', tab: '總覽', marker: '資產組成' },
+  { view: 'flow/categories', tab: '總覽', marker: '資產組成' },
+  { view: 'flow/cashflow', tab: '總覽', marker: '資產組成' },
 ];
 
 test.use({
@@ -139,16 +152,48 @@ test.describe('手機 390×844', () => {
     await page.setViewportSize(MOBILE);
   });
 
+  test('底部只有三個分頁（總覽、持股、帳戶），沒有子頁列；記一筆在分頁旁邊', async ({ page }) => {
+    await openView(page, 'overview/home');
+    const tabs = page.getByRole('navigation', { name: '主選單' });
+    await expect(tabs.locator('.mx-tabs > button')).toHaveText(['總覽', '持股', '帳戶']);
+    await expect(page.getByRole('navigation', { name: '子頁' })).toHaveCount(0);
+    await expect(tabs.getByRole('button', { name: '記一筆' })).toBeVisible();
+  });
+
   MOBILE_ROUTES.forEach((r, i) => {
-    test(`${String(i + 1).padStart(2, '0')} ${r.group}/${r.sub}`, async ({ page }) => {
-      await openView(page, `${r.group}/${r.sub}`);
+    test(`${String(i + 1).padStart(2, '0')} ${r.view}`, async ({ page }) => {
+      await openView(page, r.view);
       const tabs = page.getByRole('navigation', { name: '主選單' });
-      await expect(tabs.locator('[aria-current="page"]')).toContainText(r.groupLabel);
-      const subs = page.getByRole('navigation', { name: '子頁' });
-      await expect(subs.locator('[aria-current="page"]')).toHaveText(r.subLabel);
+      await expect(tabs.locator('[aria-current="page"]')).toHaveText(r.tab);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(r.tab);
       await expect(page.locator('main').getByText(r.marker).first()).toBeVisible();
-      await shoot(page, `mobile-${String(i + 1).padStart(2, '0')}-${r.group}-${r.sub}`);
+      await shoot(page, `mobile-${String(i + 1).padStart(2, '0')}-${r.view.replace('/', '-')}`);
     });
+  });
+
+  test('帳戶頁下半是負債：每筆一張卡', async ({ page }) => {
+    await openView(page, 'funds/accounts');
+    const debts = page.getByRole('region', { name: '負債' });
+    await expect(debts.getByRole('heading', { level: 2, name: '負債' })).toBeVisible();
+    await expect(debts.locator('.mx-debt')).toHaveCount(designData.snapshot.liabilities.length);
+  });
+
+  MOBILE_REDIRECTS.forEach((r) => {
+    test(`桌機才有的 ${r.view} → ${r.tab}`, async ({ page }) => {
+      await openView(page, r.view);
+      const tabs = page.getByRole('navigation', { name: '主選單' });
+      await expect(tabs.locator('[aria-current="page"]')).toHaveText(r.tab);
+      await expect(page.locator('main').getByText(r.marker).first()).toBeVisible();
+    });
+  });
+
+  test('從手機縮窄過來的位置不會被改掉：拉回桌機還在原本那一頁', async ({ page }) => {
+    await openView(page, 'flow/cashflow');
+    await expect(page.getByRole('navigation', { name: '主選單' }).locator('[aria-current="page"]')).toHaveText('總覽');
+    await page.setViewportSize(DESKTOP);
+    const sidebar = page.getByRole('navigation', { name: '主導覽' });
+    await expect(sidebar.locator('[aria-current="page"]')).toContainText('收支');
+    await expect(page.getByRole('navigation', { name: '收支分頁' }).locator('[aria-current="page"]')).toContainText('現金流');
   });
 });
 
@@ -243,17 +288,17 @@ test.describe('殼層', () => {
     }
   });
 
-  test('改版前的子分頁（總覽 › 現金流）帶到新的那一頁：桌機手機一樣', async ({ page }) => {
-    await page.setViewportSize(MOBILE);
+  test('改版前的子分頁（總覽 › 現金流）帶到新的那一頁；手機沒有收支，落在總覽', async ({ page }) => {
     await openView(page, 'overview/cashflow');
-    await expect(page.getByRole('navigation', { name: '主選單' }).locator('[aria-current="page"]')).toContainText('收支');
-    await expect(page.getByRole('navigation', { name: '子頁' }).locator('[aria-current="page"]')).toHaveText('現金流');
+    await expect(page.getByRole('navigation', { name: '收支分頁' }).locator('[aria-current="page"]')).toContainText('現金流');
+    await page.setViewportSize(MOBILE);
+    await expect(page.getByRole('navigation', { name: '主選單' }).locator('[aria-current="page"]')).toHaveText('總覽');
   });
 
-  test('舊的 總覽 › 目標偏離 併進投資 › 配置：桌機與手機都帶到配置', async ({ page }) => {
+  test('舊的 總覽 › 目標偏離 併進投資 › 配置；手機沒有配置，落在持股', async ({ page }) => {
     await openView(page, 'overview/drift');
     await expect(page.getByRole('navigation', { name: '投資分頁' }).locator('[aria-current="page"]')).toContainText('配置');
     await page.setViewportSize(MOBILE);
-    await expect(page.getByRole('navigation', { name: '子頁' }).locator('[aria-current="page"]')).toHaveText('配置');
+    await expect(page.getByRole('navigation', { name: '主選單' }).locator('[aria-current="page"]')).toHaveText('持股');
   });
 });

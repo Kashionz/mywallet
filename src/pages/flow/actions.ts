@@ -8,7 +8,7 @@ import type { Ledgers, PageProps, Pending } from '../types';
 
 /**
  * 收支群組的動作：編輯／刪除一列流水、確認／略過一期、停用規則，以及
- * 設計稿沒畫、但既有功能需要的入口（桌機 hero 的 ⋯、手機 hero 的 ⋯）。
+ * 設計稿沒畫、但既有功能需要的入口（hero 的 ⋯）。
  *
  * 刪除一律講清楚「什麼會變、什麼不會變」：收支流水帳本來就不動現金，
  * 刪掉也不會還原或扣回任何餘額（CLAUDE.md：刪除紀錄不還原持倉／現金／負債）。
@@ -32,7 +32,7 @@ async function guarded(ctx: Ctx, work: () => Promise<void>): Promise<void> {
 
 /* ---------- 入口 ---------- */
 
-/** 新增規則的兩個選項（桌機「新增規則」鈕、手機 ⋯ 共用） */
+/** 新增規則的兩個選項（固定收支的「新增規則」鈕、流水 hero 的 ⋯ 共用） */
 export function ruleItems(ctx: Ctx): MoreItem[] {
   if (!ctx.canEdit) return [];
   return [
@@ -47,36 +47,10 @@ const categoriesItem = (ctx: Ctx): MoreItem => ({
   onSelect: () => ctx.open({ kind: 'expenseCategories' }),
 });
 
-const recordItem = (ctx: Ctx): MoreItem => ({
-  key: 'record',
-  label: '記一筆收支',
-  onSelect: () => ctx.open({ kind: 'record', tab: 'expense' }),
-});
-
-/** 桌機 流水 hero 的 ⋯（「記一筆」已經是主鈕） */
+/** 流水 hero 的 ⋯（「記一筆」已經是主鈕） */
 export function ledgerMenu(ctx: Ctx): MoreItem[] {
   if (!ctx.canEdit) return [];
   return [...ruleItems(ctx), categoriesItem(ctx)];
-}
-
-/**
- * 手機 hero 的 ⋯。手機的 ＋ 開的是記一筆的交易分頁，這裡直接開到收支分頁；
- * 固定收支沒有 hero 鈕列，新增規則也在這裡。
- */
-export function mobileFlowMenu(ctx: Ctx, sub: string): MoreItem[] {
-  if (!ctx.canEdit) return [];
-  switch (sub) {
-    case 'ledger':
-      return [recordItem(ctx), ...ruleItems(ctx), categoriesItem(ctx)];
-    case 'recurring':
-      return [...ruleItems(ctx), recordItem(ctx)];
-    case 'categories':
-      return [categoriesItem(ctx), recordItem(ctx)];
-    case 'cashflow':
-      return [recordItem(ctx), categoriesItem(ctx)];
-    default:
-      return [];
-  }
 }
 
 /* ---------- 流水的一列 ---------- */

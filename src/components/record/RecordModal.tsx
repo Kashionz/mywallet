@@ -161,6 +161,8 @@ export default function RecordModal({
       title={title}
       maxWidth={560}
       className="rec-modal"
+      dirty={Boolean(states.trade.dirty || states.expense.dirty)}
+      busy={anyBusy}
       onClose={onClose}
       tabs={
         fixedTab === null ? (

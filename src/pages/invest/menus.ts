@@ -4,9 +4,7 @@ import type { Rebalance } from '../../types';
 import type { PageProps } from '../types';
 
 /**
- * 投資群組 › 交易紀錄／目標配置的「⋯」。桌機在 hero 右上，手機在 hero
- * 右上的圓鈕 —— 同一份清單，兩邊不會各自漏掉一項。手機沒有 hero 按鈕列，
- * 桌機 hero 上已經有的主鈕（調整目標）手機要收進來。
+ * 投資群組 › 交易紀錄／目標配置 hero 右上的「⋯」：hero 主鈕放不下、但既有功能需要的入口。
  */
 
 type Open = PageProps['open'];
@@ -15,14 +13,9 @@ export function tradesMenu(open: Open, hasData: boolean): MoreItem[] {
   return hasData ? [{ key: 'stats', label: '累計統計', onSelect: () => open({ kind: 'tradeStats' }) }] : [];
 }
 
-export function targetsMenu(open: Open, canEdit: boolean, r: Rebalance | undefined, mobile: boolean): MoreItem[] {
-  if (!r) return [];
-  return [
-    ...(mobile && canEdit
-      ? [{ key: 'edit', label: r.enabled ? '調整目標' : '設定目標', onSelect: () => open({ kind: 'targets' }) }]
-      : []),
-    ...(r.enabled ? [{ key: 'sim', label: '再平衡試算', onSelect: () => open({ kind: 'rebalanceSim' }) }] : []),
-  ];
+export function targetsMenu(open: Open, r: Rebalance | undefined): MoreItem[] {
+  if (!r?.enabled) return [];
+  return [{ key: 'sim', label: '再平衡試算', onSelect: () => open({ kind: 'rebalanceSim' }) }];
 }
 
 /**

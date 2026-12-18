@@ -73,13 +73,14 @@ describe('⋯ 選單', () => {
     expect(open).toHaveBeenCalledWith({ kind: 'tradeStats' });
   });
 
-  it('目標：手機多一個調整目標（桌機 hero 已有主鈕）；唯讀沒有', () => {
+  it('目標：只有再平衡試算（調整目標是 hero 主鈕）；沒設目標或沒有資料時沒有', () => {
     const open = vi.fn();
-    expect(targetsMenu(open, true, rebalance(), false).map((i) => i.label)).toEqual(['再平衡試算']);
-    expect(targetsMenu(open, true, rebalance(), true).map((i) => i.label)).toEqual(['調整目標', '再平衡試算']);
-    expect(targetsMenu(open, false, rebalance(), true).map((i) => i.label)).toEqual(['再平衡試算']);
-    expect(targetsMenu(open, true, rebalance({ enabled: false }), true).map((i) => i.label)).toEqual(['設定目標']);
-    expect(targetsMenu(open, true, undefined, true)).toEqual([]);
+    const items = targetsMenu(open, rebalance());
+    expect(items.map((i) => i.label)).toEqual(['再平衡試算']);
+    items[0]!.onSelect();
+    expect(open).toHaveBeenCalledWith({ kind: 'rebalanceSim' });
+    expect(targetsMenu(open, rebalance({ enabled: false }))).toEqual([]);
+    expect(targetsMenu(open, undefined)).toEqual([]);
   });
 });
 

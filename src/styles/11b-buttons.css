@@ -145,8 +145,7 @@
 
 /* 只有圖示（⋯、隱藏總資產）：淡灰正圓，圖示灰、滑過轉主色 */
 .pill.icon,
-.ph-icon,
-.m-round-btn {
+.ph-icon {
   width: var(--btn-h);
   height: var(--btn-h);
   padding: 0;
@@ -162,24 +161,19 @@
 }
 
 .pill.icon:hover,
-.ph-icon:hover,
-.m-round-btn:hover {
+.ph-icon:hover {
   border-color: transparent;
   background: var(--btn-neutral-hover);
   color: var(--accent-ink);
 }
 
 .pill.icon:active,
-.ph-icon:active,
-.m-round-btn:active {
+.ph-icon:active {
   transition-duration: 0.12s;
   transform: scale(0.94);
 }
 
-.m-round-btn {
-  width: 32px;
-  height: 32px;
-}
+
 
 /* ---------- 側欄「記一筆」：主要（淡主色），膠囊 ---------- */
 
@@ -208,40 +202,24 @@
 
 /* ---------- 實心：只有手機 FAB（整個 App 最重要的一顆） ---------- */
 
-.m-fab {
-  border: 0;
-  background: var(--accent);
-  background-image: none;
-  box-shadow: var(--btn-solid-shadow);
-  color: var(--on-accent);
-  transition: transform 0.3s var(--btn-ease);
-}
 
-.m-fab:hover {
-  background: var(--accent);
-}
 
-.m-fab:active {
-  transition-duration: 0.12s;
-  transform: scale(0.94);
-}
+
+
+
 
 @media (prefers-reduced-motion: reduce) {
   .btn,
-  .pill,
-  .ph-icon,
-  .m-round-btn,
-  .sb-record,
-  .m-fab {
+.pill,
+.ph-icon,
+.sb-record {
     transition: color 0.15s ease-out, background-color 0.15s ease-out;
   }
 
   .btn:active,
-  .pill:active,
-  .ph-icon:active,
-  .m-round-btn:active,
-  .sb-record:active,
-  .m-fab:active {
+.pill:active,
+.ph-icon:active,
+.sb-record:active {
     transform: none;
   }
 }

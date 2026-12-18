@@ -246,7 +246,7 @@ for (const size of ['desktop', 'mobile'] as const) {
     test('持股：編輯批次 → PUT /api/stocks/:id（整份批次、version）', async ({ page }) => {
       await start(page, 'invest/holdings', size);
       if (mobile) {
-        await page.locator('.mh-row', { hasText: '2330' }).click();
+        await page.getByRole('button', { name: '2330 台積電 明細' }).click();
         await page.getByRole('dialog', { name: '2330 台積電' }).getByRole('button', { name: '編輯持股' }).click();
       } else {
         await page.locator('.ht-row', { hasText: '2330' }).click();
@@ -307,7 +307,10 @@ for (const size of ['desktop', 'mobile'] as const) {
       await start(page, 'invest/holdings', size);
       const row = snap.stocks.find((s) => s.symbol === '2330')!;
       const detail = page.getByRole('dialog', { name: '2330 台積電' });
-      await page.locator(mobile ? '.mh-row' : '.ht-row', { hasText: '2330' }).click();
+      await (mobile
+        ? page.getByRole('button', { name: '2330 台積電 明細' })
+        : page.locator('.ht-row', { hasText: '2330' })
+      ).click();
       await detail.getByRole('button', { name: '拆股／合股' }).click();
       const dlg = page.getByRole('dialog', { name: '拆股／合股 · 2330' });
       await expectShell(page, dlg, size, 440);
@@ -360,8 +363,9 @@ for (const size of ['desktop', 'mobile'] as const) {
     });
 
     test('目標配置：常用比例 chips → POST /api/targets', async ({ page }) => {
-      await start(page, 'invest/targets', size);
-      if (mobile) await menu(page, '調整目標');
+      // 手機的入口在總覽頁首的 ⋯（配置頁只在桌機）
+      await start(page, mobile ? 'overview/home' : 'invest/targets', size);
+      if (mobile) await menu(page, '調整目標配置');
       else await page.getByRole('button', { name: '調整目標' }).click();
       const dlg = page.getByRole('dialog', { name: '目標配置' });
       await expectShell(page, dlg, size, 440);
@@ -369,7 +373,9 @@ for (const size of ['desktop', 'mobile'] as const) {
       await expect(chip(dlg, '常用比例', '70 / 30')).toHaveAttribute('aria-checked', 'true');
       await chip(dlg, '常用比例', '60 / 40').click();
       await expect(dlg.getByLabel('台股（%）')).toHaveValue('60');
-      await expect(dlg.locator('.fm-summary')).toContainText('60.0 / 40.0');
+      // 儲存之後的比例：桌機寫在彙總塊；手機是上面的刻度盤
+      if (mobile) await expect(dlg.getByRole('img', { name: /目標配置：台股 60\.0%.*現金 40\.0%/ })).toBeVisible();
+      else await expect(dlg.locator('.fm-summary')).toContainText('60.0 / 40.0');
       // 「關閉建議」是破壞性的：--danger，不跟著漲跌慣例走（綠漲紅跌時也不能變綠）
       await expectDangerToned(page, dlg.getByRole('button', { name: '關閉建議' }), 'color');
       await shoot(page, `${size}-targets`);
@@ -397,7 +403,7 @@ for (const size of ['desktop', 'mobile'] as const) {
       await shoot(page, `${size}-sync`);
       await dlg.getByRole('button', { name: '套用 3 檔' }).click();
 
-      const confirm = page.getByRole('alertdialog', { name: /移除 1 檔的 永豐部位/ });
+      const confirm = page.getByRole('alertdialog', { name: mobile ? '移除 1 檔永豐部位' : '移除 1 檔的 永豐部位' });
       await expect(confirm).toContainText('大立光（3008）');
       expect(writes).toEqual([]);
       await confirm.getByRole('button', { name: '確定移除' }).click();
@@ -407,10 +413,12 @@ for (const size of ['desktop', 'mobile'] as const) {
         body: { symbols: ['2330', '2317'], importDividends: false, removeSymbols: ['3008'] },
       });
       await expect(dlg).toContainText('已同步 2 檔、移除 1 檔的部位');
-      // 重讀後清空勾選、套用鈕停用，確認框關閉後焦點回到可操作的取消鈕。
+      // 重讀後清空勾選、不能再套用，確認框關閉後焦點回到可操作的那顆（手機套用完只剩「完成」）。
       await expect(confirm).toHaveCount(0);
-      await expect(dlg.getByRole('button', { name: '套用 0 檔' })).toBeDisabled();
-      await expect(dlg.getByRole('button', { name: '取消' })).toBeFocused();
+      for (const box of await dlg.getByRole('checkbox').all()) await expect(box).not.toBeChecked();
+      if (mobile) await expect(dlg.getByRole('button', { name: /^套用/ })).toHaveCount(0);
+      else await expect(dlg.getByRole('button', { name: '套用 0 檔' })).toBeDisabled();
+      await expect(dlg.getByRole('button', { name: mobile ? '完成' : '取消' })).toBeFocused();
     });
 
     test('換匯／轉帳：⋯ → 帳戶 chips、後端試算 → POST /api/fx-transfers', async ({ page }) => {
@@ -468,7 +476,7 @@ for (const size of ['desktop', 'mobile'] as const) {
     });
 
     test('負債：⋯ 新增債務，年利率推月付 → POST /api/liabilities', async ({ page }) => {
-      await start(page, 'funds/liabilities', size);
+      await start(page, mobile ? 'funds/accounts' : 'funds/liabilities', size);
       // 桌機是 hero 的主鈕；手機在 ⋯
       if (mobile) await menu(page, '新增債務');
       else await page.getByRole('button', { name: '新增債務' }).click();
@@ -511,7 +519,7 @@ for (const size of ['desktop', 'mobile'] as const) {
 
     test('還款：新增還款帶好信用卡 → 換扣款帳戶 → POST /api/repayments', async ({ page }) => {
       // 桌機的新增還款在還款紀錄頁；手機在負債頁的 ⋯
-      await start(page, mobile ? 'funds/liabilities' : 'funds/repayments', size);
+      await start(page, mobile ? 'funds/accounts' : 'funds/repayments', size);
       if (mobile) await menu(page, '新增還款');
       else await page.getByRole('button', { name: '新增還款' }).click();
       const dlg = page.getByRole('dialog', { name: '記一筆還款' });
@@ -537,23 +545,17 @@ for (const size of ['desktop', 'mobile'] as const) {
       });
     });
 
-    test('固定收入：確認收到（手機：編輯收入紀錄）→ 送出日期／金額／備註', async ({ page }) => {
+    // 收支只在桌機（手機只看資產）：以下幾張收支的彈出只在桌機開得到
+    if (!mobile) test('固定收入：確認收到 → 送出日期／金額／備註', async ({ page }) => {
       const salary = designData.incomes!.rules[0]!;
-      if (mobile) {
-        await start(page, 'flow/ledger', size);
-        await page.getByRole('group', { name: '篩選收支' }).getByRole('button', { name: '收入' }).click();
-        await page.locator('.fl-m-row').first().click();
-        await page.getByRole('button', { name: '編輯', exact: true }).click();
-      } else {
-        await start(page, 'flow/recurring', size, withDue());
-        await page
-          .getByRole('rowgroup', { name: '待確認' })
-          .getByRole('row')
-          .filter({ hasText: '薪資' })
-          .getByRole('button', { name: '確認', exact: true })
-          .click();
-      }
-      const dlg = page.getByRole('dialog', { name: mobile ? '編輯收入紀錄' : '確認 2026-09 收入' });
+      await start(page, 'flow/recurring', size, withDue());
+      await page
+        .getByRole('rowgroup', { name: '待確認' })
+        .getByRole('row')
+        .filter({ hasText: '薪資' })
+        .getByRole('button', { name: '確認', exact: true })
+        .click();
+      const dlg = page.getByRole('dialog', { name: '確認 2026-09 收入' });
       await expectShell(page, dlg, size, 440);
       await expect(dlg.getByLabel('實際金額')).toHaveValue('68,000');
       await dlg.getByLabel('實際金額').fill('68,500');
@@ -562,68 +564,42 @@ for (const size of ['desktop', 'mobile'] as const) {
       await expectNamedControls(dlg);
       await shoot(page, `${size}-income-receive`);
       await dlg.getByRole('button', { name: '確認收到' }).click();
-      if (mobile) {
-        const occ = designData.incomes!.occurrences.find((o) => o.period === '2026-09')!;
-        expect(await saved(dlg, `PUT /api/income-occurrences/${occ.id}`)).toEqual({
-          receivedDate: occ.receivedDate,
-          amount: 68500,
-          note: '含加班費',
-        });
-      } else {
-        expect(await saved(dlg, `POST /api/recurring-incomes/${salary.id}/periods/2026-09/receive`)).toEqual({
-          receivedDate: TODAY,
-          amount: 68500,
-          note: '含加班費',
-        });
-      }
+      expect(await saved(dlg, `POST /api/recurring-incomes/${salary.id}/periods/2026-09/receive`)).toEqual({
+        receivedDate: TODAY,
+        amount: 68500,
+        note: '含加班費',
+      });
     });
 
-    test('固定支出：確認支付（手機：編輯固定支出紀錄）→ 送出日期／金額／對象', async ({ page }) => {
+    if (!mobile) test('固定支出：確認支付 → 送出日期／金額／對象', async ({ page }) => {
       const rent = designData.recurringExpenses!.rules.find((r) => r.name === '房租')!;
-      if (mobile) {
-        await start(page, 'flow/ledger', size);
-        await page.getByRole('group', { name: '篩選收支' }).getByRole('button', { name: '支出' }).click();
-        await page.locator('.fl-m-row', { hasText: 'Netflix' }).first().click();
-        await page.getByRole('button', { name: '編輯', exact: true }).click();
-      } else {
-        await start(page, 'flow/recurring', size, withDue());
-        await page
-          .getByRole('rowgroup', { name: '待確認' })
-          .getByRole('row')
-          .filter({ hasText: '房租' })
-          .getByRole('button', { name: '確認', exact: true })
-          .click();
-      }
-      const dlg = page.getByRole('dialog', { name: mobile ? '編輯固定支出紀錄' : '確認 2026-09 支出' });
+      await start(page, 'flow/recurring', size, withDue());
+      await page
+        .getByRole('rowgroup', { name: '待確認' })
+        .getByRole('row')
+        .filter({ hasText: '房租' })
+        .getByRole('button', { name: '確認', exact: true })
+        .click();
+      const dlg = page.getByRole('dialog', { name: '確認 2026-09 支出' });
       await expectShell(page, dlg, size, 440);
-      await expect(dlg.getByLabel('收款對象')).toHaveValue(mobile ? 'Netflix' : rent.merchant);
+      await expect(dlg.getByLabel('收款對象')).toHaveValue(rent.merchant);
       // 收款對象收在「更多」裡；收合時摘要看得到帶進來的對象
       const more = dlg.getByRole('button', { name: /更多/ });
-      await expect(more).toContainText(`收款對象 ${mobile ? 'Netflix' : rent.merchant}`);
+      await expect(more).toContainText(`收款對象 ${rent.merchant}`);
       await more.click();
       await dlg.getByLabel('收款對象').fill('新房東');
       await expectNamedControls(dlg);
       await shoot(page, `${size}-expense-pay`);
       await dlg.getByRole('button', { name: '確認支付' }).click();
-      if (mobile) {
-        const occ = designData.recurringExpenses!.occurrences.find((o) => o.itemName === 'Netflix' && o.period === '2026-09')!;
-        expect(await saved(dlg, `PUT /api/expense-occurrences/${occ.id}`)).toEqual({
-          paidDate: occ.paidDate,
-          amount: occ.amount,
-          merchant: '新房東',
-          note: occ.note,
-        });
-      } else {
-        expect(await saved(dlg, `POST /api/recurring-expenses/${rent.id}/periods/2026-09/pay`)).toEqual({
-          paidDate: TODAY,
-          amount: 18000,
-          merchant: '新房東',
-          note: '',
-        });
-      }
+      expect(await saved(dlg, `POST /api/recurring-expenses/${rent.id}/periods/2026-09/pay`)).toEqual({
+        paidDate: TODAY,
+        amount: 18000,
+        merchant: '新房東',
+        note: '',
+      });
     });
 
-    test('新增固定收入：分類 chips、幣別在金額欄內 → POST /api/recurring-incomes', async ({ page }) => {
+    if (!mobile) test('新增固定收入：分類 chips、幣別在金額欄內 → POST /api/recurring-incomes', async ({ page }) => {
       await start(page, 'flow/ledger', size);
       await menu(page, '新增固定收入');
       const dlg = page.getByRole('dialog', { name: '新增固定收入' });
@@ -650,7 +626,7 @@ for (const size of ['desktop', 'mobile'] as const) {
       });
     });
 
-    test('新增固定支出：自由分類、結束月份 → POST /api/recurring-expenses', async ({ page }) => {
+    if (!mobile) test('新增固定支出：自由分類、結束月份 → POST /api/recurring-expenses', async ({ page }) => {
       await start(page, 'flow/ledger', size);
       await menu(page, '新增固定支出');
       const dlg = page.getByRole('dialog', { name: '新增固定支出' });
@@ -683,8 +659,8 @@ for (const size of ['desktop', 'mobile'] as const) {
       });
     });
 
-    test('管理分類：新增 → POST /api/expense-categories；只有「完成」', async ({ page }) => {
-      await start(page, mobile ? 'flow/categories' : 'flow/ledger', size);
+    if (!mobile) test('管理分類：新增 → POST /api/expense-categories；只有「完成」', async ({ page }) => {
+      await start(page, 'flow/ledger', size);
       await page.getByRole('button', { name: '管理分類' }).click();
       const dlg = page.getByRole('dialog', { name: '管理分類' });
       await expectShell(page, dlg, size, 440);
@@ -715,7 +691,7 @@ for (const size of ['desktop', 'mobile'] as const) {
     });
 
     test('外殼：遮罩點擊關閉、卡片內點擊不關、Esc 關閉後焦點回到開啟鈕', async ({ page }) => {
-      await start(page, mobile ? 'funds/liabilities' : 'funds/repayments', size);
+      await start(page, mobile ? 'funds/accounts' : 'funds/repayments', size);
       const opener = mobile
         ? page.getByRole('button', { name: '更多動作' }).first()
         : page.getByRole('button', { name: '新增還款' });
@@ -741,7 +717,7 @@ for (const size of ['desktop', 'mobile'] as const) {
     });
 
     test('外殼：有說明的視窗，aria-describedby 指到那行說明', async ({ page }) => {
-      await start(page, mobile ? 'funds/liabilities' : 'funds/repayments', size);
+      await start(page, mobile ? 'funds/accounts' : 'funds/repayments', size);
       const opener = mobile
         ? page.getByRole('button', { name: '更多動作' }).first()
         : page.getByRole('button', { name: '新增還款' });
@@ -755,14 +731,16 @@ for (const size of ['desktop', 'mobile'] as const) {
       expect(described).toContain('扣現金帳戶並減負債餘額');
     });
 
-    test('再平衡試算：金額欄右對齊等寬、套用建議；「完成」關閉（沒有寫入）', async ({ page }) => {
+    // 再平衡試算的入口只在桌機（投資 › 配置）
+    if (!mobile) test('再平衡試算：金額欄右對齊等寬、套用建議；「完成」關閉（沒有寫入）', async ({ page }) => {
       await start(page, 'invest/targets', size);
       await menu(page, '再平衡試算');
       const dlg = page.getByRole('dialog', { name: '再平衡試算' });
       await expectShell(page, dlg, size, 480);
       const input = dlg.getByLabel('台股買賣金額');
-      // 還沒填時 placeholder 就講建議多少；套用後帶進去的字跟它一樣（含千分位）
+      // 還沒填時就講建議多少（寫在 placeholder）；套用後帶進去的字跟它一樣（含千分位）
       const hint = ((await input.getAttribute('placeholder')) ?? '').replace(/^建議\s*/, '');
+      expect(hint).toMatch(/^[+−][\d,]+$/);
       await dlg.getByRole('button', { name: '套用建議' }).click();
       await expect(input).toHaveValue(hint);
       await expect(input).toHaveCSS('text-align', 'right');

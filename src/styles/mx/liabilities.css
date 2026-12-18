@@ -1,0 +1,65 @@
+/* 手機 帳戶頁下半的負債（提醒色、提示的樣式在 accounts.css，整頁共用） */
+@media (max-width: 720px) {
+  /* 識別色有幾個很淺（黃、天藍），細細一根在白面上看不清楚：淺色壓深一點，深色用原色 */
+  .mx-debt { --idc: color-mix(in oklab, var(--identity) 80%, black); }
+  @supports (color: oklch(from red l c h)) {
+    .mx-debt { --idc: oklch(from var(--identity) min(l, .58) c h); }
+  }
+  :root[data-mode='dark'] .mx-debt { --idc: var(--identity); }
+
+  /* ---------- 一筆負債 ---------- */
+  .mx-debt { border-radius: var(--mx-r); background: var(--mx-card); overflow: hidden; }
+  .mx-debt-sum { display: flex; flex-direction: column; width: 100%; padding: 16px 18px 14px; border: 0; border-radius: var(--mx-r); background: none; color: var(--ink); text-align: left; }
+  :root .mx-app .mx-debt-sum:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -4px; }
+  /* 摘要很大，縮小回饋會整塊晃：按下去改成墊一層底色 */
+  .mx-debt-sum { transition: background-color .12s; }
+  button.mx-debt-sum:active { background: rgb(var(--ink-rgb) / .05); }
+  /* 名稱跟餘額放不下同一行時餘額換到第二行靠右，兩個都看得完整 */
+  .mx-debt-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; }
+  .mx-debt .who { display: grid; gap: 1px; flex: 1 1 auto; min-width: 0; max-width: calc(100% - 56px); }
+  .mx-debt .who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mx-debt .n { font-size: 16px; font-weight: 650; }
+  .mx-debt .k { font-size: 13px; color: var(--ink-3); }
+  .mx-debt .bal { flex: none; margin-left: auto; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+
+  /* 一顆小膠囊是一天（信用卡）或一期（貸款），一整排剛好放滿卡片寬度 */
+  .mx-debt-ticks { display: block; margin: 16px 0 10px; }
+  .mx-debt-ticks .mx-meter i { height: 14px; }
+  /* 信用卡數的是「離繳款日還有幾天」：亮的在右邊，一路亮到繳款日 */
+  .mx-debt-ticks.to-end .mx-meter { transform: scaleX(-1); }
+  /* 只有幾期的貸款：一顆不要拉得比 48px 長，跟底下「剩 1 期」的字對在一起 */
+  .mx-debt-ticks.is-few .mx-meter { grid-template-columns: repeat(var(--n), minmax(0, 48px)); }
+  /* 還在讀：先鋪一條同高的底，資料回來時下面不跳 */
+  .mx-debt-ticks.is-wait { height: 14px; border-radius: 999px; background: var(--mx-well); }
+  .mx-debt-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; line-height: 20px; color: var(--ink-3); white-space: nowrap; }
+  .mx-debt-line .due.warn { color: var(--warn-ink); font-weight: 600; }
+  /* 「一格 1 期」放不下就整段換到第二行、被裁掉，不會剩半句 */
+  .mx-debt-line .read { display: flex; flex-wrap: wrap; flex: 1; min-width: 0; height: 20px; overflow: hidden; }
+  .mx-debt-line .cap { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .mx-debt-line .cap + .unit::before { content: '·'; margin-inline: 4px; }
+  .mx-debt-top + .mx-debt-line { margin-top: 12px; }
+  .mx-debt-line.is-pay { align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+  .mx-debt .per { font-size: 14px; }
+  .mx-debt .per b { margin-left: 4px; font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: var(--ink); }
+  .mx-debt .more { display: inline-flex; align-items: center; gap: 4px; margin-right: -3px; font-size: 13px; font-weight: 550; color: var(--ink-2); }
+  .mx-debt .more .mx-i { width: 18px; height: 18px; transition: transform .25s var(--btn-ease); }
+  .mx-debt-sum[aria-expanded='true'] .more .mx-i { transform: rotate(180deg); }
+
+  .mx-debt-more { padding: 0 18px 18px; }
+  .mx-debt-more dl { margin: 0; padding: 4px 14px; border-radius: var(--mx-r-in); background: var(--mx-well); }
+  .mx-debt-more dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 10px 0; font-size: 14px; }
+  .mx-debt-more dl > div + div { border-top: 1px solid var(--mx-rule); }
+  .mx-debt-more dt { flex: none; color: var(--ink-3); }
+  .mx-debt-more dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+  .mx-debt-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .mx-debt-acts .mx-link { flex: 1 1 auto; min-height: 44px; background: var(--mx-well); }
+  .mx-debt-acts .is-primary { flex-basis: 100%; background: var(--accent); }
+  .mx-debt-acts [aria-disabled='true'] { opacity: .55; }
+  .mx-lia .hint { margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); }
+
+  @media (max-width: 374px) {
+    .mx-debt-sum { padding-inline: 14px; }
+    .mx-debt-more { padding-inline: 14px; }
+    .mx-debt .bal { font-size: 18px; }
+  }
+}

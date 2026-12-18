@@ -1022,7 +1022,6 @@
   font-weight: 400;
 }
 
-
 .rec-stock-name {
   min-width: 0;
   overflow: hidden;
@@ -2868,22 +2867,11 @@ input.mf-checkbox:focus-visible {
   }
 }
 
-/* ---------- 手機殼層：點擊區、安全區、捲動 ---------- */
-
-.m-app {
-  /* tab bar 的實際高度：8（上）＋ 47（tab）＋ 底部安全區 */
-  --m-tabbar: calc(55px + max(26px, env(safe-area-inset-bottom, 0px)));
-}
-
 /*
  * 點擊延遲與誤觸雙擊：有 `width=device-width` 的 viewport 時新瀏覽器本來就不會
  * 等那 300ms，但 `manipulation` 順便把雙擊縮放關掉 —— 連點兩下「儲存」不該變成
  * 縮放頁面，也不該送出兩次。
  */
-.m-app button,
-.m-app [role='button'],
-.m-app a,
-.m-app label,
 .modal--sheet button,
 .modal--sheet [role='button'],
 .modal--sheet label {
@@ -2905,26 +2893,12 @@ input.mf-checkbox:focus-visible {
 }
 
 /*
- * 持股表的欄名（市值／未實現／今日）：捲掉之後右邊就剩三排沒有標題的數字。
- * 這是手機唯一有欄名的清單，其他卡片只有標題，捲走不影響判讀。
- */
-.mh-head {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background: rgb(var(--surface-rgb) / 0.92);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
-}
-
-/*
  * 手機沒有 hover，所以 `title="…"` 等於沒寫。原本躲在 title 裡的說明
  * （投入成本怎麼算、外幣帳戶約合多少台幣、費用裡的手續費與稅各多少）在手機
  * 改成畫出來的一行小字 —— 這是它們唯一的出路，長按只會叫出系統的選取選單。
  */
 .ov-trow .k > .s,
-.ov-abar .v > .s,
-.m-card-foot .v > .s {
+.ov-abar .v > .s {
   display: block;
   font-size: 10px;
   font-weight: 400;
@@ -2939,8 +2913,7 @@ input.mf-checkbox:focus-visible {
   font-family: var(--font);
 }
 
-.ov-abar .v > .s,
-.m-card-foot .v > .s {
+.ov-abar .v > .s {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
@@ -2950,67 +2923,8 @@ input.mf-checkbox:focus-visible {
   line-height: 1.35;
 }
 
-.ov-abar .v:has(> .s),
-.m-card-foot .v:has(> .s) {
+.ov-abar .v:has(> .s) {
   text-align: right;
-}
-
-/*
- * hero 右上的圓鈕外觀是 32×32，感應區用 ::after 撐到 44×44（觸控建議下限）。
- * 間距一起開到 12px —— 每顆往外撐 6px，剛好接在一起而不重疊
- * （重疊的話邊界上那幾 px 會點到隔壁那顆）。
- */
-.m-hero-actions {
-  gap: 12px;
-}
-
-.m-round-btn::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
-}
-
-/*
- * 卡片標題列右邊的「看全部」「管理分類」這類連結：卡片標題跟著長到 40px。
- * 這裡不用 ::after 撐 —— 標題列底下第一列通常整列可點，撐出去會蓋到它。
- */
-.m-app .m-card-title {
-  min-height: 40px;
-}
-
-.m-app .m-card-title .m-link {
-  display: inline-flex;
-  align-items: center;
-  min-width: 40px;
-  min-height: 40px;
-  margin: -6px -6px -6px 0;
-  padding: 0 6px;
-  justify-content: flex-end;
-}
-
-/* 子頁 segmented：設計稿 padding 6px（≈28px 高），手機點擊區要 40px */
-.m-seg {
-  margin-top: 10px;
-}
-
-.m-seg button {
-  min-height: 40px;
-  padding: 0;
-}
-
-/* tab 本身：圖示 22 ＋ 標籤已經 47px，這裡只是把下限寫死，改字級也不會掉到 40 以下。
-   （避開 home indicator 的 `max(26px, env(safe-area-inset-bottom))` 在 `.m-tabbar`
-   的原規則裡，FAB 是它的 flex 子元素，跟著一起被推上來。） */
-.m-tab {
-  min-height: 44px;
-}
-
-/*
- * 內容區下緣：tab bar（--m-tabbar）＋ FAB 往上突出的 20px ＋ 一點餘裕。
- * 以前寫死 90px，剛好卡在 FAB 底下 —— 最後一列會被那顆 ＋ 蓋掉一角。
- */
-.m-content {
-  padding-bottom: calc(var(--m-tabbar) + 24px);
 }
 
 /*
@@ -3020,147 +2934,22 @@ input.mf-checkbox:focus-visible {
  *   一律先把間距開到「撐出去剛好接在一起」，重疊會讓邊界上那幾 px 點到隔壁。
  */
 
-/* 總覽「今天」的四列、帳戶分佈的四條：整列可點，直接長高 */
-.m-app .ov-trow,
-.m-app .ov-abar {
-  min-height: 40px;
-}
-
-.m-app .ov-abar {
-  justify-content: center;
-}
-
-/* 走勢區間 30D/90D/1Y/ALL：底線要貼著字，所以用 ::after 撐 */
-.m-app .ov-ranges {
-  gap: 20px;
-}
-
-.m-app .ov-ranges button {
-  position: relative;
-  /* 「1Y」只有 11px 寬，撐 ±10 也還不到 40 —— 底線也跟著補齊，四顆一樣寬 */
-  min-width: 20px;
-  /* 點擊範圍是本體 ＋ 上下各 12px：本體不能靠字型行高（Linux 只有 14px），寫死 16px */
-  min-height: 16px;
-}
-
-.m-app .ov-ranges button::after {
-  content: '';
-  position: absolute;
-  inset: -12px -10px;
-}
-
-/* 篩選藥丸（全部／買進／賣出、全部／支出／收入）：跟子頁 segmented 同一個高度 */
-.m-app .wb-seg button {
-  min-height: 40px;
-  padding: 0 14px;
-}
-
 /* ‹ 月份 ›、‹ 年份 ›：兩顆中間隔著標籤，往外撐不會互相疊到 */
-.m-app .wb-step,
-.m-app .fl-m-find,
-.m-app .wb-switch,
-.modal--sheet .wb-switch,
-.m-app .fl-m-cats-head .m-link {
+.modal--sheet .wb-switch {
   position: relative;
-}
-
-.m-app .wb-step::after,
-.m-app .fl-m-find::after {
-  content: '';
-  position: absolute;
-  inset: -9px;
-}
-
-.m-app .wb-step::after {
-  inset: -11px;
 }
 
 /* 固定收支的啟用開關、設定底部彈出裡的自動連線開關：34×19 的滑軌不能變大
    （那是它的樣子），撐感應區 */
-.m-app .wb-switch::after,
 .modal--sheet .wb-switch::after {
   content: '';
   position: absolute;
   inset: -11px -3px;
 }
 
-/* 分類頁標題右邊的「管理分類」 */
-.m-app .fl-m-cats-head .m-link::after {
-  content: '';
-  position: absolute;
-  inset: -13px 0;
-}
-
-/* 總覽 › AI 的「開始分析」：那個子頁上唯一的動作，旁邊有空間，直接長高 */
-.m-app .ai-run {
-  min-height: 40px;
-}
-
-/* 帳戶流水列右邊的編輯／刪除：32px 的鈕 ＋ 8px 間距 ＋ 各撐 4px ＝ 剛好接上 */
-.m-app .mf-tools {
-  gap: 8px;
-}
-
-/* 32px 的工具鈕比「項目＋分類」那一疊（30px）高，寫死列高讓有／沒有工具的列
-   一樣高：上下 padding 9 ＋ 分隔線 1 ＋ 32 ＝ 51 */
-.m-app .mf-row {
-  min-height: 51px;
-}
-
-.m-app .mf-tools .btn.icon {
-  position: relative;
-  width: 32px;
-  height: 32px;
-}
-
-.m-app .mf-tools .btn.icon::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-}
-
 /* 提示（toast）要在 tab bar 上面，不是壓在它身上；中間的 ＋ 往上凸 20px，再讓過它 */
 .wb-toast-wrap.mobile {
   bottom: calc(55px + max(26px, env(safe-area-inset-bottom, 0px)) + 30px);
-}
-
-/*
- * 點開一列才出現的東西（還款紀錄與流水列的編輯／刪除、負債卡展開的三顆藥丸）。
- *
- * 這些是**手機獨有**的入口 —— 桌機那邊是 hover 才出現的列工具，手機沒有 hover
- * 所以改成點一下列展開。階段 5 掃可點區域時只走了「一進來就看得到」的控制項，
- * 展開後才長出來的整批都沒掃到：23×15 的「編輯」旁邊 16px 就是會刪資料的
- * 「刪除」。視覺維持原樣（文字連結 ／ 小藥丸），感應區用 `::after` 撐到 40px，
- * 間距同時開大，讓兩顆的感應區接在一起而不是疊在一起。
- */
-.m-app .lb-mtools,
-.m-app .fl-m-more .acts {
-  gap: 22px;
-}
-
-.m-app .lb-mtools .m-link,
-.m-app .fl-m-more .acts .m-link,
-.m-app .lb-detail.compact .pill.sm {
-  position: relative;
-}
-
-.m-app .lb-mtools .m-link::after,
-.m-app .fl-m-more .acts .m-link::after {
-  content: '';
-  position: absolute;
-  inset: -13px -11px;
-}
-
-/* 展開的負債卡：記一筆還款／忽略本期／編輯／刪除。藥丸本身 28px 是設計稿的樣子，
-   四顆要塞得進 390px，所以一樣撐感應區而不是長高 */
-.m-app .lb-detail.compact .lb-actions {
-  gap: 12px;
-}
-
-.m-app .lb-detail.compact .pill.sm::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
 }
 
 /*
@@ -3182,131 +2971,10 @@ input.mf-checkbox:focus-visible {
  */
 
 /* 日期欄的月曆鈕：32px 的圓，再撐 4px */
-.modal--sheet .fm-date-btn::after,
-.m-app .fm-date-btn::after {
+.modal--sheet .fm-date-btn::after {
   content: '';
   position: absolute;
   inset: -4px;
-}
-
-/* 首頁走勢區間（30D／90D／1Y／ALL）：緊鄰的一排不能往旁邊撐，「1Y」本體直接放寬到 40 */
-.m-app .oh-m .ov-ranges button {
-  min-width: 40px;
-}
-
-/* 行內文字連結：首頁「全部持股」、帳戶標題列「編輯帳戶」、流水月份列「管理分類」、
-   固定收支已入帳列的「修改」 */
-.m-app .oh-link,
-.m-app .fd-m-acct-head .m-link,
-.m-app .fl-m-bar .m-link,
-.m-app .fl-m-done-row .m-link,
-.m-app .fd-m-tools .m-link,
-.m-app .fd-m-row .tools .btn.icon {
-  position: relative;
-}
-
-.m-app .oh-link::after,
-.m-app .fd-m-acct-head .m-link::after,
-.m-app .fl-m-bar .m-link::after {
-  content: '';
-  position: absolute;
-  inset: -13px 0;
-}
-
-.m-app .fl-m-done-row .m-link::after {
-  content: '';
-  position: absolute;
-  inset: -12px -8px;
-}
-
-/* 還款紀錄展開的編輯／刪除：跟流水列同一把尺（23×15 的字 ＋ 22px 間距 ＋ 各撐 11px） */
-.m-app .fd-m-tools {
-  gap: 22px;
-}
-
-.m-app .fd-m-tools .m-link::after {
-  content: '';
-  position: absolute;
-  inset: -13px -11px;
-}
-
-/* 帳戶流水列上的編輯／刪除轉帳：30×34 的鈕 ＋ 10px 間距 ＋ 各撐 5px ＝ 剛好接上 */
-.m-app .fd-m-row .tools {
-  gap: 10px;
-}
-
-.m-app .fd-m-row .tools .btn.icon::after {
-  content: '';
-  position: absolute;
-  inset: -5px;
-}
-
-/* 流水的分類圖例（一排橫滑，外層 overflow 會切掉 ::after）與現金流的分類列：直接長高 */
-.m-app .fl-m-share .fl-share-item {
-  align-items: center;
-  min-height: 40px;
-}
-
-.m-app .fl-m-cf .fl-cat-pick {
-  justify-content: center;
-  min-height: 40px;
-}
-
-/* 流水展開列的編輯／刪除貼著列的右緣（右邊沒有 padding）：感應區只往左撐，
-   不然右邊多出的 11px 會把整列撐寬。17 ＋ 23 ＝ 40，兩顆之間還留 5px */
-.m-app .fl-m-sec .fl-m-more .acts .m-link::after {
-  inset: -13px 0 -13px -17px;
-}
-
-/*
- * 設定（2026-12 起是整頁，不在 `.modal--sheet` 裡）：舊設定彈出那幾條感應區規則
- * （色圓、segmented、券商分頁、勾選、操作列的藥丸）全部碰不到它了，照搬到手機設定頁。
- */
-.stp--mobile .stp-back,
-.stp--mobile .st-swatch {
-  position: relative;
-}
-
-/* 34px 的 ‹ */
-.stp--mobile .stp-back::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-}
-
-/* 30px 的色圓：間距 12px、各撐 5px，接近但不重疊 */
-.stp--mobile .st-swatches {
-  gap: 12px;
-}
-
-.stp--mobile .st-swatch::after {
-  content: '';
-  position: absolute;
-  inset: -5px;
-  border-radius: var(--r-pill);
-}
-
-.stp--mobile .fm-seg .fm-seg-opt,
-.stp--mobile .fm-tabs .fm-tab,
-.stp--mobile .pill:not(.icon),
-.stp--mobile .btn:not(.icon) {
-  min-height: 40px;
-}
-
-/* 「將這些設定寫回 config.ini」與匯出選項：label 是點擊目標 */
-.stp--mobile .check.st-check,
-.stp--mobile .export-option {
-  min-height: 40px;
-}
-
-.stp--mobile .check.st-check {
-  align-items: center;
-}
-
-.stp--mobile .check.st-check input[type='checkbox'],
-.stp--mobile .export-option input[type='checkbox'] {
-  width: 22px;
-  height: 22px;
 }
 
 /* ---------- 減少動態效果 ----------
@@ -3657,28 +3325,12 @@ input.mf-checkbox:focus-visible {
 .broker-deals-message .broker-deals-check { justify-self: start; margin-top: 4px; }
 
 /* 同表顯示兩種資料來源；券商列只供查看，缺少的費稅與損益保留「—」。 */
-.iv-tt-row.broker-deal-row,
-.iv-mt-row.broker-deal-row { background: color-mix(in srgb, var(--accent) 3%, transparent); }
-.iv-tt-row.broker-deal-row:hover,
-.iv-mt-row.broker-deal-row:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.iv-tt-row.broker-deal-row { background: color-mix(in srgb, var(--accent) 3%, transparent); }
+.iv-tt-row.broker-deal-row:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .iv-tt-row .broker-deal-source { color: var(--accent-ink); font-weight: 650; }
-
-.iv-mt-broker-detail {
-  display: grid;
-  gap: 7px;
-  padding: 11px 14px 13px;
-  border-top: 1px solid var(--row-line-m);
-  background: var(--fill-1);
-  color: var(--ink-3);
-  font-size: 11.5px;
-}
-.iv-mt-broker-detail > span { display: flex; justify-content: space-between; gap: 12px; }
-.iv-mt-broker-detail b { color: var(--ink-2); font-weight: 600; text-align: right; }
-.iv-mt-broker-detail small { font-size: 11px; line-height: 1.5; }
 
 @media (max-width: 720px) {
   .broker-deals-progress, .broker-deals-message { margin: 10px 14px; }
   .broker-deals-message-main { align-items: flex-start; }
   .broker-deals-message button { min-height: 36px; }
 }
-

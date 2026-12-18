@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import * as Dialog from 'radix-ui/dialog';
 import { ApiError, api } from '../api';
 import { remoteApply, remoteJob } from '../remoteSync';
@@ -15,7 +15,8 @@ import type {
 import Modal from './Modal';
 import TdccLoginPanel from './TdccLoginPanel';
 import Badge from './wb/Badge';
-import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SameList, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
+import { ChangeSummary, DiffGroup, DiffRow, DiffTable, SameList, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
+import { MobileDiffSkeleton, SourceChips, StaleWhile, useSoftShrink } from './sync/SyncKitMobile';
 import { Chips, Field, Select, TextInput } from './form';
 import SelectInput from './form/SelectInput';
 import Button from './Button';
@@ -122,7 +123,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
   const [applying, setApplying] = useState(false);
   /** 套用鈕上閃一下結果（結果訊息在內容最上面，清單長時看不到） */
   const [applyResult, flashApply] = useResultFlash();
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string; warn?: boolean; undo?: string } | null>(null);
   /** 剛套用完：步驟列停在「完成」，再勾一項就回到「勾選差異」 */
   const [applied, setApplied] = useState(false);
   // 需要密碼的來源：憑證表單的狀態。密碼查詢成功後清掉；確認重送前保留
@@ -141,14 +142,45 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
   const [otp, setOtp] = useState('');
   const otpDigitsRef = useRef<HTMLInputElement>(null);
   const [trustDevice, setTrustDevice] = useState(false);
-  const narrow = useIsMobile();
+  const mobile = useIsMobile();
+  const root = useSoftShrink();
+  const formId = `cash-sync-${useId().replace(/:/g, '')}`;
 
-  const applyPlan = (result: CashSyncPlan, keepMsg: boolean) => {
+  /**
+   * 忽略、解除綁定之後也會重讀一次：已經勾好的、選好要綁到哪的留著，只拿掉這次
+   * 讀回來已經不能處理的。默默清掉的話，使用者會漏套用而不自知。
+   */
+  const keepPicks = (
+    items: readonly (CashSyncItem | CardSyncItem)[],
+    candidates: Record<string, readonly { id: string }[]>,
+    sel: ReadonlySet<string>,
+    ch: Record<string, Choice>,
+  ): [Set<string>, Record<string, Choice>] => {
+    const kept: Record<string, Choice> = {};
+    for (const it of items) {
+      const c = ch[it.key];
+      if (it.action !== 'unbound' || !c) continue;
+      if (c.kind === 'create' || candidates[it.key]?.some((x) => x.id === c.id)) kept[it.key] = c;
+    }
+    const usable = items.filter((it) => sel.has(it.key) && (it.action === 'update' || (it.action === 'unbound' && kept[it.key])));
+    return [new Set(usable.map((it) => it.key)), kept];
+  };
+
+  const applyPlan = (result: CashSyncPlan, keepMsg: boolean, picks = false) => {
     setPlan(result);
-    setSelected(new Set(cardsOnly ? [] : (result.recommended ?? [])));
-    setChoices({});
-    setCardSelected(new Set(result.cards?.recommended ?? []));
-    setCardChoices({});
+    if (picks && result.ok) {
+      const [sel, ch] = keepPicks(cardsOnly ? [] : result.items, result.candidates ?? {}, selected, choices);
+      const [cardSel, cardCh] = keepPicks(result.cards?.items ?? [], result.cards?.candidates ?? {}, cardSelected, cardChoices);
+      setSelected(sel);
+      setChoices(ch);
+      setCardSelected(cardSel);
+      setCardChoices(cardCh);
+    } else {
+      setSelected(new Set(cardsOnly ? [] : (result.recommended ?? [])));
+      setChoices({});
+      setCardSelected(new Set(result.cards?.recommended ?? []));
+      setCardChoices({});
+    }
     setConfirmKind(null);
     if (!result.ok) {
       const code = result.errorCode ?? '';
@@ -183,7 +215,9 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     const unbound = (cardsOnly ? 0 : (result.counts.unbound ?? 0)) + (result.cards?.counts.unbound ?? 0);
     const updates = (cardsOnly ? 0 : result.actionable.length) + (result.cards?.actionable.length ?? 0);
     setMsg(
-      unbound > 0
+      mobile && unbound + updates > 0
+        ? { kind: 'info', text: `有 ${[unbound > 0 && `${unbound} 個帳戶待綁定`, updates > 0 && `${updates} 個金額不同`].filter(Boolean).join('、')}` }
+      : unbound > 0
         ? { kind: 'info', text: `有 ${unbound} 個來源帳戶待綁定，請先選擇要綁到哪一列` }
         : updates > 0
           ? { kind: 'info', text: `有 ${updates} 個項目的金額與這裡不同` }
@@ -193,7 +227,22 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
 
   const reqIdRef = useRef(0);
 
-  const load = async (src: CashSource, keepMsg = false) => {
+  /**
+   * 已經寫進去了、但差異沒讀回來：結果留在句子裡，舊的差異與勾選整份清掉 ——
+   * 留著的話「套用」還按得下去，等於拿舊資料再寫一次。
+   */
+  const reloadFailed = (done: string, why: string) => {
+    setPlan(null);
+    setSelected(new Set());
+    setChoices({});
+    setCardSelected(new Set());
+    setCardChoices({});
+    setMsg({ kind: 'info', warn: true, text: `${done}。重新讀取差異失敗：${why}` });
+  };
+
+  /** `done`：剛寫完什麼（保留那句結果）；`picks`：連已經勾好的也留著 */
+  const load = async (src: CashSource, done: string | false = false, picks = false) => {
+    const keepMsg = done !== false;
     const reqId = ++reqIdRef.current;
     setBusy(true);
     // 套用／解除綁定後的重新整理（keepMsg）保留舊的表，不要整個視窗縮一下再撐開
@@ -207,10 +256,20 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
           })
         : await api.cashSyncPlan(src);
       if (reqIdRef.current !== reqId) return;
-      applyPlan(result, keepMsg);
+      if (done && !result.ok) {
+        if (!result.errorCode) return reloadFailed(done, result.error || '查詢失敗');
+        // 要重新登入：畫面換成登入區，但剛才寫進去的結果還是要講
+        applyPlan(result, true);
+        setApplied(false);
+        setMsg({ kind: 'info', text: `${done}。${result.error || '請重新登入'}` });
+        return;
+      }
+      applyPlan(result, keepMsg, picks);
     } catch (e) {
       if (reqIdRef.current !== reqId) return;
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : '查詢失敗' });
+      const why = e instanceof Error ? e.message : '查詢失敗';
+      if (done) return reloadFailed(done, why);
+      setMsg({ kind: 'err', text: why });
     } finally {
       if (reqIdRef.current === reqId) setBusy(false);
     }
@@ -361,10 +420,11 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
       if (r?.created.length) parts.push(`新增 ${r.created.length} 個現金帳戶`);
       if (c?.updated.length) parts.push(`更新 ${c.updated.length} 筆信用卡負債`);
       if (c?.created.length) parts.push(`新增 ${c.created.length} 筆信用卡負債`);
-      setMsg({ kind: 'ok', text: parts.length ? `已${parts.join('、')}` : '沒有任何變更' });
+      const done = parts.length ? `已${parts.join('、')}` : '沒有任何變更';
+      setMsg({ kind: 'ok', text: done });
       flashApply('done');
       setApplied(true);
-      await load(source, true);
+      await load(source, done);
     } catch (e) {
       // 428：查到結果之後來源的登入失效了（集保閒置被登出、網銀要重新輸入密碼）。
       // 不要只留一行紅字：重新查一次，畫面就回到該來源的登入狀態（集保登入區、網銀密碼欄）
@@ -385,7 +445,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     try {
       onApplied(kind === 'cash' ? await api.cashUnlink(id) : await api.cardUnlink(id));
       setMsg({ kind: 'ok', text: '已解除綁定，餘額未變更' });
-      await load(source, true);
+      await load(source, '已解除綁定，餘額未變更', true);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '解除失敗' });
     } finally {
@@ -397,8 +457,9 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     setBusy(true);
     try {
       await api.cashSyncIgnore(source, key, ignored);
-      setMsg({ kind: 'ok', text: ignored ? '已忽略這個帳戶' : '已取消忽略' });
-      await load(source, true);
+      const done = ignored ? '已忽略這個帳戶' : '已取消忽略';
+      setMsg({ kind: 'ok', text: done, undo: ignored ? key : undefined });
+      await load(source, done, true);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '設定失敗' });
     } finally {
@@ -412,6 +473,10 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
   // 查詢還沒回來也算「沒有結果」：切換來源時先清空 plan、把 needCreds 重設掉，
   // 用 loggingIn 判斷的話會在回應到之前閃一下底部列
   const hasPlan = plan !== null && !loggingIn;
+  /** 套用成功、差異沒讀回來 */
+  const stale = !busy && !plan && Boolean(msg?.warn);
+  /** 套用完、沒有再勾別的：沒有東西可以取消了，操作列剩一顆「完成」 */
+  const finished = mobile && applied && !busy && total === 0;
   // 套用前須知：要等查到結果才講（登入前還沒有東西可套用）
   const notes = [
     !cardsOnly && hasPlan && (
@@ -440,6 +505,8 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
   const unboundCount = cashItems.filter((i) => i.action === 'unbound').length + (plan?.cards?.items.filter((i) => i.action === 'unbound').length ?? 0);
   const nextStep = busy
     ? undefined
+    : mobile && (needCreds || otpStage !== null)
+      ? undefined
     : needCreds
       ? '輸入網銀密碼後按「登入並查詢」。'
       : otpStage === 'channel'
@@ -452,6 +519,8 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
               ? '確認來源的登入狀態後再重新查詢。'
               : hasPlan && !applied && unboundCount > 0 && !remote
                 ? undefined
+                : mobile
+                  ? undefined
                 : hasPlan && !applied && total + unboundCount > 0
                   ? '勾選要更新的項目後按「套用」。'
                   : undefined;
@@ -480,79 +549,78 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     const sourceAmount = it.sourceAmount != null ? ccyAmount(it.sourceAmount, it.currency) : '—';
     const drift =
       kind === 'cash' && (it as CashSyncItem).localDrift != null && Math.abs((it as CashSyncItem).localDrift as number) >= 0.005 ? (
-        <div className="sy-sub">上次同步後 {ccyAmount((it as CashSyncItem).localDrift, it.currency, { signed: true })}</div>
+        <div className={mobile ? undefined : 'sy-sub'}>上次同步後 {ccyAmount((it as CashSyncItem).localDrift, it.currency, { signed: true })}</div>
       ) : null;
+    // 這一列自己的操作（三種狀態互斥）
+    const rowActions = remote ? null : it.action === 'unbound' ? (
+      <div className={mobile ? 'mx-bind' : 'sy-bind'}>
+        <Select
+          aria-label={`${it.label} 對應到`}
+          value={ch[it.key]?.kind === 'create' ? '__create' : ch[it.key]?.kind === 'bind' ? (ch[it.key] as { id: string }).id : ''}
+          disabled={busy}
+          onChange={(e) => {
+            const v = e.target.value;
+            choose(it.key, v === '' ? null : v === '__create' ? { kind: 'create' } : { kind: 'bind', id: v });
+          }}
+        >
+          <option value="">— 對應到哪一列 —</option>
+          <option value="__create">{kind === 'cash' ? `建立新帳戶「${it.label}」` : `新增債務「${it.label}」`}</option>
+          {candidates.map((c) => (
+            <option key={c.id} value={c.id}>
+              綁到 {c.institution}（{ccyAmount(c.amount, it.currency)}）
+            </option>
+          ))}
+        </Select>
+        <button type="button" className={mobile ? 'mx-link' : 'btn sm ghost'} disabled={busy} onClick={() => void ignore(it.key, true)}>
+          忽略
+        </button>
+      </div>
+    ) : it.action === 'ignored' ? (
+      <div className={mobile ? undefined : 'sy-row-actions'}>
+        <button type="button" className={mobile ? 'mx-link' : 'btn sm ghost'} disabled={busy} onClick={() => void ignore(it.key, false)}>
+          取消忽略
+        </button>
+      </div>
+    ) : boundId && (it.action === 'link-missing' || it.action === 'source-missing' || it.action === 'currency-mismatch') ? (
+      <div className={mobile ? undefined : 'sy-row-actions'}>
+        <button type="button" className={mobile ? 'mx-link' : 'btn sm ghost'} disabled={busy} onClick={() => void unlink(kind, boundId)}>
+          解除綁定
+        </button>
+      </div>
+    ) : null;
     return (
-      <tr key={`${kind}:${it.key}`}>
-        <td className="sy-check">
-          {checkable && (
+      <DiffRow
+        key={`${kind}:${it.key}`}
+        checked={checked && checkable}
+        tag={<span className={`mx-tag${badge.tone === 'warn' ? ' is-warn' : ' is-act'}`}>{badge.label}</span>}
+        check={
+          checkable ? (
             <input type="checkbox" className="sy-checkbox" checked={checked} onChange={() => toggle(it.key)} aria-label={`更新 ${it.label}`} />
+          ) : null
+        }
+        local={local}
+        remote={<span className={it.action === 'update' ? 'is-changed' : undefined}>{sourceAmount}</span>}
+        extra={mobile && it.action === 'update' && it.diff != null ? <><span>差 {ccyAmount(it.diff, it.currency, { signed: true })}</span>{drift}</> : drift}
+        actions={rowActions}
+      >
+        <div className="sy-name">
+          <span className="n">{it.label}</span>
+          {!mobile && (showBadge || (recentLedger && it.action === 'update')) && (
+            <Badge tone={recentLedger && it.action === 'update' ? 'warn' : badge.tone} title={it.hint}>
+              {recentLedger && it.action === 'update' ? '近期有記帳' : badge.label}
+            </Badge>
           )}
-        </td>
-        <td>
-          <div className="sy-name">
-            <span className="n">{it.label}</span>
-            {(showBadge || (recentLedger && it.action === 'update')) && (
-              <Badge tone={recentLedger && it.action === 'update' ? 'warn' : badge.tone} title={it.hint}>
-                {recentLedger && it.action === 'update' ? '近期有記帳' : badge.label}
-              </Badge>
-            )}
+        </div>
+        {it.institution && <div className="sy-sub">{mobile ? '綁到' : '→'} {it.institution}</div>}
+        {it.hint && <div className="sy-sub">{it.hint}</div>}
+        {card?.billingPeriod && (
+          <div className="sy-sub">
+            {card.billingPeriod} 帳單
+            {card.paymentDueDate ? `，${card.paymentDueDate} 到期` : ''}
+            {card.minimumPayment != null ? `，最低 ${ccyAmount(card.minimumPayment, it.currency)}` : ''}
           </div>
-          {it.institution && <div className="sy-sub">→ {it.institution}</div>}
-          {it.hint && <div className="sy-sub">{it.hint}</div>}
-          {card?.billingPeriod && (
-            <div className="sy-sub">
-              {card.billingPeriod} 帳單
-              {card.paymentDueDate ? `，${card.paymentDueDate} 到期` : ''}
-              {card.minimumPayment != null ? `，最低 ${ccyAmount(card.minimumPayment, it.currency)}` : ''}
-            </div>
-          )}
-          {it.action === 'unbound' && !remote && (
-            <div className="sy-bind">
-              <Select
-                aria-label={`${it.label} 對應到`}
-                value={ch[it.key]?.kind === 'create' ? '__create' : ch[it.key]?.kind === 'bind' ? (ch[it.key] as { id: string }).id : ''}
-                disabled={busy}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  choose(it.key, v === '' ? null : v === '__create' ? { kind: 'create' } : { kind: 'bind', id: v });
-                }}
-              >
-                <option value="">— 對應到哪一列 —</option>
-                <option value="__create">{kind === 'cash' ? `建立新帳戶「${it.label}」` : `新增債務「${it.label}」`}</option>
-                {candidates.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    綁到 {c.institution}（{ccyAmount(c.amount, it.currency)}）
-                  </option>
-                ))}
-              </Select>
-              <button type="button" className="btn sm ghost" disabled={busy} onClick={() => void ignore(it.key, true)}>
-                忽略
-              </button>
-            </div>
-          )}
-          {it.action === 'ignored' && !remote && (
-            <div className="sy-row-actions">
-              <button type="button" className="btn sm ghost" disabled={busy} onClick={() => void ignore(it.key, false)}>
-                取消忽略
-              </button>
-            </div>
-          )}
-          {!remote && (it.action === 'link-missing' || it.action === 'source-missing' || it.action === 'currency-mismatch') && boundId && (
-            <div className="sy-row-actions">
-              <button type="button" className="btn sm ghost" disabled={busy} onClick={() => void unlink(kind, boundId)}>
-                解除綁定
-              </button>
-            </div>
-          )}
-        </td>
-        <DiffCells
-          narrow={narrow}
-          local={local}
-          remote={<span className={it.action === 'update' ? 'is-changed' : undefined}>{sourceAmount}</span>}
-          extra={drift}
-        />
-      </tr>
+        )}
+      </DiffRow>
     );
   };
 
@@ -648,8 +716,126 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
     );
   };
 
+  /** 手機的待綁定：一張卡，金額在右、下面選「綁到哪一列」。選了就會套用，所以沒有勾選框 */
+  const mobileBindRow = (it: CashSyncItem) => {
+    const ch = choices[it.key];
+    const { name, tail } = splitAccountLabel(it.label);
+    return (
+      <li key={it.key} className={`mx-diff${ch ? ' is-on' : ''}`}>
+        <div className="mx-diff-top">
+          <div className="who">
+            <div className="sy-name"><span className="n">{name}</span></div>
+            {tail && <div className="sy-sub">{tail}</div>}
+          </div>
+          <b className="amt">{it.sourceAmount != null ? ccyAmount(it.sourceAmount, it.currency) : '—'}</b>
+        </div>
+        {!remote && (
+          <div className="mx-diff-acts">
+            <div className="mx-bind">
+              <Select
+                aria-label={`${it.label} 對應到`}
+                value={ch?.kind === 'create' ? '__create' : ch?.kind === 'bind' ? ch.id : ''}
+                disabled={busy}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  chooseIn(selected, setSelected, setChoices)(it.key, v === '' ? null : v === '__create' ? { kind: 'create' } : { kind: 'bind', id: v });
+                }}
+              >
+                <option value="">{ch ? '不綁定' : '選擇綁定…'}</option>
+                <option value="__create">建立新帳戶</option>
+                {(plan?.candidates[it.key] ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    綁到 {c.institution}（{ccyAmount(c.amount, it.currency)}）
+                  </option>
+                ))}
+              </Select>
+              <button type="button" className="mx-link" disabled={busy} onClick={() => void ignore(it.key, true)}>
+                忽略
+              </button>
+            </div>
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  /** 手機的「金額不同」：跟庫存同步同一種卡，最下面一行講差多少、為什麼會差 */
+  const mobileUpdateRow = (it: CashSyncItem) => {
+    const { name, tail } = splitAccountLabel(it.label);
+    const checked = selected.has(it.key);
+    const drift = it.localDrift != null && Math.abs(it.localDrift) >= 0.005 ? it.localDrift : null;
+    const sub = [tail, it.institution && it.institution !== name ? `綁到 ${it.institution}` : ''].filter(Boolean).join(' · ');
+    return (
+      <DiffRow
+        key={it.key}
+        checked={checked}
+        check={
+          <input
+            type="checkbox"
+            className="sy-checkbox"
+            checked={checked}
+            onChange={() => toggleIn(selected, setSelected)(it.key)}
+            aria-label={`更新 ${it.label}`}
+          />
+        }
+        tag={<span className={`mx-tag ${it.recentLedger ? 'is-warn' : 'is-act'}`} title={it.hint}>{it.recentLedger ? '近期有記帳' : '更新'}</span>}
+        local={it.localAmount != null ? ccyAmount(it.localAmount, it.currency) : '—'}
+        remote={<span className="is-changed">{it.sourceAmount != null ? ccyAmount(it.sourceAmount, it.currency) : '—'}</span>}
+        extra={
+          it.diff != null || drift != null ? (
+            <>
+              {it.diff != null && <span>差 {ccyAmount(it.diff, it.currency, { signed: true })}</span>}
+              {drift != null && <span>上次同步後 {ccyAmount(drift, it.currency, { signed: true })}</span>}
+            </>
+          ) : undefined
+        }
+      >
+        <div className="sy-name"><span className="n">{name}</span></div>
+        {sub && <div className="sy-sub">{sub}</div>}
+      </DiffRow>
+    );
+  };
+
+  /** 帳密欄的 Enter（手機鍵盤的「下一項」）：還有下一格就跳過去，最後一格才送出 */
+  const nextField = (e: KeyboardEvent<HTMLFormElement>) => {
+    if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
+    const fields = Array.from(e.currentTarget.querySelectorAll<HTMLInputElement>('input'));
+    const next = fields[fields.indexOf(e.target) + 1];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+  };
+  /** 手機：登入與驗證的主鈕放在操作列，鍵盤開著也按得到（`form` 指回內容裡的表單） */
+  const signIn = !mobile ? undefined : needCreds ? (
+    confirmKind ? (
+      <Button className="btn primary" disabled={busy || !password} busy={busy} busyLabel="查詢中…" onClick={() => void query(undefined, true)}>
+        確認並繼續
+      </Button>
+    ) : (
+      <Button
+        type="submit"
+        form={formId}
+        className="btn primary"
+        disabled={busy || !password || Boolean(credentialProblem(source, password, account.trim()))}
+        busy={busy}
+        busyLabel="查詢中…"
+      >
+        登入並查詢
+      </Button>
+    )
+  ) : otpStage === 'code' ? (
+    <>
+      <button type="button" className="btn" disabled={busy} onClick={() => void otpStep({ otpChannel: otpChannel === 'email' ? 'sms' : 'email' })}>
+        {otpChannel === 'email' ? '改寄簡訊' : '改寄 Email'}
+      </button>
+      <Button type="submit" form={formId} className="btn primary" disabled={busy || otp.length !== 6 || prefixMismatch} busy={busy} busyLabel="驗證中…">
+        送出驗證碼
+      </Button>
+    </>
+  ) : undefined;
+
   const table = (head: string, rows: React.ReactNode) => (
-    <DiffTable narrow={narrow} item={head} local="這裡記的" remote="來源回報">
+    <DiffTable item={head} local="這裡記的" remote="來源回報">
       {rows}
     </DiffTable>
   );
@@ -664,20 +850,111 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
   const selectedCreates = Object.keys(payload.creates).length + Object.keys(payload.cardCreates).length;
   const selectedBinds = Object.keys(payload.binds).length + Object.keys(payload.cardBinds).length;
 
+  const groups = (
+    <>
+      {cashUnbound.length > 0 && (
+        <DiffGroup title="待綁定" count={cashUnbound.length} tone="warn" note={remote ? '首次綁定請在 Windows 完成。' : mobile ? '第一次要先選它對應到這裡的哪一列；選了才會套用。' : undefined}>
+          <ul className={mobile ? 'mx-diffs' : 'sy-bind-list'} aria-label="待綁定的來源帳戶">
+            {cashUnbound.map((it) => (mobile ? mobileBindRow(it) : bindRow(it)))}
+          </ul>
+        </DiffGroup>
+      )}
+
+      {cashUpdate.length > 0 && (
+        <DiffGroup title="金額不同" count={cashUpdate.length}>
+          {mobile ? (
+            table('金額不同的帳戶', cashUpdate.map((it) => mobileUpdateRow(it)))
+          ) : (
+            <ul className="sy-upd-list" aria-label="金額不同的帳戶">
+              {cashUpdate.map((it) => updateRow(it))}
+            </ul>
+          )}
+        </DiffGroup>
+      )}
+
+      {cashOther.length > 0 && (
+        <DiffGroup title="需要注意" count={cashOther.length} tone="warn" note="這些不會被套用；餘額不會被歸零，查不到的帳戶只能解除綁定。">
+          {table('來源帳戶', cashOther.map((it) => cashRow(it, true)))}
+        </DiffGroup>
+      )}
+
+      {cashSame.length > 0 && (
+        <DiffGroup title="一致" count={cashSame.length} folded>
+          <SameList
+            label="跟來源一致的帳戶"
+            rows={cashSame.map((it) => ({
+              key: it.key,
+              name: (
+                <>
+                  <div className="sy-name">
+                    <span className="n">{it.label}</span>
+                  </div>
+                  {/* 綁到的那一列跟來源同名就不再寫一次 */}
+                  {it.institution && it.institution !== it.label && <div className="sy-sub">→ {it.institution}</div>}
+                </>
+              ),
+              value: it.sourceAmount != null ? ccyAmount(it.sourceAmount, it.currency) : '—',
+            }))}
+          />
+        </DiffGroup>
+      )}
+
+      {/* 存款查到了、信用卡沒查到：部分失敗。存款照常可以套用，講清楚是哪一半失敗 */}
+      {plan?.ok && plan.cardsError && (
+        <DiffGroup title="信用卡 → 負債（本期應繳）" tone="warn">
+          <SyncNote tone="warn" role="status">
+            {plan.cardsError}
+          </SyncNote>
+          {!cardsOnly && <p className={mobile ? undefined : 'sy-group-note'}>存款的部分不受影響，照常可以套用。</p>}
+        </DiffGroup>
+      )}
+
+      {cards.length > 0 && plan?.cards && (
+        <DiffGroup title="信用卡 → 負債（本期應繳）" count={cards.length} note="勾選的卡片會把負債改成本期剩餘應繳。">
+          {table(
+            '信用卡',
+            cards.map((it) =>
+              renderRow(
+                it,
+                'card',
+                cardSelected,
+                cardChoices,
+                toggleIn(cardSelected, setCardSelected),
+                chooseIn(cardSelected, setCardSelected, setCardChoices),
+                plan.cards!.candidates[it.key] ?? [],
+                it.action !== 'update',
+              ),
+            ),
+          )}
+        </DiffGroup>
+      )}
+
+      {notes.length > 0 && (
+        <ul className={mobile ? 'mx-notes' : 'sy-notes'} aria-label="套用前須知">
+          {notes}
+        </ul>
+      )}
+    </>
+  );
+
   return (
     <Modal
       title={cardsOnly ? '同步負債' : '同步帳戶'}
-      description={cardsOnly ? '查詢信用卡帳單後勾選要套用的項目。' : '查詢後勾選要套用的項目。'}
+      description={mobile ? undefined : cardsOnly ? '查詢信用卡帳單後勾選要套用的項目。' : '查詢後勾選要套用的項目。'}
       maxWidth={640}
       // 跟著內容伸縮，最多 720：結果只有一兩列時底下不會空一大塊，帳戶多時在裡面捲動
       maxHeight={720}
-      className="mf-modal sy-modal"
+      className={mobile ? 'mx-sync-sheet' : 'mf-modal sy-modal'}
       onClose={onClose}
       footer={
         // 還沒登入、還在查時整列拿掉，關閉用標題的 ×
-        !hasPlan ? undefined : (
+        finished ? (
+          <Dialog.Close asChild>
+            <button type="button" className="btn primary">完成</button>
+          </Dialog.Close>
+        ) : !hasPlan ? signIn : (
           <>
-            <span className="footer-note sy-foot">
+            <span className={mobile ? 'footer-note' : 'footer-note sy-foot'}>
               <ChangeSummary parts={[
                   ['更新', total - selectedCreates - selectedBinds],
                   ['綁定', selectedBinds],
@@ -685,7 +962,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
                 ]} />
             </span>
             <Dialog.Close asChild>
-              <button type="button" className="btn" disabled={busy}>
+              <button type="button" className="btn" disabled={mobile ? applying : busy}>
                 取消
               </button>
             </Dialog.Close>
@@ -704,9 +981,18 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
         )
       }
     >
-      <div className="sy-stack">
+      <div ref={root} className={mobile ? 'mx-sync' : 'sy-stack'}>
         {remote && <SyncNote>由 Windows 同步端查詢與套用。銀行密碼與驗證碼、首次綁定與新增帳戶請在 Windows 完成；玉山與國泰使用 Windows 最近查詢、尚未過期的資料，集保沿用有效登入。Windows 需保持 MyWallet 開啟。</SyncNote>}
-        <Field
+        {mobile ? (
+          <SourceChips<CashSource>
+            label="來源"
+            options={sources.map((s) => ({ value: s.code, label: s.label }))}
+            value={source}
+            // 單純查詢時可以換；登入、驗證、寫入途中不行
+            blocked={busy && (plan !== null || needCreds || otpStage !== null)}
+            onChange={setSource}
+          />
+        ) : <Field
           label="來源"
           kind="group"
         >
@@ -718,21 +1004,26 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
               if (v) setSource(v);
             }}
           />
-        </Field>
+        </Field>}
 
         <SyncSteps steps={steps} current={step} error={stepError} busy={busy} />
 
         {msg && (
           <SyncStatus
             kind={msg.kind}
-            busy={busy && msg.kind === 'info'}
+            busy={busy && msg.kind === 'info' && !msg.warn}
+            warn={msg.warn}
             next={nextStep}
             action={
-              confirmKind ? (
+              mobile && msg.undo ? (
+                <button type="button" className="btn sm" disabled={busy} onClick={() => void ignore(msg.undo!, false)}>
+                  復原
+                </button>
+              ) : confirmKind && !mobile ? (
                 <button type="button" className="btn sm primary" disabled={busy || !password} onClick={() => void query(undefined, true)}>
                   確認並繼續
                 </button>
-              ) : stepError && !needCreds ? (
+              ) : (stepError && !needCreds) || stale ? (
                 <button type="button" className="btn sm" onClick={() => void load(source)}>
                   重新查詢
                 </button>
@@ -745,21 +1036,21 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
 
         {/* 集保登入失效：就地輸入密碼（＋驗證碼）重新登入，成功後後端已抓好餘額，直接重查 */}
         {!remote && source === 'tdcc' && plan?.errorCode === 'TDCC_NEEDS_VERIFICATION' && (
-          <section className="sy-login" aria-label="登入集保">
+          <section className={mobile ? 'mx-signin' : 'sy-login'} aria-label="登入集保">
             <TdccLoginPanel variant="inline" onConnected={() => void load('tdcc')} />
           </section>
         )}
 
         {needCreds && (
-          <form className="sy-login" onSubmit={(e) => void query(e)} noValidate aria-label="銀行登入">
-            <h4 className="sy-login-title">登入{sources.find((s) => s.code === source)?.label}網銀</h4>
+          <form id={formId} className={mobile ? 'mx-signin' : 'sy-login'} onSubmit={(e) => void query(e)} onKeyDown={mobile ? nextField : undefined} noValidate aria-label="銀行登入">
+            <h4 className={mobile ? undefined : 'sy-login-title'}>登入{sources.find((s) => s.code === source)?.label}網銀</h4>
             {needIdentity && (
               <div className="rec-grid-2">
                 <Field label="身分證字號">
-                  <TextInput value={userId} onChange={(e) => setUserId(e.target.value.toUpperCase())} autoComplete="off" spellCheck={false} data-1p-ignore />
+                  <TextInput value={userId} onChange={(e) => setUserId(e.target.value.toUpperCase())} autoComplete="off" spellCheck={false} data-1p-ignore {...(mobile ? { autoFocus: true, enterKeyHint: 'next' as const } : {})} />
                 </Field>
                 <Field label={ACCOUNT_LABEL[source] ?? '網銀使用者代號'}>
-                  <TextInput value={account} onChange={(e) => setAccount(e.target.value)} autoComplete="off" spellCheck={false} data-1p-ignore />
+                  <TextInput value={account} onChange={(e) => setAccount(e.target.value)} autoComplete="off" spellCheck={false} data-1p-ignore enterKeyHint={mobile ? 'next' : undefined} />
                 </Field>
               </div>
             )}
@@ -775,9 +1066,9 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
                 )
               }
             >
-              <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" data-1p-ignore autoFocus />
+              <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" data-1p-ignore autoFocus={!mobile || !needIdentity} enterKeyHint={mobile ? 'go' : undefined} />
             </Field>
-            <div className="sy-form-actions">
+            {!mobile && <div className="sy-form-actions">
               <span className="grow" />
               <Button
                 type="submit"
@@ -788,14 +1079,14 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
               >
                 登入並查詢
               </Button>
-            </div>
+            </div>}
           </form>
         )}
 
         {otpStage === 'channel' && (
-          <section className="sy-login">
-            <h4 className="sy-login-title">驗證碼要寄到哪裡</h4>
-            <div className="sy-otp-channels" role="group" aria-label="驗證碼寄送方式">
+          <section className={mobile ? 'mx-signin' : 'sy-login'}>
+            <h4 className={mobile ? undefined : 'sy-login-title'}>驗證碼要寄到哪裡</h4>
+            <div className={mobile ? 'mx-form-actions' : 'sy-otp-channels'} role="group" aria-label="驗證碼寄送方式">
               <button type="button" className="btn" disabled={busy} onClick={() => void otpStep({ otpChannel: 'sms' })}>
                 寄到手機簡訊
               </button>
@@ -807,7 +1098,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
         )}
 
         {otpStage === 'code' && (
-          <form className="sy-login" onSubmit={(e) => void otpStep({ otp, trustDevice }, e)} noValidate aria-label="輸入驗證碼">
+          <form id={formId} className={mobile ? 'mx-signin' : 'sy-login'} onSubmit={(e) => void otpStep({ otp, trustDevice }, e)} noValidate aria-label="輸入驗證碼">
             <Field
               label="驗證碼"
               kind="group"
@@ -833,6 +1124,7 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
                     autoComplete="one-time-code"
                     spellCheck={false}
                     autoFocus
+                    enterKeyHint={mobile ? 'go' : undefined}
                   />
                   <div className="csm-code-slots" aria-hidden="true">
                     {Array.from({ length: 6 }, (_, index) => (
@@ -844,14 +1136,14 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
                 </div>
               </div>
             </Field>
-            <label className="sy-check-line csm-trust">
+            <label className={mobile ? 'mx-check-line' : 'sy-check-line csm-trust'}>
               <input type="checkbox" className="sy-checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)} />
               <span>
                 把這台電腦加入國泰的信任裝置
                 <small>之後查詢不必再輸入驗證碼</small>
               </span>
             </label>
-            <div className="sy-form-actions">
+            {!mobile && <div className="sy-form-actions">
               <button
                 type="button"
                 className="btn sm ghost"
@@ -864,88 +1156,11 @@ export default function CashSyncModal({ remote = false, version, target = 'cash'
               <Button type="submit" className="btn primary" disabled={busy || otp.length !== 6 || prefixMismatch} busy={busy} busyLabel="驗證中…">
                 送出驗證碼
               </Button>
-            </div>
+            </div>}
           </form>
         )}
 
-        {cashUnbound.length > 0 && (
-          <DiffGroup title="待綁定" count={cashUnbound.length} tone="warn" note={remote ? '首次綁定請在 Windows 完成。' : undefined}>
-            <ul className="sy-bind-list" aria-label="待綁定的來源帳戶">
-              {cashUnbound.map((it) => bindRow(it))}
-            </ul>
-          </DiffGroup>
-        )}
-
-        {cashUpdate.length > 0 && (
-          <DiffGroup title="金額不同" count={cashUpdate.length}>
-            <ul className="sy-upd-list" aria-label="金額不同的帳戶">
-              {cashUpdate.map((it) => updateRow(it))}
-            </ul>
-          </DiffGroup>
-        )}
-
-        {cashOther.length > 0 && (
-          <DiffGroup title="需要注意" count={cashOther.length} tone="warn" note="這些不會被套用；餘額不會被歸零，查不到的帳戶只能解除綁定。">
-            {table('來源帳戶', cashOther.map((it) => cashRow(it, true)))}
-          </DiffGroup>
-        )}
-
-        {cashSame.length > 0 && (
-          <DiffGroup title="一致" count={cashSame.length} folded>
-            <SameList
-              label="跟來源一致的帳戶"
-              rows={cashSame.map((it) => ({
-                key: it.key,
-                name: (
-                  <>
-                    <div className="sy-name">
-                      <span className="n">{it.label}</span>
-                    </div>
-                    {/* 綁到的那一列跟來源同名就不再寫一次 */}
-                    {it.institution && it.institution !== it.label && <div className="sy-sub">→ {it.institution}</div>}
-                  </>
-                ),
-                value: it.sourceAmount != null ? ccyAmount(it.sourceAmount, it.currency) : '—',
-              }))}
-            />
-          </DiffGroup>
-        )}
-
-        {/* 存款查到了、信用卡沒查到：部分失敗。存款照常可以套用，講清楚是哪一半失敗 */}
-        {plan?.ok && plan.cardsError && (
-          <DiffGroup title="信用卡 → 負債（本期應繳）" tone="warn">
-            <SyncNote tone="warn" role="status">
-              {plan.cardsError}
-            </SyncNote>
-            {!cardsOnly && <p className="sy-group-note">存款的部分不受影響，照常可以套用。</p>}
-          </DiffGroup>
-        )}
-
-        {cards.length > 0 && plan?.cards && (
-          <DiffGroup title="信用卡 → 負債（本期應繳）" count={cards.length} note="勾選的卡片會把負債改成本期剩餘應繳。">
-            {table(
-              '信用卡',
-              cards.map((it) =>
-                renderRow(
-                  it,
-                  'card',
-                  cardSelected,
-                  cardChoices,
-                  toggleIn(cardSelected, setCardSelected),
-                  chooseIn(cardSelected, setCardSelected, setCardChoices),
-                  plan.cards!.candidates[it.key] ?? [],
-                  it.action !== 'update',
-                ),
-              ),
-            )}
-          </DiffGroup>
-        )}
-
-        {notes.length > 0 && (
-          <ul className="sy-notes" aria-label="套用前須知">
-            {notes}
-          </ul>
-        )}
+        {mobile ? <StaleWhile busy={busy && plan !== null && !needCreds && !otpStage}>{busy && !plan && !needCreds && !otpStage ? <MobileDiffSkeleton /> : groups}</StaleWhile> : groups}
       </div>
     </Modal>
   );

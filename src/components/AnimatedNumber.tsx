@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion } from 'motion/react';
 import { twdMoney, twdSigned } from '../format';
 import { springCount } from '../motion';
@@ -28,6 +28,8 @@ interface Props {
    * 淨資產、市值這種量變了不代表賺賠（可能是新增了一筆），不套紅綠。
    */
   deltaTone?: 'pnl' | 'neutral';
+  /** 把格式化好的字拆成幾段畫（手機主數字：幣別縮小、尾數調淡）。文字內容要一樣 */
+  render?: (text: string) => ReactNode;
 }
 
 interface DeltaState {
@@ -53,6 +55,7 @@ export default function AnimatedNumber({
   className,
   delta: withDelta = false,
   deltaTone = 'neutral',
+  render,
 }: Props) {
   const reduce = useReducedMotion();
   const mv = useMotionValue(value);
@@ -104,7 +107,8 @@ export default function AnimatedNumber({
     return () => clearTimeout(t);
   }, [delta]);
 
-  const text = asSigned ? twdSigned(display) : twdMoney(display);
+  const formatted = asSigned ? twdSigned(display) : twdMoney(display);
+  const text = render ? render(formatted) : formatted;
   if (!withDelta) return <span className={className}>{text}</span>;
 
   // 遮罩開著：外層的 Masked 通常已經把整個數字卸掉；這裡再擋一次，標籤絕不露出金額

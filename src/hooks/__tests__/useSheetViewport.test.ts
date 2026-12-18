@@ -7,7 +7,7 @@ import { KEYBOARD_MIN, SHEET_RATIO, SHRINK_MIN, sheetViewportVars, shouldRevealF
  * 那條路只有在這裡測得到。
  */
 describe('sheetViewportVars', () => {
-  it('沒有鍵盤：不偏移，面板最高 82%', () => {
+  it('沒有鍵盤：不偏移，面板最高九成二', () => {
     expect(sheetViewportVars(844, 844, 0)).toEqual({ keyboard: 0, maxHeight: Math.round(844 * SHEET_RATIO) });
   });
 
@@ -15,7 +15,7 @@ describe('sheetViewportVars', () => {
     // iPhone 直式的注音鍵盤大約 336px
     const v = sheetViewportVars(844, 508, 0);
     expect(v.keyboard).toBe(336);
-    // 剩下的 508px 全部給面板 —— 再留 18% 的話「欄位 ＋ 操作列」就塞不下了
+    // 剩下的 508px 全部給面板 —— 再留空白的話「欄位 ＋ 操作列」就塞不下了
     expect(v.maxHeight).toBe(508);
   });
 
@@ -23,7 +23,7 @@ describe('sheetViewportVars', () => {
     expect(sheetViewportVars(844, 508, 100).keyboard).toBe(236);
   });
 
-  it('網址列縮放這種小變動不算鍵盤，面板維持 82%', () => {
+  it('網址列縮放這種小變動不算鍵盤，面板維持九成二', () => {
     const shrink = KEYBOARD_MIN - 10;
     const v = sheetViewportVars(844, 844 - shrink, 0);
     expect(v.keyboard).toBe(shrink);
@@ -35,7 +35,7 @@ describe('sheetViewportVars', () => {
   });
 
   /**
-   * 鍵盤開著時上限從 82% 變成「看得到的那一整塊」，內容夠長的話面板就會頂到
+   * 鍵盤開著時上限從九成二變成「看得到的那一整塊」，內容夠長的話面板就會頂到
    * y=0 —— 有瀏海的機器上，22px 的把手與標題會躲在狀態列底下。
    */
   it('鍵盤開著時上緣要留安全區（瀏海）', () => {
@@ -45,7 +45,7 @@ describe('sheetViewportVars', () => {
     expect(sheetViewportVars(844, 508, 0).maxHeight).toBe(508);
   });
 
-  it('鍵盤沒開時安全區不影響高度（面板本來就只佔 82%，碰不到瀏海）', () => {
+  it('鍵盤沒開時安全區不影響高度（面板本來就只佔九成二，讓得過瀏海）', () => {
     expect(sheetViewportVars(844, 844, 0, 47).maxHeight).toBe(Math.round(844 * SHEET_RATIO));
   });
 

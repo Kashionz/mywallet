@@ -444,128 +444,155 @@ test.describe('桌機 投資 › 模擬', () => {
 });
 
 test.describe('手機', () => {
-  test('永豐成交併入手機交易清單，唯讀時可展開但不能刪除', async ({ page }) => {
-    const deal: BrokerDeal = {
-      id: 'sinopac-mobile', broker: 'sinopac', date: '2026-09-22', ts: 1790042400,
-      side: 'buy', symbol: '2330', shares: 1000, price: 100, orderLot: 'Common',
-    };
-    await openView(page, 'invest/trades', MOBILE, {}, {
-      ...readOnly, brokerDeals: { deals: [deal] },
-    });
-    const card = page.locator('.iv-m');
-    const row = card.locator('.iv-mt-row.broker-deal-row');
-    await expect(row).toHaveCount(1);
-    await expect(row).toContainText('2330');
-    await row.click();
-    await expect(card.locator('.iv-mt-broker-detail')).toContainText('整股');
-    await expect(card.locator('.iv-mt-broker-detail')).toContainText('券商未提供');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(card.getByRole('button', { name: '同步紀錄' })).toHaveCount(0);
-    expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-    if (SHOTS_DIR) await row.screenshot({ path: path.join(SHOTS_DIR, 'broker-deals-mobile.png'), animations: 'disabled' });
-  });
-
-  test('交易：篩選、點列開明細、⋯ 有累計統計', async ({ page }) => {
-    await openView(page, 'invest/trades', MOBILE);
-    await expect(page.locator('.iv-m .m-card-title').getByRole('button', { name: '同步紀錄' })).toBeVisible();
-    await expect(page.getByText('永豐券商成交', { exact: true })).toHaveCount(0);
-    expect(await page.locator('.iv-m').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await expect(page.locator('.iv-mt-row')).toHaveCount(7);
-    await expect(page.locator('.iv-mt-row').first()).toContainText('100 股 @ NT$1,150');
-    await expect(page.locator('.iv-m .m-card-foot')).toContainText('顯示 7 / 7 筆');
-    await shoot(page, 'mobile-trades');
-    await page.getByRole('group', { name: '篩選買賣' }).getByRole('button', { name: '賣出' }).click();
-    await expect(page.locator('.iv-mt-row')).toHaveCount(1);
-    await expect(page.locator('.iv-m .m-card-foot')).toContainText('顯示 1 / 7 筆');
-
-    await page.getByRole('button', { name: /2603 長榮 明細/ }).click();
-    const sheet = page.getByRole('dialog', { name: '2603 長榮 賣出' });
-    await expect(sheet).toContainText('已實現');
-    await expect(sheet).toContainText('+NT$8,420');
-    await expect(sheet.getByRole('button', { name: '刪除這筆紀錄' })).toBeVisible();
-    await shoot(page, 'mobile-trade-sheet');
-    await sheet.getByRole('button', { name: '刪除這筆紀錄' }).click();
-    await expect(page.getByRole('alertdialog')).toContainText('不會還原持股或現金');
-    await page.getByRole('alertdialog').getByRole('button', { name: '取消' }).click();
-    // 取消 = 什麼都沒變：回到剛剛那張交易明細，不是連明細一起關掉
-    await expect(page.getByRole('alertdialog')).toHaveCount(0);
-    await expect(sheet).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(sheet).toHaveCount(0);
-
-    await page.getByRole('button', { name: '更多動作' }).click();
-    await expect(page.getByRole('menuitem', { name: '累計統計' })).toBeVisible();
-  });
-
-  test('目標：兩條目標條、再平衡建議；⋯ 調整目標與再平衡試算', async ({ page }) => {
-    await openView(page, 'invest/allocation', MOBILE);
-    await expect(page.locator('.iv-mg-title')).toContainText('70 / 30');
-    await expect(page.locator('.iv-mg .tgb-row')).toHaveCount(2);
-    await expect(page.getByRole('group', { name: '台股' })).toContainText('比目標多 NT$68,680 · 建議賣出');
-    expect(await page.locator('.iv-mg').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await expect(page.locator('.iv-mrb .rb-foot')).toContainText('合計賣出');
-    await shoot(page, 'mobile-targets');
-    await page.getByRole('button', { name: '更多動作' }).click();
-    await expect(page.getByRole('menuitem', { name: '調整目標' })).toBeVisible();
-    await page.getByRole('menuitem', { name: '再平衡試算' }).click();
-    await expect(page.getByRole('dialog', { name: '再平衡試算' })).toBeVisible();
-  });
-
-  test('目標：直接在列上調、儲存列黏在 tab bar 上方、儲存送四個鍵', async ({ page }) => {
-    let body: Record<string, unknown> | null = null;
-    await openView(page, 'invest/allocation', MOBILE, {
-      overrides: {
-        'POST /api/targets': async (route) => {
-          body = route.request().postDataJSON();
-          await fulfillJson(route, designData.snapshot);
-        },
-      },
-    });
-    const stock = page.getByRole('group', { name: '台股' });
-    const plus = stock.getByRole('button', { name: '台股目標加 1%' });
-    // 觸控目標 40px
-    expect((await plus.boundingBox())!.height).toBeGreaterThanOrEqual(40);
-    for (let i = 0; i < 4; i++) await plus.click();
-    await expect(page.locator('.iv-mg-title')).toContainText('74 / 26');
-    await expect(page.getByRole('group', { name: '現金' })).toContainText('26%');
-    await expect(page.locator('.iv-mrb .rb-row')).toHaveCount(0);
-
-    // 儲存列看得到，而且沒有被 tab bar 蓋住
-    const save = page.locator('.tgb-save');
-    await expect(save).toBeInViewport({ ratio: 1 });
-    const bar = (await page.locator('.m-tabbar').boundingBox())!;
-    const box = (await save.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
-    await shoot(page, 'mobile-targets-draft');
-
-    await save.getByRole('button', { name: '儲存目標' }).click();
-    await expect(save).toHaveCount(0);
-    expect(body).toMatchObject({ stock: 74, usStock: 0, crypto: 0, cash: 26 });
-    await expect(page.locator('.iv-mrb .rb-row').first()).toContainText('2330');
-  });
-
-  test('配置：目標配置、資產配置分析、再平衡監控都在，單欄不橫捲', async ({ page }) => {
-    await openView(page, 'invest/allocation', MOBILE);
-    await expect(page.getByRole('region', { name: '類別配置' })).toBeVisible();
-    await expect(page.getByRole('region', { name: '再平衡建議' })).toBeVisible();
-    await expect(page.getByRole('region', { name: '資產配置分析' })).toHaveCount(1);
-    await expect(page.getByRole('region', { name: '再平衡監控' })).toHaveCount(1);
-    expect(await page.locator('.iv-mstack').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await page.getByRole('region', { name: '再平衡監控' }).scrollIntoViewIfNeeded();
-    await shoot(page, 'mobile-allocation-bottom');
-  });
-
-  test('持股與模擬：無框清單；模擬的期末預估黏在上面', async ({ page }) => {
+  test('持股圓點：滑到哪一段就報哪一檔，放開後對應的列看得見；排序與方向分開', async ({ page }) => {
     await openView(page, 'invest/holdings', MOBILE);
-    await expect(page.locator('.mh-row')).toHaveCount(7);
-    await expect(page.locator('.mh-row .mh-weight')).toHaveText([
+    const bar = page.getByRole('img', { name: /^總資產分布：台積電 31\.1%/ });
+    const tip = page.locator('.mx-spread-tip');
+    await expect(tip).toHaveText('台積電31.1%');
+    const box = (await bar.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.1, box.y + 50);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.36, box.y + 50, { steps: 4 });
+    await expect(tip).toHaveText('長榮10.8%');
+    await page.mouse.up();
+    await expect(page.locator('.mx-hold-item.is-picked')).toHaveCount(1);
+    await expect(page.locator('.mx-hold-item.is-picked')).toContainText('長榮');
+    await expect(page.locator('.mx-hold-item.is-picked')).toBeInViewport();
+
+    await page.getByRole('button', { name: '依市值排序，目前由大到小' }).click();
+    await expect(page.locator('.mx-hold-item').first()).toContainText('大立光');
+    await page.getByRole('button', { name: '排序：市值' }).click();
+    await page.getByRole('menuitemradio', { name: '未實現損益' }).click();
+    await expect(page.getByRole('button', { name: '依未實現損益排序，目前由大到小' })).toBeVisible();
+    await expect(page.locator('.mx-hold-item').first()).toContainText('台積電');
+  });
+
+  test.describe('觸控', () => {
+    test.use({ hasTouch: true });
+    /** 真的觸控（滑鼠拖完會補一個 click，手指不會） */
+    const swipe = async (page: Page, from: [number, number], to: [number, number]) => {
+      const cdp = await page.context().newCDPSession(page);
+      const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', p?: [number, number]) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] });
+      await send('touchStart', from);
+      for (let i = 1; i <= 8; i++) {
+        await send('touchMove', [from[0] + ((to[0] - from[0]) * i) / 8, from[1] + ((to[1] - from[1]) * i) / 8]);
+        await page.waitForTimeout(16);
+      }
+      await send('touchEnd');
+    };
+
+    test('持股圓點：手指滑完放開，那一列看得到、刻度也還在；從刻度上捲頁不改選取', async ({ page }) => {
+      await openView(page, 'invest/holdings', MOBILE);
+      const tip = page.locator('.mx-spread-tip');
+      const box = (await page.locator('.mx-spread-bar').boundingBox())!;
+      const y = box.y + 45;
+      await swipe(page, [box.x + box.width * 0.85, y], [box.x + box.width * 0.85, y - 160]);
+      await expect.poll(() => page.locator('main').evaluate((el) => el.scrollTop)).toBeGreaterThan(60);
+      await expect(tip).toHaveText('台積電31.1%');
+      await expect(page.locator('.is-picked')).toHaveCount(0);
+
+      await page.locator('main').evaluate((el) => el.scrollTo(0, 0));
+      // 第 4 組：一開始在分頁列後面
+      const seg = (await page.locator('.mx-spread-bar .mx-dots-grp').nth(3).boundingBox())!;
+      await swipe(page, [box.x + 10, y], [seg.x + seg.width / 2, y]);
+      const row = page.locator('.mx-hold-item.is-picked');
+      await expect(row).toHaveCount(1);
+      const name = (await tip.locator('.t').textContent())!;
+      await expect(row).toContainText(name);
+      const bar = (await page.locator('.mx-tabbar').boundingBox())!;
+      await expect.poll(async () => { const r = (await row.boundingBox())!; return r.y + r.height; }).toBeLessThanOrEqual(bar.y);
+      expect((await tip.boundingBox())!.y).toBeGreaterThanOrEqual(60);
+      await tip.tap();
+      await expect(page.getByRole('dialog', { name: new RegExp(name) })).toBeVisible();
+    });
+
+    test('持股圓點：點哪一段，提示框的箭頭就落在那一段裡', async ({ page }) => {
+      await openView(page, 'invest/holdings', MOBILE);
+      const segs = page.locator('.mx-spread-bar .mx-dots-grp');
+      const n = await segs.count();
+      expect(n).toBeGreaterThan(3);
+      for (let i = 0; i < n; i++) {
+        const box = (await segs.nth(i).boundingBox())!;
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 4);
+        await expect(segs.nth(i)).toHaveClass(/ on/);
+        const arrow = () => page.locator('.mx-spread-tip').evaluate((el) =>
+          el.getBoundingClientRect().left + parseFloat(getComputedStyle(el, '::before').left));
+        await expect.poll(async () => { const x = await arrow(); return x >= box.x && x <= box.x + box.width; }).toBe(true);
+      }
+    });
+
+    for (const size of [MOBILE, { width: 320, height: 640 }]) {
+      test(`持股圓點：輕點不捲頁，${size.width} 寬同一個位置再點一下就取消，不會按到別的東西`, async ({ page }) => {
+        await openView(page, 'invest/holdings', size);
+        const main = page.locator('main');
+        const lit = page.locator('.mx-hold-item.is-picked');
+        // 這兩檔的列一開始在畫面外：會想捲過去的正是它們
+        for (const i of [3, 4]) {
+          const box = (await page.locator('.mx-spread-bar .mx-dots-grp').nth(i).boundingBox())!;
+          const at = [box.x + box.width / 2, box.y + box.height - 4] as const;
+          await page.touchscreen.tap(...at);
+          await expect(lit).toHaveCount(1);
+          // 等一下再看：平滑捲動會晚一點才開始
+          await page.waitForTimeout(400);
+          expect(await main.evaluate((el) => el.scrollTop)).toBe(0);
+          await page.touchscreen.tap(...at);
+          await expect(lit).toHaveCount(0);
+          await expect(page.locator('[role="dialog"], [role="menu"]')).toHaveCount(0);
+          expect(await main.evaluate((el) => el.scrollTop)).toBe(0);
+        }
+      });
+    }
+  });
+
+  for (const width of [320, 360, 430]) {
+    test(`持股在 ${width} 寬不橫捲，金額沒有被切掉`, async ({ page }) => {
+      for (const [view, cells] of [['invest/holdings', '.mx-hold-body :is(.mv, .pl)']] as const) {
+        await openView(page, view, { width, height: 800 });
+        await expect(page.locator(cells).first()).toBeVisible();
+        expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+        const cut = await page.locator(cells).evaluateAll((els) =>
+          els.filter((el) => el.scrollWidth - el.clientWidth > 1 || el.getBoundingClientRect().right > window.innerWidth - 12).length);
+        expect(cut).toBe(0);
+      }
+    });
+  }
+
+  test('持股：八個字的 ETF 名稱寫得完，走勢讓位；市值欄剛好等於最長的金額', async ({ page }) => {
+    const data = structuredClone(designData);
+    data.snapshot.stocks[1]!.name = '群益台灣精選高息';
+    for (const width of [390, 360, 320]) {
+      await openView(page, 'invest/holdings', { width, height: 800 }, {}, data);
+      const long = page.locator('.mx-hold-item', { hasText: '群益台灣精選高息' });
+      await expect(long).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      expect(await page.locator('.mx-hold-body .name').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).length)).toBe(0);
+      // 走勢的右緣對齊成一欄；讓位時只會變窄或整個收到第二行，不會壓到名稱
+      const marks = await page.locator('.mx-hold-item').evaluateAll((rows) => rows.map((row) => {
+        const [name, mid] = ['.name', '.mid'].map((q) => row.querySelector(q)!.getBoundingClientRect());
+        return { shown: mid!.top < name!.bottom, right: Math.round(mid!.right), gap: mid!.left - name!.right };
+      }));
+      const shown = marks.filter((m) => m.shown);
+      expect(shown.length).toBeGreaterThanOrEqual(marks.length - 1);
+      expect(new Set(shown.map((m) => m.right)).size).toBe(1);
+      expect(Math.min(...shown.map((m) => m.gap))).toBeGreaterThanOrEqual(7);
+      const spare = await page.locator('.mx-hold-body .mv').evaluateAll((els) => Math.min(...els.map((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return el.getBoundingClientRect().width - text.getBoundingClientRect().width;
+      })));
+      expect(spare).toBeGreaterThanOrEqual(0);
+      expect(spare).toBeLessThan(2);
+    }
+  });
+
+  test('持股：無框清單', async ({ page }) => {
+    await openView(page, 'invest/holdings', MOBILE);
+    await expect(page.locator('.mx-hold-item')).toHaveCount(7);
+    await expect(page.locator('.mx-hold-weight')).toHaveText([
       '31.1%', '10.8%', '8.4%', '7.2%', '6.9%', '6.8%', '2.4%',
     ]);
-    expect(await page.locator('.mh').evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px');
+    expect(await page.locator('.mx-hold-item').first().evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px');
     await shoot(page, 'mobile-holdings');
-    await page.getByRole('navigation', { name: '子頁' }).getByRole('button', { name: '模擬' }).click();
-    await expect(page.locator('.sim.is-mobile .sim-kpi')).toHaveCount(4);
-    await expect(page.locator('.sim-sticky-bar')).toBeVisible();
-    await shoot(page, 'mobile-simulate');
   });
 });

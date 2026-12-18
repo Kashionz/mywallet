@@ -3,10 +3,12 @@ import { api } from '../api';
 import type { CashRow, Liability, Repayment, RepaymentPreview } from '../types';
 import { ccyAmount } from '../format';
 import Modal from './Modal';
-import { Disclosure, Field, NumberInput, SummaryBlock, TextInput, useFieldError } from './form';
+import { Disclosure, Field, NumberInput, SummaryBlock, TextInput, useDirty, useFieldError } from './form';
+import { Cells, DateCell, StageAmount } from './modals/mobile';
 import { FormError, FormFooter, PickField } from './modals/parts';
 import { usePreview } from './modals/usePreview';
 import { groupDigits, localToday, num } from './record/recordUtils';
+import { useIsMobile } from '../hooks/useMediaQuery';
 
 /**
  * 記一筆還款（含繳卡費）。
@@ -71,11 +73,23 @@ export default function RepaymentModal({
   const [note, setNote] = useState(editing?.note || '');
   const [busy, setBusy] = useState(false);
   const { err, setErr, errorFor, clearErr } = useFieldError();
+  const mobile = useIsMobile();
+  const noteDirty = useDirty([note]);
 
   const liability = useMemo(
     () => liabilities.find((l) => l.id === liabilityId) ?? null,
     [liabilities, liabilityId],
   );
+
+  /** 幫使用者帶進來的金額：待繳提示的、或這筆負債的應繳。編輯舊紀錄時是原本那一筆 */
+  const suggested = editing
+    ? String(editing.amount)
+    : preset && preset.liabilityId === liabilityId && Number(preset.amount) > 0
+      ? String(preset.amount)
+      : liability
+        ? suggestedPayAmount(liability)
+        : '';
+  const amountChanged = amount !== '' && num(amount) !== num(suggested);
 
   // 編輯：沿用原紀錄的利息（不可為負、不可大於實付；後端的不變條件 1）。新增一律 0
   const interest = editing ? Math.min(Math.max(editing.interest ?? 0, 0), Math.max(num(amount), 0)) : 0;
@@ -132,6 +146,10 @@ export default function RepaymentModal({
       setErr({ field: 'amount', message: '實付金額要大於 0：填這次實際繳出去的錢。' });
       return;
     }
+    if (mobile && !date) {
+      setErr({ field: 'date', message: '請選擇還款日期' });
+      return;
+    }
     setBusy(true);
     setErr(null);
     try {
@@ -150,12 +168,42 @@ export default function RepaymentModal({
     }
   };
 
+  const payLabel = `實付金額${liability ? `（${liability.currency}）` : ''}`;
+  const payHint = mobile ? (
+    // 金額本身就是帶進來的，不用再寫一次；改過之後才給一顆帶回來的鈕
+    !isEdit && suggested && amountChanged ? (
+      <button
+        type="button"
+        className="fm-link"
+        onClick={() => {
+          setAmount(groupDigits(suggested));
+          clearErr('amount');
+        }}
+      >
+        帶回{liability?.kind === 'card' ? '本期應繳' : '應繳金額'} <span className="num">{amt(num(suggested), liability?.currency)}</span>
+      </button>
+    ) : undefined
+  ) : !isEdit && liability?.kind === 'card' && liability.balance > 0 ? (
+      <>
+        已帶入本期餘額 <span className="num">{amt(liability.balance, liability.currency)}</span>{' '}
+        {liability.currency}，可再改。
+      </>
+    ) : undefined;
+
   return (
     <Modal
       title={isEdit ? '編輯還款紀錄' : '記一筆還款'}
-      description="扣現金帳戶並減負債餘額。編輯會先還原舊影響再套用；刪除紀錄不還原任何一邊。"
+      description={
+        !mobile
+          ? '扣現金帳戶並減負債餘額。編輯會先還原舊影響再套用；刪除紀錄不還原任何一邊。'
+          : isEdit
+            ? '先還原這一筆原本的影響，再套用新的。'
+            : '扣現金帳戶並減負債餘額。'
+      }
       maxWidth={560}
       className="mf-modal lg-modal lg-repay"
+      dirty={noteDirty || amountChanged}
+      busy={busy}
       onClose={onClose}
       footer={
         <FormFooter
@@ -167,94 +215,116 @@ export default function RepaymentModal({
       }
     >
       <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="還款">
-        <PickField
-          label="負債"
-          options={liabilities.map((l) => ({
-            value: l.id,
-            label: l.institution,
-            title: `餘額 ${ccyAmount(l.balance, l.currency)}`,
-          }))}
-          value={liabilityId}
-          onChange={(v) => {
-            changeLiability(v);
-            clearErr('liability');
-          }}
-          error={errorFor('liability')}
-          placeholder="請選擇"
-          hint={
-            liability ? (
-              <>
-                目前餘額 <span className="num">{amt(liability.balance, liability.currency)}</span> {liability.currency}
-              </>
-            ) : undefined
-          }
-        />
-
-        {/* 金額先（要想的那一格），日期後（多半就是今天） */}
-        <div className="lg-pair lg-pair--even">
-          <Field
-            label={`實付金額${liability ? `（${liability.currency}）` : ''}`}
-            error={errorFor('amount')}
+        <Cells>
+          <PickField
+            label="負債"
+            options={liabilities.map((l) => ({
+              value: l.id,
+              label: l.institution,
+              title: `餘額 ${ccyAmount(l.balance, l.currency)}`,
+            }))}
+            value={liabilityId}
+            onChange={(v) => {
+              changeLiability(v);
+              clearErr('liability');
+            }}
+            error={errorFor('liability')}
+            placeholder="請選擇"
             hint={
-              !isEdit && liability?.kind === 'card' && liability.balance > 0 ? (
+              liability && !mobile ? (
                 <>
-                  已帶入本期餘額 <span className="num">{amt(liability.balance, liability.currency)}</span>{' '}
-                  {liability.currency}，可再改。
+                  目前餘額 <span className="num">{amt(liability.balance, liability.currency)}</span> {liability.currency}
                 </>
               ) : undefined
             }
-          >
-            <NumberInput
-              emphasis
-              value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                clearErr('amount');
+          />
+        </Cells>
+
+        {/* 金額先（要想的那一格），日期後（多半就是今天） */}
+        {mobile ? (
+          <StageAmount
+            label={payLabel}
+            error={errorFor('amount')}
+            hint={payHint}
+            amount={amount}
+            onAmount={(v) => {
+              setAmount(v);
+              clearErr('amount');
+            }}
+            currency=""
+          />
+        ) : (
+          <div className="lg-pair lg-pair--even">
+            <Field
+              label={payLabel}
+              error={errorFor('amount')}
+              hint={payHint}
+            >
+              <NumberInput
+                emphasis
+                value={amount}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  clearErr('amount');
+                }}
+                onBlur={() => setAmount(groupDigits)}
+                placeholder={
+                  liability?.kind === 'card'
+                    ? '選信用卡後會帶入餘額'
+                    : liability
+                      ? '選貸款後會帶入月付'
+                      : '0'
+                }
+              />
+            </Field>
+            <Field label="日期">
+              <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
+            </Field>
+          </div>
+        )}
+
+        <Cells>
+          {mobile && (
+            <DateCell
+              value={date}
+              error={errorFor('date')}
+              onChange={(v) => {
+                setDate(v);
+                clearErr('date');
               }}
-              onBlur={() => setAmount(groupDigits)}
-              placeholder={
-                liability?.kind === 'card'
-                  ? '選信用卡後會帶入餘額'
-                  : liability
-                    ? '選貸款後會帶入月付'
-                    : '0'
-              }
             />
-          </Field>
-          <Field label="日期">
-            <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
-          </Field>
-        </div>
+          )}
+          <PickField
+            label="扣款帳戶"
+            variant="accent2"
+            options={options.map((c) => ({
+              value: c.id,
+              label: c.institution,
+              title: ccyAmount(c.amount, c.currency),
+            }))}
+            value={cashId}
+            onChange={setCashId}
+            noneLabel="不動現金"
+            noneTitle="只減負債餘額，不扣任何現金帳戶"
+            hint={
+              liability && options.length === 0
+                ? `沒有 ${liability.currency} 的現金帳戶；扣款帳戶必須跟負債同幣別。`
+                : !cashId && liability
+                  ? '只減負債餘額，不扣任何現金帳戶。'
+                  : undefined
+            }
+          />
 
-        <PickField
-          label="扣款帳戶"
-          variant="accent2"
-          options={options.map((c) => ({
-            value: c.id,
-            label: c.institution,
-            title: ccyAmount(c.amount, c.currency),
-          }))}
-          value={cashId}
-          onChange={setCashId}
-          noneLabel="不動現金"
-          noneTitle="只減負債餘額，不扣任何現金帳戶"
-          hint={
-            liability && options.length === 0
-              ? `沒有 ${liability.currency} 的現金帳戶；扣款帳戶必須跟負債同幣別。`
-              : !cashId && liability
-                ? '只減負債餘額，不扣任何現金帳戶。'
-                : undefined
-          }
-        />
-
-        <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(editing?.note)}>
-          <Field label="備註">
-            <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
-          </Field>
-        </Disclosure>
+          <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(editing?.note)}>
+            <Field label="備註">
+              <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
+            </Field>
+          </Disclosure>
+        </Cells>
 
         <SummaryBlock
           label="還款後負債餘額"
+          alert={pv?.warning}
           value={
             pv && !pv.warning ? (
               <>
@@ -266,13 +336,17 @@ export default function RepaymentModal({
           }
           detail={
             pv && !pv.warning
-              ? `目前 ${amt(pv.balanceBefore, pv.currency)}，這次減少 ${amt(pv.principal, pv.currency)}`
+              ? mobile
+                ? `目前 ${amt(pv.balanceBefore, pv.currency)}`
+                : `目前 ${amt(pv.balanceBefore, pv.currency)}，這次減少 ${amt(pv.principal, pv.currency)}`
               : pvErr
                 ? `試算失敗：${pvErr}。改一下金額或日期會再試一次。`
                 : pvPending
                   ? '試算中…'
                   : pv?.warning
-                    ? '這筆還款存不了，看下面的原因'
+                    ? mobile
+                      ? undefined
+                      : '這筆還款存不了，看下面的原因'
                     : '選好負債、填好金額後試算'
           }
         >
@@ -300,11 +374,13 @@ export default function RepaymentModal({
               </span>
             </div>
           )}
-          {pv?.warning ? (
-            <div className="fm-summary-warn" role="alert">
-              {pv.warning}
+          {mobile && pvPending && cashId && (
+            // 試算中先把這一列佔好，數字回來時整張單子不會跳高
+            <div className="fm-summary-row">
+              <span>扣款後帳戶餘額</span>
+              <span className="fm-summary-num">—</span>
             </div>
-          ) : null}
+          )}
         </SummaryBlock>
 
         <FormError>{err && !err.field ? err.message : ''}</FormError>

@@ -83,7 +83,8 @@ async function openView(
     [view, extra] as const,
   );
   await page.goto('/', { waitUntil: 'networkidle' });
-  await expect(page.locator('main').getByText('還款紀錄').first()).toBeVisible();
+  // 載好了：桌機看還款紀錄；手機的負債在帳戶頁，還款紀錄在桌機
+  await expect(page.locator('main').getByText(size.width <= 720 ? '可動用現金' : '還款紀錄').first()).toBeVisible();
 }
 
 async function shoot(page: Page, name: string) {
@@ -454,9 +455,9 @@ test.describe('桌機 1440×900', () => {
   });
 });
 
-test.describe('手機 390×844', () => {
-  test('負債卡、還款紀錄 5 筆、今年已還；塞得進一個畫面', async ({ page }) => {
-    await openView(page, 'funds/liabilities', MOBILE);
+test.describe('手機 390×844：帳戶頁下半的負債', () => {
+  test('負債卡：餘額、到期、應繳、進度；捲到底最後一張不會被底部分頁列蓋住', async ({ page }) => {
+    await openView(page, 'funds/accounts', MOBILE);
     const card = page.getByRole('region', { name: '信用卡' });
     await expect(card.locator('.bal')).toHaveText('−NT$28,457');
     await expect(card.locator('.due')).toHaveText('10/05 · 13 天');
@@ -464,60 +465,48 @@ test.describe('手機 390×844', () => {
     await expect(card.locator('.cap')).toHaveText('本期未繳');
     const loan = page.getByRole('region', { name: '學貸' });
     await expect(loan.locator('.bal')).toHaveText('−NT$10,500');
-    await expect(loan.locator('.due')).toHaveText('每月 10 日');
+    await expect(loan.locator('.due')).toHaveText('10/10 · 18 天');
     await expect(loan.locator('.per')).toHaveText('應繳 NT$1,500');
     await expect(loan.locator('.cap')).toHaveText('已還 3 期 · 剩 7 期');
-    const log = page.getByRole('region', { name: '還款紀錄' });
-    await expect(log.locator('.fd-m-row')).toHaveCount(5);
-    await expect(log.locator('.fd-m-foot')).toHaveText('今年已還NT$32,340');
-    // 塞得進一個畫面：不捲就看得到還款紀錄的最後一列（今年已還），沒被底部 tab 列與 ＋ 蓋住；
-    // 也沒有橫向捲動。（內容區底部留給 tab 列的空白另算，不用剛好等於 0）
+    // 還款紀錄在桌機
+    await expect(page.getByRole('region', { name: '還款紀錄' })).toHaveCount(0);
+    // 捲到底：最後一張負債卡沒被底部分頁列與記一筆蓋住；也沒有橫向捲動
+    await page.locator('main').evaluate((el) => el.scrollTo(0, el.scrollHeight));
     const fit = await page.evaluate(() => {
       const tabbar = document.querySelector('nav[aria-label="主選單"]')!;
       const covers = [tabbar, ...tabbar.querySelectorAll('button, a')].map((el) => el.getBoundingClientRect().top);
       return {
-        foot: document.querySelector('.fd-m-foot')!.getBoundingClientRect().bottom,
+        foot: [...document.querySelectorAll('.mx-debt')].at(-1)!.getBoundingClientRect().bottom,
         cover: Math.min(...covers),
         page: document.documentElement.scrollWidth - innerWidth,
+        main: document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth,
       };
     });
+    expect(fit.main).toBeLessThanOrEqual(0);
     expect(fit.foot).toBeLessThanOrEqual(fit.cover);
     expect(fit.page).toBeLessThanOrEqual(0);
     await shoot(page, 'liabilities-mobile');
   });
 
   test('點負債卡展開明細與動作；記一筆還款帶這筆', async ({ page }) => {
-    await openView(page, 'funds/liabilities', MOBILE);
+    await openView(page, 'funds/accounts', MOBILE);
     const loan = page.getByRole('region', { name: '學貸' });
     const head = loan.getByRole('button', { expanded: false });
     await head.click();
-    await expect(loan.locator('.fd-m-lia')).toHaveAttribute('aria-expanded', 'true');
-    await expect(loan.locator('.lb-detail')).toContainText('1.775%');
+    await expect(loan.locator('.mx-debt-sum')).toHaveAttribute('aria-expanded', 'true');
+    await expect(loan.locator('.mx-debt-more')).toContainText('1.775%');
     await shoot(page, 'liabilities-mobile-expanded');
     await loan.getByRole('button', { name: '記一筆還款' }).click();
     const pay = page.getByRole('dialog', { name: '記一筆還款' });
     await expect(pickedLiability(pay)).toHaveAccessibleName('學貸');
   });
 
-  test('點一筆還款出編輯／刪除；刪除要確認', async ({ page }) => {
-    await openView(page, 'funds/liabilities', MOBILE, designData, {
-      'DELETE /api/repayments/:id': async (route) => fulfillJson(route, { ok: true }),
-    });
-    const log = page.getByRole('region', { name: '還款紀錄' });
-    await log.getByRole('button', { name: /：編輯或刪除$/ }).first().click();
-    const tools = log.locator('.fd-m-tools');
-    await expect(tools).toContainText('刪除紀錄不還原現金與負債');
-    await expect(tools.getByRole('button', { name: '編輯' })).toBeVisible();
-    await tools.getByRole('button', { name: '刪除' }).click();
-    await expect(page.getByRole('alertdialog')).toContainText('不還原現金與負債');
-    await shoot(page, 'liabilities-mobile-delete-confirm');
-    await page.getByRole('alertdialog').getByRole('button', { name: '取消' }).click();
-  });
-
-  test('hero ⋯：新增還款（帶信用卡）、新增債務', async ({ page }) => {
-    await openView(page, 'funds/liabilities', MOBILE);
+  test('頁首 ⋯ 有負債的動作：新增還款（帶信用卡）、新增債務；刪除這個帳戶排最後', async ({ page }) => {
+    await openView(page, 'funds/accounts', MOBILE);
     await page.getByRole('button', { name: '更多動作' }).click();
+    const items = page.getByRole('menuitem');
     await expect(page.getByRole('menuitem', { name: '新增債務' })).toBeVisible();
+    await expect(items.last()).toHaveText('刪除這個帳戶');
     await page.getByRole('menuitem', { name: '新增還款' }).click();
     const pay = page.getByRole('dialog', { name: '記一筆還款' });
     await expect(pickedLiability(pay)).toHaveAccessibleName('信用卡');

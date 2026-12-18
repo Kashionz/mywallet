@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ledger } from '../../../hooks/useLedger';
 import type {
@@ -8,12 +8,14 @@ import type {
   TradesResponse,
 } from '../../../types';
 import type { PageProps, Pending } from '../../types';
+import { setHoldingAmountsHidden } from '../../../privacy';
 import TradesPage from '../TradesPage';
 import TargetsPage from '../TargetsPage';
 import InvestSheet from '../parts/InvestSheet';
 import { YearStepper } from '../../../components/wb/Stepper';
-import MobileTrades from '../../mobile/MobileTrades';
-import MobileTargets from '../../mobile/MobileTargets';
+import MobileHoldings from '../../mobile/MobileHoldings';
+import { investMenu } from '../routes';
+import type { ScreenProps } from '../../types';
 
 const apiMock = vi.hoisted(() => ({
   brokers: vi.fn().mockResolvedValue({
@@ -23,6 +25,7 @@ const apiMock = vi.hoisted(() => ({
     ],
   }),
   deleteTrade: vi.fn().mockResolvedValue({ ok: true }),
+  syncSinopacDeals: vi.fn(),
   brokerDeals: vi.fn().mockResolvedValue({ deals: [] }),
   setTargets: vi.fn(),
 }));
@@ -322,59 +325,127 @@ describe('桌機 配置（目標）', () => {
   });
 });
 
-describe('手機', () => {
-  it('交易：列點開明細；篩選', () => {
-    const props = base();
-    render(<MobileTrades {...props} trades={tradesLedger()} />);
-    // 跟桌機一樣先講今年的數字：已實現、報酬率、筆數
-    const stats = document.querySelector('.iv-mstats')!;
-    expect(stats).toHaveAttribute('aria-label', '今年交易摘要');
-    expect(stats).toHaveTextContent('今年已實現+NT$8,420');
-    expect(stats).toHaveTextContent('買 1 · 賣 12 筆');
-    expect(document.querySelectorAll('.iv-mt-row')).toHaveLength(2);
-    expect(document.querySelector('.iv-mt-row')).toHaveTextContent('100 股 @ NT$1,150');
-    fireEvent.click(screen.getByRole('button', { name: /2603 長榮 明細/ }));
-    expect(props.open).toHaveBeenCalledWith({ kind: 'tradeDetail', tradeId: 'b' });
-    fireEvent.click(screen.getByRole('button', { name: '買進' }));
-    expect(document.querySelectorAll('.iv-mt-row')).toHaveLength(1);
-    // 合計是這一年的（跟設計稿一樣不隨篩選變）：手續費 305 ＋ 交易稅 297
-    expect(screen.getByText('記帳費用 NT$602')).toBeInTheDocument();
-    expect(screen.getByText(/顯示 1 \/ 2 筆/)).toBeInTheDocument();
+describe('手機 持股', () => {
+  it('持股：佔比、損益金額與 %；沒有報價寫「—」；排序鈕講得出現在的方向', () => {
+    const stock = (over: object) => ({
+      id: 's1', symbol: '2330', name: '台積電', shares: 500, marketValue: 590_000, unrealized: 50_000, unrealizedPct: 9.26, dayPl: 5_000, hasLivePrice: true, ...over,
+    });
+    const stocks = [stock({}), stock({ id: 's2', symbol: '2603', name: '長榮', marketValue: 205_000, hasLivePrice: false, dayPl: null })];
+    const props = base({ snap: { ...snap(), stocks, sparklines: {} } as unknown as Snapshot });
+    const onHoldSort = vi.fn();
+    const { rerender } = render(<MobileHoldings {...props} sort={{ key: 'mv', dir: -1 }} onHoldSort={onHoldSort} />);
+    const region = within(screen.getByRole('region', { name: '持股' }));
+    const tsmc = region.getByRole('button', { name: /^2330 台積電 明細：市值 NT\$590,000，未實現損益 \+NT\$50,000（\+9\.26%）/ });
+    expect(tsmc).toHaveTextContent('31.1%500 股');
+    expect(region.getByRole('button', { name: /^2603 長榮 明細：.*未實現損益 —，無報價，市值以成本估/ }).querySelector('.pl')).toHaveTextContent('—無報價，以成本估');
+    // 有一檔沒報價：合計的未實現也是「—」
+    expect(document.querySelector('[data-metric="pl"] dd')).toHaveTextContent('—');
+    // 少了哪幾檔要講：未實現缺報價、今日只加到一檔
+    expect(document.querySelector('[data-metric="pl"] .note')).toHaveTextContent('1 檔無報價');
+    expect(document.querySelector('[data-metric="day"] .note')).toHaveTextContent('僅 1／2 檔');
+    expect(screen.getByRole('img', { name: '總資產分布：台積電 31.1%、長榮 10.8%、現金 26.4%' })).toBeInTheDocument();
+    fireEvent.click(tsmc);
+    expect(props.open).toHaveBeenCalledWith({ kind: 'stockDetail', stockId: 's1' });
+
+    fireEvent.click(region.getByRole('button', { name: '依市值排序，目前由大到小' }));
+    expect(onHoldSort).toHaveBeenCalledWith('mv');
+    expect(region.getByRole('button', { name: '排序：市值' })).toBeInTheDocument();
+    rerender(<MobileHoldings {...props} sort={{ key: 'code', dir: 1 }} onHoldSort={onHoldSort} />);
+    expect(region.getByRole('button', { name: '依代號排序，目前由小到大' })).toBeInTheDocument();
   });
 
-  it('目標：70 / 30、每一類一列可直接調；儲存送四個鍵；沒設目標給設定入口', async () => {
-    const props = base();
-    apiMock.setTargets.mockResolvedValueOnce(props.snap);
-    const { unmount } = render(<MobileTargets {...props} />);
-    expect(screen.getByText('70 / 30')).toBeInTheDocument();
-    // 手機配置也有資產配置分析與再平衡監控（從總覽首頁搬過來）
-    expect(screen.getByRole('region', { name: '資產配置分析' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: '再平衡監控' })).toBeInTheDocument();
-    expect(document.querySelectorAll('.tgb.sm .tgb-row')).toHaveLength(2);
-    expect(screen.getByText('合計賣出')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '試算' }));
-    expect(props.open).toHaveBeenCalledWith({ kind: 'rebalanceSim' });
+  it('持股刻度：放開才亮那一列、過一下自己暗掉；直向捲頁不改選取；提示框開明細', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const stock = (id: string, marketValue: number) => ({
+      id, symbol: id, name: `股${id}`, shares: 1, marketValue, unrealized: 1, unrealizedPct: 1, dayPl: 1, hasLivePrice: true,
+    });
+    const stocks = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, i) => stock(id, 70 - i * 10 || 1));
+    const props = base({ snap: { ...snap(), stocks, sparklines: {}, totals: { ...snap()!.totals, total: 400, cashTwd: 100 } } as unknown as Snapshot });
+    render(<MobileHoldings {...props} sort={{ key: 'mv', dir: -1 }} onHoldSort={vi.fn()} />);
+    const bar = screen.getByRole('img', { name: /^總資產分布/ });
+    // 每一段 40px 寬
+    [...bar.children].forEach((el, i) => { el.getBoundingClientRect = () => ({ left: i * 40, right: i * 40 + 40, top: 0, bottom: 10 }) as DOMRect; });
+    const at = (type: 'pointerDown' | 'pointerMove' | 'pointerUp' | 'pointerCancel', x: number, y = 0) =>
+      fireEvent[type](bar, { clientX: x, clientY: y, button: 0, pointerId: 1 });
+    const tip = () => document.querySelector('.mx-spread-tip')!;
+    const lit = () => [...document.querySelectorAll('.is-picked')].map((el) => el.getAttribute('data-focus-key'));
 
-    fireEvent.click(screen.getByRole('button', { name: '台股目標減 1%' }));
-    // 標題的比例跟著草稿走；逐檔建議先收起來
-    expect(screen.getByText('69 / 31')).toBeInTheDocument();
-    expect(screen.queryByText('合計賣出')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '儲存目標' }));
-    expect(apiMock.setTargets).toHaveBeenCalledWith({ stock: 69, usStock: 0, crypto: 0, cash: 31 }, 3);
-    await vi.waitFor(() => expect(screen.queryByRole('status')).toBeNull());
-    unmount();
-    const off = base({ snap: snap({ enabled: false, rows: [] }) });
-    render(<MobileTargets {...off} />);
-    fireEvent.click(screen.getByRole('button', { name: '設定目標' }));
-    expect(off.open).toHaveBeenCalledWith({ kind: 'targets' });
+    expect(tip()).toHaveTextContent('股a');
+    at('pointerDown', 60);
+    at('pointerMove', 62, 30);
+    at('pointerCancel', 62, 60);
+    expect(tip()).toHaveTextContent('股a');
+    expect(lit()).toEqual([]);
+
+    at('pointerDown', 10);
+    at('pointerMove', 60);
+    expect(tip()).toHaveTextContent('股b');
+    at('pointerMove', 100);
+    at('pointerUp', 100);
+    expect(lit()).toEqual(['stock:c']);
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(lit()).toEqual([]);
+    expect(tip()).toHaveTextContent('股c');
+    fireEvent.click(tip());
+    expect(props.open).toHaveBeenCalledWith({ kind: 'stockDetail', stockId: 'c' });
+
+    // 「其他 N 檔」只報名字，不把好幾列一起上色
+    at('pointerDown', 210);
+    at('pointerUp', 210);
+    fireEvent.click(bar, { clientX: 210 });
+    expect(tip()).toHaveTextContent('其他 2 檔');
+    expect(lit()).toEqual([]);
   });
 
-  it('讀取失敗：合計「—」、不說「沒有」', () => {
-    const failedTrades = { ...ledger<TradesResponse>(null), error: '讀取交易紀錄失敗' };
-    render(<MobileTrades {...base()} trades={failedTrades} />);
-    expect(screen.getByText('記帳費用 —')).toBeInTheDocument();
-    expect(screen.queryByText(/還沒有交易紀錄/)).not.toBeInTheDocument();
+  it('持股：現金合計是負的時候，列上的佔比跟刻度條用同一個分母', () => {
+    const stock = (id: string, marketValue: number) => ({ id, symbol: id, name: `股${id}`, shares: 1, marketValue, unrealized: 1, unrealizedPct: 1, dayPl: 1, hasLivePrice: true });
+    const owed = { ...snap(), stocks: [stock('a', 60), stock('b', 40)], sparklines: {}, totals: { ...snap()!.totals, total: 80, cashTwd: -20 } } as unknown as Snapshot;
+    render(<MobileHoldings {...base({ snap: owed })} sort={{ key: 'mv', dir: -1 }} onHoldSort={vi.fn()} />);
+    expect(document.querySelector('.mx-spread-tip')).toHaveTextContent('股a60.0%');
+    expect([...document.querySelectorAll('.mx-hold-weight')].map((el) => el.textContent)).toEqual(['60.0%', '40.0%']);
+    expect(screen.getByRole('button', { name: /^a 股a 明細：.*，佔持股市值 60\.0%/ })).toBeInTheDocument();
   });
+
+  it('持股：snapshot 還沒到就先畫架子與「—」；沒有名稱的持股寫代號', () => {
+    const { rerender } = render(<MobileHoldings {...base({ snap: null })} sort={{ key: 'mv', dir: -1 }} onHoldSort={vi.fn()} />);
+    expect(screen.getByRole('region', { name: '持股市值' })).toHaveTextContent('—');
+    expect(screen.getByRole('status')).toHaveTextContent('讀取中…');
+    expect(screen.queryByText(/還沒有持股/)).toBeNull();
+    const stocks = [{ id: 's1', symbol: '6669', name: '', shares: 1, marketValue: 100, hasLivePrice: false, dayPl: null }];
+    rerender(<MobileHoldings {...base({ snap: { ...snap(), stocks, sparklines: {} } as unknown as Snapshot })} sort={{ key: 'mv', dir: -1 }} onHoldSort={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /^6669 明細/ }).querySelector('.name')).toHaveTextContent('6669');
+  });
+
+  it('持股只看 %：「未實現」改依報酬率比，也不給選看不到的股數', async () => {
+    setHoldingAmountsHidden(true);
+    try {
+      const stock = (id: string, unrealized: number, unrealizedPct: number) => ({
+        id, symbol: id, name: id, shares: 1, marketValue: 100, unrealized, unrealizedPct, dayPl: 1, hasLivePrice: true,
+      });
+      const stocks = [stock('big', 900, 5), stock('small', 10, 30), stock('loss', -5, -2)];
+      render(<MobileHoldings {...base({ snap: { ...snap(), stocks, sparklines: {} } as unknown as Snapshot })} sort={{ key: 'pl', dir: -1 }} onHoldSort={vi.fn()} />);
+      expect([...document.querySelectorAll('.mx-hold-item .pp')].map((el) => el.textContent)).toEqual(['+30.00%', '+5.00%', '−2.00%']);
+      expect(screen.getByRole('button', { name: '依報酬率排序，目前由大到小' })).toBeInTheDocument();
+    } finally {
+      setHoldingAmountsHidden(false);
+    }
+  });
+
+  it('持股的動作收在頁首 ⋯（頁面上沒有捷徑列）：唯讀沒有新增、沒有券商就沒有同步；賣出試算都看得到', () => {
+    const one = { ...snap(), stocks: [{ id: 's1', symbol: '2330', name: '台積電', shares: 1, marketValue: 100, hasLivePrice: false, dayPl: null }], sparklines: {}, cashLinks: [] } as unknown as Snapshot;
+    const props = base({ snap: one });
+    render(<MobileHoldings {...props} sort={{ key: 'mv', dir: -1 }} onHoldSort={vi.fn()} />);
+    expect(screen.queryByRole('group', { name: '快速動作' })).toBeNull();
+    const menu = (over: Partial<PageProps> = {}) => investMenu({ ...props, ...over, sub: 'holdings' } as unknown as ScreenProps);
+    const items = menu();
+    expect(items.map((i) => i.label)).toEqual(['新增持股', '全部賣出試算', '同步庫存', '集保庫存對帳']);
+    items.find((i) => i.label === '集保庫存對帳')!.onSelect();
+    expect(props.open).toHaveBeenCalledWith({ kind: 'tdccReconcile' });
+    items.find((i) => i.label === '全部賣出試算')!.onSelect();
+    expect(props.open).toHaveBeenLastCalledWith({ kind: 'sellEstimate' });
+    expect(menu({ canEdit: false, canBroker: false }).map((i) => i.label)).toEqual(['全部賣出試算']);
+  });
+
 });
 
 describe('彈出視窗', () => {

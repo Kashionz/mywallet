@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react';
 import Modal from '../Modal';
 import { AVATAR_PX } from '../../displayName';
+import { useIsMobile } from '../../hooks/useMediaQuery';
 
 /**
  * 換頭貼的裁切視窗：圓形取景框，拖曳移動照片、滑桿／滾輪／鍵盤縮放，按「使用這張」
  * 才裁成 160px 的正方形交出去（取消就什麼都不改）。
  *
- * 照片永遠蓋滿取景框（不會露出空白角落）：縮放下限是「短邊剛好等於框」，移動時夾住邊界。
- * 鍵盤：方向鍵移動、+／- 縮放（焦點在取景框上）。
+ * 照片永遠蓋滿圓框（不會露出空白角落）：縮放下限是「短邊剛好等於圓框」，移動時夾住邊界。
+ * 桌機的圓框剛好切到取景框四邊；手機往內縮一圈，圓外看得到壓暗的照片，知道還能往哪拖。
+ * 觸控：一指拖、兩指捏合。鍵盤：方向鍵移動、+／- 縮放（焦點在取景框上）。
  */
 interface Props {
   /** 選好的圖片（object URL） */
@@ -20,12 +22,19 @@ interface Props {
 /** 取景框邊長（CSS px）；手機窄的時候縮 */
 const VIEW = 280;
 const MAX_ZOOM = 4;
+/** 手機：圓框離取景框邊緣多遠（px），跟 mx/settings.css 的 .av-crop-ring 同值 */
+const MOBILE_INSET = 16;
+
+interface Point {
+  x: number;
+  y: number;
+}
 
 interface Box {
   /** 圖片左上角相對取景框左上角的位置（px） */
   x: number;
   y: number;
-  /** 縮放倍率（1 = 短邊剛好蓋滿取景框） */
+  /** 縮放倍率（1 = 短邊剛好蓋滿圓框） */
   zoom: number;
 }
 
@@ -33,21 +42,29 @@ export default function AvatarCropper({ src, onCancel, onDone }: Props) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [box, setBox] = useState<Box>({ x: 0, y: 0, zoom: 1 });
-  const viewRef = useRef<HTMLDivElement | null>(null);
+  // 節點用 state 收：內容在對話框的 Portal 裡，第二輪 render 才掛上，物件 ref 在 effect 跑的時候還是空的
+  const [viewNode, setViewNode] = useState<HTMLDivElement | null>(null);
+  const [cropNode, setCropNode] = useState<HTMLDivElement | null>(null);
   const [view, setView] = useState(VIEW);
-  const drag = useRef<{ id: number; sx: number; sy: number; bx: number; by: number } | null>(null);
+  const isMobile = useIsMobile();
+  // 手勢進行中要讀「此刻」的位置，等下一次 render 才拿得到的值會慢一格
+  const boxRef = useRef(box);
+  boxRef.current = box;
+  /** 按著的手指（最多兩指），與這一段手勢的起點：照片位置、兩指中點、兩指距離 */
+  const fingers = useRef(new Map<number, Point>());
+  const start = useRef<{ box: Box; mid: Point; gap: number } | null>(null);
   const [dragging, setDragging] = useState(false);
 
   // 取景框實際邊長（手機上可能比 280 小）
   useEffect(() => {
-    const el = viewRef.current;
+    const el = viewNode;
     if (!el) return;
     const measure = () => setView(el.clientWidth || VIEW);
     measure();
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     ro?.observe(el);
     return () => ro?.disconnect();
-  }, []);
+  }, [viewNode]);
 
   useEffect(() => {
     const el = new Image();
@@ -56,10 +73,23 @@ export default function AvatarCropper({ src, onCancel, onDone }: Props) {
     el.src = src;
   }, [src]);
 
-  /** 縮放 1 倍時，圖片要放大幾倍才剛好蓋滿取景框 */
-  const base = img ? view / Math.min(img.naturalWidth, img.naturalHeight) : 1;
+  // 手機上面板往下拉會關掉，照片往下拖也是往下拉：取景框與縮放列上的手勢不交給面板
+  useEffect(() => {
+    const el = cropNode;
+    if (!el) return;
+    const keep = (e: Event) => e.stopPropagation();
+    el.addEventListener('touchstart', keep, { passive: true });
+    return () => el.removeEventListener('touchstart', keep);
+  }, [cropNode]);
 
-  /** 夾住位置：圖片永遠蓋滿取景框 */
+  const inset = isMobile ? MOBILE_INSET : 0;
+  /** 圓框的直徑：最後裁下來的就是它的外接正方形 */
+  const ring = view - inset * 2;
+
+  /** 縮放 1 倍時，圖片要放大幾倍才剛好蓋滿圓框 */
+  const base = img ? ring / Math.min(img.naturalWidth, img.naturalHeight) : 1;
+
+  /** 夾住位置：圖片永遠蓋滿圓框 */
   const clamp = useCallback(
     (b: Box): Box => {
       if (!img) return b;
@@ -68,11 +98,11 @@ export default function AvatarCropper({ src, onCancel, onDone }: Props) {
       const h = img.naturalHeight * s;
       return {
         zoom: b.zoom,
-        x: Math.min(0, Math.max(view - w, b.x)),
-        y: Math.min(0, Math.max(view - h, b.y)),
+        x: Math.min(inset, Math.max(view - inset - w, b.x)),
+        y: Math.min(inset, Math.max(view - inset - h, b.y)),
       };
     },
-    [img, base, view],
+    [img, base, view, inset],
   );
 
   // 一開始置中
@@ -82,35 +112,53 @@ export default function AvatarCropper({ src, onCancel, onDone }: Props) {
     setBox({ zoom: 1, x: (view - img.naturalWidth * s) / 2, y: (view - img.naturalHeight * s) / 2 });
   }, [img, base, view]);
 
+  /** 縮放到 `next`，原本在 `from` 的那一點移到 `to`（單純縮放時兩者相同，那一點就不動） */
+  const place = (b: Box, next: number, from: Point, to: Point): Box => {
+    const z = Math.min(MAX_ZOOM, Math.max(1, next));
+    const s0 = base * b.zoom;
+    const s1 = base * z;
+    return clamp({ zoom: z, x: to.x - ((from.x - b.x) / s0) * s1, y: to.y - ((from.y - b.y) / s0) * s1 });
+  };
+
   /** 以取景框中心為準縮放（中心那一點不動） */
   const zoomTo = (next: number) => {
-    setBox((b) => {
-      const z = Math.min(MAX_ZOOM, Math.max(1, next));
-      const s0 = base * b.zoom;
-      const s1 = base * z;
-      const c = view / 2;
-      const u = (c - b.x) / s0;
-      const v = (c - b.y) / s0;
-      return clamp({ zoom: z, x: c - u * s1, y: c - v * s1 });
-    });
+    const c = { x: view / 2, y: view / 2 };
+    setBox((b) => place(b, next, c, c));
+  };
+
+  /** 目前按著的手指：中點（相對取景框）與距離。一指時中點就是那一指、距離 0 */
+  const grip = () => {
+    const rect = viewNode!.getBoundingClientRect();
+    const pts = [...fingers.current.values()];
+    const [a, b = a] = pts as [Point, Point?];
+    return {
+      mid: { x: (a.x + b!.x) / 2 - rect.left, y: (a.y + b!.y) / 2 - rect.top },
+      gap: Math.hypot(a.x - b!.x, a.y - b!.y),
+    };
+  };
+  /** 手指多一根或少一根：從目前的位置重新起算，照片不會跳 */
+  const regrip = () => {
+    start.current = fingers.current.size ? { box: boxRef.current, ...grip() } : null;
+    setDragging(fingers.current.size > 0);
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || fingers.current.size >= 2) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, bx: box.x, by: box.y };
-    setDragging(true);
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    regrip();
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    setBox((b) => clamp({ ...b, x: d.bx + e.clientX - d.sx, y: d.by + e.clientY - d.sy }));
+    const from = start.current;
+    if (!from || !fingers.current.has(e.pointerId)) return;
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const now = grip();
+    const zoom = from.gap > 0 ? (from.box.zoom * now.gap) / from.gap : from.box.zoom;
+    boxRef.current = place(from.box, zoom, from.mid, now.mid);
+    setBox(boxRef.current);
   };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.id === e.pointerId) {
-      drag.current = null;
-      setDragging(false);
-    }
+    if (fingers.current.delete(e.pointerId)) regrip();
   };
   const onWheel = (e: WheelEvent<HTMLDivElement>) => {
     zoomTo(box.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
@@ -132,7 +180,7 @@ export default function AvatarCropper({ src, onCancel, onDone }: Props) {
     e.preventDefault();
   };
 
-  /** 把取景框裡看得到的那一塊畫成 160px 的 JPEG */
+  /** 把圓框外接正方形裡的那一塊畫成 160px 的 JPEG */
   const confirm = () => {
     if (!img) return;
     const s = base * box.zoom;
@@ -148,7 +196,7 @@ export default function AvatarCropper({ src, onCancel, onDone }: Props) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, AVATAR_PX, AVATAR_PX);
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, -box.x / s, -box.y / s, view / s, view / s, 0, 0, AVATAR_PX, AVATAR_PX);
+    ctx.drawImage(img, (inset - box.x) / s, (inset - box.y) / s, ring / s, ring / s, 0, 0, AVATAR_PX, AVATAR_PX);
     onDone(canvas.toDataURL('image/jpeg', 0.88));
   };
 
@@ -156,7 +204,7 @@ export default function AvatarCropper({ src, onCancel, onDone }: Props) {
   return (
     <Modal
       title="調整頭貼"
-      description="拖曳照片調整位置，用下面的滑桿放大縮小。"
+      description={isMobile ? '拖曳移動，兩指縮放。' : '拖曳照片調整位置，用下面的滑桿放大縮小。'}
       maxWidth={400}
       className="av-crop-modal"
       onClose={onCancel}
@@ -171,7 +219,11 @@ export default function AvatarCropper({ src, onCancel, onDone }: Props) {
         </>
       }
     >
-      <div className="av-crop">
+      <div
+        className="av-crop"
+        ref={setCropNode}
+        onPointerDown={isMobile && !error ? (e) => e.stopPropagation() : undefined}
+      >
         {error ? (
           <p className="notice err" role="alert">
             {error}
@@ -179,7 +231,7 @@ export default function AvatarCropper({ src, onCancel, onDone }: Props) {
         ) : (
           <>
             <div
-              ref={viewRef}
+              ref={setViewNode}
               className={`av-crop-view${dragging ? ' is-dragging' : ''}`}
               role="group"
               aria-label="取景框：方向鍵移動照片，＋／－ 放大縮小"
@@ -215,6 +267,7 @@ export default function AvatarCropper({ src, onCancel, onDone }: Props) {
                 type="range"
                 min={1}
                 max={MAX_ZOOM}
+                style={{ '--at': (box.zoom - 1) / (MAX_ZOOM - 1) } as CSSProperties}
                 step={0.01}
                 value={box.zoom}
                 aria-label="放大倍率"

@@ -6,6 +6,7 @@ import {
   type ComponentPropsWithRef,
   type KeyboardEvent,
   type PointerEvent,
+  type SyntheticEvent,
 } from 'react';
 import * as Popover from 'radix-ui/popover';
 import { cx } from './cx';
@@ -75,6 +76,10 @@ export default function SelectInput({
   const [open, setOpen] = useState(false);
   const [opts, setOpts] = useState<Opt[]>([]);
   const [active, setActive] = useState(0);
+  /** 這張清單在選什麼（「幣別」「開始月份年份」）：照抄 select 自己的名稱 */
+  const [name, setName] = useState('');
+  /** 手指按在 select 上、還沒分出是點還是捲 */
+  const tapping = useRef(false);
   const idBase = `fm-opt-${useId().replace(/:/g, '')}`;
 
   const openList = () => {
@@ -82,6 +87,7 @@ export default function SelectInput({
     if (!el || disabled) return;
     const list = readOptions(el);
     setOpts(list);
+    setName(el.getAttribute('aria-label') ?? el.labels?.[0]?.textContent?.trim() ?? '');
     setActive(Math.max(0, list.findIndex((o) => o.value === el.value)));
     setOpen(true);
   };
@@ -108,9 +114,25 @@ export default function SelectInput({
   const onSelectPointerDown = (e: PointerEvent<HTMLSelectElement>) => {
     onPointerDown?.(e);
     if (e.defaultPrevented || e.button !== 0 || disabled) return;
+    // 手指按下去可能是要捲動表單：等它確定是「點」（touchend／click 才會來）再開。
+    // 變成捲動時瀏覽器送 pointercancel，這一下就不算
+    if (e.pointerType === 'touch') {
+      tapping.current = true;
+      return;
+    }
     // 不讓系統清單打開；焦點照樣給 select（鍵盤使用者接著按方向鍵也能改）
     e.preventDefault();
     selRef.current?.focus();
+    if (open) setOpen(false);
+    else openList();
+  };
+
+  const onTap = (e: SyntheticEvent) => {
+    if (!tapping.current) return;
+    tapping.current = false;
+    // 系統的選單是在這之後才打開的，一起擋掉
+    e.preventDefault();
+    selRef.current?.focus({ preventScroll: true });
     if (open) setOpen(false);
     else openList();
   };
@@ -168,7 +190,17 @@ export default function SelectInput({
             }}
             disabled={disabled}
             className={className}
+            aria-haspopup="listbox"
+            aria-expanded={open}
             onPointerDown={onSelectPointerDown}
+            onPointerCancel={() => {
+              tapping.current = false;
+            }}
+            onTouchEnd={onTap}
+            onMouseDown={(e) => {
+              if (tapping.current) e.preventDefault();
+            }}
+            onClick={onTap}
             onKeyDown={onSelectKeyDown}
           />
         </span>
@@ -176,6 +208,7 @@ export default function SelectInput({
       <Popover.Portal>
         <Popover.Content
           className="fm-menu"
+          aria-label={name || undefined}
           align="start"
           sideOffset={6}
           collisionPadding={12}
@@ -197,6 +230,7 @@ export default function SelectInput({
             ref={bindList}
             className="fm-menu-list"
             role="listbox"
+            aria-label={name || undefined}
             tabIndex={-1}
             aria-activedescendant={opts.length ? `${idBase}-${active}` : undefined}
             onKeyDown={onListKeyDown}

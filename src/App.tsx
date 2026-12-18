@@ -1,4 +1,4 @@
-import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, AuthError, ConflictError } from './api';
 import type { Snapshot } from './types';
 import { isoStamp } from './format';
@@ -16,7 +16,7 @@ import {
   type SubId,
   type View,
 } from './nav';
-import { groupShell, mobileHero } from './selectors/shell';
+import { groupShell } from './selectors/shell';
 import { flowReady, flowRows } from './selectors/cashflow';
 import { trendSeries } from './selectors/history';
 import { DEFAULT_HOLD_SORT, nextSort, type HoldSort, type HoldSortKey } from './selectors/holdings';
@@ -30,11 +30,7 @@ import Sidebar from './components/shell/Sidebar';
 import QuoteStatus, { type ConnState } from './components/shell/QuoteStatus';
 import PageHeader from './components/shell/PageHeader';
 import { TotalsToggle } from './components/TotalsPrivacy';
-import MobileHero from './components/shell/MobileHero';
-import SinceLastVisit from './pages/overview/parts/SinceLastVisit';
-import MobileTabBar from './components/shell/MobileTabBar';
-import AnimatedNumber from './components/AnimatedNumber';
-import { HoldingMasked } from './components/TotalsPrivacy';
+import { MobileTabBar, MobileTopBar } from './components/shell/MobileShell';
 import { useHoldingAmountsHidden } from './privacy';
 import ModalHost from './components/ModalHost';
 import PageTransition from './components/PageTransition';
@@ -44,7 +40,6 @@ import { useLedger } from './hooks/useLedger';
 import { LEDGER_LABELS } from './hooks/ledgerStatus';
 import { useHistory } from './hooks/useHistory';
 import { usePortfolioBootstrap } from './hooks/usePortfolioBootstrap';
-import { useFlowMonth } from './state/flowMonth';
 import { restartLocalBackend } from './backendRestart';
 import { remoteJob } from './remoteSync';
 import { startProfileSync } from './profileSync';
@@ -63,9 +58,8 @@ const MOBILE_TOTALS_SUBJECT: Record<Group, string> = {
 /**
  * 外殼：snapshot 的取得與輪詢、兩層導覽、橫幅、子分頁切換、modal 掛載。
  *
- * 桌機是三欄工作台（58px 窄軌 ＋ 236px 第二層清單 ＋ 內容），手機是
- * hero ＋ segmented 子頁 ＋ 底部 4 tab。兩者共用同一個 `view`（群組／子分頁），
- * 只是子分頁清單不同 —— 換斷點時由 `normalizeView` 對到另一份清單。
+ * 桌機是側欄工作台，手機是頁首 ＋ 底部三個分頁（`MobileShell`，只看資產）。兩者共用同一個 `view`
+ * （群組／子分頁），手機的清單比較短 —— 換斷點時由 `normalizeView` 對到那一份，`view` 本身不改。
  *
  * **每一頁自己的畫面與狀態住在 `pages/` 底下**，各流水帳的載入共用
  * `hooks/useLedger`，要載哪幾本由 `nav.ledgerNeeds()` 決定。這裡只留
@@ -80,8 +74,6 @@ export default function App() {
   const [updatedAt, setUpdatedAt] = useState(0);
   const [view, setView] = useState<View>(loadView);
   const isMobile = useIsMobile();
-  // 收支群組正在看的月（流水與分類共用）。手機 hero 要講同一個月
-  const [flowMonth] = useFlowMonth();
   const [modal, setModal] = useState<Pending>(null);
   /**
    * 設定頁（2026-12 起是整頁，不是 modal）。null = 沒開；`view: null` = 手機的分類清單
@@ -561,7 +553,10 @@ export default function App() {
             {fresh.basis === 'cost' && (
               <div className="banner">
                 <span className="grow">
-                  本機目前沒有行情來源，市值以成本價估算，未實現損益會顯示為 0。
+                  {/* 手機的未實現損益在沒報價時寫「—」，不是 0；桌機照舊 */}
+                  {isMobile
+                    ? '本機目前沒有行情來源，市值以成本價估算，未實現損益暫時無法計算。'
+                    : '本機目前沒有行情來源，市值以成本價估算，未實現損益會顯示為 0。'}
                 </span>
               </div>
             )}
@@ -689,17 +684,7 @@ export default function App() {
     </Suspense>
   );
 
-  // 固定收支沒有月份（看的是規則與本期），hero 回到本月
-  const mobileHeroData = mobileHero(shown.group, snap, now, {
-    trend90,
-    flow,
-    flowMonth: shown.sub === 'recurring' ? undefined : flowMonth,
-    hideHoldingAmounts,
-  });
-  // 投資群組的總額就是持股市值：設定「持股只看 %」時跟著遮
-  const maskGroupTotal = (node: ReactNode) =>
-    shown.group === 'invest' ? <HoldingMasked>{node}</HoldingMasked> : node;
-  // 手機沒有 hero 右上的動作鈕列，設計稿沒畫的既有入口收在 ⋯
+  // 每一頁自己的主數字在頁面裡；目前子頁的其他動作收在頁首的 ⋯
   const mobileMore = groupMenu(shown.group, screenProps);
   const skipLink = (
     <a className="skip-link" href="#main">
@@ -707,55 +692,32 @@ export default function App() {
     </a>
   );
   const mobileShell = settingsPage ? (
-    <div className="m-app m-app--settings">
+    <div className="mx-app mx-app--settings">
       {skipLink}
-      <main id="main" tabIndex={-1} className="m-content stp-m-main" ref={mainRef} aria-label="設定">
+      <main id="main" tabIndex={-1} className="mx-main mx-settings" ref={mainRef} aria-label="設定">
         {banners}
         {settingsPage}
       </main>
     </div>
   ) : (
-    <div className="m-app" data-section={shown.group}>
+    <div className="mx-app" data-section={shown.group}>
       {skipLink}
-      <MobileHero
-        eyebrow={mobileHeroData.eyebrow}
-        big={
-          mobileHeroData.big === null ? (
-            '—'
-          ) : (
-            // key：換群組／換月份是「另一個數字」，直接顯示；同一個數字被輪詢更新才 count-up
-            maskGroupTotal(
-              <AnimatedNumber
-                key={mobileHeroData.eyebrow}
-                value={mobileHeroData.big}
-                signed={mobileHeroData.bigSigned}
-                // 淨資產與持股市值被輪詢更新時，旁邊淡入一個變化標籤（跟桌機總覽、持股頁一樣）
-                delta={shown.group === 'overview' || shown.group === 'invest'}
-              />,
-            )
-          )
-        }
-        kpis={mobileHeroData.kpis}
-        subs={subsFor(shown.group, true)}
-        sub={shown.sub}
-        onSub={gotoSub}
-        busy={busy}
-        onRefresh={manualRefresh}
-        // 外觀（主題／漲跌色）人人都要；券商連線等分頁在 Settings 裡依 canBroker 隱藏
-        // （包一層：onClick 會把事件傳進來，不能當成要開的分類）
-        onSettings={() => openSettings()}
-        alert={cloudAlert}
-        more={mobileMore}
-        showTotalsToggle
-        totalsSubject={MOBILE_TOTALS_SUBJECT[shown.group]}
-        note={shown.group === 'overview' ? <SinceLastVisit netWorth={snap?.totals.netWorth ?? null} /> : undefined}
-      />
-      <main
-        id="main"
-        tabIndex={-1}
-        className="m-content"
-        ref={mobileMainRef}
-      >
+      <main id="main" tabIndex={-1} className="mx-main" ref={mobileMainRef}>
+        <MobileTopBar
+          title={groupLabel(shown.group, true)}
+          sourceLabel={connLabel}
+          connState={connState}
+          updatedAt={updatedAt}
+          failed={!snap && Boolean(error) && !connecting}
+          busy={busy}
+          onRefresh={manualRefresh}
+          // 外觀（主題／漲跌色）人人都要；券商連線等分類在設定裡依 canBroker 隱藏
+          // （包一層：onClick 會把事件傳進來，不能當成要開的分類）
+          onSettings={() => openSettings()}
+          alert={cloudAlert}
+          totalsSubject={MOBILE_TOTALS_SUBJECT[shown.group]}
+          more={mobileMore}
+        />
         {banners}
         {page}
       </main>

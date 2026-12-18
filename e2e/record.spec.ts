@@ -421,7 +421,7 @@ test.describe('桌機', () => {
 test.describe('手機', () => {
   test('FAB → 記一筆（底部彈出、交易分頁）；點遮罩關閉、焦點回到 FAB', async ({ page }) => {
     await start(page, 'overview/today', MOBILE);
-    const fab = page.locator('.m-fab');
+    const fab = page.locator('.mx-fab');
     await fab.click();
     const dlg = recordDialog(page);
     await expect(dlg).toBeVisible();
@@ -454,21 +454,12 @@ test.describe('手機', () => {
     expect(writes[0]!.body).toMatchObject({ side: 'sell', symbol: '2603', shares: 1000, lotId: DESIGN_IDS.lot.evergreen });
   });
 
-  test('⋯「記一筆收支」開在消費分頁', async ({ page }) => {
-    await start(page, 'flow/ledger', MOBILE);
-    await page.getByRole('button', { name: '更多動作' }).click();
-    await page.getByRole('menuitem', { name: '記一筆收支' }).click();
-    const dlg = recordDialog(page);
-    await expect(dlg.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
-    await expect(dlg.getByLabel('金額')).toBeFocused();
-  });
-
   test('唯讀（edit:false）：沒有 FAB', async ({ page }) => {
     const data = structuredClone(designData);
     data.snapshot.capabilities = { ...data.snapshot.capabilities!, edit: false };
     await start(page, 'overview/today', MOBILE, { data });
     await expect(page.getByRole('navigation').first()).toBeVisible();
-    await expect(page.locator('.m-fab')).toHaveCount(0);
+    await expect(page.locator('.mx-fab')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '記一筆' })).toHaveCount(0);
   });
 
@@ -491,7 +482,7 @@ test.describe('手機', () => {
 
   test('底部彈出：多批賣出內容很長時，操作列仍在畫面內、內容區自己捲', async ({ page }) => {
     await start(page, 'overview/today', MOBILE);
-    await page.locator('.m-fab').click();
+    await page.locator('.mx-fab').click();
     const dlg = recordDialog(page);
     await dlg.getByRole('radio', { name: '賣出' }).click();
     await dlg.getByRole('combobox', { name: '股票' }).fill('2330');
@@ -803,18 +794,37 @@ test.describe('階段 4 檢討修掉的坑', () => {
     ]);
   });
 
-  test('消費：全新安裝的 20 個預設分類換成下拉，不是攤成六列 chips', async ({ page }) => {
+  test('消費：全新安裝的 20 個預設分類不會攤成六列 —— 桌機換成下拉，手機收成兩列圖示格', async ({ page }) => {
     for (const size of [DESKTOP, MOBILE]) {
       const data = structuredClone(designData);
       data.expenses!.categories = [...EXPENSE_DEFAULT_CATEGORIES];
-      await start(page, 'flow/ledger', size, { data });
+      // 手機沒有收支頁：從記一筆圓鈕進來，切到收支
+      await start(page, size === MOBILE ? 'overview/home' : 'flow/ledger', size, { data });
       if (size === MOBILE) {
-        await page.getByRole('button', { name: '更多動作' }).first().click();
-        await page.getByRole('menuitem', { name: '記一筆收支' }).click();
+        await page.locator('.mx-fab').click();
+        await recordDialog(page).getByRole('tab', { name: '收支' }).click();
       } else {
         await page.locator('.wb-main').getByRole('button', { name: '記一筆' }).first().click();
       }
       const dlg = recordDialog(page);
+      if (size === MOBILE) {
+        const grid = dlg.getByRole('radiogroup', { name: '分類' });
+        const rows = async () =>
+          new Set(await grid.getByRole('radio').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))).size;
+        await expect.poll(rows).toBe(2);
+        // 收起來的那幾個點「全部」就看得到；選完再收合，選中的那個仍然在畫面上
+        await dlg.getByRole('button', { name: `全部 ${EXPENSE_DEFAULT_CATEGORIES.length}` }).click();
+        await expect(grid.getByRole('radio')).toHaveCount(EXPENSE_DEFAULT_CATEGORIES.length);
+        const last = EXPENSE_DEFAULT_CATEGORIES.at(-1)!;
+        await grid.getByRole('radio', { name: last, exact: true }).click();
+        await dlg.getByRole('button', { name: '收合' }).click();
+        await expect.poll(rows).toBe(2);
+        await expect(grid.getByRole('radio', { name: last, exact: true })).toHaveAttribute('aria-checked', 'true');
+        // 自由輸入還在
+        await dlg.getByRole('button', { name: '其他分類' }).click();
+        await expect(dlg.getByRole('textbox', { name: '新分類名稱' })).toBeFocused();
+        continue;
+      }
       const category = dlg.getByLabel('分類');
       await expect(category).toHaveJSProperty('tagName', 'SELECT');
       await expect(dlg.getByRole('radiogroup', { name: '分類' })).toHaveCount(0);

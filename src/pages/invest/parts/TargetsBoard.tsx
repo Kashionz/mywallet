@@ -1,23 +1,10 @@
-import { useState } from 'react';
 import Badge from '../../../components/wb/Badge';
 import { RebalanceList } from '../../../components/wb/TargetsSplit';
 import { twdMoney } from '../../../format';
-import {
-  TARGET_COLORS,
-  TARGET_KEYS,
-  TARGET_LABELS,
-  cashDestination,
-  currentLabels,
-  goalText,
-  ppText,
-  previewRows,
-  targetNum,
-  targetPctText,
-} from '../../../selectors/rebalance';
-import type { Rebalance, RebalanceRow, TargetKey } from '../../../types';
+import { TARGET_COLORS, TARGET_LABELS, ppText, targetPctText } from '../../../selectors/rebalance';
+import type { Rebalance, RebalanceRow } from '../../../types';
 import { fillStyle } from '../../../components/wb/barFill';
-
-type Targets = Record<TargetKey, number>;
+import { useTargetsDraft, type Targets } from './useTargetsDraft';
 
 interface Props {
   rebalance: Rebalance;
@@ -28,21 +15,7 @@ interface Props {
   onSave?: (targets: Targets) => Promise<boolean>;
   /** 再平衡建議標題列的「試算」 */
   onSimulate?: () => void;
-  /**
-   * 手機：兩段上下疊（單欄），目標的 −／＋ 自己一行（一行放不下名稱、
-   * 狀態與輸入框），儲存列黏在 tab bar 上方。
-   */
-  mobile?: boolean;
 }
-
-const savedTargets = (r: Rebalance): Targets => ({
-  stock: r.targets.stock,
-  usStock: r.targets.usStock ?? 0,
-  crypto: r.targets.crypto ?? 0,
-  cash: r.targets.cash,
-});
-
-const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
 
 /** 這一列差多少、該怎麼辦：講金額，不講百分點 */
 function gapText(row: RebalanceRow, band: number, cashTo: string): string {
@@ -53,8 +26,8 @@ function gapText(row: RebalanceRow, band: number, cashTo: string): string {
 }
 
 /**
- * 投資 › 配置的「目標配置」兩段（桌機左右兩欄、手機上下，同一份邏輯；沒有外框卡片，
- * 靠區塊標題與髮絲線分開）。
+ * 桌機 投資 › 配置的「目標配置」兩段（左右兩欄，沒有外框卡片，靠區塊標題與髮絲線分開）。
+ * 草稿邏輯在 `useTargetsDraft`。
  *
  * 左欄每一類一列：現在的比重（色條）、目標（刻度線）與容許範圍（淺色帶）畫在同
  * 一條上，下面直接講「比目標多／少多少錢」。目標在列上用 −／＋ 或直接打字就能改，
@@ -66,84 +39,15 @@ function gapText(row: RebalanceRow, band: number, cashTo: string): string {
  * 右欄是逐檔的再平衡建議 —— 那是後端依**已存的**目標分攤的，草稿還沒存時先收起來，
  * 不拿舊目標的建議配新目標的條。
  */
-export default function TargetsBoard({ rebalance: r, onSave, onSimulate, mobile = false }: Props) {
-  const saved = savedTargets(r);
-  /** 非現金各類的草稿（字串：打到一半可以是空的）；null = 沒在改 */
-  const [draft, setDraft] = useState<Partial<Record<TargetKey, string>> | null>(null);
-  /** 這次才加進來、後端還沒給列的類別 */
-  const [added, setAdded] = useState<TargetKey[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-
-  const keys = TARGET_KEYS.filter((k) => r.rows.some((row) => row.key === k) || added.includes(k));
-  const movable = keys.filter((k) => k !== 'cash');
-  const missing = TARGET_KEYS.filter((k) => !keys.includes(k));
-
-  const valueOf = (k: TargetKey): number => {
-    const raw = draft?.[k];
-    if (raw === undefined) return saved[k];
-    const n = Number(raw);
-    return Number.isFinite(n) && n > 0 ? n : 0;
-  };
-  const others = (k: TargetKey) => movable.filter((x) => x !== k).reduce((a, x) => a + valueOf(x), 0);
-  const targets: Targets = { stock: 0, usStock: 0, crypto: 0, cash: 0 };
-  for (const k of movable) targets[k] = valueOf(k);
-  targets.cash = Math.max(0, 100 - movable.reduce((a, k) => a + targets[k], 0));
-
-  const dirty = TARGET_KEYS.some((k) => !same(targets[k], saved[k]));
-  const rows = dirty || added.length > 0 ? previewRows(r, targets, keys) : r.rows;
-  const labels = currentLabels(rows);
-  const cashTo = cashDestination(rows);
-
-  /** 改某一類：夾在 0 與「100 − 其他類」之間，現金才不會變負的 */
-  const setTarget = (k: TargetKey, text: string) => {
-    setErr('');
-    const cleaned = text.replace(/[^\d.]/g, '');
-    const max = 100 - others(k);
-    const n = Number(cleaned);
-    setDraft((cur) => ({ ...cur, [k]: cleaned !== '' && Number.isFinite(n) && n > max ? targetNum(max) : cleaned }));
-  };
-  /** −／＋：走到下一個整數（66.7 按 ＋ 是 67，不是 67.7） */
-  const step = (k: TargetKey, dir: 1 | -1) => {
-    const v = valueOf(k);
-    const next = dir > 0 ? Math.floor(v + 1e-9) + 1 : Math.ceil(v - 1e-9) - 1;
-    setTarget(k, String(Math.max(0, next)));
-  };
-
-  const reset = () => {
-    setDraft(null);
-    setAdded([]);
-    setErr('');
-  };
-
-  const save = async () => {
-    if (!onSave || busy) return;
-    setBusy(true);
-    setErr('');
-    try {
-      if (await onSave(targets)) reset();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : '儲存失敗');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const changes = TARGET_KEYS.filter((k) => !same(targets[k], saved[k]))
-    .map((k) => `${TARGET_LABELS[k]} ${targetNum(saved[k])} → ${targetNum(targets[k])}%`)
-    .join('、');
+export default function TargetsBoard({ rebalance: r, onSave, onSimulate }: Props) {
+  const { rows, labels, cashTo, targets, missing, dirty, busy, err, changes, textOf, setTarget, step, add, reset, save } =
+    useTargetsDraft(r, onSave);
 
   return (
-    <div className={`iv-tg${mobile ? ' sm' : ''}`}>
-      <section className={`iv-sec iv-tg-cats tgb${mobile ? ' sm iv-mg' : ''}`} aria-label="類別配置">
+    <div className="iv-tg">
+      <section className="iv-sec iv-tg-cats tgb" aria-label="類別配置">
         <div className="iv-sec-head tg-head">
-          {mobile ? (
-            <h2 className="iv-sec-title iv-mg-title">
-              目標配置 <span className="num">{goalText({ targets, rows })}</span>
-            </h2>
-          ) : (
-            <h2 className="iv-sec-title">類別配置</h2>
-          )}
+          <h2 className="iv-sec-title">類別配置</h2>
           <span className="tgb-legend" aria-hidden="true">
             <i className="k fill" />
             現在
@@ -191,7 +95,7 @@ export default function TargetsBoard({ rebalance: r, onSave, onSimulate, mobile 
                         className="tgb-input num"
                         inputMode="decimal"
                         aria-label={`${row.label}目標（%）`}
-                        value={draft?.[row.key] ?? targetNum(saved[row.key])}
+                        value={textOf(row.key)}
                         disabled={busy}
                         onChange={(e) => setTarget(row.key, e.target.value)}
                         onFocus={(e) => e.target.select()}
@@ -247,7 +151,7 @@ export default function TargetsBoard({ rebalance: r, onSave, onSimulate, mobile 
                 type="button"
                 className="pill sm"
                 disabled={busy}
-                onClick={() => setAdded((cur) => [...cur, k])}
+                onClick={() => add(k)}
               >
                 ＋ {TARGET_LABELS[k]}
               </button>
@@ -272,7 +176,7 @@ export default function TargetsBoard({ rebalance: r, onSave, onSimulate, mobile 
         )}
       </section>
 
-      <section className={`iv-sec iv-tg-rb${mobile ? ' iv-mrb' : ''}`} aria-label="再平衡建議">
+      <section className="iv-sec iv-tg-rb" aria-label="再平衡建議">
         <div className="iv-sec-head">
           <h2 className="iv-sec-title">再平衡建議</h2>
           {onSimulate && !dirty && (
@@ -284,7 +188,7 @@ export default function TargetsBoard({ rebalance: r, onSave, onSimulate, mobile 
         {dirty ? (
           <div className="wb-empty">目標還沒儲存。儲存之後，這裡會依新的目標列出每一檔該買賣多少。</div>
         ) : (
-          <RebalanceList rebalance={r} size={mobile ? 'sm' : 'lg'} />
+          <RebalanceList rebalance={r} />
         )}
       </section>
     </div>

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import type { AccountProvider, Connection } from '../types';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import { Chips, Field } from './form';
+import { SourceChips } from './sync/SyncKitMobile';
 
 export type InventorySyncSource = AccountProvider | 'binance';
 
@@ -11,6 +13,8 @@ interface Props {
   source: InventorySyncSource;
   connection?: Connection;
   disabled?: boolean;
+  /** 手機：正在套用。查詢中還是可以換來源，套用中不行 */
+  applying?: boolean;
   hint?: ReactNode;
   /** 有編輯權限時才提供跨來源切換；沒給就只顯示目前這一個 */
   onChange?: (source: InventorySyncSource) => void;
@@ -33,7 +37,8 @@ function stateOf(connection: Connection | undefined, value: InventorySyncSource)
   return 'ok';
 }
 
-export default function InventorySyncSources({ source, connection, disabled, hint, onChange, brokersOnly }: Props) {
+export default function InventorySyncSources({ source, connection, disabled, applying, hint, onChange, brokersOnly }: Props) {
+  const mobile = useIsMobile();
   const brokers = (Object.keys(ACCOUNT_PROVIDER_LABELS) as AccountProvider[]).map((value) => {
     const st = connection?.providers?.[value];
     const label = ACCOUNT_PROVIDER_LABELS[value];
@@ -55,6 +60,19 @@ export default function InventorySyncSources({ source, connection, disabled, hin
   const options = [...brokers, ...(brokersOnly ? [] : [{ value: 'binance' as const, label: '幣安現貨' }])].filter(
     (option) => onChange || option.value === source,
   );
+
+  // 手機不寫欄名：標題就是「同步庫存」，一排券商名不會看錯，差異清單因此早一截出現
+  if (mobile) {
+    return (
+      <SourceChips<InventorySyncSource>
+        label="同步來源"
+        options={options}
+        value={source}
+        blocked={applying}
+        onChange={(next) => onChange?.(next)}
+      />
+    );
+  }
 
   return (
     <Field

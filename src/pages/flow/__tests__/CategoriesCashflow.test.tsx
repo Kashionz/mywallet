@@ -6,14 +6,12 @@ import type { FlowRow } from '../../../selectors/cashflow';
 import { setFlowCategory } from '../../../state/flowCategory';
 import { resetFlowMonth } from '../../../state/flowMonth';
 import type { ExpenseOccurrence, IncomeOccurrence } from '../../../types';
-import MobileFlowCashflow from '../../mobile/MobileFlowCashflow';
-import MobileFlowCategories from '../../mobile/MobileFlowCategories';
-import MobileFlowLedger from '../../mobile/MobileFlowLedger';
 import CashflowPage from '../CashflowPage';
 import CategoriesPage from '../CategoriesPage';
 import LedgerPage from '../LedgerPage';
 import { monthSeries, savingsRate } from '../parts/cashflow';
 import { categoryCompare } from '../parts/categories';
+import { fixedCategoryColor } from '../parts/categoryColors';
 import { doneLabel, periodDone } from '../parts/fixed';
 import { NOW, designFlow, designLedgers, pageProps } from './fixtures';
 
@@ -118,36 +116,18 @@ describe('收支 › 現金流（桌機）', () => {
   });
 });
 
-describe('手機 收支 › 流水的分類篩選 ／ 分類 ／ 現金流', () => {
-  it('流水：點支出分類的圖例只看那個分類，chip 取消', async () => {
-    const user = userEvent.setup();
-    render(<MobileFlowLedger {...props()} />);
-    const legend = screen.getByRole('region', { name: '支出分類' });
-    await user.click(within(legend).getByRole('button', { name: /餐飲/ }));
-    expect(document.querySelectorAll('.fl-m-row')).toHaveLength(6);
-    await user.click(screen.getByRole('button', { name: '取消分類篩選 餐飲' }));
-    expect(document.querySelectorAll('.fl-m-row')).toHaveLength(24);
-  });
-
-  it('分類：每個分類一列（佔比、筆數、較上月），點了到流水', async () => {
-    const user = userEvent.setup();
-    const p = props();
-    render(<MobileFlowCategories {...p} />);
-    const live = screen.getByRole('button', { name: '生活 NT$9,400：看這個分類的流水' });
-    expect(live).toHaveTextContent('22.8% · 6 筆 · 較上月 −NT$1,139');
-    await user.click(live);
-    expect(p.goto).toHaveBeenCalledWith({ group: 'flow', sub: 'ledger' });
-  });
-
-  it('現金流：三條、淨流入與儲蓄率、分類、近 6 個月', () => {
-    render(<MobileFlowCashflow {...props()} />);
-    expect(screen.getByRole('region', { name: '9 月現金流' })).toHaveTextContent('淨流入 · 儲蓄率 29.7%+NT$20,220');
-    expect(document.querySelectorAll('.fl-m-trow')).toHaveLength(3);
-    expect(document.querySelector('.fl-m-trow')).toHaveClass('on');
-  });
-});
-
 describe('收支 parts', () => {
+  it('fixedCategoryColor：跟著清單的位置；其他、未分類固定灰；清單外的也固定', () => {
+    const order = ['餐飲', '其他', '交通'];
+    expect(fixedCategoryColor('餐飲', order)).toBe('var(--cat-1)');
+    expect(fixedCategoryColor('交通', order)).toBe('var(--cat-2)');
+    expect(fixedCategoryColor('其他', order)).toBe('var(--cat-rest)');
+    expect(fixedCategoryColor('未分類', order)).toBe('var(--cat-rest)');
+    expect(fixedCategoryColor('舊分類', order)).toBe(fixedCategoryColor('舊分類', []));
+    const many = Array.from({ length: 24 }, (_, i) => `分類${i}`);
+    expect(new Set(many.map((c) => fixedCategoryColor(c, many))).size).toBe(24);
+  });
+
   const row = (date: string, category: string, twd: number, over: Partial<FlowRow> = {}): FlowRow =>
     ({
       key: `${date}-${category}-${twd}`,

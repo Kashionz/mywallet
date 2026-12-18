@@ -31,7 +31,6 @@
 /* ---------- 走勢區間（30D／90D…）：膠囊、選中的白底滑過去 ---------- */
 
 .oh-page .ov-ranges,
-.oh-m .ov-ranges,
 .ov-ranges {
   position: relative;
   padding: 3px;
@@ -40,7 +39,6 @@
 }
 
 .oh-page .ov-ranges button,
-.oh-m .ov-ranges button,
 .ov-ranges button {
   border-radius: var(--r-pill);
   padding: 4px 12px;
@@ -53,7 +51,6 @@
 
 /* 滑片接手後，選中那顆自己不再畫白底（白底由滑片畫） */
 .oh-page .ov-ranges.has-thumb button[aria-pressed='true'],
-.oh-m .ov-ranges.has-thumb button[aria-pressed='true'],
 .ov-ranges.has-thumb button[aria-pressed='true'] {
   background: transparent;
   box-shadow: none;
@@ -122,7 +119,7 @@
 
 /* ---------- 滑過：列、清單項目的底色淡入（不是瞬間跳色） ---------- */
 
-:where([role='row'], .td-row, .td-item, .wb-aside-item, .sb-item, .ph-tab, .m-tab, .fd-acct, .stp-nav-item, .st-row) {
+:where([role='row'], .td-row, .td-item, .wb-aside-item, .sb-item, .ph-tab, .fd-acct, .stp-nav-item, .st-row) {
   transition:
     background-color 0.15s ease-out,
     color 0.15s ease-out,
@@ -160,7 +157,7 @@
 
 /* ---------- 所有分段切換共用同一個 hover（預選）效果 ----------
    藥丸篩選（wb-seg）、走勢區間（ov-ranges）、表單分段（fm-seg）、分段分頁
-   （fm-tabs--seg）、手機子頁（m-seg）：沒選中的滑過 → 淡灰膠囊底＋深色字；
+   （fm-tabs--seg）：沒選中的滑過 → 淡灰膠囊底＋深色字；
    選中的白片照舊滑過去。只在有滑鼠的裝置（手機點完不會卡在 hover）。
    :root 開頭是為了蓋過各頁自己寫的 hover（有的只換字色）。 */
 
@@ -168,8 +165,7 @@
     .wb-seg button,
     .ov-ranges button,
     .fm-seg-opt,
-    .fm-tabs--seg .fm-tab,
-    .m-seg button
+    .fm-tabs--seg .fm-tab
   ) {
   transition:
     color 0.15s ease-out,
@@ -182,8 +178,7 @@
       .wb-seg button:not([aria-pressed='true']),
       .ov-ranges button:not([aria-pressed='true']),
       .fm-seg-opt:not(.is-on),
-      .fm-tabs--seg .fm-tab:not(.is-on),
-      .m-seg button:not([aria-current='page'])
+      .fm-tabs--seg .fm-tab:not(.is-on)
     ):not(:disabled):hover {
     background: rgb(var(--ink-rgb) / 0.06);
     color: var(--ink);

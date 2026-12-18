@@ -126,8 +126,7 @@
 }
 
 
-.rail-btn .alert-dot,
-.m-round-btn .alert-dot {
+.rail-btn .alert-dot {
   position: absolute;
   top: 7px;
   right: 7px;
@@ -138,10 +137,7 @@
   box-shadow: 0 0 0 2px var(--glass-strong);
 }
 
-.m-round-btn .alert-dot {
-  top: -1px;
-  right: -1px;
-}
+
 
 /* ---------- 第二欄：第二層清單 ---------- */
 
@@ -200,7 +196,6 @@
 
 /* 大數字的位置：點跟數字一樣大會變成一排黑球。縮小但不動外層字級，行高不變 */
 .ov-big .masked,
-.m-big .masked,
 .wb-big .masked,
 .wb-list-total .masked {
   font-size: 0.5em;
@@ -237,18 +232,9 @@
 }
 
 /* 手機的圓鈕尺寸由 .m-round-btn 決定 */
-.totals-eye.m-round-btn {
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--stroke);
-  border-radius: 999px;
-  background: rgb(var(--surface-rgb) / 0.78);
-}
 
-.totals-eye.m-round-btn svg {
-  width: 15px;
-  height: 15px;
-}
+
+
 
 .ov-hero-tools {
   display: inline-flex;
@@ -531,8 +517,7 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 /* 換頁後焦點放在內容區（tabindex=-1）：程式放的焦點不畫框 */
-.wb-main:focus,
-.m-content:focus {
+.wb-main:focus {
   outline: none;
 }
 
@@ -652,233 +637,69 @@ button.wb-aside-item[aria-pressed='true'] {
   flex-direction: column;
 }
 
-/* ==========================================================================
-   工作台 — 手機殼層（≤720px）
-   hero（eyebrow ＋ 主數字 ＋ KPI ＋ segmented 子頁）→ 內容 → 底部 4 tab ＋ FAB
-   ========================================================================== */
 
-.m-app {
-  /* 表格密度只管桌機表格；手機列高照手機慣例固定在標準密度（density.ts） */
-  --rpy: 7px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  height: 100dvh;
-  overflow: hidden;
-  background: var(--canvas);
-}
 
-.m-hero {
-  flex: none;
-  padding: calc(8px + env(safe-area-inset-top, 0px)) 18px 10px;
-}
 
-.m-hero-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
 
-.m-eyebrow {
-  margin: 0;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: var(--ink-3);
-}
 
-.m-hero-actions {
-  display: flex;
-  gap: 8px;
-}
 
-.m-round-btn {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 1px solid var(--stroke);
-  border-radius: 999px;
-  background: rgb(var(--surface-rgb) / 0.78);
-  color: var(--ink-2);
-}
 
-.m-round-btn svg {
-  width: 15px;
-  height: 15px;
-}
 
-.m-round-btn[aria-disabled='true'] {
-  cursor: default;
-}
 
-.m-big {
-  margin-top: 2px;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 34px;
-  font-weight: 600;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
-  white-space: nowrap;
-}
 
-.m-kpis {
-  display: flex;
-  align-items: baseline;
-  gap: 18px;
-  margin-top: 3px;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-}
 
-.m-kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
 
-.m-kpi .v {
-  font-size: 13.5px;
-  font-weight: 650;
-}
 
-.m-kpi .v.up {
-  color: var(--up);
-}
 
-.m-kpi .v.down {
-  color: var(--down);
-}
 
-.m-kpi .s {
-  font-size: 10.5px;
-  color: var(--ink-3);
-}
 
-/* 子頁 segmented：藥丸組 */
-.m-seg {
-  display: flex;
-  gap: 2px;
-  margin-top: 12px;
-  padding: 2px;
-  border-radius: 999px;
-  background: var(--fill-2);
-}
 
-.m-seg button {
-  flex: 1;
-  padding: 6px 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink-3);
-  font-size: 12px;
-  font-weight: 500;
-  text-align: center;
-}
 
-.m-seg button[aria-current='page'] {
-  background: var(--surface-solid);
-  color: var(--ink);
-  font-weight: 600;
-  box-shadow: var(--shadow-seg);
-}
 
-/* 內容：下方 90px 留給 tab bar */
-.m-content {
-  container-type: inline-size;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 0 14px calc(90px + env(safe-area-inset-bottom, 0px));
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
 
-.m-content > .wb-live {
-  gap: 10px;
-}
 
-.m-content > .wb-live:empty {
-  margin-bottom: -10px;
-}
 
-.m-tabbar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 10;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 8px 10px max(26px, env(safe-area-inset-bottom, 0px));
-  background: rgb(var(--surface-rgb) / 0.72);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
-  border-top: 1px solid var(--stroke);
-}
 
-.m-tab {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  width: 64px;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink-3);
-}
 
-.m-tab svg {
-  width: 22px;
-  height: 22px;
-}
 
-.m-tab span {
-  font-size: 10.5px;
-  font-weight: 500;
-}
 
-.m-tab[aria-current='page'] {
-  color: var(--accent);
-}
 
-.m-tab[aria-current='page'] span {
-  font-weight: 600;
-}
 
-.m-fab-wrap {
-  display: flex;
-  justify-content: center;
-  width: 64px;
-}
 
-.m-fab {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  margin-top: -20px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgb(var(--surface-rgb) / 0.3);
-}
 
-.m-fab svg {
-  width: 22px;
-  height: 22px;
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* ==========================================================================
    工作台 — 共用零件（等寬數字、hero、藥丸鈕、⋯ 選單、內容卡）
@@ -1214,15 +1035,9 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 /* 手機：字只有 12px，感應區用 ::after 撐開（不撐高那一行） */
-.m-app .wb-inline-retry {
-  position: relative;
-}
 
-.m-app .wb-inline-retry::after {
-  content: '';
-  position: absolute;
-  inset: -12px -10px;
-}
+
+
 
 .wb-inline-retry:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -1270,8 +1085,7 @@ button.wb-aside-item[aria-pressed='true'] {
  * CSS 畫在按鈕上。
  */
 .wb-seg,
-.fm-seg,
-.m-seg {
+.fm-seg {
   position: relative;
 }
 
@@ -1295,7 +1109,6 @@ button.wb-aside-item[aria-pressed='true'] {
 }
 
 .wb-seg.has-thumb button[aria-pressed='true'],
-.m-seg.has-thumb button[aria-current='page'],
 .fm-seg.has-thumb .fm-seg-opt.is-on {
   background: transparent;
   box-shadow: none;
@@ -1908,59 +1721,20 @@ button.wb-aside-item[aria-pressed='true'] {
   box-shadow: var(--shadow-inset);
 }
 
-.m-card-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 11px 14px 8px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: var(--ink-3);
-}
+
 
 /* 標題太長時截斷，右邊的連結與筆數不換行（「編輯帳戶」不會被擠成兩行） */
-.m-card-title > .t {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 
-.m-card-title .m-link,
-.m-card-meta {
-  flex: none;
-  white-space: nowrap;
-}
 
-.m-card-meta {
-  margin-left: auto;
-  font-weight: 600;
-  letter-spacing: 0;
-}
 
-.m-card-foot {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 13px;
-  border-top: 1px solid var(--total-line);
-  background: rgb(var(--surface-rgb) / 0.55);
-}
 
-.m-card-foot .hint {
-  font-size: 10.5px;
-  color: var(--ink-3);
-}
 
-.m-card-foot .v {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 11.5px;
-  font-weight: 700;
-}
+
+
+
+
+
+
 
 .m-link {
   padding: 0;
@@ -1976,241 +1750,86 @@ button.wb-aside-item[aria-pressed='true'] {
   color: var(--danger);
 }
 
-.m-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: 1 0 auto;
-}
+
 
 /* 跟設計稿一樣：清單卡撐滿到 tab bar 上方，合計列貼在卡片底部；
    內容比畫面長時整頁（.m-content）捲 */
-.m-content > .page-motion {
-  display: flex;
-  flex-direction: column;
-  flex: 1 0 auto;
-}
 
-.m-card.mh,
+
 .m-card.mf {
   flex: 1 0 auto;
 }
 
-.mh-body {
-  flex: 1 0 auto;
-}
 
-/* 凍結首欄：92px；右邊三欄照設計稿的 78 / 80 / 64 比例分掉剩下的寬度 */
-.mh-head,
-.mh-row {
-  display: flex;
-}
 
-.mh-head {
-  border-bottom: 1px solid var(--sep);
-}
 
-.mh .mh-freeze {
-  position: relative;
-  z-index: 2;
-  flex: none;
-  /* 設計稿是 content-box：92 ＋ 左 padding 10 ＋ 右框 1。這裡 border-box，寫實際畫出來的寬 */
-  width: 103px;
-  border-right: 1px solid var(--stroke);
-  background: rgb(var(--surface-rgb) / 0.9);
-  box-shadow: 1px 0 0 var(--sep-soft);
-}
 
-/* 市值與成本損益按比例分配；窄手機也需完整顯示金額與報酬率。 */
-.mh .mh-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 78fr) minmax(0, 144fr);
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-}
 
-/* 再窄下去（SE1、舊 Android）凍結欄會把三欄擠到讀不動，改讓代號那欄先讓 */
-@media (max-width: 374px) {
-  .mh .mh-freeze {
-    width: 86px;
-  }
-}
 
-.mh-head .mh-freeze,
-.mh-head .mh-cols {
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--ink-3);
-}
 
-.mh-head .mh-freeze {
-  padding: 10px 0 7px 10px;
-}
 
-.mh-head .mh-cols {
-  padding: 10px 10px 7px;
-}
 
-.mh-head .mh-cols span {
-  text-align: right;
-}
 
-.mh-row {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--row-line-m);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
 
-.mh-row:hover {
-  background: rgb(var(--surface-rgb) / 0.5);
-}
 
-.mh-row .mh-freeze {
-  display: flex;
-  flex-direction: column;
-  padding: 9px 0 9px 10px;
-}
 
-.mh-row .code {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  font-weight: 650;
-}
 
-.mh-row .name {
-  overflow: hidden;
-  padding-right: 6px;
-  font-size: 10px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 
-.mh-row .mh-cols {
-  align-items: center;
-  padding: 9px 10px;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-}
 
-.mh-row .mh-cols span {
-  text-align: right;
-  white-space: nowrap;
-}
 
-.mh-row .mv {
-  font-size: 12px;
-  font-weight: 650;
-}
 
-.mh-row .pl {
-  font-size: 11.5px;
-  font-weight: 650;
-}
 
-.mh-row .pl {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-  font-size: 11.5px;
-  font-weight: 600;
-}
 
-.mh-row .pl .unit {
-  color: var(--ink-3);
-  font-size: 9px;
-  font-weight: 500;
-}
 
-.mh-row .pl .pp {
-  font-size: 10px;
-  opacity: 0.8;
-}
 
-/* 帳戶卡：可點選切換，選中的左邊有主色指示條 */
-.m-acct {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--stroke);
-  border-radius: var(--r-card);
-  background: rgb(var(--surface-rgb) / 0.62);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease;
-}
 
-.m-acct[aria-pressed='true'] {
-  background: rgb(var(--surface-rgb) / 0.95);
-}
 
-.m-acct-ind {
-  flex: none;
-  width: 3px;
-  height: 26px;
-  border-radius: 2px;
-  background: transparent;
-}
 
-.m-acct[aria-pressed='true'] .m-acct-ind {
-  background: var(--accent);
-}
 
-.m-acct .who {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
 
-/* 名稱與備註一行，放不下截斷（跟其他手機清單一樣，不換行） */
-.m-acct .n,
-.m-acct .s {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 
-.m-acct .n {
-  font-size: 13px;
-  font-weight: 600;
-}
 
-.m-acct .s {
-  font-size: 10.5px;
-  color: var(--ink-3);
-}
 
-.m-acct .amt {
-  display: flex;
-  flex-direction: column;
-  margin-left: auto;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
 
-.m-acct .amt .v {
-  font-size: 14px;
-  font-weight: 650;
-}
 
-.m-acct .amt .c {
-  font-size: 10.5px;
-  color: var(--ink-3);
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /*
  * 日期 ／ 項目 ／（工具）／ 金額。
@@ -2513,11 +2132,8 @@ button.wb-aside-item[aria-pressed='true'] {
   color: var(--warn);
 }
 
-/* 手機 hero 的 ⋯ 跟齒輪同一種圓鈕 */
-.m-round-btn svg {
-  width: 15px;
-  height: 15px;
-}
+
+
 
 /* 殼層提示：內容區底部正中央的膠囊（不含左邊的側欄，對齊的是使用者正在看的
    那塊）。桌機墊高到卡片釘在底部的合計列（TOTAL、今年已還、支出合計）上面 ——
@@ -3006,4 +2622,3 @@ button.wb-aside-item[aria-pressed='true'] {
 .rb-row.sm .q {
   font-size: 11.5px;
 }
-

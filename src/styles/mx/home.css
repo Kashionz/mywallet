@@ -1,0 +1,159 @@
+/* 手機 總覽 */
+@media (max-width: 720px) {
+  .mx-home { gap: 26px; }
+  .mx-home-top { display: flex; flex-direction: column; }
+
+  /* 走勢：沒有外框，線從螢幕左緣畫進來。選擇器帶滿 .ov-trend.hero.compact：共用的
+     12-overview.css 是三個 class，少一個就會被蓋回桌機的樣子 */
+  .mx-trend { position: relative; margin: 10px calc(-1 * var(--mx-gutter)) 0; transition: opacity .2s; }
+  .mx-trend[aria-busy='true'], .mx-range-kpi[aria-busy='true'] { opacity: .45; }
+  .mx-trend .from { stop-opacity: .2; }
+  :root[data-mode='dark'] .mx-trend .from { stop-opacity: .28; }
+  .mx-trend .ov-trend.hero.compact { padding: 0; margin: 0; border: 0; background: none; }
+  .mx-trend .ov-trend.hero.compact .ov-plot { height: 176px; margin-right: 64px; touch-action: pan-y; }
+  .mx-trend .ov-trend.hero.compact .main { stroke: var(--accent); stroke-width: 2.6px; }
+  .mx-trend .ov-trend.hero.compact .area { fill: url(#mx-trend-fade); fill-opacity: 1; }
+  .mx-trend .ov-trend.hero.compact .cost { stroke: var(--ink-4); stroke-width: 1.5px; stroke-dasharray: 2 4; }
+  .mx-trend .ov-trend.hero.compact .grid { stroke: var(--ink-5); stroke-dasharray: 1 5; stroke-linecap: round; opacity: .8; }
+  .mx-trend .ov-trend.hero.compact .cross { stroke: var(--accent); stroke-width: 2px; opacity: .4; }
+  .mx-trend .ov-trend.hero.compact .ov-dot { width: 16px; height: 16px; margin: -8px 0 0 -8px; border: 3.5px solid var(--mx-ground); background: var(--accent); }
+  /* 買賣記號用墨色，不用漲跌色：紅點會被讀成「這天漲」 */
+  .mx-trend .ov-trend.hero.compact .ov-mark { border-color: var(--mx-ground); background: var(--ink); box-shadow: none; }
+  .mx-trend .ov-trend.hero.compact .ov-mark.sell { border-color: var(--ink); background: var(--mx-ground); }
+  .mx-trend .ov-trend.hero.compact .ov-mark.mixed { background: linear-gradient(90deg, var(--ink) 50%, var(--mx-ground) 50%); border-color: var(--ink); }
+  .mx-trend .ov-trend.hero.compact .ov-mark .n { color: var(--mx-ground); }
+  .mx-trend .ov-trend.hero.compact .ov-mark.sell .n { color: var(--ink); }
+  .mx-trend .ov-trend.hero.compact .ov-yaxis { left: auto; right: -64px; width: 64px; }
+  .mx-trend .ov-trend.hero.compact .ov-yaxis span { left: auto; right: var(--mx-gutter); padding: 0; font-size: 12px; color: var(--ink-3); }
+  .mx-trend .ov-trend.hero.compact .ov-ticks { margin: 8px 64px 0 var(--mx-gutter); padding: 0; min-height: 17px; font-size: 12px; line-height: 17px; color: var(--ink-3); }
+  /* 「讀取中…」對齊整個畫面的中線，不是扣掉刻度欄之後的中線 */
+  .mx-trend .ov-trend.hero.compact .ov-plot-msg { right: -64px; padding: 0 36px; font-size: 14px; line-height: 1.5; text-wrap: balance; }
+  /* 只有一天：一個點不需要刻度，點與日期都放在圖的中間 */
+  .mx-trend .ov-trend.hero.compact:has(.ov-ticks span:only-child) .ov-plot { margin-right: 0; }
+  .mx-trend .ov-trend.hero.compact:has(.ov-ticks span:only-child) :is(.ov-yaxis, .grid) { display: none; }
+  .mx-trend .ov-trend.hero.compact .ov-ticks:has(span:only-child) { justify-content: center; margin-inline: 0; }
+  /* 一個點撐不起 176px 高的圖：縮矮、點放正中，日期與「今天開始記錄」緊接在下面，不會像沒對好的小點 */
+  .mx-trend .ov-trend.hero.compact:has(.ov-ticks span:only-child) .ov-plot { height: 72px; }
+  .mx-trend .ov-trend.hero.compact:has(.ov-ticks span:only-child) .ov-dot { top: 50% !important; }
+  .mx-trend-key.is-first { justify-content: center; }
+
+  /* 要不要出讀數由 TrendChart 判斷（按住 150ms 或水平拖才算），這裡只做淡入，不再另外延遲 */
+  .mx-trend .ov-trend.hero.compact .ov-tip {
+    padding: 10px 13px; border: 0; border-radius: 14px; background: var(--mx-tip); color: var(--mx-tip-ink);
+    font-size: 12.5px; box-shadow: none; animation: mx-tip-in .12s both;
+  }
+  .mx-trend .ov-trend.hero.compact .cross { animation: mx-cross-in .12s both; }
+  /* 「現在」那顆點永遠在買賣記號上面，最後一段線才看得出停在哪 */
+  .mx-trend .ov-trend.hero.compact .ov-dot { z-index: 1; }
+  .mx-trend .ov-trend.hero.compact .ov-tip :is(.d, .r span, b, .ov-tip-trade, .tt-row) { color: inherit; }
+  .mx-trend .ov-trend.hero.compact .ov-tip :is(.d, .r > span) { opacity: .72; }
+  .mx-trend .ov-trend.hero.compact .ov-tip .ov-tip-trade { border-bottom-color: color-mix(in srgb, currentColor 22%, transparent); }
+  .mx-trend .ov-trend.hero.compact .ov-tip .tt-row::before { background: currentColor; }
+  .mx-trend .ov-trend.hero.compact .ov-tip .tt-row.sell::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+  .mx-trend .ov-trend.hero.compact .ov-tip .tt-row.more::before { display: none; }
+  @keyframes mx-tip-in { from { opacity: 0; } }
+  @keyframes mx-cross-in { from { opacity: 0; } }
+
+  .mx-trend-key { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 17px; margin: 9px var(--mx-gutter) 0; font-size: 12px; line-height: 17px; color: var(--ink-3); }
+  .mx-trend-key span { display: inline-flex; align-items: center; gap: 6px; }
+  .mx-trend-key i { display: block; box-sizing: border-box; width: 8px; height: 8px; border-radius: 50%; }
+  .mx-trend-key .cost { width: 14px; height: 0; border-top: 2px dotted var(--ink-4); border-radius: 0; }
+  .mx-trend-key .buy { background: var(--ink); }
+  .mx-trend-key .sell { border: 2px solid var(--ink); }
+  /* 線的樣本：淨資產用主色粗線；還沒有淨資產紀錄的早期，畫的是灰藍的總資產線（顏色跟 .ov-plot .ctx 一樣） */
+  .mx-trend-key :is(.net, .early) { width: 14px; height: 0; border-radius: 1px; }
+  .mx-trend-key .net { border-top: 2.5px solid var(--accent); }
+  .mx-trend-key .early { border-top: 1.5px solid color-mix(in srgb, var(--chart-7) 70%, transparent); }
+  .mx-ranges { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; }
+  .mx-range-kpi { display: grid; gap: 1px; transition: opacity .2s; min-width: 0; font-size: 13px; color: var(--ink-3); white-space: nowrap; }
+  .mx-range-kpi b { font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: var(--ink); }
+  .mx-range-kpi b.up { color: var(--up); }
+  .mx-range-kpi b.down { color: var(--down); }
+  .mx-ranges .ov-ranges { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--mx-card); }
+  .mx-ranges .ov-ranges button { position: relative; min-width: 50px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--ink-3); font-size: 13px; font-weight: 600; transition: color .12s; }
+  .mx-ranges .ov-ranges button:active { color: var(--ink); }
+  .mx-ranges .ov-ranges button::after { content: ''; position: absolute; inset: -3px 0; }
+  .mx-ranges .ov-ranges .seg-thumb { background: var(--ink); border-radius: 999px; box-shadow: none; }
+  .mx-ranges .ov-ranges button[aria-pressed='true'] { color: var(--mx-card); background: none; }
+  .mx-ranges .ov-ranges:not(.has-thumb) button[aria-pressed='true'] { background: var(--ink); }
+
+  /* 資產組成：刻度在上，滑動下面的卡，對應的那一段站起來 */
+  .mx-comp .mx-dots { height: 34px; }
+  .mx-comp-cards { display: flex; gap: 10px; margin: -5px calc(-1 * var(--mx-gutter)); padding: 5px var(--mx-gutter); list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: var(--mx-gutter); scrollbar-width: none; }
+  .mx-comp-cards::-webkit-scrollbar { display: none; }
+  .mx-comp-cards li { flex: 0 0 min(56cqi, 220px); scroll-snap-align: start; }
+  .mx-comp-cards li:only-child { flex-basis: 100%; }
+  .mx-asset {
+    position: relative; display: flex; flex-direction: column; width: 100%; height: 178px; padding: 14px 16px 15px; overflow: hidden;
+    border: 0; border-radius: var(--mx-r); background: var(--f); color: var(--o); text-align: left; transition: transform .16s var(--btn-ease);
+  }
+  .mx-asset:active { transform: scale(.975); }
+  .mx-asset-top { display: flex; align-items: center; gap: 10px; }
+  .mx-asset-ic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: color-mix(in srgb, var(--o) 16%, transparent); }
+  .mx-asset-ic svg { width: 20px; height: 20px; }
+  .mx-asset b { display: block; font-size: 16px; font-weight: 650; }
+  /* 13px 小字壓在彩色卡上：再調淡就不到 4.5:1（黃卡只剩 3.7），用卡片的字色本身 */
+  .mx-asset .c { font-size: 13px; }
+  .mx-asset .mx-spark { position: absolute; inset: 62px 0 46px; width: auto; height: auto; color: inherit; opacity: .9; }
+  .mx-asset-lines { display: grid; gap: 4px; margin-top: auto; font-size: 13px; }
+  .mx-asset-lines > span { display: flex; justify-content: space-between; gap: 10px; white-space: nowrap; }
+  .mx-asset-lines .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .mx-asset-lines + .mx-asset-bot { margin-top: 12px; padding-top: 11px; border-top: 1px solid color-mix(in srgb, var(--o) 18%, transparent); }
+  .mx-asset-lines:empty + .mx-asset-bot { margin-top: auto; border: 0; }
+  /* 還沒有資產、只有負債：同一張卡單獨放，不用撐到跟走勢卡一樣高 */
+  .mx-comp > .mx-asset { height: auto; min-height: 112px; gap: 14px; }
+  .mx-comp > .mx-asset .mx-asset-lines + .mx-asset-bot { margin-top: 0; }
+  .mx-asset-bot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: auto; }
+  .mx-asset-bot .v { font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+  .mx-asset-bot .p { font-size: 14px; font-weight: 600; }
+
+  .mx-stats { margin: 0; padding: 4px 18px; border-radius: var(--mx-r); background: var(--mx-card); }
+  .mx-stat { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 6px 12px; padding: 15px 0 14px; }
+  .mx-stat + .mx-stat { border-top: 1px solid var(--line-soft); }
+  .mx-stat dt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 15px; font-weight: 550; color: var(--ink); }
+  .mx-stat dt .p { font-size: 13px; font-weight: 400; color: var(--ink-3); }
+  .mx-stat dd { margin: 0; text-align: right; font-size: 18px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
+  .mx-stat:first-child dd:not(.note) { font-size: 22px; }
+  .mx-stat dd.note { grid-column: 1 / -1; display: grid; gap: 3px; text-align: left; font-size: 13px; line-height: 1.45; font-weight: 400; letter-spacing: 0; color: var(--ink-3); white-space: normal; text-wrap: pretty; }
+  .mx-stat .note b { font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+  .mx-stat .ln .p { margin-left: 6px; }
+  .mx-stat .ln { display: flex; justify-content: space-between; gap: 12px; }
+  /* 本月淨流入是一道算式：收入 − 支出 − 還款，三欄對齊、運算子留在中間 */
+  .mx-stat .eq { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 6px 8px; }
+  .mx-stat .eq > span { display: grid; }
+  .mx-stat .eq i { font-size: 16px; font-style: normal; line-height: 20px; color: var(--ink-3); }
+  .mx-stat .eq b { font-size: 14px; font-weight: 550; letter-spacing: -.01em; }
+  .mx-stat .bad { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--danger); }
+  .mx-stat .bad .mx-link { background: var(--mx-well); color: var(--ink); }
+
+  /* 持股：中間那欄固定寬，七日走勢上下對齊成一欄，今天的漲跌寫在下面 */
+  .mx-hold-row { container-type: inline-size; min-height: 72px; gap: 10px; }
+  .mx-hold-row .mx-row-who .s { display: flex; flex-wrap: wrap; gap: 0 7px; height: 19px; line-height: 19px; }
+  .mx-hold-row .mx-row-who .s b { font-weight: 600; color: var(--ink-2); }
+  .mx-hold-day { display: grid; justify-items: end; gap: 3px; flex: none; width: 54px; font-size: 12px; line-height: 15px; color: var(--ink-3); }
+  .mx-hold-day .mx-spark { width: 54px; height: 22px; }
+  .mx-hold-row .mx-row-val { min-width: 104px; }
+  .mx-hold-row.is-long .mx-hold-day { display: none; }
+  /* 360、375 寬的列內容約 316px：收掉走勢線、只留今日漲跌，股數多出空間；真的窄到 300 以下才整欄收起 */
+  @container (max-width: 320px) { .mx-hold-day { width: 46px; } .mx-hold-day .mx-spark { display: none; } }
+  @container (max-width: 300px) { .mx-hold-day { display: none; } }
+
+  /* 讀取中的留白：跟真內容同一個位置與高度 */
+  .mx-home-wait { display: flex; flex-direction: column; gap: 12px; }
+  .mx-home-wait i { display: block; background: var(--mx-card); }
+  .mx-home-wait .h { width: 72px; height: 16px; margin: 12px 0; border-radius: 8px; }
+  .mx-home-wait .bar { height: 44px; border-radius: 12px; }
+  .mx-home-wait .cards { display: flex; gap: 10px; margin-right: calc(-1 * var(--mx-gutter)); overflow: hidden; }
+  .mx-home-wait .cards i { flex: 0 0 min(56cqi, 220px); height: 178px; border-radius: var(--mx-r); }
+}
+@media (max-width: 720px) {
+  .mx-total { font-size: 13px; color: var(--ink-3); }
+  .mx-total b { color: var(--ink); font-size: 15px; font-weight: 600; }
+  @media (max-width: 374px) {
+    /* 「全部 總資產 +55.51%」在 320 寬要 123px；區間鈕每顆讓 3px，數字才不會黏到鈕上 */
+    .mx-ranges .ov-ranges button { min-width: 37px; padding: 0 4px; }
+    .mx-trend-key { gap: 4px 10px; }
+    .mx-stats { padding-inline: 14px; }
+    .mx-stat:first-child dd:not(.note) { font-size: 20px; }
+  }
+}

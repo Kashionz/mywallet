@@ -12,7 +12,7 @@ import DesktopOverview from './DesktopOverview';
 export default function OverviewScreen(props: ScreenProps) {
   const ai = props.sub === 'ai';
   return props.isMobile ? (
-    <MobileOverview {...props} section={ai ? 'ai' : 'home'} />
+    <MobileOverview {...props} />
   ) : (
     <DesktopOverview {...props} section={ai ? 'ai' : 'home'} />
   );

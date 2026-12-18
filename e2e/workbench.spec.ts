@@ -234,7 +234,7 @@ test.describe('手機', () => {
     await page.getByRole('button', { name: '2603 長榮 明細' }).click();
     const sheet = page.getByRole('dialog', { name: '2603 長榮' });
     await expect(sheet).toBeVisible();
-    await expect(sheet.locator('.sd-num .pl')).toHaveText('未實現損益 −NT$31,000 (−13.14%)');
+    await expect(sheet.locator('[data-metric="pl"]')).toHaveText('未實現損益 −NT$31,000 (−13.14%)');
     await expect(sheet.getByText('佔投資')).toBeVisible();
     await expect(sheet.getByRole('heading', { name: '批次明細' })).toBeVisible();
     await shoot(page, 'mobile-stock-detail');
@@ -258,6 +258,6 @@ test.describe('手機', () => {
     await openView(page, 'funds/accounts', MOBILE);
     await page.getByRole('button', { name: /國泰世華/ }).click();
     await expect(page.getByRole('button', { name: /國泰世華/ })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('region', { name: /近期流水$/ })).toContainText('國泰世華 · 活存 8814');
+    await expect(page.getByRole('region', { name: /本月變動$/ })).toContainText('國泰世華 · 活存 8814');
   });
 });

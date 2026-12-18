@@ -22,7 +22,7 @@ export const KIND_BADGE: Record<FixedKind, { label: string; tone: BadgeTone }> =
 
 type DataProps = Pick<PageProps, 'snap'> & { ledgers: Pick<Ledgers, 'incomes' | 'recurringExpenses'> };
 
-/** 固定收支（桌機、手機）共用的資料：表格列、筆數、待確認、每月固定淨額 */
+/** 固定收支頁的資料：表格列、筆數、待確認、每月固定淨額 */
 export function fixedData(props: DataProps, now: Date = new Date()) {
   const incomes = props.ledgers.incomes.data;
   const recurringExpenses = props.ledgers.recurringExpenses.data;
@@ -55,8 +55,6 @@ export interface DoneRow {
   skipped: boolean;
   /** 修改這一期的視窗（跟流水那一列的編輯同一個）；略過的沒有 */
   edit: Pending;
-  income?: IncomeOccurrence;
-  expense?: ExpenseOccurrence;
 }
 
 type DoneLedgers = {
@@ -84,7 +82,6 @@ export function periodDone(ledgers: DoneLedgers, month: string): DoneRow[] {
       currency: o.currency,
       skipped,
       edit: skipped ? null : { kind: 'incomeReceive', row: o },
-      income: o,
     });
   }
   for (const o of ledgers.recurringExpenses?.occurrences ?? []) {
@@ -100,7 +97,6 @@ export function periodDone(ledgers: DoneLedgers, month: string): DoneRow[] {
       currency: o.currency,
       skipped,
       edit: skipped ? null : { kind: 'expensePay', row: o },
-      expense: o,
     });
   }
   return out.sort(

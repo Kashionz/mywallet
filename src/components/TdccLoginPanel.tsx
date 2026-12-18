@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, TIMEOUT_MESSAGE } from '../api';
 import type { TdccStatus } from '../types';
 import { Field, TextInput } from './form';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import Button from './Button';
 
 interface Props {
@@ -33,6 +34,7 @@ export default function TdccLoginPanel({ status, onChanged, onConnected, variant
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [now, setNow] = useState(() => Date.now() / 1000);
+  const mobile = useIsMobile();
   const managed = status !== undefined;
   const st = managed ? status : own;
 
@@ -133,7 +135,7 @@ export default function TdccLoginPanel({ status, onChanged, onConnected, variant
   const box = variant === 'settings' ? 'st-conn-panel' : 'mf-stack';
   // 視窗裡（inline）只有一個欄位時整排滿寬，不要縮在半欄；兩個欄位（含身分證字號）才並排
   const grid = (pair: boolean) => (variant === 'settings' ? 'st-grid-2' : pair ? 'rec-grid-2' : 'mf-stack');
-  const actions = variant === 'settings' ? 'modal-actions' : 'sy-form-actions';
+  const actions = variant === 'settings' ? 'modal-actions' : mobile ? 'mx-form-actions' : 'sy-form-actions';
   const actionsStyle = variant === 'settings' ? { padding: 0, border: 0 } : undefined;
   const resendIn = st.otpResendAvailableAt ? Math.max(0, Math.ceil(st.otpResendAvailableAt - now)) : 0;
   const otpLeft = st.otpExpiresAt ? Math.max(0, Math.ceil(st.otpExpiresAt - now)) : 0;

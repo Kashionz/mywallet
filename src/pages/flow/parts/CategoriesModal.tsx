@@ -16,7 +16,7 @@ interface Props {
 
 /**
  * 管理消費分類（新增／刪除）。舊的消費頁有這個功能，新版收支沒有地方放，
- * 從「分類佔比」卡的「管理分類」或手機 ⋯ 打開。
+ * 從「分類佔比」卡的「管理分類」或流水 ⋯ 打開。
  *
  * 刪除在視窗裡就地確認，不走共用的確認框 —— 那會把這個視窗換掉，刪一個
  * 就得重開一次。只動「新增時的選項」，既有紀錄的分類不會被改寫。
@@ -80,6 +80,7 @@ export default function CategoriesModal({ expenses, onClose }: Props) {
       title="管理分類"
       maxWidth={440}
       className="mf-modal rx-cats"
+      busy={busy}
       onClose={onClose}
       footer={
         <Dialog.Close asChild>

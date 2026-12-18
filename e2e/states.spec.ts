@@ -54,7 +54,7 @@ async function start(page: Page, view: string, size: { width: number; height: nu
   );
   if (opts.pending) {
     await page.goto('/', { waitUntil: 'load' });
-    await expect(page.locator('.wb-main, .m-content').first()).toBeVisible();
+    await expect(page.locator('.wb-main, .mx-main').first()).toBeVisible();
   } else {
     await page.goto('/', { waitUntil: 'networkidle' });
   }
@@ -100,10 +100,10 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
   const detail = (page: Page) => page.locator('.fd-detail');
   /** 桌機：明細上方那排數字的其中一格（「本月變動」「餘額」…） */
   const fig = (page: Page, label: string) => detail(page).locator('.fd-fig', { hasText: label }).locator('dd');
-  /** 手機：選中帳戶的近期流水（區塊名稱是「{帳戶} 近期流水」） */
-  const mFlow = (page: Page) => page.getByRole('region', { name: /近期流水$/ });
-  /** 手機：選中帳戶的本月變動（流水區塊的標頭） */
-  const mDelta = (page: Page) => mFlow(page).locator('.fd-m-acct-head .r2 .num');
+  /** 手機：選中帳戶的口袋（區塊名稱是「{帳戶} 本月變動」；流水清單在桌機） */
+  const mFlow = (page: Page) => page.getByRole('region', { name: /本月變動$/ });
+  /** 手機：選中帳戶的本月變動（口袋上那個數字） */
+  const mDelta = (page: Page) => mFlow(page).locator('.mx-pocket .net b');
 
   test('桌機：三本都失敗 → 本月變動、筆數、支出合計「—」，不說「沒有紀錄」，錯誤標出帳名', async ({ page }) => {
     await start(page, 'funds/accounts', DESKTOP, { overrides: all(ACCOUNT_BOOKS, fail()) });
@@ -129,9 +129,9 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     await expect(detail(page).locator('.fd-foot .v')).toHaveText('—');
   });
 
-  test('手機：三本都失敗 → 每個帳戶的本月變動「—」，流水講出錯誤', async ({ page }) => {
+  test('手機：三本都失敗 → 每個帳戶的本月變動「—」，講出錯誤', async ({ page }) => {
     await start(page, 'funds/accounts', MOBILE, { overrides: all(ACCOUNT_BOOKS, fail()) });
-    // 改版後本月變動只寫在選中帳戶的流水標頭：四個帳戶逐一點過去，每一個都是「—」
+    // 本月變動只寫在選中帳戶的口袋上：四個帳戶逐一點過去，每一個都是「—」
     const accts = page.getByRole('list', { name: '帳戶' }).getByRole('button');
     await expect(accts).toHaveCount(4);
     for (let i = 0; i < 4; i += 1) {
@@ -141,7 +141,6 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     }
     await expect(mFlow(page).locator('.wb-inline-notice.err')).toBeVisible();
     await expect(mFlow(page)).not.toContainText('沒有連動');
-    await expect(mFlow(page).locator('.fd-m-meta')).toContainText('9 月 · — 筆');
   });
 
   test('手機：只有換匯失敗 → 台新不能安靜地顯示 −6,500（其實是 −56,500）', async ({ page }) => {
@@ -151,10 +150,9 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     await expect(mFlow(page).locator('.wb-inline-notice.err')).toContainText('換匯紀錄讀取失敗');
   });
 
-  test('手機：流水只列本月（跟本月變動同一個範圍），標題寫月份與筆數', async ({ page }) => {
+  test('手機：本月變動只算本月（跟桌機同一個數）', async ({ page }) => {
     await start(page, 'funds/accounts', MOBILE);
-    await expect(mFlow(page).locator('.fd-m-meta')).toContainText('9 月 · 3 筆');
-    await expect(mFlow(page).locator('.fd-m-row .d')).toHaveText(['09/10', '09/05', '09/03']);
+    await expect(mFlow(page)).toHaveAccessibleName(/^台新銀行/);
     await expect(mDelta(page)).toHaveText('−NT$56,500');
   });
 
@@ -162,13 +160,13 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
     const data = structuredClone(designData);
     data.snapshot.cash[0]!.institution = '台新國際商業銀行 Richart 數位帳戶（薪轉）';
     await start(page, 'funds/accounts', MOBILE, { data });
-    const name = page.locator('.fd-acct .t').first();
-    const short = page.locator('.fd-acct .t').nth(1);
+    const name = page.locator('.mx-bank .t').first();
+    const short = page.locator('.mx-bank .t').nth(1);
     expect((await name.boundingBox())!.height).toBe((await short.boundingBox())!.height);
     expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     // 「編輯帳戶」不能被長名稱擠成兩行。量的是**文字排了幾行**，不是鈕的高度
     // —— 階段 5 之後它的點擊區固定 40px（觸控目標），高度不再能代表行數。
-    const head = mFlow(page).locator('.fd-m-acct-head .r1');
+    const head = mFlow(page).locator('.mx-pocket');
     const link = head.getByRole('button', { name: '編輯帳戶' });
     const lines = await link.evaluate((el) => {
       const range = document.createRange();
@@ -176,9 +174,9 @@ test.describe('資金 › 帳戶：帳沒讀到不能當成 0', () => {
       return range.getClientRects().length;
     });
     expect(lines).toBe(1);
-    // 流水標頭的帳戶名稱也是一行截斷，整列不會被撐成兩行
+    // 口袋上的帳戶名稱也是一行截斷，口袋不會被撐高（名稱一行＋數字一行）
     expect(await head.locator('.t').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    expect((await head.boundingBox())!.height).toBeLessThanOrEqual(52);
+    expect((await head.boundingBox())!.height).toBeLessThanOrEqual(100);
   });
 
   test('桌機：月份往前翻到這個帳戶最早有紀錄的月就停；跨年的月份帶年份', async ({ page }) => {
@@ -252,7 +250,7 @@ test.describe('總覽', () => {
     await expect(page.getByRole('region', { name: /^待辦/ })).toContainText('目前沒有待辦');
   });
 
-  test('手機 hero：90 天還沒回來 → 那一格寫「—」；回來之後 hero 高度不變', async ({ page }) => {
+  test('手機：90 天還沒回來 → 區間變化寫「—」；回來之後版面不跳', async ({ page }) => {
     const points = designData.history.points;
     await start(page, 'overview/today', MOBILE, {
       overrides: {
@@ -262,12 +260,14 @@ test.describe('總覽', () => {
       },
       pending: true,
     });
-    const hero = page.locator('.m-hero');
-    await expect(hero.locator('.m-kpi .s')).toHaveText([/^今日/, '90 天']);
-    await expect(hero.locator('.m-kpi .v').nth(1)).toHaveText('—');
-    const before = (await hero.boundingBox())!.height;
-    await expect(hero.locator('.m-kpi .s').nth(1)).toHaveText('90 天 +8.45%');
-    expect((await hero.boundingBox())!.height).toBe(before);
+    // exact：圖本身的 group 名稱是「淨值走勢 …」，不加會同時對到兩個
+    const trend = page.getByRole('region', { name: '走勢', exact: true });
+    const range = trend.locator('[data-metric="range"]');
+    await expect(range).toHaveText(/^—90 天/);
+    const before = (await trend.boundingBox())!;
+    await expect(range).toContainText('90 天 +8.45%');
+    const after = (await trend.boundingBox())!;
+    expect([after.y, after.height]).toEqual([before.y, before.height]);
   });
 
   test('走勢選 1Y 之後切子分頁：hero 不閃回 90 天、365 天只抓一次', async ({ page }) => {
@@ -305,55 +305,21 @@ test.describe('總覽', () => {
  * ================================================================ */
 
 test.describe('收支', () => {
-  test('流水還在讀：表尾是「—」不是「顯示 0 / — 筆」（桌機與手機）', async ({ page }) => {
+  test('流水還在讀：表尾是「—」不是「顯示 0 / — 筆」', async ({ page }) => {
     await start(page, 'flow/ledger', DESKTOP, { overrides: all(FLOW_BOOKS, hang), pending: true });
     await expect(page.locator('.fl-foot .k')).toHaveText('—');
-    await page.setViewportSize(MOBILE);
-    await expect(page.locator('.fl-m-foot .k')).toHaveText('—');
   });
 
-  test('手機 hero：帳還在讀 → 收入／支出兩格照樣在（「—」）', async ({ page }) => {
-    await start(page, 'flow/ledger', MOBILE, { overrides: all(FLOW_BOOKS, hang), pending: true });
-    await expect(page.locator('.m-hero .m-kpi .s')).toHaveText(['收入', '支出']);
-    await expect(page.locator('.m-hero .m-kpi .v')).toHaveText(['—', '—']);
-  });
-
-  test('手機 hero 跟著流水翻到的月份；分類也是；翻回來回到 9 月；桌機同一個月同一個數', async ({ page }) => {
-    await start(page, 'flow/ledger', MOBILE);
-    const eyebrow = page.locator('.m-hero .m-eyebrow');
-    await expect(eyebrow).toHaveText('收支 · 2026 年 9 月');
-    await expect(page.locator('.m-hero .m-big')).toHaveText('+NT$20,220');
-    await page.getByRole('button', { name: '上個月' }).click();
-    await expect(eyebrow).toHaveText('收支 · 2026 年 8 月');
-    const aug = await page.locator('.m-hero .m-big').innerText();
-    expect(aug).not.toBe('+NT$20,220');
-
-    await page.locator('.m-seg').getByRole('button', { name: '分類' }).click();
-    await expect(eyebrow).toHaveText('收支 · 2026 年 8 月');
-    await expect(page.getByText('分類佔比 · 8 月')).toBeVisible();
-
-    // 同一個月，桌機的摘要列講的是同一個數字（摘要列的名稱寫月份）
-    await page.setViewportSize(DESKTOP);
-    await page.getByRole('navigation', { name: '收支分頁' }).getByRole('button', { name: '流水' }).click();
-    const summary = page.getByRole('region', { name: '8 月淨流入' });
-    await expect(summary).toBeVisible();
-    await expect(summary.locator('.ps-value')).toHaveText(aug);
-
-    await page.setViewportSize(MOBILE);
-    await page.locator('.m-seg').getByRole('button', { name: '流水' }).click();
-    await page.getByRole('button', { name: '下個月' }).click();
-    await expect(eyebrow).toHaveText('收支 · 2026 年 9 月');
-    await expect(page.locator('.m-hero .m-big')).toHaveText('+NT$20,220');
-  });
-
-  test('手機首頁的本月淨流入：收支翻到 8 月過，首頁講的還是本月', async ({ page }) => {
-    await start(page, 'flow/ledger', MOBILE);
+  test('手機首頁的本月淨流入：桌機收支翻到 8 月過，手機首頁講的還是本月', async ({ page }) => {
+    await start(page, 'flow/ledger', DESKTOP);
     await page.getByRole('button', { name: '上個月' }).click();
     await expect(page.getByRole('group', { name: '月份' })).toContainText('8 月');
-    await expect(page.locator('.m-hero .m-big')).not.toHaveText('+NT$20,220');
-    await page.getByRole('navigation', { name: '主選單' }).getByRole('button', { name: '總覽' }).click();
-    // 改版後首頁的本月淨流入是一格數字（不能點進收支）：它講的是 9 月，不是收支翻到的 8 月
-    await expect(page.locator('.oh-stat[data-kpi="monthNet"] dd').first()).toHaveText('+NT$20,220');
+    await expect(page.getByRole('region', { name: '8 月淨流入' })).toBeVisible();
+    // 縮成手機：收支只在桌機，落在總覽
+    await page.setViewportSize(MOBILE);
+    await expect(page.getByRole('navigation', { name: '主選單' }).locator('[aria-current="page"]')).toHaveText('總覽');
+    // 首頁的本月淨流入是一格數字：它講的是 9 月，不是收支翻到的 8 月
+    await expect(page.locator('.mx-stat[data-kpi="monthNet"] dd').first()).toHaveText('+NT$20,220');
   });
 
   test('讀失敗過一次的帳：按「立即更新」就重抓，不用離開群組', async ({ page }) => {
@@ -375,22 +341,19 @@ test.describe('收支', () => {
   });
 
   test('手機列高固定，不跟表格密度；桌機表格跟', async ({ page }) => {
-    const heights: Record<string, number[]> = { flow: [], recurring: [], lia: [], desk: [] };
+    const heights: Record<string, number[]> = { hold: [], lia: [], desk: [] };
     for (const density of ['compact', 'standard', 'comfortable']) {
       const init = { 'mywallet.density': density };
-      await start(page, 'flow/ledger', MOBILE, { init });
-      heights.flow!.push((await page.locator('.fl-m-row').first().boundingBox())!.height);
-      await page.locator('.m-seg').getByRole('button', { name: '固定收支' }).click();
-      heights.recurring!.push((await page.locator('.fl-m-rrow').first().boundingBox())!.height);
+      await start(page, 'invest/holdings', MOBILE, { init });
+      heights.hold!.push((await page.locator('.mx-hold-item').first().boundingBox())!.height);
       await page.getByRole('navigation', { name: '主選單' }).getByRole('button', { name: '帳戶' }).click();
-      await page.locator('.m-seg').getByRole('button', { name: '負債與還款' }).click();
-      heights.lia!.push((await page.locator('.fd-m-lia').first().boundingBox())!.height);
+      heights.lia!.push((await page.locator('.mx-debt-sum').first().boundingBox())!.height);
       await page.setViewportSize(DESKTOP);
       await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: '收支' }).click();
       heights.desk!.push((await page.locator('.fl-row').first().boundingBox())!.height);
       await leave(page);
     }
-    for (const k of ['flow', 'recurring', 'lia'] as const) expect(new Set(heights[k]).size, k).toBe(1);
+    for (const k of ['hold', 'lia'] as const) expect(new Set(heights[k]).size, k).toBe(1);
     expect(heights.desk![0]!).toBeLessThan(heights.desk![2]!);
   });
 });
@@ -412,17 +375,6 @@ test.describe('投資', () => {
     await start(page, 'invest/trades', DESKTOP, { data });
     // 改版後分頁標籤不帶筆數，只剩頁首標題旁的「N 檔 · N 筆」（筆數＝今年的交易）
     await expect(page.locator('.ph-meta')).toHaveText('7 檔 · 0 筆');
-  });
-
-  test('手機再平衡建議：很長的名稱截斷，不壓到「賣出」徽章', async ({ page }) => {
-    const data = structuredClone(designData);
-    for (const h of data.snapshot.rebalance.holdings ?? []) h.name = '超長名稱測試用股票名稱一二三四五六七八';
-    await start(page, 'invest/targets', MOBILE, { data });
-    const row = page.locator('.rb-row.sm').first();
-    const name = (await row.locator('.name').boundingBox())!;
-    const badge = (await row.locator('.wb-badge').boundingBox())!;
-    expect(name.x + name.width).toBeLessThanOrEqual(badge.x + 0.5);
-    expect(await row.locator('.name').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   });
 
   test('偏離 3.65：投資 hero、目標條、總覽 KPI 都寫 +3.7pp；兩條比重加起來 100%', async ({ page }) => {
@@ -741,7 +693,7 @@ test.describe('snapshot 還沒回來：不是 0、不是「未安裝 SDK」、�
     });
     await page.addInitScript(() => {
       new MutationObserver(() => {
-        if (document.querySelector('button.sb-record, button.m-fab')) (window as unknown as { __sawRecord: () => void }).__sawRecord();
+        if (document.querySelector('button.sb-record, button.mx-fab')) (window as unknown as { __sawRecord: () => void }).__sawRecord();
       }).observe(document, { childList: true, subtree: true });
     });
     await start(page, 'overview/all', DESKTOP, {

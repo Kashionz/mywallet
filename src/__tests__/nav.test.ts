@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  MOBILE_GROUPS,
   SUBS,
   firstSub,
+  groupLabel,
   ledgerNeeds,
   migrateLegacyPage,
   normalizeView,
@@ -25,10 +27,14 @@ describe('兩層導覽定義（2026-12：4 區 13 頁）', () => {
     expect(SUBS.flow.map((s) => s.label)).toEqual(['流水', '固定收支', '分類', '現金流']);
   });
 
-  it('桌機與手機同一份清單', () => {
-    for (const g of ['overview', 'invest', 'funds', 'flow'] as const) {
-      expect(subsFor(g, true)).toBe(subsFor(g, false));
-    }
+  it('手機只看資產：總覽、持股、帳戶各一頁，收支沒有分頁', () => {
+    expect(MOBILE_GROUPS.map((g) => g.label)).toEqual(['總覽', '持股', '帳戶']);
+    expect(subsFor('overview', true).map((s) => s.id)).toEqual(['home']);
+    expect(subsFor('invest', true).map((s) => s.id)).toEqual(['holdings']);
+    expect(subsFor('funds', true).map((s) => s.id)).toEqual(['accounts']);
+    expect(subsFor('flow', true)).toEqual([]);
+    expect(groupLabel('invest', true)).toBe('持股');
+    expect(groupLabel('invest')).toBe('投資');
   });
 
   it('換群組回到該群組第一個子分頁', () => {
@@ -45,6 +51,14 @@ describe('normalizeView', () => {
 
   it('不屬於這個群組就回到同群組第一個，不跳到別的群組', () => {
     expect(normalizeView({ group: 'overview', sub: 'cashflow' })).toEqual({ group: 'overview', sub: 'home' });
+  });
+
+  it('手機：只有桌機才有的頁回到該群組那一頁；收支回到總覽', () => {
+    expect(normalizeView({ group: 'invest', sub: 'trades' }, true)).toEqual({ group: 'invest', sub: 'holdings' });
+    expect(normalizeView({ group: 'funds', sub: 'liabilities' }, true)).toEqual({ group: 'funds', sub: 'accounts' });
+    expect(normalizeView({ group: 'overview', sub: 'ai' }, true)).toEqual({ group: 'overview', sub: 'home' });
+    expect(normalizeView({ group: 'flow', sub: 'ledger' }, true)).toEqual({ group: 'overview', sub: 'home' });
+    expect(firstSub('flow', true)).toBe('home');
   });
 });
 

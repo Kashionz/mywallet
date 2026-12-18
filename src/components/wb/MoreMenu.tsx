@@ -17,7 +17,7 @@ interface Props {
   /**
    * 手機：項目撐到 40px。
    *
-   * 選單被 portal 到 `body`，所以 `.m-app .wb-menu-item` 這種子選擇器碰不到它
+   * 選單被 portal 到 `body`，所以 `.mx-app .wb-menu-item` 這種子選擇器碰不到它
    * —— 標記只能從這裡掛上去。桌機維持 32px（那裡有滑鼠，也沒有 hero ⋯ 是唯一
    * 入口這件事）。
    */

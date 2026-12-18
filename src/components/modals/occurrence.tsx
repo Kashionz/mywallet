@@ -13,6 +13,14 @@ interface Props {
   effect: string;
 }
 
+/** 這一期跟規則的每月預期差多少；沒填金額或沒有規則可比時是 undefined */
+export function expectedDiff(amount: number, expected: number | undefined, currency: string): string | undefined {
+  if (!(amount > 0) || expected == null || !(expected > 0)) return undefined;
+  const amt = (n: number) => ccyAmount(n, currency, { code: false });
+  const diff = amount - expected;
+  return Math.abs(diff) < 0.005 ? '跟每月預期一樣' : `比每月預期 ${amt(expected)} ${diff > 0 ? '多' : '少'} ${amt(Math.abs(diff))}`;
+}
+
 /**
  * 確認支付／確認收到的彙總塊：這一期會記多少、跟規則的預期差多少，以及
  * 「只寫流水、不動現金」—— 按下去之前先講結果。
@@ -20,13 +28,7 @@ interface Props {
 export function OccurrenceSummary({ label, amount, currency, expected, effect }: Props) {
   const ok = amount > 0;
   const amt = (n: number) => ccyAmount(n, currency, { code: false });
-  const diff = ok && expected != null && expected > 0 ? amount - expected : null;
-  const detail =
-    diff == null
-      ? undefined
-      : Math.abs(diff) < 0.005
-        ? '跟每月預期一樣'
-        : `比每月預期 ${amt(expected!)} ${diff > 0 ? '多' : '少'} ${amt(Math.abs(diff))}`;
+  const detail = expectedDiff(amount, expected, currency);
 
   return (
     <SummaryBlock

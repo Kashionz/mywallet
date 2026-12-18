@@ -1,0 +1,93 @@
+/* 手機 投資 › 持股 */
+@media (max-width: 720px) {
+  .mx-hold-top { display: flex; flex-direction: column; gap: 18px; }
+  /* 金額與百分比同一行，放不下時百分比自己換到下一行 */
+  .mx-hold-figs > div { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; align-content: start; column-gap: 7px; }
+  .mx-hold-figs dt { flex: 0 0 100%; }
+  .mx-hold-figs dd { font-size: 17px; }
+  .mx-hold-figs dd.note { display: flex; gap: 7px; margin: 0; font-size: 13px; white-space: nowrap; }
+  .mx-hold-figs dd.note :is(.up, .down) { font-weight: 550; }
+  /* 還不知道的數字只是一個「—」：不用主數字的份量，不然看起來像一條粗黑線 */
+  .mx-holdings .mx-big:not(:has(.cur, .masked)) { height: calc(56px * 1.08); display: flex; align-items: center; font-size: 32px; color: var(--ink-3); }
+
+  /*
+   * 提示框的箭頭永遠落在那一段的正中央（--x）。框往左退「自己寬度 × --at」，
+   * 箭頭在框裡也放在 --at；靠邊時兩者一起夾在 14px，所以框可以凸進頁緣、箭頭不會偏。
+   */
+  .mx-spread { --g: 3px; --in: clamp(14px, var(--at), 100% - 14px); min-width: 0; }
+  .mx-app .mx-spread-tip {
+    position: relative; left: var(--x); display: inline-flex; align-items: center; gap: 8px; height: 40px; max-width: 100%;
+    padding: 0 10px 0 14px; border: 0; border-radius: 14px; background: var(--mx-tip); color: var(--mx-tip-ink);
+    font-size: 14px; line-height: 1.35; white-space: nowrap; transform: translateX(calc(-1 * var(--in)));
+    transition: left .28s var(--btn-ease), transform .28s var(--btn-ease);
+  }
+  .mx-app .mx-spread-tip.is-plain { padding-right: 14px; cursor: default; }
+  .mx-spread-tip::before {
+    content: ''; position: absolute; top: calc(100% - 6px); left: var(--in);
+    width: 10px; height: 10px; margin-left: -5px; border-radius: 2px; background: inherit; transform: rotate(45deg);
+    transition: left .28s var(--btn-ease);
+  }
+  .mx-spread-tip .t { overflow: hidden; text-overflow: ellipsis; }
+  .mx-spread-tip b { font-weight: 650; }
+  .mx-spread-tip .mx-i { width: 14px; height: 14px; margin-left: -3px; opacity: .66; }
+
+  /* 圓點用每一檔的識別色；併在一起的小部位與現金用灰色，跟有名字的持股分得開 */
+  .mx-spread-bar { height: 52px; padding-top: 14px; touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .mx-spread-bar .mx-dots-grp { --c: var(--identity); }
+  /* 識別色有淺有深（黃對冷灰底不到 2:1）：壓到同一個明度以下，最淺的也看得清楚 */
+  @supports (color: oklch(from red l c h)) {
+    :root:not([data-mode='dark']) .mx-spread-bar .mx-dots-grp { --c: oklch(from var(--identity) min(l, .62) c h); }
+  }
+  .mx-app .mx-spread-bar .mx-dots-grp:is(.is-rest, .is-cash) { --c: color-mix(in srgb, var(--ink-4) 70%, var(--ink-3)); }
+  .mx-spread-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 10px 0 0; font-size: 13px; color: var(--ink-3); }
+  .mx-spread-foot b { font-weight: 600; color: var(--ink); }
+  .mx-spread.is-loading { padding-top: 40px; }
+  .is-loading .mx-spread-bar { border-radius: 10px; margin-top: 13px; padding: 0; height: 34px; background: radial-gradient(circle, var(--ink-5) 4px, transparent 4.6px) 0 50% / 4% 100% repeat-x; opacity: .6; }
+
+  .mx-hold-dir svg { transition: transform .24s var(--btn-ease); }
+  .mx-hold-dir.is-asc svg { transform: rotate(180deg); }
+  .mx-holdings .mx-sec-act .mx-circle { width: 40px; height: 40px; }
+
+  .mx-hold-item { min-height: 72px; transition: background-color .25s, transform .12s; }
+  .mx-hold-item .mx-tile { transition: background-color .25s; }
+  .mx-hold-item.is-picked { background: color-mix(in srgb, var(--identity) 14%, var(--mx-card)); }
+  .mx-hold-item.is-picked .mx-tile { background: color-mix(in srgb, var(--identity) 30%, var(--mx-card)); }
+  .mx-hold-body { display: grid; gap: 3px; flex: 1; min-width: 0; }
+  .mx-hold-body :is(.l1, .l2) { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
+  .mx-hold-body .l1 { gap: 10px; height: 24px; }
+  .mx-hold-body .l2 { gap: 10px; height: 19px; font-size: 13px; color: var(--ink-3); }
+  /*
+   * 名稱先拿到它要的寬，剩下的才給走勢：夠就 48px、不夠就縮到 28px，再不夠走勢換到第二行、
+   * 由 clip-path 收掉（線的筆觸會超出框一點，所以上下留 4px 不裁；行距大過它才不會露出來）。
+   */
+  .mx-hold-body .who { display: flex; flex: 1 1 0; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 12px 8px; min-width: 0; height: 26px; clip-path: inset(-4px); }
+  .mx-hold-body .name { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 26px; font-size: 15.5px; font-weight: 600; }
+  .mx-hold-body .mid { display: flex; flex: 1 1 28px; align-items: center; justify-content: flex-end; min-width: 0; max-width: 48px; height: 26px; margin-left: auto; }
+  .mx-hold-body .mid:empty { display: none; }
+  .mx-hold-body .mid .mx-spark { width: 100%; height: 100%; }
+  /* K 棒旁邊的漲幅放得下才寫，用同一招換行收掉 */
+  .mx-hold-body .mid:has(.day-candle) { max-width: 72px; }
+  .mx-hold-body .mid .day-candle { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px 4px; height: 22px; overflow: hidden; }
+  .mx-hold-body .mid .day-candle-pct { font-size: 12px; font-weight: 600; letter-spacing: -.02em; }
+  /* --mv 是這份清單最長的那個市值 */
+  .mx-hold-body .mv { flex: none; min-width: var(--mv, 0); line-height: 26px; text-align: right; font-size: 15.5px; font-weight: 600; letter-spacing: -.01em; }
+  /* 股數放不下就整個不顯示（換到被藏住的第二行），不留半截看起來像另一個數的數字 */
+  .mx-hold-body .share { display: flex; flex: 1 1 0; flex-wrap: wrap; gap: 0 7px; min-width: 0; height: 19px; line-height: 19px; overflow: hidden; }
+  .mx-hold-body .share b { font-weight: 600; color: var(--ink-2); }
+  .mx-hold-body .share .code { font-weight: 550; color: var(--ink-2); }
+  .mx-hold-body .pl { display: flex; gap: 6px; flex: none; font-weight: 550; }
+  .mx-hold-body .pl .why { font-weight: 400; }
+
+  .mx-holdings .sk-table.mobile { display: grid; gap: 8px; }
+  .mx-holdings .sk-table.mobile .sk-row { min-height: 72px; padding: 0 14px; border: 0; border-radius: var(--mx-r-row); background: var(--mx-card); }
+
+  @media (max-width: 374px) {
+    .mx-hold-figs dd { font-size: 16px; }
+    .mx-hold-body .l1 { gap: 8px; }
+    .mx-hold-body .l2 { gap: 5px; font-size: 12.5px; }
+    /* 八個字的 ETF 名稱在 320 也寫得完 */
+    .mx-hold-body :is(.name, .mv) { font-size: 14px; }
+    .mx-hold-body .share { column-gap: 5px; }
+    .mx-hold-body .pl { gap: 4px; }
+  }
+}

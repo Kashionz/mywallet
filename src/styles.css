@@ -33,3 +33,13 @@
 /* 由 Vite 的專案根目錄解析，避免檔案新增時沿用舊的相對路徑解析結果。 */
 @import "/src/styles/28-layout.css";
 @import "/src/styles/29-palette.css";
+/* 手機（≤720px）：全部獨立一套，見 docs/mobile-redesign-2026-12.md。檔案跟著畫面走。 */
+@import "/src/styles/mx/00-foundation.css";
+@import "/src/styles/mx/home.css";
+@import "/src/styles/mx/holdings.css";
+@import "/src/styles/mx/accounts.css";
+@import "/src/styles/mx/liabilities.css";
+@import "/src/styles/mx/sheets.css";
+@import "/src/styles/mx/sheets-record.css";
+@import "/src/styles/mx/sheets-detail.css";
+@import "/src/styles/mx/settings.css";

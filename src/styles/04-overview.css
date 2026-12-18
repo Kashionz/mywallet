@@ -74,8 +74,7 @@
 .ov-trend-delta.up,
 .ov-tip b.up,
 .ov-stats .up,
-.ov-trow .v.up,
-.ov-mh-row .pl.up {
+.ov-trow .v.up {
   color: var(--up);
 }
 
@@ -84,8 +83,7 @@
 .ov-trend-delta.down,
 .ov-tip b.down,
 .ov-stats .down,
-.ov-trow .v.down,
-.ov-mh-row .pl.down {
+.ov-trow .v.down {
   color: var(--down);
 }
 
@@ -776,141 +774,7 @@ button.ov-trow:hover {
   white-space: nowrap;
 }
 
-.ov-msum .ov-trow {
-  padding: 11px 14px;
-}
-
-.ov-msum .ov-trow:first-child {
-  border-top: 0;
-}
-
-.ov-msum .ov-trow .v {
-  font-size: 14px;
-  font-weight: 700;
-}
-
-/* 跟著內容高度，不撐滿到底：這張卡沒有底部合計列，撐滿只會留下一塊空白卡片
-   （持股、交易那些頁撐滿，是為了讓合計列貼在底部） */
-.m-card.ov-mh {
-  flex: 0 0 auto;
-}
-
-.ov-mh .m-card-title {
-  padding: 11px 14px 7px;
-}
-
-.ov-mh-head,
-.ov-mh-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 82px 92px;
-  gap: 9px;
-  align-items: center;
-}
-
-.ov-mh-head {
-  padding: 0 14px 6px;
-  border-bottom: 1px solid var(--sep);
-  color: var(--ink-3);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-
-.ov-mh-head .r {
-  text-align: right;
-}
-
-.ov-mh-row {
-  width: 100%;
-  padding: 9px 14px;
-  border: 0;
-  border-bottom: 1px solid var(--row-line-m);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.ov-mh-row:hover {
-  background: rgb(var(--surface-rgb) / 0.5);
-}
-
-.ov-mh-row .who {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.ov-mh-row .t {
-  overflow: hidden;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.ov-mh-row .t .n {
-  color: var(--ink-3);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.ov-mh-row .s {
-  color: var(--ink-3);
-  font-size: 10.5px;
-  white-space: nowrap;
-}
-
-.ov-mh-row .s,
-.ov-mh-row .avg,
-.ov-mh-row .amt > span {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ov-mh-row .avg {
-  color: var(--ink-3);
-  font-size: 10.5px;
-}
-
-.ov-mh-row .day-candle-pct {
-  font-size: 10px;
-}
-
-.ov-mh-row .amt {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  min-width: 0;
-  text-align: right;
-}
-
-.ov-mh-row .mv {
-  font-size: 12.5px;
-  font-weight: 650;
-}
-
-.ov-mh-row .pl {
-  font-size: 10.5px;
-  font-weight: 600;
-}
-
 /* ---------- 手機：結構 ---------- */
-
-.ov-mstruct {
-  flex: none;
-  padding: 14px;
-}
-
-.ov-mtitle {
-  color: var(--ink-3);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-}
 
 .ov-lrows {
   display: flex;
@@ -971,12 +835,6 @@ button.ov-trow:hover {
   background: var(--stroke);
 }
 
-.m-card.ov-maccts {
-  flex: 0 0 auto; /* 同 .ov-mh：沒有合計列，不撐滿 */
-  gap: 11px;
-  padding: 14px;
-}
-
 .ov-abar {
   display: flex;
   flex-direction: column;
@@ -1023,4 +881,3 @@ button.ov-trow:hover {
   border-radius: 999px;
   background: var(--accent-2);
 }
-

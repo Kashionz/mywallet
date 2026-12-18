@@ -21,4 +21,5 @@ export { default as Disclosure, type DisclosureProps } from './Disclosure';
 export { default as SelectInput, type SelectInputProps } from './SelectInput';
 export { default as DateInput, type DateInputProps } from './DateInput';
 export { useFieldError, type FieldError } from './useFieldError';
+export { useDirty } from './useDirty';
 export { cx } from './cx';

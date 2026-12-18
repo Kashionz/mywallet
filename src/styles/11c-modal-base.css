@@ -679,8 +679,7 @@
 }
 
 :root .ai-history-select select,
-:root .ov-ai .ai-history-select select,
-:root .ov-mai .ai-history-select select {
+:root .ov-ai .ai-history-select select {
   min-width: 150px;
   height: var(--btn-h);
   padding: 0 32px 0 14px;
@@ -724,8 +723,7 @@
 
 :root .ai-history-select .fm-selectbox,
 :root .ai-history-select select,
-:root .ov-ai .ai-history-select select,
-:root .ov-mai .ai-history-select select {
+:root .ov-ai .ai-history-select select {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;

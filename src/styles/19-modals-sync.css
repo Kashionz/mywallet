@@ -489,28 +489,16 @@ input.sy-checkbox:focus-visible {
   width: 132px;
 }
 
-.sy-diff--narrow th.r {
-  width: 48%;
-}
+
 
 /* 手機的「a → b」放不下一行時在箭頭後換行，不要撐出卡片 */
-.sy-diff--narrow td.num {
-  white-space: normal;
-}
 
-.sy-diff--narrow .sy-cmp {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  row-gap: 0;
-}
 
-.sy-diff--narrow .sy-cmp > span {
-  white-space: nowrap;
-}
 
-.sy-diff--narrow td.num .sy-sub {
-  white-space: normal;
-}
+
+
+
+
 
 .sy-diff th {
   padding: 0 8px 8px;
@@ -1445,10 +1433,7 @@ td.num .sy-sub {
 }
 
 /* 手機的批次：券商｜股數｜@ 成本 一行 */
-.sy-lots-m {
-  display: flex;
-  flex-direction: column;
-}
+
 
 .sy-lot {
   display: flex;
@@ -1477,26 +1462,12 @@ td.num .sy-sub {
   color: var(--ink-3);
 }
 
-/* 手機的「全部賣出試算」：收起來時跟分組標題同一個樣子 */
-.sy-sec--fold .fm-more-toggle {
-  width: 100%;
-  padding: 0 0 8px;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 600;
-}
 
-.sy-sec--fold .fm-more-summary {
-  margin-left: auto;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-3);
-}
 
-.sy-sec--fold .fm-more-body {
-  padding-top: 0;
-}
+
+
+
+
 
 /* 編輯持股／刪除：明細的次要出口，內容最後一行，靠左 */
 .sy-detail-more {
