@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type RefObject } from 'react';
 import { identityStyle } from '../../components/wb/identityStyle';
 import DayCandle from '../../components/wb/DayCandle';
 import { SkeletonRows } from '../../components/wb/Skeleton';
@@ -49,6 +49,7 @@ export default function MobileHoldings(props: Props) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const mvPx = useWidestMoney(list, snap && !hide ? snap.stocks.map((s) => s.marketValue).join() : '');
   if (!snap) return <Loading />;
 
   const views = holdingViews(snap, rowsInOrder(snap, sort, hide));
@@ -98,8 +99,8 @@ export default function MobileHoldings(props: Props) {
           <div
             className="mx-rows"
             ref={list}
-            // 金額遮住時每一列都是一樣長的圓點，不用照真實金額留寬
-            style={hide ? undefined : { '--mv': `${Math.max(...views.map((v) => moneyEm(twdMoney(v.row.marketValue)))).toFixed(2)}em` } as CSSProperties}
+            // 金額遮住時每一列都是一樣長的圓點，不用照真實金額留寬。量到實際寬度之前先用估的
+            style={hide ? undefined : { '--mv': mvPx ? `${mvPx}px` : `${Math.max(...views.map((v) => moneyEm(twdMoney(v.row.marketValue)))).toFixed(2)}em` } as CSSProperties}
           >
             {views.map((view) => <HoldingRow key={view.row.id} view={view} share={shareOf(snap, view.row)} ofTotal={ofTotal} lit={lit === view.row.id} open={open} />)}
           </div>
@@ -293,6 +294,42 @@ function Spread({ snap, picked, onShow, onRelease, onCancel, onOpen }: {
       </p>
     </div>
   );
+}
+
+/**
+ * 市值欄要剛好等於最長的那個金額，走勢縮圖才會每一列都在同一條直線上。字寬估算（moneyEm）
+ * 換一台機器、換一套字型算繪就差一點，所以畫出來之後量實際的字寬；字型載入完、視窗換寬度
+ * （窄螢幕字級不同）再量一次。量不到（測試環境沒有版面）就回 null，沿用估算值。
+ */
+function useWidestMoney(list: RefObject<HTMLDivElement | null>, key: string): number | null {
+  const [px, setPx] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el || !key) {
+      setPx(null);
+      return;
+    }
+    let live = true;
+    const measure = () => {
+      if (!live) return;
+      let max = 0;
+      el.querySelectorAll<HTMLElement>('.mx-hold-body .mv').forEach((mv) => {
+        const text = document.createRange();
+        text.selectNodeContents(mv);
+        // jsdom 的 Range 沒有版面：量不到就當 0，沿用估算值
+        max = Math.max(max, text.getBoundingClientRect?.().width ?? 0);
+      });
+      setPx(max > 0 ? Math.ceil(max * 100) / 100 : null);
+    };
+    measure();
+    void document.fonts?.ready.then(measure);
+    window.addEventListener('resize', measure);
+    return () => {
+      live = false;
+      window.removeEventListener('resize', measure);
+    };
+  }, [list, key]);
+  return px;
 }
 
 /** 選欄位與換方向分成兩顆：再選一次同一欄不會默默把順序反過來 */
