@@ -18,6 +18,20 @@ import sinopac_client
 from sinopac_client import SinopacClient
 
 
+_LOG_DIR = tempfile.TemporaryDirectory()
+_LOG_PATCH = patch.object(sinopac_client, "ERROR_LOG_PATH", Path(_LOG_DIR.name) / "sinopac_error.log")
+
+
+def setUpModule() -> None:
+    # 登入失敗會寫錯誤 log；測試不寫進真的 backend/log/
+    _LOG_PATCH.start()
+
+
+def tearDownModule() -> None:
+    _LOG_PATCH.stop()
+    _LOG_DIR.cleanup()
+
+
 def _fake_sdk(release: threading.Event, entered: threading.Event, calls: list[bool], logouts: list[int]):
     class FakeApi:
         def __init__(self, *, simulation: bool) -> None:
@@ -138,6 +152,35 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(client.status()["message"], message)
         self.assertNotIn(fake_key, message)
         self.assertNotIn("StatusCode", message)
+
+    def test_rejected_login_logs_redacted_raw_error(self) -> None:
+        fake_key = "FAKE_API_KEY_EXAMPLE_1234"
+        fake_secret = "fake-secret-value"
+
+        class RejectedApi:
+            def __init__(self, *, simulation: bool) -> None:
+                pass
+
+            def login(self, *, api_key: str, secret_key: str, subscribe_trade: bool):
+                raise RuntimeError(
+                    f"StatusCode: 503, Detail: upstream unavailable key={fake_key} "
+                    f"secret={fake_secret} person=A123456789 token=abcdefghijklmnopqrstuvwxyz0123"
+                )
+
+        log_path = sinopac_client.ERROR_LOG_PATH
+        log_path.unlink(missing_ok=True)
+        client = SinopacClient()
+        with patch.dict(sys.modules, {"shioaji": types.SimpleNamespace(Shioaji=RejectedApi)}), \
+                patch("builtins.print"):
+            ok, _ = client.login(fake_key, fake_secret)
+
+        self.assertFalse(ok)
+        logged = log_path.read_text(encoding="utf-8")
+        self.assertIn("RuntimeError", logged)
+        self.assertIn("StatusCode: 503", logged)
+        self.assertIn("upstream unavailable", logged)
+        for secret in (fake_key, fake_secret, "A123456789", "abcdefghijklmnopqrstuvwxyz0123"):
+            self.assertNotIn(secret, logged)
 
     def test_rejected_login_blocks_automatic_retry(self) -> None:
         class RejectedApi:

@@ -9,9 +9,14 @@
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
+from datetime import datetime
+from pathlib import Path
 from typing import Any
+
+from redact import mask_path
 
 # 永豐官方建議不要高頻輪詢 snapshots，這裡設一個保底的快取秒數
 MIN_CACHE_SECONDS = 15
@@ -42,6 +47,42 @@ def _logout_quietly(api: Any) -> None:
             pass
 
     threading.Thread(target=run, daemon=True, name="sinopac-logout").start()
+
+
+# 登入失敗的原始錯誤（遮蔽後）寫在這裡；畫面只顯示分類過的提示，判讀時看這份。
+# backend/log/ 與 *.log 都在 .gitignore 內。
+ERROR_LOG_PATH = Path(__file__).resolve().parent / "log" / "sinopac_error.log"
+_ERROR_LOG_MAX_CHARS = 800
+# 夠長的英數字串幾乎都是金鑰、token 或簽章，一律遮掉
+_LONG_TOKEN = re.compile(r"[A-Za-z0-9+/=_\-]{20,}")
+
+
+def _redact_error(text: str, *secrets: str) -> str:
+    """去掉已知機密、身分證字號與疑似金鑰的長字串，只留判讀錯誤需要的文字。"""
+    out = text
+    for secret in secrets:
+        secret = (secret or "").strip()
+        if len(secret) >= 4:
+            out = out.replace(secret, "<redacted>")
+    out = _LONG_TOKEN.sub("<redacted>", out)
+    out = mask_path(out)
+    out = " ".join(out.split())
+    if len(out) > _ERROR_LOG_MAX_CHARS:
+        out = out[:_ERROR_LOG_MAX_CHARS] + "…"
+    return out
+
+
+def _log_raw_error(context: str, exc: BaseException, *secrets: str) -> None:
+    """把遮蔽後的 SDK 原始錯誤印到 stdout 並附加到 ERROR_LOG_PATH；寫檔失敗不影響登入流程。"""
+    detail = _redact_error(str(exc), *secrets)
+    line = f"{datetime.now().isoformat(timespec='seconds')} {context} {type(exc).__name__}: {detail}"
+    print(f"[mywallet] 永豐{context}原始錯誤：{type(exc).__name__}: {detail}")
+    try:
+        ERROR_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with ERROR_LOG_PATH.open("a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    except OSError:
+        pass
 
 
 def _friendly_error(exc: Exception, *, deal_query: bool = False) -> str:
@@ -159,6 +200,7 @@ class SinopacClient:
                         self._retry_blocked = True
                 result.append(outcome)
             except Exception as exc:  # noqa: BLE001 — 背景執行緒不能無聲死掉
+                _log_raw_error("登入", exc, api_key, secret_key)
                 message = f"永豐登入失敗：{_friendly_error(exc)}"
                 with self._lock:
                     self._message = message
@@ -209,6 +251,7 @@ class SinopacClient:
                 api_key=api_key, secret_key=secret_key, subscribe_trade=False
             )
         except Exception as exc:
+            _log_raw_error("登入", exc, api_key, secret_key)
             message = f"登入失敗：{_friendly_error(exc)}"
             with self._lock:
                 if generation == self._generation:
