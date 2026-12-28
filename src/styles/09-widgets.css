@@ -364,16 +364,10 @@
   padding-inline: 18px;
 }
 
-/* 「試算」：字很短，觸控範圍補到 40×40（負外距讓標題列不跟著變高） */
-.iv-mrb .m-card-title .fm-link {
-  min-width: 40px;
-  min-height: 40px;
-  margin: -12px -9px -12px 0;
-}
 
-.m-card.iv-mg.tgb {
-  gap: 0;
-}
+
+
+
 
 /* 手機的儲存列黏在內容區下緣：改第一列時卡片底還在畫面外，不黏住就看不到
    「尚未儲存」。內容區（.m-content）的 padding-bottom 已經讓開 tab bar 與 FAB，
@@ -1485,4 +1479,3 @@
   flex: none;
   overflow: visible;
 }
-

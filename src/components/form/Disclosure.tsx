@@ -21,6 +21,43 @@ function hasTransition(el: HTMLElement): boolean {
   return Boolean(d) && d.split(',').some((t) => parseFloat(t) > 0);
 }
 
+/** 展開的過渡多久（ms）：跟 styles/mx/sheets.css 的 `.fm-more-wrap` 一致 */
+const OPEN_MS = 280;
+
+/**
+ * 底部彈出裡展開：內容從畫面下緣往外長，不捲的話只看得到第一列。把開關帶到內容區上緣，
+ * 最多捲到展開的內容完全露出為止。高度還在長，`scrollTo` 會被當下的高度夾住，所以一格一格捲。
+ */
+function followOpen(wrap: HTMLElement | null) {
+  const scroller = wrap?.closest<HTMLElement>('.modal--sheet .modal-body');
+  const body = wrap?.querySelector<HTMLElement>('.fm-more-body');
+  const toggle = wrap?.previousElementSibling;
+  if (!scroller || !body || !toggle) return;
+  const view = scroller.getBoundingClientRect();
+  const head = toggle.getBoundingClientRect();
+  const pinned = Number.parseFloat(getComputedStyle(scroller).scrollPaddingBottom) || 0;
+  const distance = Math.min(head.bottom + body.offsetHeight - (view.bottom - pinned), head.top - view.top - 12);
+  if (distance <= 0) return;
+  const from = scroller.scrollTop;
+  const run = hasTransition(wrap!) ? OPEN_MS : 0;
+  let t0 = 0;
+  // 高度最後那一點點長完才捲得到底，所以比過渡多跑兩格；格數有上限，頁面在背景時不會一直掛著
+  let frames = 0;
+  let last = from;
+  const step = (now: number) => {
+    // 手指在捲、或送出時被帶去看錯誤欄位：有別人動過位置就讓開
+    if (Math.abs(scroller.scrollTop - last) > 1) return;
+    t0 ||= now;
+    frames += 1;
+    const done = now - t0 >= run + 40 || frames > (run ? 60 : 2);
+    const t = run && !done ? Math.min((now - t0) / run, 1) : 1;
+    scroller.scrollTop = from + distance * (1 - (1 - t) ** 3);
+    last = scroller.scrollTop;
+    if (!done) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 /**
  * 次要欄位的收合區（設計稿沒畫、但既有功能要保留的欄位放這裡）。
  *
@@ -101,6 +138,8 @@ export default function Disclosure({
     const next = !isOpen;
     if (open === undefined) setInner(next);
     onOpenChange?.(next);
+    // 下一格：內容已經拿掉 hidden，量得到高度
+    if (next) requestAnimationFrame(() => followOpen(wrapRef.current));
   };
 
   return (

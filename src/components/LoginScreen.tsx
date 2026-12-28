@@ -3,13 +3,17 @@ import { motion, useReducedMotion } from 'motion/react';
 import { loginUrl } from '../api';
 import { createOAuthProof } from '../authToken';
 import { isCloudShell } from '../cloudShell';
+import { useIsMobile } from '../hooks/useMediaQuery';
+import { Icon } from './mx/icons';
 import { pressTap } from './Button';
 
 /**
  * 瀏覽器版／原生雲端殼的登入畫面。
  *
- * 版面：放大的 logo 分段環從右側（手機是右上角）出血，內容靠左。環是沒有數字的形狀，
- * 還沒登入不畫任何真實比例。
+ * 桌機：放大的 logo 分段環從右側出血，內容靠左。環是沒有數字的形狀，還沒登入不畫任何真實比例。
+ * 手機：今年的日曆刻度（一格一天、一列一個月），過完的天是實的、今天最高。還沒登入時
+ * 唯一說得準的資料就是日期，所以拿它當主視覺，不放假的金額。名稱在上、登入鈕在拇指構得到的
+ * 底部，刻度吃掉中間剩下的高度 —— 矮手機上先縮的是刻度，不是字與按鈕。
  *
  * 只有雲端會走到這裡 —— 桌面版直連本機後端，沒有身分這回事。
  *
@@ -35,6 +39,7 @@ function assertSafeLoginUrl(raw: string): string {
 
 export default function LoginScreen({ error }: { error?: string | null } = {}) {
   const reduce = useReducedMotion();
+  const isMobile = useIsMobile();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -69,6 +74,30 @@ export default function LoginScreen({ error }: { error?: string | null } = {}) {
   };
 
   const shown = err || error;
+
+  if (isMobile) {
+    return (
+      <main className="mx-login">
+        <header>
+          <h1>MyWallet</h1>
+          <p>股票、現金、負債、收支，都在同一本帳。</p>
+        </header>
+        <YearTicks today={new Date()} />
+        <div className="mx-login-in">
+          {shown && (
+            <p className="err" role="alert">
+              <Icon name="alert" />
+              <span>{shown}</span>
+            </p>
+          )}
+          <button type="button" disabled={busy} aria-busy={busy} onClick={() => void startLogin()}>
+            <span className="g"><GoogleMark /></span>
+            <span>{busy ? '開啟登入…' : '使用 Google 登入'}</span>
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="login-screen">
@@ -114,6 +143,35 @@ export default function LoginScreen({ error }: { error?: string | null } = {}) {
         )}
       </div>
     </main>
+  );
+}
+
+/** 今年的刻度：12 列，一列一個月、一格一天（所以 2 月短、大月長） */
+function YearTicks({ today }: { today: Date }) {
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const date = today.getDate();
+  return (
+    <figure className="mx-login-year">
+      <svg viewBox="0 0 31 120" preserveAspectRatio="none" aria-hidden="true">
+        {Array.from({ length: 12 }, (_, m) => {
+          const days = new Date(year, m + 1, 0).getDate();
+          const past = m < month ? days : m > month ? 0 : date - 1;
+          const top = m * 10;
+          const run = (from: number, to: number) =>
+            Array.from({ length: to - from }, (_, i) => `M${from + i + 0.5} ${top + 2.6}V${top + 7.4}`).join('');
+          const isNow = m === month;
+          return (
+            <g key={m} className={isNow ? 'now' : undefined}>
+              <path className="past" d={run(0, past)} vectorEffect="non-scaling-stroke" />
+              {isNow && <path className="today" d={`M${date - 0.5} ${top + 0.4}V${top + 9.6}`} vectorEffect="non-scaling-stroke" />}
+              <path className="rest" d={run(isNow ? date : past, days)} vectorEffect="non-scaling-stroke" />
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption>一格是一天，今天是 {month + 1} 月 {date} 日。</figcaption>
+    </figure>
   );
 }
 

@@ -11,11 +11,11 @@ import {
   editTarget,
   fixedRowTarget,
   ledgerMenu,
-  mobileFlowMenu,
   ruleItems,
   switchTitle,
 } from '../actions';
 import CategoriesModal from '../parts/CategoriesModal';
+import { categoryItems, ledgerCategoryColor } from '../parts/categories';
 import { fixedData, ruleDetail } from '../parts/fixed';
 import { resetFlowMonth, setFlowMonth, useFlowMonth } from '../../../state/flowMonth';
 import { pendingText } from '../../../hooks/ledgerStatus';
@@ -41,6 +41,17 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
   act(() => resetFlowMonth());
+});
+
+it('流水沿用當月支出圖例，收入、略過與缺少圖例時用中性色', () => {
+  const rows = designFlow();
+  const items = categoryItems(rows, '2026-09');
+  const row = rows.find((r) => r.kind === 'expense' && r.category === '餐飲')!;
+  const color = items.find((item) => item.key === row.category)!.color;
+  expect(ledgerCategoryColor(row, items)).toBe(color);
+  expect(ledgerCategoryColor({ ...row, kind: 'income' }, items)).toBe('var(--ink-5)');
+  expect(ledgerCategoryColor({ ...row, status: 'skipped' }, items)).toBe('var(--ink-5)');
+  expect(ledgerCategoryColor(row, [])).toBe('var(--ink-5)');
 });
 
 describe('pendingText：還沒有資料時那一行字', () => {
@@ -177,13 +188,8 @@ describe('actions', () => {
   });
   const flow = designFlow();
 
-  it('手機 ⋯：流水／固定／分類／現金流各自的入口；唯讀沒有', () => {
-    const labels = (sub: string, c = ctx()) => mobileFlowMenu(c, sub).map((i) => i.label);
-    expect(labels('ledger')).toEqual(['記一筆收支', '新增固定收入', '新增固定支出', '管理分類']);
-    expect(labels('recurring')).toEqual(['新增固定收入', '新增固定支出', '記一筆收支']);
-    expect(labels('categories')).toEqual(['管理分類', '記一筆收支']);
-    expect(labels('cashflow')).toEqual(['記一筆收支', '管理分類']);
-    expect(labels('ledger', ctx(false))).toEqual([]);
+  it('流水 ⋯：新增規則與管理分類；唯讀沒有', () => {
+    expect(ledgerMenu(ctx()).map((i) => i.label)).toEqual(['新增固定收入', '新增固定支出', '管理分類']);
     expect(ledgerMenu(ctx(false))).toEqual([]);
     expect(ruleItems(ctx(false))).toEqual([]);
   });

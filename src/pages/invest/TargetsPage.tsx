@@ -86,7 +86,7 @@ export default function TargetsPage({ snap, canEdit, open, apply, handleConflict
         stats={stats}
         actions={
           <>
-            <MoreMenu items={targetsMenu(open, canEdit, r, false)} />
+            <MoreMenu items={targetsMenu(open, r)} />
             {canEdit && (
               <button
                 type="button"

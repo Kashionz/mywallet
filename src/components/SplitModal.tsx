@@ -4,6 +4,8 @@ import { qtyLabel } from '../format';
 import Modal from './Modal';
 import { Field, NumberInput } from './form';
 import { FormError, FormFooter } from './modals/parts';
+import { Icon } from './mx/icons';
+import { useIsMobile } from '../hooks/useMediaQuery';
 
 interface Props {
   row: StockRow;
@@ -20,6 +22,7 @@ const parse = (s: string): number => Number(s.replace(/,/g, '').trim());
  * 這檔所有批次一起調，總成本不變；交易與股息紀錄是當時的事實，不回頭改。
  */
 export default function SplitModal({ row, onClose, onSave }: Props) {
+  const mobile = useIsMobile();
   const formId = `split-${useId().replace(/:/g, '')}`;
   const [ratioFrom, setRatioFrom] = useState('1');
   const [ratioTo, setRatioTo] = useState('');
@@ -54,10 +57,11 @@ export default function SplitModal({ row, onClose, onSave }: Props) {
       footer={<FormFooter formId={formId} busy={busy} label="套用" busyLabel="套用中…" />}
     >
       <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="拆股比例">
-        <div className="rec-grid-2">
+        <div className={mobile ? 'mx-split' : 'rec-grid-2'}>
           <Field label="拆股前（股）">
             <NumberInput value={ratioFrom} onChange={(e) => setRatioFrom(e.target.value)} placeholder="1" />
           </Field>
+          {mobile && <Icon name="arrow" />}
           <Field label="拆股後（股）" hint="1 拆 8 填 1 → 8；10 併 1 填 10 → 1">
             <NumberInput emphasis autoFocus value={ratioTo} onChange={(e) => setRatioTo(e.target.value)} placeholder="8" />
           </Field>

@@ -8,7 +8,7 @@ import {
 } from './fixtures/snapshot';
 
 /**
- * 殼層 smoke：三種寬度下版面不破、兩層導覽走得到收支流水與設定。
+ * 殼層 smoke：三種寬度下版面不破、導覽走得到設定；桌機走得到收支流水，手機（只看資產）走得到持股。
  *
  * 2026-12 改版：桌機殼層是側欄＋內容欄，min-width 1080px。1280 放得下（殼層貼齊視窗、
  * 不橫捲）；768 比 1080 窄 —— 設計上是**殼層自己在 .wb 裡橫向捲動**（欄位不壓縮），
@@ -43,18 +43,14 @@ test.afterEach(() => {
 
 const isMobile = (width: number) => width <= 720;
 
-async function gotoView(page: Page, width: number, group: string, sub: string) {
-  if (isMobile(width)) {
-    await page.getByRole('navigation', { name: '主選單' }).getByRole('button', { name: group, exact: true }).click();
-    await page.getByRole('navigation', { name: '子頁' }).getByRole('button', { name: sub, exact: true }).click();
-  } else {
-    await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: group, exact: true }).click();
-    // 桌機的子分頁鈕後面帶筆數（「流水 4」），名稱要容許那一段
-    await page
-      .getByRole('navigation', { name: `${group}分頁` })
-      .getByRole('button', { name: new RegExp(`^${sub}(\\s+\\d+)?$`) })
-      .click();
-  }
+/** 桌機：側欄群組 → 頁首的子分頁 */
+async function gotoView(page: Page, group: string, sub: string) {
+  await page.getByRole('navigation', { name: '主導覽' }).getByRole('button', { name: group, exact: true }).click();
+  // 桌機的子分頁鈕後面帶筆數（「流水 4」），名稱要容許那一段
+  await page
+    .getByRole('navigation', { name: `${group}分頁` })
+    .getByRole('button', { name: new RegExp(`^${sub}(\\s+\\d+)?$`) })
+    .click();
 }
 
 for (const viewport of viewports) {
@@ -63,8 +59,8 @@ for (const viewport of viewports) {
 
     await page.goto('/', { waitUntil: 'networkidle' });
     await expect(page).toHaveTitle('MyWallet · 資產配置');
-    // 桌機是首頁摘要的「淨資產」標題，手機是 hero 的「淨資產 · TWD」
-    await expect(page.getByRole('heading', { name: /^淨資產/ }).first()).toBeVisible();
+    // 桌機的首頁摘要、手機的主數字都是名稱為「淨資產」的區塊
+    await expect(page.getByRole('region', { name: '淨資產' }).first()).toBeVisible();
 
     const metrics = await page.evaluate(() => {
       const rect = (element: Element | null) => {
@@ -72,8 +68,8 @@ for (const viewport of viewports) {
         const box = element.getBoundingClientRect();
         return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width };
       };
-      const tabbar = document.querySelector('.m-tabbar');
-      const content = document.querySelector('.m-content');
+      const tabbar = document.querySelector('.mx-tabbar');
+      const content = document.querySelector('.mx-main');
       const wb = document.querySelector('.wb');
       return {
         documentOverflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -99,8 +95,8 @@ for (const viewport of viewports) {
       expect(metrics.mobileContentOverflow, JSON.stringify(metrics)).toBeLessThanOrEqual(1);
       expect(metrics.tabbar).not.toBeNull();
       expect(metrics.tabbar!.bottom).toBeGreaterThanOrEqual(viewport.height - 1);
-      // 4 個群組 tab ＋ 中間的記一筆
-      expect(metrics.tabbarButtons).toBe(5);
+      // 3 個分頁（總覽、持股、帳戶）＋ 旁邊的記一筆
+      expect(metrics.tabbarButtons).toBe(4);
     } else {
       // 側欄貼左、預設寬度（可拖曳，最窄 180px）
       expect(metrics.sidebar?.left).toBe(0);
@@ -111,32 +107,37 @@ for (const viewport of viewports) {
       expect(metrics.wbScrolls, JSON.stringify(metrics)).toBe(!fits);
     }
 
-    // 收支 › 流水
-    await gotoView(page, viewport.width, '收支', '流水');
-    await expect(page.getByRole('region', { name: '流水', exact: true })).toBeVisible();
-    // 手機是卡片清單（標題跟「支出」徽章同一行），桌面是表格 —— 用子字串比對兩邊都認得
-    await expect(page.locator('main').getByText('日本旅遊住宿').first()).toBeVisible();
-    expect(api.requests).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(/^GET \/api\/expenses\?/),
-        expect.stringMatching(/^GET \/api\/incomes/),
-        expect.stringMatching(/^GET \/api\/recurring-expenses/),
-      ]),
-    );
+    // 收支只在桌機（手機只看資產）
+    if (!isMobile(viewport.width)) {
+      // 收支 › 流水
+      await gotoView(page, '收支', '流水');
+      await expect(page.getByRole('region', { name: '流水', exact: true })).toBeVisible();
+      // 用子字串比對：標題跟「支出」徽章在同一格
+      await expect(page.locator('main').getByText('日本旅遊住宿').first()).toBeVisible();
+      expect(api.requests).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/^GET \/api\/expenses\?/),
+          expect.stringMatching(/^GET \/api\/incomes/),
+          expect.stringMatching(/^GET \/api\/recurring-expenses/),
+        ]),
+      );
 
-    // 固定收支拆成另一個子分頁
-    await gotoView(page, viewport.width, '收支', '固定收支');
-    await expect(page.getByRole('region', { name: '固定收支', exact: true })).toBeVisible();
+      // 固定收支拆成另一個子分頁
+      await gotoView(page, '收支', '固定收支');
+      await expect(page.getByRole('region', { name: '固定收支', exact: true })).toBeVisible();
 
-    await page.screenshot({
-      fullPage: false,
-      animations: 'disabled',
-      path: testInfo.outputPath(`cashflow-${viewport.name}.png`),
-    });
+      await page.screenshot({
+        fullPage: false,
+        animations: 'disabled',
+        path: testInfo.outputPath(`cashflow-${viewport.name}.png`),
+      });
+    }
 
     if (isMobile(viewport.width)) {
-      await gotoView(page, viewport.width, '投資', '持股');
-      await expect(page.getByText('點一列看股數、均價、現價與 7 日走勢')).toBeVisible();
+      await page.getByRole('navigation', { name: '主選單' }).getByRole('button', { name: '持股', exact: true }).click();
+      // 清單不另寫說明：每一列自己說得出市值、損益與走勢，點下去是明細
+      await expect(page.getByRole('region', { name: '持股', exact: true })
+        .getByRole('button', { name: /明細：市值 .+未實現損益 .+7 日走勢/ }).first()).toBeVisible();
     }
 
     // 設定是整頁（2026-12 起不是對話框）：桌機在內容欄，手機自己一整頁

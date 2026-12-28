@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { tweenFade } from '../../motion';
+import { useIsMobile } from '../../hooks/useMediaQuery';
 import { Disclosure } from '../form';
+import { Fold } from '../detail/MobileKit';
+import { MobileDiff, MobileDiffs, MobileStatus, MobileSteps } from './SyncKitMobile';
 
 /**
  * 同步類彈窗（券商庫存、銀行餘額、幣安、集保對帳）共用的版面零件。樣式在
@@ -13,6 +16,8 @@ import { Disclosure } from '../form';
  * - `SyncSteps`：現在在第幾步（一眼看出還要做什麼）
  * - `SyncStatus`：這一步的結果一句話＋下一步要做什麼（唯一的 status／alert 區）
  * - `DiffGroup`：差異依「套用會做什麼」分組，一致的收起來
+ *
+ * 手機的樣子在 `SyncKitMobile.tsx`，這裡依寬度挑一邊，呼叫端只寫一次。
  */
 
 /* ---------- 步驟列 ---------- */
@@ -31,6 +36,7 @@ export interface SyncStepsProps {
 }
 
 export function SyncSteps({ steps, current, error = false, busy = false }: SyncStepsProps) {
+  if (useIsMobile()) return <MobileSteps steps={steps} current={current} error={error} busy={busy} />;
   return (
     <ol className="sy-steps" aria-label="同步步驟">
       {steps.map((label, i) => {
@@ -102,7 +108,9 @@ export interface SyncStatusProps {
   action?: ReactNode;
 }
 
-export function SyncStatus({ kind, busy = false, warn = false, children, next, action }: SyncStatusProps) {
+export function SyncStatus(props: SyncStatusProps) {
+  const { kind, busy = false, warn = false, children, next, action } = props;
+  if (useIsMobile()) return <MobileStatus {...props} />;
   return (
     <div className={`sy-status is-${warn && kind !== 'err' ? 'warn' : kind}${busy ? ' is-busy' : ''}`}>
       <span className="sy-status-icon" aria-hidden="true">
@@ -141,7 +149,7 @@ export function SyncNote({
   role?: 'alert' | 'status';
 }) {
   return (
-    <div className={`sy-note is-${tone}`} role={role}>
+    <div className={`${useIsMobile() ? 'mx-note' : 'sy-note'} is-${tone}`} role={role}>
       {children}
     </div>
   );
@@ -163,7 +171,11 @@ export interface DiffGroupProps {
 }
 
 export function DiffGroup({ title, count, note, tone, folded = false, children }: DiffGroupProps) {
+  const mobile = useIsMobile();
   if (folded) {
+    if (mobile) {
+      return <Fold className="mx-diff-fold" label={<>{title}{count != null && <> <span className="mx-count">{count}</span></>}</>}>{children}</Fold>;
+    }
     // 數量放在標題裡、展開收起都在：放 summary 的話只在收起時出現，一展開整列重排，箭頭會跟著動
     return (
       <Disclosure
@@ -177,6 +189,18 @@ export function DiffGroup({ title, count, note, tone, folded = false, children }
       >
         {children}
       </Disclosure>
+    );
+  }
+  if (mobile) {
+    return (
+      <section className={`mx-diff-group${tone ? ` is-${tone}` : ''}`} aria-label={title}>
+        <header>
+          <h4>{title}</h4>
+          {count != null && <span className="mx-count">{count}</span>}
+        </header>
+        {note && <p>{note}</p>}
+        {children}
+      </section>
     );
   }
   return (
@@ -194,19 +218,20 @@ export function DiffGroup({ title, count, note, tone, folded = false, children }
 /* ---------- 差異表 ---------- */
 
 export interface DiffTableProps {
-  /** 手機：兩個數字欄併成「這裡記的 → 來源」一欄 */
-  narrow: boolean;
   /** 第一欄是勾選框 */
   check?: boolean;
   item: string;
   local: string;
   remote: string;
+  /** 一列一個 `DiffRow` */
   children: ReactNode;
 }
 
-export function DiffTable({ narrow, check = true, item, local, remote, children }: DiffTableProps) {
+/** 桌機是表格；手機是一疊卡片，兩個數字的欄名寫在每張卡裡 */
+export function DiffTable({ check = true, item, local, remote, children }: DiffTableProps) {
+  if (useIsMobile()) return <MobileDiffs local={local} remote={remote} label={item}>{children}</MobileDiffs>;
   return (
-    <table className={narrow ? 'sy-diff sy-diff--narrow' : 'sy-diff'}>
+    <table className="sy-diff">
       <thead>
         <tr>
           {check && (
@@ -215,12 +240,65 @@ export function DiffTable({ narrow, check = true, item, local, remote, children 
             </th>
           )}
           <th>{item}</th>
-          <th className="r">{narrow ? `${local} → ${remote}` : local}</th>
-          {!narrow && <th className="r">{remote}</th>}
+          <th className="r">{local}</th>
+          <th className="r">{remote}</th>
         </tr>
       </thead>
       <tbody>{children}</tbody>
     </table>
+  );
+}
+
+export interface DiffRowProps {
+  /** 勾選框；`undefined` = 這張表沒有勾選欄，`null` = 有欄位但這一列不能勾 */
+  check?: ReactNode;
+  checked?: boolean;
+  /** 這個勾是「移除」，不是「套用」 */
+  removing?: boolean;
+  /** 手機卡片右上角的字：這一列會發生什麼（桌機由分組標題與小字講） */
+  tag?: ReactNode;
+  /** 名稱與下面的說明 */
+  children: ReactNode;
+  local: ReactNode;
+  remote: ReactNode;
+  /** 數字下面的小字（均價） */
+  localSub?: ReactNode;
+  remoteSub?: ReactNode;
+  /** 接在第一個數字格最下面（上次同步後的變動） */
+  extra?: ReactNode;
+  /** 這一列自己的操作（綁到哪一列、解除綁定、新幣種的成本）：桌機接在說明下面，手機在卡片最下面一排 */
+  actions?: ReactNode;
+}
+
+/** 差異的一列：桌機是 `<tr>`，手機是一張卡 */
+export function DiffRow({ check, checked = false, removing = false, tag, children, local, remote, localSub, remoteSub, extra, actions }: DiffRowProps) {
+  if (useIsMobile()) {
+    return (
+      <MobileDiff
+        check={check} checked={checked} removing={removing} tag={tag}
+        local={local} remote={remote} localSub={localSub} remoteSub={remoteSub} foot={extra} actions={actions}
+      >
+        {children}
+      </MobileDiff>
+    );
+  }
+  return (
+    <tr className={removing && checked ? 'is-removing' : undefined}>
+      {check !== undefined && <td className="sy-check">{check}</td>}
+      <td>
+        {children}
+        {actions}
+      </td>
+      <td className="r num">
+        {local}
+        {localSub != null && <div className="sy-sub">{localSub}</div>}
+        {extra}
+      </td>
+      <td className="r num sy-cmp-new">
+        {remote}
+        {remoteSub != null && <div className="sy-sub">{remoteSub}</div>}
+      </td>
+    </tr>
   );
 }
 
@@ -237,7 +315,7 @@ export function SameList({
   rows: readonly { key: string; name: ReactNode; value: ReactNode; sub?: ReactNode }[];
 }) {
   return (
-    <ul className="sy-same" aria-label={label}>
+    <ul className={useIsMobile() ? 'mx-same' : 'sy-same'} aria-label={label}>
       {rows.map((r) => (
         <li key={r.key}>
           <div className="sy-same-name">{r.name}</div>
@@ -248,61 +326,6 @@ export function SameList({
         </li>
       ))}
     </ul>
-  );
-}
-
-/** 數字欄：桌機兩格、手機一格「a → b」。主值下面可以接一行小字（均價） */
-export function DiffCells({
-  narrow,
-  local,
-  remote,
-  localSub,
-  remoteSub,
-  extra,
-}: {
-  narrow: boolean;
-  local: ReactNode;
-  remote: ReactNode;
-  localSub?: ReactNode;
-  remoteSub?: ReactNode;
-  /** 接在第一個數字格最下面（上次同步後的變動） */
-  extra?: ReactNode;
-}) {
-  if (narrow) {
-    return (
-      <td className="r num">
-        <span className="sy-cmp">
-          <span>{local}</span>
-          <span className="sy-cmp-to" aria-hidden="true">
-            →
-          </span>
-          <span className="sy-cmp-new">{remote}</span>
-        </span>
-        {(localSub != null || remoteSub != null) && (
-          <div className="sy-sub">
-            {localSub ?? '—'}
-            <span className="sy-cmp-to" aria-hidden="true">
-              {' → '}
-            </span>
-            {remoteSub ?? '—'}
-          </div>
-        )}
-        {extra}
-      </td>
-    );
-  }
-  return (
-    <>
-      <td className="r num">
-        {local}
-        {localSub != null && <div className="sy-sub">{localSub}</div>}
-        {extra}
-      </td>
-      <td className="r num sy-cmp-new">
-        {remote}
-        {remoteSub != null && <div className="sy-sub">{remoteSub}</div>}
-      </td>
-    </>
   );
 }
 

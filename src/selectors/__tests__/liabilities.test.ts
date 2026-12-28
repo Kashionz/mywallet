@@ -19,7 +19,6 @@ import {
   repaymentInterest,
   shortDate,
   sortRepayments,
-  yearRepaid,
 } from '../liabilities';
 import { ccySigned } from '../cashflow';
 import { liabilityDue } from '../upcoming';
@@ -108,10 +107,6 @@ describe('設計稿資料集（畫面 11）', () => {
     expect(dueAmountLabel(card, NOW)).toBe('NT$28,457');
     expect(liabilityDue(card, NOW)?.amount).toBe(28_457);
     expect(dueAmountLabel(loan, NOW)).toBe('NT$1,500');
-  });
-
-  it('今年已還 = 五筆實付合計（設計稿的 58,500 對不上列出的五筆，見 fixture 註解）', () => {
-    expect(yearRepaid(reps, snap.fx.rates, NOW)).toBe(1_500 + 5_000 + 1_500 + 22_840 + 1_500);
   });
 
   it('還款紀錄：新到舊、金額寫成負數、來源帳戶是紀錄當下的名稱', () => {
@@ -355,11 +350,6 @@ describe('還款紀錄的小工具', () => {
     expect(repaymentInterest({ interest: 0, currency: 'TWD' })).toBeNull();
     expect(repaymentInterest({ interest: 18, currency: 'TWD' })).toBe('NT$18');
     expect(repaymentInterest({ interest: 3, currency: 'JPY' })).toBe('JPY 3.00');
-  });
-
-  it('今年已還：只算今年，外幣換台幣', () => {
-    const rows = [rep({ amount: 1_000 }), rep({ id: 'b', date: '2025-12-31', amount: 9_999 }), rep({ id: 'c', currency: 'USD', amount: 10 })];
-    expect(yearRepaid(rows, { TWD: 1, USD: 32 }, NOW)).toBe(1_320);
   });
 
   it('總資產是 0 → 佔比 null', () => {

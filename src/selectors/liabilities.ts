@@ -11,7 +11,7 @@
 import { ccyAmount, ratioPct } from '../format';
 import type { Liability, LiabilityKind, Repayment, Snapshot } from '../types';
 import { toTwd, type Rates } from './cashflow';
-import { isoDate, isoYear, mmdd, shiftMonth } from './dates';
+import { isoDate, mmdd, shiftMonth } from './dates';
 import { liabilityNextDue, periodDueDate } from './recurring';
 import { UPCOMING_WARN_DAYS, liabilityDue } from './upcoming';
 
@@ -271,12 +271,6 @@ export const repaymentAmount = (r: Pick<Repayment, 'amount' | 'currency'>): stri
  */
 export function repaymentInterest(r: Pick<Repayment, 'interest' | 'currency'>): string | null {
   return r.interest > 0 ? ccyAmount(r.interest, r.currency) : null;
-}
-
-/** 今年已還（實付總額，含利息；台幣） */
-export function yearRepaid(rows: readonly Repayment[], rates: Rates | null | undefined, now: Date): number {
-  const year = isoYear(now);
-  return rows.filter((r) => r.date.startsWith(year)).reduce((a, r) => a + toTwd(r.amount, r.currency, rates), 0);
 }
 
 /**

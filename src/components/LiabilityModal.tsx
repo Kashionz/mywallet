@@ -7,10 +7,12 @@ import {
 } from '../loanMath';
 import { ccyAmount, formatFxRateToTwd, twdMoney } from '../format';
 import Modal from './Modal';
-import { Disclosure, Field, FormSegmented, NumberInput, SummaryBlock, TextInput, useFieldError } from './form';
+import { Disclosure, Field, FormSegmented, NumberInput, SummaryBlock, TextInput, useDirty, useFieldError } from './form';
 import { CURRENCIES } from './modals/constants';
+import { Cells, StageAmount, rateOf } from './modals/mobile';
 import { CurrencyAmount, FormError, FormFooter, PickField } from './modals/parts';
 import { groupDigits, num } from './record/recordUtils';
+import { useIsMobile } from '../hooks/useMediaQuery';
 
 const SUGGEST_LIST_ID = 'liability-institution-suggestions';
 
@@ -60,6 +62,8 @@ export default function LiabilityModal({
     Boolean(row?.note) || (row?.kind === 'card' && Boolean(row.rate || row.monthlyPayment || row.termMonths)),
   );
   const { err, setErr, errorFor, clearErr } = useFieldError();
+  const mobile = useIsMobile();
+  const dirty = useDirty([institution, balance, rate, monthly, termMonths, dueDay, note]);
 
   // 新增模式：同 kind 既有名稱去重後當 datalist 建議（只帶名稱，見 spec）。
   const nameSuggestions = useMemo(() => {
@@ -91,7 +95,8 @@ export default function LiabilityModal({
 
   const balanceValue = num(balance);
   const termValue = Math.trunc(num(termMonths));
-  const fxRate = rates[currency] ?? 1;
+  // 手機：沒有這個幣別的匯率就講沒有，不拿 1 去乘出一個假的台幣金額
+  const fxRate = mobile ? rateOf(rates, currency) : (rates[currency] ?? 1);
 
   /** 依 driver 與目前數字互推；回傳下一組 rate/monthly 字串。 */
   const recompute = (
@@ -304,12 +309,42 @@ export default function LiabilityModal({
     .filter(Boolean)
     .join(' · ');
 
+  const balanceLabel = kind === 'card' ? '本期應繳' : '剩餘本金';
+  const balanceHint =
+    currency === 'TWD' ? undefined : fxRate === null ? (
+      `目前沒有 ${currency} 匯率，淨資產暫時換算不了這一筆`
+    ) : (
+      <>
+        匯率 <span className="num">{formatFxRateToTwd(currency, fxRate)}</span>，約合台幣{' '}
+        <span className="num">{twdMoney(balanceValue * fxRate)}</span>
+      </>
+    );
+  // 離開欄位只是補千分位（數字沒變）就不重算互推 —— 打開舊資料時點一下再離開，
+  // 不該把存好的月付換成算出來的
+  const changeBalance = (text: string) => (num(text) === num(balance) ? setBalance(text) : onBalanceChange(text));
+
+  const dueField = (
+    <Field label="繳款日" error={errorFor('dueDay')} hint={mobile ? undefined : '留空＝不提醒'}>
+      <NumberInput
+        inputMode="numeric"
+        value={dueDay}
+        onChange={(e) => {
+          setDueDay(e.target.value);
+          clearErr('dueDay');
+        }}
+        placeholder={mobile ? '每月幾號，留空不提醒' : '每月幾號'}
+      />
+    </Field>
+  );
+
   return (
     <Modal
       title={row ? '編輯債務' : '新增債務'}
-      description="餘額手動維護。負債不計入總資產，而是另外算出淨資產。"
+      description={mobile ? '餘額手動維護，不計入總資產，另外算出淨資產。' : '餘額手動維護。負債不計入總資產，而是另外算出淨資產。'}
       maxWidth={560}
       className="mf-modal lg-modal lg-liability"
+      dirty={dirty}
+      busy={busy}
       onClose={onClose}
       footer={<FormFooter formId={formId} busy={busy} label="儲存" />}
     >
@@ -325,18 +360,20 @@ export default function LiabilityModal({
           />
         </Field>
 
-        <Field label="名稱" error={errorFor('institution')}>
-          <TextInput
-            value={institution}
-            onChange={(e) => {
-              setInstitution(e.target.value);
-              clearErr('institution');
-            }}
-            placeholder={kind === 'card' ? '例如 國泰 CUBE 卡' : '例如 房貸、信貸'}
-            autoFocus={!row}
-            list={!row ? SUGGEST_LIST_ID : undefined}
-          />
-        </Field>
+        <Cells>
+          <Field label="名稱" error={errorFor('institution')}>
+            <TextInput
+              value={institution}
+              onChange={(e) => {
+                setInstitution(e.target.value);
+                clearErr('institution');
+              }}
+              placeholder={kind === 'card' ? '例如 國泰 CUBE 卡' : '例如 房貸、信貸'}
+              autoFocus={!row}
+              list={!row ? SUGGEST_LIST_ID : undefined}
+            />
+          </Field>
+        </Cells>
         {!row && (
           <datalist id={SUGGEST_LIST_ID}>
             {nameSuggestions.map((name) => (
@@ -346,70 +383,68 @@ export default function LiabilityModal({
         )}
 
         {/* 金額與繳款日是同一張帳單的兩個數字：並排，金額寬、日子窄 */}
-        <div className="lg-pair">
-          <Field
-            label={kind === 'card' ? '本期應繳' : '剩餘本金'}
+        {mobile ? (
+          <StageAmount
+            label={balanceLabel}
+            hint={balanceHint}
+            amount={balance}
+            onAmount={changeBalance}
+            currency={currency}
+            onCurrency={changeCurrency}
+            currencies={CURRENCIES}
+          />
+        ) : (
+          <div className="lg-pair">
+            <Field
+              label={balanceLabel}
+              hint={balanceHint}
+            >
+              <CurrencyAmount
+                amount={balance}
+                onAmount={changeBalance}
+                currency={currency}
+                onCurrency={changeCurrency}
+                currencies={CURRENCIES}
+              />
+            </Field>
+            {dueField}
+          </div>
+        )}
+
+        <Cells>
+          {mobile && dueField}
+          {!calcInMore && calcBlock}
+
+          <PickField
+            label="扣款帳戶"
+            variant="accent2"
+            options={options.map((c) => ({
+              value: c.id,
+              label: c.institution,
+              title: ccyAmount(c.amount, c.currency),
+            }))}
+            value={cashId}
+            onChange={setCashId}
+            noneLabel="不指定"
+            noneTitle="每次記還款時自己選"
             hint={
-              currency !== 'TWD' ? (
-                <>
-                  匯率 <span className="num">{formatFxRateToTwd(currency, fxRate)}</span>，約合台幣{' '}
-                  <span className="num">{twdMoney(balanceValue * fxRate)}</span>
-                </>
-              ) : undefined
+              cleared
+                ? '幣別改了，原本的扣款帳戶幣別不符已清空，請重選。'
+                : options.length === 0
+                  ? `沒有 ${currency} 的現金帳戶；扣款帳戶必須跟負債同幣別。`
+                  : mobile
+                    ? '只用來預填還款，到期會提醒，不會自動扣款。'
+                    : '只用來預填還款。繳款日到了會在負債頁提醒，由你確認才記一筆還款，不會自動扣款。'
             }
-          >
-            <CurrencyAmount
-              amount={balance}
-              // 離開欄位只是補千分位（數字沒變）就不重算互推 —— 打開舊資料時點一下再離開，
-              // 不該把存好的月付換成算出來的
-              onAmount={(text) => (num(text) === num(balance) ? setBalance(text) : onBalanceChange(text))}
-              currency={currency}
-              onCurrency={changeCurrency}
-              currencies={CURRENCIES}
-            />
-          </Field>
-          <Field label="繳款日" error={errorFor('dueDay')} hint="留空＝不提醒">
-            <NumberInput
-              inputMode="numeric"
-              value={dueDay}
-              onChange={(e) => {
-                setDueDay(e.target.value);
-                clearErr('dueDay');
-              }}
-              placeholder="每月幾號"
-            />
-          </Field>
-        </div>
+          />
 
-        {!calcInMore && calcBlock}
-
-        <PickField
-          label="扣款帳戶"
-          variant="accent2"
-          options={options.map((c) => ({
-            value: c.id,
-            label: c.institution,
-            title: ccyAmount(c.amount, c.currency),
-          }))}
-          value={cashId}
-          onChange={setCashId}
-          noneLabel="不指定"
-          noneTitle="每次記還款時自己選"
-          hint={
-            cleared
-              ? '幣別改了，原本的扣款帳戶幣別不符已清空，請重選。'
-              : options.length === 0
-                ? `沒有 ${currency} 的現金帳戶；扣款帳戶必須跟負債同幣別。`
-                : '只用來預填還款。繳款日到了會在負債頁提醒，由你確認才記一筆還款，不會自動扣款。'
-          }
-        />
-
-        <Disclosure summary={moreSummary} open={moreOpen} onOpenChange={setMoreOpen}>
-          {calcInMore && calcBlock}
-          <Field label="備註（選填）">
-            <TextInput value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-        </Disclosure>
+          <Disclosure summary={moreSummary} open={moreOpen} onOpenChange={setMoreOpen}>
+            {calcInMore && calcBlock}
+            <Field label="備註（選填）">
+              <TextInput value={note} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+          </Disclosure>
+        </Cells>
 
         {calcOn && monthlyValue > 0 && (
           <SummaryBlock

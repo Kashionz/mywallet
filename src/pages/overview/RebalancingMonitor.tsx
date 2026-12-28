@@ -1,26 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { HoldingMasked } from '../../components/TotalsPrivacy';
 import { NumberInput } from '../../components/form';
 import Badge from '../../components/wb/Badge';
 import RangeSlider from '../../components/wb/RangeSlider';
 import { qtyLabel, ratioPct, trimPct, twdMoney } from '../../format';
-import {
-  DEFAULT_MONITOR,
-  RISK_KEYS,
-  capAlerts,
-  idleDeploy,
-  riskTargets,
-  type CapAlert,
-  type MonitorConfig,
-} from '../../selectors/rebalanceMonitor';
+import { RISK_KEYS, type CapAlert, type MonitorConfig } from '../../selectors/rebalanceMonitor';
 import { ALLOC_LABELS } from '../../selectors/allocation';
-import { isoMonth } from '../../selectors/dates';
-import { monthlyFixed } from '../../selectors/recurring';
-import { simDefaults } from '../../selectors/wealthSim';
-import { useMonitorConfig } from '../../state/rebalanceMonitor';
 import type { Snapshot } from '../../types';
-import type { ScreenProps } from '../types';
 import Collapse from '../../components/Collapse';
+import { useMonitorForm, useRebalanceMonitor } from './useRebalanceMonitor';
+
+export { fixedExpense } from './useRebalanceMonitor';
 
 interface Props {
   snap: Snapshot;
@@ -30,19 +20,12 @@ interface Props {
   fixedLoaded?: boolean;
   /** 前往「投資 › 目標配置」的快捷動作 */
   onOpenTargets?: () => void;
-  mobile?: boolean;
-}
-
-/** 啟用中固定支出的每月合計（固定收支那本帳還沒載入 → 0，底線只算負債月付） */
-export function fixedExpense({ snap, ledgers }: Pick<ScreenProps, 'snap' | 'ledgers'>): number {
-  const rules = ledgers.recurringExpenses.data;
-  return rules && snap ? monthlyFixed({ incomes: null, recurringExpenses: rules }, snap.fx.rates, isoMonth(new Date())).expense : 0;
 }
 
 const pctText = (n: number) => trimPct(n, 2);
 
 /**
- * 再平衡監控（總覽 › 資產配置，接在目標偏離下面；手機在「結構」分段最後）。
+ * 再平衡監控（投資 › 配置；計算在 `useRebalanceMonitor`）。
  *
  * 兩塊：單一標的超過警戒上限的停利建議（最醒目，放最上面）→ 閒置資金分 N 個月投入。
  * 類別目標只用後端那一份（投資 › 目標配置），偏離與逐檔買賣在目標偏離卡，這裡不重複。
@@ -54,33 +37,13 @@ export default function RebalancingMonitor({
   fixedMonthlyExpense,
   fixedLoaded = true,
   onOpenTargets,
-  mobile = false,
 }: Props) {
-  const [saved, save] = useMonitorConfig();
   const [editing, setEditing] = useState(false);
-  const autoFloorPending = saved?.reserveFloor == null && !fixedLoaded;
-  const autoFloor = useMemo(
-    () => Math.round(simDefaults(snap, fixedMonthlyExpense).reserve),
-    [snap, fixedMonthlyExpense],
-  );
-  const cfg: MonitorConfig = saved ?? DEFAULT_MONITOR;
-  const floor = cfg.reserveFloor ?? autoFloor;
-  const targets = useMemo(() => riskTargets(snap.rebalance), [snap.rebalance]);
-
-  const alerts = useMemo(() => capAlerts(snap, cfg), [snap, cfg]);
-  const deploy = useMemo(
-    () => (targets ? idleDeploy(snap, targets, floor, cfg.dcaMonths) : null),
-    [snap, targets, floor, cfg.dcaMonths],
-  );
-  const setMonths = (n: number) => save({ ...cfg, dcaMonths: n });
-  // 沒設目標時一樣要講清楚現金高不高於底線，只是不分配
-  const twdCash = snap.cash
-    .filter((c) => c.currency.toUpperCase() === 'TWD')
-    .reduce((s, c) => s + c.twdValue, 0);
-  const idle = deploy?.idle ?? Math.max(0, twdCash - Math.max(0, floor));
+  const { saved, save, cfg, autoFloor, autoFloorPending, floor, targets, alerts, deploy, setMonths, twdCash, idle } =
+    useRebalanceMonitor(snap, fixedMonthlyExpense, fixedLoaded);
 
   return (
-    <section className={`rbm${mobile ? ' is-mobile' : ' wb-card'}`} aria-label="再平衡監控">
+    <section className="rbm wb-card" aria-label="再平衡監控">
       <div className="wb-card-head">
         <h2 className="wb-card-title">再平衡監控</h2>
         <span className="wb-card-meta">
@@ -135,7 +98,7 @@ export default function RebalancingMonitor({
             </div>
             <div>
               <dt>預備金底線{cfg.reserveFloor == null && '（自動）'}</dt>
-              <dd className="num">{autoFloorPending ? '—' : twdMoney(Math.max(0, floor))}</dd>
+              <dd className="num">{autoFloorPending ? '—' : twdMoney(floor)}</dd>
             </div>
             <div className="hl">
               <dt>尚可投入</dt>
@@ -245,26 +208,6 @@ function AlertCard({ alert: a }: { alert: CapAlert }) {
 
 /* ---------- 設定 ---------- */
 
-interface Draft {
-  floor: string;
-  stockTrigger: string;
-  stockRestore: string;
-  cryptoTrigger: string;
-  cryptoRestore: string;
-}
-
-const toDraft = (c: MonitorConfig): Draft => ({
-  floor: c.reserveFloor == null ? '' : String(c.reserveFloor),
-  stockTrigger: String(c.stockCap.trigger),
-  stockRestore: String(c.stockCap.restore),
-  cryptoTrigger: String(c.cryptoCap.trigger),
-  cryptoRestore: String(c.cryptoCap.restore),
-});
-
-/** 千分位、空白都吃；不是數字回 NaN */
-const parse = (s: string) => (s.trim() === '' ? NaN : Number(s.replace(/[,\s]/g, '')));
-const pctOk = (n: number) => Number.isFinite(n) && n >= 0 && n <= 100;
-
 function MonitorSettings({
   cfg,
   autoFloor,
@@ -280,24 +223,7 @@ function MonitorSettings({
   onCancel: () => void;
   hasSaved: boolean;
 }) {
-  const [d, setD] = useState<Draft>(() => toDraft(cfg));
-  const floor = d.floor.trim() === '' ? null : parse(d.floor);
-  const caps = [d.stockTrigger, d.stockRestore, d.cryptoTrigger, d.cryptoRestore].map(parse);
-
-  const errors: string[] = [];
-  if (floor !== null && !(Number.isFinite(floor) && floor >= 0)) errors.push('預備金底線要是 0 以上的金額');
-  if (caps.some((n) => !pctOk(n))) errors.push('警戒上限要是 0–100 的 %');
-  else if (caps[1]! > caps[0]! || caps[3]! > caps[2]!) errors.push('「賣回到」不能高於警戒上限');
-
-  const submit = () => {
-    if (errors.length) return;
-    onSave({
-      reserveFloor: floor,
-      stockCap: { trigger: caps[0]!, restore: caps[1]! },
-      cryptoCap: { trigger: caps[2]!, restore: caps[3]! },
-      dcaMonths: cfg.dcaMonths,
-    });
-  };
+  const { d, setD, errors, submit } = useMonitorForm(cfg, onSave);
 
   const field = (label: string, value: string, onChange: (v: string) => void, suffix: string, placeholder?: string) => (
     <label key={label} className="rbm-field">

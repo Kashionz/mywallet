@@ -1,20 +1,15 @@
 import { lazy } from 'react';
 import type { MoreItem } from '../../components/wb/MoreMenu';
 import type { ScreenProps } from '../types';
-import { mobileFlowMenu } from './actions';
 
 const LedgerPage = lazy(() => import('./LedgerPage'));
 const FixedPage = lazy(() => import('./FixedPage'));
-const MobileFlowLedger = lazy(() => import('../mobile/MobileFlowLedger'));
-const MobileFlowRecurring = lazy(() => import('../mobile/MobileFlowRecurring'));
 const CategoriesPage = lazy(() => import('./CategoriesPage'));
 const CashflowPage = lazy(() => import('./CashflowPage'));
-const MobileFlowCategories = lazy(() => import('../mobile/MobileFlowCategories'));
-const MobileFlowCashflow = lazy(() => import('../mobile/MobileFlowCashflow'));
 
-/** 收支群組的子分頁：流水／固定收支／分類／現金流（桌機手機同一份） */
+/** 收支群組的子分頁：流水／固定收支／分類／現金流（只有桌機：手機只看資產） */
 export default function FlowScreen(props: ScreenProps) {
-  const { sub, isMobile, ledgers, flow } = props;
+  const { sub, ledgers, flow } = props;
   const flowLedgers = {
     expenses: ledgers.expenses,
     incomes: ledgers.incomes,
@@ -23,35 +18,19 @@ export default function FlowScreen(props: ScreenProps) {
   };
   switch (sub) {
     case 'ledger':
-      return isMobile ? (
-        <MobileFlowLedger {...props} flow={flow} ledgers={flowLedgers} />
-      ) : (
-        <LedgerPage {...props} flow={flow} ledgers={flowLedgers} />
-      );
+      return <LedgerPage {...props} flow={flow} ledgers={flowLedgers} />;
     case 'recurring':
-      return isMobile ? (
-        <MobileFlowRecurring {...props} ledgers={flowLedgers} />
-      ) : (
-        <FixedPage {...props} ledgers={flowLedgers} />
-      );
+      return <FixedPage {...props} ledgers={flowLedgers} />;
     case 'categories':
-      return isMobile ? (
-        <MobileFlowCategories {...props} flow={flow} ledgers={flowLedgers} />
-      ) : (
-        <CategoriesPage {...props} flow={flow} ledgers={flowLedgers} />
-      );
+      return <CategoriesPage {...props} flow={flow} ledgers={flowLedgers} />;
     case 'cashflow':
-      return isMobile ? (
-        <MobileFlowCashflow {...props} flow={flow} ledgers={flowLedgers} />
-      ) : (
-        <CashflowPage {...props} flow={flow} ledgers={flowLedgers} />
-      );
+      return <CashflowPage {...props} flow={flow} ledgers={flowLedgers} />;
     default:
       return null;
   }
 }
 
-/** 手機 hero 右上「⋯」 */
-export function flowMenu(props: ScreenProps): MoreItem[] {
-  return mobileFlowMenu(props, props.sub);
+/** 手機沒有收支群組，頁首的「⋯」不會用到這裡 */
+export function flowMenu(_props: ScreenProps): MoreItem[] {
+  return [];
 }

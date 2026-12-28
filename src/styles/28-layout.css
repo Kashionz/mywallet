@@ -1,0 +1,66 @@
+/* 摘要與明細共用同一組分隔色，深淺主題跟隨現有色票。 */
+.wb-main {
+  --summary-bg: color-mix(in srgb, var(--accent) 5%, var(--surface-solid));
+  --summary-edge: color-mix(in srgb, var(--accent) 12%, var(--line-soft));
+}
+
+.oh-main, .ps {
+  background: var(--summary-bg);
+  border: 1px solid var(--summary-edge);
+  border-radius: 16px;
+  padding: 18px 22px;
+}
+.oh-hero { gap: 12px; }
+.oh-big { font-size: clamp(36px, 4cqi, 50px); }
+.oh-main .oh-stats {
+  margin-top: auto;
+  border: 0;
+  padding-top: 16px;
+}
+.oh-main .oh-stat { padding-top: 0; }
+.oh-main .oh-stat dd { font-size: clamp(15px, 1.6cqi, 20px); }
+.oh-comp { margin: 0; }
+.oh-side .oh-sec-head { flex-wrap: wrap; gap: 6px; }
+.oh-comp .oh-sec-head { border: 0; padding: 0; }
+.oh-comp-side { flex-wrap: wrap; gap: 4px 12px; }
+.oh-bar { height: 12px; margin: 12px 0 6px; border-radius: 4px; overflow: hidden; }
+.oh-comp .oh-legend { display: grid; gap: 0; }
+.oh-legend li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(38%, auto);
+  min-height: 34px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.oh-legend .p { text-align: right; font-weight: 500; color: var(--ink-3); }
+.oh-legend .v { grid-column: 4; text-align: right; font-weight: 600; color: var(--ink); }
+.ov-trend.hero .ov-plot .main { stroke-width: 2.25; }
+.ov-trend.hero .ov-plot .area { fill-opacity: .13; }
+
+/* 投資、帳戶與流水：總額靠左，次要金額成組，動作靠右。 */
+.ps { padding: 14px 18px; }
+.ps-row { gap: 12px 24px; align-items: center; }
+.ps-value { font-size: 34px; }
+.ps-stats { flex-wrap: wrap; gap: 10px 22px; padding: 0; }
+.ps-stat { border-left: 1px solid var(--summary-edge); padding-left: 18px; }
+.ps-actions { padding: 0; }
+.wb-main .ht-head, .fl-ledger .fl-head {
+  background: var(--fill-1);
+}
+.wb-main .ht-row:hover, .fl-ledger .fl-row:hover { background: var(--summary-bg); }
+.alloc-legend button .p { font-weight: 600; color: var(--ink); }
+.alloc-legend li + li { border-top: 1px solid var(--line-soft); }
+.alloc .alloc-bar { height: 7px; }
+.fd-split { gap: 26px; }
+.fd-side { padding-right: 18px; border-right: 1px solid var(--line); }
+.fd-acct .v, .fl-ledger .fl-row .amt { font-weight: 600; }
+
+/* 分類圖例同時是篩選器，保持在流水清單上方。 */
+.fl-ledger-page { gap: 18px; }
+.fl-cats, .fl-cats .fl-share { gap: 8px; }
+.fl-cats .fl-sec-head { padding-bottom: 0; border: 0; }
+.fl-cats .fl-sec-head { min-height: 24px; }
+
+/* 持股表保留可用寬度，小手機也能同時比較市值與損益。 */
+
+.iv-tg-cats .tgb-bar { height: 11px; }
+.iv-tg-cats .tgb-bot .v { font-weight: 600; }

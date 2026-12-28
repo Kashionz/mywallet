@@ -9,7 +9,8 @@ import Modal from './Modal';
 import Badge from './wb/Badge';
 import { Select } from './form';
 import TdccLoginPanel from './TdccLoginPanel';
-import { DiffCells, DiffGroup, DiffTable, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
+import { DiffGroup, DiffRow, DiffTable, SameList, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
+import { MobileDiffSkeleton, StaleWhile, comparedShares, useSoftShrink } from './sync/SyncKitMobile';
 
 interface Props {
   remote?: boolean;
@@ -40,7 +41,8 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string; needsLogin?: boolean } | null>(null);
-  const narrow = useIsMobile();
+  const mobile = useIsMobile();
+  const root = useSoftShrink();
 
   const load = async () => {
     setBusy(true);
@@ -56,7 +58,7 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
       const issues = r.rows.filter((x) => x.status !== 'match' && x.status !== 'unmapped-broker').length;
       setMsg(
         unmapped > 0
-          ? { kind: 'info', text: `有 ${unmapped} 個集保券商代號還沒對應到券商，請先在下方確認` }
+          ? { kind: 'info', text: `有 ${unmapped} 個集保券商代號還沒對應到券商${mobile ? '' : '，請先在下方確認'}` }
           : issues > 0
             ? { kind: 'info', text: `有 ${issues} 筆與這裡的紀錄不一致` }
             : { kind: 'ok', text: '集保庫存與這裡標記的批次一致' },
@@ -106,33 +108,34 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
 
   const row = (r: TdccReconcileRow) => {
     const st = STATUS[r.status];
+    // 手機：對帳就是在比這兩個數，同一個單位、差多少直接寫出來
+    const pair = comparedShares(r.localShares, r.tdccShares);
     return (
-      <tr key={`${r.brokerNo}:${r.symbol}`}>
-        <td>
-          <div className="sy-name" title={st.hint}>
-            <span className="c">{r.symbol}</span>
-            <span className="n">{r.name}</span>
-            {r.status !== 'match' && (
-              <Badge tone={st.tone} title={st.hint}>
-                {st.label}
-              </Badge>
-            )}
-          </div>
-          <div className="sy-sub">{brokerName(r)}</div>
-          {r.recentTrade && r.status !== 'match' && <div className="sy-sub">近三天有交易，可能是 T+2 在途</div>}
-          {r.status === 'untagged' && r.untaggedShares > 0 && <div className="sy-sub">未標記 {sheetLabel(r.untaggedShares)}</div>}
-        </td>
-        <DiffCells
-          narrow={narrow}
-          local={shares(r.localShares)}
-          remote={<span className={r.status === 'diff' ? 'is-changed' : undefined}>{shares(r.tdccShares)}</span>}
-        />
-      </tr>
+      <DiffRow
+        key={`${r.brokerNo}:${r.symbol}`}
+        tag={<span className="mx-tag is-warn">{st.label}</span>}
+        local={mobile ? pair.local : shares(r.localShares)}
+        remote={<span className={r.status === 'diff' ? 'is-changed' : undefined}>{mobile ? pair.remote : shares(r.tdccShares)}</span>}
+        extra={mobile && r.status === 'diff' && pair.diff ? <span>{pair.diff}</span> : undefined}
+      >
+        <div className="sy-name" title={st.hint}>
+          <span className="c">{r.symbol}</span>
+          <span className="n">{r.name}</span>
+          {!mobile && r.status !== 'match' && (
+            <Badge tone={st.tone} title={st.hint}>
+              {st.label}
+            </Badge>
+          )}
+        </div>
+        <div className="sy-sub">{brokerName(r)}</div>
+        {r.recentTrade && r.status !== 'match' && <div className="sy-sub">近三天有交易，可能是 T+2 在途</div>}
+        {r.status === 'untagged' && r.untaggedShares > 0 && <div className="sy-sub">未標記 {sheetLabel(r.untaggedShares)}</div>}
+      </DiffRow>
     );
   };
 
   const table = (list: TdccReconcileRow[]) => (
-    <DiffTable narrow={narrow} check={false} item="商品" local="這裡記的" remote="集保">
+    <DiffTable check={false} item="商品" local="這裡記的" remote="集保">
       {list.map(row)}
     </DiffTable>
   );
@@ -140,23 +143,27 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
   return (
     <Modal
       title="集保庫存對帳"
-      description="集保 e 存摺列出的各券商股數，對照這裡標記該券商的批次。只比對，不會改任何持股。"
+      description={mobile
+        ? '拿集保的股數跟這裡的批次比對，不會改任何持股。'
+        : '集保 e 存摺列出的各券商股數，對照這裡標記該券商的批次。只比對，不會改任何持股。'}
       maxWidth={640}
       height={720}
-      className="mf-modal sy-modal"
+      className={mobile ? 'mx-sync-sheet' : 'mf-modal sy-modal'}
       onClose={onClose}
       footer={
         <>
-          <span className="footer-note">集保沒有成本價，也不含 T+2 在途；要修改請到持股頁</span>
+          {/* 手機寫在「不一致」那組的說明，跟差異放在一起讀 */}
+          {!mobile && <span className="footer-note">集保沒有成本價，也不含 T+2 在途；要修改請到持股頁</span>}
           <Dialog.Close asChild>
-            <button type="button" className="btn primary">
+            {/* 這張只看不寫：關掉不是主要動作，主色留給「儲存對應」 */}
+            <button type="button" className={mobile ? 'btn mx-done' : 'btn primary'}>
               關閉
             </button>
           </Dialog.Close>
         </>
       }
     >
-      <div className="sy-stack">
+      <div ref={root} className={mobile ? 'mx-sync' : 'sy-stack'}>
         <SyncSteps steps={['查詢集保', '確認券商對應', '看差異']} current={step} error={failed} busy={busy} />
         {remote && <SyncNote>由 Windows 沿用集保有效登入查詢；若需重新登入或 OTP，請在 Windows 的「設定 › 集保 e 存摺」完成。</SyncNote>}
         {msg && (
@@ -168,6 +175,8 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
                 ? undefined
                 : msg.needsLogin && !remote
                   ? undefined
+                  : mobile
+                    ? undefined
                   : unmapped > 0
                     ? '在「券商對應」選好每個代號是哪家券商，再按「儲存對應並重新比對」。'
                     : issues.length > 0
@@ -186,14 +195,16 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
           </SyncStatus>
         )}
         {!remote && msg?.needsLogin && (
-          <section className="sy-login" aria-label="登入集保">
+          <section className={mobile ? 'mx-signin' : 'sy-login'} aria-label="登入集保">
             <TdccLoginPanel variant="inline" onConnected={() => void load()} />
           </section>
         )}
 
+        {mobile && busy && !report && <StaleWhile busy><MobileDiffSkeleton /></StaleWhile>}
+
         {report && report.brokers.length > 0 && (
           <DiffGroup title="券商對應" count={report.brokers.length} note="集保用自己的券商代號；對照表存在本機，之後不用再選。">
-            <dl className="sy-map" role="group" aria-label="券商對應">
+            <dl className={mobile ? 'mx-map' : 'sy-map'} role="group" aria-label="券商對應">
               {report.brokers.map((b) => (
                 <div key={b.brokerNo} className={b.broker ? undefined : 'is-unmapped'}>
                   <dt>
@@ -219,8 +230,8 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
               ))}
             </dl>
             {mapDirty && (
-              <div className="sy-form-actions">
-                <span className="grow" />
+              <div className={mobile ? 'mx-form-actions' : 'sy-form-actions'}>
+                {!mobile && <span className="grow" />}
                 <button type="button" className="btn primary sm" onClick={() => void saveMap()} disabled={busy}>
                   儲存對應並重新比對
                 </button>
@@ -230,14 +241,28 @@ export default function TdccReconcileModal({ remote = false, onClose }: Props) {
         )}
 
         {issues.length > 0 && (
-          <DiffGroup title="不一致" count={issues.length} tone="warn">
+          <DiffGroup title="不一致" count={issues.length} tone="warn" note={mobile ? '集保沒有成本價，也不含 T+2 在途。要修正請到持股頁編輯那一批。' : undefined}>
             {table(issues)}
           </DiffGroup>
         )}
 
         {matched.length > 0 && (
           <DiffGroup title="一致" count={matched.length} folded>
-            {table(matched)}
+            {mobile ? (
+              <SameList
+                label="跟集保一致的持股"
+                rows={matched.map((r) => ({
+                  key: `${r.brokerNo}:${r.symbol}`,
+                  name: (
+                    <>
+                      <div className="sy-name"><span className="c">{r.symbol}</span><span className="n">{r.name}</span></div>
+                      <div className="sy-sub">{brokerName(r)}</div>
+                    </>
+                  ),
+                  value: shares(r.tdccShares),
+                }))}
+              />
+            ) : table(matched)}
           </DiffGroup>
         )}
       </div>

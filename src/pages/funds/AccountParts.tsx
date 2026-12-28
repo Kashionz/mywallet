@@ -1,3 +1,4 @@
+import { identityStyle } from '../../components/wb/identityStyle';
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import TdccLoginPanel from '../../components/TdccLoginPanel';
@@ -65,7 +66,7 @@ interface ListProps {
 
 /**
  * 帳戶清單（Monarch 式的左欄）：每列＝機構與備註、原幣餘額、外幣的台幣換算或佔現金、
- * 同步來源與上次同步。點一列換右邊（手機是下面）的明細。
+ * 同步來源與上次同步。點一列換右邊的明細。
  */
 export function AccountList({ snap, selectedId, onSelect, sources, label = '帳戶' }: ListProps) {
   const fallbackRate = snap.fx.source === 'fallback';
@@ -109,6 +110,7 @@ function AccountRow({
     <button
       type="button"
       className="fd-acct"
+      style={identityStyle(row.institution)}
       aria-pressed={on}
       aria-label={accountTitle(row)}
       onClick={() => onSelect(row.id)}

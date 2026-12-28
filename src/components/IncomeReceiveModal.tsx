@@ -1,11 +1,13 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { IncomeOccurrence, RecurringIncome } from '../types';
 import Modal from './Modal';
-import { Disclosure, Field, NumberInput, Textarea, TextInput, useFieldError } from './form';
+import { Disclosure, Field, NumberInput, Textarea, TextInput, useDirty, useFieldError } from './form';
 import { NOTE_MAX } from './modals/constants';
-import { OccurrenceSummary } from './modals/occurrence';
+import { OccurrenceSummary, expectedDiff } from './modals/occurrence';
+import { Cells, DateCell, StageAmount } from './modals/mobile';
 import { FormError, FormFooter } from './modals/parts';
 import { groupDigits, localToday, num } from './record/recordUtils';
+import { useIsMobile } from '../hooks/useMediaQuery';
 
 interface Props {
   rule?: RecurringIncome;
@@ -29,6 +31,8 @@ export default function IncomeReceiveModal({ rule, period, row, onClose, onSave 
   const [busy, setBusy] = useState(false);
   const { err, setErr, errorFor, clearErr } = useFieldError<FieldKey>();
   const currency = row?.currency || rule?.currency || 'TWD';
+  const mobile = useIsMobile();
+  const dirty = useDirty([amount, note]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -53,49 +57,81 @@ export default function IncomeReceiveModal({ rule, period, row, onClose, onSave 
       description={`${row?.sourceName ?? rule?.name ?? '固定收入'}；只保存流水，不會增加現金。`}
       maxWidth={440}
       className="mf-modal lg-modal lg-occ"
+      dirty={dirty}
+      busy={busy}
       onClose={onClose}
       footer={<FormFooter formId={formId} busy={busy} label="確認收到" />}
     >
       <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="收入紀錄">
-        <div className="lg-pair lg-pair--even">
-          <Field label="實際金額" error={errorFor('amount')}>
-            <NumberInput
-              emphasis
-              value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                clearErr('amount');
-              }}
-              onBlur={() => setAmount(groupDigits)}
-              placeholder="0"
-            />
-          </Field>
-          <Field label="收到日期" error={errorFor('date')}>
-            <TextInput
-              type="date"
-              mono
+        {mobile ? (
+          <StageAmount
+            label="實際金額"
+            error={errorFor('amount')}
+            hint={expectedDiff(num(amount), rule?.expectedAmount, currency)}
+            amount={amount}
+            onAmount={(v) => {
+              setAmount(v);
+              clearErr('amount');
+            }}
+            currency={currency}
+          />
+        ) : (
+          <div className="lg-pair lg-pair--even">
+            <Field label="實際金額" error={errorFor('amount')}>
+              <NumberInput
+                emphasis
+                value={amount}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  clearErr('amount');
+                }}
+                onBlur={() => setAmount(groupDigits)}
+                placeholder="0"
+              />
+            </Field>
+            <Field label="收到日期" error={errorFor('date')}>
+              <TextInput
+                type="date"
+                mono
+                value={receivedDate}
+                onChange={(e) => {
+                  setReceivedDate(e.target.value);
+                  clearErr('date');
+                }}
+              />
+            </Field>
+          </div>
+        )}
+
+        <Cells>
+          {mobile && (
+            <DateCell
+              label="收到日期"
               value={receivedDate}
-              onChange={(e) => {
-                setReceivedDate(e.target.value);
+              error={errorFor('date')}
+              onChange={(v) => {
+                setReceivedDate(v);
                 clearErr('date');
               }}
             />
-          </Field>
-        </div>
+          )}
+          <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(row?.note)}>
+            <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>
+              <Textarea rows={3} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+          </Disclosure>
+        </Cells>
 
-        <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(row?.note)}>
-          <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>
-            <Textarea rows={3} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-        </Disclosure>
-
-        <OccurrenceSummary
-          label={row ? '這筆收入改成' : '記入本期收入'}
-          amount={num(amount)}
-          currency={currency}
-          expected={rule?.expectedAmount}
-          effect="只寫進收支流水，現金帳戶餘額不變。"
-        />
+        {/* 手機的金額已經是整張的主角，差額寫在它下面；再放一張彙總塊只是把同一個數字抄一次 */}
+        {!mobile && (
+          <OccurrenceSummary
+            label={row ? '這筆收入改成' : '記入本期收入'}
+            amount={num(amount)}
+            currency={currency}
+            expected={rule?.expectedAmount}
+            effect="只寫進收支流水，現金帳戶餘額不變。"
+          />
+        )}
 
         <FormError>{err && !err.field ? err.message : ''}</FormError>
       </form>

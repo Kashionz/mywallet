@@ -120,8 +120,7 @@
   align-items: center;
 }
 
-.lb-row .ccy,
-.lb-msum .ccy {
+.lb-row .ccy {
   flex: none;
   font-family: var(--mono);
   font-size: 10.5px;
@@ -148,8 +147,7 @@
   white-space: nowrap;
 }
 
-.lb-row .due.warn,
-.lb-msum .due.warn {
+.lb-row .due.warn {
   color: var(--warn);
 }
 
@@ -351,95 +349,7 @@
   height: 13px;
 }
 
-/* ---- 手機 ---- */
-
-.lb-mcard {
-  display: flex;
-  flex-direction: column;
-  flex: none;
-  overflow: hidden;
-  border: 1px solid var(--stroke);
-  border-radius: var(--r-card);
-  background: var(--glass-card);
-}
-
-.lb-msum {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  width: 100%;
-  padding: 13px 14px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-.lb-msum .r1,
-.lb-msum .r3 {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.lb-msum .r1 {
-  gap: 9px;
-}
-
-.lb-msum .n {
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.lb-msum .bal {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 16px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.lb-msum .lb-bar {
-  flex: none;
-  width: 100%;
-}
-
-.lb-msum .r3 {
-  gap: 10px;
-  font-size: 11px;
-  color: var(--ink-3);
-}
-
-/* 手機卡的徽章：設計稿 2px 8px（桌機表格是 9px） */
-.lb-msum .lb-kind {
-  padding: 2px 8px;
-}
-
 /* 到期日與期數是日期／數字：等寬（設計稿這一行是比例字，這裡照「數字一律等寬」） */
-.lb-msum .due {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: 550;
-  white-space: nowrap;
-}
-
-.lb-msum .per {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.lb-msum .cap {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 
 .lb-detail.compact {
   grid-template-columns: minmax(0, 1fr);
@@ -459,106 +369,3 @@
 .lb-detail.compact .lb-actions {
   justify-content: flex-start;
 }
-
-/* 還款紀錄卡：撐滿到 tab bar 上方，合計列貼底 */
-.m-card.lb-mrep {
-  flex: 1 0 auto;
-}
-
-.lb-mrow {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 90px;
-  gap: 9px;
-  align-items: center;
-  width: 100%;
-  /* 手機列高固定，不跟表格密度 */
-  padding: 10px 14px;
-  border: 0;
-  border-top: 1px solid var(--row-line-m);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-button.lb-mrow[aria-expanded='true'] {
-  background: rgb(var(--surface-rgb) / 0.55);
-}
-
-.lb-mrow .d {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-
-.lb-mrow .who {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.lb-mrow .t {
-  overflow: hidden;
-  font-size: 12.5px;
-  font-weight: 550;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.lb-mrow .s {
-  overflow: hidden;
-  font-size: 10.5px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.lb-mrow .amt {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 12.5px;
-  font-weight: 650;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.lb-mtools {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 0 14px 10px 71px;
-  background: rgb(var(--surface-rgb) / 0.55);
-}
-
-.lb-mtools .hint {
-  margin-right: auto;
-  font-size: 10.5px;
-  color: var(--ink-3);
-}
-
-.lb-mfoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
-  padding: 10px 14px;
-  border-top: 1px solid var(--total-line);
-  background: rgb(var(--surface-rgb) / 0.55);
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.lb-mfoot .k {
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  color: var(--ink-3);
-}
-
-.lb-mfoot .v {
-  font-size: 12.5px;
-  font-weight: 700;
-}
-

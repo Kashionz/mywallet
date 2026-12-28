@@ -62,7 +62,8 @@ for (const [label, viewport] of [['桌面', { width: 1440, height: 900 }], ['手
     expect(errors).toEqual([]);
   });
 
-  test(`${label}：永豐成交同步使用遠端指令`, async ({ page }) => {
+  // 交易紀錄只在桌機（手機只看資產）
+  if (label === '桌面') test(`${label}：永豐成交同步使用遠端指令`, async ({ page }) => {
     const sent: string[] = [];
     const api = await mockApi(page, { ...designData, snapshot: { ...designData.snapshot,
       capabilities: { brokerActions: false, edit: true, remoteSync: true, remoteSyncTools: true } } }, {

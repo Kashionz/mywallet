@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Icon } from './mx/icons';
 
 /**
  * 攔住渲染時的例外，不要讓整頁變空白。
@@ -38,6 +39,32 @@ export default class ErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     const { error } = this.state;
     if (!error) return this.props.children;
+    const detail = error.message || String(error);
+
+    // 手機自己一份版面：沒有主控台可以開，原始訊息收起來，需要回報時才展開。
+    // 直接問 matchMedia、不用 hook —— 這裡是 class 元件，也不能再依賴可能壞掉的東西
+    if (window.matchMedia?.('(max-width: 720px)').matches) {
+      return (
+        <main className="mx-crash">
+          <div className="mx-set-hero">
+            <span className="ic">
+              <Icon name="receipt" />
+              <i className="mx-set-mark is-err" aria-hidden="true"><Icon name="close" /></i>
+            </span>
+            <h1 className="t">畫面出錯了</h1>
+            <p className="s">資料沒有受影響，重新載入通常就好。</p>
+          </div>
+          <details>
+            <summary>錯誤訊息</summary>
+            <pre>{detail}</pre>
+          </details>
+          <div className="end">
+            <button type="button" className="mx-set-btn is-primary" onClick={() => window.location.reload()}>重新載入</button>
+            <p>重新載入後還是一樣，請展開錯誤訊息截圖下來。</p>
+          </div>
+        </main>
+      );
+    }
 
     return (
       <div className="crash-screen">
@@ -45,7 +72,7 @@ export default class ErrorBoundary extends Component<Props, State> {
           <h1>畫面出錯了</h1>
           <p className="sub">資料沒有受影響，重新載入通常就好。</p>
 
-          <pre className="crash-detail">{error.message || String(error)}</pre>
+          <pre className="crash-detail">{detail}</pre>
 
           <button className="btn primary crash-btn" onClick={() => window.location.reload()}>
             重新載入

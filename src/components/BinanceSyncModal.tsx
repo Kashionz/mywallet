@@ -11,7 +11,8 @@ import { useIsMobile } from '../hooks/useMediaQuery';
 import Button from './Button';
 import { useResultFlash } from '../hooks/useResultFlash';
 import InventorySyncSources, { type InventorySyncSource } from './InventorySyncSources';
-import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
+import { ChangeSummary, DiffGroup, DiffRow, DiffTable, SameList, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
+import { MobileDiffSkeleton, StaleWhile, useSoftShrink } from './sync/SyncKitMobile';
 
 interface Props {
   remote?: boolean;
@@ -23,10 +24,23 @@ interface Props {
   onApplied: (snapshot: Snapshot) => void;
 }
 
+/** 手機卡片上的字：這一列會發生什麼 */
+const TAG: Record<BinanceSyncPlan['items'][number]['action'], string> = {
+  add: '新增', update: '更新', same: '一致', untagged: '待標記', 'local-only': '已無部位',
+};
+
 const quantity = (value: number | null) => value == null ? '—' : holdingQty(value, { category: 'crypto', currency: 'USD' });
 
+/** 手機的一句結果。怎麼勾、要填什麼寫在各組與各張卡上，這裡不重複 */
+const outcome = (p: BinanceSyncPlan): string =>
+  p.actionable.length ? `有 ${p.actionable.length} 種可以同步`
+    : p.removable.length ? `有 ${p.removable.length} 種在幣安查不到`
+    : p.items.some((r) => r.action === 'untagged') ? '有幣種要先標記來源'
+    : '幣安現貨與本地紀錄一致';
+
 export default function BinanceSyncModal({ remote = false, version, connection, onSourceChange, onOpenSettings, onClose, onApplied }: Props) {
-  const narrow = useIsMobile();
+  const mobile = useIsMobile();
+  const root = useSoftShrink();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [plan, setPlan] = useState<BinanceSyncPlan | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -34,6 +48,11 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
   const [costs, setCosts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [applying, setApplying] = useState(false);
+  /** 連「有沒有設定」都讀不到（手機）：要講失敗、給重試，不能停在看起來還在跑的樣子 */
+  const [statusFailed, setStatusFailed] = useState(false);
+  /** 勾了新增卻沒填成本的那個幣種：錯誤標在它自己的欄位上 */
+  const [missingCost, setMissingCost] = useState<string | null>(null);
   /** 剛套用完：步驟列停在「完成」，再勾一項就回到「勾選差異」 */
   const [applied, setApplied] = useState(false);
   const [confirm, setConfirm] = useState<{ title: string; body: string } | null>(null);
@@ -51,11 +70,33 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
     try {
       const next = remote ? await remoteJob<BinanceSyncPlan>('binance.plan', {}, setMessage) : await api.binancePlan();
       setPlan(next);
-      if (!completedMessage) setMessage(next.actionable.length || next.removable.length ? '請勾選要同步的項目，並填入新增幣種的買入成本。' : '幣安現貨與本地紀錄一致。');
+      if (!completedMessage) setMessage(
+        mobile
+          ? outcome(next)
+          : next.actionable.length || next.removable.length ? '請勾選要同步的項目，並填入新增幣種的買入成本。' : '幣安現貨與本地紀錄一致。',
+      );
     } catch (error) {
       setPlan(null);
       const detail = error instanceof Error ? error.message : '查詢失敗';
       setMessage(completedMessage ? `${completedMessage} 重新讀取差異失敗：${detail}` : detail);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** 讀設定失敗後的重試（手機） */
+  const retryStatus = async () => {
+    setStatusFailed(false);
+    setBusy(true);
+    setMessage('正在讀取幣安設定…');
+    try {
+      const status = remote ? await remoteJob<{ configured: boolean }>('binance.status', {}, setMessage) : await api.binanceStatus();
+      setConfigured(status.configured);
+      setMessage('');
+      if (status.configured) await loadPlan();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '無法讀取幣安設定');
+      setStatusFailed(true);
     } finally {
       setBusy(false);
     }
@@ -68,7 +109,9 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
       setConfigured(status.configured);
       if (status.configured) void loadPlan();
     }).catch((error) => {
-      if (active) setMessage(error instanceof Error ? error.message : '無法讀取幣安設定');
+      if (!active) return;
+      setMessage(error instanceof Error ? error.message : '無法讀取幣安設定');
+      setStatusFailed(true);
     });
     return () => { active = false; };
     // 只在視窗打開時查一次；帳戶拒絕時不自動重試。
@@ -83,15 +126,30 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
     setter(next);
   };
 
+  /** 手機的鍵盤跟清單都長：第一個沒填的捲到中間、直接可以打字 */
+  const askCost = (symbol: string) => {
+    setMissingCost(symbol);
+    requestAnimationFrame(() => {
+      const el = root.current?.querySelector<HTMLInputElement>(`input[data-cost="${CSS.escape(symbol)}"]`);
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: 'center' });
+    });
+  };
+
   const run = async () => {
     setBusy(true);
+    setApplying(true);
+    setMissingCost(null);
     try {
       const newCosts: Record<string, number> = {};
       for (const row of plan?.items ?? []) {
         if (row.action !== 'add' || !selected.has(row.symbol)) continue;
         const raw = costs[row.symbol]?.trim();
         const value = Number(raw);
-        if (!raw || !Number.isFinite(value) || value < 0) throw new Error(`請填寫 ${row.symbol} 的買入成本（USD）`);
+        if (!raw || !Number.isFinite(value) || value < 0) {
+          if (mobile) askCost(row.symbol);
+          throw new Error(`請填寫 ${row.symbol} 的買入成本（USD）`);
+        }
         newCosts[row.symbol] = value;
       }
       const next = remote ? await remoteApply('binance.apply', { symbols: [...selected], costs: newCosts, version: plan?.version }, setMessage)
@@ -107,6 +165,7 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
       throw error;
     } finally {
       setBusy(false);
+      setApplying(false);
     }
   };
 
@@ -131,9 +190,13 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
   const untagged = items.filter((row) => row.action === 'untagged');
   const same = items.filter((row) => row.action === 'same');
   // 讀取失敗（帳戶拒絕、逾時）時 plan 是 null、configured 是 true
-  const failed = !busy && configured !== null && !plan && Boolean(message);
+  const failed = !busy && (configured !== null || (mobile && statusFailed)) && !plan && Boolean(message);
   const partial = /失敗/.test(message) && applied;
   const step = applied ? 3 : configured === false || !plan ? 0 : busy ? 2 : 1;
+  /** 套用完、沒有再勾別的：沒有東西可以取消了，操作列剩一顆「完成」 */
+  const done = mobile && applied && !busy && selected.size + removing.size === 0;
+  const loading = mobile && configured !== false && !plan && !failed && !applied;
+  const text = message || (loading ? '正在讀取幣安現貨餘額…' : '');
   const selectedAdd = syncable.filter((row) => row.action === 'add' && selected.has(row.symbol)).length;
 
   const row = (r: Row) => {
@@ -141,9 +204,17 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
     const removable = !remote && r.action === 'local-only';
     const checked = removable ? removing.has(r.symbol) : selected.has(r.symbol);
     return (
-      <tr key={r.symbol} className={removable && checked ? 'is-removing' : undefined}>
-        <td className="sy-check">
-          {(editable || removable) && (
+      <DiffRow
+        key={r.symbol}
+        checked={checked}
+        removing={removable}
+        tag={
+          <span className={`mx-tag${removable && checked ? ' is-danger' : editable ? ' is-act' : ' is-warn'}`}>
+            {removable && checked ? '移除' : TAG[r.action]}
+          </span>
+        }
+        check={
+          editable || removable ? (
             <input
               type="checkbox"
               className="sy-checkbox"
@@ -151,64 +222,118 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
               checked={checked}
               onChange={() => (removable ? toggle(r.symbol, removing, setRemoving) : toggle(r.symbol, selected, setSelected))}
             />
-          )}
-        </td>
-        <td>
-          <div className="sy-name">
-            <span className="c">{r.symbol}</span>
-          </div>
-          {r.action === 'add' && <div className="sy-sub">這裡還沒記，會新增一批</div>}
-          {r.otherShares > 0 && <div className="sy-sub">其他來源 {quantity(r.otherShares)}，不會動到</div>}
-          {r.untaggedShares > 0 && <div className="sy-sub">未標記來源 {quantity(r.untaggedShares)}</div>}
-          {r.action === 'local-only' && (
-            <div className={removable && checked ? 'sy-sub is-danger' : 'sy-sub'}>
-              {remote
-                ? '要移除請到 Windows 操作'
-                : r.removesStock
-                  ? `勾選＝整筆持股移除${r.stockDividends ? `，累計收益 ${twdMoney(r.stockDividends)} 會消失` : ''}`
-                  : '勾選＝只刪幣安批次，其他來源保留'}
-            </div>
-          )}
-          {r.action === 'add' && selected.has(r.symbol) && (
-            <label className="sy-inline-field">
-              <span>買入成本 USD／單位</span>
+          ) : null
+        }
+        local={quantity(r.localShares)}
+        remote={<span className={r.action === 'update' ? 'is-changed' : undefined}>{quantity(r.remoteShares)}</span>}
+        extra={
+          mobile && r.action === 'update' && r.localShares != null && r.remoteShares != null ? (
+            <span>差 {r.remoteShares > r.localShares ? '+' : '−'}{quantity(Math.abs(r.remoteShares - r.localShares))}</span>
+          ) : undefined
+        }
+        actions={
+          r.action === 'add' && selected.has(r.symbol) ? (
+            <label className={mobile ? 'mx-diff-field' : 'sy-inline-field'}>
+              <span>
+                買入成本 USD／單位
+                {missingCost === r.symbol && mobile && <small id={`cost-${r.symbol}`}>請填買入成本</small>}
+              </span>
               <TextInput
                 type="number"
                 min="0"
                 step="any"
                 value={costs[r.symbol] ?? ''}
-                onChange={(e) => setCosts((current) => ({ ...current, [r.symbol]: e.target.value }))}
+                onChange={(e) => {
+                  setCosts((current) => ({ ...current, [r.symbol]: e.target.value }));
+                  if (missingCost === r.symbol) {
+                    setMissingCost(null);
+                    if (plan) setMessage(outcome(plan));
+                  }
+                }}
+                {...(mobile ? {
+                  'data-cost': r.symbol, placeholder: '0', inputMode: 'decimal' as const, enterKeyHint: 'done' as const,
+                  ...(missingCost === r.symbol ? { 'aria-invalid': true, 'aria-describedby': `cost-${r.symbol}` } : {}),
+                } : {})}
                 aria-label={`${r.symbol} 買入成本`}
               />
             </label>
-          )}
-        </td>
-        <DiffCells
-          narrow={narrow}
-          local={quantity(r.localShares)}
-          remote={<span className={r.action === 'update' ? 'is-changed' : undefined}>{quantity(r.remoteShares)}</span>}
-        />
-      </tr>
+          ) : undefined
+        }
+      >
+        <div className="sy-name">
+          <span className="c">{r.symbol}</span>
+        </div>
+        {r.action === 'add' && <div className="sy-sub">這裡還沒記，會新增一批</div>}
+        {r.otherShares > 0 && <div className="sy-sub">其他來源 {quantity(r.otherShares)}，不會動到</div>}
+        {r.untaggedShares > 0 && <div className="sy-sub">未標記來源 {quantity(r.untaggedShares)}</div>}
+        {r.action === 'local-only' && (
+          <div className={removable && checked ? 'sy-sub is-danger' : 'sy-sub'}>
+            {remote
+              ? '要移除請到 Windows 操作'
+              : r.removesStock
+                ? `勾選＝整筆持股移除${r.stockDividends ? `，累計收益 ${twdMoney(r.stockDividends)} 會消失` : ''}`
+                : '勾選＝只刪幣安批次，其他來源保留'}
+          </div>
+        )}
+      </DiffRow>
     );
   };
 
   const table = (rows: Row[]) => (
-    <DiffTable narrow={narrow} item="幣種" local="本地幣安" remote="幣安現貨">
+    <DiffTable item="幣種" local="本地幣安" remote="幣安現貨">
       {rows.map(row)}
     </DiffTable>
+  );
+
+  const groups = (
+    <>
+      {syncable.length > 0 && (
+        <DiffGroup title="可同步" count={syncable.length} note={mobile ? '用現貨帳戶的數量（含鎖定量）取代這裡的幣安批次。' : '勾選的幣種會用幣安現貨的數量取代這裡的幣安批次。'}>
+          {table(syncable)}
+        </DiffGroup>
+      )}
+      {gone.length > 0 && (
+        <DiffGroup
+          title="幣安已無部位"
+          count={gone.length}
+          tone="warn"
+          note="已無部位的幣種預設不移除；勾選後會再請你確認。其他平台與未標記的批次不受影響。"
+        >
+          {table(gone)}
+        </DiffGroup>
+      )}
+      {untagged.length > 0 && (
+        <DiffGroup title="要先標記來源" count={untagged.length} tone="warn" note={mobile ? '有批次沒標來源；先到編輯持股指定它屬於幣安或其他平台。' : undefined}>
+          {table(untagged)}
+        </DiffGroup>
+      )}
+      {same.length > 0 && (
+        <DiffGroup title="一致" count={same.length} folded>
+          {mobile ? (
+            <SameList
+              label="跟幣安一致的幣種"
+              rows={same.map((r) => ({ key: r.symbol, name: <div className="sy-name"><span className="c">{r.symbol}</span></div>, value: quantity(r.localShares) }))}
+            />
+          ) : table(same)}
+        </DiffGroup>
+      )}
+    </>
   );
 
   return <>
     <Modal
       title="同步庫存"
-      description="讀取現貨帳戶的可用量與鎖定量。"
+      // 手機跟券商庫存是同一張彈出、只換來源，標題區不能跟著跳高；這句改寫在下面那組的說明
+      description={mobile ? undefined : '讀取現貨帳戶的可用量與鎖定量。'}
       maxWidth={620}
       // 跟著內容伸縮，最多 720（跟券商同步同一個視窗，大小規則一樣）
       maxHeight={720}
-      className="mf-modal sy-modal"
+      className={mobile ? 'mx-sync-sheet' : 'mf-modal sy-modal'}
       onClose={onClose}
-      footer={<>
-        <span className="footer-note sy-foot">
+      footer={done ? (
+        <Dialog.Close asChild><button ref={cancelRef} type="button" className="btn primary">完成</button></Dialog.Close>
+      ) : mobile && (failed || configured === false) ? undefined : <>
+        <span className={mobile ? 'footer-note' : 'footer-note sy-foot'}>
           {plan && (
             <ChangeSummary parts={[
                 ['新增', selectedAdd],
@@ -217,65 +342,41 @@ export default function BinanceSyncModal({ remote = false, version, connection, 
               ]} />
           )}
         </span>
-        <Dialog.Close asChild><button ref={cancelRef} type="button" className="btn" disabled={busy}>取消</button></Dialog.Close>
+        <Dialog.Close asChild><button ref={cancelRef} type="button" className="btn" disabled={mobile ? applying : busy}>取消</button></Dialog.Close>
         {/* 讀取餘額時勾選會先清空（鈕本來就停用）；有勾選又 busy 才是套用中，才轉圈 */}
         {configured && <Button className="btn primary" disabled={busy || selected.size + removing.size === 0}
-          status={applyResult ?? (busy && selected.size + removing.size > 0 ? 'busy' : 'idle')} busyLabel="處理中…"
+          status={applyResult ?? ((mobile ? applying : busy && selected.size + removing.size > 0) ? 'busy' : 'idle')} busyLabel="處理中…"
           doneLabel="已套用" errorLabel="未套用" onClick={apply}>
           {`套用 ${selected.size + removing.size} 種`}
         </Button>}
       </>}
     >
-      <div className="sy-stack">
-        <InventorySyncSources source="binance" connection={connection} disabled={busy} onChange={onSourceChange} />
-        <SyncSteps steps={['讀取幣安', '勾選差異', '套用']} current={step} error={configured === false || failed} busy={busy} />
+      <div ref={root} className={mobile ? 'mx-sync' : 'sy-stack'}>
+        <InventorySyncSources source="binance" connection={connection} disabled={busy} applying={applying} onChange={onSourceChange} />
+        <SyncSteps steps={['讀取幣安', '勾選差異', '套用']} current={step} error={configured === false || failed} busy={busy || loading} />
         {remote && <SyncNote>使用 Windows 已設定的唯讀幣安金鑰查詢；金鑰設定與移除已無部位的批次請在 Windows 操作。</SyncNote>}
         {configured === false && (
-          <div className="sy-setup">
+          <div className={mobile ? 'mx-setup' : 'sy-setup'}>
             <SyncNote tone="warn">{remote ? 'Windows 尚未設定幣安 API Key，請到 Windows 的「設定 › 幣安」設定後再同步。' : '尚未設定幣安 API Key，請到「設定 › 幣安」設定後再同步。'}</SyncNote>
             {onOpenSettings && <button type="button" className="btn primary" onClick={onOpenSettings}>前往幣安設定</button>}
           </div>
         )}
-        {message && (
+        {text && (
           <SyncStatus
-            kind="info"
-            busy={busy}
+            kind={mobile && missingCost ? 'err' : mobile && applied && !partial ? 'ok' : 'info'}
+            busy={mobile ? !applied && (busy || loading) : busy}
             warn={failed || partial}
-            next={!busy && !applied && plan && (syncable.length > 0 || (gone.length > 0 && !remote))
+            next={!mobile && !busy && !applied && plan && (syncable.length > 0 || (gone.length > 0 && !remote))
               ? '勾選要處理的項目；新增的幣種要填買入成本，移除會再確認一次。'
               : undefined}
-            action={failed ? <button type="button" className="btn sm" onClick={() => void loadPlan()}>重新查詢</button> : undefined}
+            action={failed ? <button type="button" className="btn sm" onClick={() => void (configured === null ? retryStatus() : loadPlan())}>重新查詢</button> : undefined}
           >
-            {message}
+            {text}
           </SyncStatus>
         )}
-        {untagged.length > 0 &&
+        {untagged.length > 0 && !mobile &&
           <SyncNote tone="warn">有幣種含未標記來源的批次；請先編輯持股，指定該批次屬於幣安或其他來源。</SyncNote>}
-        {syncable.length > 0 && (
-          <DiffGroup title="可同步" count={syncable.length} note="勾選的幣種會用幣安現貨的數量取代這裡的幣安批次。">
-            {table(syncable)}
-          </DiffGroup>
-        )}
-        {gone.length > 0 && (
-          <DiffGroup
-            title="幣安已無部位"
-            count={gone.length}
-            tone="warn"
-            note="已無部位的幣種預設不移除；勾選後會再請你確認。其他平台與未標記的批次不受影響。"
-          >
-            {table(gone)}
-          </DiffGroup>
-        )}
-        {untagged.length > 0 && (
-          <DiffGroup title="要先標記來源" count={untagged.length} tone="warn">
-            {table(untagged)}
-          </DiffGroup>
-        )}
-        {same.length > 0 && (
-          <DiffGroup title="一致" count={same.length} folded>
-            {table(same)}
-          </DiffGroup>
-        )}
+        {mobile ? <StaleWhile busy={busy}>{loading ? <MobileDiffSkeleton /> : groups}</StaleWhile> : groups}
       </div>
     </Modal>
     {confirm && <ConfirmDialog title={confirm.title} confirmLabel="確定移除" body={confirm.body}

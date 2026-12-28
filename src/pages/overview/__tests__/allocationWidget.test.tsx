@@ -1,7 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { WealthSimulationWidget } from '../../invest/SimulatePage';
 import type { Snapshot } from '../../../types';
 import AllocationWidget from '../AllocationWidget';
 import { setTotalsHidden } from '../../../privacy';
@@ -69,19 +68,5 @@ describe('AllocationWidget', () => {
     const legend = screen.getByRole('list', { name: '類別' });
     expect(within(legend).queryByRole('button', { name: /現金/ })).toBeNull();
     expect(within(legend).getByRole('button', { name: /台股部位/ })).toHaveTextContent('54.5%');
-  });
-});
-
-describe('WealthSimulationWidget', () => {
-  it('帶入現況預設值，四張 KPI 都有數字；學貸接力開關可用', () => {
-    render(<WealthSimulationWidget mobile snap={snap()} fixedMonthlyExpense={10_000} fixedLoaded />);
-    expect(screen.getByText('期末預估總市值', { selector: '.sim-kpi-k' })).toBeInTheDocument();
-    expect(screen.getByText('累積投入本金', { selector: '.sim-kpi-k' })).toBeInTheDocument();
-    expect(screen.getByText('較維持現狀多創造', { selector: '.sim-kpi-k' })).toBeInTheDocument();
-    expect(screen.getByText('複利黃金交叉年', { selector: '.sim-kpi-k' })).toBeInTheDocument();
-    // 400,000 − 6 ×（10,000 + 4,903）= 310,582 → 310,000
-    expect(screen.getByLabelText('閒置資金投入')).toHaveValue('310000');
-    expect(screen.getByText(/第 47 個月起/)).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: '貸款結清現金流接力' })).toBeEnabled();
   });
 });

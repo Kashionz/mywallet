@@ -1,8 +1,9 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TdccView from '../TdccView';
 import { api, ApiError, TIMEOUT_MESSAGE } from '../../../api';
+import { mockViewport } from '../../../test/viewport';
 import type { TdccStatus } from '../../../types';
 
 const base: TdccStatus = {
@@ -23,6 +24,7 @@ const base: TdccStatus = {
 
 beforeEach(() => {
   cleanup();
+  mockViewport('desktop');
   vi.restoreAllMocks();
 });
 
@@ -98,6 +100,36 @@ describe('TdccView', () => {
     expect(screen.getByRole('button', { name: '登出' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '中斷並忘記這台裝置' })).toBeInTheDocument();
     expect(screen.queryByLabelText('身分證字號')).toBeNull();
+  });
+
+  it('手機：忘記裝置要先確認；取消什麼都不做', async () => {
+    mockViewport('mobile');
+    const user = userEvent.setup();
+    const disconnect = vi.spyOn(api, 'tdccDisconnect').mockResolvedValue(base);
+    const onChanged = vi.fn();
+    render(<TdccView status={{ ...base, status: 'healthy', configured: true, hasSession: true }} onChanged={onChanged} />);
+    await user.click(screen.getByRole('button', { name: '中斷並忘記這台裝置' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(disconnect).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '中斷並忘記這台裝置' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '中斷並忘記' }));
+    await waitFor(() => expect(disconnect).toHaveBeenCalledWith(true));
+    expect(onChanged).toHaveBeenCalledWith(base);
+  });
+
+  it('手機：驗證碼過期要講，不再寫「等待驗證碼」；讀不到狀態有重試', async () => {
+    mockViewport('mobile');
+    const user = userEvent.setup();
+    const expired: TdccStatus = { ...base, status: 'awaiting_otp', configured: true, awaitingOtp: true, otpChannel: 'sms', otpExpiresAt: Date.now() / 1000 - 5 };
+    const { rerender } = render(<TdccView status={expired} onChanged={vi.fn()} />);
+    expect(screen.getByText('驗證碼已過期')).toBeInTheDocument();
+    expect(screen.queryByText('等待驗證碼')).toBeNull();
+    const retry = vi.fn().mockResolvedValue(undefined);
+    rerender(<TdccView status={null} state="error" onRetry={retry} onChanged={vi.fn()} />);
+    expect(screen.getByText('讀不到集保狀態')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '重試' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it('missing cryptography blocks the connect button with an explanation', () => {

@@ -47,6 +47,47 @@ export function axisMoney(v: number): string {
   return compactTwd(v);
 }
 
+interface SimBox { width: number; height: number; top: number; right: number; bottom: number; left: number }
+
+/** 曲線圖的座標：換算與 y 軸刻度 */
+function simGeometry(points: readonly SimPoint[], keys: readonly SimLineKey[], box: SimBox) {
+  const n = points.length;
+  const innerW = box.width - box.left - box.right;
+  const innerH = box.height - box.top - box.bottom;
+  const max = Math.max(1, ...points.flatMap((p) => keys.map((k) => p[k])));
+  const step = niceStep(max);
+  const top = Math.ceil(max / step) * step;
+  const x = (i: number) => box.left + (n > 1 ? (i / (n - 1)) * innerW : innerW / 2);
+  const y = (v: number) => box.top + innerH - (v / top) * innerH;
+  const path = (key: SimLineKey) =>
+    points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join('');
+  const ticks: number[] = [];
+  for (let v = 0; v <= top + step / 2; v += step) ticks.push(v);
+  // 獲利帶：重整配置往右、本金往左接回來
+  const band =
+    n > 1
+      ? `${path('reallocatedTotal')}${[...points].reverse().map((p, j) => `L${x(n - 1 - j).toFixed(1)},${y(p.totalPrincipal).toFixed(1)}`).join('')}Z`
+      : '';
+  return { x, y, path, ticks, band, innerW, innerH };
+}
+
+/** 量容器寬度（不用 viewBox 縮放 —— 字會跟著變形） */
+function useChartWidth(initial: number, min: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(initial);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setWidth(Math.max(min, Math.round(el.clientWidth)));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [min]);
+  return [ref, width] as const;
+}
+
 /**
  * 成長模擬的折線圖。手畫 SVG，寬度量容器（不用 viewBox 縮放 —— 字會跟著變形）。
  *
@@ -54,50 +95,24 @@ export function axisMoney(v: number): string {
  * 滑過（或方向鍵）顯示那一年各條線的讀數。
  */
 export default function SimChart({ points, lines, hidden, masked }: Props) {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(720);
+  const [wrapRef, width] = useChartWidth(720, 280);
   const [hover, setHover] = useState<number | null>(null);
   const reduce = useReducedMotion();
   // 畫完（或不畫）就拿掉裁切，之後改寬度不會再被裁一次
   const [drawn, setDrawn] = useState(() => Boolean(reduce) || import.meta.env.MODE === 'test');
   const clipId = `simclip${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
-  useLayoutEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const measure = () => setWidth(Math.max(280, Math.round(el.clientWidth)));
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
   const shown = lines.filter((l) => !hidden.has(l.key));
   const n = points.length;
   const innerW = width - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
 
-  const geom = useMemo(() => {
-    const max = Math.max(1, ...points.flatMap((p) => shown.map((l) => p[l.key])));
-    const step = niceStep(max);
-    const top = Math.ceil(max / step) * step;
-    const x = (i: number) => PAD.left + (n > 1 ? (i / (n - 1)) * innerW : innerW / 2);
-    const y = (v: number) => PAD.top + innerH - (v / top) * innerH;
-    const path = (key: SimLineKey) =>
-      points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join('');
-    const ticks: number[] = [];
-    for (let v = 0; v <= top + step / 2; v += step) ticks.push(v);
-    // 獲利帶：重整配置往右、本金往左接回來
-    const band =
-      n > 1
-        ? `${points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.reallocatedTotal).toFixed(1)}`).join('')}` +
-          `${[...points].reverse().map((p, j) => `L${x(n - 1 - j).toFixed(1)},${y(p.totalPrincipal).toFixed(1)}`).join('')}Z`
-        : '';
-    return { x, y, path, ticks, band };
+  const geom = useMemo(
+    () => simGeometry(points, shown.map((l) => l.key), { ...PAD, width, height: H }),
     // shown 每次 render 是新陣列；用 key 字串判斷真的有沒有變
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [points, shown.map((l) => l.key).join(), innerW, innerH, n]);
+    [points, shown.map((l) => l.key).join(), width],
+  );
 
   // x 軸標籤：最多 ~8 個，頭尾一定有
   const every = Math.max(1, Math.ceil((n - 1) / 8));

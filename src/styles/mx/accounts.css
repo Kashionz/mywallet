@@ -1,0 +1,142 @@
+/* 手機 帳戶：可動用現金與一疊帳戶卡（負債在 liabilities.css） */
+@media (max-width: 720px) {
+  /* ---------- 整頁（負債那一段也在 .mx-acct 裡） ---------- */
+  /* --warn 只有在純白面上夠深；提醒字也會落在冷灰底與提醒色的淡底上 */
+  .mx-acct { --warn-ink: color-mix(in srgb, var(--warn) 78%, var(--ink)); }
+  :root[data-mode='dark'] .mx-acct { --warn-ink: var(--warn); }
+  /* 調淡的尾數壓在冷灰底上也要有 3:1 */
+  :root:not([data-mode='dark']) .mx-acct .mx-big .tail { color: color-mix(in srgb, var(--ink-4) 50%, var(--ink-3)); }
+  /* 負債比現金多時主數字是負的：負號跟縮小的幣別同一組（同字級、同高度），不是掛在前面的一條長橫。
+     縮小後只佔半格，--len 多算的那半格還給數字 */
+  .mx-acct .mx-big .sign { margin-right: .04em; font-size: .5em; vertical-align: .62em; line-height: 0; }
+  .mx-acct .mx-big:has(.sign) { --fs: min(56px, calc(100cqi / ((var(--len, 10) - .5) * .6))); }
+  .mx-acct .mx-figs { margin-top: 14px; }
+
+  /* 讀取中：標題與第一張面先佔住位置 */
+  .mx-wait { display: flex; flex-wrap: wrap; }
+  .mx-wait span { flex-basis: 100%; margin: 0 0 12px; line-height: 40px; font-size: 14px; color: var(--ink-3); }
+  .mx-wait b { flex: 1; height: 200px; border-radius: var(--mx-r); background: var(--mx-card); }
+
+  /* 提示與讀取錯誤 */
+  .mx-acct .wb-inline-notice { margin: 0; padding: 11px 14px; border-radius: var(--mx-r-in); background: color-mix(in srgb, var(--accent) 10%, var(--mx-card)); font-size: 13px; line-height: 1.5; }
+  .mx-acct .wb-inline-notice.err { background: color-mix(in srgb, var(--danger) 11%, var(--mx-card)); }
+  .mx-acct .wb-inline-retry { position: relative; }
+  .mx-acct .wb-inline-retry::after { content: ''; position: absolute; inset: -12px -10px; }
+
+  .mx-acct .mx-empty .mx-link:not(.is-primary) { background: var(--mx-well); }
+
+  /* ---------- 錢包：像 Apple 錢包一樣疊起來，點哪張攤開哪張 ---------- */
+
+  /* 帳戶的顏色：取識別色的色相，明度壓到白字讀得清楚、在底色上也看得見的位置
+     （識別色有深有淺，不能直接鋪）。刻度與卡片用同一組，才對得起來 */
+  .mx-purse {
+    --k1: color-mix(in oklab, var(--chart-1) 66%, black); --k2: color-mix(in oklab, var(--chart-2) 66%, black);
+    --k3: color-mix(in oklab, var(--chart-3) 66%, black); --k4: color-mix(in oklab, var(--chart-4) 66%, black);
+    --k5: color-mix(in oklab, var(--chart-5) 66%, black); --k6: color-mix(in oklab, var(--chart-6) 66%, black);
+    --k7: color-mix(in oklab, var(--chart-7) 66%, black); --k8: color-mix(in oklab, var(--chart-8) 66%, black);
+  }
+  @supports (color: oklch(from red l c h)) {
+    .mx-purse {
+      --k1: oklch(from var(--chart-1) min(l, .5) calc(c * .92) h); --k2: oklch(from var(--chart-2) min(l, .5) calc(c * .92) h);
+      --k3: oklch(from var(--chart-3) min(l, .5) calc(c * .92) h); --k4: oklch(from var(--chart-4) min(l, .5) calc(c * .92) h);
+      --k5: oklch(from var(--chart-5) min(l, .5) calc(c * .92) h); --k6: oklch(from var(--chart-6) min(l, .5) calc(c * .92) h);
+      --k7: oklch(from var(--chart-7) min(l, .5) calc(c * .92) h); --k8: oklch(from var(--chart-8) min(l, .5) calc(c * .92) h);
+    }
+  }
+  /* 深色底上刻度用原色才夠亮，卡片是整片的面，仍然要壓深 */
+  :root[data-mode='dark'] .mx-purse {
+    --k1: var(--chart-1); --k2: var(--chart-2); --k3: var(--chart-3); --k4: var(--chart-4);
+    --k5: var(--chart-5); --k6: var(--chart-6); --k7: var(--chart-7); --k8: var(--chart-8);
+  }
+  :root[data-mode='dark'] .mx-purse-cards {
+    --k1: color-mix(in oklab, var(--chart-1) 56%, black); --k2: color-mix(in oklab, var(--chart-2) 56%, black);
+    --k3: color-mix(in oklab, var(--chart-3) 56%, black); --k4: color-mix(in oklab, var(--chart-4) 56%, black);
+    --k5: color-mix(in oklab, var(--chart-5) 56%, black); --k6: color-mix(in oklab, var(--chart-6) 56%, black);
+    --k7: color-mix(in oklab, var(--chart-7) 56%, black); --k8: color-mix(in oklab, var(--chart-8) 56%, black);
+  }
+  @supports (color: oklch(from red l c h)) {
+    :root[data-mode='dark'] .mx-purse-cards {
+      --k1: oklch(from var(--chart-1) min(l, .46) calc(c * .9) h); --k2: oklch(from var(--chart-2) min(l, .46) calc(c * .9) h);
+      --k3: oklch(from var(--chart-3) min(l, .46) calc(c * .9) h); --k4: oklch(from var(--chart-4) min(l, .46) calc(c * .9) h);
+      --k5: oklch(from var(--chart-5) min(l, .46) calc(c * .9) h); --k6: oklch(from var(--chart-6) min(l, .46) calc(c * .9) h);
+      --k7: oklch(from var(--chart-7) min(l, .46) calc(c * .9) h); --k8: oklch(from var(--chart-8) min(l, .46) calc(c * .9) h);
+    }
+  }
+
+  .mx-purse-bar { padding: 2px 0; margin: -2px 0; }
+  .mx-purse .mx-dots { height: 34px; }
+
+  /* 每張卡一樣高（--card），疊著時只佔 --peek：後一張往上蓋住前一張，只露出名稱與餘額那一條。
+     攤開的那張佔滿整張的高度，後面的跟著往下讓；最後一張沒攤開時也收成一條，畫面上只有一張是整張的 */
+  .mx-purse-cards {
+    --card: 198px; --peek: 60px; --ease: cubic-bezier(.32, .72, 0, 1);
+    display: grid; margin: 0; padding: 0; list-style: none;
+  }
+  .mx-purse-cards li { position: relative; height: var(--peek); transition: height .5s var(--ease); }
+  .mx-purse-cards li.is-open { height: var(--card); }
+  .mx-purse-cards li.is-last:not(.is-open) { height: calc(var(--peek) + 6px); }
+
+  .mx-bank {
+    position: absolute; inset: 0 0 auto; display: flex; flex-direction: column; height: var(--card); padding: 18px 18px 17px;
+    border: 0; border-radius: 22px; background: var(--f); color: var(--eo-stock); text-align: left;
+    /* 卡片上緣一道往上的陰影：疊起來時分得出哪張壓著哪張 */
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 -6px 18px -8px rgb(0 0 0 / .45);
+    clip-path: inset(0 0 0 round 22px); transition: clip-path .5s var(--ease), filter .12s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mx-purse-cards li:first-child .mx-bank { box-shadow: inset 0 1px 0 rgb(255 255 255 / .14); }
+  /* 收著的卡裁到只比露出來的那條多一個圓角：下一張剛好蓋住，不會從最後一張底下露出來。
+     卡片本身一直是整張的高度，金額待在原位，攤開時是把裁掉的部分放出來，不是把字擠上來 */
+  .mx-purse-cards li:not(.is-open) .mx-bank { clip-path: inset(0 0 calc(var(--card) - var(--peek) - 24px) round 22px); }
+  .mx-purse-cards li.is-last:not(.is-open) .mx-bank { clip-path: inset(0 0 calc(var(--card) - var(--peek) - 6px) round 22px); }
+  .mx-bank:active { filter: brightness(.93); }
+  :root .mx-app .mx-bank:focus-visible { outline: 2px solid transparent; outline-offset: -6px; }
+  .mx-bank:focus-visible::after { content: ''; position: absolute; inset: 5px 5px auto; height: calc(var(--peek) - 10px); border: 2px solid currentColor; border-radius: 17px; }
+  .mx-bank[aria-pressed='true']:focus-visible::after { height: calc(var(--card) - 10px); }
+
+  /* 上緣那一條：名稱（備註跟在後面）、右邊是疊著時看得到的餘額 */
+  .mx-bank-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; min-height: 26px; }
+  .mx-bank .who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .mx-bank .who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mx-bank .t { flex: none; max-width: 100%; font-size: 17px; line-height: 1.5; font-weight: 650; }
+  .mx-bank .memo { font-size: 13px; opacity: .84; }
+  .mx-bank .peek { flex: none; font-size: 16px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; transition: opacity .25s; }
+  .mx-bank .peek .cur { margin-right: .08em; font-size: .78em; opacity: .9; }
+  .mx-bank[aria-pressed='true'] .peek { opacity: 0; }
+  /* 攤開的那張右上角留給編輯鈕 */
+  .mx-bank[aria-pressed='true'] .mx-bank-top { padding-right: 44px; }
+
+  /* 外幣的約當台幣跟在金額後面；放不下才換到下一行 */
+  .mx-bank-amt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-top: auto; white-space: nowrap; }
+  .mx-bank .amt { font-size: 32px; line-height: 1.15; font-weight: 550; letter-spacing: -.03em; }
+  .mx-bank .amt .cur { margin-right: .08em; font-size: .52em; letter-spacing: -.01em; opacity: .9; }
+  .mx-bank .twd { font-size: 13.5px; opacity: .92; }
+  .mx-bank-bot { display: flex; align-items: center; gap: 10px; min-height: 20px; margin-top: 6px; font-size: 13px; white-space: nowrap; }
+  .mx-bank .src { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .mx-bank .src > span { overflow: hidden; text-overflow: ellipsis; opacity: .9; }
+  .mx-bank .src .mx-i { width: 16px; height: 16px; }
+  .mx-bank .src.is-warn > span { font-weight: 600; opacity: 1; }
+  .mx-bank .share { flex: none; margin-left: auto; font-weight: 600; }
+
+  /* 編輯鈕：攤開那張卡右上角的一顆半透明圓鈕，卡片換了它跟著淡入 */
+  .mx-app .mx-bank-edit {
+    position: absolute; top: 12px; right: 12px; z-index: 1; display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
+    border: 0; border-radius: 50%; background: rgb(255 255 255 / .18); color: var(--eo-stock);
+    animation: mx-edit-in .3s .18s both var(--btn-ease); -webkit-tap-highlight-color: transparent;
+  }
+  .mx-bank-edit .mx-i { width: 19px; height: 19px; }
+  .mx-bank-edit:active { background: rgb(255 255 255 / .28); }
+  @keyframes mx-edit-in { from { opacity: 0; transform: scale(.8); } }
+
+  .mx-purse-note { margin: 0; font-size: 12.5px; color: var(--ink-3); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mx-purse-cards li, .mx-bank, .mx-bank .peek { transition: none; }
+    .mx-app .mx-bank-edit { animation: none; }
+  }
+
+  @media (max-width: 374px) {
+    .mx-bank { padding-inline: 16px; }
+    .mx-bank .amt { font-size: 28px; }
+  }
+}

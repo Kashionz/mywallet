@@ -11,7 +11,6 @@ import {
   payPreset,
   presetFor,
   repaymentAmount,
-  repaymentInterest,
 } from '../../selectors/liabilities';
 import type { Liability, LiabilityKind, Repayment, RepaymentsResponse } from '../../types';
 import { canCashSync } from '../pageActions';
@@ -93,7 +92,7 @@ export function removeRepayment(ctx: Ctx, r: Repayment): void {
 }
 
 /**
- * 手機負債頁 hero 右上的「⋯」。桌機的「新增還款」「同步負債」「新增債務」都是外面的鈕，
+ * 手機帳戶頁頁首「⋯」裡負債的那幾項。桌機的「新增還款」「同步負債」「新增債務」都是外面的鈕，
  * 手機沒有，所以全放進來，新增還款排第一。
  */
 export function liabilitiesMenu(
@@ -129,26 +128,6 @@ export function KindBadge({ kind }: { kind: LiabilityKind }) {
   );
 }
 
-/**
- * 還款紀錄來源帳戶後面的淡色附註：「 · 含利息 18 · 備註」。利息金額走等寬字；
- * 兩樣都沒有就不畫。
- */
-export function RepaymentExtras({ r }: { r: Pick<Repayment, 'interest' | 'note' | 'currency'> }) {
-  const interest = repaymentInterest(r);
-  if (!interest && !r.note) return null;
-  return (
-    <span className="lb-extras">
-      {interest && (
-        <>
-          {' · 含利息 '}
-          <span className="num">{interest}</span>
-        </>
-      )}
-      {r.note && ` · ${r.note}`}
-    </span>
-  );
-}
-
 /** 細進度條：填色是次色（不是漲跌色） */
 export function ProgressBar({ ratio, label }: { ratio: number; label: string }) {
   return (
@@ -165,25 +144,15 @@ export function ProgressBar({ ratio, label }: { ratio: number; label: string }) 
   );
 }
 
-interface DetailProps {
-  l: Liability;
-  ctx: Ctx;
-  now: Date;
-  /** 手機：兩欄、按鈕換行 */
-  compact?: boolean;
-}
+export interface LiabilityFact { k: string; v: string; num?: boolean; wide?: boolean }
 
-/**
- * 點一列展開的明細：設計稿沒畫、但舊負債頁有的欄位（年利率、剩餘期數、扣款帳戶、
- * 備註、台幣值、待繳狀態）與動作（記一筆還款、忽略本期、編輯、刪除）。
- */
-export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
+/** 展開明細要列的欄位。桌機（`LiabilityDetail`）與手機（帳戶頁的負債卡）同一份，只有排法不同 */
+export function liabilityFacts(l: Liability, ctx: Pick<Ctx, 'snap'>, now: Date): LiabilityFact[] {
   const cash = ctx.snap?.cash.find((c) => c.id === l.cashId);
   const foreign = l.currency !== 'TWD';
-  const canAck = Boolean(ackPayload(l));
   // 這筆負債綁了銀行帳單來源（玉山信用卡）：餘額由「同步負債」帶入，寫出來免得手改後又被蓋掉
   const link = ctx.snap?.liabilityLinks?.[l.id];
-  const rows: { k: string; v: string; num?: boolean; wide?: boolean }[] = [
+  return [
     ...(link ? [{ k: '同步自', v: `${link.label}${link.lastSyncedAt ? ` · ${timeAgo(link.lastSyncedAt)}` : ''}`, wide: true }] : []),
     // 下期未入帳：銀行回報的（或未入帳明細加總的估計）；沒有數字就不列，不寫 0
     ...(bankUnpostedLabel(l) ? [{ k: '下期未入帳', v: bankUnpostedLabel(l) as string, num: true, wide: true }] : []),
@@ -202,9 +171,29 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
     ...(l.kind === 'card' ? [] : [{ k: '下期', v: nextDueText(l, now), num: true, wide: true }]),
     { k: '備註', v: l.note || '—', wide: true },
   ];
+}
+
+/** 綁了銀行帳單的卡片：看最近一次查詢存下的刷卡明細（唯讀，不用 canEdit） */
+export const hasCardTransactions = (l: Liability, ctx: Pick<Ctx, 'snap'>): boolean =>
+  l.kind === 'card' && Boolean(ctx.snap?.liabilityLinks?.[l.id] || ctx.snap?.capabilities?.remoteSyncTools);
+
+interface DetailProps {
+  l: Liability;
+  ctx: Ctx;
+  now: Date;
+}
+
+/**
+ * 點一列展開的明細（桌機）：設計稿沒畫、但舊負債頁有的欄位（年利率、剩餘期數、扣款帳戶、
+ * 備註、台幣值、待繳狀態）與動作（記一筆還款、忽略本期、編輯、刪除）。
+ */
+export function LiabilityDetail({ l, ctx, now }: DetailProps) {
+  const canAck = Boolean(ackPayload(l));
+  const link = ctx.snap?.liabilityLinks?.[l.id];
+  const rows = liabilityFacts(l, ctx, now);
 
   return (
-    <div className={`lb-detail${compact ? ' compact' : ''}`}>
+    <div className="lb-detail">
       <dl className="lb-kv">
         {rows.map((r) => (
           <div key={r.k} className={r.wide ? 'wide' : undefined}>
@@ -220,8 +209,7 @@ export function LiabilityDetail({ l, ctx, now, compact = false }: DetailProps) {
               記一筆還款
             </button>
           )}
-          {/* 綁了銀行帳單的卡片：看最近一次查詢存下的刷卡明細（唯讀，不用 canEdit） */}
-          {(link || ctx.snap?.capabilities?.remoteSyncTools) && l.kind === 'card' && (
+          {hasCardTransactions(l, ctx) && (
             <button type="button" className="pill sm" onClick={() => ctx.open({ kind: 'cardTransactions', liabilityId: l.id })}>
               刷卡明細
             </button>

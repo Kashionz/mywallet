@@ -1,6 +1,8 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ChangeSummary, SyncStatus, SyncSteps } from '../SyncKit';
+import { mockViewport } from '../../../test/viewport';
+import { ChangeSummary, DiffRow, DiffTable, SyncStatus, SyncSteps } from '../SyncKit';
+import { comparedShares } from '../SyncKitMobile';
 
 afterEach(cleanup);
 
@@ -48,5 +50,31 @@ describe('SyncKit', () => {
     expect(screen.getByText('將新增 1 · 移除 2')).toBeInTheDocument();
     rerender(<ChangeSummary parts={[['新增', 0]]} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('手機的差異卡', () => {
+  it('勾選框、欄名與數字在同一張卡；移除的卡不給整張點', () => {
+    mockViewport('mobile');
+    render(
+      <DiffTable item="商品" local="這裡記的" remote="券商回報">
+        <DiffRow check={<input type="checkbox" aria-label="同步 台積電" />} local="500 股" remote="600 股">台積電</DiffRow>
+        <DiffRow check={<input type="checkbox" aria-label="移除 大立光" />} removing checked local="20 股" remote="—">大立光</DiffRow>
+        <DiffRow check={null} local="2 張" remote="2 張">國泰金</DiffRow>
+      </DiffTable>,
+    );
+    const [update, remove, none] = within(screen.getByRole('list', { name: '商品' })).getAllByRole('listitem');
+    expect(update).toHaveTextContent('這裡記的500 股券商回報600 股');
+    expect(update).toHaveClass('can-tap');
+    expect(remove).not.toHaveClass('can-tap');
+    expect(remove).toHaveClass('is-remove');
+    expect(within(none!).queryByRole('checkbox')).toBeNull();
+  });
+
+  it('前後對照同一個單位：兩邊都是整張才寫張，否則都寫股；差額帶正負號', () => {
+    expect(comparedShares(1000, 1200)).toEqual({ local: '1,000 股', remote: '1,200 股', diff: '差 +200 股' });
+    expect(comparedShares(5000, 2000)).toEqual({ local: '5 張', remote: '2 張', diff: '差 −3 張' });
+    expect(comparedShares(null, 1000)).toEqual({ local: '—', remote: '1 張', diff: null });
+    expect(comparedShares(0, 1000)).toEqual({ local: '0 股', remote: '1,000 股', diff: '差 +1,000 股' });
   });
 });

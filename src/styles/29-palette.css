@@ -1,0 +1,56 @@
+/* 配置長條、環圖與收支圖例共用相同的次色。 */
+:is(.oh-comp, .iv-tg, .alloc, .fl-page) { --accent-2: var(--chart-2); }
+
+[data-group='overview'] { --section-color: var(--chart-1); }
+:is([data-section='invest'], [data-group='invest'], .kind-drift, [data-kpi='unrealized']) {
+  --section-color: var(--chart-2);
+}
+:is([data-section='funds'], [data-group='funds'], .kind-income, [data-kpi='monthNet']) {
+  --section-color: var(--chart-3);
+}
+:is([data-section='flow'], [data-group='flow'], .kind-liability, [data-kpi='dividends']) {
+  --section-color: var(--chart-4);
+}
+
+.wb-main {
+  --tint: var(--section-color, var(--chart-1));
+  --summary-bg: color-mix(in srgb, var(--tint) 6%, var(--surface-solid));
+  --summary-edge: color-mix(in srgb, var(--tint) 12%, var(--line-soft));
+}
+.sb .sb-item .ico {
+  color: color-mix(in srgb, var(--section-color, var(--chart-1)) 80%, var(--ink));
+}
+/* 導覽與帳戶共用選取色，圖表的分類色保留給資料。 */
+.sb-item[aria-current='page'],
+.fd-accts .fd-acct[aria-pressed='true'] {
+  background: var(--selected-bg);
+  color: var(--selected-text);
+}
+
+.td-item:not(.is-act) .td-ic {
+  color: color-mix(in srgb, var(--section-color, var(--chart-1)) 65%, var(--ink));
+  background: color-mix(in srgb, var(--section-color, var(--chart-1)) 15%, var(--surface-solid));
+}
+.oh-stat dt::before, .ledger-dot, .fd-acct .t::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  vertical-align: .08em;
+  border-radius: 50%;
+  background: var(--identity, var(--section-color));
+}
+.oh-legend .sw { border-radius: 50%; }
+
+/* 代號保留固定欄寬，底色隨標的而定，損益欄維持原色。 */
+.ht .ht-row .c-sym .code {
+  color: color-mix(in srgb, var(--identity) 45%, var(--ink));
+  background: color-mix(in srgb, var(--identity) 15%, var(--surface-solid));
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--identity) 15%, var(--surface-solid));
+  font-weight: 600;
+}
+.ht .ht-row .c-sym .code { text-align: center; }
+
+.ht.iv-ht .ht-w > i { background: var(--identity); }

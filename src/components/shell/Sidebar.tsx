@@ -65,6 +65,7 @@ export default function Sidebar({
               key={g.id}
               type="button"
               className="sb-item"
+              data-group={g.id}
               title={compact ? g.label : undefined}
               aria-current={!settingsActive && group === g.id ? 'page' : undefined}
               onClick={() => onGroup(g.id)}

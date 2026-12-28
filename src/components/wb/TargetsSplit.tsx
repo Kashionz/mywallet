@@ -133,26 +133,37 @@ export function TargetHint({ rebalance }: { rebalance: Rebalance }) {
   );
 }
 
-interface ListProps {
-  rebalance: Rebalance;
-  /** 'lg'：桌機四欄表；'sm'：手機（標的＋名稱堆疊） */
-  size?: 'lg' | 'sm';
+/** 一列建議的數量：股票只寫數字（欄名已經是股數）；加密貨幣到小數六位 */
+function holdingQtyText(h: RebalanceHolding): string {
+  if (h.category === 'crypto') return qtyLabel(h.shares, { category: 'crypto' });
+  return h.shares.toLocaleString('zh-TW', { maximumFractionDigits: 4 });
 }
 
-/** 一列建議的數量：台股、美股「24 股」（桌機只寫數字）；加密貨幣到小數六位、不帶單位 */
-function holdingQtyText(h: RebalanceHolding, size: 'lg' | 'sm'): string {
-  const priced = { category: h.category ?? 'stock' };
-  if (h.category === 'crypto') return qtyLabel(h.shares, priced);
-  return size === 'sm' ? qtyLabel(h.shares, priced) : h.shares.toLocaleString('zh-TW', { maximumFractionDigits: 4 });
-}
-
-/** 再平衡建議：每一檔的動作、股數、金額 ＋ 合計（多個類別時依類別分段） */
-export function RebalanceList({ rebalance, size = 'lg' }: ListProps) {
+/** 把後端的逐檔建議整理成畫面要的幾個合計（桌機表格、手機清單共用） */
+export function rebalanceSummary(rebalance: Rebalance) {
   const holdings: RebalanceHolding[] | undefined = rebalance.holdings;
   // 要動的股票類別（台股、美股、加密貨幣）；現金那一列沒有逐檔可言
   const moves = rebalance.rows.filter((x) => x.action !== 'hold' && x.key !== 'cash');
+  const list = holdings ?? [];
+  const total = (action: 'reduce' | 'add') => list.filter((h) => h.action === action).reduce((a, h) => a + h.amount, 0);
+  return {
+    holdings,
+    moves,
+    /** 沒有要調整的：已達標，或只有現金那一列超出 */
+    idle: Boolean(rebalance.balanced) || moves.length === 0,
+    sold: total('reduce'),
+    bought: total('add'),
+    grouped: new Set(list.map((h) => h.category ?? 'stock')).size > 1,
+    // 要動、卻一檔都沒有的類別（例如設了美股目標但還沒有美股）：講一句要買多少
+    empty: moves.filter((m) => !list.some((h) => (h.category ?? 'stock') === m.key)),
+  };
+}
 
-  if (rebalance.balanced || moves.length === 0) {
+/** 再平衡建議（桌機四欄表）：每一檔的動作、股數、金額 ＋ 合計（多個類別時依類別分段） */
+export function RebalanceList({ rebalance }: { rebalance: Rebalance }) {
+  const { holdings, moves, idle, sold, bought, grouped, empty } = rebalanceSummary(rebalance);
+
+  if (idle) {
     return <div className="wb-empty">目前在目標區間內，沒有需要調整的持股。</div>;
   }
   if (!holdings) {
@@ -167,16 +178,11 @@ export function RebalanceList({ rebalance, size = 'lg' }: ListProps) {
     );
   }
 
-  const sold = holdings.filter((h) => h.action === 'reduce').reduce((a, h) => a + h.amount, 0);
-  const bought = holdings.filter((h) => h.action === 'add').reduce((a, h) => a + h.amount, 0);
-  const grouped = new Set(holdings.map((h) => h.category ?? 'stock')).size > 1;
-  // 要動、卻一檔都沒有的類別（例如設了美股目標但還沒有美股）：講一句要買多少
-  const empty = moves.filter((m) => !holdings.some((h) => (h.category ?? 'stock') === m.key));
   const anyCrypto = holdings.some((h) => h.category === 'crypto');
 
   return (
     <>
-      <div className={`rb-head ${size}`} aria-hidden="true">
+      <div className="rb-head lg" aria-hidden="true">
         <span>標的</span>
         <span>動作</span>
         <span className="r">{anyCrypto ? '數量' : '股數'}</span>
@@ -189,13 +195,13 @@ export function RebalanceList({ rebalance, size = 'lg' }: ListProps) {
           return (
             <Fragment key={h.stockId || h.symbol}>
               {first && <div className="rb-group">{TARGET_LABELS[cat]}</div>}
-              <div className={`rb-row ${size}`}>
+              <div className="rb-row lg">
                 <span className="sym">
                   <span className="code">{h.symbol}</span>
                   <span className="name">{h.name}</span>
                 </span>
                 <Badge tone={h.action === 'reduce' ? 'down' : 'up'}>{h.action === 'reduce' ? '賣出' : '買進'}</Badge>
-                <span className="q">{holdingQtyText(h, size)}</span>
+                <span className="q">{holdingQtyText(h)}</span>
                 <span
                   className="a"
                   title={
@@ -218,7 +224,7 @@ export function RebalanceList({ rebalance, size = 'lg' }: ListProps) {
           </div>
         ))}
       </div>
-      <div className={size === 'lg' ? 'wb-card-foot rb-foot' : 'm-card-foot rb-foot'}>
+      <div className="wb-card-foot rb-foot">
         {sold > 0 && bought > 0 ? (
           <>
             <span className="rb-sum">

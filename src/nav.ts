@@ -1,9 +1,9 @@
 /**
  * 兩層導覽：4 個群組 × 子分頁（2026-12 改版：12 頁）。
  *
- * 桌機與手機用**同一份**子分頁清單：桌機是側欄＋頁首分頁標籤，手機是底部 tab
- * ＋分段切換，名稱一樣，換斷點不會跑到別頁。子分頁用字串 id 而不是索引 ——
- * 加一個子分頁不會讓存下來的偏好整個錯位。
+ * 桌機是側欄＋頁首分頁標籤，12 頁都有。手機只拿來看資產（2026-12-17 使用者決定）：
+ * 底部三個分頁、每個一頁（{@link MOBILE_SUBS}），其餘的到桌機用。子分頁用字串 id 而不是
+ * 索引 —— 加一個子分頁不會讓存下來的偏好整個錯位。
  *
  * 這個檔案只有純資料與純函式，不 import React：路由規則、舊偏好遷移、
  * 每個畫面需要哪幾本流水帳，全部在這裡決定，App 只負責照做。
@@ -79,19 +79,41 @@ export const SUBS: Readonly<Record<Group, readonly SubDef[]>> = {
 
 export const DEFAULT_VIEW: View = { group: 'overview', sub: 'home' };
 
-/** 群組的子分頁清單（桌機手機同一份；第二個參數只為了相容舊呼叫） */
-export const subsFor = (group: Group, _mobile?: boolean): readonly SubDef[] => SUBS[group];
+/**
+ * 手機的分頁：總覽、持股、帳戶（現金與負債同一頁），各只有一頁。收支群組在手機上沒有分頁。
+ * 投資群組在手機上只剩持股，分頁就叫「持股」。
+ */
+export const MOBILE_GROUPS: readonly GroupDef[] = [
+  { id: 'overview', label: '總覽' },
+  { id: 'invest', label: '持股' },
+  { id: 'funds', label: '帳戶' },
+];
 
-export const firstSub = (group: Group, _mobile?: boolean): SubId => SUBS[group][0]!.id;
+const MOBILE_SUBS: Readonly<Partial<Record<Group, readonly SubDef[]>>> = {
+  overview: [{ id: 'home', label: '首頁' }],
+  invest: [{ id: 'holdings', label: '持股' }],
+  funds: [{ id: 'accounts', label: '帳戶' }],
+};
 
-export const groupLabel = (group: Group): string => GROUPS.find((g) => g.id === group)!.label;
+/** 群組的子分頁清單。手機沒有的群組回空陣列 */
+export const subsFor = (group: Group, mobile = false): readonly SubDef[] =>
+  mobile ? (MOBILE_SUBS[group] ?? []) : SUBS[group];
+
+export const firstSub = (group: Group, mobile = false): SubId => (subsFor(group, mobile)[0] ?? SUBS.overview[0]!).id;
+
+export const groupLabel = (group: Group, mobile = false): string =>
+  (mobile ? MOBILE_GROUPS : GROUPS).find((g) => g.id === group)?.label ?? GROUPS.find((g) => g.id === group)!.label;
 
 export const isGroup = (value: unknown): value is Group =>
   GROUPS.some((g) => g.id === value);
 
-/** 子分頁不在這個群組的清單裡（舊程式傳進來的 view）時回到群組第一頁 */
-export function normalizeView(view: View, _mobile?: boolean): View {
-  const subs = SUBS[view.group];
+/**
+ * 對到目前這份清單：子分頁不在這個群組裡就回到群組第一頁。手機沒有的群組（收支）回到總覽。
+ * 呼叫端保留原本的 `view`，拉回桌機時還在原本那一頁。
+ */
+export function normalizeView(view: View, mobile = false): View {
+  const subs = subsFor(view.group, mobile);
+  if (subs.length === 0) return DEFAULT_VIEW;
   return subs.some((s) => s.id === view.sub) ? view : { group: view.group, sub: subs[0]!.id };
 }
 

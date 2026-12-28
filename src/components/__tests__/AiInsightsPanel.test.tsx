@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AiInsightsPanel from '../AiInsightsPanel';
-import { api } from '../../api';
+import { api, ApiError } from '../../api';
 import { designData } from '../../../e2e/fixtures/design-data';
 import type { AiAnalysis } from '../../types';
 
@@ -14,8 +14,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('AI 健檢面板', () => {
-  it('跟其他內容卡同一層（wb-card／手機 m-card）；圖示是 inline SVG，不是 ✦ ◎ 這類符號字元', async () => {
-    const { container, unmount } = render(<AiInsightsPanel snap={designData.snapshot} />);
+  it('跟其他內容卡同一層（桌機 wb-card）；圖示是 inline SVG，不是 ✦ ◎ 這類符號字元', async () => {
+    const { container } = render(<AiInsightsPanel snap={designData.snapshot} />);
     await waitFor(() => expect(api.aiAnalyses).toHaveBeenCalled());
     const card = container.querySelector('section')!;
     expect(card).toHaveClass('wb-card');
@@ -23,10 +23,6 @@ describe('AI 健檢面板', () => {
     expect(card.textContent).not.toMatch(/[✦◎]/);
     expect(container.querySelectorAll('svg.ai-glyph').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole('button', { name: '開始分析' })).toHaveClass('pill', 'primary');
-    unmount();
-
-    const mobile = render(<AiInsightsPanel snap={designData.snapshot} mobile />);
-    expect(mobile.container.querySelector('section')).toHaveClass('m-card');
   });
 
   it('分析中：鈕留著可以對焦（aria-disabled），再按不會重送；焦點不會掉到 body', async () => {
@@ -74,5 +70,32 @@ describe('AI 健檢面板', () => {
     await user.click(screen.getByRole('button', { name: '重新分析' }));
     expect(await screen.findByText('剛產生')).toBeInTheDocument();
     expect(screen.getByText('剛產生建議')).toBeInTheDocument();
+  });
+
+  const report = (id: string, createdAt: string): AiAnalysis => ({
+    id, createdAt, summary: `摘要 ${id}`, riskLevel: 'medium', highlights: [], suggestions: [], disclaimer: '僅供參考', model: 'test',
+  });
+
+  it('歷史紀錄比新的分析晚回來：不蓋掉剛做好的那一份', async () => {
+    const user = userEvent.setup();
+    let late: (v: { analyses: AiAnalysis[]; count: number }) => void = () => {};
+    vi.spyOn(api, 'aiAnalyses').mockImplementation(() => new Promise((r) => (late = r)));
+    vi.spyOn(api, 'analyzePortfolio').mockResolvedValue(report('new', '2026-12-02T08:00:00Z'));
+    render(<AiInsightsPanel snap={designData.snapshot} />);
+    await user.click(screen.getByRole('button', { name: '開始分析' }));
+    expect(await screen.findByText('摘要 new')).toBeInTheDocument();
+    await act(async () => late({ analyses: [report('old', '2026-11-01T08:00:00Z')], count: 1 }));
+    expect(screen.getByText('摘要 new')).toBeInTheDocument();
+    expect(screen.getByRole('combobox')).toBeInTheDocument();
+  });
+
+  it('失敗要講；沒設 API Key 時告訴使用者去哪裡設定，而且可以再按', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'analyzePortfolio').mockRejectedValueOnce(new ApiError('尚未設定 OpenAI API Key', 503));
+    render(<AiInsightsPanel snap={designData.snapshot} />);
+    await user.click(screen.getByRole('button', { name: '開始分析' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('尚未設定 OpenAI API Key');
+    expect(screen.getByRole('alert')).toHaveTextContent('OPENAI_API_KEY');
+    expect(screen.getByRole('button', { name: '開始分析' })).not.toHaveAttribute('aria-disabled');
   });
 });

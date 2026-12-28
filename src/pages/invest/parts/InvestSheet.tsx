@@ -8,6 +8,7 @@ import { UnitAmount } from '../../../components/modals/parts';
 import Badge from '../../../components/wb/Badge';
 import { isEtfSymbol, twdMoney, pct, pctParen, ratioPct, signed, twdSigned } from '../../../format';
 import type { Ledger } from '../../../hooks/useLedger';
+import { useIsMobile } from '../../../hooks/useMediaQuery';
 import { isoYear } from '../../../selectors/dates';
 import { TARGET_COLORS, TARGET_LABELS, ppText, targetPctText } from '../../../selectors/rebalance';
 import { sellTotals, trendOf } from '../../../selectors/holdings';
@@ -34,6 +35,7 @@ import { DetailFigs, DetailHero, DetailRows, DetailSection, type Row } from '../
 import { useHoldingAmountsHidden } from '../../../privacy';
 import { movableKeys, parseAmount, simMessage, simulate, suggestedMoves, type Moves } from './rebalanceSim';
 import type { InvestSheetModal } from './sheetKinds';
+import { SellAllReceipt } from './MobileInvestSheet';
 
 interface Props {
   modal: InvestSheetModal;
@@ -49,6 +51,8 @@ interface Props {
  * 投資群組的彈出視窗（手機是底部彈出）：交易的列明細、交易累計統計、
  * 再平衡試算。掛在 ModalHost —— 刪除確認要**取代**這個視窗（Pending 是聯集），
  * 所以確認走 `open({ kind: 'confirm' })`，不是頁面的 `ask`。
+ *
+ * 手機只開得到全部賣出試算（其他幾張的入口都在桌機），它的手機版面在 `MobileInvestSheet.tsx`。
  */
 export default function InvestSheet(props: Props) {
   const { modal } = props;
@@ -267,15 +271,14 @@ function RebalanceSimSheet({ snap, close }: Props) {
   const pct1 = (n: number) => ratioPct(n / 100);
   const cashRow = sim.rows.find((x) => x.key === 'cash');
 
+  // 帶進去的字就是建議的整數金額（`parseAmount` 吃得下千分位與 U+2212）
+  const applySuggestion = () =>
+    setRaw(Object.fromEntries(keys.map((k) => [k, suggested[k] ? signed(suggested[k]) : ''])));
+
   const actions = (
     <span className="iv-sim-actions">
       {hasSuggestion && (
-        // 帶進去的字就是建議的整數金額（`parseAmount` 吃得下千分位與 U+2212）
-        <button
-          type="button"
-          className="fm-mini"
-          onClick={() => setRaw(Object.fromEntries(keys.map((k) => [k, suggested[k] ? signed(suggested[k]) : ''])))}
-        >
+        <button type="button" className="fm-mini" onClick={applySuggestion}>
           套用建議
         </button>
       )}
@@ -394,6 +397,7 @@ function RebalanceSimSheet({ snap, close }: Props) {
 /* ---------- 全部賣出試算（手機；桌機是持股表 TOTAL 列展開的那一條） ---------- */
 
 function SellEstimateSheet({ snap, close }: Props) {
+  const mobile = useIsMobile();
   const hideAmounts = useHoldingAmountsHidden();
   if (!snap) return null;
   const s = sellTotals(snap);
@@ -401,18 +405,21 @@ function SellEstimateSheet({ snap, close }: Props) {
   return (
     <Modal
       title="全部賣出試算"
-      description="以目前市價全部賣出，扣掉手續費與證交稅之後實際拿到多少。只是試算，不會送出任何委託。"
+      description={mobile
+        ? '扣掉手續費與稅之後拿到多少。只是試算，不會送出委託。'
+        : '以目前市價全部賣出，扣掉手續費與證交稅之後實際拿到多少。只是試算，不會送出任何委託。'}
       maxWidth={440}
-      className="mf-modal sy-modal sy-detail"
+      className={mobile ? 'mx-trade-sheet' : 'mf-modal sy-modal sy-detail'}
       onClose={close}
       footer={
         <Dialog.Close asChild>
-          <button type="button" className="btn primary">
+          <button type="button" className={mobile ? 'btn mx-done' : 'btn primary'}>
             完成
           </button>
         </Dialog.Close>
       }
     >
+      {mobile ? <SellAllReceipt snap={snap} /> : (
       <div className="sd sy-detail-wrap">
         <div className="sy-summary">
           <DetailHero
@@ -436,6 +443,7 @@ function SellEstimateSheet({ snap, close }: Props) {
           <p className="sy-detail-hint">費率照設定裡的手續費折扣與證交稅（ETF 0.1%）；每一檔的明細在個股明細裡。</p>
         </div>
       </div>
+      )}
     </Modal>
   );
 }

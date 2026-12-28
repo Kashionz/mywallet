@@ -18,7 +18,8 @@ import ConfirmDialog from './ConfirmDialog';
 import Button from './Button';
 import { useResultFlash } from '../hooks/useResultFlash';
 import InventorySyncSources, { ACCOUNT_PROVIDER_LABELS, type InventorySyncSource } from './InventorySyncSources';
-import { ChangeSummary, DiffCells, DiffGroup, DiffTable, SameList, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
+import { ChangeSummary, DiffGroup, DiffRow, DiffTable, SameList, SyncNote, SyncStatus, SyncSteps } from './sync/SyncKit';
+import { MobileDiffSkeleton, StaleWhile, comparedShares, useSoftShrink } from './sync/SyncKitMobile';
 
 interface Props {
   /** 要同步哪一家券商的台股庫存；切換來源由 onSourceChange 重開視窗 */
@@ -57,6 +58,8 @@ export default function SyncModal({
   onClose,
   onApplied,
 }: Props) {
+  const mobile = useIsMobile();
+  const root = useSoftShrink();
   const [plan, setPlan] = useState<SyncPlan | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [toRemove, setToRemove] = useState<Set<string>>(new Set());
@@ -68,22 +71,47 @@ export default function SyncModal({
    */
   const [confirm, setConfirm] = useState<{ title: string; body: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** busy 裡「套用」那一段（查詢也會 busy）：只有這段時間不能取消、不能換來源 */
+  const [applying, setApplying] = useState(false);
   /** 剛套用完（步驟列停在「完成」）；再勾一項或重新查詢就回到「勾選差異」 */
   const [applied, setApplied] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const reqIdRef = useRef(0);
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string; warn?: boolean; next?: string } | null>(null);
   /** 套用鈕上閃一下結果：結果訊息在內容最上面，表格長時捲出畫面，眼睛停在鈕上 */
   const [applyResult, flashApply] = useResultFlash();
 
   /**
-   * `keepMsg` 是給「套用完再重新比對」用的：套用結果（移除了幾檔、略過了什麼）
-   * 才是使用者要看的，不能被重新比對的例行訊息蓋掉。
+   * 沒有東西可以更新或新增，不等於兩邊一致：券商查不到的、還沒標券商的不在 `actionable` 裡，
+   * 打綠勾說「一致」會跟下面列出來的那一組互相矛盾。
    */
-  const load = async (p: AccountProvider, keepMsg = false) => {
+  const idle = (p: SyncPlan): NonNullable<typeof msg> => {
+    const count = (a: SyncAction) => p.items.filter((i) => i.action === a).length;
+    const [lost, loose] = [count('local-only'), count('untagged')];
+    if (mobile && lost > 0) return { kind: 'info', warn: p.brokerEmpty, text: `有 ${lost} 檔在券商查不到` };
+    if (mobile && loose > 0) return { kind: 'info', warn: true, text: `有 ${loose} 檔要先標記券商` };
+    return { kind: 'ok', text: '本地持倉與券商庫存一致，沒有需要同步的項目' };
+  };
+
+  /**
+   * 套用完重新比對卻失敗：已經寫進去的結果要留在句子裡，不能只剩一行錯誤，看起來像
+   * 沒套用成功。差異是舊的，整份清掉，免得拿它再套一次。
+   */
+  const reloadFailed = (done: string, why: string) => {
+    setPlan(null);
+    setSelected(new Set());
+    setToRemove(new Set());
+    setMsg({ kind: 'info', warn: true, text: `${done}。重新讀取差異失敗：${why}` });
+  };
+
+  /**
+   * `keepMsg` 是給「套用完再重新比對」用的：套用結果（移除了幾檔、略過了什麼）
+   * 才是使用者要看的，不能被重新比對的例行訊息蓋掉。手機同時留著舊清單（調淡）等新的。
+   */
+  const load = async (p: AccountProvider, keepMsg: string | false = false) => {
     const reqId = ++reqIdRef.current;
     setBusy(true);
-    setPlan(null);
+    if (!mobile || !keepMsg) setPlan(null);
     if (!keepMsg) {
       setApplied(false);
       setMsg({ kind: 'info', text: '正在查詢券商庫存…' });
@@ -95,6 +123,7 @@ export default function SyncModal({
           })
         : await api.syncPlan(p);
       if (reqIdRef.current !== reqId) return;
+      if (keepMsg && !result.ok) return reloadFailed(keepMsg, result.error || '查詢失敗');
       setPlan(result);
       // 同步與移除都由使用者明確勾選，重新讀取後也不自動選取。
       setSelected(new Set());
@@ -104,12 +133,14 @@ export default function SyncModal({
         result.ok
           ? result.actionable.length > 0
             ? { kind: 'info', text: `有 ${result.actionable.length} 檔可以同步` }
-            : { kind: 'ok', text: '本地持倉與券商庫存一致，沒有需要同步的項目' }
+            : idle(result)
           : { kind: 'err', text: result.error || '查詢失敗' },
       );
     } catch (e) {
       if (reqIdRef.current !== reqId) return;
-      setMsg({ kind: 'err', text: e instanceof Error ? e.message : '查詢失敗' });
+      const why = e instanceof Error ? e.message : '查詢失敗';
+      if (keepMsg) return reloadFailed(keepMsg, why);
+      setMsg({ kind: 'err', text: why });
     } finally {
       if (reqIdRef.current === reqId) setBusy(false);
     }
@@ -162,6 +193,7 @@ export default function SyncModal({
    */
   const run = async () => {
     setBusy(true);
+    setApplying(true);
     try {
       let r: SyncResult | undefined;
       if (remote) {
@@ -185,18 +217,22 @@ export default function SyncModal({
       // 有略過的不算完整成功：不打勾，讓上面那行結果訊息自己講略過了什麼
       if (!skipped) flashApply('done');
       setApplied(true);
-      setMsg({
-        kind: skipped ? 'err' : 'ok',
-        text: parts.length ? `已${parts.join('、')}` : '沒有任何變更',
-      });
+      const done = parts.length ? `已${parts.join('、')}` : '沒有任何變更';
+      setMsg(
+        skipped && mobile
+          ? // 有寫進去的、有略過的：不是失敗，紅色留給什麼都沒寫入的時候
+            { kind: 'info', warn: true, text: done, next: '先到編輯持股標上券商，再同步一次。' }
+          : { kind: skipped ? 'err' : 'ok', text: done },
+      );
       // 保留上面這則結果訊息，不要被重新比對的例行訊息蓋掉
-      await load(provider, true);
+      await load(provider, done);
     } catch (e) {
       setMsg({ kind: 'err', text: e instanceof Error ? e.message : '同步失敗' });
       flashApply('error');
       throw e;
     } finally {
       setBusy(false);
+      setApplying(false);
     }
   };
 
@@ -208,7 +244,7 @@ export default function SyncModal({
       return;
     }
     setConfirm({
-      title: `移除 ${removalRows.length} 檔的 ${plan?.providerLabel ?? providerLabel}部位`,
+      title: `移除 ${removalRows.length} 檔${mobile ? '' : '的 '}${plan?.providerLabel ?? providerLabel}部位`,
       body: [
         ...removalRows.map((r) => {
           const base = `${r.name}（${r.symbol}）${sheetLabel(r.local?.shares ?? 0)}`;
@@ -226,9 +262,6 @@ export default function SyncModal({
   };
 
   const total = selected.size + toRemove.size;
-  // 手機的比對表收成三欄（勾選／商品＋狀態／本地 → 券商）：五欄塞進 354px 會把
-  // 商品名稱折成兩行，而折到的通常正好是分得出是哪一檔的那幾個字
-  const narrow = useIsMobile();
   const label = plan?.providerLabel ?? providerLabel;
 
   const items = plan?.items ?? [];
@@ -240,7 +273,12 @@ export default function SyncModal({
   // 步驟：查詢 → 勾選 → 套用；套用成功後停在「完成」，直到再勾一項
   const step = applied ? 3 : !plan?.ok ? 0 : busy ? 2 : 1;
   const stepError = !busy && !applied && (plan ? !plan.ok : msg?.kind === 'err');
-  const nextStep =
+  /** 套用成功、差異沒讀回來 */
+  const stale = !busy && applied && !plan;
+  /** 套用完、沒有再勾別的：沒有東西可以取消了，操作列剩一顆「完成」 */
+  const done = mobile && applied && !busy && total === 0;
+  // 手機不寫「勾選後按套用」：卡上就有勾選框，規則各組自己講
+  const nextStep = mobile && !stepError ? msg?.next :
     busy || applied || !plan?.ok
       ? stepError
         ? providerNote || (loginAction ? undefined : '確認券商連線正常後再重新查詢。')
@@ -261,10 +299,23 @@ export default function SyncModal({
     // 更新的那一列：哪一個數字變了就把券商那一側標出來
     const sharesChanged = it.action === 'update' && it.local?.shares !== it.broker?.shares;
     const costChanged = it.action === 'update' && it.local?.avgCost !== it.broker?.avgCost;
+    const removed = removable && checked;
+    // 手機：兩邊同一個單位，差多少另外寫一行（不要只靠變色）
+    const pair = comparedShares(it.local?.shares, it.broker?.shares);
+    const changes = [
+      sharesChanged && pair.diff,
+      costChanged && it.local && it.broker && `均價差 ${it.broker.avgCost > it.local.avgCost ? '+' : '−'}${twdPrice(Math.abs(it.broker.avgCost - it.local.avgCost))}`,
+    ].filter(Boolean);
+    // 手機的均價前面沒有欄名，自己帶
+    const avg = (n: number) => (mobile ? `均價 ${twdPrice(n)}` : twdPrice(n));
     return (
-      <tr key={it.symbol} className={removable && checked ? 'is-removing' : undefined}>
-        <td className="sy-check">
-          {(actionable || removable) && (
+      <DiffRow
+        key={it.symbol}
+        checked={checked}
+        removing={removable}
+        tag={<span className={`mx-tag${removed ? ' is-danger' : actionable ? ' is-act' : ' is-warn'}`}>{removed ? '移除' : ACTION[it.action].label}</span>}
+        check={
+          actionable || removable ? (
             <input
               type="checkbox"
               className="sy-checkbox"
@@ -275,57 +326,124 @@ export default function SyncModal({
               }}
               aria-label={`${removable ? '移除' : '同步'} ${it.name}`}
             />
-          )}
-        </td>
-        <td>
-          <div className="sy-name" title={ACTION[it.action].hint}>
-            <span className="c">{it.symbol}</span>
-            <span className="n">{it.name}</span>
+          ) : null
+        }
+        local={mobile ? pair.local : it.local ? sheetLabel(it.local.shares) : '—'}
+        remote={it.broker ? <span className={sharesChanged ? 'is-changed' : undefined}>{mobile ? pair.remote : sheetLabel(it.broker.shares)}</span> : '—'}
+        extra={mobile && changes.length > 0 ? changes.map((t) => <span key={String(t)}>{t}</span>) : undefined}
+        localSub={it.local ? avg(it.local.avgCost) : undefined}
+        remoteSub={it.broker ? <span className={costChanged ? 'is-changed' : undefined}>{avg(it.broker.avgCost)}</span> : undefined}
+      >
+        <div className="sy-name" title={ACTION[it.action].hint}>
+          <span className="c">{it.symbol}</span>
+          <span className="n">{it.name}</span>
+        </div>
+        {it.action === 'add' && <div className="sy-sub">這裡還沒記，會新增一批</div>}
+        {it.otherShares > 0 && (
+          <div className="sy-sub">
+            別家 <span className="num">{it.otherShares.toLocaleString('zh-TW')}</span> 股，不會動到
           </div>
-          {it.action === 'add' && <div className="sy-sub">這裡還沒記，會新增一批</div>}
-          {it.otherShares > 0 && (
-            <div className="sy-sub">
-              別家 <span className="num">{it.otherShares.toLocaleString('zh-TW')}</span> 股，不會動到
-            </div>
-          )}
-          {it.action === 'local-only' && (
-            <div className={removable && checked ? 'sy-sub is-danger' : 'sy-sub'}>
-              {remote
-                ? '要移除請到那台電腦操作'
-                : it.removesStock
-                  ? `勾選＝整檔移除${it.stockDividends ? `，累計股利 ${twdMoney(it.stockDividends)} 也會消失` : ''}`
-                  : '勾選＝只刪這家的批次，別家保留'}
-            </div>
-          )}
-          {it.action === 'untagged' && it.untaggedShares > 0 && (
-            <div className="sy-sub">
-              未標記 <span className="num">{sheetLabel(it.untaggedShares)}</span>
-            </div>
-          )}
-        </td>
-        <DiffCells
-          narrow={narrow}
-          local={it.local ? sheetLabel(it.local.shares) : '—'}
-          remote={
-            it.broker ? <span className={sharesChanged ? 'is-changed' : undefined}>{sheetLabel(it.broker.shares)}</span> : '—'
-          }
-          localSub={it.local ? twdPrice(it.local.avgCost) : narrow && it.broker ? '—' : undefined}
-          remoteSub={
-            it.broker ? (
-              <span className={costChanged ? 'is-changed' : undefined}>{twdPrice(it.broker.avgCost)}</span>
-            ) : narrow && it.local ? (
-              '—'
-            ) : undefined
-          }
-        />
-      </tr>
+        )}
+        {it.action === 'local-only' && (
+          <div className={removable && checked ? 'sy-sub is-danger' : 'sy-sub'}>
+            {remote
+              ? '要移除請到那台電腦操作'
+              : it.removesStock
+                ? `勾選＝整檔移除${it.stockDividends ? `，累計股利 ${twdMoney(it.stockDividends)} 也會消失` : ''}`
+                : '勾選＝只刪這家的批次，別家保留'}
+          </div>
+        )}
+        {it.action === 'untagged' && it.untaggedShares > 0 && (
+          <div className="sy-sub">
+            未標記 <span className="num">{sheetLabel(it.untaggedShares)}</span>
+          </div>
+        )}
+      </DiffRow>
     );
   };
 
   const table = (rows: SyncItem[]) => (
-    <DiffTable narrow={narrow} item="商品" local="這裡記的" remote="券商回報">
+    <DiffTable item="商品" local="這裡記的" remote="券商回報">
       {rows.map(row)}
     </DiffTable>
+  );
+
+  const groups = (
+    <>
+      {plan?.needsTagging && plan.needsTagging.length > 0 && !(mobile && untagged.length > 0) && (
+        <SyncNote tone="warn">
+          {plan.needsTagging.join('、')} 有批次未指定券商，請先在編輯持股裡標上券商，否則會重複計算。
+        </SyncNote>
+      )}
+
+      {syncable.length > 0 && (
+        <DiffGroup title="可同步" count={syncable.length}>
+          {table(syncable)}
+        </DiffGroup>
+      )}
+
+      {gone.length > 0 && (
+        <DiffGroup
+          title="券商已無部位"
+          count={gone.length}
+          tone="warn"
+          note={
+            remote
+              ? '這裡標了這家券商，但券商查不到，可能已賣出。'
+              : '這裡標了這家券商，但券商查不到，可能已賣出。預設不移除；勾選後套用前會再請你確認，存檔前自動備份。'
+          }
+        >
+          {table(gone)}
+        </DiffGroup>
+      )}
+
+      {untagged.length > 0 && (
+        <DiffGroup title="要先標記券商" count={untagged.length} tone="warn" note={mobile ? '有批次還沒指定券商，先去編輯持股標上券商才能同步，否則會重複計算。' : ACTION.untagged.hint}>
+          {table(untagged)}
+        </DiffGroup>
+      )}
+
+      {plan?.unmapped && plan.unmapped.length > 0 && (
+        <SyncNote>
+          不會同步：
+          {plan.unmapped.map((u) => `${u.symbol}（${u.reason}）`).join('、')}
+        </SyncNote>
+      )}
+
+      {same.length > 0 && (
+        <DiffGroup title="一致" count={same.length} folded>
+          <SameList
+            label="跟券商一致的持股"
+            rows={same.map((it) => {
+              const v = it.broker ?? it.local;
+              return {
+                key: it.symbol,
+                name: (
+                  <div className="sy-name">
+                    <span className="c">{it.symbol}</span>
+                    <span className="n">{it.name}</span>
+                  </div>
+                ),
+                value: v ? sheetLabel(v.shares) : '—',
+                sub: v ? `均價 ${twdPrice(v.avgCost)}` : undefined,
+              };
+            })}
+          />
+        </DiffGroup>
+      )}
+
+      {plan?.items.some((i) => typeof i.dividends === 'number') && (
+        <label className={mobile ? 'mx-check-line' : 'sy-check-line'}>
+          <input
+            type="checkbox"
+            className="sy-checkbox"
+            checked={importDividends}
+            onChange={(e) => setImportDividends(e.target.checked)}
+          />
+          <span>一併匯入券商的除息金額（會覆蓋手動填的股利）</span>
+        </label>
+      )}
+    </>
   );
 
   return (
@@ -336,11 +454,17 @@ export default function SyncModal({
         maxWidth={620}
         // 跟著內容伸縮，最多 720：結果只有一兩列時底下不會空一大塊
         maxHeight={720}
-        className="mf-modal sy-modal"
+        className={mobile ? 'mx-sync-sheet' : 'mf-modal sy-modal'}
         onClose={onClose}
         footer={
+          // 手機：套用完只剩「完成」；查詢失敗時沒有東西可套用，整列拿掉（下一步在狀態那一列）
+          done ? (
+            <Dialog.Close asChild>
+              <button ref={cancelRef} type="button" className="btn primary">完成</button>
+            </Dialog.Close>
+          ) : mobile && !busy && !plan?.ok ? undefined :
           <>
-            <span className="footer-note sy-foot">
+            <span className={mobile ? 'footer-note' : 'footer-note sy-foot'}>
               {plan?.ok && (
                 <ChangeSummary parts={[
                     ['新增', selectedAdd],
@@ -350,7 +474,7 @@ export default function SyncModal({
               )}
             </span>
             <Dialog.Close asChild>
-              <button ref={cancelRef} type="button" className="btn" disabled={busy}>
+              <button ref={cancelRef} type="button" className="btn" disabled={mobile ? applying : busy}>
                 取消
               </button>
             </Dialog.Close>
@@ -359,7 +483,7 @@ export default function SyncModal({
               className="btn primary"
               onClick={apply}
               disabled={busy || total === 0}
-              status={applyResult ?? (busy && plan !== null ? 'busy' : 'idle')}
+              status={applyResult ?? ((mobile ? applying : busy && plan !== null) ? 'busy' : 'idle')}
               busyLabel="處理中…"
               doneLabel="已套用"
               errorLabel="未套用"
@@ -369,11 +493,12 @@ export default function SyncModal({
           </>
         }
       >
-        <div className="sy-stack">
+        <div ref={root} className={mobile ? 'mx-sync' : 'sy-stack'}>
           <InventorySyncSources
             source={provider}
             connection={connection}
             disabled={busy}
+            applying={applying}
             onChange={onSourceChange}
             // 遠端只在券商之間切；幣安有自己的視窗
             brokersOnly={remote}
@@ -383,21 +508,26 @@ export default function SyncModal({
 
           {/* 遠端模式的兩件事一次講完：為什麼會等、以及為什麼不能刪。
               擺在最上面而不是等使用者去找 —— 「勾不到移除」不解釋的話看起來像壞了。 */}
-          {remote && (
+          {remote && (mobile ? (
+            <SyncNote>
+              這裡送出指令，那台電腦每 30 秒領一次，要等一下。<strong>遠端不能移除持倉</strong>，要移除請到那台電腦操作。
+            </SyncNote>
+          ) : (
             <SyncNote>
               券商憑證只在那台電腦上，所以這裡是<strong>下指令</strong>請它去查，
               本機每 30 秒領一次，要等一下。<strong>遠端不能移除持倉</strong>
               —— 移除是唯一會讓股數變少的路徑，只能在那台電腦上操作。
             </SyncNote>
-          )}
+          ))}
 
           {msg && (
             <SyncStatus
               kind={msg.kind}
-              busy={busy && msg.kind === 'info'}
+              busy={busy && msg.kind === 'info' && !msg.warn}
+              warn={msg.warn}
               next={nextStep}
               action={
-                stepError ? (
+                stepError || stale ? (
                   loginAction ? (
                     <button type="button" className="btn sm primary" onClick={loginAction}>
                       重新登入
@@ -422,79 +552,7 @@ export default function SyncModal({
             </SyncNote>
           )}
 
-          {plan?.needsTagging && plan.needsTagging.length > 0 && (
-            <SyncNote tone="warn">
-              {plan.needsTagging.join('、')} 有批次未指定券商，請先在編輯持股裡標上券商，否則會重複計算。
-            </SyncNote>
-          )}
-
-          {syncable.length > 0 && (
-            <DiffGroup title="可同步" count={syncable.length}>
-              {table(syncable)}
-            </DiffGroup>
-          )}
-
-          {gone.length > 0 && (
-            <DiffGroup
-              title="券商已無部位"
-              count={gone.length}
-              tone="warn"
-              note={
-                remote
-                  ? '這裡標了這家券商，但券商查不到，可能已賣出。'
-                  : '這裡標了這家券商，但券商查不到，可能已賣出。預設不移除；勾選後套用前會再請你確認，存檔前自動備份。'
-              }
-            >
-              {table(gone)}
-            </DiffGroup>
-          )}
-
-          {untagged.length > 0 && (
-            <DiffGroup title="要先標記券商" count={untagged.length} tone="warn" note={ACTION.untagged.hint}>
-              {table(untagged)}
-            </DiffGroup>
-          )}
-
-          {plan?.unmapped && plan.unmapped.length > 0 && (
-            <SyncNote>
-              不會同步：
-              {plan.unmapped.map((u) => `${u.symbol}（${u.reason}）`).join('、')}
-            </SyncNote>
-          )}
-
-          {same.length > 0 && (
-            <DiffGroup title="一致" count={same.length} folded>
-              <SameList
-                label="跟券商一致的持股"
-                rows={same.map((it) => {
-                  const v = it.broker ?? it.local;
-                  return {
-                    key: it.symbol,
-                    name: (
-                      <div className="sy-name">
-                        <span className="c">{it.symbol}</span>
-                        <span className="n">{it.name}</span>
-                      </div>
-                    ),
-                    value: v ? sheetLabel(v.shares) : '—',
-                    sub: v ? `均價 ${twdPrice(v.avgCost)}` : undefined,
-                  };
-                })}
-              />
-            </DiffGroup>
-          )}
-
-          {plan?.items.some((i) => typeof i.dividends === 'number') && (
-            <label className="sy-check-line">
-              <input
-                type="checkbox"
-                className="sy-checkbox"
-                checked={importDividends}
-                onChange={(e) => setImportDividends(e.target.checked)}
-              />
-              <span>一併匯入券商的除息金額（會覆蓋手動填的股利）</span>
-            </label>
-          )}
+          {mobile ? <StaleWhile busy={busy}>{busy && !plan && !applying ? <MobileDiffSkeleton /> : groups}</StaleWhile> : groups}
         </div>
       </Modal>
 

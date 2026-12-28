@@ -20,8 +20,6 @@ import { useHoldingAmountsHidden } from '../../privacy';
 
 interface Props {
   snap: Snapshot;
-  /** 手機：放進「結構」分段的 m-card，上下堆疊 */
-  mobile?: boolean;
 }
 
 /**
@@ -31,21 +29,21 @@ interface Props {
 const LEGEND_IN = { duration: 0.35, ease: easeOutSoft };
 const legendDelay = (i: number) => 0.25 + i * 0.06;
 
-const MODES: readonly { value: AllocMode; label: string }[] = [
+const ALLOC_MODES: readonly { value: AllocMode; label: string }[] = [
   { value: 'all', label: '總資產' },
   { value: 'invested', label: '已投資' },
 ];
 
 /**
- * 互動式資產配置分析器（總覽 › 資產配置；手機在「結構」分段裡）。
+ * 互動式資產配置分析器（投資 › 配置）。
  *
  * 甜甜圈 ＋ 圖例：預設選中比例最大的類別；點一段（或圖例那一列）換成那一類，圓心是
- * 那一類的名稱、台幣總額與比例，下面（桌機在右邊）展開明細；再點一次收起，圓心回到總額。
+ * 那一類的名稱、台幣總額與比例，右邊展開明細；再點一次收起，圓心回到總額。
  *
  * 不套「隱藏總資產」：這一頁就是來看配置金額的（使用者決定）。
  * 「已投資」排除現金，各標的的權重以已投資部位為 100%。
  */
-export default function AllocationWidget({ snap, mobile = false }: Props) {
+export default function AllocationWidget({ snap }: Props) {
   const [mode, setMode] = useState<AllocMode>('all');
   // undefined = 還沒點過：預設展開比例最大的那一類；null = 使用者收起（圓心回到總額）
   const [picked, setPicked] = useState<AllocKey | null | undefined>(undefined);
@@ -71,10 +69,10 @@ export default function AllocationWidget({ snap, mobile = false }: Props) {
   const legendFrom = legendShown.current ? false : reduce ? { opacity: 0 } : { opacity: 0, x: -4 };
 
   return (
-    <section className={`alloc${mobile ? ' is-mobile' : ' wb-card'}`} aria-label="資產配置分析">
+    <section className="alloc wb-card" aria-label="資產配置分析">
       <div className="wb-card-head alloc-head">
         <h2 className="wb-card-title">資產配置</h2>
-        <Segmented label="配置視角" options={MODES} value={mode} onChange={changeMode} />
+        <Segmented label="配置視角" options={ALLOC_MODES} value={mode} onChange={changeMode} />
       </div>
 
       {alloc.groups.length === 0 ? (

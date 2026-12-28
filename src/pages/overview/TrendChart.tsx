@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { twdMoney, pct, twdSigned } from '../../format';
 import { easeOutSoft, springSnap } from '../../motion';
@@ -166,9 +166,11 @@ export default function TrendChart({ variant, trend, compact = false, trades = n
   const point = series && focus !== null ? trendPointAt(series, focus) : null;
 
   // 交易標註：依日期對到索引，一個索引最多一個標記（同一天多筆併成一個）
+  // 手機的「全部」：幾年擠在 320 寬裡，買賣點全疊在最右端一小段，分不出幾筆、還蓋住「現在」那顆點，乾脆不畫
+  const marksOff = compact && range === 'ALL';
   const marks = useMemo(
-    () => (series ? tradeMarks(series.dates, trades, compact ? MAX_MARKS_COMPACT : MAX_TRADE_MARKS) : []),
-    [series, trades, compact],
+    () => (series && !marksOff ? tradeMarks(series.dates, trades, compact ? MAX_MARKS_COMPACT : MAX_TRADE_MARKS) : []),
+    [series, trades, compact, marksOff],
   );
   const markAt = useMemo(() => new Map(marks.map((m) => [m.index, m])), [marks]);
   const focusMark = focus !== null ? (markAt.get(focus) ?? null) : null;
@@ -180,12 +182,52 @@ export default function TrendChart({ variant, trend, compact = false, trades = n
     if (rect.width <= 0) return;
     setHover(hoverIndex((clientX - rect.left) / rect.width, n));
   };
+  /*
+   * 手機（compact）的觸控：手指放上圖多半是要往上捲頁面。按下當下不出讀數，
+   * 等「按住不動約 150ms」或「明顯往水平方向拖」才算要看讀數；先往垂直方向動就讓給捲動。
+   */
+  const touch = useRef<{ x: number; y: number; live: boolean; timer: number } | null>(null);
+  const dropTouch = () => {
+    if (touch.current) window.clearTimeout(touch.current.timer);
+    touch.current = null;
+  };
+  useEffect(() => dropTouch, []);
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     // 滑鼠：移過就顯示；觸控：按住拖才顯示
     if (e.pointerType !== 'mouse' && e.buttons === 0) return;
+    const t = touch.current;
+    if (t && !t.live) {
+      const dx = Math.abs(e.clientX - t.x);
+      const dy = Math.abs(e.clientY - t.y);
+      if (dx > 6 && dx > dy) {
+        window.clearTimeout(t.timer);
+        t.live = true;
+      } else {
+        if (dy > 6) dropTouch();
+        return;
+      }
+    }
     focusAt(e.clientX, e.currentTarget);
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (compact && e.pointerType === 'touch') {
+      dropTouch();
+      const el = e.currentTarget;
+      const { clientX, clientY } = e;
+      const t = { x: clientX, y: clientY, live: false, timer: 0 };
+      t.timer = window.setTimeout(() => {
+        if (touch.current !== t) return;
+        t.live = true;
+        focusAt(t.x, el);
+      }, 150);
+      touch.current = t;
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        /* 有些環境不支援，沒關係 */
+      }
+      return;
+    }
     if (e.pointerType !== 'mouse') {
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -197,6 +239,7 @@ export default function TrendChart({ variant, trend, compact = false, trades = n
   };
   // 滑鼠離開才收；觸控放開就收（按住拖是在「刷」讀數）
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    dropTouch();
     if (e.pointerType !== 'mouse') setHover(null);
   };
   const onPointerLeave = (e: PointerEvent<HTMLDivElement>) => {
@@ -266,7 +309,10 @@ export default function TrendChart({ variant, trend, compact = false, trades = n
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => setHover(null)}
+        onPointerCancel={() => {
+          dropTouch();
+          setHover(null);
+        }}
         onPointerLeave={onPointerLeave}
         onKeyDown={onKeyDown}
         onBlur={() => setHover(null)}

@@ -8,12 +8,12 @@ import { useEffect, useState } from 'react';
  * 正在打字的欄位與「儲存」都在那一截裡。
  *
  * 做法是把定位層的底往上推到鍵盤上緣（`--sheet-kb`），面板高度上限也改成
- * 看得到的那一塊（`--sheet-max`）—— 鍵盤開著時不再留 18% 的空白，不然剩下的
+ * 看得到的那一塊（`--sheet-max`）—— 鍵盤開著時不再留上面那截空白，不然剩下的
  * 一小條裝不下「欄位＋操作列」。
  */
 
-/** 面板最多佔可見區的比例（設計稿：82%） */
-export const SHEET_RATIO = 0.82;
+/** 面板最多佔可見區的比例：上面留一小截，看得出還在原本那一頁 */
+export const SHEET_RATIO = 0.92;
 
 /**
  * 鍵盤算「開著」的門檻（px）。行動瀏覽器的網址列縮放也會動到 visualViewport，
@@ -32,7 +32,7 @@ export interface SheetVars {
  * 純算式，方便單獨測：由視窗高與 visualViewport 推出這兩個值。
  *
  * `safeTop` 是瀏海／狀態列的高度（`env(safe-area-inset-top)`）。鍵盤沒開時
- * 面板只佔 82%，上面還有 18% 的空白，碰不到瀏海；**鍵盤開著時上限變成看得到的
+ * 面板只佔九成二，上面那截空白讓得過瀏海；**鍵盤開著時上限變成看得到的
  * 那一整塊**，內容夠長的話面板就會頂到 y=0，把手與標題會被瀏海蓋掉。所以鍵盤
  * 那一支要先把安全區扣掉。沒有瀏海的裝置 `safeTop` 是 0，算出來跟以前一樣。
  */
@@ -101,6 +101,8 @@ export function useSheetViewport(enabled: boolean) {
       const { keyboard, maxHeight } = sheetViewportVars(window.innerHeight, vv.height, vv.offsetTop, safeAreaTop(el));
       el.style.setProperty('--sheet-kb', `${keyboard}px`);
       el.style.setProperty('--sheet-max', `${maxHeight}px`);
+      // 樣式靠這個把說明文字讓掉：鍵盤開著時剩下的高度只夠放欄位與主鈕
+      el.toggleAttribute('data-keyboard', keyboard >= KEYBOARD_MIN);
       // 只在鍵盤剛推上來、或看得到的高度明顯變矮的那一次捲（shouldRevealFocus）
       const next = { keyboard, visible: vv.height };
       if (shouldRevealFocus(last, next)) keepFocusVisible(el);
@@ -122,6 +124,7 @@ export function useSheetViewport(enabled: boolean) {
       el.removeEventListener('focusin', onFocusIn);
       el.style.removeProperty('--sheet-kb');
       el.style.removeProperty('--sheet-max');
+      el.removeAttribute('data-keyboard');
     };
   }, [enabled, node]);
 

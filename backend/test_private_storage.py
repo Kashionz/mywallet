@@ -21,7 +21,8 @@ class PrivateStorageTest(unittest.TestCase):
                 with patch.object(portfolio, "DATA_PATH", root / "data/portfolio.json"), patch.object(portfolio, "BACKUP_DIR", root / "data/backups"), patch.object(settings, "CONFIG_PATH", root / "config.ini"):
                     settings.save_section("fubon", {"password": "placeholder-password"})
                     portfolio.save(portfolio.EMPTY)
-                    portfolio.save(portfolio.EMPTY)
+                    # 內容相同的第二次存檔會直接略過、不留備份；換一點內容才會真的寫一份備份
+                    portfolio.save({**portfolio.EMPTY, "targets": {"stock": 60, "cash": 40}})
                 self.assertEqual(self.mode(root / "config.ini"), 0o600)
                 self.assertEqual(self.mode(root / "data"), 0o700)
                 self.assertEqual(self.mode(root / "data/backups"), 0o700)

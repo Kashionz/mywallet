@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { designData, DESIGN_IDS } from '../../../../e2e/fixtures/design-data';
 import type { Ledger } from '../../../hooks/useLedger';
+import { setTotalsHidden } from '../../../privacy';
 import type { CashLinkInfo, Snapshot, TdccStatus } from '../../../types';
 import MobileAccounts from '../../mobile/MobileAccounts';
 import AccountsPage from '../AccountsPage';
@@ -54,6 +55,9 @@ function ledger<T>(data: T): Ledger<T> {
   return { data, error: '', notice: '', setNotice: vi.fn(), reload: vi.fn().mockResolvedValue(undefined) };
 }
 
+/** 手機錢包裡的卡（不含攤開那張右上角的編輯鈕） */
+const bankCards = () => within(screen.getByRole('list', { name: '帳戶' })).getAllByRole('button').filter((b) => b.classList.contains('mx-bank'));
+
 function props(over: Record<string, unknown> = {}) {
   return {
     snap: local,
@@ -72,6 +76,8 @@ function props(over: Record<string, unknown> = {}) {
     onCashId: vi.fn(),
     onSelect: vi.fn(),
     notify: vi.fn(),
+    onError: vi.fn(),
+    reloadSnapshot: vi.fn().mockResolvedValue(undefined),
     ...over,
   };
 }
@@ -85,6 +91,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  setTotalsHidden(false);
   vi.useRealTimers();
 });
 
@@ -208,12 +215,137 @@ describe('帳戶 › 帳戶與同步（桌機）', () => {
 });
 
 describe('帳戶 › 帳戶與同步（手機）', () => {
-  it('同一個順序：帳戶 → 近期流水 → 同步來源；點帳戶切換', async () => {
+  it('一頁由上到下：可動用現金 → 帳戶（一疊卡）→ 負債；流水與同步來源在桌機；點帳戶切換', async () => {
     const p = props();
     render(<MobileAccounts {...p} />);
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['帳戶', '近期流水', '同步來源']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['帳戶', '負債']);
+    expect(screen.queryByRole('region', { name: /近期流水$/ })).toBeNull();
+    expect(screen.queryByRole('list', { name: '同步來源' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '國泰世華 · 活存 8814' }));
     expect(p.onSelect).toHaveBeenCalledWith(CASH.cathay);
-    await screen.findByRole('button', { name: '集保 e 存摺：重新登入' });
+    await screen.findByText('需要重新登入');
+  });
+
+  it('負債接在帳戶下面：每筆一張卡，點開有記一筆還款', async () => {
+    const p = props({ snap: base });
+    render(<MobileAccounts {...p} />);
+    const debts = screen.getByRole('region', { name: '負債' });
+    expect(debts).toHaveTextContent('2 筆');
+    const card = within(debts).getByRole('region', { name: '信用卡' });
+    expect(card).toHaveTextContent('−NT$28,457');
+    fireEvent.click(within(card).getByRole('button', { expanded: false }));
+    fireEvent.click(within(card).getByRole('button', { name: '記一筆還款' }));
+    expect(p.open).toHaveBeenCalledWith({ kind: 'repayment', preset: expect.objectContaining({ amount: 28_457 }) });
+  });
+
+  it('錢包：卡片寫原幣、來源與佔現金；外幣寫台幣約值；25 顆圓點照佔比分', async () => {
+    const usd = { id: 'usd', institution: 'Wise', currency: 'USD', amount: 1_000, rate: 32, twdValue: 32_000, note: '' };
+    const snap: Snapshot = { ...local, cash: [...local.cash, usd] };
+    const { container } = render(<MobileAccounts {...props({ snap })} />);
+    const cards = bankCards();
+    expect(cards[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(cards[0]).toHaveTextContent('NT$268,400');
+    expect(cards[0]).toHaveTextContent('集保 e 存摺 · 20 分鐘前');
+    expect(cards[0]).toHaveTextContent('53.7%');
+    expect(cards[4]).toHaveTextContent('USD 1,000.00');
+    expect(cards[4]).toHaveTextContent('≈ NT$32,000');
+    // 右下角每張卡都是同一件事：佔現金多少
+    expect(cards[4]).toHaveTextContent('佔現金 6.4%');
+    // 報讀器要聽得到餘額（按鈕的名稱只有帳戶名）
+    expect(cards[0]).toHaveAccessibleDescription(/NT\$268,400.*佔現金 53\.7%/);
+    // 一列 25 顆、一顆 4%：五個帳戶各一組，每組至少一顆
+    expect(container.querySelectorAll('.mx-dots-grp')).toHaveLength(5);
+    expect(container.querySelectorAll('.mx-dots i')).toHaveLength(25);
+    await screen.findByText('需要重新登入');
+  });
+
+  it('有負餘額的帳戶：不畫佔比圓點（一顆不再是 4%），卡片照樣寫原值', async () => {
+    const snap: Snapshot = { ...local, cash: local.cash.map((c, i) => (i === 1 ? { ...c, amount: -5_000, twdValue: -5_000 } : c)) };
+    const { container } = render(<MobileAccounts {...props({ snap })} />);
+    expect(container.querySelector('.mx-dots')).toBeNull();
+    expect(screen.getByRole('button', { name: '國泰世華 · 活存 8814' })).toHaveTextContent('−NT$5,000');
+    await screen.findByText('需要重新登入');
+  });
+
+  it('來源出了問題：那張卡講出是什麼事，不只換顏色', async () => {
+    render(<MobileAccounts {...props()} />);
+    const first = bankCards()[0]!;
+    expect(await within(first).findByText('需要重新登入')).toBeInTheDocument();
+    expect(first.querySelector('.src')).toHaveClass('is-warn');
+  });
+
+  it('兩個帳戶的識別色撞在一起時換一個：刻度沒有圖例，只靠顏色對到卡片', () => {
+    const wise = { id: 'usd', institution: 'Wise', currency: 'USD', amount: 1_000, rate: 32, twdValue: 32_000, note: '' };
+    const { container } = render(<MobileAccounts {...props({ snap: { ...base, cash: [...base.cash, wise] } })} />);
+    const ticks = [...container.querySelectorAll<HTMLElement>('.mx-dots-grp')].map((g) => g.style.getPropertyValue('--c'));
+    expect(new Set(ticks).size).toBe(5);
+    const cards = [...container.querySelectorAll<HTMLElement>('.mx-bank')].map((c) => c.style.getPropertyValue('--f'));
+    expect(cards).toEqual(ticks);
+  });
+
+  it('雲端（snapshot 沒有 cashLinks）：不知道有沒有綁，卡片不說「手動」', () => {
+    const p = props({ canBroker: false, snap: { ...base, cashLinks: undefined, capabilities: { edit: true, brokerActions: false, remoteSyncTools: true } } });
+    render(<MobileAccounts {...p} />);
+    expect(screen.queryByText('手動')).toBeNull();
+    cleanup();
+
+    // 真的是空的才寫「手動」
+    render(<MobileAccounts {...props({ snap: { ...base, cashLinks: {} } })} />);
+    expect(screen.getAllByText('手動')).toHaveLength(4);
+  });
+
+  it('疊卡：選中的那張攤開，右上角是編輯帳戶；手機不寫本月變動、沒有流水', () => {
+    const p = props({ snap: base });
+    const { container } = render(<MobileAccounts {...p} />);
+    const items = [...screen.getByRole('list', { name: '帳戶' }).children];
+    expect(items.map((li) => li.classList.contains('is-open'))).toEqual([true, false, false, false]);
+    expect(items.at(-1)).toHaveClass('is-last');
+    expect(screen.queryByText(/本月變動/)).toBeNull();
+    expect(container.querySelector('.mx-acct-ev')).toBeNull();
+    // 編輯鈕只在攤開的那張上
+    const edit = screen.getByRole('button', { name: '編輯帳戶：台新銀行 · 活存 0021' });
+    expect(items[0]).toContainElement(edit);
+    fireEvent.click(edit);
+    expect(p.open).toHaveBeenCalledWith({ kind: 'cash', row: expect.objectContaining({ id: CASH.taishin }) });
+  });
+
+  it('點另一張卡就換成攤開那張；點已經攤開的不再選一次', () => {
+    const p = props({ snap: base });
+    const { rerender } = render(<MobileAccounts {...p} />);
+    fireEvent.click(bankCards()[1]!);
+    expect(p.onSelect).toHaveBeenLastCalledWith(CASH.cathay);
+    rerender(<MobileAccounts {...p} cashId={CASH.cathay} />);
+    expect(bankCards()[1]).toHaveAttribute('aria-pressed', 'true');
+    expect(bankCards()[0]).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('list', { name: '帳戶' }).children[1]).toContainElement(screen.getByRole('button', { name: /^編輯帳戶/ }));
+    // 已經是選中的那張：再點不用再選一次
+    p.onSelect.mockClear();
+    fireEvent.click(bankCards()[1]!);
+    expect(p.onSelect).not.toHaveBeenCalled();
+  });
+
+  it('信用卡溢繳（負債合計是負的）：寫成正的，不是兩個負號', () => {
+    const snap: Snapshot = { ...base, totals: { ...base.totals, liabilities: -1_200 } };
+    render(<MobileAccounts {...props({ snap })} />);
+    expect(screen.getByRole('region', { name: '可動用現金' }).querySelector('[data-metric="lia"]')).toHaveTextContent('負債NT$1,200');
+  });
+
+  it('還在讀取 snapshot：版面在，數字都是「—」', () => {
+    render(<MobileAccounts {...props({ snap: null })} />);
+    expect(screen.getByRole('region', { name: '可動用現金' })).toHaveTextContent('可動用現金—現金—負債—');
+    expect(screen.getByRole('status')).toHaveTextContent('讀取中…');
+  });
+
+  it('隱藏總額：錢包裡疊著與攤開的金額都遮住', () => {
+    setTotalsHidden(true);
+    const { container } = render(<MobileAccounts {...props({ snap: base })} />);
+    for (const sel of ['.mx-hero', '.mx-purse', '.mx-lia']) expect(container.querySelector(sel)!.textContent).not.toMatch(/\d{1,3},\d{3}/);
+  });
+
+  it('唯讀：沒有任何寫入的入口', () => {
+    render(<MobileAccounts {...props({ canEdit: false, snap: base, canBroker: false })} />);
+    for (const name of ['換匯轉帳', '新增帳戶', '同步帳戶', '編輯帳戶', '編輯轉帳', '刪除轉帳', '新增債務']) {
+      expect(screen.queryByRole('button', { name: new RegExp(`^${name}`) })).toBeNull();
+    }
   });
 });

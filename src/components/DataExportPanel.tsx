@@ -15,9 +15,11 @@ import {
 import type { Snapshot } from '../types';
 import { createZip, toBase64 } from '../zip';
 import { FormSegmented, cx } from './form';
-import Collapse from './Collapse';
 import CopyButton from './CopyButton';
 import { useIsMobile } from '../hooks/useMediaQuery';
+import { Icon } from './mx/icons';
+import { PickPill, Section, TextButton } from './mx/Kit';
+import { useHoldingAmountsHidden, useTotalsHidden } from '../privacy';
 
 interface Props { snapshot: Snapshot | null; }
 
@@ -173,6 +175,18 @@ function parseCsv(text: string): string[][] {
 /** 預覽最多幾列（欄位全部列出，表格可以橫向捲，不截斷） */
 const PEEK_ROWS = 3;
 
+/** 手機的預覽先列幾個欄位：持股有 14 個，全列出來比上面的選項還長 */
+const PEEK_FIELDS = 6;
+
+/** 金額與數量的欄位（CSV 欄名、JSON 鍵名）。現價與成交價是公開的行情，不遮 */
+const AMOUNT_COLUMNS = new Set([
+  '股數', '平均成本', '成本', '市值', '已領股利', '未實現損益', '含息總損益', '金額', '台幣價值', '餘額', '月付金',
+  '手續費', '交易稅', '實收付', '賣出成本', '已實現損益', '利息', '本金', '轉出金額', '轉入金額', '預估金額',
+]);
+const AMOUNT_KEYS =
+  /"(shares|averageCost|costValue|marketValue|dividendsReceived|unrealizedProfitLoss|totalProfitLoss|amount|twdValue|balance|monthlyPayment|fee|tax|net|costBasis|realized|interest|principal|fromAmount|toAmount|expectedAmount)": -?[\d.]+/g;
+const maskJson = (text: string) => text.replace(AMOUNT_KEYS, '"$1": ••••••');
+
 /** 瀏覽器版（沒有本機後端）：交給瀏覽器下載 */
 function browserDownload(bytes: Uint8Array<ArrayBuffer>, fileName: string, type: string) {
   const blob = new Blob([bytes], { type });
@@ -196,7 +210,6 @@ export default function DataExportPanel({ snapshot }: Props) {
   const idBase = `xp-${useId().replace(/:/g, '')}`;
   const switchRefs = useRef<Partial<Record<keyof ExportPrivacy, HTMLInputElement | null>>>({});
   const [options, setOptions] = useState<ExportOptions>(loadOptions);
-  const [filesOpen, setFilesOpen] = useState(false);
   const [format, setFormat] = useState<ExportFormat>('csv');
   const [ledgers, setLedgers] = useState<Required<ExportLedgers>>(EMPTY_LEDGERS);
   const [load, setLoad] = useState<Record<Source, LoadState>>(ALL_LOADING);
@@ -204,11 +217,13 @@ export default function DataExportPanel({ snapshot }: Props) {
   const [result, setResult] = useState<Result | null>(null);
 
   // 五本帳各讀各的：一本讀不到，只有勾了它才擋，其他照樣能匯出
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const track = <T,>(source: Source, promise: Promise<T>, apply: (value: T) => Partial<ExportLedgers>) => {
-      promise
+  const reading = useRef<AbortController | null>(null);
+  const read = (only?: readonly Source[]) => {
+    const signal = reading.current!.signal;
+    const track = <T,>(source: Source, ask: () => Promise<T>, apply: (value: T) => Partial<ExportLedgers>) => {
+      if (only && !only.includes(source)) return;
+      if (only) setLoad((cur) => ({ ...cur, [source]: 'loading' }));
+      ask()
         .then((value) => {
           setLedgers((cur) => ({ ...cur, ...apply(value) }));
           setLoad((cur) => ({ ...cur, [source]: 'ok' }));
@@ -219,7 +234,7 @@ export default function DataExportPanel({ snapshot }: Props) {
     };
     track(
       'cashflow',
-      Promise.all([api.expenses(0, {}, signal), api.incomes(0, '', signal), api.recurringExpenses(0, '', signal)]),
+      () => Promise.all([api.expenses(0, {}, signal), api.incomes(0, '', signal), api.recurringExpenses(0, '', signal)]),
       ([expense, income, recurring]) => ({
         incomes: income.occurrences,
         recurringIncomeRules: income.rules,
@@ -228,10 +243,16 @@ export default function DataExportPanel({ snapshot }: Props) {
         recurringExpenseOccurrences: recurring.occurrences,
       }),
     );
-    track('trades', api.trades(0, '', signal), (r) => ({ trades: r.trades }));
-    track('repayments', api.liabilities(0, signal), (r) => ({ repayments: r.repayments }));
-    track('fxTransfers', api.fxTransfers(0, signal), (r) => ({ fxTransfers: r.transfers }));
-    return () => controller.abort();
+    track('trades', () => api.trades(0, '', signal), (r) => ({ trades: r.trades }));
+    track('repayments', () => api.liabilities(0, signal), (r) => ({ repayments: r.repayments }));
+    track('fxTransfers', () => api.fxTransfers(0, signal), (r) => ({ fxTransfers: r.transfers }));
+  };
+  useEffect(() => {
+    reading.current = new AbortController();
+    read();
+    return () => reading.current?.abort();
+    // 掛載時全部讀一次；之後只有按「重試」才重讀失敗的那幾本
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selected = SECTION_OPTIONS.filter((item) => options.sections[item.key]);
@@ -361,10 +382,12 @@ export default function DataExportPanel({ snapshot }: Props) {
     return `"${key}": ${body.split('\n').slice(0, 22).join('\n')}`;
   }, [exportValue, format]);
   const privacyOn = PRIVACY_OPTIONS.filter((item) => options.privacy[item.key]);
-  const fileLoading = (name: string) => {
+  /** 這個檔案的資料讀到了沒。讀不到的檔案也是 0 列，不能講成「沒有資料」 */
+  const fileState = (name: string): LoadState => {
     const source = FILE_SOURCE[name];
-    return Boolean(source && load[source] === 'loading');
+    return source ? load[source] : 'ok';
   };
+  const fileLoading = (name: string) => fileState(name) === 'loading';
 
   /** 每一類有幾筆：snapshot 裡的直接數；流水帳讀完才知道（null = 還在讀，'err' = 讀不到） */
   const sectionCount = (item: (typeof SECTION_OPTIONS)[number]): number | null | 'err' => {
@@ -388,8 +411,14 @@ export default function DataExportPanel({ snapshot }: Props) {
         ? `${selected.length} 類資料 · ${files.length} 個 CSV 檔，打包成一個 ZIP`
         : `${selected.length} 類資料 · 一個 JSON 檔`;
 
+  const lede = canSaveLocally
+    ? '檔案存到這台電腦的「下載」資料夾，不會上傳。內部 ID、登入與連線資訊永遠不會包含。'
+    : '檔案只在這台裝置上產生，不會因匯出而上傳。內部 ID、登入與連線資訊永遠不會包含。';
+
+  // 手機用 aria-disabled：匯出中把剛按的鈕真的停用，焦點會掉到 body。點擊由 save() 的 ready 擋
+  const off = isMobile ? { 'aria-disabled': !ready || undefined } : { disabled: !ready };
   const exportButton = (
-    <button type="button" className="btn primary" disabled={!ready} onClick={() => void save()}>
+    <button type="button" className={isMobile ? 'mx-set-btn is-primary' : 'btn primary'} {...off} onClick={() => void save()}>
       {busy ? '匯出中…' : format === 'csv' ? '匯出 CSV' : '匯出 JSON'}
     </button>
   );
@@ -397,8 +426,8 @@ export default function DataExportPanel({ snapshot }: Props) {
     format === 'json' ? (
       // 成功由鈕自己講（字變成「✓ 已複製」），下面的訊息只留失敗時的替代做法
       <CopyButton
-        className="btn"
-        disabled={!ready}
+        className={isMobile ? 'mx-set-btn' : 'btn'}
+        {...(isMobile && ready ? null : { disabled: !ready })}
         text={() => serializeDataExport(exportValue!)}
         onCopied={() => setResult(null)}
         onCopyError={() => setResult({ kind: 'err', text: '複製失敗，請改用匯出檔案。' })}
@@ -428,14 +457,254 @@ export default function DataExportPanel({ snapshot }: Props) {
     </ul>
   );
 
+  const messages = (
+    <>
+      {failedSources.length > 0 && (
+        <div className="notice err" role="alert">
+          無法讀取{failedSources.map((s) => SOURCE_LABEL[s]).join('、')}，請稍後再試，或取消勾選後匯出其他資料。
+        </div>
+      )}
+      {result?.kind === 'saved' && (
+        <div className="notice ok data-export-saved" role="status">
+          <span>
+            已存到 <span className="data-export-path">{result.path}</span>
+          </span>
+          <button type="button" className="m-link" onClick={() => void reveal(result.path)}>
+            在檔案總管中顯示
+          </button>
+        </div>
+      )}
+      {result && result.kind !== 'saved' && (
+        <div className={`notice ${result.kind}`} role={result.kind === 'err' ? 'alert' : 'status'}>
+          <span className="xp-notice-body">
+            {result.text}
+            {result.kind === 'err' && result.detail && (
+              <details className="xp-detail">
+                <summary>詳細</summary>
+                <code>{result.detail}</code>
+              </details>
+            )}
+          </span>
+        </div>
+      )}
+    </>
+  );
+
+  // 全站把金額遮起來的時候，預覽也不能露出來。只遮畫面，匯出的檔案照隱私開關
+  const amountsHidden = [useTotalsHidden(), useHoldingAmountsHidden()].some(Boolean);
+  const [showAmounts, setShowAmounts] = useState(false);
+  const [allFields, setAllFields] = useState(false);
+
+  if (isMobile) {
+    const maskable = amountsHidden && !options.privacy.hideAmounts;
+    const masked = maskable && !showAmounts;
+    const names = (sources: readonly Source[]) => sources.map((s) => SOURCE_LABEL[s]).join('、');
+    const summary = selected.length === 0 ? '請至少選擇一類資料' : !snapshot ? '資產資料還沒讀到，還不能匯出' : fileSummary;
+    const fields = allFields || peekHead.length <= PEEK_FIELDS + 1 ? peekHead.length : PEEK_FIELDS;
+    const peekState = peek ? fileState(peek.name) : 'ok';
+    const peekLabel = peek ? (FILE_LABEL[peek.name] ?? peek.name) : '';
+    const cell = (row: string[], ci: number) => {
+      const value = row[ci];
+      if (!value) return '—';
+      // 總覽是一列一項：看這一列的名稱是不是金額
+      const money = AMOUNT_COLUMNS.has(peekHead[ci] ?? '') || (ci > 0 && /（台幣）$/.test(row[0] ?? ''));
+      return masked && money ? '••••••' : value;
+    };
+    return (
+      <div className="mx-xp">
+        <p className="mx-set-desc">
+          <span>{canSaveLocally ? '檔案存到「下載」資料夾，不會上傳。' : '檔案只在這台裝置上產生，不會上傳。'}</span>
+          <span>不包含內部 ID、登入與連線資訊。</span>
+        </p>
+
+        <Section
+          title="選擇資料"
+          meta={`${selected.length} / ${SECTION_OPTIONS.length}`}
+          action={<TextButton onClick={toggleAll}>{allSelected ? '全不選' : '全選'}</TextButton>}
+        >
+          <div className="mx-panel mx-set-rows">
+            {SECTION_OPTIONS.map((item) => {
+              const n = sectionCount(item);
+              const countText = n === 'err' ? '讀不到' : n === null ? '讀取中' : `${n} ${item.unit}`;
+              const hintId = `${idBase}-${item.key}-hint`;
+              return (
+                <label className={cx('mx-xp-row', n === 'err' && 'is-err')} key={item.key}>
+                  <input
+                    type="checkbox"
+                    checked={options.sections[item.key]}
+                    aria-label={`${item.label}（${countText}）`}
+                    aria-describedby={hintId}
+                    onChange={(event) => setSection(item.key, event.target.checked)}
+                  />
+                  <span className="mx-set-tx">
+                    <span className="n" aria-hidden="true">{item.label}</span>
+                    <span className="s" id={hintId}>{item.hint}</span>
+                  </span>
+                  <span className="c" aria-hidden="true">{countText}</span>
+                </label>
+              );
+            })}
+          </div>
+        </Section>
+
+        <Section title="隱私處理" meta={privacyOn.length ? `開了 ${privacyOn.length} 項` : '全部原樣'}>
+          <div className="mx-panel mx-set-rows">
+            {PRIVACY_OPTIONS.map((item) => (
+              <label className="mx-xp-row is-switch" key={item.key}>
+                <span className="mx-set-tx">
+                  <span className="n">{item.label}</span>
+                  <span className="s">{item.hint}</span>
+                </span>
+                <input
+                  type="checkbox"
+                  ref={(el) => {
+                    switchRefs.current[item.key] = el;
+                  }}
+                  checked={options.privacy[item.key]}
+                  onChange={(event) => setPrivacy(item.key, event.target.checked)}
+                />
+              </label>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="檔案" label="匯出內容預覽">
+          <FormSegmented<ExportFormat>
+            aria-label="檔案格式"
+            value={format}
+            onChange={(v) => {
+              setFormat(v);
+              setResult(null);
+            }}
+            options={[
+              { value: 'csv', label: 'CSV（Excel）' },
+              { value: 'json', label: 'JSON' },
+            ]}
+          />
+          <div className="mx-panel mx-xp-file">
+            <div className="head">
+              <b className="name">{fileName}</b>
+              {privacyOn.length > 0 && (
+                <button type="button" className="priv" title="跳到隱私處理的開關" onClick={() => focusSwitch(privacyOn[0]!.key)}>
+                  {privacyOn.map((item) => item.short).join('、')}
+                </button>
+              )}
+            </div>
+            {maskable && files.length > 0 && (
+              <p className="mask">
+                <span>{showAmounts ? '匯出的檔案也包含這些金額。' : '預覽先遮住金額，匯出的檔案仍然包含。'}</span>
+                <TextButton onClick={() => setShowAmounts((on) => !on)}>{showAmounts ? '遮住金額' : '顯示金額'}</TextButton>
+              </p>
+            )}
+            {files.length === 0 || !peek ? (
+              <p className="none">{selected.length === 0 ? '先在上面勾選資料，這裡會出現檔案的內容。' : '資產資料讀到之後，這裡會出現檔案的內容。'}</p>
+            ) : format === 'json' ? (
+              <pre>{masked ? maskJson(jsonPeek) : jsonPeek}</pre>
+            ) : (
+              <>
+                <div className="pick">
+                  <PickPill
+                    label="預覽的檔案"
+                    value={peek.name}
+                    options={files.map((f) => ({
+                      value: f.name,
+                      label: `${FILE_LABEL[f.name] ?? f.name}　${{ loading: '讀取中…', error: '讀不到', ok: `${f.count} 列` }[fileState(f.name)]}`,
+                    }))}
+                    onChange={setPeekName}
+                  />
+                  {peekBody.length > 0 && <span className="cap">{peek.count > PEEK_ROWS ? `前 ${PEEK_ROWS} 列` : '全部'}</span>}
+                </div>
+                {peekState === 'error' ? (
+                  <p className="none">{peekLabel}讀不到，這個檔案現在是空的。</p>
+                ) : peekState === 'loading' ? (
+                  <p className="none">讀取中…</p>
+                ) : peekBody.length ? (
+                  // 轉成「一列一個欄位、右邊是前幾筆的值」，不用橫向捲，值也不截斷
+                  <div className="peek" role="table" aria-label={`${peek.name} 的前幾列`}>
+                    {peekHead.slice(0, fields).map((h, ci) => (
+                      <div role="row" key={ci}>
+                        {/* 「%」跟著前一個詞，不要自己掉到下一行 */}
+                        <span role="rowheader">{h.replace(' %', '\u00a0%')}</span>
+                        {peekBody.map((r, ri) => {
+                          const value = cell(r, ci);
+                          // 數字可以折行、不能截掉；名稱與備註一行放不下就收尾
+                          return <span role="cell" key={ri} className={/^[-\d.]+$/.test(value) ? undefined : 'is-text'}>{value}</span>;
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="none">這個檔案沒有資料，只有表頭。</p>
+                )}
+                {peekState === 'ok' && peekBody.length > 0 && peekHead.length > PEEK_FIELDS + 1 && (
+                  <TextButton className="more" aria-expanded={allFields} onClick={() => setAllFields((on) => !on)}>
+                    {allFields ? `只看前 ${PEEK_FIELDS} 個欄位` : `顯示全部 ${peekHead.length} 個欄位`}
+                  </TextButton>
+                )}
+              </>
+            )}
+          </div>
+        </Section>
+
+        {/* 匯出鈕黏在畫面底部，不用捲到最下面才按得到；結果也放這裡，不然訊息會出現在看不到的地方 */}
+        <div className="mx-set-acts mx-xp-bar">
+          {failedSources.length > 0 ? (
+            <div className="notice err" role="alert">
+              <i className="mx-set-sign is-err" aria-hidden="true"><Icon name="alert" /></i>
+              <span>{names(failedSources)}讀不到，還不能匯出。取消勾選就能先匯出其他資料。</span>
+              <TextButton onClick={() => read(failedSources)}>重試</TextButton>
+            </div>
+          ) : result?.kind === 'saved' ? (
+            // 一行就好：這條黏在底部，佔太高會擋住還想再改的選項。完整路徑給報讀器與長按看
+            <div className="notice ok is-saved" role="status" title={result.path}>
+              <i className="mx-set-sign is-ok" aria-hidden="true"><Icon name="check" /></i>
+              <span>
+                已存到 {result.directory.split(/[\\/]/).filter(Boolean).pop() ?? result.directory}
+                <span className="visually-hidden">：{result.path}</span>
+              </span>
+              <TextButton aria-label="在檔案總管中顯示" onClick={() => void reveal(result.path)}>顯示</TextButton>
+              <button
+                type="button"
+                className="x"
+                aria-label="關閉訊息"
+                onClick={(e) => {
+                  e.currentTarget.closest('.mx-xp-bar')?.querySelector<HTMLElement>('.is-primary')?.focus();
+                  setResult(null);
+                }}
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+          ) : (
+            <>
+              {result && (
+                <div className={`notice ${result.kind}`} role={result.kind === 'err' ? 'alert' : 'status'}>
+                  <i className={`mx-set-sign is-${result.kind}`} aria-hidden="true"><Icon name={result.kind === 'err' ? 'alert' : 'check'} /></i>
+                  <span>
+                    {result.text}
+                    {result.kind === 'err' && result.detail && (
+                      <details>
+                        <summary>詳細</summary>
+                        <code>{result.detail}</code>
+                      </details>
+                    )}
+                  </span>
+                </div>
+              )}
+              <span className="sum" aria-live="polite">{summary}</span>
+            </>
+          )}
+          {copyButton}
+          {exportButton}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="xp">
       <div className="xp-main">
-        <p className="xp-lede">
-          {canSaveLocally
-            ? '檔案存到這台電腦的「下載」資料夾，不會上傳。內部 ID、登入與連線資訊永遠不會包含。'
-            : '檔案只在這台裝置上產生，不會因匯出而上傳。內部 ID、登入與連線資訊永遠不會包含。'}
-        </p>
+        <p className="xp-lede">{lede}</p>
 
         <fieldset className="xp-set">
           <legend className="xp-legend">
@@ -567,48 +836,15 @@ export default function DataExportPanel({ snapshot }: Props) {
 
         {files.length > 0 && peek ? (
           <>
-            {format === 'csv' &&
-              (isMobile ? (
-                <div className="xp-files-m">
-                  <button
-                    type="button"
-                    className="xp-files-toggle"
-                    aria-expanded={filesOpen}
-                    onClick={() => setFilesOpen((v) => !v)}
-                  >
-                    <span>
-                      {files.length} 個檔案
-                      <small>正在預覽 {FILE_LABEL[peek.name] ?? peek.name}</small>
-                    </span>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="m6 9 6 6 6-6" />
-                    </svg>
-                  </button>
-                  <Collapse open={filesOpen}>{fileList}</Collapse>
-                </div>
-              ) : (
-                <div className={cx('xp-files-wrap', files.length > 5 && 'has-more')}>{fileList}</div>
-              ))}
+            {format === 'csv' && (
+              <div className={cx('xp-files-wrap', files.length > 5 && 'has-more')}>{fileList}</div>
+            )}
             <div className="xp-peek">
               <div className="xp-peek-cap">
                 預覽 · {format === 'csv' ? `${FILE_LABEL[peek.name] ?? peek.name}（${peek.name}）前 ${PEEK_ROWS} 列` : `${fileName} › data`}
               </div>
               {format === 'csv' ? (
-                peekBody.length && isMobile ? (
-                  // 手機：轉成「一列一個欄位、右邊是前幾筆的值」，不用橫向捲，值也不截斷
-                  <div className="xp-table is-transposed" role="table" aria-label={`${peek.name} 的前幾列`}>
-                    {peekHead.map((h, ci) => (
-                      <div className="xp-tr" role="row" key={ci}>
-                        <span role="rowheader">{h}</span>
-                        {peekBody.map((r, ri) => (
-                          <span role="cell" key={ri}>
-                            {r[ci] ? r[ci] : '—'}
-                          </span>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                ) : peekBody.length ? (
+                peekBody.length ? (
                   <div className="xp-table-scroll">
                     <div className="xp-table" role="table" aria-label={`${peek.name} 的前幾列`}>
                       <div className="xp-tr is-head" role="row">
@@ -641,53 +877,13 @@ export default function DataExportPanel({ snapshot }: Props) {
           <div className="xp-empty">勾選左邊的資料，這裡會出現檔案的內容。</div>
         )}
 
-        {failedSources.length > 0 && (
-          <div className="notice err" role="alert">
-            無法讀取{failedSources.map((s) => SOURCE_LABEL[s]).join('、')}，請稍後再試，或取消勾選後匯出其他資料。
-          </div>
-        )}
-        {result?.kind === 'saved' && (
-          <div className="notice ok data-export-saved" role="status">
-            <span>
-              已存到 <span className="data-export-path">{result.path}</span>
-            </span>
-            <button type="button" className="m-link" onClick={() => void reveal(result.path)}>
-              在檔案總管中顯示
-            </button>
-          </div>
-        )}
-        {result && result.kind !== 'saved' && (
-          <div className={`notice ${result.kind}`} role={result.kind === 'err' ? 'alert' : 'status'}>
-            <span className="xp-notice-body">
-              {result.text}
-              {result.kind === 'err' && result.detail && (
-                <details className="xp-detail">
-                  <summary>詳細</summary>
-                  <code>{result.detail}</code>
-                </details>
-              )}
-            </span>
-          </div>
-        )}
+        {messages}
 
-        {!isMobile && (
-          <div className="data-export-actions xp-actions">
-            {copyButton}
-            {exportButton}
-          </div>
-        )}
-      </section>
-
-      {/* 手機：匯出鈕黏在畫面底部，不用捲到最下面才按得到 */}
-      {isMobile && (
-        <div className="xp-mbar">
-          <span className="xp-mbar-text">{fileSummary}</span>
-          <div className="data-export-actions xp-actions">
-            {copyButton}
-            {exportButton}
-          </div>
+        <div className="data-export-actions xp-actions">
+          {copyButton}
+          {exportButton}
         </div>
-      )}
+      </section>
     </div>
   );
 }

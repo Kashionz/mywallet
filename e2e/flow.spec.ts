@@ -1,5 +1,5 @@
 /**
- * 收支群組：流水、固定收支、分類、現金流（桌機與手機，2026-12 改版的排版）。餵設計稿資料集（README 的數字），時間固定在 2026-09-22 台北。
+ * 收支群組：流水、固定收支、分類、現金流（只有桌機；手機只看資產，收支的位置會導回總覽，見 routes.spec）。餵設計稿資料集（README 的數字），時間固定在 2026-09-22 台北。
  *
  * 寫入端點一律用 overrides 補（mockApi 沒 mock 到的非 GET 會回 405 並記下來），
  * 所以「按了確定才打端點」「打的是哪個端點」都驗得到。
@@ -16,7 +16,6 @@ test.use({
 });
 
 const DESKTOP = { width: 1440, height: 900 };
-const MOBILE = { width: 390, height: 844 };
 
 let api: MockApi;
 let errors: string[];
@@ -76,7 +75,7 @@ const ledgerRows = (page: Page) => page.locator('.fl-ledger .fl-row');
 const ledgerFoot = (page: Page) => page.locator('.fl-ledger .fl-foot');
 const summaryStats = (page: Page) => page.locator('.ps-stat dd');
 
-for (const size of [DESKTOP, MOBILE]) {
+for (const size of [DESKTOP]) {
   test(`待繳學貸可確認或略過本期提醒 ${size.width}`, async ({ page }) => {
     const data = structuredClone(designData);
     const loan = data.snapshot.liabilities.find((l) => l.kind === 'loan')!;
@@ -349,130 +348,5 @@ test.describe('桌機 收支 › 現金流', () => {
     await expect(trend.nth(1).locator('.net')).not.toHaveClass(/up|down/);
     await page.getByRole('region', { name: '分類佔比' }).getByRole('button', { name: /交通/ }).click();
     await expect(page.getByRole('button', { name: '取消分類篩選 交通' })).toBeVisible();
-  });
-});
-
-test.describe('手機 收支', () => {
-  test('流水：列、篩選、展開 → 編輯（底部彈出）', async ({ page }) => {
-    await start(page, 'flow/ledger', MOBILE);
-    const rows = page.locator('.fl-m-row');
-    await expect(rows).toHaveCount(24);
-    await expect(rows.first()).toContainText('餐飲 · 自助餐');
-    await expect(page.locator('.fl-m-foot')).toContainText('顯示 24 / 24 筆');
-    await expect(page.locator('.fl-m-foot')).toContainText('−NT$41,280');
-    await page.getByRole('group', { name: '篩選收支' }).getByRole('button', { name: '收入' }).click();
-    await expect(rows).toHaveCount(1);
-    await rows.first().click();
-    await page.getByRole('button', { name: '編輯', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: '編輯收入紀錄' })).toBeVisible();
-    // 沒有橫向捲動
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  });
-
-  test('流水：往左滑露出編輯／刪除；刪除照舊先確認；點別處收起、點一下照舊展開', async ({ page }) => {
-    await start(page, 'flow/ledger', MOBILE);
-    const swipeLeft = async (index: number, dx: number) => {
-      const box = (await page.locator('.fl-m-row').nth(index).boundingBox())!;
-      const y = box.y + box.height / 2;
-      const x0 = box.x + box.width - 24;
-      await page.mouse.move(x0, y);
-      await page.mouse.down();
-      await page.mouse.move(x0 - 12, y, { steps: 3 });
-      await page.mouse.move(x0 - dx, y, { steps: 8 });
-      await page.mouse.up();
-    };
-    const lunch = page.locator('.fx-swipe').filter({ hasText: '午餐' });
-    // 滑不到一半 → 彈回、後面的按鈕收掉；放手不算點一下（沒有展開）
-    await swipeLeft(0, 40);
-    await expect(lunch.locator('.fx-swipe-acts')).toHaveCount(0);
-    await expect(page.locator('.fl-m-row').first()).toHaveAttribute('aria-expanded', 'false');
-    // 滑過一半 → 停在打開；按鈕不在無障礙樹裡（不跟明細的編輯／刪除重複）
-    await swipeLeft(0, 120);
-    const acts = lunch.locator('.fx-swipe-acts');
-    await expect(acts).toHaveAttribute('aria-hidden', 'true');
-    await expect(acts.locator('button')).toHaveText(['編輯', '刪除']);
-    await expect(page.locator('.fl-m-row').first()).toHaveAttribute('aria-expanded', 'false');
-    // 另一列滑開 → 前一列收起（同時只開一列）
-    await swipeLeft(2, 120);
-    await expect(acts).toHaveCount(0);
-    // 點別處 → 收起
-    await page.locator('.fl-m-h', { hasText: '流水' }).click();
-    await expect(page.locator('.fx-swipe-acts')).toHaveCount(0);
-    // 點一下照舊展開明細
-    await page.locator('.fl-m-row').first().click();
-    await expect(page.locator('.fl-m-row').first()).toHaveAttribute('aria-expanded', 'true');
-    await page.locator('.fl-m-row').first().click();
-    // 刪除：走原本的確認框，按了確定才打端點
-    await swipeLeft(0, 120);
-    await acts.getByText('刪除').click();
-    const confirm = page.getByRole('alertdialog', { name: '刪除支出' });
-    await expect(confirm).toContainText('現金與淨資產都不會變動');
-    expect(writes).toEqual([]);
-    await confirm.getByRole('button', { name: '確定刪除' }).click();
-    await expect(confirm).toHaveCount(0);
-    expect(writes).toEqual(['DELETE /api/expenses/' + designData.expenses!.expenses.find((e) => e.title === '午餐')!.id]);
-    // 還款列（只有「到負債頁」）不能滑
-    await expect(page.locator('.fx-swipe').filter({ hasText: '學貸還款' })).toHaveCount(0);
-  });
-
-  test('流水：桌機寬度沒有滑動列', async ({ page }) => {
-    // 手機版面的頁面在 721px 以上不會出現；這裡只確認桌機的流水表沒有被包進滑動外框
-    await start(page, 'flow/ledger', DESKTOP);
-    await expect(ledgerRows(page).first()).toBeVisible();
-    await expect(page.locator('.fx-swipe')).toHaveCount(0);
-  });
-
-  test('流水：放大鏡搜尋、換月', async ({ page }) => {
-    await start(page, 'flow/ledger', MOBILE);
-    await page.getByRole('button', { name: '搜尋流水' }).click();
-    await page.getByRole('searchbox', { name: '搜尋關鍵字' }).fill('房東');
-    await expect(page.locator('.fl-m-row')).toHaveCount(1);
-    await page.getByRole('button', { name: '搜尋流水' }).click();
-    await expect(page.locator('.fl-m-row')).toHaveCount(24);
-    await page.getByRole('button', { name: '上個月' }).click();
-    await expect(page.locator('.fl-m-month')).toContainText('8 月');
-    await expect(page.locator('.fl-m-row').first()).toContainText('08/');
-  });
-
-  test('⋯：記一筆收支、新增規則、管理分類', async ({ page }) => {
-    await start(page, 'flow/ledger', MOBILE);
-    await page.getByRole('button', { name: '更多動作' }).click();
-    await expect(page.getByRole('menuitem')).toHaveText(['記一筆收支', '新增固定收入', '新增固定支出', '管理分類']);
-    await page.getByRole('menuitem', { name: '記一筆收支' }).click();
-    await expect(page.getByRole('dialog', { name: '記一筆' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: '收支' })).toHaveAttribute('aria-selected', 'true');
-  });
-
-  test('固定：列、表尾、關開關先確認', async ({ page }) => {
-    await start(page, 'flow/recurring', MOBILE);
-    await expect(page.locator('.fl-m-rrow .t')).toHaveText(['薪資', '房租', '學貸', 'Netflix', '健身房']);
-    await expect(page.locator('.fl-m-rrow').first()).toContainText('每月 5 日 · 下次 10/05');
-    await expect(page.locator('.fl-m-foot')).toContainText('啟用 4 · 停用 1');
-    await expect(page.locator('.fl-m-foot')).toContainText('+NT$49,610 / 月');
-    await page.getByRole('switch', { name: '房租 啟用狀態' }).click();
-    await expect(page.getByRole('alertdialog', { name: '停用固定支出' })).toBeVisible();
-  });
-
-  test('分類：六條、相較 8 月 −3,140、管理分類', async ({ page }) => {
-    await start(page, 'flow/categories', MOBILE);
-    await expect(page.getByText('分類佔比 · 9 月')).toBeVisible();
-    await expect(page.locator('.fl-m-cats .wb-cat')).toHaveCount(6);
-    await expect(page.locator('.fl-m-cats-foot')).toHaveText(/相較 8 月\s*−NT\$3,140/);
-    await page.getByRole('button', { name: '管理分類' }).click();
-    await expect(page.getByRole('dialog', { name: '管理分類' })).toBeVisible();
-  });
-
-  test('分類：點一個分類 → 流水只看它', async ({ page }) => {
-    await start(page, 'flow/categories', MOBILE);
-    await page.getByRole('button', { name: '餐飲 NT$6,100：看這個分類的流水' }).click();
-    await expect(page.getByRole('button', { name: '取消分類篩選 餐飲' })).toBeVisible();
-    await expect(page.locator('.fl-m-row')).toHaveCount(6);
-  });
-
-  test('現金流：本月三條、分類、近 6 個月；沒有橫向捲動', async ({ page }) => {
-    await start(page, 'flow/cashflow', MOBILE);
-    await expect(page.getByRole('region', { name: '9 月現金流' })).toContainText('+NT$20,220');
-    await expect(page.locator('.fl-m-trow')).toHaveCount(3);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 });

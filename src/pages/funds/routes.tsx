@@ -7,9 +7,8 @@ import { liabilitiesMenu } from './LiabilitiesParts';
 const AccountsPage = lazy(() => import('./AccountsPage'));
 const MobileAccounts = lazy(() => import('../mobile/MobileAccounts'));
 const LiabilitiesPage = lazy(() => import('./LiabilitiesPage'));
-const MobileLiabilities = lazy(() => import('../mobile/MobileLiabilities'));
 
-/** 帳戶群組的子分頁：帳戶與同步（清單＋明細）／負債與還款（負債表下面接還款紀錄，桌機手機同一個順序） */
+/** 帳戶群組的子分頁：帳戶與同步（清單＋明細）／負債與還款。手機只有一頁，負債接在帳戶下面 */
 export default function FundsScreen(props: ScreenProps) {
   const { sub, isMobile, ledgers, cashId } = props;
   const accountLedgers = {
@@ -25,26 +24,21 @@ export default function FundsScreen(props: ScreenProps) {
         <AccountsPage {...props} {...accountLedgers} cashId={cashId} />
       );
     case 'liabilities':
-      return isMobile ? (
-        <MobileLiabilities {...props} repayments={ledgers.repayments} />
-      ) : (
-        <LiabilitiesPage {...props} repayments={ledgers.repayments} />
-      );
+      return <LiabilitiesPage {...props} repayments={ledgers.repayments} />;
     default:
       return null;
   }
 }
 
-/** 手機 hero 右上「⋯」 */
+/**
+ * 手機頁首的「⋯」：帳戶頁也放了負債，兩邊的動作都在這裡（頁面上沒有按鈕）。
+ * 刪除這個帳戶是危險動作，排最後。
+ */
 export function fundsMenu(props: ScreenProps): MoreItem[] {
-  if (props.sub === 'accounts') {
-    const account = props.snap?.cash.find((c) => c.id === props.cashId) ?? null;
-    // 手機帳戶頁沒有「同步帳戶」鈕，放在選單
-    return accountsMenu(props, account, { withSync: true });
-  }
-  if (props.sub === 'liabilities') {
-    // 手機沒有主鈕，「新增還款」排第一，「同步負債」也放這裡
-    return liabilitiesMenu(props, new Date(), { withPay: true, withSync: true });
-  }
-  return [];
+  const account = props.snap?.cash.find((c) => c.id === props.cashId) ?? props.snap?.cash[0] ?? null;
+  const items = [
+    ...accountsMenu(props, account, { withSync: true }),
+    ...liabilitiesMenu(props, new Date(), { withPay: true, withSync: true }).map((i) => ({ ...i, key: `lia-${i.key}` })),
+  ];
+  return [...items.filter((i) => !i.danger), ...items.filter((i) => i.danger)];
 }

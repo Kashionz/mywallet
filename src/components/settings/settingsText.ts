@@ -1,4 +1,4 @@
-import type { CloudStatus, FeeBroker, FeeProfile, FeeTable, ProviderMode, ProviderName, ProviderStatus } from '../../types';
+import type { CloudStatus, Connection, FeeBroker, FeeProfile, FeeTable, ProviderMode, ProviderName, ProviderStatus } from '../../types';
 
 /**
  * 設定畫面上「怎麼講」的純函式：券商列的狀態字、費率卡、雲端同步列、更新間隔選項。
@@ -51,6 +51,28 @@ export function providerStatusText(
   return `${role} · ${status.sdk_installed ? '未啟用' : '未安裝 SDK'}`;
 }
 
+/** 手機：這家券商現在連著嗎，一個詞。null = 還沒問到 */
+export const providerWord = (st: ProviderStatus | undefined): string | null =>
+  !st ? null : st.restartRequired ? '連線卡住' : st.logged_in ? '已連線' : st.sdk_installed ? '未連線' : '未安裝套件';
+
+/**
+ * 手機設定首頁「券商連線」底下那句話：每家各講一個狀態（「永豐 已連線、富邦 未連線」）。
+ * `alert` = 這一列要浮到最上面：永豐 SDK 卡住、或兩家都沒有在供應報價（跟首頁的
+ * 「尚未連上行情」橫幅同一個條件）。只有一家沒登入不算問題 —— 很多人本來就只用一家。
+ */
+export function brokerLine(conn: Connection | null | undefined): { text: string | null; alert: boolean } {
+  // 雲端在電腦還沒推過資料之前，providers 是空物件
+  const list = PROVIDERS.map((p) => ({ name: p.code === 'sinopac' ? '永豐' : '富邦', st: conn?.providers?.[p.code] }));
+  if (!list.some((p) => p.st)) return { text: null, alert: false };
+  return {
+    text: list.map((p) => `${p.name} ${providerWord(p.st) ?? '—'}`).join('、'),
+    alert: !conn?.activeProvider || list.some((p) => p.st?.restartRequired),
+  };
+}
+
+/** 一天最多更新幾次（背景常駐時整天都在更新）。刻度一格就是一次，除不盡的取整數 */
+export const updatesPerDay = (seconds: number): number => Math.floor(86_400 / seconds);
+
 /**
  * 手續費折扣：config.ini 的 `discount`（0.28）講成台灣券商的說法「2.8 折」。
  * 1（或以上）是沒有折扣，不要寫成「10 折」。只是換個講法，不涉及任何費用計算。
@@ -97,6 +119,15 @@ export function feeSummary(p: FeeProfile | null | undefined): string {
   return `${discountLabel(p.twDiscount)} · 低收 ${Number(p.twMinFee.toFixed(2))} 元`;
 }
 
+/** 手機設定首頁「手續費」底下那句話：三家的台股折扣；舊 snapshot 沒有分券商就只講一組 */
+export function feesLine(fees: FeeTable | null | undefined): string {
+  if (!fees) return '—';
+  if (!fees.brokers) return feeSummary(feeProfileOf(fees, 'default'));
+  return FEE_ROWS.filter((r) => r.code !== 'default')
+    .map((r) => `${r.name} ${discountLabel(feeProfileOf(fees, r.code)?.twDiscount)}`)
+    .join('、');
+}
+
 /**
  * 證交稅是法定稅率（證券交易稅條例），不是設定值 —— 這裡只是把後端 `fees.py` 的
  * 兩個常數照抄成字，前端不拿它算任何東西。
@@ -118,6 +149,19 @@ export function cloudSummary(cloud: CloudStatus | undefined | null): { text: str
   if (cloud.lastPushAt) return { text: '正常', tone: 'ok' };
   return { text: '尚未推送', tone: 'warn' };
 }
+
+/**
+ * 手機雲端同步頁最上面那一行大字。狀態跟設定首頁同一個判斷（`cloudSummary`），兩邊才不會
+ * 一個寫「運作中」、一個寫「版本落後」；只有兩個詞單獨放大時要講完整。
+ */
+export function cloudHeadline(cloud: CloudStatus): { text: string; tone: CloudTone } {
+  const s = cloudSummary(cloud);
+  return { tone: s.tone, text: s.text === '連不上' ? '連不上雲端' : s.text === '正常' ? '運作中' : s.text };
+}
+
+/** 剩餘秒數 → 「4:08」 */
+export const clockText = (seconds: number): string =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 /** 更新間隔的三個常用值（秒） */
 export const INTERVALS: readonly number[] = [900, 1800, 3600];

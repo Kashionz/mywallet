@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { CloudStatus, ProviderStatus } from '../../../types';
+import type { CloudStatus, Connection, FeeTable, ProviderStatus } from '../../../types';
 import {
+  brokerLine,
   cloudSummary,
   discountLabel,
+  feesLine,
   intervalOptions,
   providerRole,
   providerStatusText,
-} from '../settingsText';
+  updatesPerDay, clockText, cloudHeadline } from '../settingsText';
 
 const provider = (over: Partial<ProviderStatus> = {}): ProviderStatus => ({
   provider: 'sinopac',
@@ -102,5 +104,50 @@ describe('intervalOptions', () => {
   it('config.ini 手寫的秒數也列出來（依大小排）', () => {
     expect(intervalOptions(60)).toEqual([60, 900, 1800, 3600]);
     expect(intervalOptions(7200)).toEqual([900, 1800, 3600, 7200]);
+  });
+});
+
+describe('手機設定首頁的一行狀態', () => {
+  const conn = (sinopac: Partial<ProviderStatus>, fubon: Partial<ProviderStatus>, active: Connection['activeProvider']) =>
+    ({ provider: 'auto', activeProvider: active, providers: { sinopac: provider(sinopac), fubon: provider(fubon) }, logged_in: true, message: '' }) as Connection;
+
+  it('兩家各講一個狀態；只用一家不算問題', () => {
+    expect(brokerLine(conn({ logged_in: true }, {}, 'sinopac'))).toEqual({ text: '永豐 已連線、富邦 未連線', alert: false });
+    expect(brokerLine(conn({ logged_in: true }, { sdk_installed: false }, 'sinopac')).text).toBe('永豐 已連線、富邦 未安裝套件');
+  });
+
+  it('沒有人供應報價、或永豐 SDK 卡住：要浮上來', () => {
+    expect(brokerLine(conn({}, {}, null)).alert).toBe(true);
+    expect(brokerLine(conn({ restartRequired: true }, { logged_in: true }, 'fubon'))).toEqual({ text: '永豐 連線卡住、富邦 已連線', alert: true });
+  });
+
+  it('還沒問到（或雲端的 providers 是空物件）：null，不報成有問題', () => {
+    expect(brokerLine(null)).toEqual({ text: null, alert: false });
+    expect(brokerLine({ ...conn({}, {}, null), providers: {} as Connection['providers'] })).toEqual({ text: null, alert: false });
+  });
+
+  it('手續費：三家各自的折扣；舊 snapshot 沒有分券商只講一組；沒有費率是「—」', () => {
+    const base = { twDiscount: 0.6, twMinFee: 20 };
+    const table = { discount: 0.6, minFee: 20, default: base, brokers: { sinopac: { ...base, twDiscount: 0.2 }, fubon: { ...base, twDiscount: 0.18 } } } as unknown as FeeTable;
+    expect(feesLine(table)).toBe('國泰 6 折、永豐 2 折、富邦 1.8 折');
+    expect(feesLine({ discount: 0.28, minFee: 20 })).toBe('2.8 折 · 低收 20 元');
+    expect(feesLine(undefined)).toBe('—');
+  });
+
+  it('一天最多更新幾次', () => {
+    expect([900, 1800, 3600, 1234].map(updatesPerDay)).toEqual([96, 48, 24, 70]);
+  });
+});
+
+describe('手機雲端同步頁的大字', () => {
+  const cloud = { enabled: true, baseUrl: '', lastPushAt: 100, lastError: '', alert: false } as Parameters<typeof cloudHeadline>[0];
+  it('跟設定首頁同一個判斷：版本落後、從未推送都不能寫「運作中」', () => {
+    expect(cloudHeadline(cloud)).toEqual({ text: '運作中', tone: 'ok' });
+    expect(cloudHeadline({ ...cloud, lastPushAt: null })).toEqual({ text: '尚未推送', tone: 'warn' });
+    expect(cloudHeadline({ ...cloud, schemaDrift: { required: 11, actual: 9, message: '' } })).toEqual({ text: '版本落後', tone: 'err' });
+    expect(cloudHeadline({ ...cloud, lastError: '401', alert: true })).toEqual({ text: '連不上雲端', tone: 'err' });
+  });
+  it('剩餘時間寫成分秒', () => {
+    expect([248, 60, 7, 0].map(clockText)).toEqual(['4:08', '1:00', '0:07', '0:00']);
   });
 });

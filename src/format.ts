@@ -337,11 +337,15 @@ export const isoStamp = (iso: string | null | undefined): string => {
   if (!iso) return '未知時間';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '未知時間';
-  return d.toLocaleString('zh-TW', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  // 有些 ICU 版本在日期與時間之間放的是窄不換行空白（U+202F），看起來一樣、比對卻不相等：
+  // 一律換成一般空白，各平台輸出才一致
+  return d
+    .toLocaleString('zh-TW', {
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+    .replace(/\s+/g, ' ');
 };

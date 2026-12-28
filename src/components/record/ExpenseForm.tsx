@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Expense, ExpenseKind } from '../../types';
-import { Chips, Disclosure, Field, FormSegmented, Select, Textarea, TextInput } from '../form';
+import { Chips, Disclosure, Field, FormSegmented, Select, Textarea, TextInput, useDirty } from '../form';
 import { CATEGORY_CHIP_MAX, CURRENCIES, NOTE_MAX } from '../modals/constants';
 import { CurrencyAmount, FormError } from '../modals/parts';
+import { Cells, DateCell, StageAmount, fitOneLine } from '../modals/mobile';
+import { useIsMobile } from '../../hooks/useMediaQuery';
+import CategoryGrid from './CategoryGrid';
 import type { FormState } from './TradeForm';
 import { groupDigits, localToday, num, topMerchants } from './recordUtils';
 
@@ -50,6 +53,9 @@ interface Props {
  * 「對象」（商家）：最近最常用的 4 個 ＋ 自由輸入（已核可的偏離）。
  * 分類的「＋」打開一格輸入框記一個清單外的分類；消費存檔時一併加進分類清單（收入的分類是固定的，不加）。
  * 幣別收在金額欄左邊，備註收在「更多」。
+ *
+ * 手機是另一個排法（同一份狀態與檢查）：方向 → 置中的超大金額 → 分類圖示格 →
+ * 一張白面放項目／對象／日期／備註。分類不管幾個都是圖示格，不換下拉。
  */
 export default function ExpenseForm({
   formId,
@@ -77,6 +83,7 @@ export default function ExpenseForm({
   // 空字串 = 整張表單的錯（送出失敗），畫在最下面。
   const [error, setError] = useState<{ field: string; message: string } | null>(null);
 
+  const mobile = useIsMobile();
   const income = kind === 'income';
   const noun = income ? '收入' : '消費';
   const categoryOptions = useMemo(() => {
@@ -91,10 +98,11 @@ export default function ExpenseForm({
   const pickedCategory = category || categoryOptions[0] || '';
   const effectiveCategory = adding ? newCategory.trim() : pickedCategory;
 
-  const merchants = useMemo(
-    () => topMerchants(expenses.filter((item) => (item.kind === 'income' ? 'income' : 'expense') === kind), 4),
-    [expenses, kind],
-  );
+  const merchants = useMemo(() => {
+    const top = topMerchants(expenses.filter((item) => (item.kind === 'income' ? 'income' : 'expense') === kind), 4);
+    // 手機只留一列放得下的：折成兩三行的話，選填的「對象」會變成整張表單最高的一格
+    return mobile ? fitOneLine(top, window.innerWidth - 64) : top;
+  }, [expenses, kind, mobile]);
   const merchantIsChip = merchants.includes(merchant.trim());
 
   const errorFor = (field: string) => (error?.field === field ? error.message : undefined);
@@ -102,14 +110,17 @@ export default function ExpenseForm({
   const clear = (field: string) => setError((cur) => (cur?.field === field ? null : cur));
   const fail = (field: string, message: string) => setError({ field, message });
 
+  const dirty = useDirty([title, amount, merchant, note, newCategory]);
   useEffect(() => {
-    onState({ canSubmit: !busy, busy });
-  }, [busy, onState]);
+    onState({ canSubmit: !busy, busy, dirty });
+  }, [busy, dirty, onState]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
     const value = num(amount);
+    // 手機照畫面由上到下檢查：金額是最上面那一格，先講項目的話要按兩次才看完
+    if (mobile && !(value > 0)) return fail('amount', `${noun}金額必須大於 0`);
     if (!date) return fail('date', `請選擇${noun}日期`);
     if (!title.trim()) return fail('title', `請輸入${noun}項目`);
     if (!(value > 0)) return fail('amount', `${noun}金額必須大於 0`);
@@ -177,116 +188,172 @@ export default function ExpenseForm({
     </Field>
   );
 
-  return (
-    <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label={income ? '收入' : '消費'}>
-      <Field label="收支" kind="group" className="rx-side">
-        <FormSegmented<ExpenseKind>
-          options={[
-            { value: 'expense', label: '支出' },
-            { value: 'income', label: '收入' },
-          ]}
-          value={kind}
-          onChange={(next) => {
-            setKind(next);
-            setCategory(row && (row.kind === 'income' ? 'income' : 'expense') === next ? row.category : '');
-            setAdding(false);
-            setNewCategory('');
-            clear('category');
-          }}
+  const changeKind = (next: ExpenseKind) => {
+    setKind(next);
+    setCategory(row && (row.kind === 'income' ? 'income' : 'expense') === next ? row.category : '');
+    setAdding(false);
+    setNewCategory('');
+    clear('category');
+  };
+
+  const kindField = (
+    <Field label="收支" kind="group" className="rx-side">
+      <FormSegmented<ExpenseKind>
+        options={[
+          { value: 'expense', label: '支出' },
+          { value: 'income', label: '收入' },
+        ]}
+        value={kind}
+        onChange={changeKind}
+      />
+    </Field>
+  );
+
+  const titleField = (
+    <Field label="項目" error={errorFor('title')}>
+      <TextInput
+        value={title}
+        onChange={(e) => {
+          setTitle(e.target.value);
+          clear('title');
+        }}
+        placeholder={income ? '例如：舊筆電' : '例如：晚餐 · 拉麵'}
+      />
+    </Field>
+  );
+
+  const categoryProps = {
+    options: categoryOptions,
+    value: pickedCategory,
+    onPick: (v: string) => {
+      setCategory(v);
+      setAdding(false);
+      setNewCategory('');
+      clear('category');
+    },
+    adding,
+    onAdding: (on: boolean) => {
+      setAdding(on);
+      clear('category');
+    },
+    newCategory,
+    onNewCategory: (v: string) => {
+      setNewCategory(v);
+      clear('category');
+    },
+    error: errorFor('category'),
+  };
+  const customHint = income ? '只用在這一筆。' : undefined;
+  const categoryStatus =
+    !income && categoriesPending ? (
+      categoriesError ? (
+        <span className="rec-cat-status err" role="alert">
+          分類讀取失敗：{categoriesError}
+          {onRetryCategories && (
+            <>
+              {' '}
+              <button type="button" className="fm-link" onClick={onRetryCategories}>
+                重試
+              </button>
+            </>
+          )}
+        </span>
+      ) : (
+        <span className="rec-cat-status" role="status">
+          讀取分類中…
+        </span>
+      )
+    ) : undefined;
+
+  const merchantField = (
+    <Field label="對象" kind="group" className={mobile ? 'mx-party' : 'rec-field-chips'}>
+      <Chips
+        variant="accent2"
+        deselectable
+        options={merchants.map((m) => ({ value: m, label: m }))}
+        value={merchantIsChip ? merchant.trim() : ''}
+        onChange={(v) => setMerchant(v)}
+      >
+        <TextInput
+          className="rec-inline-input"
+          aria-label="其他對象"
+          value={merchantIsChip ? '' : merchant}
+          onChange={(e) => setMerchant(e.target.value)}
+          placeholder={merchants.length ? '其他對象' : income ? '買家、管道；可留空' : '商家、收款人；可留空'}
+        />
+      </Chips>
+    </Field>
+  );
+
+  const noteBlock = (
+    <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(row?.note)}>
+      <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>
+        <Textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="補充保固、用途或其他細節…"
+          rows={3}
+          maxLength={NOTE_MAX}
         />
       </Field>
+    </Disclosure>
+  );
+
+  const formError = <FormError>{error && !error.field ? error.message : ''}</FormError>;
+
+  if (mobile) {
+    return (
+      <form id={formId} className="rec-form mx-spend" onSubmit={submit} noValidate aria-label={income ? '收入' : '消費'}>
+        {kindField}
+        <StageAmount
+          label="金額"
+          error={errorFor('amount')}
+          amount={amount}
+          onAmount={(v) => {
+            setAmount(v);
+            clear('amount');
+          }}
+          currency={currency}
+          onCurrency={setCurrency}
+          currencies={CURRENCIES}
+          autoFocus={autoFocus}
+        />
+        <CategoryGrid
+          {...categoryProps}
+          order={income ? INCOME_CATEGORIES : (categories ?? [])}
+          income={income}
+          hint={adding ? (customHint ?? '存檔時會一併加進分類清單，下次記帳就能直接點選。') : categoryStatus}
+        />
+        <Cells>
+          {titleField}
+          {merchantField}
+          <DateCell
+            value={date}
+            error={errorFor('date')}
+            onChange={(v) => {
+              setDate(v);
+              clear('date');
+            }}
+          />
+          {noteBlock}
+        </Cells>
+        {formError}
+      </form>
+    );
+  }
+
+  return (
+    <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label={income ? '收入' : '消費'}>
+      {kindField}
 
       {/* 方向先選，避免一筆賣掉的東西被記成消費；金額是唯一的大輸入框 */}
       {amountField}
-
-      <Field label="項目" error={errorFor('title')}>
-        <TextInput
-          value={title}
-          onChange={(e) => {
-            setTitle(e.target.value);
-            clear('title');
-          }}
-          placeholder={income ? '例如：舊筆電' : '例如：晚餐 · 拉麵'}
-        />
-      </Field>
-
-      <CategoryField
-        options={categoryOptions}
-        value={pickedCategory}
-        onPick={(v) => {
-          setCategory(v);
-          setAdding(false);
-          setNewCategory('');
-          clear('category');
-        }}
-        adding={adding}
-        onAdding={(on) => {
-          setAdding(on);
-          clear('category');
-        }}
-        newCategory={newCategory}
-        onNewCategory={(v) => {
-          setNewCategory(v);
-          clear('category');
-        }}
-        error={errorFor('category')}
-        customHint={income ? '只用在這一筆。' : undefined}
-        status={
-          !income && categoriesPending ? (
-            categoriesError ? (
-              <span className="rec-cat-status err" role="alert">
-                分類讀取失敗：{categoriesError}
-                {onRetryCategories && (
-                  <>
-                    {' '}
-                    <button type="button" className="fm-link" onClick={onRetryCategories}>
-                      重試
-                    </button>
-                  </>
-                )}
-              </span>
-            ) : (
-              <span className="rec-cat-status" role="status">
-                讀取分類中…
-              </span>
-            )
-          ) : undefined
-        }
-      />
-
-      <Field label="對象" kind="group" className="rec-field-chips">
-        <Chips
-          variant="accent2"
-          deselectable
-          options={merchants.map((m) => ({ value: m, label: m }))}
-          value={merchantIsChip ? merchant.trim() : ''}
-          onChange={(v) => setMerchant(v)}
-        >
-          <TextInput
-            className="rec-inline-input"
-            aria-label="其他對象"
-            value={merchantIsChip ? '' : merchant}
-            onChange={(e) => setMerchant(e.target.value)}
-            placeholder={merchants.length ? '其他對象' : income ? '買家、管道；可留空' : '商家、收款人；可留空'}
-          />
-        </Chips>
-      </Field>
-
+      {titleField}
+      <CategoryField {...categoryProps} customHint={customHint} status={categoryStatus} />
+      {merchantField}
       {dateField}
-
-      <Disclosure summary={note.trim() ? '備註（已填）' : '備註'} defaultOpen={Boolean(row?.note)}>
-        <Field label="備註" aside={<span className="num">{note.length} / {NOTE_MAX}</span>}>
-          <Textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="補充保固、用途或其他細節…"
-            rows={3}
-            maxLength={NOTE_MAX}
-          />
-        </Field>
-      </Disclosure>
-
-      <FormError>{error && !error.field ? error.message : ''}</FormError>
+      {noteBlock}
+      {formError}
     </form>
   );
 }

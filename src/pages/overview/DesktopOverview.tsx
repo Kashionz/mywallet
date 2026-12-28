@@ -52,11 +52,7 @@ export function Delta({ k, name }: { k: HeroKpi; name: string }) {
   );
 }
 
-/**
- * 首頁（桌機）：照 docs/redesign-2026-12-reference.html 的構圖 ——
- * 左邊淨資產 → 走勢圖（區間鈕在右上）→ 資產組成；右邊 336px 是待辦 ＋ 三個數字；
- * 持股表在第一屏就開始。整頁往下捲（不是一屏塞滿）。
- */
+/** 淨資產走勢下方列出關鍵數字，右欄對照資產組成與待辦。 */
 function Home(props: ScreenProps & { snap: Snapshot }) {
   const { snap, flow, ledgers, canEdit, canBroker, open, goto } = props;
   const trend = useTrend({
@@ -104,12 +100,12 @@ function Home(props: ScreenProps & { snap: Snapshot }) {
             </div>
           </section>
           <TrendChart variant="hero" trend={trend} trades={ledgers.trades.data?.trades ?? null} />
-          <Composition snap={snap} />
+          <KeyStats snap={snap} month={month} />
         </div>
 
-        <aside className="oh-side" aria-label="待辦與關鍵數字">
+        <aside className="oh-side" aria-label="資產組成與待辦">
+          <Composition snap={snap} />
           <TodoList items={todos} open={open} goto={goto} />
-          <KeyStats snap={snap} month={month} />
         </aside>
       </div>
 

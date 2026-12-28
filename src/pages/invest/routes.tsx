@@ -2,17 +2,14 @@ import { lazy } from 'react';
 import type { MoreItem } from '../../components/wb/MoreMenu';
 import { holdingsMenu, syncItem } from '../pageActions';
 import type { ScreenProps } from '../types';
-import { targetsMenu, tradesMenu } from './menus';
 
 const HoldingsPage = lazy(() => import('./HoldingsPage'));
 const MobileHoldings = lazy(() => import('../mobile/MobileHoldings'));
 const TradesPage = lazy(() => import('./TradesPage'));
-const MobileTrades = lazy(() => import('../mobile/MobileTrades'));
 const AllocationPage = lazy(() => import('./AllocationPage'));
-const MobileTargets = lazy(() => import('../mobile/MobileTargets'));
 const SimulatePage = lazy(() => import('./SimulatePage'));
 
-/** 投資群組的子分頁：持股／交易／配置／模擬 */
+/** 投資群組的子分頁：持股／交易／配置／模擬。手機只有持股 */
 export default function InvestScreen(props: ScreenProps) {
   const { sub, isMobile, ledgers } = props;
   switch (sub) {
@@ -23,13 +20,9 @@ export default function InvestScreen(props: ScreenProps) {
         <HoldingsPage {...props} sort={props.holdSort} onSort={props.onHoldSort} />
       );
     case 'trades':
-      return isMobile ? (
-        <MobileTrades {...props} trades={ledgers.trades} />
-      ) : (
-        <TradesPage {...props} trades={ledgers.trades} />
-      );
+      return <TradesPage {...props} trades={ledgers.trades} />;
     case 'allocation':
-      return isMobile ? <MobileTargets {...props} /> : <AllocationPage {...props} />;
+      return <AllocationPage {...props} />;
     case 'simulate':
       return <SimulatePage {...props} />;
     default:
@@ -37,23 +30,14 @@ export default function InvestScreen(props: ScreenProps) {
   }
 }
 
-/** 手機 hero 右上「⋯」 */
+/** 手機頁首的「⋯」 */
 export function investMenu(props: ScreenProps): MoreItem[] {
-  switch (props.sub) {
-    case 'holdings': {
-      const sync = syncItem(props);
-      // 全部賣出試算：桌機是 TOTAL 列展開的那一條，手機開一張唯讀的彈出（唯讀也看得到）
-      const sell: MoreItem | null =
-        props.snap && props.snap.stocks.length > 0
-          ? { key: 'sell', label: '全部賣出試算', onSelect: () => props.open({ kind: 'sellEstimate' }) }
-          : null;
-      return holdingsMenu(props, [...(sell ? [sell] : []), ...(sync ? [sync] : [])]);
-    }
-    case 'trades':
-      return tradesMenu(props.open, (props.ledgers.trades.data?.trades.length ?? 0) > 0);
-    case 'allocation':
-      return targetsMenu(props.open, props.canEdit, props.snap?.rebalance, true);
-    default:
-      return [];
-  }
+  if (props.sub !== 'holdings') return [];
+  const sync = syncItem(props);
+  // 全部賣出試算：桌機是 TOTAL 列展開的那一條，手機開一張唯讀的彈出（唯讀也看得到）
+  const sell: MoreItem | null =
+    props.snap && props.snap.stocks.length > 0
+      ? { key: 'sell', label: '全部賣出試算', onSelect: () => props.open({ kind: 'sellEstimate' }) }
+      : null;
+  return holdingsMenu(props, [...(sell ? [sell] : []), ...(sync ? [sync] : [])]);
 }

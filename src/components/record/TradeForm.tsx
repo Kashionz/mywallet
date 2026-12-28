@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api } from '../../api';
 import type { CashRow, Lot, StockRow, TradePreview } from '../../types';
 import type { TradePreset } from '../../modalTypes';
-import { money, twdMoney, pctParen, ratePct, sheetLabel, twdPrice, twdSigned } from '../../format';
+import { money, twdMoney, pctParen, ratePct, sheetLabel, trimPct, twdPrice, twdSigned } from '../../format';
 import { trendOf } from '../../selectors/holdings';
 import { useBrokerLabel, useBrokerOptions } from '../../brokers';
 import { Chips, Disclosure, Field, FormSegmented, NumberInput, Select, SummaryBlock, TextInput } from '../form';
 import { FormError, PickField } from '../modals/parts';
+import { AmountInput, Cells, DateCell } from '../modals/mobile';
 import { usePreview } from '../modals/usePreview';
 import { useIsMobile } from '../../hooks/useMediaQuery';
 import StockCombobox from './StockCombobox';
@@ -16,6 +17,8 @@ import { groupDigits, localToday, num } from './recordUtils';
 export interface FormState {
   canSubmit: boolean;
   busy: boolean;
+  /** 有打進去、還沒儲存的東西（手機誤觸遮罩時要先問一聲） */
+  dirty?: boolean;
 }
 
 interface Props {
@@ -47,6 +50,8 @@ const PRESET_SHEETS = [1, 5, 10] as const;
  * 手機另外把手續費／證交稅也讓進「更多」—— 三欄的數字格在 354px 內每格只剩
  * 110px，而費用本來就寫在彙總塊「含費 x」那一行了。手填費用或改過日期時「更多」
  * 會自己展開，摘要也講出來，不會有改了卻看不到的狀況。
+ * 手機的順序一樣，只是欄位收進白面（`Cells`），常用張數提到股數正下方（一個拇指
+ * 就能填完），彙總塊換成收據：成交、手續費、稅逐行列，合計在最下面。
  * 舊版 TradeModal 的每一個功能都還在，只是**只在用得到時出現**：
  * - 賣出多批的持股 → 股數那列下面出現「從哪些批次賣出」與「全部賣出」
  * - 賣出 → 證交稅成為第四格（同手續費：自動試算，可「修改」）
@@ -225,6 +230,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
       return { field: 'symbol', message: `持股裡沒有 ${symbol.trim()}，賣出只能從清單裡的持股挑選` };
     if (shares <= 0) return { field: 'shares', message: '股數要大於 0（填總股數，1 張 = 1,000 股）' };
     if (num(priceText) <= 0) return { field: 'price', message: '請填寫成交價（每股價格）' };
+    if (sheet && !date) return { field: 'date', message: '請選擇交易日期' };
     if (lotMissing) return { field: 'lot', message: '請選擇要從哪一批賣出' };
     if (multiSell && activeAllocs.length === 0) return { field: '', message: '請至少指定一批要賣的持有批次' };
     if (hasOverAllocation)
@@ -240,9 +246,13 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
   // 操作列的「儲存」只在送出中停用。停用的按鈕不會說自己為什麼停用 —— 少指定一個
   // 批次、分配超過持有量都看不出來；而且它連 Enter 送出都擋掉，下面的
   // `setErr(problem)` 因此永遠跑不到。消費分頁本來就是「按得下去、按了才說」。
+  // 預填的股票不算；帶出來的現價也不算，那是跟著股票來的
+  const dirty =
+    symbol.trim() !== (preset?.symbol ?? '') ||
+    [sharesText, name, note, feeText, taxText, ...Object.values(alloc)].some((v) => v.trim() !== '');
   useEffect(() => {
-    onState({ canSubmit: !busy, busy });
-  }, [busy, onState]);
+    onState({ canSubmit: !busy, busy, dirty });
+  }, [busy, dirty, onState]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -250,6 +260,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
     const problem = validate();
     if (problem) {
       setErr(problem);
+      if (problem.field === 'date') setMoreOpen(true);
       return;
     }
     if (pv?.warning) {
@@ -313,7 +324,28 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
   const total = pv ? (sell ? pv.net : -pv.net) : null;
   // 連動了現金帳戶：彙總塊多講一行「扣款後／撥入後」的餘額（後端試算的淨額加上目前餘額）
   const cashAfter = cashRow && total !== null ? cashRow.amount + total : null;
-  const detail = pv ? (
+  const short = cashAfter !== null && cashAfter < 0;
+  /** 手機的收據：同樣的數字，一行一項 */
+  // 試算中先把每一列佔好（值寫「—」），數字回來時整張單子不會跳高
+  const receipt: { key: string; label: string; note?: string; value: string }[] = !sheet
+    ? []
+    : pvPending
+      ? ['成交金額', '手續費', ...(sell ? ['證交稅', '均成本', '已實現損益'] : []), ...(cashRow ? [`${cashRow.institution} ${sell ? '撥入後' : '扣款後'}`] : [])].map((label) => ({ key: label, label, value: '—' }))
+      : pv
+        ? [
+            { key: 'amount', label: '成交金額', value: twdMoney(pv.amount) },
+            {
+              key: 'fee',
+              label: '手續費',
+              note: [trimPct(pv.feeRate, 4), pv.feeBroker ? brokerLabel(pv.feeBroker) : '', pv.dca ? '定期定額' : ''].filter(Boolean).join(' · '),
+              value: twdMoney(pv.fee),
+            },
+            ...(sell ? [{ key: 'tax', label: '證交稅', note: pv.isEtf ? 'ETF 0.1%' : undefined, value: twdMoney(pv.tax) }] : []),
+            ...(sell && pv.realized != null && pv.costBasis != null ? [{ key: 'cost', label: '均成本', value: twdPrice(pv.costBasis) }] : []),
+          ]
+        : [];
+  const needAlloc = multiSell && shares > 0 && num(priceText) > 0 && (activeAllocs.length === 0 || allocationMismatch || hasOverAllocation);
+  const detail = pv && sheet ? undefined : pv ? (
     <>
       成交 <span className="num">{twdMoney(pv.amount)}</span> · 含費 <span className="num">{twdMoney(pv.fee)}</span>
       <span className="num"> ({ratePct(pv.feeRate, 3)})</span>
@@ -329,6 +361,22 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
     `試算失敗：${pvErr}`
   ) : pvPending ? (
     '試算中…'
+  ) : sheet && needAlloc ? (
+    // 批次多的時候清單最下面的說明在畫面外，差多少寫在釘住的這一張
+    hasOverAllocation ? (
+      '有一批超過持有量'
+    ) : (
+      <>
+        {allocatedShares > shares ? '多分配了' : '還沒分配'}{' '}
+        <span className="num">{sheetLabel(Math.abs(allocatedShares - shares))}</span>
+        {allocatedShares > 0 && (
+          // 分配好了才發現股數沒填對：反過來讓股數跟著分配走
+          <button type="button" className="fm-link" onClick={() => setSharesText(groupDigits(String(allocatedShares)))}>
+            把股數改成 <span className="num">{sheetLabel(allocatedShares)}</span>
+          </button>
+        )}
+      </>
+    )
   ) : multiSell && symbol.trim() && shares > 0 && num(priceText) > 0 && (activeAllocs.length === 0 || allocationMismatch) ? (
     // 股票、股數、成交價都填了，缺的是批次分配 —— 講缺的那一樣，不要叫人去填已經填好的欄位
     <>
@@ -350,7 +398,7 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
     `日期 ${backdated ? date.replaceAll('-', '/') : '今天'}`,
     ...(sheet ? [feeManual || taxManual ? '費用（已改）' : '費用'] : []),
     cashRow ? `${sell ? '撥入' : '扣款'}：${cashRow.institution}` : '現金帳戶',
-    '常用張數',
+    ...(sheet ? [] : ['常用張數']),
     note.trim() ? '備註（已填）' : '備註',
   ].join(' · ');
 
@@ -383,7 +431,16 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
     </Field>
   );
 
-  const dateField = (
+  const dateField = sheet ? (
+    <DateCell
+      value={date}
+      error={errorFor('date')}
+      onChange={(v) => {
+        setDate(v);
+        clearErr('date');
+      }}
+    />
+  ) : (
     <Field label="日期">
       <TextInput type="date" mono value={date} onChange={(e) => setDate(e.target.value)} />
     </Field>
@@ -479,8 +536,32 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
     </Field>
   ) : null;
 
+  const sheetsField = (
+    <Field label="常用張數" kind="group">
+      <div className="rec-sheets" role="group">
+        <button type="button" className="fm-mini" onClick={() => addSheets(-1)} disabled={shares <= 0} title="減 1 張（1000 股）">
+          −1 張
+        </button>
+        <button type="button" className="fm-mini" onClick={() => addSheets(1)} title="加 1 張（1000 股）">
+          +1 張
+        </button>
+        {PRESET_SHEETS.map((n) => (
+          <button
+            key={n}
+            type="button"
+            className={exactSheets === n ? 'fm-mini is-on' : 'fm-mini'}
+            aria-pressed={exactSheets === n}
+            onClick={() => setSheets(n)}
+          >
+            {n} 張
+          </button>
+        ))}
+      </div>
+    </Field>
+  );
+
   return (
-    <form id={formId} className="rec-form" onSubmit={submit} noValidate aria-label="交易">
+    <form id={formId} className={sheet ? 'rec-form mx-trade' : 'rec-form'} onSubmit={submit} noValidate aria-label="交易">
       {sideField}
 
       <Field label="股票" error={errorFor('symbol')}>
@@ -501,9 +582,11 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
       </Field>
 
       {showNewSymbol && (
-        <Field label="名稱（新代碼才需要）" hint="留空會用行情 API 的名稱">
-          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
-        </Field>
+        <Cells>
+          <Field label="名稱（新代碼才需要）" hint="留空會用行情 API 的名稱">
+            <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 台積電" />
+          </Field>
+        </Cells>
       )}
 
       {/* 手機彈出不渲染手續費／證交稅（見下面的 `{!sheet && …}`），所以那一列
@@ -515,32 +598,57 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
           error={errorFor('shares')}
           aside={exactSheets ? <span className="num">{exactSheets} 張</span> : undefined}
         >
-          <NumberInput
-            inputMode="numeric"
-            value={sharesText}
-            onChange={(e) => {
-              setSharesText(e.target.value);
-              clearErr('shares');
-            }}
-            onBlur={() => setSharesText(groupDigits)}
-            placeholder="0"
-            autoFocus={focusShares}
-          />
+          {sheet ? (
+            <AmountInput
+              inputMode="numeric"
+              value={sharesText}
+              onText={(v) => {
+                setSharesText(v);
+                clearErr('shares');
+              }}
+              placeholder="0"
+              autoFocus={focusShares}
+            />
+          ) : (
+            <NumberInput
+              inputMode="numeric"
+              value={sharesText}
+              onChange={(e) => {
+                setSharesText(e.target.value);
+                clearErr('shares');
+              }}
+              onBlur={() => setSharesText(groupDigits)}
+              placeholder="0"
+              autoFocus={focusShares}
+            />
+          )}
         </Field>
         <Field label="成交價" error={errorFor('price')}>
-          <NumberInput
-            value={priceText}
-            onChange={(e) => {
-              setPriceText(e.target.value);
-              clearErr('price');
-            }}
-            onBlur={() => setPriceText(groupDigits)}
-            placeholder="0"
-          />
+          {sheet ? (
+            <AmountInput
+              value={priceText}
+              onText={(v) => {
+                setPriceText(v);
+                clearErr('price');
+              }}
+              placeholder="0"
+            />
+          ) : (
+            <NumberInput
+              value={priceText}
+              onChange={(e) => {
+                setPriceText(e.target.value);
+                clearErr('price');
+              }}
+              onBlur={() => setPriceText(groupDigits)}
+              placeholder="0"
+            />
+          )}
         </Field>
         {!sheet && feeField}
         {!sheet && taxField}
       </div>
+      {sheet && sheetsField}
 
       {multiSell && stock && (
         <section className="rec-lots" aria-label="賣出批次分配">
@@ -563,15 +671,26 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
                   <span className="c">成本 {twdPrice(l.cost)}</span>
                 </span>
                 <span className="rec-lot-hold">持有 {sheetLabel(l.shares)}</span>
-                <NumberInput
-                  inputMode="numeric"
-                  className="rec-lot-input"
-                  aria-label={`成本 ${twdPrice(l.cost)} 的分配股數`}
-                  value={raw}
-                  onChange={(e) => setLotShares(id, e.target.value)}
-                  onBlur={() => setLotShares(id, groupDigits(raw))}
-                  placeholder="0"
-                />
+                {sheet ? (
+                  <AmountInput
+                    inputMode="numeric"
+                    className="rec-lot-input"
+                    aria-label={`成本 ${twdPrice(l.cost)} 的分配股數`}
+                    value={raw}
+                    onText={(v) => setLotShares(id, v)}
+                    placeholder="0"
+                  />
+                ) : (
+                  <NumberInput
+                    inputMode="numeric"
+                    className="rec-lot-input"
+                    aria-label={`成本 ${twdPrice(l.cost)} 的分配股數`}
+                    value={raw}
+                    onChange={(e) => setLotShares(id, e.target.value)}
+                    onBlur={() => setLotShares(id, groupDigits(raw))}
+                    placeholder="0"
+                  />
+                )}
                 <button type="button" className="fm-link" onClick={() => fillLot(l)} aria-label={`成本 ${twdPrice(l.cost)} 這批全賣`}>
                   全賣
                 </button>
@@ -599,165 +718,164 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
         </section>
       )}
 
-      {sell && !multiSell && stock && lots.length > 1 && (
-        <Field label="從哪一批賣出" error={errorFor('lot')}>
-          <Select
-            value={lotId}
-            onChange={(e) => {
-              setLotId(e.target.value);
-              clearErr('lot');
-            }}
-          >
-            <option value="">請選擇</option>
-            {lots.map((l) => (
-              <option key={l.id} value={l.id ?? ''}>
-                {sheetLabel(l.shares)} · 成本 {twdPrice(l.cost)} · {brokerLabel(l.broker)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      )}
-
-      {sell && !multiSell && singleLot && (
-        <div className="rec-lot-one">
-          <span>
-            批次 · {brokerLabel(singleLot.broker)} · 持有 <span className="num">{sheetLabel(singleLot.shares)}</span> · 成本{' '}
-            <span className="num">{twdPrice(singleLot.cost)}</span>
-          </span>
-          <button type="button" className="fm-link" onClick={fillSingleLotAll}>
-            這批全賣
-          </button>
-        </div>
-      )}
-
-      {!sell && (
-        <Field label="券商" kind="group">
-          <Chips
-            options={brokerChips}
-            value={brokerChip}
-            deselectable
-            onChange={(v) => {
-              if (v === MANUAL) {
-                if (brokerIsCode) setBroker('');
-                setManualBroker(true);
-                focusNext.current = 'broker';
-              } else {
-                setBroker(v);
-                setManualBroker(false);
-              }
-            }}
-          >
-            {brokerChip === MANUAL && (
-              <TextInput
-                ref={brokerInput}
-                className="rec-inline-input"
-                aria-label="券商名稱"
-                value={brokerIsCode ? '' : broker}
-                onChange={(e) => setBroker(e.target.value)}
-                placeholder="券商名稱，可留空"
-                list={`${formId}-brokers`}
-              />
-            )}
-          </Chips>
-        </Field>
-      )}
-      {!sell && (
-        <Field label="買進方式" kind="group">
-          <Chips
-            options={[
-              { value: 'normal', label: '一般' },
-              { value: 'dca', label: '定期定額', title: '手續費照這家券商的定期定額費率（設定 › 費率）' },
-            ]}
-            value={dca ? 'dca' : 'normal'}
-            onChange={(v) => setDca(v === 'dca')}
-          />
-        </Field>
-      )}
       <datalist id={`${formId}-brokers`}>
         {options.map((o) => (
           <option key={o.code} value={o.label} />
         ))}
       </datalist>
+      <Cells>
+        {sell && !multiSell && stock && lots.length > 1 && (
+          <Field label="從哪一批賣出" error={errorFor('lot')}>
+            <Select
+              value={lotId}
+              onChange={(e) => {
+                setLotId(e.target.value);
+                clearErr('lot');
+              }}
+            >
+              <option value="">請選擇</option>
+              {lots.map((l) => (
+                <option key={l.id} value={l.id ?? ''}>
+                  {sheetLabel(l.shares)} · 成本 {twdPrice(l.cost)} · {brokerLabel(l.broker)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
 
-
-      <Disclosure summary={moreSummary} open={moreOpen} onOpenChange={setMoreOpen}>
-        {/* 日期一律在這裡；手機另外把費用搬進來（費用已經寫在彙總塊「含費 x」那一行）。
-            桌機的費用在上面的股數那一列。 */}
-        <div className="rec-grid-2">
-          {dateField}
-          {sheet && feeField}
-          {sheet && taxField}
-        </div>
-        {/* 帳戶數量是使用者資料決定的：六個以內是 chips，再多 PickField 自己換成
-            下拉 —— 跟換匯／還款／負債的同一個欄位一致（以前這裡是裸 Chips，
-            十個帳戶就排成一片 chip 牆）。 */}
-        <PickField
-          label={sell ? '實收撥入現金帳戶' : '實付從現金帳戶扣款'}
-          variant="accent2"
-          options={twdCash.map((c) => ({
-            value: c.id,
-            label: c.institution,
-            title: `${c.institution} · ${twdMoney(c.amount)}`,
-          }))}
-          value={cashId}
-          onChange={setCashId}
-          noneLabel="不調整"
-          noneTitle="不調整現金（只改持股）"
-          hint={
-            twdCash.length === 0
-              ? '目前沒有台幣現金帳戶。若要讓總資產跟著交割款變動，請先到資金 › 帳戶新增一筆。'
-              : sell
-                ? '選了才會把實收淨額加進帳戶；不選的話總資產會少掉賣出部位的市值。'
-                : (
-                    <>
-                      選了才會從帳戶扣實付總額；餘額不足會拒絕記錄。
-                      {cashRow && (
-                        <>
-                          （{cashRow.institution} 目前 <span className="num">{twdMoney(cashRow.amount)}</span>）
-                        </>
-                      )}
-                    </>
-                  )
-          }
-        />
-
-        <Field label="常用張數" kind="group">
-          <div className="rec-sheets" role="group">
-            <button type="button" className="fm-mini" onClick={() => addSheets(-1)} disabled={shares <= 0} title="減 1 張（1000 股）">
-              −1 張
+        {sell && !multiSell && singleLot && (
+          <div className="rec-lot-one">
+            <span>
+              批次 · {brokerLabel(singleLot.broker)} · 持有 <span className="num">{sheetLabel(singleLot.shares)}</span> · 成本{' '}
+              <span className="num">{twdPrice(singleLot.cost)}</span>
+            </span>
+            <button type="button" className="fm-link" onClick={fillSingleLotAll}>
+              這批全賣
             </button>
-            <button type="button" className="fm-mini" onClick={() => addSheets(1)} title="加 1 張（1000 股）">
-              +1 張
-            </button>
-            {PRESET_SHEETS.map((n) => (
-              <button
-                key={n}
-                type="button"
-                className={exactSheets === n ? 'fm-mini is-on' : 'fm-mini'}
-                aria-pressed={exactSheets === n}
-                onClick={() => setSheets(n)}
-              >
-                {n} 張
-              </button>
-            ))}
           </div>
-        </Field>
+        )}
 
-        <Field label="備註">
-          <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
-        </Field>
-      </Disclosure>
+        {!sell && (
+          <Field label="券商" kind="group" className={sheet ? 'mx-inline' : undefined}>
+            <Chips
+              options={brokerChips}
+              value={brokerChip}
+              deselectable
+              onChange={(v) => {
+                if (v === MANUAL) {
+                  if (brokerIsCode) setBroker('');
+                  setManualBroker(true);
+                  focusNext.current = 'broker';
+                } else {
+                  setBroker(v);
+                  setManualBroker(false);
+                }
+              }}
+            >
+              {brokerChip === MANUAL && (
+                <TextInput
+                  ref={brokerInput}
+                  className="rec-inline-input"
+                  aria-label="券商名稱"
+                  value={brokerIsCode ? '' : broker}
+                  onChange={(e) => setBroker(e.target.value)}
+                  placeholder="券商名稱，可留空"
+                  list={`${formId}-brokers`}
+                />
+              )}
+            </Chips>
+          </Field>
+        )}
+        {!sell && (
+          <Field label="買進方式" kind="group" className={sheet ? 'mx-inline' : undefined}>
+            <Chips
+              options={[
+                { value: 'normal', label: '一般' },
+                { value: 'dca', label: '定期定額', title: '手續費照這家券商的定期定額費率（設定 › 費率）' },
+              ]}
+              value={dca ? 'dca' : 'normal'}
+              onChange={(v) => setDca(v === 'dca')}
+            />
+          </Field>
+        )}
+
+        <Disclosure summary={moreSummary} open={moreOpen} onOpenChange={setMoreOpen}>
+          {/* 日期一律在這裡；手機另外把費用搬進來（費用已經寫在下面的收據裡）。
+              桌機的費用在上面的股數那一列。 */}
+          <div className="rec-grid-2">
+            {dateField}
+            {sheet && feeField}
+            {sheet && taxField}
+          </div>
+          {/* 帳戶數量是使用者資料決定的：六個以內是 chips，再多 PickField 自己換成
+              下拉 —— 跟換匯／還款／負債的同一個欄位一致（以前這裡是裸 Chips，
+              十個帳戶就排成一片 chip 牆）。 */}
+          <PickField
+            label={sell ? '實收撥入現金帳戶' : '實付從現金帳戶扣款'}
+            variant="accent2"
+            options={twdCash.map((c) => ({
+              value: c.id,
+              label: c.institution,
+              title: `${c.institution} · ${twdMoney(c.amount)}`,
+            }))}
+            value={cashId}
+            onChange={setCashId}
+            noneLabel="不調整"
+            noneTitle="不調整現金（只改持股）"
+            hint={
+              twdCash.length === 0
+                ? '目前沒有台幣現金帳戶。若要讓總資產跟著交割款變動，請先到資金 › 帳戶新增一筆。'
+                : sell
+                  ? '選了才會把實收淨額加進帳戶；不選的話總資產會少掉賣出部位的市值。'
+                  : (
+                      <>
+                        選了才會從帳戶扣實付總額；餘額不足會拒絕記錄。
+                        {cashRow && (
+                          <>
+                            （{cashRow.institution} 目前 <span className="num">{twdMoney(cashRow.amount)}</span>）
+                          </>
+                        )}
+                      </>
+                    )
+            }
+          />
+
+          {!sheet && sheetsField}
+
+          <Field label="備註">
+            <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="可留空" />
+          </Field>
+        </Disclosure>
+      </Cells>
 
       <SummaryBlock
         label={sell ? '預估實收' : '預估實付'}
         value={total === null ? '—' : twdSigned(total)}
         detail={detail}
+        live={needAlloc || pvPending}
+        alert={
+          pv?.warning ||
+          (sheet && short && cashAfter !== null ? (
+            <>
+              {cashRow!.institution} {sell ? '撥入後' : '扣款後'} <span className="num">{twdMoney(cashAfter)}</span>，餘額不足，儲存會被拒絕
+            </>
+          ) : undefined)
+        }
       >
+        {receipt.map((r) => (
+          <div key={r.key} className="fm-summary-row">
+            <span>
+              {r.label}
+              {r.note && <> <span className="fm-summary-sub">{r.note}</span></>}
+            </span>
+            <span className="num fm-summary-num">{r.value}</span>
+          </div>
+        ))}
         {sell && pv?.realized !== null && pv?.realized !== undefined && (
           <div className="fm-summary-row">
             <span>
               已實現損益
-              {pv.costBasis != null && (
+              {!sheet && pv.costBasis != null && (
                 <span className="fm-summary-sub">
                   （均成本 <span className="num">{twdPrice(pv.costBasis)}</span>）
                 </span>
@@ -769,19 +887,14 @@ export default function TradeForm({ formId, stocks, cash, preset, autoFocus, onS
           </div>
         )}
         {cashRow && pv && total !== null && (
-          <div className={cashAfter !== null && cashAfter < 0 ? 'fm-summary-row rx-cash-short' : 'fm-summary-row'}>
+          <div className={short ? 'fm-summary-row rx-cash-short' : 'fm-summary-row'}>
             <span>
               {cashRow.institution} {sell ? '撥入後' : '扣款後'}
-              {cashAfter !== null && cashAfter < 0 && <span className="fm-summary-sub"> · 餘額不足，儲存會被拒絕</span>}
+              {!sheet && short && <span className="fm-summary-sub"> · 餘額不足，儲存會被拒絕</span>}
             </span>
             <span className="num fm-summary-num">{cashAfter === null ? '—' : twdMoney(cashAfter)}</span>
           </div>
         )}
-        {pv?.warning ? (
-          <div className="fm-summary-warn" role="alert">
-            {pv.warning}
-          </div>
-        ) : null}
       </SummaryBlock>
 
       <FormError>{err && !err.field ? err.message : ''}</FormError>

@@ -68,3 +68,5 @@ tdcc_logic.py
 trade_logic.py
 trades.py
 tw_closes.py
+profile_logic.py
+user_profile.py

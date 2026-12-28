@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 /**
  * 記住每個子頁各自捲到哪裡。
  *
- * 手機只有一個捲動容器（`.m-content`），換子頁時裡面的內容整個換掉但容器是同一個
+ * 手機只有一個捲動容器（`.mx-main`），換子頁時裡面的內容整個換掉但容器是同一個
  * —— 不處理的話捲動位置會留在上一頁的數字上：從持股捲到第 12 檔、切去交易再切
  * 回來，看到的是清單中間，而且不知道自己在哪。全部歸零也不對（交易紀錄往下翻了
  * 一頁、去看一眼目標再回來，又要重翻）。
@@ -16,7 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
  * 重開 App 從頭開始是對的。
  *
  * 回傳的是 **callback ref**，不是 `useRef` 的物件 —— 跟 `useSheetViewport` 同一
- * 個理由的另一種版本。`.m-content` 只存在於手機殼層，轉一次向（越過 720px 再轉
+ * 個理由的另一種版本。`.mx-main` 只存在於手機殼層，轉一次向（越過 720px 再轉
  * 回來）整個殼層會重新掛載，React 把 ref 指到**另一個節點**上。監聽器那個
  * effect 的相依是 `[]`，抓的是掛載當下那一個 element，之後永遠不會再跑 ——
  * 症狀是轉向一次之後捲動位置再也不被記錄，換子頁還會放回轉向前的舊值。

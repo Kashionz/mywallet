@@ -315,7 +315,11 @@ test.describe('桌機', () => {
       await dlg.getByRole('button', { name: '套用 1 種' }).click();
       await expect.poll(() => body).toMatchObject({ symbols: ['SOL'], costs: { SOL: 75 }, removeSymbols: [] });
       await expect(dlg.getByRole('status')).toHaveText('已同步 1 種，移除 0 種幣安批次。');
-      await expect(dlg.getByRole('button', { name: '套用 0 種' })).toBeDisabled();
+      // 手機套用完操作列只剩「完成」，沒有可以再按一次的套用
+      if (size === MOBILE) {
+        await expect(dlg.getByRole('button', { name: '完成' })).toBeVisible();
+        await expect(dlg.getByRole('button', { name: /^套用/ })).toHaveCount(0);
+      } else await expect(dlg.getByRole('button', { name: '套用 0 種' })).toBeDisabled();
       await expect(dlg.getByRole('checkbox', { name: '同步 SOL' })).not.toBeChecked();
       await dlg.getByRole('radio', { name: '永豐', exact: true }).click();
       await expect(dlg).toContainText('本地持倉與券商庫存一致');
@@ -369,7 +373,8 @@ test.describe('桌機', () => {
 });
 
 test.describe('再平衡試算', () => {
-  for (const [name, size] of [['桌機', DESKTOP], ['手機', MOBILE]] as const) {
+  // 再平衡試算的入口只在桌機（投資 › 配置）
+  for (const [name, size] of [['桌機', DESKTOP]] as const) {
     test(`${name}：每個股票類別一個金額欄，套用建議後各類都回到目標、現金補差額`, async ({ page }) => {
       await openView(page, 'invest/targets', size);
       await page.getByRole('button', { name: '更多動作' }).click();
@@ -386,7 +391,7 @@ test.describe('再平衡試算', () => {
       // 只買海外股、不賣別的：現金不夠 → 講出來
       await dlg.getByRole('button', { name: '清除' }).click();
       await dlg.getByLabel('海外股買賣金額').fill('5,000,000');
-      await expect(dlg.locator('.iv-sim-notice')).toHaveText('現金不夠付這麼多買進。');
+      await expect(dlg.locator('.iv-sim-notice, .mx-sim-note')).toHaveText('現金不夠付這麼多買進。');
     });
   }
 });
@@ -395,21 +400,15 @@ test.describe('手機', () => {
   test('加密貨幣持股：列表標台幣、明細標出美元單價與台幣市值', async ({ page }) => {
     await openView(page, 'invest/holdings', MOBILE);
     const holdings = page.getByRole('region', { name: '持股' });
-    await expect(holdings.locator('.mh-head')).toContainText('市值');
-    await expect(holdings.locator('.mh-head')).toContainText('未實現損益');
-    await holdings.locator('.mh-row', { hasText: 'BTC' }).click();
+    const btc = holdings.locator('.mx-hold-item', { hasText: 'BTC' });
+    await expect(btc).toHaveAttribute('aria-label', /市值 NT\$[\d,]+，未實現損益 \+NT\$[\d,]+/);
+    await btc.click();
     const detail = page.getByRole('dialog', { name: /BTC/ });
-    await expect(detail.locator('.sd-num .mv')).toContainText('NT$');
-    await expect(detail.locator('.sd-facts')).toContainText('US$60,000');
-    await expect(detail.locator('.sd-facts')).toContainText('US$83,718');
+    const position = detail.getByRole('region', { name: '我的部位' });
+    await expect(position.locator('[data-metric="mv"]')).toContainText('NT$');
+    await expect(position).toContainText('US$60,000');
+    await expect(detail.getByRole('region', { name: '現價' })).toContainText('US$83,718');
     await expect(detail.getByRole('region', { name: '近期價格走勢' })).toHaveCount(0);
     await shoot(page, 'global-crypto-detail-mobile');
-  });
-
-  test('投資 › 目標：四條目標條', async ({ page }) => {
-    await openView(page, 'invest/targets', MOBILE);
-    await expect(page.locator('.iv-mg .tgb-name')).toHaveText(['台股', '海外股', '加密貨幣', '現金']);
-    await expect(page.locator('.iv-mg-title')).toContainText('50 / 20 / 5 / 25');
-    await shoot(page, 'global-targets-mobile');
   });
 });

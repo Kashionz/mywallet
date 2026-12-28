@@ -17,7 +17,7 @@ export interface Theme {
   swatch: string;
   /** 淺色模式：主色、圖表色，以及帶主題色調的畫布／側欄 */
   vars: Record<string, string>;
-  /** 深色模式只換主色（深底上用亮的粉彩版本）；畫布由 CSS 的深色 token 決定 */
+  /** 深色模式同步調亮主色與主圖線（深底上用亮的粉彩版本）；畫布由 CSS 的深色 token 決定 */
   darkVars: Record<string, string>;
 }
 
@@ -31,99 +31,98 @@ const chart = (...colors: string[]): Record<string, string> =>
 const LIGHT_ONLY = new Set(['--canvas', '--side', '--side-active']);
 
 /**
- * 配色照 Copilot Money（2026-12 第三版）：內容區純白、側欄是主題的淡色調、海軍藍文字、
- * 明亮主色（只壓深到白字過 AA）。換主題就換側欄與強調色的色調。
+ * 白色內容區搭配低彩度側欄。主圖線沿用主題色，其他分類使用獨立色相。
  */
 export const THEMES: Theme[] = [
   {
     id: 'indigo',
     label: '晴藍',
-    swatch: '#3a70e3',
+    swatch: '#4263df',
     vars: {
-      '--accent': '#3a70e3',
-      '--accent-hover': '#2f62d1',
-      '--accent-2': '#6d9af5',
+      '--accent': '#4263df',
+      '--accent-hover': '#3453c8',
+      '--accent-2': '#7895f5',
       '--canvas': '#ffffff',
-      '--side': '#f1f7fe',
-      '--side-active': '#e3edfc',
-      ...chart('#3a70e3', '#6d5fe0', '#02afac', '#f58000', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
+      '--side': '#f3f6ff',
+      '--side-active': '#e2eaff',
+      ...chart('#4263df', '#9673e6', '#2eb5a0', '#f28c65', '#dc72a3', '#50acd8', '#8999b2', '#e8b544'),
     },
-    darkVars: { '--accent': '#7aa5ff', '--accent-hover': '#9dbcff', '--accent-2': '#9dbcff' },
+    darkVars: { '--accent': '#91adff', '--accent-hover': '#b1c5ff', '--accent-2': '#b1c5ff', '--chart-1': '#91adff' },
   },
   {
     id: 'violet',
     label: '紫羅蘭',
-    swatch: '#7353e8',
+    swatch: '#7950d7',
     vars: {
-      '--accent': '#7353e8',
-      '--accent-hover': '#6443d9',
-      '--accent-2': '#9b84f5',
+      '--accent': '#7950d7',
+      '--accent-hover': '#673ec1',
+      '--accent-2': '#a48bef',
       '--canvas': '#ffffff',
-      '--side': '#f5f2fe',
-      '--side-active': '#e9e3fd',
-      ...chart('#7353e8', '#3a70e3', '#02afac', '#f58000', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
+      '--side': '#f7f4ff',
+      '--side-active': '#eee6ff',
+      ...chart('#7950d7', '#5388eb', '#28b5a0', '#f58d69', '#da70a5', '#52b3d9', '#8c9bb4', '#e9b64a'),
     },
-    darkVars: { '--accent': '#b9a3ff', '--accent-hover': '#cbbaff', '--accent-2': '#cbbaff' },
+    darkVars: { '--accent': '#c1a4ff', '--accent-hover': '#d4bfff', '--accent-2': '#d4bfff', '--chart-1': '#c1a4ff' },
   },
   {
     id: 'teal',
     label: '青碧',
-    swatch: '#0e7f76',
+    swatch: '#087e75',
     vars: {
-      '--accent': '#0e7f76',
-      '--accent-hover': '#0b6e66',
-      '--accent-2': '#3fb3a6',
+      '--accent': '#087e75',
+      '--accent-hover': '#076b63',
+      '--accent-2': '#37b7a6',
       '--canvas': '#ffffff',
-      '--side': '#eef9f7',
-      '--side-active': '#daf0eb',
-      ...chart('#0e7f76', '#3a70e3', '#6d5fe0', '#f58000', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
+      '--side': '#effaf7',
+      '--side-active': '#d9f3eb',
+      ...chart('#087e75', '#9373e6', '#578cf1', '#f49064', '#db78a8', '#59bbd9', '#8b9ab5', '#eab54a'),
     },
-    darkVars: { '--accent': '#5fd4c4', '--accent-hover': '#84e0d3', '--accent-2': '#84e0d3' },
+    darkVars: { '--accent': '#60deca', '--accent-hover': '#88edda', '--accent-2': '#88edda', '--chart-1': '#60deca' },
   },
   {
     id: 'amber',
     label: '杏桃',
-    swatch: '#b75b17',
+    swatch: '#bb5421',
     vars: {
-      '--accent': '#b75b17',
-      '--accent-hover': '#a14e12',
-      '--accent-2': '#e08a4a',
+      '--accent': '#bb5421',
+      '--accent-hover': '#a44619',
+      '--accent-2': '#f2975d',
       '--canvas': '#ffffff',
-      '--side': '#fdf5ee',
-      '--side-active': '#f7e4d3',
-      ...chart('#b75b17', '#3a70e3', '#6d5fe0', '#02afac', '#c4519f', '#4a9fe8', '#8b95ac', '#e7b10a'),
+      '--side': '#fff6ee',
+      '--side-active': '#ffe8d5',
+      ...chart('#bb5421', '#6484e7', '#31b69f', '#9d7ce4', '#de71a0', '#50afd8', '#8999b2', '#e8b544'),
     },
-    darkVars: { '--accent': '#ffb27a', '--accent-hover': '#ffc59b', '--accent-2': '#ffc59b' },
+    darkVars: { '--accent': '#ffb788', '--accent-hover': '#ffcea9', '--accent-2': '#ffcea9', '--chart-1': '#ffb788' },
   },
   {
     id: 'rose',
     label: '櫻花粉',
-    swatch: '#cc3d77',
+    swatch: '#c43e73',
     vars: {
-      '--accent': '#cc3d77',
-      '--accent-hover': '#b7326a',
-      '--accent-2': '#e77aa6',
+      '--accent': '#c43e73',
+      '--accent-hover': '#aa3262',
+      '--accent-2': '#ed84ab',
       '--canvas': '#ffffff',
-      '--side': '#fdf2f6',
-      '--side-active': '#f8dfe9',
-      ...chart('#cc3d77', '#3a70e3', '#6d5fe0', '#02afac', '#f58000', '#4a9fe8', '#8b95ac', '#e7b10a'),
+      '--side': '#fff4f7',
+      '--side-active': '#fce2ec',
+      ...chart('#c43e73', '#8476e6', '#2eb5a0', '#f49a59', '#548ceb', '#55bbd9', '#8999b2', '#e8b544'),
     },
-    darkVars: { '--accent': '#ff9ec4', '--accent-hover': '#ffb8d4', '--accent-2': '#ffb8d4' },
+    darkVars: { '--accent': '#ffa3c3', '--accent-hover': '#ffc0d6', '--accent-2': '#ffc0d6', '--chart-1': '#ffa3c3' },
   },
   {
     id: 'slate',
     label: '石墨',
-    swatch: '#4f5b73',
+    swatch: '#53647b',
     vars: {
-      '--accent': '#4f5b73',
-      '--accent-hover': '#414b61',
-      '--accent-2': '#7d879c',
+      '--accent': '#53647b',
+      '--accent-hover': '#435269',
+      '--accent-2': '#8498b3',
       '--canvas': '#ffffff',
-      '--side': '#f3f5f8',
-      '--side-active': '#e3e7ed',
-      ...chart('#4f5b73', '#3a70e3', '#6d5fe0', '#02afac', '#f58000', '#c4519f', '#4a9fe8', '#e7b10a'),
+      '--side': '#f4f6f9',
+      '--side-active': '#e3eaf3',
+      ...chart('#53647b', '#9479df', '#32af9f', '#ed9364', '#d579a7', '#5999da', '#93a5bb', '#deb354'),
     },
-    darkVars: { '--accent': '#c3cbd9', '--accent-hover': '#d6dce6', '--accent-2': '#d6dce6' },
+    darkVars: { '--accent': '#bccde5', '--accent-hover': '#d2def0', '--accent-2': '#d2def0', '--chart-1': '#bccde5' },
   },
 ];
 

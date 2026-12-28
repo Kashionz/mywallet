@@ -18,7 +18,7 @@ import { resetTdccStatusForTests } from '../todos';
 import { overviewActions } from '../actions';
 import OverviewScreen, { overviewMenu } from '../routes';
 import DesktopOverview, { type OverviewSection } from '../DesktopOverview';
-import MobileOverview, { type MobileOverviewSection } from '../../mobile/MobileOverview';
+import MobileOverview from '../../mobile/MobileOverview';
 import TrendChart from '../TrendChart';
 import { resetTrendRange, setTrendRange, useTrend, useTrendRange, type TrendState } from '../useTrend';
 
@@ -62,7 +62,7 @@ type OvProps = ScreenProps & { section?: string };
 function Overview(p: OvProps) {
   if (!p.section) return <OverviewScreen {...p} />;
   return p.isMobile ? (
-    <MobileOverview {...p} section={p.section as MobileOverviewSection} />
+    <MobileOverview {...p} />
   ) : (
     <DesktopOverview {...p} section={p.section as OverviewSection} />
   );
@@ -603,44 +603,46 @@ describe('總覽的 ⋯', () => {
 /* ---------- 手機 ---------- */
 
 describe('總覽首頁（手機）', () => {
-  it('跟桌機同一個順序：走勢 → 資產組成 → 待辦 → 三個數字 → 持股；配置分析搬到投資', () => {
+  it('由上到下：淨資產與走勢 → 資產組成 → 損益與現金流 → 持股；待辦、捷徑、AI 健檢與配置分析在桌機', () => {
     const { container } = render(<Overview {...screenProps({ isMobile: true })} />);
-    const stack = container.querySelector('.oh-m') as HTMLElement;
-    expect([...stack.children].map((c) => c.getAttribute('aria-label') ?? c.className)).toEqual([
-      '走勢',
-      '資產組成',
-      'td',
-      'oh-stats',
-      '持股',
-    ]);
+    const order = ['淨資產', '走勢', '資產組成', '損益與現金流', '持股'].map((name) => screen.getByRole('region', { name }));
+    for (let i = 1; i < order.length; i += 1) {
+      expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(container.querySelectorAll('.mx-stat')).toHaveLength(3);
     expect(container.querySelector('.ov-trend.hero.compact')).not.toBeNull();
     expect(screen.queryByRole('region', { name: '資產配置分析' })).toBeNull();
     expect(screen.queryByRole('region', { name: '再平衡監控' })).toBeNull();
+    expect(screen.queryByRole('region', { name: /待辦/ })).toBeNull();
+    expect(screen.queryByRole('group', { name: '快速動作' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /分析/ })).toBeNull();
   });
 
-  it('待辦一次全部列出，點待繳開「記一筆還款」', () => {
-    const props = screenProps({ isMobile: true });
-    render(<Overview {...props} />);
-    const todo = screen.getByRole('region', { name: /待辦/ });
-    expect(todo.querySelectorAll('.td-item')).toHaveLength(3);
-    expect(within(todo).queryByRole('button', { name: /^全部/ })).toBeNull();
-    fireEvent.click(within(todo).getAllByRole('button')[0]!);
-    expect(props.open).toHaveBeenCalledWith({ kind: 'repayment', preset: { liabilityId: DESIGN_IDS.card, amount: 28_457 } });
-  });
-
-  it('持股前 5 檔（佔比、股數、均價、單日 K 棒、市值與未實現），點列開個股明細', () => {
+  it('持股前 5 檔（佔比、股數、7 日走勢、市值與未實現），點列開個股明細', () => {
     const props = screenProps({ isMobile: true });
     render(<Overview {...props} />);
     const card = screen.getByRole('region', { name: '持股' });
-    expect(card).toHaveTextContent('持股 前 5 檔 · 共 7 檔');
-    const rows = card.querySelectorAll('.ov-mh-row');
+    expect(card).toHaveTextContent('持股前 5 檔，共 7 檔');
+    const rows = card.querySelectorAll('.mx-hold-row');
     expect(rows).toHaveLength(5);
-    expect(rows[0]).toHaveTextContent('2330 台積電31.1% · 500 股 · 均價 NT$1,080+0.68%NT$590,000+NT$50,000');
-    expect(rows[0]!.querySelector('.day-candle svg rect')).not.toBeNull();
+    expect(rows[0]).toHaveTextContent('2330台積電31.1% 500 股+0.68%NT$590,000+NT$50,000');
+    expect(rows[0]!.querySelector('.mx-spark svg')).not.toBeNull();
     fireEvent.click(rows[1]!);
     expect(props.open).toHaveBeenCalledWith({ kind: 'stockDetail', stockId: DESIGN_IDS.stock['2603'] });
     fireEvent.click(within(card).getByRole('button', { name: '全部持股' }));
     expect(props.goto).toHaveBeenCalledWith({ group: 'invest', sub: 'holdings' });
+  });
+
+  it('資產組成：刻度唸出各類比例；點資產卡去那一頁', () => {
+    const props = screenProps({ isMobile: true });
+    render(<Overview {...props} />);
+    const comp = screen.getByRole('region', { name: '資產組成' });
+    expect(within(comp).getByRole('img', { name: '資產組成：台股 73.6%、現金 26.4%' })).toBeInTheDocument();
+    fireEvent.click(within(comp).getByRole('button', { name: /^現金/ }));
+    expect(props.goto).toHaveBeenLastCalledWith({ group: 'funds', sub: 'accounts' });
+    // 負債在手機是帳戶頁的下半
+    fireEvent.click(within(comp).getByRole('button', { name: /^負債/ }));
+    expect(props.goto).toHaveBeenLastCalledWith({ group: 'funds', sub: 'accounts' });
   });
 
   it('走勢：區間鈕換資料', async () => {
@@ -649,6 +651,70 @@ describe('總覽首頁（手機）', () => {
     fireEvent.click(within(trend).getByRole('button', { name: '1Y' }));
     await waitFor(() => expect(within(trend).getByRole('button', { name: '1Y' })).toHaveAttribute('aria-pressed', 'true'));
     await waitFor(() => expect(trend.querySelector('.ov-ticks span')).toHaveTextContent('2025-09'));
+  });
+
+  it('走勢：新區間還沒回來時，數字照舊那一段講，不標成新的區間', async () => {
+    let release: (() => void) | null = null;
+    vi.mocked(api.history).mockImplementation(async (days = 0) => {
+      await new Promise<void>((r) => (release = r));
+      return sliceHistory(designData.history.points, days);
+    });
+    const { container } = render(<Overview {...screenProps({ isMobile: true })} />);
+    const kpi = () => container.querySelector('[data-metric="range"]')!;
+    fireEvent.click(screen.getByRole('button', { name: '1Y' }));
+    expect(kpi()).toHaveTextContent('+NT$144,64390 天 +8.45%');
+    expect(kpi()).toHaveAttribute('aria-busy', 'true');
+    await waitFor(() => expect(release).not.toBeNull());
+    await act(async () => release!());
+    await waitFor(() => expect(kpi()).toHaveTextContent('+NT$296,6431 年 +19.02%'));
+    expect(kpi()).not.toHaveAttribute('aria-busy');
+  });
+
+  it('走勢的記號有說明：成本基準、買進、賣出，只列畫出來的', () => {
+    const { container, rerender } = render(<Overview {...screenProps({ isMobile: true })} />);
+    expect(container.querySelector('.mx-trend-key')).toHaveTextContent(/^成本基準買進賣出$/);
+    rerender(<Overview {...screenProps({ isMobile: true, ledgers: { ...LEDGERS, trades: ledger<typeof designData.trades>(null) as Ledgers['trades'] } })} />);
+    expect(container.querySelector('.mx-trend-key')).toHaveTextContent(/^成本基準$/);
+  });
+
+  it('有一檔沒報價：未實現損益與含息報酬是「—」，不是少算一檔的數字', () => {
+    const stocks = snap.stocks.map((r, i) => (i === 0 ? { ...r, hasLivePrice: false } : r));
+    const { container } = render(<Overview {...screenProps({ isMobile: true, snap: { ...snap, stocks } })} />);
+    const stat = (key: string) => container.querySelector(`.mx-stat[data-kpi="${key}"]`)!;
+    expect(stat('unrealized').querySelector('dd')).toHaveTextContent(/^—$/);
+    expect(stat('unrealized')).toHaveTextContent('有 1 檔沒有即時報價');
+    expect(stat('dividends').querySelector('.note')).toHaveTextContent(/^含息報酬 —$/);
+  });
+
+  it('收支帳讀取失敗：說「讀取失敗」並能重試那一本；還在讀才說載入中', () => {
+    const failed = { ...(ledger<typeof designData.expenses>(null) as Ledgers['expenses']), error: '資料庫忙碌中' };
+    const { container, rerender } = render(
+      <Overview {...screenProps({ isMobile: true, flow: null, ledgers: { ...LEDGERS, expenses: failed } })} />,
+    );
+    const note = () => container.querySelector('.mx-stat[data-kpi="monthNet"] .note')!;
+    expect(note()).toHaveTextContent('收支流水帳讀取失敗');
+    fireEvent.click(within(note() as HTMLElement).getByRole('button', { name: '重試' }));
+    expect(failed.reload).toHaveBeenCalledTimes(1);
+    rerender(<Overview {...screenProps({ isMobile: true, flow: null, ledgers: { ...LEDGERS, expenses: ledger<typeof designData.expenses>(null) as Ledgers['expenses'] } })} />);
+    expect(note()).toHaveTextContent('收支流水帳載入中');
+  });
+
+  it('資產組成：沒有錢的類別不出卡片；總資產是 0 時負債卡照樣在', () => {
+    const cashOnly = { ...snap.totals, total: 500_000, stockMarketValue: 0, twStockMarketValue: 0, usStockMarketValue: 0, cryptoMarketValue: 0, cashTwd: 500_000 };
+    const { container, rerender } = render(<Overview {...screenProps({ isMobile: true, snap: { ...snap, totals: cashOnly } })} />);
+    expect([...container.querySelectorAll('.mx-comp-cards [data-seg]')].map((e) => e.getAttribute('data-seg'))).toEqual(['cash']);
+    expect(container.querySelector('.mx-dots-grp.on')).toHaveAttribute('data-seg', 'cash');
+    const none = { ...cashOnly, total: 0, cashTwd: 0 };
+    const props = screenProps({ isMobile: true, snap: { ...snap, totals: none } });
+    rerender(<Overview {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: /^負債/ }));
+    expect(props.goto).toHaveBeenLastCalledWith({ group: 'funds', sub: 'accounts' });
+  });
+
+  it('資產組成：後端各自捨入差一分錢，比例仍湊滿 100%；不到 0.1% 的寫「<0.1%」', () => {
+    const totals = { ...snap.totals, total: 1_190_772.01, stockMarketValue: 1_180_516, twStockMarketValue: 1_180_000, usStockMarketValue: 516, cryptoMarketValue: 0, cashTwd: 10_256 };
+    render(<Overview {...screenProps({ isMobile: true, snap: { ...snap, totals } })} />);
+    expect(screen.getByRole('img', { name: '資產組成：台股 99.1%、海外股 <0.1%、現金 0.9%' })).toBeInTheDocument();
   });
 });
 

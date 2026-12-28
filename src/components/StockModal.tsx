@@ -1,11 +1,13 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import type { HoldingPreview, Lot, StockRow } from '../types';
 import { ccyAmount, holdingPrice, holdingQty, money, sheetsDecimal, twdMoney, twdPrice } from '../format';
 import { useBrokerOptions } from '../brokers';
 import Modal from './Modal';
 import IconButton from './IconButton';
-import { Disclosure, Field, FormSegmented, NumberInput, SummaryBlock, TextInput, useFieldError } from './form';
+import { Icon } from './mx/icons';
+import { Disclosure, Field, FormSegmented, NumberInput, SummaryBlock, TextInput, useDirty, useFieldError } from './form';
+import { AmountInput, Cells } from './modals/mobile';
 import { FormError, FormFooter } from './modals/parts';
 import { usePreview } from './modals/usePreview';
 import { groupDigits, num } from './record/recordUtils';
@@ -99,6 +101,8 @@ export default function StockModal({ row, onClose, onSave }: Props) {
   const [busy, setBusy] = useState(false);
   const { err, setErr, errorFor, clearErr } = useFieldError();
   const options = useBrokerOptions();
+  // 手機每一批是一張自己的白面，欄名跟著每一批寫（共用的欄名列捲走就看不到了）
+  const narrow = useIsMobile();
 
   // 券商欄顯示**名稱**（永豐），不是內部代碼（sinopac）—— 同一批 lot 在記一筆的
   // 批次清單就是名稱，兩個視窗不該長不一樣。清單是非同步來的，所以在它到了之後
@@ -113,8 +117,62 @@ export default function StockModal({ row, onClose, onSave }: Props) {
     );
   }, [options]);
 
+  // 券商不算：上面那段會自己把代碼改寫成名稱
+  const dirty = useDirty([symbol, name, dividends, lots.map((l) => [l.shares, l.cost, l.dca])]);
+
+  /*
+   * 手機：× 就在拇指滑過的地方，一按整批 400 股就沒了。移除後原位留一列「復原」，
+   * 5 秒或動了別的東西才收掉；空白的批次沒東西好復原，直接移除。
+   */
+  const [removed, setRemoved] = useState<{ lot: DraftLot; at: number } | null>(null);
+  useEffect(() => {
+    if (!removed) return;
+    const t = window.setTimeout(() => setRemoved(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [removed]);
+  const lotsRef = useRef<HTMLElement>(null);
+  /** 下一次畫完之後要拿到焦點的那一格（新的一批的股數、「復原」） */
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    const want = focusNext.current;
+    focusNext.current = null;
+    if (want) lotsRef.current?.querySelector<HTMLElement>(want)?.focus();
+  });
+  const removeLot = (lot: DraftLot) => {
+    const at = lots.indexOf(lot);
+    setLots((p) => (p.length > 1 ? p.filter((x) => x.key !== lot.key) : p));
+    if (!narrow) return;
+    const filled = num(lot.shares) > 0 || num(lot.cost) > 0;
+    setRemoved(filled ? { lot, at } : null);
+    focusNext.current = filled ? '.mx-lot-undo button' : `[data-lot="${Math.min(at, lots.length - 2)}"] .mf-lot-remove`;
+  };
+  const undoRemove = () => {
+    if (!removed) return;
+    setLots((p) => [...p.slice(0, removed.at), removed.lot, ...p.slice(removed.at)]);
+    focusNext.current = `[data-lot="${removed.at}"] .mf-lot-remove`;
+    setRemoved(null);
+  };
+  const addLot = () => {
+    if (narrow) {
+      setRemoved(null);
+      focusNext.current = `[data-lot="${lots.length}"] input`;
+    }
+    setLots((p) => [...p, newLot()]);
+  };
+
   const patch = <K extends keyof DraftLot>(key: string, field: K, value: DraftLot[K]) =>
     setLots((prev) => prev.map((l) => (l.key === key ? { ...l, [field]: value } : l)));
+  const undoRow = (at: number) =>
+    removed?.at === at && (
+      <div className="mx-lot-undo" role="status">
+        <span>
+          已移除 <span className="num">{removed.lot.shares || '0'}</span> {crypto ? '' : '股'}
+        </span>
+        <button type="button" className="fm-link" onClick={undoRemove}>
+          復原
+        </button>
+      </div>
+    );
 
   // 美股、英股的買進手續費。body 放代碼（美股要分 ETF）、股數、成本價與券商（費率依券商）
   const feeSymbol = symbol.trim().toUpperCase();
@@ -173,9 +231,6 @@ export default function StockModal({ row, onClose, onSave }: Props) {
 
   const brokersId = `${base}-brokers`;
   const lotsTitle = `${base}-lots`;
-  // 手機把每一批折成兩列（股數／成本價，然後券商整寬）。券商那一列沒有欄名在
-  // 上面對齊，所以改由 placeholder 說明它是什麼。
-  const narrow = useIsMobile();
   const qtyName = crypto ? '數量' : '股數';
 
   return (
@@ -183,6 +238,8 @@ export default function StockModal({ row, onClose, onSave }: Props) {
       title={row ? '編輯持股' : '新增持股'}
       maxWidth={560}
       className="mf-modal rx-stock"
+      dirty={dirty}
+      busy={busy}
       onClose={onClose}
       footer={<FormFooter formId={formId} busy={busy} label="儲存" />}
     >
@@ -197,31 +254,33 @@ export default function StockModal({ row, onClose, onSave }: Props) {
           <FormSegmented<Kind> options={KINDS} value={kind} onChange={setKind} />
         </Field>
 
-        <div className="rec-grid-2">
-          <Field label={crypto ? '幣種' : '股票代碼'} error={errorFor('symbol')}>
-            <TextInput
-              mono
-              value={symbol}
-              onChange={(e) => {
-                setSymbol(e.target.value);
-                clearErr('symbol');
-              }}
-              placeholder={crypto ? '例如 BTC' : uk ? '例如 VALU' : foreign ? '例如 AAPL' : '例如 2330'}
-              autoFocus={!row}
-            />
-          </Field>
-          <Field label="名稱" aside={<span title="留空會用行情 API 回傳的名稱">可留空</span>}>
-            <TextInput
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={
-                crypto ? '例如 比特幣' : uk ? '例如 Vanguard FTSE Global All-Cap' : foreign ? '例如 Apple' : '例如 台積電'
-              }
-            />
-          </Field>
-        </div>
+        <Cells>
+          <div className="rec-grid-2">
+            <Field label={crypto ? '幣種' : '股票代碼'} error={errorFor('symbol')}>
+              <TextInput
+                mono
+                value={symbol}
+                onChange={(e) => {
+                  setSymbol(e.target.value);
+                  clearErr('symbol');
+                }}
+                placeholder={crypto ? '例如 BTC' : uk ? '例如 VALU' : foreign ? '例如 AAPL' : '例如 2330'}
+                autoFocus={!row}
+              />
+            </Field>
+            <Field label="名稱" aside={<span title="留空會用行情 API 回傳的名稱">可留空</span>}>
+              <TextInput
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={
+                  crypto ? '例如 比特幣' : uk ? '例如 Vanguard FTSE Global All-Cap' : foreign ? '例如 Apple' : '例如 台積電'
+                }
+              />
+            </Field>
+          </div>
+        </Cells>
 
-        <section className="mf-lots" aria-labelledby={lotsTitle}>
+        <section ref={lotsRef} className="mf-lots" aria-labelledby={lotsTitle}>
           <div className="mf-lots-head">
             <span id={lotsTitle} className="fm-label">
               持有部位
@@ -239,59 +298,101 @@ export default function StockModal({ row, onClose, onSave }: Props) {
           {lots.map((l, i) => {
             const n = `第 ${i + 1} 批`;
             return (
-              <div className="mf-lot" key={l.key} role="group" aria-label={n}>
-                <NumberInput
-                  inputMode={foreign ? 'decimal' : 'numeric'}
-                  aria-label={`${n} ${qtyName}`}
-                  value={l.shares}
-                  onChange={(e) => {
-                    patch(l.key, 'shares', e.target.value);
-                    clearErr('');
-                  }}
-                  onBlur={() => patch(l.key, 'shares', groupDigits(l.shares))}
-                  placeholder={foreign ? '0' : '1 張 = 1,000'}
-                />
-                <NumberInput
-                  aria-label={`${n} 成本價`}
-                  value={l.cost}
-                  onChange={(e) => patch(l.key, 'cost', e.target.value)}
-                  onBlur={() => patch(l.key, 'cost', groupDigits(l.cost))}
-                  placeholder="每股成本"
-                />
-                <TextInput
-                  aria-label={`${n} 券商`}
-                  value={l.broker}
-                  onChange={(e) => patch(l.key, 'broker', e.target.value)}
-                  placeholder={narrow ? (foreign ? '券商／平台（可留空）' : '券商（留空＝未指定）') : '未指定'}
-                  list={brokersId}
-                />
-                <IconButton
-                  label={`移除${n}`}
-                  icon="remove"
-                  className="mf-lot-remove"
-                  disabled={lots.length <= 1}
-                  title={lots.length <= 1 ? '至少要留一批' : undefined}
-                  onClick={() => setLots((p) => (p.length > 1 ? p.filter((x) => x.key !== l.key) : p))}
-                />
-                {/* 只有美股有定期定額的費率（英股沒有；台股成本不含手續費） */}
-                {kind === 'US' && (
-                  <label className="mf-check" style={{ gridColumn: '1 / -1' }}>
-                    <input
-                      type="checkbox"
-                      className="mf-checkbox"
-                      checked={l.dca}
-                      onChange={(e) => patch(l.key, 'dca', e.target.checked)}
-                      aria-label={`${n} 定期定額`}
-                    />
-                    <span>定期定額買進（手續費照券商的定期定額費率）</span>
-                  </label>
-                )}
-              </div>
+              <Fragment key={l.key}>
+                {undoRow(i)}
+                <div className="mf-lot" data-lot={i} role="group" aria-label={n}>
+                  {narrow && (
+                    <div className="mx-lot-names" aria-hidden="true">
+                      <b>{n}</b>
+                      <span>{qtyName}</span>
+                      <span>{foreign ? '成本價（USD）' : '成本價'}</span>
+                      <span>{foreign ? '券商／平台' : '券商'}</span>
+                    </div>
+                  )}
+                  {narrow ? (
+                    <>
+                      <AmountInput
+                        inputMode={foreign ? 'decimal' : 'numeric'}
+                        aria-label={`${n} ${qtyName}`}
+                        value={l.shares}
+                        onText={(v) => {
+                          patch(l.key, 'shares', v);
+                          clearErr('');
+                        }}
+                        placeholder="0"
+                      />
+                      <AmountInput
+                        aria-label={`${n} 成本價`}
+                        value={l.cost}
+                        onText={(v) => patch(l.key, 'cost', v)}
+                        placeholder="0"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <NumberInput
+                        inputMode={foreign ? 'decimal' : 'numeric'}
+                        aria-label={`${n} ${qtyName}`}
+                        value={l.shares}
+                        onChange={(e) => {
+                          patch(l.key, 'shares', e.target.value);
+                          clearErr('');
+                        }}
+                        onBlur={() => patch(l.key, 'shares', groupDigits(l.shares))}
+                        placeholder={foreign ? '0' : '1 張 = 1,000'}
+                      />
+                      <NumberInput
+                        aria-label={`${n} 成本價`}
+                        value={l.cost}
+                        onChange={(e) => patch(l.key, 'cost', e.target.value)}
+                        onBlur={() => patch(l.key, 'cost', groupDigits(l.cost))}
+                        placeholder="每股成本"
+                      />
+                    </>
+                  )}
+                  <TextInput
+                    aria-label={`${n} 券商`}
+                    value={l.broker}
+                    onChange={(e) => patch(l.key, 'broker', e.target.value)}
+                    placeholder="未指定"
+                    list={brokersId}
+                  />
+                  <IconButton
+                    label={`移除${n}`}
+                    icon="remove"
+                    className="mf-lot-remove"
+                    disabled={lots.length <= 1}
+                    title={lots.length <= 1 ? '至少要留一批' : undefined}
+                    onClick={() => removeLot(l)}
+                  />
+                  {/* 只有美股有定期定額的費率（英股沒有；台股成本不含手續費） */}
+                  {kind === 'US' && (
+                    <label className="mf-check" style={{ gridColumn: '1 / -1' }}>
+                      <input
+                        type="checkbox"
+                        className="mf-checkbox"
+                        checked={l.dca}
+                        onChange={(e) => patch(l.key, 'dca', e.target.checked)}
+                        aria-label={`${n} 定期定額`}
+                      />
+                      <span>定期定額買進（手續費照券商的定期定額費率）</span>
+                    </label>
+                  )}
+                </div>
+              </Fragment>
             );
           })}
-          <button type="button" className="rx-add-row" onClick={() => setLots((p) => [...p, newLot()])}>
-            ＋ 加一批
-          </button>
+          {undoRow(lots.length)}
+          {narrow ? (
+            <button type="button" className="rx-add-row" aria-label="＋ 加一批" onClick={addLot}>
+              <Icon name="plus" />
+              加一批
+            </button>
+          ) : (
+            <button type="button" className="rx-add-row" onClick={addLot}>
+              ＋ 加一批
+            </button>
+          )}
           <p className="fm-hint rx-lots-hint">券商留空＝未指定，同步時不會動這一批。</p>
         </section>
 
@@ -321,44 +422,52 @@ export default function StockModal({ row, onClose, onSave }: Props) {
                   : twdPrice(avg)
           }
           detail={
-            foreign ? (
+            narrow && totalShares <= 0 ? (
+              `填好${qtyName}與成本價後試算`
+            ) : foreign ? (
               <>
                 合計 <span className="num">{holdingQty(totalShares, priced)}</span>
                 {crypto ? '' : ' 股'}
               </>
             ) : (
               <>
-                合計 <span className="num">{money(totalShares)}</span> 股（
-                <span className="num">{sheetsDecimal(totalShares, 3)}</span> 張）
+                合計 <span className="num">{money(totalShares)}</span> 股
+                <span className="rx-sheets">
+                  （<span className="num">{sheetsDecimal(totalShares, 3)}</span> 張）
+                </span>
               </>
             )
           }
         >
-          {feed && (
+          {narrow && totalShares <= 0 ? null : (
             <>
+              {feed && (
+                <>
+                  <div className="fm-summary-row">
+                    <span>成交金額</span>
+                    <span className="num fm-summary-num">{feeAmount(pv?.amount)}</span>
+                  </div>
+                  <div className="fm-summary-row">
+                    <span>買進手續費 · {pv?.feeNote ?? '—'}</span>
+                    <span className="num fm-summary-num">{feeAmount(pv?.fee)}</span>
+                  </div>
+                </>
+              )}
               <div className="fm-summary-row">
-                <span>成交金額</span>
-                <span className="num fm-summary-num">{feeAmount(pv?.amount)}</span>
+                <span>總成本</span>
+                <span className="num fm-summary-num">
+                  {totalShares <= 0
+                    ? '—'
+                    : feed
+                      ? feeAmount(pv?.total)
+                      : foreign
+                        ? ccyAmount(totalCost, 'USD')
+                        : twdMoney(totalCost)}
+                </span>
               </div>
-              <div className="fm-summary-row">
-                <span>買進手續費 · {pv?.feeNote ?? '—'}</span>
-                <span className="num fm-summary-num">{feeAmount(pv?.fee)}</span>
-              </div>
+              {feed && pvErr && <div className="fm-summary-row">試算失敗：{pvErr}</div>}
             </>
           )}
-          <div className="fm-summary-row">
-            <span>總成本</span>
-            <span className="num fm-summary-num">
-              {totalShares <= 0
-                ? '—'
-                : feed
-                  ? feeAmount(pv?.total)
-                  : foreign
-                    ? ccyAmount(totalCost, 'USD')
-                    : twdMoney(totalCost)}
-            </span>
-          </div>
-          {feed && pvErr && <div className="fm-summary-row">試算失敗：{pvErr}</div>}
         </SummaryBlock>
 
         <FormError>{err && !err.field ? err.message : ''}</FormError>
